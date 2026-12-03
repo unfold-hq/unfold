@@ -20,7 +20,7 @@ import { SessionPanels, type PanelHost, type PanelTab, type InstructionOutcome }
 import { presentation, situation, safeHttpsUrl, spendLabel, isolatedPlacement, placementLabel, presentationFor, plainText, providerNames } from './status.js';
 import { setApproval as chooseApproval, type ApprovalChoice } from './approval.js';
 import { linkedAccounts, type AccountChoice } from './accounts.js';
-import { SettingsFileError, agentHostStore, agentHostTokenId, agentsWindowPlan, agentsWindowState, agentsWindowFolder, agentsWindowStatusText, agentsWindowSubject, foldersByLastPick, type AgentHostFolder, attachAgentHost, type AgentsWindowLinkView, type AgentsWindowState, type AttachedClient, connectionAddress, detachAgentHost, editorWindowOf, isAgentsWindowWorkspace, probeAgentHostToken, registerAgentHostInPlaceOfEntry, registeredAgentHost, registeredAgentsWindowPlan, type RegistrationResult, userSettingsFile, type AgentHostStore, type AttachOutcome, type IssuedAgentHost } from './agent-host.js';
+import { SettingsFileError, agentHostStore, agentHostTokenId, agentsWindowPlan, agentsWindowState, agentsWindowFolder, agentsWindowStatusText, agentsWindowSubject, foldersByLastPick, type AgentHostFolder, attachAgentHost, type AgentsWindowLinkView, type AgentsWindowState, type AttachedClient, connectionAddress, detachAgentHost, editorWindowOf, isAgentsWindow, probeAgentHostToken, registerAgentHostInPlaceOfEntry, registeredAgentHost, registeredAgentsWindowPlan, type RegistrationResult, userSettingsFile, type AgentHostStore, type AttachOutcome, type IssuedAgentHost } from './agent-host.js';
 import { SessionTree, TaskTree, type SessionEntry, type TaskEntry } from './tree.js';
 import { TaskPanels, type TaskPanelHost } from './task-panel.js';
 import { checkOutWorkItemBranch, gitApi } from './checkout.js';
@@ -91,7 +91,7 @@ class Workbench implements vscode.Disposable, PanelHost, TaskPanelHost {
   private ticks = 0;
   private quietTicks = 0;
   private eventRefresh?: ReturnType<typeof setTimeout>;
-  private readonly inAgentsWindow = isAgentsWindowWorkspace(vscode.workspace.workspaceFile);
+  private readonly inAgentsWindow = isAgentsWindow(vscode.workspace);
   private readonly needsYou = new NeedsYouNotifier(() => settings().get<boolean>('notifications.needsYou', true));
   private timer: ReturnType<typeof setInterval>;
   private refreshBusy = false;

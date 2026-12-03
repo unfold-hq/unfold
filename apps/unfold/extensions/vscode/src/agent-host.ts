@@ -503,6 +503,21 @@ export function isAgentsWindowWorkspace(workspaceFile: { scheme: string; path: s
   return workspaceFile?.scheme === 'file' && posix.basename(workspaceFile.path) === agentsWindowWorkspaceFile;
 }
 
+export type WindowWorkspace = { readonly workspaceFile: { scheme: string; path: string } | undefined; readonly isAgentManaged?: unknown };
+
+function agentManagedAnswer(workspace: WindowWorkspace): boolean | undefined {
+  try {
+    const answer = workspace.isAgentManaged;
+    return typeof answer === 'boolean' ? answer : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function isAgentsWindow(workspace: WindowWorkspace): boolean {
+  return agentManagedAnswer(workspace) ?? isAgentsWindowWorkspace(workspace.workspaceFile);
+}
+
 export function editorWindowOf(externalLink: string): { protocol: string; windowId: string } | undefined {
   let url: URL;
   try { url = new URL(externalLink); } catch { return undefined; }
