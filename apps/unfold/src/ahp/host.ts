@@ -19,7 +19,7 @@ import { PreparationProgress } from './preparation-progress.ts';
 import { AnnouncedCustomizations, customizationRefusal, gatewayToolCall, rootConfigRefusal, sessionCustomizations, type GatewaySubject } from './customizations.ts';
 import { outcomeMarkdown, sessionProgress, stopReason } from '../../public/core/progress.js';
 import { money } from '../../public/core/format.js';
-import { CandidateReview, changesetOperations, parseAnnotationsChannel, reviewOperationIds, reviewOperations } from './review.ts';
+import { CandidateReview, changesetOperations, parseAnnotationsChannel, reviewOperationIds, reviewOperations, type CandidateComment } from './review.ts';
 import { Declines, declineEvents, declinedAnswers, stoppingRefusal, yesNoOptions } from './questions.ts';
 import { SpendNotices, observeSpend, runEndSpend } from './spend.ts';
 import { resumable, resumeRefusal, runAgainReply, turnResumedEvent } from './try-again.ts';
@@ -2737,6 +2737,16 @@ export class AgentHost {
     }
   }
 
+  private completedRefusal(session: Session): string {
+    const operations = this.reviewOperations(session);
+    if (operations.some(operation => operation.id === reviewOperationIds.publish)) return 'This verified candidate waits for your review. Accept and open its pull request from the Changes view.';
+    return operations.length ? 'This candidate waits for your review. Accept it, request changes or reject it from the Changes view, or comment on its files and submit the comments.' : 'The session has completed; start a new session';
+  }
+
+  private feedbackAsSteer(message: Json, comments: readonly CandidateComment[]): Json {
+    return { ...message, text: `/steer ${this.review.feedbackInstruction(message, comments)}`, attachments: undefined };
+  }
+
   private async dispatchToSession(client: Client, channel: string, kind: ChannelKind, session: Session, action: Json, origin: Origin): Promise<string | undefined> {
     const ended = ['completed', 'cancelled', 'failed'].includes(session.status);
     const notOnChat = kind === 'chat' ? undefined : `${String(action.type)} is dispatched on the chat channel`;
@@ -2748,8 +2758,8 @@ export class AgentHost {
         const { intent, text } = messageIntent(action.message);
         if (!text) return intent === 'ask' ? 'Type a question after /ask' : 'Empty message';
         if (!feedback && (intent === 'ask' || (intent !== 'steer' && this.chatAsks.covers(session) && this.asksByDefault(session)))) return this.askInTurn(client, session, text, origin, action.turnId ?? null);
-        if (session.status === 'completed') return this.reviewOperations(session).some(operation => operation.id === reviewOperationIds.publish) ? 'This verified candidate waits for your review. Accept and open its pull request from the Changes view.' : this.reviewOperations(session).length ? 'This candidate waits for your review. Accept it, request changes or reject it from the Changes view, or comment on its files and submit the comments.' : 'The session has completed; start a new session';
-        if (feedback) return this.dispatchToSession(client, channel, kind, session, { ...action, message: { ...action.message, text: `/steer ${this.review.feedbackInstruction(action.message, feedback)}`, attachments: undefined } }, origin);
+        if (session.status === 'completed') return this.completedRefusal(session);
+        if (feedback) return this.dispatchToSession(client, channel, kind, session, { ...action, message: this.feedbackAsSteer(action.message, feedback) }, origin);
         if (ended || this.openChoice(this.projection(session))) return this.offerForMessage(client, session, text, origin, action.turnId ?? null);
         const projection = this.projection(session);
         const turnId = this.acceptableTurnId(projection, action.turnId) ?? randomUUID();
@@ -2798,14 +2808,21 @@ export class AgentHost {
         if (notOnChat) return notOnChat;
         if (!['steering', 'queued'].includes(action.kind) || typeof action.id !== 'string' || !action.id) return 'A pending message needs a kind, steering or queued, and an id';
         if (action.message?.origin?.kind !== 'user') return 'Only a person\'s own message becomes an instruction';
-        const { intent, text } = messageIntent(action.message);
+        const settled = () => { this.echo(client, channel, action, origin); this.broadcast(channel, { type: 'chat/pendingMessageRemoved', kind: action.kind, id: action.id }); };
+        const feedback = this.review.feedback(session, action.message);
+        if (feedback) {
+          const submitted = this.review.submitFeedback(client, session, feedback, action, origin);
+          if (submitted === undefined) settled();
+          if (submitted !== false) return submitted;
+        }
+        const message = feedback ? this.feedbackAsSteer(action.message, feedback) : action.message;
+        const { intent, text } = messageIntent(message);
         if (!text) return intent === 'ask' ? 'Type a question after /ask' : 'Empty message';
         if (intent === 'ask' || (intent !== 'steer' && this.chatAsks.covers(session) && this.asksByDefault(session))) return this.askInline(client, channel, session, action, text, origin);
-        if (session.status === 'completed') return 'The session has completed; start a new session';
-        const settled = () => { this.echo(client, channel, action, origin); this.broadcast(channel, { type: 'chat/pendingMessageRemoved', kind: action.kind, id: action.id }); };
+        if (session.status === 'completed') return feedback ? this.completedRefusal(session) : 'The session has completed; start a new session';
         const choose = async () => { const recovery = await this.engine.recovery(session.id, client.user); settled(); return this.offerForMessage(client, session, text, origin, undefined, recovery); };
         if (ended || this.openChoice(this.projection(session))) return choose();
-        const forwarded = forwardedMessage(action.message, text, repositoriesDirectory, messageLimits.session);
+        const forwarded = forwardedMessage(message, text, repositoriesDirectory, messageLimits.session);
         try { await this.engine.message(session.id, forwarded.text, client.user, undefined, forwarded.unsent); }
         catch (error) {
           if ((error as { code?: unknown })?.code !== 'session_stranded') throw error;
