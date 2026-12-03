@@ -75,68 +75,132 @@ def short(finding):
     return f'{finding["id"]} in {finding["package"]} {finding["version"]}'
 
 
-def summary_lines(image, reference, scanner, budget, found, over, all_findings, suppressed):
+def identity(finding):
+    return (finding['id'], finding['package'])
+
+
+def baseline_identities(path):
+    if not path:
+        return None
+    try:
+        with open(path, encoding='utf-8') as handle:
+            return {identity(finding) for finding in findings(json.load(handle))}
+    except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError):
+        return None
+
+
+def baseline_state(requested, inherited_keys):
+    if not requested:
+        return 'none'
+    return 'unavailable' if inherited_keys is None else 'used'
+
+
+def totals_text(over):
+    return ', '.join(f'{count} {severity}' for severity, count in over.items())
+
+
+def headline(image, budget, over, baseline, absolute_over):
     enforcing = budget['mode'] == 'enforce'
     if not over:
-        headline = f'✅ **{image} is within its CVE budget.**'
-    else:
-        totals = ', '.join(f'{count} {severity}' for severity, count in over.items())
-        headline = f'{"❌" if enforcing else "⚠️"} **{image} is over its CVE budget: {totals}.**{"" if enforcing else " The budget only reports, so the job does not fail."}'
+        if baseline == 'used' and absolute_over:
+            return f'✅ **{image} adds no finding over its CVE budget.** The image is still over the absolute budget ({totals_text(absolute_over)}), but every one of those findings is inherited from the base commit.'
+        if baseline == 'used':
+            return f'✅ **{image} adds no finding over its CVE budget, and is within it.**'
+        return f'✅ **{image} is within its CVE budget.**'
+    what = 'adds findings over its CVE budget' if baseline == 'used' else 'is over its CVE budget'
+    return f'{"❌" if enforcing else "⚠️"} **{image} {what}: {totals_text(over)}.**{"" if enforcing else " The budget only reports, so the job does not fail."}'
+
+
+def scope_note(baseline, base_reference):
+    if baseline == 'used':
+        return f'This gate counts only the findings the change adds: a finding whose vulnerability and package the image of the base commit (`{base_reference}`) also has is inherited and does not count. The release train, the run on `development` and the publication hold the image to the absolute budget.'
+    if baseline == 'unavailable':
+        return f'The image of the base commit (`{base_reference}`) could not be built or scanned, so this gate holds the image to the absolute budget and every finding counts.'
+    return ''
+
+
+def summary_lines(image, reference, scanner, budget, found, over, added, inherited, suppressed, baseline, base_reference, absolute_over):
     scanned = f'Grype {scanner} scanned `{reference}`.' if scanner else f'Grype scanned `{reference}`.'
-    lines = [f'### CVE budget: {image}', '', headline, '', scanned, '', '| Severity | Found | Budget | |', '| --- | --- | --- | --- |']
-    for severity in SEVERITIES:
-        limit = budget.get(severity, 'none')
-        mark = '❌' if severity in over else ('✅' if severity in budget else '')
-        lines.append(f'| {severity} | {found.get(severity, 0)} | {limit} | {mark} |')
-    blocking = [finding for finding in all_findings if finding['severity'] in over]
-    rest = [finding for finding in all_findings if finding['severity'] not in over]
+    lines = [f'### CVE budget: {image}', '', headline(image, budget, over, baseline, absolute_over), '', scanned, '']
+    note = scope_note(baseline, base_reference)
+    if note:
+        lines += [note, '']
+    if baseline == 'used':
+        lines += ['| Severity | Found | Inherited | Added | Budget | |', '| --- | --- | --- | --- | --- | --- |']
+        added_count = Counter(finding['severity'] for finding in added)
+        inherited_count = Counter(finding['severity'] for finding in inherited)
+        for severity in SEVERITIES:
+            mark = '❌' if severity in over else ('✅' if severity in budget else '')
+            lines.append(f'| {severity} | {found.get(severity, 0)} | {inherited_count.get(severity, 0)} | {added_count.get(severity, 0)} | {budget.get(severity, "none")} | {mark} |')
+    else:
+        lines += ['| Severity | Found | Budget | |', '| --- | --- | --- | --- |']
+        for severity in SEVERITIES:
+            mark = '❌' if severity in over else ('✅' if severity in budget else '')
+            lines.append(f'| {severity} | {found.get(severity, 0)} | {budget.get(severity, "none")} | {mark} |')
+    blocking = [finding for finding in added if finding['severity'] in over]
+    rest = [finding for finding in added if finding['severity'] not in over]
     if blocking:
         lines += ['', '#### What is over the budget', '', *findings_table(blocking)]
         lines += ['', f'To fix it: move the package to a fixed version, or remove it when the image does not need it. When no fix is released and the image never runs the vulnerable code, add a reviewed [OpenVEX statement]({VEX_GUIDE}). Never raise the budget. [CI troubleshooting]({TROUBLESHOOTING}) has the steps.']
+    if inherited:
+        lines += ['', f'<details><summary>{len(inherited)} finding(s) inherited from the base commit</summary>', '', *findings_table(inherited), '', '</details>']
     if rest:
         lines += ['', f'<details><summary>{len(rest)} other finding(s) within the budget</summary>', '', *findings_table(rest), '', '</details>']
     lines += ['', f'{suppressed} finding(s) left out by reviewed OpenVEX statements.', '']
     return lines
 
 
-def main(report_path, budgets_path, image, reference, output_path):
+def main(report_path, budgets_path, image, reference, output_path, baseline_path=None, base_reference=''):
     with open(budgets_path, encoding='utf-8') as handle:
         budget = budget_for(yaml.safe_load(handle) or {}, image)
     with open(report_path, encoding='utf-8') as handle:
         report = json.load(handle)
     all_findings = findings(report)
+    inherited_keys = baseline_identities(baseline_path)
+    baseline = baseline_state(bool(baseline_path), inherited_keys)
+    inherited = [finding for finding in all_findings if baseline == 'used' and identity(finding) in inherited_keys]
+    counted = [finding for finding in all_findings if finding not in inherited]
     found = Counter(finding['severity'] for finding in all_findings)
-    over = verdict(budget, found)
+    counted_found = Counter(finding['severity'] for finding in counted)
+    absolute_over = verdict(budget, found)
+    over = verdict(budget, counted_found)
     predicate = {
         'image': image,
         'reference': reference,
         'scanner': {'name': 'grype', 'version': (report.get('descriptor') or {}).get('version', '')},
         'budget': {key: budget[key] for key in ['mode', *SEVERITIES] if key in budget},
+        'counts': 'findings-added-against-base' if baseline == 'used' else 'all-findings',
+        'baseline': {'state': baseline, 'reference': base_reference} if baseline != 'none' else {'state': baseline},
         'found': {severity: found.get(severity, 0) for severity in SEVERITIES},
+        'counted': {severity: counted_found.get(severity, 0) for severity in SEVERITIES},
         'suppressedByVex': len(report.get('ignoredMatches', [])),
         'met': not over,
     }
     with open(output_path, 'w', encoding='utf-8') as handle:
         json.dump(predicate, handle, indent=2)
-    lines = summary_lines(image, reference, predicate['scanner']['version'], budget, found, over, all_findings, predicate['suppressedByVex'])
+    lines = summary_lines(image, reference, predicate['scanner']['version'], budget, found, over, counted, inherited, predicate['suppressedByVex'], baseline, base_reference, absolute_over)
     summary = os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary, 'a', encoding='utf-8') as handle:
             handle.write('\n'.join(lines) + '\n')
     print('\n'.join(lines))
-    named = '; '.join(short(finding) for finding in all_findings if finding['severity'] in over)
-    totals = ', '.join(f'{count} {severity}' for severity, count in over.items())
+    if baseline == 'unavailable':
+        print(f'::warning title=CVE budget: {image}::The image of the base commit could not be built or scanned, so {image} is held to the absolute CVE budget.')
+    named = '; '.join(short(finding) for finding in counted if finding['severity'] in over)
+    what = 'adds findings over its CVE budget' if baseline == 'used' else 'is over its CVE budget'
     if over and budget['mode'] == 'enforce':
-        print(f'::error title=CVE budget: {image}::{image} is over its CVE budget: {totals} ({named})')
+        print(f'::error title=CVE budget: {image}::{image} {what}: {totals_text(over)} ({named})')
         return 1
     if over:
-        print(f'::warning title=CVE budget: {image}::{image} is over its CVE budget, which only reports: {totals} ({named})')
+        print(f'::warning title=CVE budget: {image}::{image} {what}, which only reports: {totals_text(over)} ({named})')
+    elif absolute_over:
+        print(f'::warning title=CVE budget: {image}::{image} is over the absolute CVE budget with findings inherited from the base commit ({totals_text(absolute_over)}); the release train and publication still fail on them.')
     return 0
 
 
 if __name__ == '__main__':
     try:
-        sys.exit(main(*sys.argv[1:6]))
+        sys.exit(main(*sys.argv[1:8]))
     except (OSError, ValueError, KeyError, json.JSONDecodeError, yaml.YAMLError) as error:
         print(f'::error::The CVE gate could not reach a verdict: {error}. This is not a pass.')
         sys.exit(2)

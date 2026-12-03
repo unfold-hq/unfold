@@ -15,12 +15,20 @@ import cve_budget  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def match(identifier, severity, package='openssl'):
-    return {'vulnerability': {'id': identifier, 'severity': severity}, 'artifact': {'name': package, 'version': '1.0'}}
+def match(identifier, severity, package='openssl', version='1.0'):
+    return {'vulnerability': {'id': identifier, 'severity': severity}, 'artifact': {'name': package, 'version': version}}
+
+
+ZERO = 'defaults:\n  mode: enforce\n  critical: 0\n  high: 0\n'
+NO_BASELINE = object()
 
 
 class CveBudget(unittest.TestCase):
-    def run_gate(self, matches, budgets, image='unfold', ignored=0):
+    def run_gate(self, matches, budgets, image='unfold', ignored=0, baseline=NO_BASELINE):
+        status, predicate, _, _ = self.run_gate_with_output(matches, budgets, image, ignored, baseline)
+        return status, predicate
+
+    def run_gate_with_output(self, matches, budgets, image='unfold', ignored=0, baseline=NO_BASELINE):
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / 'grype.json'
             report.write_text(json.dumps({'descriptor': {'version': '0.121.0'}, 'matches': matches, 'ignoredMatches': [{}] * ignored}))
@@ -28,10 +36,56 @@ class CveBudget(unittest.TestCase):
             budget_file.write_text(budgets)
             output = Path(directory) / 'cve-budget.json'
             summary = Path(directory) / 'summary.md'
-            with contextlib.redirect_stdout(io.StringIO()), mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(summary)}):
-                status = cve_budget.main(str(report), str(budget_file), image, 'ghcr.io/unfold-hq/unfold@sha256:' + 'a' * 64, str(output))
-            self.assertIn(f'### CVE budget: {image}', summary.read_text())
-            return status, json.loads(output.read_text())
+            extra = []
+            if baseline is not NO_BASELINE:
+                base_report = Path(directory) / 'grype-baseline.json'
+                if isinstance(baseline, str):
+                    base_report.write_text(baseline)
+                elif baseline is not None:
+                    base_report.write_text(json.dumps({'matches': baseline}))
+                extra = [str(base_report), 'unfold:base']
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed), mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(summary)}):
+                status = cve_budget.main(str(report), str(budget_file), image, 'ghcr.io/unfold-hq/unfold@sha256:' + 'a' * 64, str(output), *extra)
+            text = summary.read_text()
+            self.assertIn(f'### CVE budget: {image}', text)
+            return status, json.loads(output.read_text()), text, printed.getvalue()
+
+    def test_without_a_baseline_every_finding_counts_against_the_absolute_budget(self):
+        status, predicate = self.run_gate([match('CVE-10', 'High')], ZERO)
+        self.assertEqual((status, predicate['met'], predicate['counts'], predicate['baseline']), (1, False, 'all-findings', {'state': 'none'}))
+
+    def test_a_finding_the_base_does_not_have_fails_the_gate(self):
+        status, predicate, text, printed = self.run_gate_with_output([match('CVE-11', 'High', 'tar'), match('CVE-12', 'High', 'zlib')], ZERO, baseline=[match('CVE-11', 'High', 'tar')])
+        self.assertEqual((status, predicate['met'], predicate['counts']), (1, False, 'findings-added-against-base'))
+        self.assertEqual((predicate['found']['high'], predicate['counted']['high']), (2, 1))
+        self.assertIn('❌ **unfold adds findings over its CVE budget: 1 high.**', text)
+        self.assertIn('1 finding(s) inherited from the base commit', text)
+        self.assertIn('adds findings over its CVE budget: 1 high (CVE-12 in zlib 1.0)', printed)
+
+    def test_a_finding_the_base_already_has_is_inherited_and_passes(self):
+        status, predicate, text, printed = self.run_gate_with_output([match('CVE-13', 'High', 'tar')], ZERO, baseline=[match('CVE-13', 'High', 'tar')])
+        self.assertEqual((status, predicate['met'], predicate['baseline']), (0, True, {'state': 'used', 'reference': 'unfold:base'}))
+        self.assertEqual((predicate['found']['high'], predicate['counted']['high']), (1, 0))
+        self.assertIn('every one of those findings is inherited from the base commit', text)
+        self.assertIn('The release train, the run on `development` and the publication hold the image to the absolute budget.', text)
+        self.assertIn('::warning title=CVE budget: unfold::unfold is over the absolute CVE budget with findings inherited from the base commit (1 high)', printed)
+
+    def test_the_same_vulnerability_in_another_version_of_the_same_package_is_inherited(self):
+        status, predicate = self.run_gate([match('CVE-14', 'High', 'tar', '7.5.22')], ZERO, baseline=[match('CVE-14', 'High', 'tar', '7.5.21')])
+        self.assertEqual((status, predicate['met']), (0, True))
+
+    def test_the_same_vulnerability_in_another_package_is_added(self):
+        status, predicate = self.run_gate([match('CVE-15', 'High', 'minizlib')], ZERO, baseline=[match('CVE-15', 'High', 'tar')])
+        self.assertEqual((status, predicate['met']), (1, False))
+
+    def test_a_base_that_could_not_be_built_or_scanned_falls_back_to_the_absolute_budget(self):
+        for baseline in [None, '{"matches": [']:
+            with self.subTest(baseline=baseline):
+                status, predicate, text, printed = self.run_gate_with_output([match('CVE-16', 'High', 'tar')], ZERO, baseline=baseline)
+                self.assertEqual((status, predicate['met'], predicate['counts'], predicate['baseline']), (1, False, 'all-findings', {'state': 'unavailable', 'reference': 'unfold:base'}))
+                self.assertIn('could not be built or scanned, so this gate holds the image to the absolute budget', text)
+                self.assertIn('is held to the absolute CVE budget', printed)
 
     def test_the_committed_budgets_enforce_zero_critical_and_high_for_both_images(self):
         budgets = (ROOT / 'apps/unfold/ops/security/cve-budgets.yaml').read_text()
