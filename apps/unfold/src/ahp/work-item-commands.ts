@@ -136,11 +136,11 @@ export function promptParts(prompt: WorkItemPrompt): Json[] {
   ];
 }
 
-const duration = (prompt: WorkItemPrompt) => Math.max(0, Date.parse(prompt.finishedAt ?? prompt.startedAt) - Date.parse(prompt.startedAt)) || 0;
+const noWorkingTime = 0;
 
 function promptTurn(prompt: WorkItemPrompt): Json {
   const turn = { id: prompt.turnId, startedAt: prompt.startedAt, message: { text: prompt.opening.text, origin: { kind: prompt.opening.origin } }, responseParts: promptParts(prompt) };
-  return prompt.finishedAt ? { ...turn, duration: duration(prompt), state: prompt.turnState ?? 'complete' } : turn;
+  return prompt.finishedAt ? { ...turn, duration: noWorkingTime, state: prompt.turnState ?? 'complete' } : turn;
 }
 
 /** The finished turn a saved note shows as. */
@@ -178,7 +178,7 @@ export function promptOpenActions(prompt: WorkItemPrompt, turnOpened = false): J
 export function promptClosedActions(prompt: WorkItemPrompt): Json[] {
   return [
     ...(prompt.reply ? [{ type: 'chat/responsePart', turnId: prompt.turnId, part: { kind: 'markdown', id: `${prompt.requestId}-reply`, content: prompt.reply } }] : []),
-    ...(prompt.ownTurn && prompt.turnState !== 'cancelled' ? [{ type: 'chat/turnComplete', turnId: prompt.turnId, duration: duration(prompt) }] : []),
+    ...(prompt.ownTurn && prompt.turnState !== 'cancelled' ? [{ type: 'chat/turnComplete', turnId: prompt.turnId, duration: noWorkingTime }] : []),
   ];
 }
 
