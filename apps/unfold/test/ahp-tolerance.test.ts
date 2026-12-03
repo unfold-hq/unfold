@@ -4,8 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { application, request } from './api-support.ts';
 import { action, connect, defaultChatOf, vscodeAgentsWindow, type Json } from './ahp-support.ts';
 import { chatConfigRefusal, debugLogsRefusal, repositoriesDirectory, resourceWriteRefusal } from '../src/ahp/host.ts';
+import { refusalPlacement, refusalReply } from '../src/ahp/refusals.ts';
 import { isActionKnownToVersion } from '../src/ahp/versions.ts';
 import { testTimeout } from './timeframes.ts';
+
+const inheritedNames = ['constructor', 'toString', '__proto__'];
+const sessionConfig = { repository: 'order-service', team: 'delivery', budgetUsd: 1 };
 
 async function attached(t: { after: (fn: () => unknown) => void }, protocolVersions = ['1.0.0', '0.10.0', '0.9.0']) {
   const server = await application();
@@ -98,6 +102,47 @@ test('resource writes, copies, moves, deletes and mkdir are refused with Permiss
   ];
   for (const [method, params] of calls) await assert.rejects(client.rpc(method, { channel: 'ahp-root://', ...params }), (error: any) => error.code === -32009 && error.message === resourceWriteRefusal, method);
   await assert.rejects(client.rpc('resourceUnknown', {}), (error: any) => error.code === -32601, 'an unknown method stays method-not-found');
+});
+
+test('an action type that is an inherited property name is refused on a session and on a chat channel exactly as any other unknown action type is, before and after the first message', { timeout: testTimeout(60_000) }, async t => {
+  const { client, session, chat, dispatch } = await startedSession(t);
+  const waiting = `ahp-session:/${randomUUID()}`;
+  await client.rpc('createSession', { channel: waiting, provider: 'unfold', config: { ...sessionConfig, title: 'Waiting' } });
+  for (const channel of [waiting, defaultChatOf(waiting)]) await client.rpc('subscribe', { channel });
+  const unsupported = (type: string) => `Unsupported action ${type}`;
+  const tooEarly = (type: string) => `${type} waits until the first message starts the session`;
+  const refusals: Array<[string, (type: string) => string]> = [[session, unsupported], [chat, unsupported], [waiting, tooEarly], [defaultChatOf(waiting), tooEarly]];
+  for (const [channel, refusal] of refusals) for (const type of ['unfold/unknown', ...inheritedNames]) {
+    const mark = client.inbox.length;
+    const refused = await dispatch(channel, { type });
+    assert.equal(refused.params.rejectionReason, refusal(type), `${type} on ${channel}`);
+    assert.deepEqual(await client.rpc('ping', {}), {});
+    assert.deepEqual(client.inbox.slice(mark).filter(message => message !== refused && JSON.stringify(message).includes(refusal(type))), [], `the refusal of ${type} on ${channel} opens no turn`);
+  }
+});
+
+test('a refused action whose type is an inherited property name gets no refusal turn, as any other action that is not a message, a Stop, an answer or an approval', () => {
+  for (const type of ['unfold/unknown', ...inheritedNames]) {
+    assert.equal(refusalPlacement(type), undefined, type);
+    assert.deepEqual(refusalReply({ type }, `Unsupported action ${type}`, undefined, randomUUID), [], type);
+  }
+  assert.equal(refusalPlacement('chat/turnStarted'), 'ownTurn');
+  assert.equal(refusalPlacement('chat/turnCancelled'), 'openTurn');
+});
+
+test('an approval mode that is an inherited property name, or only reads as a mode once turned into text, is refused like any mode Unfold does not offer', { timeout: testTimeout(60_000) }, async t => {
+  const { server, client, session, dispatch } = await startedSession(t);
+  const waiting = `ahp-session:/${randomUUID()}`;
+  await client.rpc('createSession', { channel: waiting, provider: 'unfold', config: sessionConfig });
+  await client.rpc('subscribe', { channel: waiting });
+  const refusal = 'Approvals are manual or allow-all';
+  for (const approvalMode of ['assisted', ...inheritedNames, ['allow-all']]) {
+    const sent = JSON.stringify(approvalMode);
+    await assert.rejects(client.rpc('createSession', { channel: `ahp-session:/${randomUUID()}`, provider: 'unfold', config: { ...sessionConfig, approvalMode } }), (error: any) => error.code === -32602 && error.message === refusal, `createSession with ${sent}`);
+    for (const channel of [waiting, session]) assert.equal((await dispatch(channel, { type: 'session/configChanged', config: { approvalMode } })).params.rejectionReason, refusal, `${sent} on ${channel}`);
+  }
+  for (const channel of [waiting, session]) assert.equal((await client.rpc('subscribe', { channel })).snapshot.state.config.values.approvalMode, 'manual', 'approval stays manual');
+  assert.deepEqual(server.app.store.listSessions().map(stored => stored.approval ?? 'manual'), ['manual'], 'one session, the started one, and it still asks');
 });
 
 test('setClientManagedSettingsPermissions, which VS Code 1.142 sends every host, is a notification the host ignores', async t => {

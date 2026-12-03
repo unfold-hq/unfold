@@ -474,6 +474,14 @@ test('every change to a Work Item session is refused with what to do instead, an
   assert.equal(theirs.status & 64, 0, 'another person\'s view is unchanged');
 });
 
+test('an action type that is an inherited property name is refused on a Work Item session and its chat exactly as any other unknown action type is', { timeout: testTimeout(20_000) }, async t => {
+  const { dispatch, answered } = await commanding(t);
+  const session = 'unfold:/wi-202';
+  for (const channel of [session, defaultChatOf(session)]) for (const type of ['unfold/unknown', 'constructor', 'toString', '__proto__']) {
+    assert.equal((await answered(dispatch(channel, { type }))).params.rejectionReason, workItemRefusals.readOnly, `${type} on ${channel}`);
+  }
+});
+
 
 function parkedOnQuestions(state: World): void {
   const detail = workItem('204', { state: 'needs_human', closeReason: 'question_for_person', spent: 0.75, updated: minutesAgo(30), runs: [{ id: '302', role: 'implementer', round: 1, outcome: 'stuck' }] });

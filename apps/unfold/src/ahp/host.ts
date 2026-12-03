@@ -215,12 +215,12 @@ const statusBits = { idle: 1, error: 2, inProgress: 8, inputNeeded: 24, isRead: 
 const activityMask = 31;
 const needingInput = (status: number) => (status & ~activityMask) | statusBits.inputNeeded;
 type ViewFlag = { channel: 'session' | 'chat'; field: 'isRead' | 'isArchived'; bit: number };
-const viewFlags: Record<string, ViewFlag> = {
-  'session/isReadChanged': { channel: 'session', field: 'isRead', bit: statusBits.isRead },
-  'session/isArchivedChanged': { channel: 'session', field: 'isArchived', bit: statusBits.isArchived },
-  'chat/isReadChanged': { channel: 'chat', field: 'isRead', bit: statusBits.isRead },
-  'chat/isArchivedChanged': { channel: 'chat', field: 'isArchived', bit: statusBits.isArchived },
-};
+const viewFlags = new Map<string, ViewFlag>([
+  ['session/isReadChanged', { channel: 'session', field: 'isRead', bit: statusBits.isRead }],
+  ['session/isArchivedChanged', { channel: 'session', field: 'isArchived', bit: statusBits.isArchived }],
+  ['chat/isReadChanged', { channel: 'chat', field: 'isRead', bit: statusBits.isRead }],
+  ['chat/isArchivedChanged', { channel: 'chat', field: 'isArchived', bit: statusBits.isArchived }],
+]);
 function sessionStatus(session: Session): number {
   if (session.status === 'waiting_input') return statusBits.inputNeeded;
   if (['running', 'exporting'].includes(session.status)) return statusBits.inProgress;
@@ -2019,7 +2019,7 @@ export class AgentHost {
   private async dispatchToWorkItem(client: Client, channel: string, kind: ChannelKind, publicId: string, action: Json, origin: Origin): Promise<string | undefined> {
     const entry = this.workItems.remembered(client.user, publicId);
     if (!entry || !this.workItems.allows(client.user, entry.item.team)) return 'Session not found';
-    const flag = viewFlags[String(action.type)];
+    const flag = viewFlags.get(String(action.type));
     if (flag) return this.setFlag(client, channel, kind, { publicId, activityBits: workItemStatus(entry), summary: viewer => this.workItemSummary(entry, viewer) }, action, origin, flag);
     switch (action.type) {
       case 'chat/turnCancelled': return kind === 'chat' ? this.stopWorkItem(client, channel, publicId, action, origin) : 'chat/turnCancelled is dispatched on the chat channel';
@@ -2105,7 +2105,7 @@ export class AgentHost {
       status: (changed: SideChat) => this.broadcast(session, viewer => ({ type: 'session/chatUpdated', chat: sideChatUri(changed.chatId, sessionChannel(side.publicId, viewer.scheme)), changes: { status: this.sideChats.status(changed), modifiedAt: changed.modifiedAt } }), undefined, own),
     };
     const page = this.workItemPage(entry.workItemId);
-    if (viewFlags[String(action.type)]?.channel === 'chat') { this.echo(client, channel, action, origin, own); return undefined; }
+    if (viewFlags.get(String(action.type))?.channel === 'chat') { this.echo(client, channel, action, origin, own); return undefined; }
     switch (action.type) {
       case 'chat/turnStarted': {
         if (action.message?.origin?.kind !== 'user') return 'Only a person\'s own question is asked';
@@ -2146,7 +2146,7 @@ export class AgentHost {
     if (!this.chats.owns(client.user, publicId)) return 'Session not found';
     const own = (viewer: Client) => viewer.user.id === client.user.id;
     const onChat = kind === 'chat' ? undefined : `${String(action.type)} is dispatched on the chat channel`;
-    const flag = viewFlags[String(action.type)];
+    const flag = viewFlags.get(String(action.type));
     if (flag) return this.setFlag(client, channel, kind, { publicId, activityBits: this.chats.status(publicId), summary: viewer => this.chats.summary(publicId, viewer) ?? {}, uris: viewer => ({ session: chatSessionUri(publicId, viewer.scheme), chat: chatChatUri(publicId, viewer.scheme) }) }, action, origin, flag);
     switch (action.type) {
       case 'chat/turnStarted': return onChat ?? (client.user.role === 'viewer' ? 'Viewers cannot chat with Unfold, because the chat spends from a Team\'s allowance' : this.chats.message(client.user, publicId, action, accepted => this.echo(client, channel, accepted, origin, own)));
@@ -2859,7 +2859,7 @@ export class AgentHost {
       if (this.chats.has(parsed.id)) { const refused = await this.dispatchToChat(client, channel, parsed.kind, parsed.id, action, origin); if (refused) reject(refused); return; }
       const pending = parsed.kind !== 'changeset' ? this.pending.get(parsed.id) : undefined;
       if (pending && !this.mayView(client.user, pending.user.id)) { reject('Session not found'); return; }
-      const flag = viewFlags[String(action.type)];
+      const flag = viewFlags.get(String(action.type));
       const session = pending ? undefined : this.sessionFor(client.user, channel);
       if (!pending && !session) { reject('Session not found'); return; }
       const reason = !pending && this.review.handlesConfig(action) ? (parsed.kind === 'session' ? await this.review.agentMerge(client, channel, session!, action, origin) : 'session/configChanged is dispatched on the session channel')
