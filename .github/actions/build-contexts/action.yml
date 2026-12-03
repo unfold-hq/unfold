@@ -1,5 +1,5 @@
 name: Build the container contexts
-description: Build both Unfold images into the runner's image store and hold each to its CVE budget; every base pulls without credentials, so a pull request from a fork builds them too
+description: Build both Unfold images into the runner's image store and hold each to its CVE budget; every base pulls without credentials, so a pull request from a fork builds them too. In a pull request or merge group it also builds both images from the base commit, and only findings that image lacks count; every other event holds the images to the absolute budget
 runs:
   using: composite
   steps:
@@ -12,6 +12,22 @@ runs:
         app=$!
         build --file apps/unfold/ops/agent/Dockerfile --tag unfold-agent:context apps/unfold/ops/agent
         wait "$app"
+    - name: Container build contexts of the base commit
+      if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      run: |
+        set -uo pipefail
+        base="${RUNNER_TEMP}/base"
+        if ! { git fetch --no-tags --depth 1 origin "$BASE_SHA" && git worktree add --detach "$base" "$BASE_SHA"; }; then
+          echo "::warning::Base commit ${BASE_SHA} could not be checked out; both images are held to the absolute CVE budget."
+          exit 0
+        fi
+        docker build --progress=plain --file "$base/apps/unfold/Dockerfile" --target app --tag unfold:base "$base/apps/unfold" \
+          || echo "::warning::The workbench image of base commit ${BASE_SHA} did not build; it is held to the absolute CVE budget."
+        docker build --progress=plain --file "$base/apps/unfold/ops/agent/Dockerfile" --tag unfold-agent:base "$base/apps/unfold/ops/agent" \
+          || echo "::warning::The agent image of base commit ${BASE_SHA} did not build; it is held to the absolute CVE budget."
     - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
       with:
         version: 2026.10.25
@@ -25,6 +41,7 @@ runs:
         image-name: unfold
         budgets-file: apps/unfold/ops/security/cve-budgets.yaml
         vex-dir: apps/unfold/ops/vex/statements
+        baseline-ref: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'unfold:base' || '' }}
     - name: CVE budget of the agent image
       uses: ./.github/actions/cve-gate
       with:
@@ -33,3 +50,4 @@ runs:
         image-name: unfold-agent
         budgets-file: apps/unfold/ops/security/cve-budgets.yaml
         vex-dir: apps/unfold/ops/vex/statements
+        baseline-ref: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'unfold-agent:base' || '' }}

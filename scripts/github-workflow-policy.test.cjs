@@ -146,6 +146,29 @@ test('a pull request runs the push\'s checks without write access or secrets, an
   assert.equal(verify.env.UNFOLD_REQUIRE_IMPORT_NOTES, 'true');
 });
 
+test('a pull request and a merge group count only the CVE findings the base commit\'s images lack, and the release train, the run on development and the publication hold the absolute budget', () => {
+  const contexts = actions['build-contexts'];
+  const gates = contexts.runs.steps.filter(step => step.uses === './.github/actions/cve-gate');
+  const baseBuild = contexts.runs.steps.find(step => step.name === 'Container build contexts of the base commit');
+  assert.equal(baseBuild.env.BASE_SHA, range.BASE, 'the base is the commit the pull request or the merge group lands on');
+  assert.doesNotMatch(baseBuild.run, /docker login|secrets\.|GITHUB_TOKEN/);
+  const comparing = ['pull_request', 'merge_group'];
+  const absolute = [...new Set([...Object.keys(train.on), ...Object.keys(source.on), 'workflow_dispatch', 'push'])];
+  assert.ok(absolute.includes('schedule') && absolute.includes('workflow_run') && absolute.includes('push'));
+  for (const event_name of [...comparing, ...absolute]) {
+    const compares = comparing.includes(event_name);
+    assert.equal(evaluate(baseBuild.if, { github: { event_name } }), compares, `base build on ${event_name}`);
+    assert.deepEqual(gates.map(step => evaluate(step.with['baseline-ref'], { github: { event_name } })), compares ? ['unfold:base', 'unfold-agent:base'] : ['', ''], `baseline on ${event_name}`);
+  }
+  for (const tag of ['unfold:base', 'unfold-agent:base']) assert.match(baseBuild.run, new RegExp(`--tag ${tag} `), `the base build tags ${tag}`);
+  assert.equal(actions['cve-gate'].inputs['baseline-ref'].default, '', 'the gate is absolute unless a caller names a base image');
+  for (const { file, name, job } of allJobs()) {
+    for (const step of job.steps.filter(step => step.uses === './.github/actions/cve-gate')) assert.equal(step.with['baseline-ref'], undefined, `${file}: ${name} holds the absolute budget`);
+  }
+  for (const workflow of [train, source]) assert.deepEqual(workflow.jobs['build-contexts'].steps.at(-1), { uses: './.github/actions/build-contexts' }, 'the train and the run on development call the same action, which derives its mode from the event');
+  assert.ok(publisher.jobs['unfold-release-images'].steps.some(step => step.uses === './.github/actions/cve-gate'), 'publication still runs the gate');
+});
+
 test('a pull request that changes Unfold for people carries a release note, and every image ships the notes of its release', () => {
   assert.ok(pr.jobs.gate.needs.includes('release-notes'));
   assert.match(pr.jobs['release-notes'].steps.at(-1).run, /apps\/unfold\/scripts\/changelog\.ts require --base/);
