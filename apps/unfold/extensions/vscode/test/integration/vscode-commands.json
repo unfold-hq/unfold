@@ -1,0 +1,16 @@
+{
+  "listedByGetCommands": [
+    "git.clone",
+    "revealFileInOS",
+    "unfold.now.focus",
+    "vscode.changes",
+    "vscode.diff",
+    "vscode.openFolder",
+    "workbench.action.openAgentsWindow",
+    "workbench.action.openSettings",
+    "workbench.mcp.openUserMcpJson"
+  ],
+  "notListedSoExecutedWith": {
+    "setContext": ["unfold.integrationSuite.commandCheck", true]
+  }
+}
