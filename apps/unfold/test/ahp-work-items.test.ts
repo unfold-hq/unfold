@@ -1452,3 +1452,27 @@ test('an initialize while Ploeg cannot be read leaves the Work Item channels out
   await settled(client);
   assert.ok(!client.inbox.some(message => message.method === 'root/sessionRemoved'), 'a Work Item Ploeg cannot read now is not gone');
 });
+
+test('a reconnect while Ploeg cannot be read answers with the other snapshots, leaves the Work Item channels out, and announces no removal', { timeout: testTimeout(20_000) }, async t => {
+  const f = await fixture(t);
+  const url = `${f.server.url.replace(/^http/, 'ws')}/?tkn=${f.host.issueToken({ id: 'op-1', name: 'op-1', role: 'operator' })}`;
+  const clientId = `op-1-${randomBytes(3).toString('hex')}`;
+  const asleep = connect(url);
+  t.after(() => asleep.close());
+  await asleep.open;
+  await asleep.rpc('initialize', { channel: 'ahp-root://', protocolVersions: ['0.9.0'], clientId, clientInfo: { name: 'vscode-agents-window' }, initialSubscriptions: ['ahp-root://'] });
+  asleep.close();
+  await closed(asleep.socket);
+  f.state.down = true;
+  const client = connect(url);
+  t.after(() => client.close());
+  await client.open;
+  const session = 'unfold:/wi-202';
+  const own = `unfold:/${f.unfoldSession.id}`;
+  const reconnected = await client.rpc('reconnect', { channel: 'ahp-root://', clientId, lastSeenServerSeq: 0, subscriptions: ['ahp-root://', session, defaultChatOf(session), own] });
+  assert.equal(reconnected.type, 'snapshot');
+  assert.deepEqual(reconnected.snapshots.map((snapshot: Json) => snapshot.resource), ['ahp-root://', own], 'the root and the Unfold session, whose state Ploeg does not hold');
+  assert.ok(f.state.seen.includes('work-items/202'), 'the host asked Ploeg for the Work Item');
+  await settled(client);
+  assert.ok(!client.inbox.some(message => message.method === 'root/sessionRemoved'), 'a Work Item Ploeg cannot read now is not gone');
+});
