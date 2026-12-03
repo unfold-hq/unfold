@@ -144,13 +144,35 @@ test('Request changes records the reason as a rejection and creates the next ses
   assert.match(turns.at(-1).responseParts.filter((part: Json) => part.kind === 'markdown').map((part: Json) => part.content).join('\n'), /Created a new session/);
 });
 
+const candidateFeedback = (annotations: string) => ({ text: '/act-on-feedback', origin: { kind: 'user' }, attachments: [{ type: 'annotations', label: '1 comment', displayKind: 'agentFeedback', resource: annotations, annotationIds: ['c2'], _meta: { agentFeedback: { sessionResource: 'x', feedbackItems: [{ id: 'c2', text: 'Name the constant.', resourceUri: 'vscode-agent-host://host/file/-/workspace/repository/src/order.js', range: { start: { line: 3, character: 0 }, end: { line: 4, character: 0 } } }] } } }] });
+const changeFeedback = { text: '/act-on-feedback', origin: { kind: 'user' }, attachments: [{ type: 'simple', label: '1 comment', modelRepresentation: 'The following comments were made on the code changes:', _meta: { agentFeedback: { sessionResource: 'x', feedbackItems: [{ id: 'c3', text: 'Keep the old name.', resourceUri: orderFile, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }, replies: ['Agreed'] }] } } }] };
+const changeFeedbackInstruction = 'Comments on the change:\n- `src/order.js` line 1: Keep the old name.\n  - Reply: Agreed';
+const pendingKinds = ['queued', 'steering'] as const;
+const echoOf = (clientSeq: number) => (message: Json) => message.method === 'action' && message.params.origin?.clientSeq === clientSeq;
+const instructionsOf = (store: Store, sessionId: string) => store.events(sessionId).filter(event => event.type === 'message' && (event.data as Json).role === 'operator').map(event => (event.data as Json).text);
+
+async function sessionWith(t: { after: (fn: () => unknown) => void }, state: Partial<Session>) {
+  const server = await application();
+  t.after(() => server.close());
+  const operator = { id: 'demo-operator', name: 'Demo operator', role: 'operator' as const };
+  const created = server.app.engine.create({ title: 'Feedback', objective, repositoryId: 'order-service', teamId: 'delivery', runtime: 'demo', budgetUsd: 1 }, operator);
+  server.app.store.saveSession({ ...created, ...state });
+  const issued = await request(server.url, '/api/agent-host/tokens', { method: 'POST', body: { label: 'feedback' } });
+  const client = connect(`${server.url.replace(/^http/, 'ws')}/?tkn=${issued.body.token}`);
+  t.after(() => client.close());
+  await client.open;
+  await client.rpc('initialize', { channel: 'ahp-root://', protocolVersions: ['0.9.0'], clientId: 'feedback', clientInfo: vscodeAgentsWindow, _meta: { 'vscode.ahpSessionUris': true } });
+  const chat = defaultChatOf(`ahp-session:/${created.id}`);
+  await client.rpc('subscribe', { channel: chat });
+  return { server, client, chat, created };
+}
+
 test('comments submitted from VS Code\'s feedback on a candidate open Request changes in the person\'s own turn, and need no further words', { timeout: testTimeout(60_000) }, async t => {
   const { server, client, session, chat, annotations, stored } = await reviewable(t);
   await client.rpc('subscribe', { channel: annotations });
   client.notify('dispatchAction', { channel: annotations, clientSeq: 2, action: { type: 'annotations/set', annotation: comment('c2', 'Name the constant.', 3) } });
   await client.until(message => action(message, annotations, 'annotations/set') && !message.params.rejectionReason);
-  const message = { text: '/act-on-feedback', origin: { kind: 'user' }, attachments: [{ type: 'annotations', label: '1 comment', displayKind: 'agentFeedback', resource: annotations, annotationIds: ['c2'], _meta: { agentFeedback: { sessionResource: 'x', feedbackItems: [{ id: 'c2', text: 'Name the constant.', resourceUri: 'vscode-agent-host://host/file/-/workspace/repository/src/order.js', range: { start: { line: 3, character: 0 }, end: { line: 4, character: 0 } } }] } } }] };
-  client.notify('dispatchAction', { channel: chat, clientSeq: 3, action: { type: 'chat/turnStarted', turnId: 'feedback-turn', startedAt: new Date().toISOString(), message } });
+  client.notify('dispatchAction', { channel: chat, clientSeq: 3, action: { type: 'chat/turnStarted', turnId: 'feedback-turn', startedAt: new Date().toISOString(), message: candidateFeedback(annotations) } });
   const started = await client.until(m => action(m, chat, 'chat/turnStarted') && m.params.action.turnId === 'feedback-turn');
   assert.equal(started.params.rejectionReason, undefined, 'the feedback turn is accepted');
   const asked = (await client.until(m => action(m, chat, 'chat/inputRequested'))).params.action.request;
@@ -176,12 +198,62 @@ test('feedback sent while the team can still read it becomes an instruction nami
   await client.rpc('initialize', { channel: 'ahp-root://', protocolVersions: ['0.9.0'], clientId: 'paused', clientInfo: vscodeAgentsWindow, _meta: { 'vscode.ahpSessionUris': true } });
   const chat = defaultChatOf(`ahp-session:/${created.id}`);
   await client.rpc('subscribe', { channel: chat });
-  const message = { text: '/act-on-feedback', origin: { kind: 'user' }, attachments: [{ type: 'simple', label: '1 comment', modelRepresentation: 'The following comments were made on the code changes:', _meta: { agentFeedback: { sessionResource: 'x', feedbackItems: [{ id: 'c3', text: 'Keep the old name.', resourceUri: orderFile, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }, replies: ['Agreed'] }] } } }] };
-  client.notify('dispatchAction', { channel: chat, clientSeq: 1, action: { type: 'chat/turnStarted', turnId: 'paused-feedback', startedAt: new Date().toISOString(), message } });
+  client.notify('dispatchAction', { channel: chat, clientSeq: 1, action: { type: 'chat/turnStarted', turnId: 'paused-feedback', startedAt: new Date().toISOString(), message: changeFeedback } });
   await client.until(() => server.app.store.events(created.id).some(event => event.type === 'message'));
   const recorded = server.app.store.events(created.id).find(event => event.type === 'message')!.data as Json;
-  assert.equal(recorded.text, 'Comments on the change:\n- `src/order.js` line 1: Keep the old name.\n  - Reply: Agreed');
+  assert.equal(recorded.text, changeFeedbackInstruction);
   assert.equal(recorded.role, 'operator');
+});
+
+for (const kind of pendingKinds) test(`feedback VS Code sends as a ${kind} message while the Team is running reaches the Team as each comment with its file and line, never as the bare command`, { timeout: testTimeout(60_000) }, async t => {
+  const { server, client, chat, created } = await sessionWith(t, { status: 'running' });
+  const pending = { type: 'chat/pendingMessageSet', kind, id: 'feedback-while-running', message: changeFeedback };
+  client.notify('dispatchAction', { channel: chat, clientSeq: 1, action: pending });
+  const echoed = await client.until(echoOf(1));
+  assert.equal(echoed.params.rejectionReason, undefined);
+  assert.deepEqual(echoed.params.action, pending, 'the pending message is echoed as VS Code sent it');
+  const removed = await client.until(message => action(message, chat, 'chat/pendingMessageRemoved'));
+  assert.deepEqual(removed.params.action, { type: 'chat/pendingMessageRemoved', kind, id: 'feedback-while-running' });
+  assert.ok(removed.params.serverSeq > echoed.params.serverSeq, 'the host removes the pending message after echoing it');
+  assert.deepEqual(instructionsOf(server.app.store, created.id), [changeFeedbackInstruction], 'the instruction a typed turn with the same feedback becomes');
+});
+
+for (const kind of pendingKinds) test(`feedback VS Code sends as a ${kind} message on a candidate that waits for review opens Request changes with the comments, and starts no instruction`, { timeout: testTimeout(60_000) }, async t => {
+  const { server, client, session, chat, annotations, stored } = await reviewable(t);
+  await client.rpc('subscribe', { channel: annotations });
+  client.notify('dispatchAction', { channel: annotations, clientSeq: 2, action: { type: 'annotations/set', annotation: comment('c2', 'Name the constant.', 3) } });
+  await client.until(message => action(message, annotations, 'annotations/set') && !message.params.rejectionReason);
+  const asVsCodeLeftThem = server.app.store.getSecret(`ahp-annotations:${stored().id}`);
+  const pending = { type: 'chat/pendingMessageSet', kind, id: 'feedback-on-candidate', message: candidateFeedback(annotations) };
+  client.notify('dispatchAction', { channel: chat, clientSeq: 3, action: pending });
+  const echoed = await client.until(echoOf(3));
+  assert.equal(echoed.params.rejectionReason, undefined, 'the feedback is accepted');
+  assert.deepEqual(echoed.params.action, pending, 'the pending message is echoed as VS Code sent it');
+  const removed = await client.until(message => action(message, chat, 'chat/pendingMessageRemoved'));
+  assert.deepEqual(removed.params.action, { type: 'chat/pendingMessageRemoved', kind, id: 'feedback-on-candidate' });
+  const asked = (await client.until(message => action(message, chat, 'chat/inputRequested'))).params.action.request;
+  assert.equal(asked.questions[0].title, 'What should change?');
+  assert.equal(asked.questions[0].required, false, 'the comments are reason enough');
+  assert.match(asked.questions[0].message, /`src\/order\.js` line 4-5: Name the constant\./);
+  assert.deepEqual(instructionsOf(server.app.store, stored().id), [], 'no instruction starts on the candidate');
+  assert.deepEqual(server.app.store.getSecret(`ahp-annotations:${stored().id}`), asVsCodeLeftThem, 'a comment\'s state stays VS Code\'s to set, as on a typed turn');
+  client.notify('dispatchAction', { channel: chat, clientSeq: 4, action: { type: 'chat/inputCompleted', requestId: asked.id, response: 'accept', answers: textAnswer('') } });
+  await client.until(message => message.method === 'root/sessionAdded' && message.params.summary.resource !== session);
+  const next = server.app.store.listSessions().find(item => item.previousSessionId === stored().id)!;
+  assert.equal(instructionsOf(server.app.store, next.id).length, 1, 'the comments are sent once');
+  assert.match(instructionsOf(server.app.store, next.id)[0], /`src\/order\.js` line 4-5: Name the constant\./);
+});
+
+test('queued feedback on a candidate that takes no change request is refused with the sentence a typed turn with the same feedback gets', { timeout: testTimeout(60_000) }, async t => {
+  const { server, client, chat, created } = await sessionWith(t, { status: 'completed', sourceTask: { key: 'imported' } as never });
+  const message = candidateFeedback(annotationsChannel(`ahp-session:/${created.id}`));
+  client.notify('dispatchAction', { channel: chat, clientSeq: 1, action: { type: 'chat/turnStarted', turnId: 'typed-feedback', startedAt: new Date().toISOString(), message } });
+  const typed = (await client.until(echoOf(1))).params.rejectionReason;
+  assert.match(typed, /^This candidate waits for your review\./);
+  client.notify('dispatchAction', { channel: chat, clientSeq: 2, action: { type: 'chat/pendingMessageSet', kind: 'queued', id: 'refused-feedback', message } });
+  assert.equal((await client.until(echoOf(2))).params.rejectionReason, typed);
+  assert.deepEqual(instructionsOf(server.app.store, created.id), [], 'no instruction starts');
+  assert.deepEqual(server.app.store.events(created.id).filter(event => event.type === 'choice.offered'), [], 'and no question opens');
 });
 
 test('VS Code\'s Agent Merge never accepts a candidate: it is refused with where to accept, and the candidate keeps waiting for review', { timeout: testTimeout(60_000) }, async t => {
