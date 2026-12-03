@@ -19,7 +19,16 @@ runs:
         mise -C apps/unfold exec -- npm ci --no-audit --no-fund
         mise -C apps/unfold exec -- npm ci --no-audit --no-fund --prefix extensions/vscode
     - name: Run the extension in VS Code against the deterministic demo, headless
+      id: suite
       shell: bash
       env:
         UNFOLD_VSCODE_TARGETS: ${{ inputs.targets }}
       run: xvfb-run -a mise run vscode-integration
+    - name: Write the suite's result to the job summary
+      if: always()
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+        OUTCOME: ${{ steps.suite.outcome }}
+      run: |
+        echo "VS Code integration ($TARGETS): $OUTCOME" >> "$GITHUB_STEP_SUMMARY"

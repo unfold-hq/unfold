@@ -12,7 +12,13 @@ runs:
       id: prerequisites
       shell: bash
       run: bash scripts/tutorial-smoke.sh --check
+    - name: Install Unfold's packages
+      if: steps.prerequisites.outputs.ready == 'true'
+      shell: bash
+      run: |
+        mise trust apps/unfold/mise.toml
+        mise -C apps/unfold exec -- npm ci --no-audit --no-fund
     - name: Start and stop the deterministic demo
       if: steps.prerequisites.outputs.ready == 'true'
       shell: bash
-      run: mise trust apps/unfold/mise.toml && bash scripts/tutorial-smoke.sh
+      run: bash scripts/tutorial-smoke.sh

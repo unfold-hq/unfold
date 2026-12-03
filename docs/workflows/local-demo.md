@@ -3,7 +3,7 @@ type: tutorial
 audience: [owner, operator, integrator, contributor]
 owner: unfold
 last_verified: 2026-10-01
-verified_by: "Read apps/unfold/scripts/unified-demo.ts (prerequisite commands, ready/stopped/smoke-passed events, environment settings, cleanup), apps/unfold/package.json, root mise.toml and apps/ploeg/go.mod; on 2026-10-01 ran mise run demo-record, npm run replay:check and mise run demo-replay-conformance for the hosted replay section; on 2026-10-04 moved the recording into the site build and ran mise run demo-record and the site build"
+verified_by: "The mise run setup step was added on 2026-12-03 after mise run demo-unified failed in a fresh checkout with ERR_MODULE_NOT_FOUND for ws and passed after npm ci in apps/unfold. Read apps/unfold/scripts/unified-demo.ts (prerequisite commands, ready/stopped/smoke-passed events, environment settings, cleanup), apps/unfold/package.json, root mise.toml and apps/ploeg/go.mod; on 2026-10-01 ran mise run demo-record, npm run replay:check and mise run demo-replay-conformance for the hosted replay section; on 2026-10-04 moved the recording into the site build and ran mise run demo-record and the site build"
 ---
 
 # Local shared execution demonstration
@@ -14,9 +14,10 @@ verified_by: "Read apps/unfold/scripts/unified-demo.ts (prerequisite commands, r
 
 Unfold pins one Ploeg release, so one Unfold revision names both applications, including the [shared execution contract](../../apps/unfold/docs/contracts/ploeg-execution.md). The launcher builds Ploeg's HTTP helper against the Ploeg Go module that `apps/unfold/scripts/unified-demo/go.mod` pins. Use a regular macOS or Linux user with Node 24 through mise, Go 1.26 or later, Git and PostgreSQL 17 or later (`initdb` and `postgres`) on PATH. Go fetches the pinned Ploeg module and its dependencies when its cache is cold. The launcher does not install software or start a system PostgreSQL service.
 
-From the Unfold root:
+From the Unfold root, install the tools and Unfold's npm packages once, then start the launcher:
 
 ```sh
+mise run setup
 mise run demo-unified
 ```
 
