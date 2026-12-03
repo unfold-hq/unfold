@@ -221,7 +221,8 @@ test('a pull request to development runs the fast jobs, and the merge queue, a m
   }
   assert.equal(pr.jobs.typecheck.steps.at(-1).run, 'mise -C apps/unfold exec -- npm run typecheck');
   assert.deepEqual(pr.jobs['vscode-integration'].steps.at(-1), { if: "steps.scope.outputs.run == 'true'", uses: './.github/actions/vscode-integration' }, 'the pull request runs the suite through the same action as the weekly run');
-  assert.equal(actions['vscode-integration'].runs.steps.at(-1).run, 'xvfb-run -a mise run vscode-integration', 'the extension runs in a real, headless VS Code');
+  assert.equal(actions['vscode-integration'].runs.steps.find(step => step.id === 'suite').run, 'xvfb-run -a mise run vscode-integration', 'the extension runs in a real, headless VS Code');
+  assert.deepEqual(actions['vscode-integration'].runs.steps.at(-1).if, 'always()', 'each leg writes its own result to the job summary, red or green');
   assert.deepEqual(pr.jobs['vscode-integration'].steps.find(step => step.id === 'scope').env, { EVENT: '${{ github.event_name }}', ...range }, 'the suite reads the same range as the other pull request checks');
 });
 
@@ -236,6 +237,13 @@ test('the VS Code integration suite also runs weekly and on command against the 
   assert.equal(job.env.MISE_AUTO_INSTALL, 'false');
   for (const { file, job: other } of allJobs()) assert.ok(![].concat(other.needs ?? []).includes('vscode-integration') || file === 'on_pull_request.yml', `${file}: nothing waits for the weekly run`);
   assert.equal(actions['vscode-integration'].inputs.targets.default, 'stable,insiders');
+});
+
+test('the weekly demo smoke installs Unfold\'s packages before it starts the demo', () => {
+  const steps = actions['tutorial-smoke'].runs.steps;
+  const install = steps.findIndex(step => (step.run ?? '').includes('mise -C apps/unfold exec -- npm ci'));
+  const smoke = steps.findIndex(step => step.run === 'bash scripts/tutorial-smoke.sh');
+  assert.ok(install >= 0 && install < smoke, 'npm ci runs in apps/unfold before the smoke script');
 });
 
 test('the pull request gate waits for every job except the advisory ones, and passes only when each that had to run succeeded', () => {
