@@ -275,3 +275,26 @@ The refusals of the 2026-11-19 stance stand and gain names. The host advertises 
 ### Amendment, 2026-11-26: older turns load on request
 
 A chat cut at 200 turns named `turnsNextCursor`, but `fetchTurns` answered an empty page, so VS Code 1.148 could not scroll past the window and its Find searched only the last 200 turns (the [VS Code 1.148 fit report](../research/2026-11-26-vscode-1-148-fit.md), finding M27). The host now answers `fetchTurns` as AHP 1.1.0 asks: before it answers `{}`, it sends the requesting client a `chat/turnsLoaded` with the page of turns before the cursor and the next cursor, or none at the first turn. A page holds at most 200 turns, the size of the snapshot window, so one page costs the client no more than the snapshot did; a smaller positive `limit` gives a smaller page. The page goes to the requesting client alone, because each client holds its own window. Only a session's own chat cuts its history, so it is the only kind with a cursor to recognise; the others send their whole history. A cursor the chat does not hold is refused with `-32602`, and another person's chat gets the same `-32001` as a session that does not exist. The cases are in `test/ahp-continuity.test.ts`. Not yet exercised against a desktop VS Code.
+
+## Update, 2026-12-03: VS Code 1.149
+
+Read against the 1.148.0 and 1.149.0 source tags ([dossier](../research/2026-12-03-vscode-1-149-fit.md)). The client's offered versions (`1.0.0, 0.10.0, 0.9.0`) and the vendored protocol, AHP `1928cd4e`, are unchanged, also on VS Code's main. The one change to the vendored protocol is an optional `idToken` on `authenticate`, which the client sends only for a protected resource an agent lists. Every new `vscode.*` flag is opt-in; the host advertises none of them.
+
+Three corrections to the 2026-11-26 update:
+
+- It said `authenticate` answers `{}` for any resource. Later that day the host began to refuse every `authenticate` with `-32602` and a plain reason, as AHP requires for a resource a host did not advertise. It reads none of the parameters, so no token, ID token or account id is stored or logged. The host lists no protected resource, so a 1.149 client never calls the command.
+- It named three mirrored root keys. The client mirrors every setting whose schema names an agent-host key at the widest scope, about fifty keys, in one `root/configChanged` at connect and after every reconnect. 1.149 adds `gitCoalesceReads`, `modelRouter.decisionModel` and `programmaticToolCalling`, and sends `computerUseEnabled` to remote hosts where 1.148 kept it local. The host looks at no key name: it echoes the action to its sender and neither stores nor logs it.
+- It took over the dossier's claim that a client does not re-subscribe a channel that a snapshot `reconnect` left out. For a WebSocket host it does, in 1.148 as in 1.149, because the connection factory always supplies an authentication resolver. Leaving a lost channel out therefore costs one refused `subscribe` per channel, and `root/sessionRemoved` is what updates the client's session list.
+
+One request is new and unasked: `vscode/detachSessionsFromWorkspace`, sent when a workspace file on the host goes away. The host answers `-32601`, which the client swallows.
+
+The refusals of the 2026-11-19 stance gain names. The host does not confirm `vscode.clientForwarding`, which a client offers to Dev Container connections only, so no Git credential, SSH agent or GPG agent of a person is forwarded to it. It advertises no Dev Container key, no `multipleWorkingDirectories` capability and neither of the changeset operations `list-base-branches` and `set-base-branch`, so no client chooses the base of a Work Item's pull request. For VS Code 1.150 it will advertise neither `modelSourceRegistration`, under which a client registers a person's own model provider keys with a host, nor `vscode.pluginManagement`.
+
+Three things are not right as the host stands, and one deviates from AHP:
+
+- A question the host puts to a person is a turn of its own, and once it is answered the host publishes the time the person took as the turn's `duration`. Since 1.149 VS Code shows that number under the turn as working time.
+- Review comments submitted while a session's chat is busy arrive as `chat/pendingMessageSet`, where the host does not read them, so the Team receives the bare command. 1.149 also sends feedback this way when no window shows the chat.
+- The table of view-flag actions is a plain object indexed by the client's `action.type`, so a type named after an inherited property, such as `constructor`, is refused with the wrong reason. No state changes.
+- AHP has required since 1.0.0 that a subscribe without `view.turns` gets every retained turn. The host cuts every chat snapshot to 200 turns and sets a cursor. VS Code pages back through `fetchTurns`; a client that does not page shows a shortened transcript.
+
+The fixes, the tests that pin the above and the open decisions are recorded in the dossier's plan, not here. Not exercised against a desktop VS Code.
