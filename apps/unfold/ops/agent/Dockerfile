@@ -10,6 +10,7 @@ ARG NPM_UNDICI_VERSION=6.29.1
 
 FROM ${WOLFI_BASE_IMAGE} AS node
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
+ && sed -i 's/[<>=~].*//' /etc/apk/world \
  && apk upgrade --no-cache \
  && apk add --no-cache nodejs-24 npm \
  && node --version | grep -q '^v24\.' \
