@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { describeDrift, noticeDrift, readShipped } from './notice.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const expected = 'Apache-2.0';
@@ -80,7 +81,6 @@ for (const [doc, target] of [['README.md', '](LICENSE)'], ['README.md', '../../d
 const permittedRuntimeLicences = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0']);
 const runtimeDependencies = Object.entries(JSON.parse(read('package.json') ?? '{}').dependencies ?? {});
 for (const [name, version] of runtimeDependencies) {
-  if (!notice?.includes(`${name} ${version}`)) failures.push(`NOTICE does not name the runtime dependency ${name} ${version} that the image ships`);
   const installed = read(`node_modules/${name}/package.json`);
   if (!installed) continue;
   const metadata = JSON.parse(installed);
@@ -88,6 +88,7 @@ for (const [name, version] of runtimeDependencies) {
   if (!permittedRuntimeLicences.has(metadata.license)) failures.push(`runtime dependency ${name} is licensed "${metadata.license}", which is not one of ${[...permittedRuntimeLicences].join(', ')}`);
   if (!read(`node_modules/${name}/LICENSE`)) failures.push(`runtime dependency ${name} ships no LICENSE file, so its licence text would not travel in the image`);
 }
+if (notice && read('package-lock.json')) failures.push(...noticeDrift(notice, readShipped(root)).map(describeDrift));
 if (runtimeDependencies.length && !(read('Dockerfile') ?? '').includes('npm ci --omit=dev')) failures.push('Dockerfile does not install the runtime dependencies with npm ci --omit=dev, so the image would ship without them');
 
 const reuseToml = read('REUSE.toml');
