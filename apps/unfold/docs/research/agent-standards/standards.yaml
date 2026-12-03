@@ -1520,8 +1520,8 @@ standards:
   use_cases:
   - title: Desktop qualification pass of the AHP host
     where: AHP host (apps/unfold/src/ahp), VS Code
-    how: 'Proposed: run the desktop pass against VS Code 1.148 so the handled commands are seen rendering, and replace the
-      fetchTurns stub, which 1.148 now calls on scroll-up and Find (M27 of the 1.148 dossier; Unfold ADR 0012).'
+    how: 'Proposed: run the desktop pass against VS Code 1.149 so the handled commands are seen rendering, fetchTurns among
+      them, which pages older turns since pull request 262 (Unfold ADR 0012).'
     effort: S
     value: Nothing in the host counts as supported until it renders on a desktop.
   - title: Live Run commands as background work with Stop
