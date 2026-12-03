@@ -750,6 +750,29 @@
       }
     },
     {
+      "description": "apps/unfold/NOTICE names every package the image ships at the version package-lock.json locks, and npm run license:check fails when they differ, so a bump of ws once waited two days for a person to edit NOTICE. This rewrites those versions from the lockfile after a runtime dependency update or lock-file maintenance. It needs no install: the script reads only the lockfile and NOTICE. The homelab's allowedCommands must list this command; docs/operations/ci-troubleshooting.md has the entry.",
+      "matchManagers": ["npm"],
+      "matchFileNames": ["apps/unfold/package.json"],
+      "matchDepTypes": ["dependencies"],
+      "postUpgradeTasks": {
+        "commands": ["node scripts/notice.mjs --write"],
+        "workingDirTemplate": "{{{packageFileDir}}}",
+        "fileFilters": ["**/NOTICE"],
+        "executionMode": "update"
+      }
+    },
+    {
+      "description": "Lock-file maintenance can move a package the Unfold image ships, so it rewrites NOTICE with the same command as a runtime dependency update.",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "matchFileNames": ["apps/unfold/package.json"],
+      "postUpgradeTasks": {
+        "commands": ["node scripts/notice.mjs --write"],
+        "workingDirTemplate": "{{{packageFileDir}}}",
+        "fileFilters": ["**/NOTICE"],
+        "executionMode": "update"
+      }
+    },
+    {
       "description": "Lock-file maintenance regenerates a pnpm lockfile with the same global pnpm, which drops the lockfile's first document and with it the packageManagerDependencies record a frozen install needs (#784). The same corepack command restores it. The rule names each pnpm project, because in an npm project the command would write a stray pnpm-lock.yaml.",
       "matchUpdateTypes": ["lockFileMaintenance"],
       "matchFileNames": ["apps/site/package.json"],

@@ -32,6 +32,7 @@
     "design:build": "node scripts/build-design.mjs",
     "design:check": "node scripts/build-design.mjs --check",
     "license:check": "node scripts/license-check.mjs",
+    "notice": "node scripts/notice.mjs --write",
     "license:reuse": "uvx --from 'reuse[charset-normalizer]==6.2.0' reuse lint",
     "extension:build": "npm --prefix extensions/vscode run compile",
     "extension:test": "npm --prefix extensions/vscode test",
