@@ -3,10 +3,8 @@ ARG REGISTRY_CHAINGUARD=cgr.dev
 ARG WOLFI_BASE_IMAGE=${REGISTRY_CHAINGUARD}/chainguard/wolfi-base:latest@sha256:2c12da5496e21e99003b3db3b9246f025e53d533c4df334205391260f1e8f85b
 # renovate: datasource=npm depName=opencode-ai
 ARG OPENCODE_VERSION=1.19.5
-# renovate: datasource=npm depName=brace-expansion
-ARG NPM_BRACE_EXPANSION_VERSION=5.0.12
-# renovate: datasource=npm depName=undici
-ARG NPM_UNDICI_VERSION=6.29.1
+# renovate: datasource=npm depName=minimatch
+ARG NPM_MINIMATCH_VERSION=11.0.8
 
 FROM ${WOLFI_BASE_IMAGE} AS node
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
@@ -19,8 +17,7 @@ RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
 
 FROM node AS fetch
 ARG OPENCODE_VERSION
-ARG NPM_BRACE_EXPANSION_VERSION
-ARG NPM_UNDICI_VERSION
+ARG NPM_MINIMATCH_VERSION
 ARG TARGETARCH
 WORKDIR /tmp/opencode
 RUN case "${TARGETARCH}" in amd64) platform=x64 ;; arm64) platform=arm64 ;; *) echo "unsupported TARGETARCH ${TARGETARCH}" >&2; exit 1 ;; esac \
@@ -29,7 +26,7 @@ RUN case "${TARGETARCH}" in amd64) platform=x64 ;; arm64) platform=arm64 ;; *) e
  && install -m 0755 package/bin/opencode /opencode \
  && /opencode --version
 WORKDIR /npm-patches
-RUN for spec in "brace-expansion@${NPM_BRACE_EXPANSION_VERSION}" "undici@${NPM_UNDICI_VERSION}"; do \
+RUN for spec in "minimatch@${NPM_MINIMATCH_VERSION}"; do \
       name="${spec%@*}" && npm pack --quiet "${spec}" && install -d "${name}" && tar -xzf "${name}-${spec##*@}.tgz" -C "${name}" --strip-components=1 && rm "${name}-${spec##*@}.tgz"; \
     done
 
