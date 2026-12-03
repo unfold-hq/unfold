@@ -474,6 +474,14 @@ test('every change to a Work Item session is refused with what to do instead, an
   assert.equal(theirs.status & 64, 0, 'another person\'s view is unchanged');
 });
 
+test('an action type that is an inherited property name is refused on a Work Item session and its chat exactly as any other unknown action type is', { timeout: testTimeout(20_000) }, async t => {
+  const { dispatch, answered } = await commanding(t);
+  const session = 'unfold:/wi-202';
+  for (const channel of [session, defaultChatOf(session)]) for (const type of ['unfold/unknown', 'constructor', 'toString', '__proto__']) {
+    assert.equal((await answered(dispatch(channel, { type }))).params.rejectionReason, workItemRefusals.readOnly, `${type} on ${channel}`);
+  }
+});
+
 
 function parkedOnQuestions(state: World): void {
   const detail = workItem('204', { state: 'needs_human', closeReason: 'question_for_person', spent: 0.75, updated: minutesAgo(30), runs: [{ id: '302', role: 'implementer', round: 1, outcome: 'stuck' }] });
@@ -694,6 +702,48 @@ test('rejecting a proposed Work Item sends the reason to Ploeg', { timeout: test
   f.dispatch(chat, { type: 'chat/inputCompleted', requestId: asked.id, response: 'accept', answers: picked('reject', 'Out of scope for this quarter.') });
   await f.replied(chat, /^Rejected #203: Out of scope for this quarter\.$/);
   assert.deepEqual(f.state.writes.map(write => [write.path, JSON.parse(write.body)]), [['work-items/203/reject', { reason: 'Out of scope for this quarter.' }]]);
+});
+
+const fortyFiveMinutes = 45 * 60_000;
+const finishedTurn = async (f: Awaited<ReturnType<typeof commanding>>, chat: string, turnId: string): Promise<Json> => (await f.client.rpc('subscribe', { channel: chat })).snapshot.state.turns.find((turn: Json) => turn.id === turnId);
+const turnCompleted = (f: Awaited<ReturnType<typeof commanding>>, chat: string, turnId: string) => f.client.until(message => action(message, chat, 'chat/turnComplete') && message.params.action.turnId === turnId);
+
+test('an approval a person gives 45 minutes after the host asked reports no working time, in its finished turn and in its chat/turnComplete', { timeout: testTimeout(20_000) }, async t => {
+  const f = await commanding(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const chat = defaultChatOf('unfold:/wi-203');
+  const asked = (await f.client.rpc('subscribe', { channel: chat })).snapshot.state.activeTurn;
+  t.mock.timers.tick(fortyFiveMinutes);
+  f.dispatch(chat, { type: 'chat/inputCompleted', requestId: asked.responseParts.find((part: Json) => part.kind === 'inputRequest').request.id, response: 'accept', answers: picked('approve') });
+  assert.equal((await turnCompleted(f, chat, asked.id)).params.action.duration, 0, 'the 45 minutes the question waited are not working time');
+  const answered = await finishedTurn(f, chat, asked.id);
+  assert.deepEqual([answered.state, answered.duration, answered.startedAt], ['complete', 0, asked.startedAt], 'the finished turn still starts when the host asked');
+});
+
+test('a restart a person confirms 45 minutes after the host asked reports no working time, in its finished turn and in its chat/turnComplete', { timeout: testTimeout(20_000) }, async t => {
+  const f = await commanding(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const chat = defaultChatOf('unfold:/wi-206');
+  await f.client.rpc('subscribe', { channel: chat });
+  f.dispatch(chat, { type: 'chat/turnResume', turnId: 'wi-206-round-0-1' });
+  const question = (await f.requested(chat)).params.action.request;
+  const asked = f.client.inbox.find(message => action(message, chat, 'chat/turnStarted'))!.params.action;
+  t.mock.timers.tick(fortyFiveMinutes);
+  f.dispatch(chat, { type: 'chat/inputCompleted', requestId: question.id, response: 'accept', answers: picked('restart') });
+  assert.equal((await turnCompleted(f, chat, asked.turnId)).params.action.duration, 0, 'the 45 minutes the question waited are not working time');
+  const answered = await finishedTurn(f, chat, asked.turnId);
+  assert.deepEqual([answered.state, answered.duration, answered.startedAt], ['complete', 0, asked.startedAt], 'the finished turn still starts when the host asked');
+});
+
+test('a question a person dismisses with Stop 45 minutes after the host asked reports no working time in its cancelled turn', { timeout: testTimeout(20_000) }, async t => {
+  const f = await commanding(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const chat = defaultChatOf('unfold:/wi-203');
+  const asked = (await f.client.rpc('subscribe', { channel: chat })).snapshot.state.activeTurn;
+  t.mock.timers.tick(fortyFiveMinutes);
+  assert.equal((await f.answered(f.dispatch(chat, { type: 'chat/turnCancelled', turnId: asked.id }))).params.rejectionReason, undefined, 'Stop on the question\'s own turn dismisses the question');
+  const dismissed = await finishedTurn(f, chat, asked.id);
+  assert.deepEqual([dismissed.state, dismissed.duration, dismissed.startedAt], ['cancelled', 0, asked.startedAt], 'the dismissed turn still starts when the host asked');
 });
 
 test('Stop on a running Work Item only asks whether to withdraw it, and nothing happens without a confirmation', { timeout: testTimeout(20_000) }, async t => {
@@ -1449,6 +1499,30 @@ test('an initialize while Ploeg cannot be read leaves the Work Item channels out
   const session = 'unfold:/wi-202';
   const initialized = await client.rpc('initialize', { channel: 'ahp-root://', protocolVersions: ['0.9.0'], clientId: `op-1-${randomBytes(3).toString('hex')}`, clientInfo: { name: 'vscode-agents-window' }, initialSubscriptions: ['ahp-root://', session, defaultChatOf(session)] });
   assert.deepEqual(initialized.snapshots.map((snapshot: Json) => snapshot.resource), ['ahp-root://']);
+  await settled(client);
+  assert.ok(!client.inbox.some(message => message.method === 'root/sessionRemoved'), 'a Work Item Ploeg cannot read now is not gone');
+});
+
+test('a reconnect while Ploeg cannot be read answers with the other snapshots, leaves the Work Item channels out, and announces no removal', { timeout: testTimeout(20_000) }, async t => {
+  const f = await fixture(t);
+  const url = `${f.server.url.replace(/^http/, 'ws')}/?tkn=${f.host.issueToken({ id: 'op-1', name: 'op-1', role: 'operator' })}`;
+  const clientId = `op-1-${randomBytes(3).toString('hex')}`;
+  const asleep = connect(url);
+  t.after(() => asleep.close());
+  await asleep.open;
+  await asleep.rpc('initialize', { channel: 'ahp-root://', protocolVersions: ['0.9.0'], clientId, clientInfo: { name: 'vscode-agents-window' }, initialSubscriptions: ['ahp-root://'] });
+  asleep.close();
+  await closed(asleep.socket);
+  f.state.down = true;
+  const client = connect(url);
+  t.after(() => client.close());
+  await client.open;
+  const session = 'unfold:/wi-202';
+  const own = `unfold:/${f.unfoldSession.id}`;
+  const reconnected = await client.rpc('reconnect', { channel: 'ahp-root://', clientId, lastSeenServerSeq: 0, subscriptions: ['ahp-root://', session, defaultChatOf(session), own] });
+  assert.equal(reconnected.type, 'snapshot');
+  assert.deepEqual(reconnected.snapshots.map((snapshot: Json) => snapshot.resource), ['ahp-root://', own], 'the root and the Unfold session, whose state Ploeg does not hold');
+  assert.ok(f.state.seen.includes('work-items/202'), 'the host asked Ploeg for the Work Item');
   await settled(client);
   assert.ok(!client.inbox.some(message => message.method === 'root/sessionRemoved'), 'a Work Item Ploeg cannot read now is not gone');
 });

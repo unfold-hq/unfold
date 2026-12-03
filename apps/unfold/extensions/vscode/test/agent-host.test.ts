@@ -6,7 +6,7 @@ import { chmod, lstat, mkdtemp, readFile, readdir, readlink, rm, stat, symlink, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  SettingsFileError, agentHostStore, agentHostTokenId, agentsWindowFolder, agentsWindowState, agentsWindowStatusText, foldersByLastPick, attachAgentHost, connectionAddress, detachAgentHost, editSetting, editorWindowOf, fileStore, hasAgentHost, isAgentsWindowWorkspace,
+  SettingsFileError, agentHostStore, agentHostTokenId, agentsWindowFolder, agentsWindowState, agentsWindowStatusText, foldersByLastPick, attachAgentHost, connectionAddress, detachAgentHost, editSetting, editorWindowOf, fileStore, hasAgentHost, isAgentsWindow, isAgentsWindowWorkspace,
   agentHostsSyncIgnored, isUnfoldAgentHostName, probeAgentHostToken, registerAgentHostInPlaceOfEntry, userSettingsFile, withAgentHost, withAgentHostNames, withAgentHostsSyncIgnored, withoutIssuedAgentHost,
   type AgentHostEntry, type AgentHostStore, type AttachRequest, type RegisterRequest, type RegistrationResult, type SettingsConfiguration, type TokenProbe,
 } from '../src/agent-host.ts';
@@ -349,6 +349,43 @@ test('the Agents window is recognised by the workspace file VS Code opens in it,
   assert.equal(isAgentsWindowWorkspace({ scheme: 'file', path: '/home/ryan/projects/unfold.code-workspace' }), false);
   assert.equal(isAgentsWindowWorkspace({ scheme: 'untitled', path: '/agent-sessions.code-workspace' }), false, 'an untitled workspace is an editor window');
   assert.equal(isAgentsWindowWorkspace({ scheme: 'file', path: '/home/ryan/agent-sessions.code-workspace.bak' }), false);
+});
+
+const agentsWindowFile = { scheme: 'file', path: '/home/dev/.config/Code/User/agent-sessions.code-workspace' };
+const projectFile = { scheme: 'file', path: '/home/dev/projects/unfold.code-workspace' };
+
+test('where VS Code answers workspace.isAgentManaged, that flag decides whether this is the Agents window, whatever the workspace file is called', () => {
+  assert.equal(isAgentsWindow({ workspaceFile: projectFile, isAgentManaged: true }), true, 'the flag says Agents window under another file name');
+  assert.equal(isAgentsWindow({ workspaceFile: undefined, isAgentManaged: true }), true, 'the flag says Agents window without a workspace file');
+  assert.equal(isAgentsWindow({ workspaceFile: agentsWindowFile, isAgentManaged: false }), false, 'an editor window that shows a workspace file named like the Agents window\'s stays an editor window');
+  assert.equal(isAgentsWindow({ workspaceFile: agentsWindowFile, isAgentManaged: true }), true);
+  assert.equal(isAgentsWindow({ workspaceFile: projectFile, isAgentManaged: false }), false);
+});
+
+test('a VS Code that refuses workspace.isAgentManaged without its API proposal is recognised by the workspace file name', () => {
+  const refusing = (workspaceFile: { scheme: string; path: string } | undefined) => ({
+    workspaceFile,
+    get isAgentManaged(): boolean {
+      throw new Error('Extension \'unfold-hq.unfold-workbench\' CANNOT use API proposal: agentSessionsWorkspace.\nIts package.json#enabledApiProposals-property declares: [] but NOT agentSessionsWorkspace.');
+    },
+  });
+  assert.equal(isAgentsWindow(refusing(agentsWindowFile)), true);
+  assert.equal(isAgentsWindow(refusing(projectFile)), false);
+  assert.equal(isAgentsWindow(refusing(undefined)), false);
+});
+
+test('a VS Code older than workspace.isAgentManaged is recognised by the workspace file name, as before', () => {
+  assert.equal(isAgentsWindow({ workspaceFile: agentsWindowFile }), true);
+  assert.equal(isAgentsWindow({ workspaceFile: projectFile }), false);
+  assert.equal(isAgentsWindow({ workspaceFile: undefined }), false, 'a folder or empty editor window');
+  assert.equal(isAgentsWindow({ workspaceFile: agentsWindowFile, isAgentManaged: undefined }), true);
+});
+
+test('a workspace.isAgentManaged that is not a boolean is never read as an answer', () => {
+  for (const value of ['true', 'false', 0, 1, null, {}, () => true]) {
+    assert.equal(isAgentsWindow({ workspaceFile: agentsWindowFile, isAgentManaged: value }), true, `${JSON.stringify(value) ?? String(value)} leaves the Agents window's file name to decide`);
+    assert.equal(isAgentsWindow({ workspaceFile: projectFile, isAgentManaged: value }), false, `${JSON.stringify(value) ?? String(value)} leaves another file name to decide`);
+  }
 });
 
 function registerRequest(store: AgentHostStore, overrides: Partial<RegisterRequest> & { probed?: TokenProbe; result?: RegistrationResult } = {}) {

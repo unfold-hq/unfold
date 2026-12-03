@@ -98,7 +98,7 @@ test('the four action tools approve, reject, retry and hand back, each confirmed
 test('the extension declares that it runs in the Agents window, and stays quiet there', () => {
   assert.deepEqual(manifest.capabilities.agentsWindow, { supported: true }, 'VS Code 1.143 reads capabilities.agentsWindow.supported without an API proposal');
   assert.equal(manifest.enabledApiProposals, undefined, 'no proposal is needed for it');
-  assert.match(source, /inAgentsWindow = isAgentsWindowWorkspace\(vscode\.workspace\.workspaceFile\)/);
+  assert.match(source, /inAgentsWindow = isAgentsWindow\(vscode\.workspace\)/, 'VS Code\'s own flag is asked first, and the workspace file name where it gives none');
   assert.match(source, /private async registerEditorWindow[^]*?if \(this\.inAgentsWindow \|\|/, 'the Agents window never claims the editor-window links');
   assert.match(source, /if \(!this\.inAgentsWindow\) \{\s*await this\.announceNeedsYou/, 'notifications come from the editor window only');
 });

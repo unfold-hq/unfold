@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const vscode = require('vscode');
 const { parse } = require('jsonc-parser');
+const vscodeCommands = require('../vscode-commands.json');
 
 const target = process.env.UNFOLD_INTEGRATION_TARGET;
 const extensionId = process.env.UNFOLD_INTEGRATION_EXTENSION;
@@ -81,6 +82,16 @@ describe(`Unfold in VS Code ${target} ${vscode.version}`, function () {
     const contributed = extension().packageJSON.contributes.commands.map(entry => entry.command);
     assert.deepEqual(contributed.filter(command => !commands.has(command)), []);
     assert.equal(commands.has('unfold.insiders.sendFeedback'), insiders, 'the Insiders-only feedback command is registered exactly in the Insiders build');
+  });
+
+  it('has every VS Code command the extension executes, also those it looks for first because older versions lack them: this suite runs on current builds', async function () {
+    this.timeout(90_000);
+    const missing = async () => { const commands = new Set(await vscode.commands.getCommands(true)); return vscodeCommands.listedByGetCommands.filter(command => !commands.has(command)); };
+    await eventually('finding every VS Code command the extension executes', async () => (await missing()).length === 0, 60_000)
+      .catch(async error => { throw new Error(`${error.message}. This VS Code lacks: ${(await missing()).join(', ')}`); });
+    for (const [command, harmlessArguments] of Object.entries(vscodeCommands.notListedSoExecutedWith)) {
+      await vscode.commands.executeCommand(command, ...harmlessArguments).then(undefined, error => { throw new Error(`This VS Code does not answer ${command}: ${error.message}`); });
+    }
   });
 
   it('declares the API proposals of its build and no other', function () {

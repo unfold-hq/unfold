@@ -270,6 +270,19 @@ test('another person never sees or uses someone else\'s chat', { timeout: testTi
   assert.equal(chatSessionUri(id, 'unfold'), `unfold-chat:/${id}`);
 });
 
+test('an action type that is an inherited property name is refused in a chat with Unfold exactly as any other unknown action type is', { timeout: testTimeout(30_000) }, async t => {
+  const server = await application(); t.after(() => server.close());
+  fakes(server);
+  const client = await attach(t, server, '1.0');
+  const { session, chat } = await newChat(client, '1.0');
+  for (const channel of [session, chat]) for (const type of ['unfold/unknown', 'constructor', 'toString', '__proto__']) {
+    const clientSeq = ++seq;
+    client.notify('dispatchAction', { channel, clientSeq, action: { type } });
+    const refused = await client.until(message => message.method === 'action' && message.params.origin?.clientSeq === clientSeq);
+    assert.equal(refused.params.rejectionReason, `Unsupported action ${type}`, `${type} on ${channel}`);
+  }
+});
+
 test('the demo answers with a fixed reply that says so, and makes no admission or model call', { timeout: testTimeout(30_000) }, async t => {
   const server = await application(); t.after(() => server.close());
   const fake = fakes(server, { demo: true });

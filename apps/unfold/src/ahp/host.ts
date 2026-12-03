@@ -19,7 +19,7 @@ import { PreparationProgress } from './preparation-progress.ts';
 import { AnnouncedCustomizations, customizationRefusal, gatewayToolCall, rootConfigRefusal, sessionCustomizations, type GatewaySubject } from './customizations.ts';
 import { outcomeMarkdown, sessionProgress, stopReason } from '../../public/core/progress.js';
 import { money } from '../../public/core/format.js';
-import { CandidateReview, changesetOperations, parseAnnotationsChannel, reviewOperationIds, reviewOperations } from './review.ts';
+import { CandidateReview, changesetOperations, parseAnnotationsChannel, reviewOperationIds, reviewOperations, type CandidateComment } from './review.ts';
 import { Declines, declineEvents, declinedAnswers, stoppingRefusal, yesNoOptions } from './questions.ts';
 import { SpendNotices, observeSpend, runEndSpend } from './spend.ts';
 import { resumable, resumeRefusal, runAgainReply, turnResumedEvent } from './try-again.ts';
@@ -215,12 +215,12 @@ const statusBits = { idle: 1, error: 2, inProgress: 8, inputNeeded: 24, isRead: 
 const activityMask = 31;
 const needingInput = (status: number) => (status & ~activityMask) | statusBits.inputNeeded;
 type ViewFlag = { channel: 'session' | 'chat'; field: 'isRead' | 'isArchived'; bit: number };
-const viewFlags: Record<string, ViewFlag> = {
-  'session/isReadChanged': { channel: 'session', field: 'isRead', bit: statusBits.isRead },
-  'session/isArchivedChanged': { channel: 'session', field: 'isArchived', bit: statusBits.isArchived },
-  'chat/isReadChanged': { channel: 'chat', field: 'isRead', bit: statusBits.isRead },
-  'chat/isArchivedChanged': { channel: 'chat', field: 'isArchived', bit: statusBits.isArchived },
-};
+const viewFlags = new Map<string, ViewFlag>([
+  ['session/isReadChanged', { channel: 'session', field: 'isRead', bit: statusBits.isRead }],
+  ['session/isArchivedChanged', { channel: 'session', field: 'isArchived', bit: statusBits.isArchived }],
+  ['chat/isReadChanged', { channel: 'chat', field: 'isRead', bit: statusBits.isRead }],
+  ['chat/isArchivedChanged', { channel: 'chat', field: 'isArchived', bit: statusBits.isArchived }],
+]);
 function sessionStatus(session: Session): number {
   if (session.status === 'waiting_input') return statusBits.inputNeeded;
   if (['running', 'exporting'].includes(session.status)) return statusBits.inProgress;
@@ -2019,7 +2019,7 @@ export class AgentHost {
   private async dispatchToWorkItem(client: Client, channel: string, kind: ChannelKind, publicId: string, action: Json, origin: Origin): Promise<string | undefined> {
     const entry = this.workItems.remembered(client.user, publicId);
     if (!entry || !this.workItems.allows(client.user, entry.item.team)) return 'Session not found';
-    const flag = viewFlags[String(action.type)];
+    const flag = viewFlags.get(String(action.type));
     if (flag) return this.setFlag(client, channel, kind, { publicId, activityBits: workItemStatus(entry), summary: viewer => this.workItemSummary(entry, viewer) }, action, origin, flag);
     switch (action.type) {
       case 'chat/turnCancelled': return kind === 'chat' ? this.stopWorkItem(client, channel, publicId, action, origin) : 'chat/turnCancelled is dispatched on the chat channel';
@@ -2105,7 +2105,7 @@ export class AgentHost {
       status: (changed: SideChat) => this.broadcast(session, viewer => ({ type: 'session/chatUpdated', chat: sideChatUri(changed.chatId, sessionChannel(side.publicId, viewer.scheme)), changes: { status: this.sideChats.status(changed), modifiedAt: changed.modifiedAt } }), undefined, own),
     };
     const page = this.workItemPage(entry.workItemId);
-    if (viewFlags[String(action.type)]?.channel === 'chat') { this.echo(client, channel, action, origin, own); return undefined; }
+    if (viewFlags.get(String(action.type))?.channel === 'chat') { this.echo(client, channel, action, origin, own); return undefined; }
     switch (action.type) {
       case 'chat/turnStarted': {
         if (action.message?.origin?.kind !== 'user') return 'Only a person\'s own question is asked';
@@ -2146,7 +2146,7 @@ export class AgentHost {
     if (!this.chats.owns(client.user, publicId)) return 'Session not found';
     const own = (viewer: Client) => viewer.user.id === client.user.id;
     const onChat = kind === 'chat' ? undefined : `${String(action.type)} is dispatched on the chat channel`;
-    const flag = viewFlags[String(action.type)];
+    const flag = viewFlags.get(String(action.type));
     if (flag) return this.setFlag(client, channel, kind, { publicId, activityBits: this.chats.status(publicId), summary: viewer => this.chats.summary(publicId, viewer) ?? {}, uris: viewer => ({ session: chatSessionUri(publicId, viewer.scheme), chat: chatChatUri(publicId, viewer.scheme) }) }, action, origin, flag);
     switch (action.type) {
       case 'chat/turnStarted': return onChat ?? (client.user.role === 'viewer' ? 'Viewers cannot chat with Unfold, because the chat spends from a Team\'s allowance' : this.chats.message(client.user, publicId, action, accepted => this.echo(client, channel, accepted, origin, own)));
@@ -2737,6 +2737,16 @@ export class AgentHost {
     }
   }
 
+  private completedRefusal(session: Session): string {
+    const operations = this.reviewOperations(session);
+    if (operations.some(operation => operation.id === reviewOperationIds.publish)) return 'This verified candidate waits for your review. Accept and open its pull request from the Changes view.';
+    return operations.length ? 'This candidate waits for your review. Accept it, request changes or reject it from the Changes view, or comment on its files and submit the comments.' : 'The session has completed; start a new session';
+  }
+
+  private feedbackAsSteer(message: Json, comments: readonly CandidateComment[]): Json {
+    return { ...message, text: `/steer ${this.review.feedbackInstruction(message, comments)}`, attachments: undefined };
+  }
+
   private async dispatchToSession(client: Client, channel: string, kind: ChannelKind, session: Session, action: Json, origin: Origin): Promise<string | undefined> {
     const ended = ['completed', 'cancelled', 'failed'].includes(session.status);
     const notOnChat = kind === 'chat' ? undefined : `${String(action.type)} is dispatched on the chat channel`;
@@ -2748,8 +2758,8 @@ export class AgentHost {
         const { intent, text } = messageIntent(action.message);
         if (!text) return intent === 'ask' ? 'Type a question after /ask' : 'Empty message';
         if (!feedback && (intent === 'ask' || (intent !== 'steer' && this.chatAsks.covers(session) && this.asksByDefault(session)))) return this.askInTurn(client, session, text, origin, action.turnId ?? null);
-        if (session.status === 'completed') return this.reviewOperations(session).some(operation => operation.id === reviewOperationIds.publish) ? 'This verified candidate waits for your review. Accept and open its pull request from the Changes view.' : this.reviewOperations(session).length ? 'This candidate waits for your review. Accept it, request changes or reject it from the Changes view, or comment on its files and submit the comments.' : 'The session has completed; start a new session';
-        if (feedback) return this.dispatchToSession(client, channel, kind, session, { ...action, message: { ...action.message, text: `/steer ${this.review.feedbackInstruction(action.message, feedback)}`, attachments: undefined } }, origin);
+        if (session.status === 'completed') return this.completedRefusal(session);
+        if (feedback) return this.dispatchToSession(client, channel, kind, session, { ...action, message: this.feedbackAsSteer(action.message, feedback) }, origin);
         if (ended || this.openChoice(this.projection(session))) return this.offerForMessage(client, session, text, origin, action.turnId ?? null);
         const projection = this.projection(session);
         const turnId = this.acceptableTurnId(projection, action.turnId) ?? randomUUID();
@@ -2798,14 +2808,21 @@ export class AgentHost {
         if (notOnChat) return notOnChat;
         if (!['steering', 'queued'].includes(action.kind) || typeof action.id !== 'string' || !action.id) return 'A pending message needs a kind, steering or queued, and an id';
         if (action.message?.origin?.kind !== 'user') return 'Only a person\'s own message becomes an instruction';
-        const { intent, text } = messageIntent(action.message);
+        const settled = () => { this.echo(client, channel, action, origin); this.broadcast(channel, { type: 'chat/pendingMessageRemoved', kind: action.kind, id: action.id }); };
+        const feedback = this.review.feedback(session, action.message);
+        if (feedback) {
+          const submitted = this.review.submitFeedback(client, session, feedback, action, origin);
+          if (submitted === undefined) settled();
+          if (submitted !== false) return submitted;
+        }
+        const message = feedback ? this.feedbackAsSteer(action.message, feedback) : action.message;
+        const { intent, text } = messageIntent(message);
         if (!text) return intent === 'ask' ? 'Type a question after /ask' : 'Empty message';
         if (intent === 'ask' || (intent !== 'steer' && this.chatAsks.covers(session) && this.asksByDefault(session))) return this.askInline(client, channel, session, action, text, origin);
-        if (session.status === 'completed') return 'The session has completed; start a new session';
-        const settled = () => { this.echo(client, channel, action, origin); this.broadcast(channel, { type: 'chat/pendingMessageRemoved', kind: action.kind, id: action.id }); };
+        if (session.status === 'completed') return feedback ? this.completedRefusal(session) : 'The session has completed; start a new session';
         const choose = async () => { const recovery = await this.engine.recovery(session.id, client.user); settled(); return this.offerForMessage(client, session, text, origin, undefined, recovery); };
         if (ended || this.openChoice(this.projection(session))) return choose();
-        const forwarded = forwardedMessage(action.message, text, repositoriesDirectory, messageLimits.session);
+        const forwarded = forwardedMessage(message, text, repositoriesDirectory, messageLimits.session);
         try { await this.engine.message(session.id, forwarded.text, client.user, undefined, forwarded.unsent); }
         catch (error) {
           if ((error as { code?: unknown })?.code !== 'session_stranded') throw error;
@@ -2859,7 +2876,7 @@ export class AgentHost {
       if (this.chats.has(parsed.id)) { const refused = await this.dispatchToChat(client, channel, parsed.kind, parsed.id, action, origin); if (refused) reject(refused); return; }
       const pending = parsed.kind !== 'changeset' ? this.pending.get(parsed.id) : undefined;
       if (pending && !this.mayView(client.user, pending.user.id)) { reject('Session not found'); return; }
-      const flag = viewFlags[String(action.type)];
+      const flag = viewFlags.get(String(action.type));
       const session = pending ? undefined : this.sessionFor(client.user, channel);
       if (!pending && !session) { reject('Session not found'); return; }
       const reason = !pending && this.review.handlesConfig(action) ? (parsed.kind === 'session' ? await this.review.agentMerge(client, channel, session!, action, origin) : 'session/configChanged is dispatched on the session channel')
