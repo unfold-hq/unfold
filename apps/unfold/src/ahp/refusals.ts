@@ -6,13 +6,13 @@ type Json = Record<string, any>;
  */
 export type RefusalPlacement = 'ownTurn' | 'openTurn';
 
-const placements: Readonly<Record<string, RefusalPlacement>> = {
-  'chat/turnStarted': 'ownTurn',
-  'chat/pendingMessageSet': 'openTurn',
-  'chat/turnCancelled': 'openTurn',
-  'chat/inputCompleted': 'openTurn',
-  'chat/toolCallConfirmed': 'openTurn',
-};
+const placements: ReadonlyMap<string, RefusalPlacement> = new Map<string, RefusalPlacement>([
+  ['chat/turnStarted', 'ownTurn'],
+  ['chat/pendingMessageSet', 'openTurn'],
+  ['chat/turnCancelled', 'openTurn'],
+  ['chat/inputCompleted', 'openTurn'],
+  ['chat/toolCallConfirmed', 'openTurn'],
+]);
 
 const openings: Readonly<Record<string, string>> = {
   'chat/turnCancelled': 'Stop',
@@ -27,7 +27,7 @@ const clientTurnId = /^[A-Za-z0-9_.:-]{1,128}$/;
  * changes nothing a person reads in the chat. VS Code 1.142 drops `rejectionReason` for every chat action but
  * `chat/turnResume`, which it reports as a failed request.
  */
-export const refusalPlacement = (actionType: unknown): RefusalPlacement | undefined => placements[String(actionType)];
+export const refusalPlacement = (actionType: unknown): RefusalPlacement | undefined => placements.get(String(actionType));
 
 function refusedMessage(action: Json): Json {
   const text = action.message?.text;

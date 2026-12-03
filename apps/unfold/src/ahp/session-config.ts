@@ -10,7 +10,7 @@ type Approval = 'manual' | 'auto';
 
 /** The AHP spelling of each engine approval: VS Code recognises `approvalMode` with `manual` and `allow-all` and renders its own approvals picker for it. */
 export const approvalModes: Record<Approval, string> = { manual: 'manual', auto: 'allow-all' };
-const approvalFromMode: Record<string, Approval> = { manual: 'manual', 'allow-all': 'auto' };
+const approvalFromMode = new Map<string, Approval>([['manual', 'manual'], ['allow-all', 'auto']]);
 const finishedStatuses = ['completed', 'failed', 'cancelled'];
 const budgetSteps = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000];
 const placementLabels: Record<WorkspaceBackend, string> = { docker: 'Container', kubernetes: 'Pod', local: 'Local directory' };
@@ -183,7 +183,7 @@ function normalize(config: AppConfig, requested: Json, strict: boolean): Json {
   } else if (requested.placement !== undefined && options.some(item => item.id === requested.placement)) values.placement = requested.placement;
   const mode = requested.approvalMode ?? 'manual';
   const automatic = offersAutomaticApproval(config, effectivePlacement(config, values));
-  if (!approvalFromMode[mode]) refuse('Approvals are manual or allow-all');
+  if (!approvalFromMode.has(mode)) refuse('Approvals are manual or allow-all');
   if (mode === 'allow-all' && !automatic) refuse('Automatic approval needs a container or pod placement');
   values.approvalMode = mode === 'allow-all' && automatic ? 'allow-all' : 'manual';
   values.availableApprovalModes = availableApprovalModes(config, effectivePlacement(config, values));
@@ -211,7 +211,7 @@ export function changePendingConfig(config: AppConfig, current: Json, change: un
 
 /** The engine's approval for a configuration's `approvalMode`. */
 export function approvalOf(values: Json): Approval {
-  return approvalFromMode[values.approvalMode] ?? 'manual';
+  return approvalFromMode.get(values.approvalMode) ?? 'manual';
 }
 
 /** A started session's configuration values in the schema's spelling. */
@@ -234,9 +234,10 @@ export function startedConfigChange(session: Session, change: unknown): { approv
     if (String(value) !== String(current[key])) throw new SessionConfigError(`${key} is fixed once the session has started`);
   }
   if (requested.approvalMode === undefined || requested.approvalMode === current.approvalMode) return {};
-  if (!approvalFromMode[requested.approvalMode]) throw new SessionConfigError('Approvals are manual or allow-all');
+  const approval = approvalFromMode.get(requested.approvalMode);
+  if (!approval) throw new SessionConfigError('Approvals are manual or allow-all');
   if (requested.approvalMode === approvalModes.auto && !(session.placement && isolatedPlacements.has(session.placement))) throw new SessionConfigError('Automatic approval needs a container or pod placement');
-  return { approval: approvalFromMode[requested.approvalMode] };
+  return { approval };
 }
 
 /** `sessionConfigCompletions` for an enum property, with the labels the schema gives. */
