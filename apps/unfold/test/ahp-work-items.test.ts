@@ -696,6 +696,48 @@ test('rejecting a proposed Work Item sends the reason to Ploeg', { timeout: test
   assert.deepEqual(f.state.writes.map(write => [write.path, JSON.parse(write.body)]), [['work-items/203/reject', { reason: 'Out of scope for this quarter.' }]]);
 });
 
+const fortyFiveMinutes = 45 * 60_000;
+const finishedTurn = async (f: Awaited<ReturnType<typeof commanding>>, chat: string, turnId: string): Promise<Json> => (await f.client.rpc('subscribe', { channel: chat })).snapshot.state.turns.find((turn: Json) => turn.id === turnId);
+const turnCompleted = (f: Awaited<ReturnType<typeof commanding>>, chat: string, turnId: string) => f.client.until(message => action(message, chat, 'chat/turnComplete') && message.params.action.turnId === turnId);
+
+test('an approval a person gives 45 minutes after the host asked reports no working time, in its finished turn and in its chat/turnComplete', { timeout: testTimeout(20_000) }, async t => {
+  const f = await commanding(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const chat = defaultChatOf('unfold:/wi-203');
+  const asked = (await f.client.rpc('subscribe', { channel: chat })).snapshot.state.activeTurn;
+  t.mock.timers.tick(fortyFiveMinutes);
+  f.dispatch(chat, { type: 'chat/inputCompleted', requestId: asked.responseParts.find((part: Json) => part.kind === 'inputRequest').request.id, response: 'accept', answers: picked('approve') });
+  assert.equal((await turnCompleted(f, chat, asked.id)).params.action.duration, 0, 'the 45 minutes the question waited are not working time');
+  const answered = await finishedTurn(f, chat, asked.id);
+  assert.deepEqual([answered.state, answered.duration, answered.startedAt], ['complete', 0, asked.startedAt], 'the finished turn still starts when the host asked');
+});
+
+test('a restart a person confirms 45 minutes after the host asked reports no working time, in its finished turn and in its chat/turnComplete', { timeout: testTimeout(20_000) }, async t => {
+  const f = await commanding(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const chat = defaultChatOf('unfold:/wi-206');
+  await f.client.rpc('subscribe', { channel: chat });
+  f.dispatch(chat, { type: 'chat/turnResume', turnId: 'wi-206-round-0-1' });
+  const question = (await f.requested(chat)).params.action.request;
+  const asked = f.client.inbox.find(message => action(message, chat, 'chat/turnStarted'))!.params.action;
+  t.mock.timers.tick(fortyFiveMinutes);
+  f.dispatch(chat, { type: 'chat/inputCompleted', requestId: question.id, response: 'accept', answers: picked('restart') });
+  assert.equal((await turnCompleted(f, chat, asked.turnId)).params.action.duration, 0, 'the 45 minutes the question waited are not working time');
+  const answered = await finishedTurn(f, chat, asked.turnId);
+  assert.deepEqual([answered.state, answered.duration, answered.startedAt], ['complete', 0, asked.startedAt], 'the finished turn still starts when the host asked');
+});
+
+test('a question a person dismisses with Stop 45 minutes after the host asked reports no working time in its cancelled turn', { timeout: testTimeout(20_000) }, async t => {
+  const f = await commanding(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const chat = defaultChatOf('unfold:/wi-203');
+  const asked = (await f.client.rpc('subscribe', { channel: chat })).snapshot.state.activeTurn;
+  t.mock.timers.tick(fortyFiveMinutes);
+  assert.equal((await f.answered(f.dispatch(chat, { type: 'chat/turnCancelled', turnId: asked.id }))).params.rejectionReason, undefined, 'Stop on the question\'s own turn dismisses the question');
+  const dismissed = await finishedTurn(f, chat, asked.id);
+  assert.deepEqual([dismissed.state, dismissed.duration, dismissed.startedAt], ['cancelled', 0, asked.startedAt], 'the dismissed turn still starts when the host asked');
+});
+
 test('Stop on a running Work Item only asks whether to withdraw it, and nothing happens without a confirmation', { timeout: testTimeout(20_000) }, async t => {
   const f = await commanding(t);
   const chat = defaultChatOf('unfold:/wi-202');
