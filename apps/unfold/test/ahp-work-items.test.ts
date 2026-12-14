@@ -474,6 +474,31 @@ test('every change to a Work Item session is refused with what to do instead, an
   assert.equal(theirs.status & 64, 0, 'another person\'s view is unchanged');
 });
 
+test('a person\'s unsent draft and half-typed answer on a Work Item reach their own windows and no other person\'s', { timeout: testTimeout(20_000) }, async t => {
+  const f = await fixture(t);
+  const op = await f.attach('op-1');
+  const sameOp = await f.attach('op-1');
+  const admin = await f.attach('admin');
+  await f.listed(op); await f.listed(sameOp); await f.listed(admin);
+  const chat = defaultChatOf('unfold:/wi-202');
+  for (const window of [op, sameOp, admin]) await window.rpc('subscribe', { channel: chat });
+  const unsent = 'DRAFT-ONLY-MINE-271828';
+  const halfTyped = 'ANSWER-ONLY-MINE-314159';
+  op.notify('dispatchAction', { channel: chat, clientSeq: 1, action: { type: 'chat/draftChanged', draft: { text: unsent, origin: { kind: 'user' }, attachments: [{ type: 'simple', label: 'Variables', displayKind: 'debug-variable', modelRepresentation: unsent }] } } });
+  op.notify('dispatchAction', { channel: chat, clientSeq: 2, action: { type: 'chat/inputAnswerChanged', requestId: 'question-1', answers: { '0': { state: 'draft', value: { kind: 'text', value: halfTyped } } } } });
+  const echoed = await op.until(message => message.method === 'action' && message.params.origin?.clientSeq === 2);
+  assert.equal(echoed.params.rejectionReason, undefined, 'a draft is the person\'s own to change');
+  const mirrored = await sameOp.until(message => action(message, chat, 'chat/inputAnswerChanged'));
+  assert.equal(mirrored.params.action.answers['0'].value.value, halfTyped, 'the same person\'s other window follows the answer');
+  assert.ok(sameOp.inbox.some(message => action(message, chat, 'chat/draftChanged') && message.params.action.draft.text === unsent), 'and the draft');
+  admin.notify('dispatchAction', { channel: chat, clientSeq: 3, action: { type: 'chat/draftChanged', draft: { text: 'the administrator\'s own draft', origin: { kind: 'user' } } } });
+  await admin.until(message => message.method === 'action' && message.params.origin?.clientSeq === 3);
+  const reached = JSON.stringify(admin.inbox);
+  assert.equal(reached.includes(unsent), false, 'another person with the chat open never receives the draft or what is attached to it');
+  assert.equal(reached.includes(halfTyped), false, 'nor the answer still being typed');
+  assert.equal(JSON.stringify(op.inbox).includes('the administrator\'s own draft'), false, 'and it holds the other way round');
+});
+
 test('an action type that is an inherited property name is refused on a Work Item session and its chat exactly as any other unknown action type is', { timeout: testTimeout(20_000) }, async t => {
   const { dispatch, answered } = await commanding(t);
   const session = 'unfold:/wi-202';
