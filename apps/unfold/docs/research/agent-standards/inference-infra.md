@@ -35,6 +35,39 @@ Not to be confused with: AI/MCP gateway built on Envoy Gateway; CRDs AIGatewayRo
 
 **Watched:** github-releases `theagentrouter/agent-router` at v1.2.0, github-releases `envoyproxy/gateway` at v1.9.3
 
+## Agent Substrate { #agent-substrate }
+
+Not to be confused with: agent-substrate/substrate (ate.dev, Go module go.ate.dev/substrate); actors on shared warm workers with snapshot and resume, gRPC substrate.ateapi.v1, CRDs WorkerPool and SandboxConfig (ate.dev/v1). Not Parity's Substrate blockchain framework, not Microsoft 365 Substrate; kagent-dev/substrate is Solo.io's fork
+
+| | |
+| --- | --- |
+| Steward | Agent Substrate project, CNCF Sandbox (cncf/sandbox#523, closed 2026-10-20); founded by Google, 16 of 19 maintainers Google and 3 Solo.io (foundation) |
+| Status | stable |
+| Latest | [v1.0.1 2026-11-20](https://github.com/agent-substrate/substrate/releases/tag/v1.0.1) |
+| Radar | **assess**: Fit decided it, not maturity: 1.0, CNCF Sandbox and GKE GA since November, but its value is suspend and resume and no Run pauses yet; it installs on Talos only with patches, its root SYS_ADMIN workers sit outside system ADR-0045's RuntimeClass admission, and it replaces agent-sandbox rather than sitting under it. |
+| Moves when | Ploeg accepts paused or attended Runs (ADR-0101 or interactive-runs); or upstream ships Helm charts with #3326 and #2669 closed; or workers run non-root or under a user namespace; or Substrate starts workers through a RuntimeClass; or per-actor S3 snapshot credentials land (#4126). Any one moves it to trial; see watchlist T77. |
+| Competes with | [Kubernetes Agent Sandbox (Sandbox CRD)](inference-infra.md#k8s-agent-sandbox), [OpenSandbox](inference-infra.md#aaif-opensandbox) |
+| Complements | [kagent](inference-infra.md#kagent) |
+| Builds on | [gVisor (runsc)](inference-infra.md#gvisor), [Kata Containers](inference-infra.md#kata-containers) |
+| Superseded by | — |
+| Decisions | [2026-12-14-agent-substrate-fit](../../../../../apps/unfold/docs/research/2026-12-14-agent-substrate-fit.md), [adr-0045-agent-code-runs-under-kata-or-gvisor-chosen-by-what-the-node-and-the-work-need](../../../../../docs/adr/adr-0045-agent-code-runs-under-kata-or-gvisor-chosen-by-what-the-node-and-the-work-need.md), [adr-0009-one-tenant-per-agency](../../../../../docs/adr/adr-0009-one-tenant-per-agency.md), [0023-unfold-submits-work-to-ploeg-and-never-executes-it](../../../../../apps/unfold/docs/adrs/0023-unfold-submits-work-to-ploeg-and-never-executes-it.md), [0032-keep-the-dispatch-plane-and-compete-on-authorized-spend](../../../../../apps/ploeg/docs/adrs/0032-keep-the-dispatch-plane-and-compete-on-authorized-spend.md), [0034-the-harness-gets-placeholders-the-worker-keeps-credentials](../../../../../apps/ploeg/docs/adrs/0034-the-harness-gets-placeholders-the-worker-keeps-credentials.md), [0101-a-paused-run-keeps-its-pod-and-session-for-a-bounded-time-and-is-never-retried-automatically](../../../../../apps/ploeg/docs/adrs/0101-a-paused-run-keeps-its-pod-and-session-for-a-bounded-time-and-is-never-retried-automatically.md), [0197-no-credential-enters-a-run-pod-and-a-credential-gateway-outside-it-attaches-each-one-a-run-uses](../../../../../apps/ploeg/docs/adrs/0197-no-credential-enters-a-run-pod-and-a-credential-gateway-outside-it-attaches-each-one-a-run-uses.md) |
+| Watchlist | T77 |
+| Reviewed | 2026-12-14 |
+
+| Use case | Where | How | Effort | Value |
+| --- | --- | --- | --- | --- |
+| Suspend a paused Run and free its node (proposed) | Ploeg executor, paused and attended Runs | When Ploeg ADR-0101 or interactive Runs land, a Run that yields to a person is suspended to object storage with SuspendActor and resumed on any worker when the person answers. | L | A waiting Run costs storage, not a node, and resumes in about a second instead of a cold retry. |
+| A substrate executor type behind the run API (proposed) | Ploeg executor SPI | A launcher calls CreateActor from a template running ploeg-worker, which claims its Run over the existing run API; Ploeg's ecosystem-fit page already names this evaluation. | L | A second executor without changing the lease, budget or claim. |
+| Per-Run credentials through a CredentialProvider (proposed) | Ploeg credential gateway | Ploeg's llmbroker serves Substrate's CredentialProvider keyed on the actor's SPIFFE id, so a per-Run LiteLLM key is attached at Substrate's egress gateway; forge fences stay in Ploeg. | M | One egress point for model keys without running Ploeg's own gateway on that executor. |
+| Actor identity instead of pod-IP pinning | Ploeg credential gateway | pkg/credentialgateway/pods.go pins a Run to a pod by source IP; actors have no pod IP but carry a SPIFFE certificate and an actor JWT the gateway can verify. | M | Workload identity that survives suspend, resume and moving workers. |
+| Mine the snapshot model for ADR-0101 | Ploeg ADR-0101 design | Copy explicit suspend on yield, snapshot fidelity levels and a version guard on resume into the paused-Run design, whatever runtime implements it. | S | A better paused-Run contract even on agent-sandbox. |
+
+**Shipped adoption:** GKE: Agent Substrate GA for GKE Standard on 1.37 or later, 2026-11-09: https://docs.cloud.google.com/kubernetes-engine/docs/release-notes; kagent 1.x runs every agent as a Substrate actor, built against the kagent-dev fork through a Go replace: https://github.com/kagent-dev/kagent/blob/v1.0.2/go/go.mod; Google Agent Executor embeds Substrate install manifests and requires go.ate.dev/substrate: https://github.com/google/ax; Azure experimental single-tenant installer on AKS 1.37 with Kata microVMs: https://github.com/Azure/substrate-aks
+
+**Open problems:** No upstream Helm chart; the only published chart is the kagent-dev fork: https://github.com/agent-substrate/substrate/issues/79; Talos users hit the service-account issuer bug and GKE host paths in atelet: https://github.com/agent-substrate/substrate/issues/3326, https://github.com/agent-substrate/substrate/issues/2669; Workers run as root with SYS_ADMIN and NET_ADMIN, unconfined seccomp, no user namespace, and no RuntimeClass: https://github.com/agent-substrate/substrate/blob/main/docs/security/security.md; S3 snapshot storage moves every actor's snapshots with one static key; per-actor tokens on GCS only: https://github.com/agent-substrate/substrate/issues/4126; No idle, TTL or budget on an actor; suspend is an explicit call by the orchestrator: https://github.com/agent-substrate/substrate/blob/main/api/ateapi/v1/ateapi.proto
+
+**Watched:** github-releases `agent-substrate/substrate` at v1.0.1
+
 ## agentgateway { #agentgateway }
 
 Not to be confused with: Rust proxy + Kubernetes controller for MCP, A2A, LLM and HTTP/gRPC traffic; Gateway API implementation and GIE-conformant inference gateway; CRDs AgentgatewayBackend/AgentgatewayModel/AgentgatewayPolicy

@@ -5298,6 +5298,93 @@ standards:
   - docs/research/2026-10-24-sandbox-runtimes-and-encryption.md
   watchlist: []
   reviewed: '2026-11-04'
+- id: agent-substrate
+  name: Agent Substrate
+  disambiguation: agent-substrate/substrate (ate.dev, Go module go.ate.dev/substrate); actors on shared warm workers with
+    snapshot and resume, gRPC substrate.ateapi.v1, CRDs WorkerPool and SandboxConfig (ate.dev/v1). Not Parity's Substrate
+    blockchain framework, not Microsoft 365 Substrate; kagent-dev/substrate is Solo.io's fork
+  layer: inference-infra
+  steward: Agent Substrate project, CNCF Sandbox (cncf/sandbox#523, closed 2026-10-20); founded by Google, 16 of 19 maintainers
+    Google and 3 Solo.io
+  governance: foundation
+  status: stable
+  latest:
+    version: v1.0.1
+    date: '2026-11-20'
+    url: https://github.com/agent-substrate/substrate/releases/tag/v1.0.1
+  watch:
+  - {kind: github-releases, ref: agent-substrate/substrate, current: "v1.0.1"}
+  adoption:
+  - 'GKE: Agent Substrate GA for GKE Standard on 1.37 or later, 2026-11-09: https://docs.cloud.google.com/kubernetes-engine/docs/release-notes'
+  - 'kagent 1.x runs every agent as a Substrate actor, built against the kagent-dev fork through a Go replace: https://github.com/kagent-dev/kagent/blob/v1.0.2/go/go.mod'
+  - 'Google Agent Executor embeds Substrate install manifests and requires go.ate.dev/substrate: https://github.com/google/ax'
+  - 'Azure experimental single-tenant installer on AKS 1.37 with Kata microVMs: https://github.com/Azure/substrate-aks'
+  relations:
+    competes_with:
+    - k8s-agent-sandbox
+    - aaif-opensandbox
+    builds_on:
+    - gvisor
+    - kata-containers
+    complements:
+    - kagent
+  open_problems:
+  - 'No upstream Helm chart; the only published chart is the kagent-dev fork: https://github.com/agent-substrate/substrate/issues/79'
+  - 'Talos users hit the service-account issuer bug and GKE host paths in atelet: https://github.com/agent-substrate/substrate/issues/3326,
+    https://github.com/agent-substrate/substrate/issues/2669'
+  - 'Workers run as root with SYS_ADMIN and NET_ADMIN, unconfined seccomp, no user namespace, and no RuntimeClass: https://github.com/agent-substrate/substrate/blob/main/docs/security/security.md'
+  - 'S3 snapshot storage moves every actor''s snapshots with one static key; per-actor tokens on GCS only: https://github.com/agent-substrate/substrate/issues/4126'
+  - 'No idle, TTL or budget on an actor; suspend is an explicit call by the orchestrator: https://github.com/agent-substrate/substrate/blob/main/api/ateapi/v1/ateapi.proto'
+  use_cases:
+  - title: Suspend a paused Run and free its node (proposed)
+    where: Ploeg executor, paused and attended Runs
+    how: When Ploeg ADR-0101 or interactive Runs land, a Run that yields to a person is suspended to object storage with
+      SuspendActor and resumed on any worker when the person answers.
+    effort: L
+    value: A waiting Run costs storage, not a node, and resumes in about a second instead of a cold retry.
+  - title: A substrate executor type behind the run API (proposed)
+    where: Ploeg executor SPI
+    how: A launcher calls CreateActor from a template running ploeg-worker, which claims its Run over the existing run API;
+      Ploeg's ecosystem-fit page already names this evaluation.
+    effort: L
+    value: A second executor without changing the lease, budget or claim.
+  - title: Per-Run credentials through a CredentialProvider (proposed)
+    where: Ploeg credential gateway
+    how: Ploeg's llmbroker serves Substrate's CredentialProvider keyed on the actor's SPIFFE id, so a per-Run LiteLLM key
+      is attached at Substrate's egress gateway; forge fences stay in Ploeg.
+    effort: M
+    value: One egress point for model keys without running Ploeg's own gateway on that executor.
+  - title: Actor identity instead of pod-IP pinning
+    where: Ploeg credential gateway
+    how: pkg/credentialgateway/pods.go pins a Run to a pod by source IP; actors have no pod IP but carry a SPIFFE certificate
+      and an actor JWT the gateway can verify.
+    effort: M
+    value: Workload identity that survives suspend, resume and moving workers.
+  - title: Mine the snapshot model for ADR-0101
+    where: Ploeg ADR-0101 design
+    how: Copy explicit suspend on yield, snapshot fidelity levels and a version guard on resume into the paused-Run design,
+      whatever runtime implements it.
+    effort: S
+    value: A better paused-Run contract even on agent-sandbox.
+  radar: assess
+  radar_reason: 'Fit decided it, not maturity: 1.0, CNCF Sandbox and GKE GA since November, but its value is suspend and
+    resume and no Run pauses yet; it installs on Talos only with patches, its root SYS_ADMIN workers sit outside system
+    ADR-0045''s RuntimeClass admission, and it replaces agent-sandbox rather than sitting under it.'
+  flip_trigger: 'Ploeg accepts paused or attended Runs (ADR-0101 or interactive-runs); or upstream ships Helm charts with
+    #3326 and #2669 closed; or workers run non-root or under a user namespace; or Substrate starts workers through a RuntimeClass;
+    or per-actor S3 snapshot credentials land (#4126). Any one moves it to trial; see watchlist T77.'
+  decisions:
+  - apps/unfold/docs/research/2026-12-14-agent-substrate-fit.md
+  - docs/adr/adr-0045-agent-code-runs-under-kata-or-gvisor-chosen-by-what-the-node-and-the-work-need.md
+  - docs/adr/adr-0009-one-tenant-per-agency.md
+  - apps/unfold/docs/adrs/0023-unfold-submits-work-to-ploeg-and-never-executes-it.md
+  - apps/ploeg/docs/adrs/0032-keep-the-dispatch-plane-and-compete-on-authorized-spend.md
+  - apps/ploeg/docs/adrs/0034-the-harness-gets-placeholders-the-worker-keeps-credentials.md
+  - apps/ploeg/docs/adrs/0101-a-paused-run-keeps-its-pod-and-session-for-a-bounded-time-and-is-never-retried-automatically.md
+  - apps/ploeg/docs/adrs/0197-no-credential-enters-a-run-pod-and-a-credential-gateway-outside-it-attaches-each-one-a-run-uses.md
+  watchlist:
+  - T77
+  reviewed: '2026-12-14'
 - id: k8s-agent-sandbox
   name: Kubernetes Agent Sandbox (Sandbox CRD)
   disambiguation: kubernetes-sigs/agent-sandbox; CRDs Sandbox (agents.x-k8s.io/v1beta1) and SandboxTemplate/SandboxClaim/SandboxWarmPool
