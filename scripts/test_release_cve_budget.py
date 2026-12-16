@@ -6,7 +6,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import date
 from unittest import mock
+
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -87,13 +90,32 @@ class CveBudget(unittest.TestCase):
                 self.assertIn('could not be built or scanned, so this gate holds the image to the absolute budget', text)
                 self.assertIn('is held to the absolute CVE budget', printed)
 
-    def test_the_committed_budgets_enforce_zero_critical_and_high_for_both_images(self):
+    def test_the_committed_budgets_enforce_zero_critical_and_high_for_the_workbench(self):
         budgets = (ROOT / 'apps/unfold/ops/security/cve-budgets.yaml').read_text()
-        for image in ['unfold', 'unfold-agent']:
-            status, predicate = self.run_gate([match('CVE-1', 'Medium')], budgets, image)
-            self.assertEqual((status, predicate['met']), (0, True), image)
-            status, predicate = self.run_gate([match('CVE-2', 'High')], budgets, image)
-            self.assertEqual((status, predicate['met']), (1, False), image)
+        status, predicate = self.run_gate([match('CVE-1', 'Medium')], budgets, 'unfold')
+        self.assertEqual((status, predicate['met']), (0, True))
+        status, predicate = self.run_gate([match('CVE-2', 'High')], budgets, 'unfold')
+        self.assertEqual((status, predicate['met']), (1, False))
+
+    def test_the_agent_image_only_reports_until_its_end_date_and_holds_zero_critical_and_high_from_then_on(self):
+        budgets = yaml.safe_load((ROOT / 'apps/unfold/ops/security/cve-budgets.yaml').read_text())
+        agent = cve_budget.budget_for(budgets, 'unfold-agent', today=date(2026, 12, 16))
+        self.assertEqual((agent['mode'], agent['until'], agent['critical'], agent['high']), ('report', '2027-01-31', 0, 0))
+        self.assertEqual(cve_budget.budget_for(budgets, 'unfold-agent', today=date(2027, 1, 31))['mode'], 'report')
+        self.assertEqual(cve_budget.budget_for(budgets, 'unfold-agent', today=date(2027, 2, 1))['mode'], 'enforce')
+
+    def test_a_report_budget_past_its_end_date_fails_like_an_enforced_one(self):
+        status, predicate = self.run_gate([match('CVE-2', 'High')], 'defaults:\n  mode: report\n  until: 2020-01-01\n  high: 0\n')
+        self.assertEqual((status, predicate['met'], predicate['budget']['mode'], predicate['budget']['until']), (1, False, 'enforce', '2020-01-01'))
+
+    def test_a_report_budget_before_its_end_date_warns_and_names_the_date(self):
+        status, predicate, _, printed = self.run_gate_with_output([match('CVE-2', 'High')], 'defaults:\n  mode: report\n  until: 2999-01-01\n  high: 0\n')
+        self.assertEqual((status, predicate['met'], predicate['budget']['until']), (0, False, '2999-01-01'))
+        self.assertIn('which only reports until 2999-01-01, when it enforces again', printed)
+
+    def test_an_end_date_on_an_enforced_budget_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'only a report budget can carry'):
+            self.run_gate([], 'defaults:\n  mode: enforce\n  until: 2999-01-01\n  high: 0\n')
 
     def test_a_vulnerability_found_twice_in_one_package_counts_once(self):
         status, predicate = self.run_gate([match('CVE-3', 'High'), match('CVE-3', 'High')], 'defaults:\n  mode: enforce\n  high: 1\n')
