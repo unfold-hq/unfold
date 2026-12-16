@@ -5,7 +5,7 @@
   "description": "A self-hosted operator workbench for remote agent teams",
   "type": "module",
   "engines": {
-    "node": ">=24.0.0 <25"
+    "node": ">=26.0.0 <27"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
@@ -50,7 +50,7 @@
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/conformance": "0.1.16",
     "@seriousme/openapi-schema-validator": "2.11.0",
-    "@types/node": "24.19.2",
+    "@types/node": "26.6.12",
     "@types/ws": "8.18.2",
     "ajv": "8.20.0",
     "fast-check": "4.10.2",

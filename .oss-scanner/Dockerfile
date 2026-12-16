@@ -5,8 +5,8 @@ ARG WOLFI_BASE_IMAGE=${REGISTRY_CHAINGUARD}/chainguard/wolfi-base:latest@sha256:
 FROM ${WOLFI_BASE_IMAGE}
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
  && apk upgrade --no-cache \
- && apk add --no-cache bash ca-certificates-bundle git python-3.13 python3-as-3.13 nodejs-24 npm \
- && node --version | grep -q '^v24\.' \
+ && apk add --no-cache bash ca-certificates-bundle git python-3.13 python3-as-3.13 nodejs-26 npm \
+ && node --version | grep -q '^v26\.' \
  && python3 --version \
  && addgroup -g 1000 node \
  && adduser -D -u 1000 -G node -h /home/node -s /bin/bash node

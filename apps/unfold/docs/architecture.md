@@ -108,7 +108,7 @@ Outside `src/`:
 | [`ops/`](../ops/) | Agent image, Helm chart, local Compose and cluster manifests |
 | [`skills/`](../skills/), [`.agents/contracts/`](../.agents/contracts/) | Portable operator procedure and repository-specific facts |
 
-Node 24 runs erasable TypeScript directly. The production application has one third-party npm runtime dependency, `ws`, for the agent host's WebSocket server ([ADR 0036](adrs/0036-the-agent-host-speaks-websocket-through-ws.md)); browser JavaScript uses native modules. There is no frontend build step; the demo path needs `npm ci` for `ws` and nothing else. This is a deliberate small-service choice, recorded in [ADR 0002](adrs/0002-native-node-and-single-writer-storage.md), rather than an inferred organization-wide frontend standard.
+Node 26 runs erasable TypeScript directly. The production application has one third-party npm runtime dependency, `ws`, for the agent host's WebSocket server ([ADR 0036](adrs/0036-the-agent-host-speaks-websocket-through-ws.md)); browser JavaScript uses native modules. There is no frontend build step; the demo path needs `npm ci` for `ws` and nothing else. This is a deliberate small-service choice, recorded in [ADR 0002](adrs/0002-native-node-and-single-writer-storage.md), rather than an inferred organization-wide frontend standard.
 
 ## Sessions, runs and handoffs
 

@@ -80,6 +80,8 @@ test('no banner while Ploeg is compatible, unchecked or not connected', () => {
 
 test('every page the shell draws carries the banner above its content while Ploeg does not match, and none once it does', async () => {
   globalThis.document ??= { title: '' };
+  const saved = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, String(value)), removeItem: key => saved.delete(key) } });
   const { state } = await import('../public/core/state.js');
   const { shell } = await import('../public/shell.js');
   state.bootstrap = { mode: 'live', version: '0.4.0', user: { id: 'admin', name: 'admin', role: 'admin' } };

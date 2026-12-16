@@ -57,7 +57,7 @@ Links the workbench opens in VS Code, such as **Connect VS Code** and **Open the
 
 ## Try the local demonstration
 
-With Node 24 and Git available through the repository's tool configuration, run this from the repository root:
+With Node 26 and Git available through the repository's tool configuration, run this from the repository root:
 
 ```sh
 mise exec -- npm run demo
