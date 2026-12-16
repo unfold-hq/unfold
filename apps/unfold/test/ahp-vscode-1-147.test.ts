@@ -54,9 +54,9 @@ async function attached(t: TestContext, runtime?: AgentRuntime) {
 
 async function waiting(t: TestContext) {
   const dataDir = await mkdtemp(join(tmpdir(), 'unfold-ahp-1-147-'));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
   const runtime = new WaitingRuntime({ dataDir, delayMs: 5 });
   const attachedClient = await attached(t, runtime);
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
   const { client, dispatch } = attachedClient;
   const session = `ahp-session:/${randomUUID()}`;
   const chat = defaultChatOf(session);
@@ -174,8 +174,8 @@ test('a message with a skill reference, a URL attachment or a claimed non-user o
 
 test('a message from VS Code 1.147 after its connection slept through a turn of another window is sent, and an edit of an earlier message is still refused and removes nothing', { timeout: testTimeout(60_000) }, async t => {
   const dataDir = await mkdtemp(join(tmpdir(), 'unfold-ahp-1-147-'));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
   const { server, token, client, clientId, dispatch } = await attached(t, new DemoRuntime({ dataDir, delayMs: 5 }));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
   const session = `ahp-session:/${randomUUID()}`;
   const chat = defaultChatOf(session);
   await client.rpc('createSession', { channel: session, provider: 'unfold', workingDirectories: [`${repositoriesDirectory}/order-service`], config: { team: 'delivery', budgetUsd: '1', title: 'Slept through a turn' } });
