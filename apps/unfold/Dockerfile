@@ -6,8 +6,8 @@ FROM ${WOLFI_BASE_IMAGE} AS node
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
  && sed -i 's/[<>=~].*//' /etc/apk/world \
  && apk upgrade --no-cache \
- && apk add --no-cache nodejs-24 npm \
- && node --version | grep -q '^v24\.' \
+ && apk add --no-cache nodejs-26 npm \
+ && node --version | grep -q '^v26\.' \
  && addgroup -g 1000 node \
  && adduser -D -u 1000 -G node -h /home/node -s /sbin/nologin node
 
@@ -32,14 +32,14 @@ RUN install -d -o node -g node -m 0700 /data && install -d /app/.node-cache && c
 FROM ${WOLFI_BASE_IMAGE} AS rootfs
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
  && apk add --no-cache --no-scripts --root /rootfs --initdb --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories \
-      wolfi-baselayout ca-certificates-bundle nodejs-24 git \
+      wolfi-baselayout ca-certificates-bundle nodejs-26 git \
  && rm -rf /rootfs/var/cache/apk /rootfs/etc/apk/repositories /rootfs/usr/libexec/git-core/git-http-push \
  && printf 'node:x:1000:1000:node:/home/node:/sbin/nologin\n' >> /rootfs/etc/passwd \
  && printf 'node:x:1000:\n' >> /rootfs/etc/group \
  && install -d -o 1000 -g 1000 -m 0750 /rootfs/home/node \
  && install -d -m 1777 /rootfs/tmp \
  && chroot /rootfs /usr/bin/git --version \
- && chroot /rootfs /usr/bin/node --version | grep -q '^v24\.'
+ && chroot /rootfs /usr/bin/node --version | grep -q '^v26\.'
 
 FROM scratch AS app
 ARG IMAGE_CREATED=1970-01-01T00:00:00Z

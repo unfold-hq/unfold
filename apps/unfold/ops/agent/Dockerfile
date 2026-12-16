@@ -10,8 +10,8 @@ FROM ${WOLFI_BASE_IMAGE} AS node
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
  && sed -i 's/[<>=~].*//' /etc/apk/world \
  && apk upgrade --no-cache \
- && apk add --no-cache nodejs-24 npm \
- && node --version | grep -q '^v24\.' \
+ && apk add --no-cache nodejs-26 npm \
+ && node --version | grep -q '^v26\.' \
  && addgroup -g 1000 node \
  && adduser -D -u 1000 -G node -h /home/node -s /bin/bash node
 

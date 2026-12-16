@@ -34,7 +34,7 @@ async function handshake(port: number, path = '/'): Promise<{ status: number; pe
   let buffer = Buffer.alloc(0);
   let ended = false;
   let wake: (() => void) | undefined;
-  socket.on('data', chunk => { buffer = Buffer.concat([buffer, chunk]); wake?.(); });
+  socket.on('data', (chunk: Buffer) => { buffer = Buffer.concat([buffer, chunk]); wake?.(); });
   socket.on('close', () => { ended = true; wake?.(); });
   socket.on('error', () => {});
   const more = () => new Promise<void>(resolve => { if (ended) resolve(); else wake = () => { wake = undefined; resolve(); }; });

@@ -12,7 +12,7 @@ verified_by: "The mise run setup step was added on 2026-12-03 after mise run dem
 
 ## Start
 
-Unfold pins one Ploeg release, so one Unfold revision names both applications, including the [shared execution contract](../../apps/unfold/docs/contracts/ploeg-execution.md). The launcher builds Ploeg's HTTP helper against the Ploeg Go module that `apps/unfold/scripts/unified-demo/go.mod` pins. Use a regular macOS or Linux user with Node 24 through mise, Go 1.26 or later, Git and PostgreSQL 17 or later (`initdb` and `postgres`) on PATH. Go fetches the pinned Ploeg module and its dependencies when its cache is cold. The launcher does not install software or start a system PostgreSQL service.
+Unfold pins one Ploeg release, so one Unfold revision names both applications, including the [shared execution contract](../../apps/unfold/docs/contracts/ploeg-execution.md). The launcher builds Ploeg's HTTP helper against the Ploeg Go module that `apps/unfold/scripts/unified-demo/go.mod` pins. Use a regular macOS or Linux user with Node 26 through mise, Go 1.26 or later, Git and PostgreSQL 17 or later (`initdb` and `postgres`) on PATH. Go fetches the pinned Ploeg module and its dependencies when its cache is cold. The launcher does not install software or start a system PostgreSQL service.
 
 From the Unfold root, install the tools and Unfold's npm packages once, then start the launcher:
 

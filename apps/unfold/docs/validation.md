@@ -76,7 +76,7 @@ The implemented operator binding reuses Work Item/Shift/Run. Canonical tracker W
 
 ## Release acceptance
 
-The first reviewer should be able to reproduce the demo from Node 24 and Git, identify its explicit no-AI mode, observe a real failing baseline becoming green, inspect the retained diff and reviewer verdict, reload the session, and reproduce pause/resume or cancellation without an automatic retry.
+The first reviewer should be able to reproduce the demo from Node 26 and Git, identify its explicit no-AI mode, observe a real failing baseline becoming green, inspect the retained diff and reviewer verdict, reload the session, and reproduce pause/resume or cancellation without an automatic retry.
 
 A live pilot adds one registered repository, one authenticated operator, a working scoped key, remote workspace evidence, an actual human intervention, attributable spend and verified disposal. Record failures as blockers with the responsible component and next action. Do not erase uncertainty by labeling a partial setup “ready.”
 

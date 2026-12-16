@@ -39,7 +39,7 @@ function inspectConfig(value, path, pointer = '') {
   }
 }
 
-if (Number(process.versions.node.split('.')[0]) !== 24) failures.push('Node 24 is required');
+if (Number(process.versions.node.split('.')[0]) !== 26) failures.push('Node 26 is required');
 walk(root);
 const packagePath = resolve(root, 'package.json');
 const manifest = JSON.parse(readFileSync(packagePath, 'utf8'));

@@ -52,7 +52,7 @@ The single `verify` argv field is a baseline limitation. For now it is a useful 
 
 ### 3. Prepare the actual toolchain and network
 
-The shipped agent image contains Node24, Git and pinned OpenCode. Unfold development checks additionally need its npm development dependencies; browser checks need Chromium and any required system libraries; chart checks need Helm. A successfully cloned repository does not imply that these are available.
+The shipped agent image contains Node 26, Git and pinned OpenCode. Unfold development checks additionally need its npm development dependencies; browser checks need Chromium and any required system libraries; chart checks need Helm. A successfully cloned repository does not imply that these are available.
 
 Choose one explicit preparation strategy:
 

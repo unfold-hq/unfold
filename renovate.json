@@ -704,7 +704,17 @@
       "allowedVersions": "<6"
     },
     {
-      "description": "Node types follow the Node 24 runtime that mise, engines and the images pin.",
+      "description": "Node types follow the Node 26 runtime that mise, engines and the images pin.",
+      "matchPackageNames": [
+        "@types/node"
+      ],
+      "allowedVersions": "<27"
+    },
+    {
+      "description": "The VS Code extension runs in VS Code's own Node, not Unfold's, so its Node types stay on the line they were written against until the extension's minimum VS Code moves.",
+      "matchFileNames": [
+        "apps/unfold/extensions/vscode/package.json"
+      ],
       "matchPackageNames": [
         "@types/node"
       ],
