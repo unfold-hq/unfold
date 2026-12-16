@@ -2,6 +2,7 @@ import json
 import os
 import sys
 from collections import Counter
+from datetime import date, datetime, timezone
 
 import yaml
 
@@ -10,10 +11,17 @@ TROUBLESHOOTING = 'https://github.com/unfold-hq/unfold/blob/development/docs/ope
 VEX_GUIDE = 'https://github.com/unfold-hq/unfold/blob/development/apps/unfold/ops/vex/README.md'
 
 
-def budget_for(budgets, image):
+def budget_for(budgets, image, today=None):
     budget = {**(budgets.get('defaults') or {}), **((budgets.get('images') or {}).get(image) or {})}
     if budget.get('mode') not in ('enforce', 'report'):
         raise ValueError(f'the CVE budget of {image} needs mode enforce or report, got {budget.get("mode")!r}')
+    if 'until' in budget:
+        if budget['mode'] != 'report':
+            raise ValueError(f'the CVE budget of {image} sets until, which only a report budget can carry')
+        until = budget['until'] if isinstance(budget['until'], date) else date.fromisoformat(str(budget['until']))
+        budget['until'] = until.isoformat()
+        if (today or datetime.now(timezone.utc).date()) > until:
+            budget['mode'] = 'enforce'
     return budget
 
 
@@ -168,7 +176,7 @@ def main(report_path, budgets_path, image, reference, output_path, baseline_path
         'image': image,
         'reference': reference,
         'scanner': {'name': 'grype', 'version': (report.get('descriptor') or {}).get('version', '')},
-        'budget': {key: budget[key] for key in ['mode', *SEVERITIES] if key in budget},
+        'budget': {key: budget[key] for key in ['mode', 'until', *SEVERITIES] if key in budget},
         'counts': 'findings-added-against-base' if baseline == 'used' else 'all-findings',
         'baseline': {'state': baseline, 'reference': base_reference} if baseline != 'none' else {'state': baseline},
         'found': {severity: found.get(severity, 0) for severity in SEVERITIES},
@@ -192,7 +200,8 @@ def main(report_path, budgets_path, image, reference, output_path, baseline_path
         print(f'::error title=CVE budget: {image}::{image} {what}: {totals_text(over)} ({named})')
         return 1
     if over:
-        print(f'::warning title=CVE budget: {image}::{image} {what}, which only reports: {totals_text(over)} ({named})')
+        until = f' until {budget["until"]}, when it enforces again' if 'until' in budget else ''
+        print(f'::warning title=CVE budget: {image}::{image} {what}, which only reports{until}: {totals_text(over)} ({named})')
     elif absolute_over:
         print(f'::warning title=CVE budget: {image}::{image} is over the absolute CVE budget with findings inherited from the base commit ({totals_text(absolute_over)}); the release train and publication still fail on them.')
     return 0

@@ -2,7 +2,7 @@
 
 Reviewed exploitability statements for findings the release gate should not count. Each statement is scoped to one image at one digest, carries a status and a justification from the OpenVEX vocabulary, and is attested onto the image by the signing step. Harbor's project allowlist stays empty; a suppression without a statement here does not exist.
 
-Both images have a budget of zero critical and zero high findings in `enforce` mode, as recorded in [ops/security/cve-budgets.yaml](../security/cve-budgets.yaml).
+Both images have a budget of zero critical and zero high findings, as recorded in [ops/security/cve-budgets.yaml](../security/cve-budgets.yaml). The workbench image enforces it. The agent image only reports until 2027-01-31, because npm bundles a `tar` with three high findings that only `tar` 8 fixes and npm does not ship yet ([ADR-0064](../../../../docs/adr/adr-0064-a-pull-request-is-held-to-the-cve-findings-it-adds-and-a-release-to-the-absolute-budget.md)); from 2027-02-01 the gate enforces it again.
 
 One statement is in force: [unfold-agent.openvex.json](statements/unfold-agent.openvex.json), written on 2026-12-03, expires on 2027-01-02.
 
