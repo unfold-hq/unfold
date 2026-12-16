@@ -14,7 +14,7 @@ export async function run({ page, app, live, password, artModel, assert, screens
   const forge = () => page.evaluate(() => { const article = document.querySelector('unfold-card.designer-card')?.shadowRoot?.querySelector('.forge'); return article ? { ...article.dataset } : null; });
   const drawn = async (expected, message) => {
     try { await page.waitForFunction(want => { const article = document.querySelector('unfold-card.designer-card')?.shadowRoot?.querySelector('.forge'); return Boolean(article) && ['still', 'live'].includes(article.dataset.forgeState) && Object.entries(want).every(([key, value]) => (value === null ? !(key in article.dataset) : article.dataset[key] === value)); }, expected, { timeout: 30000 }); }
-    catch (error) { error.message = `${message}: ${JSON.stringify(await forge())}`; throw error; }
+    catch (error) { throw new Error(`${message}: ${JSON.stringify(await forge())}`, { cause: error }); }
   };
   const base = `http://127.0.0.1:${app.server.address().port}`;
   await page.setViewportSize({ width: 1440, height: 1040 });

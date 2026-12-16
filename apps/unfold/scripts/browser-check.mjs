@@ -77,7 +77,7 @@ try {
     const started = performance.now();
     process.stderr.write(`${name}: started\n`);
     try { await run({ page, app, live, password, assert, screenshot, artModel }); }
-    catch (error) { error.message = `[${name} flow] ${error.message}`; throw error; }
+    catch (error) { throw new Error(`[${name} flow] ${error.message}`, { cause: error }); }
     process.stderr.write(`${name}: passed in ${((performance.now() - started) / 1000).toFixed(1)} s\n`);
   }
   assert.deepEqual(errors, [], 'Browser script or CSP errors occurred');
