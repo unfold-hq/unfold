@@ -12,6 +12,7 @@ import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { SdkHttpError } from '@modelcontextprotocol/client';
 import { cleanups, provision, setGroups, signInAtAuthentik, submitCredentials, startAuthentik, type Authentik, type Person, type Realm } from './authentik.ts';
 import { startFakePloeg } from './fake-ploeg.ts';
+import { listedTools } from '../mcp-tools-listed.ts';
 import { LoopbackSignIn, connect, loopbackCallback, type Connection, type Elicit } from './mcp-client.ts';
 
 const unfoldRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -236,7 +237,7 @@ test('the official MCP client signs in through Authentik with PKCE and works as 
   assert.ok(alice.signIn.stored?.refresh_token, 'offline_access gives the client a refresh token');
 
   const tools = await alice.client.listTools();
-  assert.deepEqual(tools.tools.map(tool => tool.name), ['unfold_now', 'unfold_find_work', 'unfold_get_work', 'unfold_sessions', 'unfold_linked_sessions', 'unfold_link_session', 'unfold_spend', 'unfold_my_usage', 'unfold_digest', 'unfold_ask', 'unfold_hand_off', 'unfold_approve_work', 'unfold_reject_work', 'unfold_stop_work', 'unfold_retry_work', 'unfold_answer_question', 'unfold_add_note', 'unfold_steer_session']);
+  assert.deepEqual(tools.tools.map(tool => tool.name), listedTools, 'the endpoint lists the same tools as the in-process server');
   const found = await call(alice, 'unfold_find_work', { team: 'delivery' });
   assert.notEqual(found.isError, true, found.content[0]?.text);
   assert.ok(found.structuredContent.items.length > 0);
