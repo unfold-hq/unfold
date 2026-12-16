@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { application, request } from './api-support.ts';
 import { confirmationLedger, createMcpServer, serveStdio } from '../src/mcp.ts';
 import { scaledTimeout } from './timeframes.ts';
+import { listedTools } from './mcp-tools-listed.ts';
 
 function conforms(schema: Record<string, any>, value: unknown, at: string): string[] {
   const types = [schema.type ?? []].flat();
@@ -49,7 +50,7 @@ test('unfold-mcp tells a client what waits, why, and what to do, from the demo w
   assert.equal(await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), undefined);
 
   const listed = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(listed?.result.tools.map((tool: { name: string }) => tool.name), ['unfold_now', 'unfold_find_work', 'unfold_get_work', 'unfold_sessions', 'unfold_linked_sessions', 'unfold_link_session', 'unfold_spend', 'unfold_my_usage', 'unfold_digest', 'unfold_ask', 'unfold_hand_off', 'unfold_approve_work', 'unfold_reject_work', 'unfold_stop_work', 'unfold_retry_work', 'unfold_answer_question', 'unfold_add_note', 'unfold_take_over', 'unfold_hand_back', 'unfold_steer_session', 'unfold_message_session', 'unfold_permission_requests', 'unfold_answer_permission']);
+  assert.deepEqual(listed?.result.tools.map((tool: { name: string }) => tool.name), listedTools);
   for (const tool of listed?.result.tools ?? []) {
     const acts = tool.name === 'unfold_ask' || tool.name === 'unfold_link_session' || /^unfold_(hand_off|approve_work|reject_work|stop_work|retry_work|answer_question|add_note|take_over|hand_back|steer_session|message_session|answer_permission)$/.test(tool.name);
     assert.equal(tool.annotations.readOnlyHint, !acts, tool.name);

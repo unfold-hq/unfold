@@ -24,8 +24,7 @@ export async function run({ page, app, assert }) {
       await page.waitForFunction(([next, heading]) => location.hash.split('?')[0] === `#${next}` && document.getElementById('page-title')?.textContent.trim() === heading, [target, title]);
     } catch (error) {
       const where = await page.evaluate(() => ({ hash: location.hash, title: document.getElementById('page-title')?.textContent.trim() ?? null, dialog: document.querySelector('dialog[open]')?.id ?? null, busy: document.querySelector('[aria-busy="true"]') !== null }));
-      error.message = `${error.message}\nWanted #${target} titled ${title}; the page is at ${JSON.stringify(where)}`;
-      throw error;
+      throw new Error(`Wanted #${target} titled ${title}; the page is at ${JSON.stringify(where)}`, { cause: error });
     }
   };
 

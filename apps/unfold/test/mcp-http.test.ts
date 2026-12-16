@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { createHash, createHmac, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { application } from './api-support.ts';
+import { listedTools } from './mcp-tools-listed.ts';
 import { AccessTokenVerifier, TokenRefused, mcpHttpSettings, metadataDocumentClientId, resourceMetadata, type McpHttpSettings } from '../src/mcp-auth.ts';
 import { createMcpHttp } from '../src/mcp-http.ts';
 import { createMcpServer } from '../src/mcp.ts';
@@ -154,7 +155,7 @@ test('a valid token runs the tools as the Unfold account its subject maps to; an
   const listed = await post(unfold.url, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { token: token() });
   assert.equal(listed.status, 200, listed.text);
   assert.equal(listed.json.result.resultType, 'complete');
-  assert.deepEqual(listed.json.result.tools.map((tool: { name: string }) => tool.name), ['unfold_now', 'unfold_find_work', 'unfold_get_work', 'unfold_sessions', 'unfold_linked_sessions', 'unfold_link_session', 'unfold_spend', 'unfold_my_usage', 'unfold_digest', 'unfold_ask', 'unfold_hand_off', 'unfold_approve_work', 'unfold_reject_work', 'unfold_stop_work', 'unfold_retry_work', 'unfold_answer_question', 'unfold_add_note', 'unfold_take_over', 'unfold_hand_back', 'unfold_steer_session', 'unfold_message_session', 'unfold_permission_requests', 'unfold_answer_permission']);
+  assert.deepEqual(listed.json.result.tools.map((tool: { name: string }) => tool.name), listedTools);
   assert.equal(listed.headers.get('mcp-session-id'), null, 'a stateless server mints no session');
 
   const sessions = await post(unfold.url, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unfold_sessions', arguments: {} } }, { token: token() });
