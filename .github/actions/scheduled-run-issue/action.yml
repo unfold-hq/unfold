@@ -1,0 +1,20 @@
+name: Report a scheduled run in its issue
+description: Open or comment on the workflow's "Scheduled run failing" issue when a scheduled run failed, and close it when one passed
+inputs:
+  failed:
+    description: true when a job of the scheduled run failed or was cancelled, false when every job passed or was skipped
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      with:
+        version: 2026.10.25
+        install_args: node
+        cache: false
+    - name: Open, comment on or close the issue
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        FAILED: ${{ inputs.failed }}
+      run: mise exec node -- node scripts/scheduled-ci.mjs report

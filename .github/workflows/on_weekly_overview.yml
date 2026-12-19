@@ -1,0 +1,54 @@
+name: '[Workflow] On Weekly Overview'
+
+on:
+  schedule:
+    - cron: '37 7 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: weekly-overview
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  overview:
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+          cache: false
+      - name: Update the Weekly CI overview issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mise exec node -- node scripts/scheduled-ci.mjs overview
+
+  report:
+    name: Report the scheduled run in its issue
+    needs: [overview]
+    if: github.repository == 'unfold-hq/unfold' && github.event_name == 'schedule' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/scheduled-run-issue
+        with:
+          failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
