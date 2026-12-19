@@ -11,6 +11,7 @@ import { awaitRemoteAnswer, waitSettings } from './permission.mjs';
 import { recordEvidence } from './evidence.mjs';
 import { credentialKey, credentialStore, redacted, resolveCredential, unfoldAddress } from './credentials.mjs';
 import { renewSilently, signInNotice } from './sign-in.mjs';
+import { ensureRelay } from './unfold-relay.mjs';
 
 const unfoldUrl = unfoldAddress(process.env.UNFOLD_URL);
 let token = '';
@@ -118,6 +119,12 @@ async function report(input, state, event, extra = {}) {
   return { answer, repo };
 }
 
+function relayFor(state) {
+  if (inVsCode) return;
+  state.relayed = true;
+  try { ensureRelay(unfoldUrl); } catch (error) { debug(`relay: ${error.message}`); }
+}
+
 function tracked(state, top) {
   if (!state.repos[top]) {
     state.repos[top] = state.legacy ? { ...state.legacy } : { written: {}, head: git(top, ['rev-parse', 'HEAD']) };
@@ -186,7 +193,9 @@ async function handle(input) {
       learn(input, state);
       const { answer, repo } = await report(input, state, 'start', { remoteApproval, ...(input.session_title ? { title: input.session_title } : {}) });
       state.started = true;
+      delete state.ended;
       if (repo) tracked(state, repo.top);
+      relayFor(state);
       const hookSpecificOutput = { hookEventName: 'SessionStart', additionalContext: String(answer.context ?? '') };
       if (answer.suggestedTitle && !input.session_title && ['startup', 'resume', 'fork'].includes(input.source)) hookSpecificOutput.sessionTitle = answer.suggestedTitle;
       output.hookSpecificOutput = hookSpecificOutput;
@@ -202,11 +211,12 @@ async function handle(input) {
       }
       const named = mentionsIn(String(input.prompt ?? ''), state.prefixes, unfoldUrl);
       await report(input, state, 'prompt', named ? { mentions: named } : {});
+      relayFor(state);
       break;
     }
     case 'Notification': if (waitingKinds.has(input.notification_type)) await report(input, state, 'waiting', { waitingFor: input.notification_type }); break;
     case 'Stop': learn(input, state); await commits(input, state); await report(input, state, 'idle'); break;
-    case 'SessionEnd': await commits(input, state); await report(input, state, 'end'); break;
+    case 'SessionEnd': state.ended = true; await commits(input, state); await report(input, state, 'end'); break;
     case 'PostToolUse': {
       if (editingTools.has(input.tool_name)) {
         const given = String(input.tool_input?.file_path ?? input.tool_input?.notebook_path ?? '');

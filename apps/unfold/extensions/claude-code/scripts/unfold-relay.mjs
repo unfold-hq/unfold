@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dataDir, sessionTranscript } from './inbox.mjs';
+import { readConversation } from './conversation.mjs';
+import { credentialKey, resolveCredential, unfoldAddress } from './credentials.mjs';
+
+/** How the relay paces itself; every value can be shortened through the environment, for tests. */
+export function relaySettings(env = process.env) {
+  return {
+    holdMs: 25_000,
+    retryMs: Math.max(100, Number(env.UNFOLD_CONVERSATION_RETRY_MS) || 5000),
+    absentMs: 60_000,
+    scanMs: Math.max(100, Number(env.UNFOLD_RELAY_SCAN_MS) || 5000),
+    quietMs: Math.max(1000, Number(env.UNFOLD_RELAY_QUIET_MS) || 30 * 60_000),
+    timeoutMs: Number(env.UNFOLD_HOOK_TIMEOUT_MS) || 3000,
+  };
+}
+
+const sessionPattern = /^[A-Za-z0-9_-]{8,128}$/;
+
+/** Whether a process with this id runs; a process of another user counts as running. */
+export function running(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 1) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error?.code === 'EPERM'; }
+}
+
+/** The lock file of the one relay for this Unfold address on this machine, in the plugin's data directory. */
+export function lockFile(url, dir = dataDir()) {
+  const key = credentialKey(url) || unfoldAddress(url);
+  return join(dir, 'relay', `${createHash('sha256').update(key).digest('hex').slice(0, 16)}.lock`);
+}
+
+function holder(file) {
+  try { return Number(readFileSync(file, 'utf8').trim()) || 0; } catch { return 0; }
+}
+
+/** Takes the lock for `pid`; false when a running process already holds it. A lock left by a process that is gone is taken over. */
+export function takeLock(file, pid = process.pid) {
+  mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 });
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const fd = openSync(file, 'wx', 0o600);
+      writeSync(fd, String(pid));
+      closeSync(fd);
+      return true;
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+      const current = holder(file);
+      if (current === pid) return true;
+      if (running(current)) return false;
+      rmSync(file, { force: true });
+    }
+  }
+  return false;
+}
+
+function releaseLock(file, pid = process.pid) {
+  if (holder(file) === pid) rmSync(file, { force: true });
+}
+
+/**
+ * The Claude Code sessions whose process still runs: the hooks record the process above them in `processes/<pid>.json`,
+ * and only the nearest, the Claude Code process itself, counts: the ones above it, an editor's extension host or a
+ * terminal's shell, outlive the session. Only sessions the hooks marked for the relay and did not see end.
+ */
+export function liveSessions(dir = dataDir()) {
+  const live = new Set();
+  let files = [];
+  try { files = readdirSync(join(dir, 'processes')); } catch { return live; }
+  for (const name of files) {
+    const pid = Number(/^(\d+)\.json$/.exec(name)?.[1]);
+    if (!pid) continue;
+    let entry;
+    try { entry = JSON.parse(readFileSync(join(dir, 'processes', name), 'utf8')); } catch { continue; }
+    if (typeof entry?.sessionId !== 'string' || !sessionPattern.test(entry.sessionId) || Number(entry.depth) !== 0) continue;
+    if (!running(pid) || !relayed(dir, entry.sessionId)) continue;
+    live.add(entry.sessionId);
+  }
+  return live;
+}
+
+function relayed(dir, sessionId) {
+  try {
+    const state = JSON.parse(readFileSync(join(dir, 'sessions', `${sessionId}.json`), 'utf8'));
+    return state.relayed === true && state.ended !== true;
+  } catch { return false; }
+}
+
+/**
+ * Starts the relay for `url` unless one already runs or `UNFOLD_CONVERSATION=0`. The relay is detached, so the hook
+ * that starts it returns at once. Returns whether it started one.
+ */
+export function ensureRelay(url, env = process.env) {
+  if (!url || env.UNFOLD_CONVERSATION === '0') return false;
+  if (running(holder(lockFile(url)))) return false;
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], { detached: true, stdio: 'ignore', env });
+  child.unref();
+  return true;
+}
+
+class UnfoldRefused extends Error {
+  constructor(status, text) { super(`Unfold answered ${status}: ${text.slice(0, 200)}`); this.status = status; }
+}
+
+function relayer(url, settings) {
+  const token = () => resolveCredential(url).token;
+  async function post(path, body, waitMs, signal) {
+    const response = await fetch(`${url}${path}`, { method: 'POST', headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json', 'x-unfold-request': '1', 'x-unfold-client': 'claude-code-relay' }, body: JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(waitMs), signal]) });
+    const text = await response.text();
+    if (!response.ok) throw new UnfoldRefused(response.status, text);
+    return text ? JSON.parse(text) : {};
+  }
+  function answerOf(sessionId, want) {
+    const { transcriptPath, cwd } = sessionTranscript(sessionId);
+    if (!transcriptPath) return { entries: [], cursor: 0, truncated: false, restarted: false, missing: true };
+    try { return readConversation(transcriptPath, { after: Number.isSafeInteger(want.after) ? want.after : null, cwd }); }
+    catch { return { entries: [], cursor: 0, truncated: false, restarted: false, missing: true }; }
+  }
+  async function once(sessionId, signal) {
+    if (!token()) return settings.absentMs;
+    const path = `/api/linked-sessions/${encodeURIComponent(sessionId)}/conversation`;
+    const asked = Date.now();
+    try {
+      const { wants } = await post(`${path}/wants`, {}, settings.holdMs + 5000, signal);
+      const valid = (Array.isArray(wants) ? wants.slice(0, 10) : []).filter(want => typeof want?.id === 'string' && /^[0-9a-f-]{36}$/.test(want.id));
+      for (const want of valid) await post(`${path}/answers/${want.id}`, answerOf(sessionId, want), settings.timeoutMs, signal).catch(() => undefined);
+      return valid.length || Date.now() - asked >= settings.retryMs ? 0 : settings.retryMs;
+    } catch (error) {
+      if (signal.aborted) return 0;
+      if (process.env.UNFOLD_HOOK_DEBUG) process.stderr.write(`unfold relay: ${error.message}\n`);
+      return error instanceof UnfoldRefused && (error.status === 404 || error.status === 405) ? settings.absentMs : settings.retryMs;
+    }
+  }
+  return once;
+}
+
+const pause = (ms, signal) => new Promise(done => {
+  const timer = setTimeout(done, ms);
+  signal?.addEventListener('abort', () => { clearTimeout(timer); done(); }, { once: true });
+});
+
+/**
+ * Serves conversation reads for every live session of this person, one request per session, until no session has run
+ * for `quietMs` or the plugin's data directory is gone. Holds the lock for `url` while it runs.
+ */
+export async function relay(url, settings = relaySettings(), dir = dataDir()) {
+  const lock = lockFile(url, dir);
+  if (!takeLock(lock)) return;
+  const once = relayer(url, settings);
+  const serving = new Map();
+  let lastLive = Date.now();
+  const serve = sessionId => {
+    const stop = new AbortController();
+    serving.set(sessionId, stop);
+    void (async () => {
+      while (!stop.signal.aborted) {
+        const wait = await once(sessionId, stop.signal);
+        if (wait) await pause(wait, stop.signal);
+      }
+    })();
+  };
+  try {
+    while (existsSync(dir) && holder(lock) === process.pid) {
+      const live = liveSessions(dir);
+      for (const sessionId of live) if (!serving.has(sessionId)) serve(sessionId);
+      for (const [sessionId, stop] of serving) if (!live.has(sessionId)) { stop.abort(); serving.delete(sessionId); }
+      if (live.size) lastLive = Date.now();
+      else if (Date.now() - lastLive >= settings.quietMs) break;
+      await pause(settings.scanMs);
+    }
+  } finally {
+    for (const stop of serving.values()) stop.abort();
+    releaseLock(lock);
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const url = unfoldAddress(process.env.UNFOLD_URL);
+  if (url && process.env.UNFOLD_CONVERSATION !== '0') await relay(url);
+  process.exit(0);
+}

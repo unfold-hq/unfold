@@ -83,7 +83,7 @@ test('the ledger numbers entries, survives being read back, and keeps only the n
 test('the hook records evidence even when Unfold is not configured, and UNFOLD_EVIDENCE=0 turns it off', async () => {
   const data = await mkdtemp(join(tmpdir(), 'unfold-evidence-hook-'));
   const run = async (input: object, env: Record<string, string>) => {
-    const child = spawn(process.execPath, [join(plugin, 'scripts/unfold-hook.mjs')], { env: { PATH: process.env.PATH ?? '', CLAUDE_PLUGIN_DATA: data, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [join(plugin, 'scripts/unfold-hook.mjs')], { env: { PATH: process.env.PATH ?? '', UNFOLD_CONVERSATION: '0', CLAUDE_PLUGIN_DATA: data, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdin.end(JSON.stringify(input));
     const [code] = await once(child, 'exit');
     assert.equal(code, 0);

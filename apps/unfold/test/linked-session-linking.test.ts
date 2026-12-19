@@ -154,7 +154,7 @@ test('the hook sends the ids a prompt and a commit message name, never their tex
   const hook = fileURLToPath(new URL('../extensions/claude-code/scripts/unfold-hook.mjs', import.meta.url));
   const env = { PATH: process.env.PATH ?? '', HOME: dir, UNFOLD_URL: unfold, UNFOLD_TOKEN: 'vle_test', CLAUDE_PLUGIN_DATA: join(dir, 'data') };
   const run = (payload: Record<string, unknown>) => new Promise<void>((resolve, reject) => {
-    const child = spawn(process.execPath, [hook], { env, stdio: ['pipe', 'ignore', 'ignore'] });
+    const child = spawn(process.execPath, [hook], { env: { UNFOLD_CONVERSATION: '0', ...env }, stdio: ['pipe', 'ignore', 'ignore'] });
     child.on('error', reject);
     child.on('close', () => resolve());
     child.stdin.end(JSON.stringify({ session_id: 'plugin-session-9', cwd: repo, ...payload }));

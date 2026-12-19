@@ -344,7 +344,7 @@ test('with a telemetry session and no UNFOLD_IDP_TOKEN_COMMAND, the plugin signs
   assert.match(login.stdout, /Signed in to .* as ada@example\.org/);
 
   const started = await new Promise<{ stdout: string; code: number | null }>((resolve, reject) => {
-    const child = spawn(process.execPath, [hook], { env: { PATH: process.env.PATH ?? '', ...env, UNFOLD_URL: unfold.url, UNFOLD_CREDENTIAL_STORE: 'file', CLAUDE_PLUGIN_DATA: join(dir, 'plugin-data'), UNFOLD_HOOK_TIMEOUT_MS: '5000' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [hook], { env: { PATH: process.env.PATH ?? '', UNFOLD_CONVERSATION: '0', ...env, UNFOLD_URL: unfold.url, UNFOLD_CREDENTIAL_STORE: 'file', CLAUDE_PLUGIN_DATA: join(dir, 'plugin-data'), UNFOLD_HOOK_TIMEOUT_MS: '5000' }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     child.stdout.on('data', chunk => { stdout += chunk; });
     child.on('error', reject);

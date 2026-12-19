@@ -76,7 +76,7 @@ test('the hook pushes notes after a git push only with UNFOLD_PUSH_AGENT_TRACE=1
   t.after(() => new Promise<void>(done => server.close(() => done())));
   const address = server.address() as { port: number };
   const run = (env: Record<string, string>, command: string) => new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
-    const child = spawn(process.execPath, [hook], { env: { PATH: process.env.PATH ?? '', HOME: dir, UNFOLD_URL: `http://127.0.0.1:${address.port}`, UNFOLD_TOKEN: 'vle_test', CLAUDE_PLUGIN_DATA: join(dir, 'data'), ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [hook], { env: { PATH: process.env.PATH ?? '', UNFOLD_CONVERSATION: '0', HOME: dir, UNFOLD_URL: `http://127.0.0.1:${address.port}`, UNFOLD_TOKEN: 'vle_test', CLAUDE_PLUGIN_DATA: join(dir, 'data'), ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = ''; let stderr = '';
     child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
     child.on('error', reject);
