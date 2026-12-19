@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dataDir, sessionTranscript } from './inbox.mjs';
+import { collect, dataDir, framed, sessionIdle, sessionTranscript } from './inbox.mjs';
+import { relaySocket } from './relay-socket.mjs';
 import { readConversation } from './conversation.mjs';
 import { credentialKey, resolveCredential, unfoldAddress } from './credentials.mjs';
 
@@ -91,11 +93,12 @@ function relayed(dir, sessionId) {
 }
 
 /**
- * Starts the relay for `url` unless one already runs or `UNFOLD_CONVERSATION=0`. The relay is detached, so the hook
+ * Starts the relay for `url` unless one already runs, or neither the conversation (`UNFOLD_CONVERSATION=0`) nor the
+ * channel (`UNFOLD_CHANNEL=1`) needs it. The relay is detached, so the hook
  * that starts it returns at once. Returns whether it started one.
  */
 export function ensureRelay(url, env = process.env) {
-  if (!url || env.UNFOLD_CONVERSATION === '0') return false;
+  if (!url || (env.UNFOLD_CONVERSATION === '0' && env.UNFOLD_CHANNEL !== '1')) return false;
   if (running(holder(lockFile(url)))) return false;
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], { detached: true, stdio: 'ignore', env });
   child.unref();
@@ -135,7 +138,50 @@ function relayer(url, settings) {
       return error instanceof UnfoldRefused && (error.status === 404 || error.status === 405) ? settings.absentMs : settings.retryMs;
     }
   }
-  return once;
+  async function inbox(sessionId) {
+    if (!token()) return [];
+    const messages = await collect((path, body) => post(path, body, settings.timeoutMs, new AbortController().signal), sessionId);
+    return messages.map(message => ({ content: framed(message), kind: String(message.kind), sender: String(message.createdBy ?? '').replace(/[^\w .@-]/g, '').slice(0, 80) }));
+  }
+  return { once, inbox };
+}
+
+/** The session whose Claude Code process is `pid`, as the hooks recorded it; empty when they did not. */
+export function sessionOfClaude(pid, dir = dataDir()) {
+  try {
+    const { sessionId, depth } = JSON.parse(readFileSync(join(dir, 'processes', `${Number(pid)}.json`), 'utf8'));
+    return typeof sessionId === 'string' && sessionPattern.test(sessionId) && Number(depth) === 0 ? sessionId : '';
+  } catch { return ''; }
+}
+
+/**
+ * Answers the `unfold-channel` plugin's servers on the relay's socket: one JSON line `{"op":"inbox","pid":<the Claude
+ * Code process>}` in, one line `{"messages":[...]}` out, each message already framed. Only a session the hooks last saw
+ * idle gets its messages; a busy one gets them from the hooks. The socket is the person's own: mode 0600 in a 0700 folder.
+ */
+function listen(path, inbox, dir) {
+  if (process.platform !== 'win32') { mkdirSync(dirname(path), { recursive: true, mode: 0o700 }); rmSync(path, { force: true }); }
+  const server = createServer(socket => {
+    let buffer = '';
+    socket.setTimeout(15_000, () => socket.destroy());
+    socket.on('error', () => undefined);
+    socket.on('data', async chunk => {
+      buffer += chunk;
+      if (buffer.length > 4096) { socket.destroy(); return; }
+      const end = buffer.indexOf('\n');
+      if (end < 0) return;
+      let messages = [];
+      try {
+        const asked = JSON.parse(buffer.slice(0, end));
+        const sessionId = asked?.op === 'inbox' ? sessionOfClaude(asked.pid, dir) : '';
+        if (sessionId && sessionIdle(sessionId)) messages = await inbox(sessionId);
+      } catch (error) { if (process.env.UNFOLD_HOOK_DEBUG) process.stderr.write(`unfold relay: socket: ${error.message}\n`); }
+      socket.end(`${JSON.stringify({ messages })}\n`);
+    });
+  });
+  server.on('error', error => { if (process.env.UNFOLD_HOOK_DEBUG) process.stderr.write(`unfold relay: socket: ${error.message}\n`); });
+  server.listen(path, () => { if (process.platform !== 'win32') { try { chmodSync(path, 0o600); } catch { server.close(); } } });
+  return () => { server.close(); if (process.platform !== 'win32') rmSync(path, { force: true }); };
 }
 
 const pause = (ms, signal) => new Promise(done => {
@@ -144,13 +190,16 @@ const pause = (ms, signal) => new Promise(done => {
 });
 
 /**
- * Serves conversation reads for every live session of this person, one request per session, until no session has run
- * for `quietMs` or the plugin's data directory is gone. Holds the lock for `url` while it runs.
+ * Serves conversation reads for every live session of this person, one request per session, and the channel servers'
+ * inbox questions on its socket, until no session has run for `quietMs` or the plugin's data directory is gone. Holds
+ * the lock for `url` while it runs.
  */
 export async function relay(url, settings = relaySettings(), dir = dataDir()) {
   const lock = lockFile(url, dir);
   if (!takeLock(lock)) return;
-  const once = relayer(url, settings);
+  const { once, inbox } = relayer(url, settings);
+  const relaying = process.env.UNFOLD_CONVERSATION !== '0';
+  const close = listen(relaySocket(url), inbox, dir);
   const serving = new Map();
   let lastLive = Date.now();
   const serve = sessionId => {
@@ -166,7 +215,7 @@ export async function relay(url, settings = relaySettings(), dir = dataDir()) {
   try {
     while (existsSync(dir) && holder(lock) === process.pid) {
       const live = liveSessions(dir);
-      for (const sessionId of live) if (!serving.has(sessionId)) serve(sessionId);
+      for (const sessionId of live) if (relaying && !serving.has(sessionId)) serve(sessionId);
       for (const [sessionId, stop] of serving) if (!live.has(sessionId)) { stop.abort(); serving.delete(sessionId); }
       if (live.size) lastLive = Date.now();
       else if (Date.now() - lastLive >= settings.quietMs) break;
@@ -174,12 +223,13 @@ export async function relay(url, settings = relaySettings(), dir = dataDir()) {
     }
   } finally {
     for (const stop of serving.values()) stop.abort();
+    close();
     releaseLock(lock);
   }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const url = unfoldAddress(process.env.UNFOLD_URL);
-  if (url && process.env.UNFOLD_CONVERSATION !== '0') await relay(url);
+  if (url && (process.env.UNFOLD_CONVERSATION !== '0' || process.env.UNFOLD_CHANNEL === '1')) await relay(url);
   process.exit(0);
 }

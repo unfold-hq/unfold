@@ -1,6 +1,6 @@
 {
   "name": "unfold",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "description": "Reports your Claude Code sessions to Unfold, links them to Work Items, records Agent Trace attribution for their commits, brings Unfold's messages into the session, and can send Claude Code's usage metrics with the person's identity through its OpenTelemetry headers helper.",
   "author": {
     "name": "Unfold",
@@ -14,19 +14,5 @@
     "agent-trace",
     "work-items",
     "telemetry"
-  ],
-  "mcpServers": {
-    "unfold-channel": {
-      "command": "node",
-      "args": [
-        "${CLAUDE_PLUGIN_ROOT}/channel/unfold-channel.mjs"
-      ]
-    }
-  },
-  "channels": [
-    {
-      "server": "unfold-channel",
-      "displayName": "Unfold"
-    }
   ]
 }

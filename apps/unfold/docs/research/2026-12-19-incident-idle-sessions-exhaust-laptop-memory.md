@@ -99,7 +99,7 @@ This factor is outside the plugin. It matters here because the plugin's cost mul
 `node ${CLAUDE_PLUGIN_ROOT}/channel/unfold-channel.mjs`, and a channel on it. Claude Code starts a
 plugin's local MCP servers when a session starts and cannot start them lazily or on a condition
 ([plugin-provided MCP servers](https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers)).
-[`unfold-channel.mjs`](../../extensions/claude-code/channel/unfold-channel.mjs) exits only when
+[`unfold-channel.mjs`](https://github.com/unfold-hq/unfold/blob/801c137754284c1ced463a74756153ef1604f930/apps/unfold/extensions/claude-code/channel/unfold-channel.mjs) exits only when
 its standard input closes, which is when the session's process ends.
 
 While it lives, it runs two loops:
