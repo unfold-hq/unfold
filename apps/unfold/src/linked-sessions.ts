@@ -28,6 +28,11 @@ export function resumeCommand(harness: LinkedHarness, id: string): string {
   if (harness === 'acp' || harness === 'vscode-copilot') return '';
   return harness === 'opencode' ? `opencode --session ${id}` : harness === 'codex' ? `codex resume ${id}` : `claude --resume ${id}`;
 }
+/** What the agent tells its person when the credential nears its end: sign in through the browser, never paste a fresh `UNFOLD_TOKEN`, because a token in the environment wins over the kept credential and is never renewed. */
+export function renewalHint(harness: LinkedHarness): string {
+  const signIn = harness === 'claude-code' ? 'run /unfold:login, which signs them in through the browser and keeps a credential that renews itself' : 'sign in to Unfold again from their editor';
+  return `Tell the person once, early, to ${signIn}, and to remove UNFOLD_TOKEN from their environment and settings if it is set there, because a token set there wins and is never renewed. Otherwise their sessions stop reporting to Unfold.`;
+}
 export type LinkedEvent = typeof linkedEvents[number];
 export type LinkedStatus = 'working' | 'waiting' | 'idle' | 'ended';
 /**
@@ -421,7 +426,7 @@ export class LinkedSessions {
       `When you commit, end the message with the trailer lines ${aiCommitTrailers({ agent: session.harness, ...(session.model ? { model: session.model } : {}), session: session.link }).map(line => `"${line}"`).join(' and ')}.`,
       `When you open a pull request, start its description with these two lines: ${aiMarkingBlock({ subject: 'pull-request', review: { state: 'pending' }, session: session.link }).split('\n').map(line => `"${line}"`).join(' and ')}.`,
       `To link this session to a Work Item, call the unfold_link_session tool with session_id ${session.id} and the Work Item id.`,
-      ...(credential?.expiresSoon ? [`The Unfold credential this session reports with expires ${credential.expiresAt.slice(0, 10)}. Tell the person once, early, to sign in again and replace UNFOLD_TOKEN, or their sessions stop reporting to Unfold.`] : []),
+      ...(credential?.expiresSoon ? [`The Unfold credential this session reports with expires ${credential.expiresAt.slice(0, 10)}. ${renewalHint(session.harness)}`] : []),
     ].join(' ');
   }
 
