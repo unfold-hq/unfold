@@ -1,0 +1,23 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/unfold-hq/unfold/blob/development/apps/unfold/ops/vex/statements/unfold.openvex.json",
+  "author": "https://github.com/unfold-hq/unfold",
+  "version": 1,
+  "timestamp": "2026-12-19T09:00:00Z",
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2026-146837"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "CVE-2026-146837 (glibc advisory GLIBC-SA-2026-0035) lets whoever sets LANG make glibc's catopen load a message catalog from an arbitrary path; glibc ignores such entries for setuid and setgid programs. In the workbench image the environment of the one process, node, comes from the operator's deployment, the image has no shell and no package manager, and no request to Unfold can set or change an environment variable of the process or of the git it starts. Whoever can set LANG there already controls the deployment. No fixed glibc build exists in Wolfi (read 2026-12-19). Expires 2027-01-18: re-review then, and remove this statement as soon as Wolfi publishes a fixed glibc-2.44.",
+      "timestamp": "2026-12-19T09:00:00Z"
+    }
+  ]
+}
