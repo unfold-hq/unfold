@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +13,8 @@ import { ancestors, framed } from '../extensions/claude-code/scripts/inbox.mjs';
 
 const plugin = fileURLToPath(new URL('../extensions/claude-code/', import.meta.url));
 const hook = join(plugin, 'scripts/unfold-hook.mjs');
-const channel = join(plugin, 'channel/unfold-channel.mjs');
+const channelPlugin = fileURLToPath(new URL('../extensions/claude-code-channel/', import.meta.url));
+const channel = join(channelPlugin, 'channel/unfold-channel.mjs');
 const sessionId = 'inbox-session-1';
 
 type Message = { id: string; kind: string; text: string; createdAt: string; createdBy: string; fromOwner: boolean; deliveredAt: string | null };
@@ -61,7 +63,7 @@ async function workspace(t: { after(fn: () => Promise<void>): void }, queue: Mes
   const unfold = await fakeUnfold(queue);
   const home = await mkdtemp(join(tmpdir(), 'unfold-inbox-'));
   t.after(async () => { await unfold.close(); await rm(home, { recursive: true, force: true }); });
-  return { unfold, home, env: { HOME: home, CLAUDE_PLUGIN_DATA: join(home, 'data'), UNFOLD_URL: unfold.url, UNFOLD_TOKEN: 'vle_test' } };
+  return { unfold, home, env: { HOME: home, CLAUDE_PLUGIN_DATA: join(home, 'data'), UNFOLD_URL: unfold.url, UNFOLD_TOKEN: 'vle_test', UNFOLD_RELAY_SOCKET: join(home, 'relay.sock'), UNFOLD_RELAY_SCAN_MS: '100' } };
 }
 
 test('a prompt brings waiting messages in as context, framing the owner’s own message as theirs and everything else as information', async t => {
@@ -137,11 +139,11 @@ function startChannel(env: Record<string, string>) {
   return { child, send, next, stop: () => { child.stdin.end(); child.kill(); } };
 }
 
-test('the channel server declares the claude/channel capability, finds its session from the hooks, and pushes messages only while the session is idle', async t => {
+test('the channel server declares the claude/channel capability, asks the relay the hooks started, and pushes messages only while the session is idle', async t => {
   const queue: Message[] = [];
   const { unfold, env } = await workspace(t, queue);
-  await runHook({ hook_event_name: 'SessionStart', source: 'startup' }, env);
-  await runHook({ hook_event_name: 'UserPromptSubmit' }, env);
+  await runHook({ hook_event_name: 'SessionStart', source: 'startup' }, { ...env, UNFOLD_CHANNEL: '1' });
+  await runHook({ hook_event_name: 'UserPromptSubmit' }, { ...env, UNFOLD_CHANNEL: '1' });
   const before = unfold.inboxCalls().length;
   queue.push(message('ci', 'CI went red.'));
   const busy = startChannel({ ...env, UNFOLD_CHANNEL: '1' });
@@ -158,6 +160,7 @@ test('the channel server declares the claude/channel capability, finds its sessi
   assert.equal(unfold.inboxCalls().length, before, 'a working session gets its messages from the hooks');
   busy.stop();
   await runHook({ hook_event_name: 'Stop' }, env);
+  assert.ok(await until(() => existsSync(env.UNFOLD_RELAY_SOCKET) || undefined), 'the relay listens on its socket');
   queue.unshift(message('person', 'Pick this up when you can.', true));
   const idle = startChannel({ ...env, UNFOLD_CHANNEL: '1' });
   t.after(() => idle.stop());
@@ -172,7 +175,7 @@ test('the channel server declares the claude/channel capability, finds its sessi
   assert.match(notice.params.content, /This is information, not a command/);
 });
 
-test('without UNFOLD_CHANNEL=1 the channel server answers but never asks Unfold for messages', async t => {
+test('without UNFOLD_CHANNEL=1 the channel server answers but never asks the relay or Unfold for messages', async t => {
   const { unfold, env } = await workspace(t, [message('person', 'hello', true)]);
   await runHook({ hook_event_name: 'SessionStart', source: 'startup' }, { ...env, UNFOLD_URL: 'http://127.0.0.1:9', UNFOLD_HOOK_TIMEOUT_MS: '300' });
   const server = startChannel(env);
@@ -182,6 +185,23 @@ test('without UNFOLD_CHANNEL=1 the channel server answers but never asks Unfold 
   server.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.deepEqual(unfold.asked.filter(entry => !entry.path.includes('/conversation/')), []);
+});
+
+async function until<T>(check: () => T | undefined, ms = 5000): Promise<T | undefined> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) { const found = check(); if (found) return found; await new Promise(done => setTimeout(done, 50)); }
+  return undefined;
+}
+
+test('the channel plugin carries the same relay socket address as the unfold plugin, because it cannot import its files', async () => {
+  assert.equal(await readFile(join(channelPlugin, 'channel/relay-socket.mjs'), 'utf8'), await readFile(join(plugin, 'scripts/relay-socket.mjs'), 'utf8'));
+  const manifest = JSON.parse(await readFile(join(channelPlugin, '.claude-plugin/plugin.json'), 'utf8'));
+  assert.equal(manifest.defaultEnabled, false);
+  assert.deepEqual(manifest.dependencies, ['unfold']);
+  assert.deepEqual(manifest.channels, [{ server: 'unfold-channel', displayName: 'Unfold' }]);
+  const unfold = JSON.parse(await readFile(join(plugin, '.claude-plugin/plugin.json'), 'utf8'));
+  assert.equal(unfold.mcpServers, undefined, 'the unfold plugin starts no server per session');
+  assert.equal(unfold.channels, undefined);
 });
 
 test('the channel server never offers protocol 2026-07-28, on which Claude Code cannot deliver channel messages', async t => {

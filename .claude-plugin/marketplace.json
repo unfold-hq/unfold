@@ -11,6 +11,12 @@
       "name": "unfold",
       "source": "./apps/unfold/extensions/claude-code",
       "description": "Use Unfold's MCP tools and link your agent sessions to Unfold Work Items. In Claude Code it also reports each session, records Agent Trace attribution for its commits, and can send Claude Code's usage metrics with the person's identity through its OpenTelemetry headers helper."
+    },
+    {
+      "name": "unfold-channel",
+      "source": "./apps/unfold/extensions/claude-code-channel",
+      "description": "Pushes Unfold's messages into an idle Claude Code session. Off by default; needs the unfold plugin and the channel development flag.",
+      "defaultEnabled": false
     }
   ]
 }

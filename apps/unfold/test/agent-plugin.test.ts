@@ -207,9 +207,11 @@ test('the generated marketplace pins the upstream plugin by commit and adds an A
   assert.throws(() => buildMarketplace({ mcpUrl: 'https://unfold.example.com/mcp', sha: pinned, clientId: 'has space' }), /not an OAuth client id/);
   const claudeManifest = files[`${connectionPlugin}/.claude-plugin/plugin.json`];
   assert.deepEqual([claudeManifest.name, claudeManifest.version, claudeManifest.mcpServers], [connectionPlugin, manifest.version, undefined], 'Claude Code needs a manifest to validate the plugin; the server comes from .mcp.json');
-  const [upstream, connection] = files['.claude-plugin/marketplace.json'].plugins;
+  const [upstream, channel, connection] = files['.claude-plugin/marketplace.json'].plugins;
   assert.deepEqual(upstream.source, { source: 'git-subdir', url: 'https://github.com/unfold-hq/unfold.git', path: 'apps/unfold/extensions/claude-code', sha: pinned });
   assert.equal(readJson(join(repository, upstream.source.path, 'plugin.json')).name, upstream.name);
+  assert.deepEqual([channel.source, channel.defaultEnabled], [{ source: 'git-subdir', url: 'https://github.com/unfold-hq/unfold.git', path: 'apps/unfold/extensions/claude-code-channel', sha: pinned }, false], 'the channel plugin is pinned to the same commit and stays off until the person turns it on');
+  assert.equal(readJson(join(repository, channel.source.path, '.claude-plugin/plugin.json')).name, channel.name);
   assert.deepEqual(connection, { name: connectionPlugin, source: `./${connectionPlugin}`, description: manifest.description });
   assert.throws(() => buildMarketplace({ mcpUrl: 'https://unfold.example.com/mcp', sha: 'development' }), /40-character commit/);
   assert.throws(() => buildMarketplace({ mcpUrl: 'https://unfold.example.com/mcp', sha: pinned, repository: 'https://forgejo.example/unfold' }), /ending in \.git/);

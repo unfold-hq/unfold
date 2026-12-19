@@ -1,0 +1,35 @@
+{
+  "name": "unfold-channel",
+  "version": "0.23.0",
+  "description": "Pushes Unfold's messages into an idle Claude Code session as a channel. Needs the unfold plugin and Claude Code started with the channel development flag.",
+  "author": {
+    "name": "Unfold",
+    "url": "https://unfoldhq.dev"
+  },
+  "homepage": "https://github.com/unfold-hq/unfold/blob/development/apps/unfold/extensions/claude-code-channel",
+  "repository": "https://github.com/unfold-hq/unfold",
+  "license": "Apache-2.0",
+  "keywords": [
+    "unfold",
+    "channel",
+    "work-items"
+  ],
+  "dependencies": [
+    "unfold"
+  ],
+  "defaultEnabled": false,
+  "mcpServers": {
+    "unfold-channel": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/channel/unfold-channel.mjs"
+      ]
+    }
+  },
+  "channels": [
+    {
+      "server": "unfold-channel",
+      "displayName": "Unfold"
+    }
+  ]
+}

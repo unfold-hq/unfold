@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 
 const plugin = fileURLToPath(new URL('../extensions/claude-code/', import.meta.url));
 const pluginPath = 'apps/unfold/extensions/claude-code';
+const channelPluginPath = 'apps/unfold/extensions/claude-code-channel';
 const pluginSchema = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
 const mcpSchema = 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json';
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -63,6 +64,7 @@ export function buildMarketplace({ mcpUrl, sha, repository = defaultRepository, 
     metadata: { description: `The Unfold plugin and the MCP connection for ${host}.` },
     plugins: [
       { name: upstream.name, source: { source: 'git-subdir', url: repository, path: pluginPath, sha }, description: upstream.description },
+      { name: 'unfold-channel', source: { source: 'git-subdir', url: repository, path: channelPluginPath, sha }, description: 'Pushes Unfold messages into an idle Claude Code session. Off by default; needs the unfold plugin and the channel development flag.', defaultEnabled: false },
       { name: connectionPlugin, source: `./${connectionPlugin}`, description: manifest.description },
     ],
   };

@@ -52,7 +52,7 @@ Then run `/mcp` in `claude`, choose the server and **Authenticate**.
 
 When both are set up with the same address, Claude Code keeps your own server and hides the plugin's. A stdio `unfold` server from a checkout ([Ask from an AI client](ask-from-an-ai-client.md#unfold)) gives no tasks and keeps its `vle_…` credential in plain text in `~/.claude.json`; remove it with `claude mcp remove unfold -s user` before you add the HTTPS one under the same name.
 
-The `unfold` plugin's channel server (`unfold-channel`) stays on the 2025 handshake by itself. Leave `MCP_PROTOCOL_NEGOTIATION` unset; `legacy` would turn tasks off for every server.
+The `unfold-channel` plugin's server stays on the 2025 handshake by itself. Leave `MCP_PROTOCOL_NEGOTIATION` unset; `legacy` would turn tasks off for every server.
 
 ## 3. Open Claude Code in a terminal
 

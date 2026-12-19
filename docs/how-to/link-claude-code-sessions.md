@@ -214,18 +214,19 @@ Each message starts with `Message from Unfold (from <who>/<source>)`. A message 
 
 ### When the session is idle: the Unfold channel
 
-The plugin also carries a [channel](https://code.claude.com/docs/en/channels): a small server that pushes messages into a session that is waiting for your next prompt. Channels are a Claude Code research preview, and only Anthropic's own channel plugins are allowed by default, so this one needs the development flag. Start Claude Code with:
+A second plugin, `unfold-channel`, carries a [channel](https://code.claude.com/docs/en/channels): a small server that pushes messages into a session that is waiting for your next prompt. It is off by default, because it starts one process in every session. Channels are a Claude Code research preview, and only Anthropic's own channel plugins are allowed by default, so this one needs the development flag. Install it next to `unfold` and start Claude Code with:
 
 ```sh
-UNFOLD_CHANNEL=1 claude --dangerously-load-development-channels plugin:unfold@unfold
+/plugin install unfold-channel@unfold
+UNFOLD_CHANNEL=1 claude --dangerously-load-development-channels plugin:unfold-channel@unfold
 ```
 
-Confirm the warning Claude Code shows. Without `UNFOLD_CHANNEL=1` the server starts with every session but never asks Unfold for anything. With it, it asks every 20 seconds (`UNFOLD_CHANNEL_POLL_MS`, at least 5000) while the session is idle, and pushes what is waiting. It finds its session from the process the hooks ran under, so it needs the hooks to have run once, at session start.
+Confirm the warning Claude Code shows. Without `UNFOLD_CHANNEL=1` the server starts with the session but never asks for anything. With it, it asks the `unfold` plugin's relay every 20 seconds (`UNFOLD_CHANNEL_POLL_MS`, at least 5000), and the relay asks Unfold only while the hooks last saw the session idle. The server holds no credential and calls no address: the relay does, over a socket only you can open. The hooks start the relay at session start when `UNFOLD_CHANNEL=1` is set, also with `UNFOLD_CONVERSATION=0`.
 
 Limits:
 
-* The development flag is ignored with `-p` and in the Agent SDK. On a Team or Enterprise plan, an administrator must turn on `channelsEnabled`, or list `unfold@unfold` under `allowedChannelPlugins`.
-* The server takes `UNFOLD_URL` and `UNFOLD_CHANNEL` from the environment Claude Code starts it with, and the credential the plugin keeps (or `UNFOLD_TOKEN` when set). Put the variables in your shell or in the `env` block of your settings.
+* The development flag is ignored with `-p` and in the Agent SDK. On a Team or Enterprise plan, an administrator must turn on `channelsEnabled`, or list `unfold-channel@unfold` under `allowedChannelPlugins`.
+* The server and the hooks take `UNFOLD_URL` and `UNFOLD_CHANNEL` from the environment Claude Code starts them with. Put the variables in your shell or in the `env` block of your settings.
 * Claude Code does not acknowledge a pushed message. If the session did not load the server as a channel, Claude Code drops the message, and Unfold still shows it as delivered. That is why `UNFOLD_CHANNEL=1` is needed only when you start with the flag.
 
 ## Approve a tool from Unfold
@@ -356,7 +357,7 @@ While you read a session's conversation in Unfold, it sends that session's promp
 | The session does not link to the Work Item | The branch names no ticket, none of your task sources holds the ticket (a ClickUp source needs your linked ClickUp account when it has no token of its own), Ploeg has no Work Item for that ticket in your Teams, or you unlinked it before | Link it on the session page or with `unfold_link_session` |
 | **Conversation** says the machine is not answering | The session runs plugin 0.13 or older, `UNFOLD_CONVERSATION=0`, the relay is not running, or the machine sleeps | Update the plugin, then send the session a prompt: the hook starts the relay again when none runs |
 | A message stays **Waiting** | The session has not had a prompt, command or stop since, or it is idle without the channel | Type anything in the session, or start it with the Unfold channel |
-| The channel pushes nothing | Claude Code started without `--dangerously-load-development-channels plugin:unfold@unfold`, without `UNFOLD_CHANNEL=1`, or with `-p` | Start it as in step 7 and check `/mcp` shows `unfold-channel` connected |
+| The channel pushes nothing | `unfold-channel` is not installed, or Claude Code started without `--dangerously-load-development-channels plugin:unfold-channel@unfold`, without `UNFOLD_CHANNEL=1`, or with `-p` | Install it and start Claude Code as in step 7, then check `/mcp` shows `unfold-channel` connected |
 | **Approve** and **Deny** never show | The session did not start with `UNFOLD_REMOTE_APPROVAL=1`, or the prompt was already answered in the terminal or waited longer than `UNFOLD_REMOTE_APPROVAL_WAIT_S` | Set the variable and start or resume the session; answer older prompts in the terminal |
 | An answer from `unfold-mcp` is refused with "cannot answer its own prompts" | `unfold-mcp` uses the same credential as the plugin | Give `unfold-mcp` its own credential, or answer in the browser |
 | A commit shows "no record" | The commit holds no line this session's editing tools wrote, such as a commit you made by hand | Nothing to fix; only agent-written lines are attributed |

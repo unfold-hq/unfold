@@ -160,7 +160,7 @@ The owner accepted Tasks for `unfold_hand_off` on 2026-10-30 ([ADR-0011](../../.
 
 **Reach.** The owner works in the Claude Code VS Code extension, where Tasks does not run. The feature shows only in a terminal `claude` session, version 2.1.304 or later, connected to `unfold-mcp` over `2026-07-28`.
 
-**Guard found on the way.** Claude Code cannot deliver channel messages from a server that negotiates `2026-07-28`. The plugin's channel server ([`unfold-channel.mjs`](../../extensions/claude-code/channel/unfold-channel.mjs)) offers only 2025 revisions and must keep doing so.
+**Guard found on the way.** Claude Code cannot deliver channel messages from a server that negotiates `2026-07-28`. The plugin's channel server ([`unfold-channel.mjs`](../../extensions/claude-code-channel/channel/unfold-channel.mjs)) offers only 2025 revisions and must keep doing so.
 
 ## 7. Ideas the evidence supports
 

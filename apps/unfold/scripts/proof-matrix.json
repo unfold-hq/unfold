@@ -336,6 +336,20 @@
     },
     {
       "group": "Agent and editor surfaces",
+      "integration": "Claude Code channel plugin",
+      "claims": ["extension:claude-code-channel"],
+      "promise": "Pushes Unfold messages into an idle Claude Code session through the unfold plugin's relay",
+      "doc": "../../docs/how-to/link-claude-code-sessions.md",
+      "tests": [
+        { "file": "test/claude-code-inbox.test.ts", "names": ["the channel server declares the claude/channel capability, asks the relay the hooks started, and pushes messages only while the session is idle", "the channel plugin carries the same relay socket address as the unfold plugin, because it cannot import its files"] }
+      ],
+      "runs": [],
+      "live": [],
+      "desktop": [],
+      "gap": "Needs Claude Code started with the channel development flag; no repeatable check inside a real Claude Code."
+    },
+    {
+      "group": "Agent and editor surfaces",
       "integration": "OpenCode plugin",
       "claims": ["extension:opencode"],
       "promise": "Reports an OpenCode session's progress and commits to Unfold",
