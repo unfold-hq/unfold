@@ -1,6 +1,6 @@
 {
   "name": "unfold-channel",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "description": "Pushes Unfold's messages into an idle Claude Code session as a channel. Needs the unfold plugin and Claude Code started with the channel development flag.",
   "author": {
     "name": "Unfold",

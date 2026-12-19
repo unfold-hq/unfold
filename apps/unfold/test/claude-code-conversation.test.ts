@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { conversationBounds, entriesOf, readConversation } from '../extensions/claude-code/scripts/conversation.mjs';
-import { liveSessions, lockFile, relay, relaySettings, running, takeLock } from '../extensions/claude-code/scripts/unfold-relay.mjs';
+import { liveSessions, lockFile, readableSessions, relay, relaySettings, running, takeLock } from '../extensions/claude-code/scripts/unfold-relay.mjs';
 
 const plugin = fileURLToPath(new URL('../extensions/claude-code/', import.meta.url));
 const hook = join(plugin, 'scripts/unfold-hook.mjs');
@@ -65,18 +65,34 @@ test('reading from a cursor gives only what was written since, starts over when 
   assert.match(bounded.entries.at(-1)!.text, /^p259 /);
 });
 
-async function fakeUnfold() {
+async function fakeUnfold(options: { relayRoute?: boolean } = {}) {
   const answers: { path: string; body: any }[] = [];
   const polls: { session: string; authorization: string }[] = [];
+  const relayPolls: { relay: string; sessions: string[] }[] = [];
   const wanted = new Map<string, string>();
+  let holding = 0;
+  let mostHeld = 0;
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', chunk => chunks.push(chunk as Buffer));
     req.on('end', () => {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-      res.writeHead(200, { 'content-type': 'application/json' });
       const path = String(req.url);
+      if (path === '/api/linked-sessions/conversation/wants' && !options.relayRoute) { res.writeHead(404, { 'content-type': 'application/json' }); res.end('{"error":"not_found"}'); return; }
+      res.writeHead(200, { 'content-type': 'application/json' });
       if (path === '/api/linked-sessions/events') { res.end(JSON.stringify({ session: { link: '', workItems: [] }, context: '' })); return; }
+      if (path === '/api/linked-sessions/conversation/wants') {
+        relayPolls.push({ relay: String(body.relay), sessions: Array.isArray(body.sessions) ? body.sessions : [] });
+        const fresh = (body.sessions as string[]).filter(session => !wanted.has(session));
+        if (fresh.length) {
+          const wants = fresh.map(session => { const want = randomUUID(); wanted.set(session, want); return { sessionId: session, id: want, after: null }; });
+          res.end(JSON.stringify({ wants }));
+          return;
+        }
+        holding += 1; mostHeld = Math.max(mostHeld, holding);
+        setTimeout(() => { holding -= 1; res.end(JSON.stringify({ wants: [] })); }, 200);
+        return;
+      }
       const asking = /^\/api\/linked-sessions\/([^/]+)\/conversation\/wants$/.exec(path);
       if (asking) {
         const session = decodeURIComponent(asking[1]);
@@ -93,7 +109,7 @@ async function fakeUnfold() {
   await once(server, 'listening');
   const address = server.address();
   assert(address && typeof address !== 'string');
-  return { url: `http://127.0.0.1:${address.port}`, wanted, answers, polls, close: () => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()); }) };
+  return { url: `http://127.0.0.1:${address.port}`, wanted, answers, polls, relayPolls, mostHeld: () => mostHeld, close: () => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()); }) };
 }
 
 function runHook(payload: Record<string, unknown>, env: Record<string, string>) {
@@ -111,8 +127,8 @@ async function until<T>(check: () => T | undefined, ms = 5000): Promise<T | unde
   return undefined;
 }
 
-async function relayHome(t: { after(fn: () => Promise<void>): void }, extra: Record<string, string> = {}) {
-  const unfold = await fakeUnfold();
+async function relayHome(t: { after(fn: () => Promise<void>): void }, extra: Record<string, string> = {}, options: { relayRoute?: boolean } = {}) {
+  const unfold = await fakeUnfold(options);
   const home = await mkdtemp(join(tmpdir(), 'unfold-relay-'));
   const data = join(home, 'data');
   t.after(async () => { await rm(home, { recursive: true, force: true }); await new Promise(done => setTimeout(done, 300)); await unfold.close(); });
@@ -122,7 +138,7 @@ async function relayHome(t: { after(fn: () => Promise<void>): void }, extra: Rec
 
 const relayHolder = async (url: string, data: string) => Number((await readFile(lockFile(url, data), 'utf8').catch(() => '')).trim()) || 0;
 
-test('one relay, started by the hook, answers conversation reads for every live session from the transcript the hooks found, with the owner’s credential', async t => {
+test('against an Unfold without the relay route, one relay, started by the hook, answers reads for every live session with one request each, from the transcript the hooks found, with the owner’s credential', async t => {
   const { unfold, home, data, env } = await relayHome(t);
   const transcript = join(home, 'session.jsonl');
   await writeFile(transcript, `${prompt('relay me')}\n${assistant({ type: 'text', text: 'relayed' }, { type: 'tool_use', id: 't', name: 'Read', input: { file_path: join(home, 'notes.md') } })}\n${prompt([{ type: 'tool_result', tool_use_id: 't', content: 'file body never relayed' }])}\n`);
@@ -148,6 +164,29 @@ test('one relay, started by the hook, answers conversation reads for every live 
 
   await runHook({ hook_event_name: 'SessionEnd', session_id: second }, env);
   assert.equal(liveSessions(data).has(second), false, 'a session the hooks saw end is no longer served');
+  assert.equal(unfold.relayPolls.length, 0, 'the relay route answered 404, so the relay fell back');
+});
+
+test('against an Unfold with the relay route, one held request answers every session this machine can read, an ended one included', async t => {
+  const { unfold, home, data, env } = await relayHome(t, {}, { relayRoute: true });
+  const transcript = join(home, 'session.jsonl');
+  await writeFile(transcript, `${prompt('the first session')}\n`);
+  const ended = join(home, 'ended.jsonl');
+  await writeFile(ended, `${prompt('a session that ended')}\n`);
+  const gone = 'conversation-session-ended';
+  await runHook({ hook_event_name: 'SessionStart', source: 'startup', transcript_path: ended, session_id: gone }, env);
+  await runHook({ hook_event_name: 'SessionEnd', session_id: gone, transcript_path: ended }, env);
+  await runHook({ hook_event_name: 'SessionStart', source: 'startup', transcript_path: transcript }, env);
+  const first = await until(() => unfold.answers.find(entry => entry.path.startsWith(`/api/linked-sessions/${sessionId}/`)));
+  const last = await until(() => unfold.answers.find(entry => entry.path.startsWith(`/api/linked-sessions/${gone}/`)));
+  assert.deepEqual(first?.body.entries.map((entry: { text: string }) => entry.text), ['the first session']);
+  assert.deepEqual(last?.body.entries.map((entry: { text: string }) => entry.text), ['a session that ended'], 'an ended session is read from the transcript it left');
+  assert.ok(await until(() => unfold.relayPolls.length >= 3 || undefined), 'it keeps polling');
+  assert.deepEqual(unfold.polls, [], 'no request per session');
+  assert.equal(unfold.mostHeld(), 1, 'one request held at a time');
+  assert.deepEqual([...new Set(unfold.relayPolls.map(poll => poll.relay))].length, 1, 'one relay id per relay');
+  assert.ok(unfold.relayPolls.at(-1)!.sessions.includes(gone) && unfold.relayPolls.at(-1)!.sessions.includes(sessionId));
+  assert.deepEqual(readableSessions(data).sort(), [gone, sessionId].sort());
 });
 
 test('a session counts as live while the process the hooks recorded runs, the relay was asked for it and it has not ended', async t => {

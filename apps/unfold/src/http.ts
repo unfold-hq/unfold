@@ -81,7 +81,7 @@ import { LinkedHandoff, handoffRoute as serveLinkedHandoff, isHandoffRoute } fro
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
 import { LinkedInbox } from './linked-inbox.ts';
-import { LinkedConversation, conversationRoute } from './linked-conversation.ts';
+import { LinkedConversation, conversationRoute, relayWantsRoute } from './linked-conversation.ts';
 import { LinkedPermissions, isPermissionRoute, permissionRoute } from './linked-permissions.ts';
 import { agentTraceMediaType } from './agent-trace.ts';
 import { AgentTraceComments } from './agent-trace-comments.ts';
@@ -1148,6 +1148,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const signIn = auth.scope(req) === 'editor' ? auth.signIn(req) : undefined;
           const answer = await permissionRoute(permissions, { method, path, caller: { user, scope: auth.scope(req), credential: signIn, confirmation: confirmationOf(req.headers['x-unfold-confirmation']) }, body: () => body(req) });
           return json(res, answer.status, sanitize(answer.body));
+        }
+        if (relayWantsRoute.test(path)) {
+          if (method !== 'POST') fault(405, 'method', 'Wait for conversation reads with POST.');
+          return json(res, 200, await conversation.relayWants(user, await body(req)));
         }
         const conversed = conversationRoute.exec(path);
         if (conversed) {

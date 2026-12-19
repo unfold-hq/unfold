@@ -9,7 +9,7 @@ export const conversationKept = 400;
 
 /** Why the conversation cannot be shown, in the words the page uses, per reason the API gives. */
 export const conversationGaps = {
-  ended: 'The session ended. Its conversation stays on the machine that ran it; resume it there to read it.',
+  ended: 'The session ended and no Unfold relay runs on its machine now. Its conversation stays there: start or resume any Claude Code session on that machine, with Unfold plugin 0.24.0 or later, to read it here.',
   not_relaying: 'The session’s machine is not answering: it may be asleep or offline, the session may have closed, its Unfold plugin may be older than 0.14.0, or it runs with UNFOLD_CONVERSATION=0.',
   no_answer: 'The session’s machine did not answer in time. Trying again.',
   no_transcript: 'The session has not written a transcript yet, or its hooks have not run since the plugin was updated. Send it a prompt.',
