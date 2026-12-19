@@ -1,6 +1,6 @@
 # RFC-0012: One conversation relay per person, not one Node process per session
 
-> Status: **Accepted** 2026-12-19; the owner took every recommendation in [Decisions](#decisions) the same day; stage 1 in review as [#315](https://github.com/unfold-hq/unfold/pull/315) · Owner request (2026-12-19, translated), after the [idle sessions incident](https://github.com/unfold-hq/unfold/pull/312): "how can we reduce the footprint of those processes as far as possible, and even remove them?", then "research which patterns counter this; we can attack this problem in several ways" · Builds on: [Unfold ADR 0047](../../apps/unfold/docs/adrs/0047-people-link-their-own-agent-sessions-through-a-plugin-agent-trace-and-telemetry-never-a-claude-sign-in.md) (Linked Sessions), [RFC-0010](rfc-0010-agents-on-your-own-machine.md) (`unfold-daemon`), the plugin [README](../../apps/unfold/extensions/claude-code/README.md) and [how-to §6 and §7](../how-to/link-claude-code-sessions.md#6-read-the-conversation-in-unfold)
+> Status: **Accepted** 2026-12-19; the owner took every recommendation in [Decisions](#decisions) the same day; stages 1, 2 and 4 built ([#315](https://github.com/unfold-hq/unfold/pull/315), [#316](https://github.com/unfold-hq/unfold/pull/316), [#317](https://github.com/unfold-hq/unfold/pull/317)), stage 3 in the merge queue as [#318](https://github.com/unfold-hq/unfold/pull/318); see [What was built](#what-was-built) · Owner request (2026-12-19, translated), after the [idle sessions incident](https://github.com/unfold-hq/unfold/pull/312): "how can we reduce the footprint of those processes as far as possible, and even remove them?", then "research which patterns counter this; we can attack this problem in several ways" · Builds on: [Unfold ADR 0047](../../apps/unfold/docs/adrs/0047-people-link-their-own-agent-sessions-through-a-plugin-agent-trace-and-telemetry-never-a-claude-sign-in.md) (Linked Sessions), [RFC-0010](rfc-0010-agents-on-your-own-machine.md) (`unfold-daemon`), the plugin [README](../../apps/unfold/extensions/claude-code/README.md) and [how-to §6 and §7](../how-to/link-claude-code-sessions.md#6-read-the-conversation-in-unfold)
 >
 > **TL;DR.** The Claude Code plugin starts one `node channel/unfold-channel.mjs` per session and keeps it until the session ends. On one laptop that was 100 processes and 100 open long-polls to Unfold for 99 sessions, 97 of them idle. Almost all of those processes do one job, the conversation relay, and that job does not need a process per session: it reads a transcript file that any process of the person's can read. This RFC moves the relay into **one detached process per person**, started by the `SessionStart` hook and ending when no session has needed it for a while, and moves the channel, which needs a development flag anyway, into a **separate plugin that is off by default**. A default install then starts no process per session. Stage 1 needs no server change; stage 2 adds one endpoint so the relay holds one request instead of one per session.
 
@@ -19,7 +19,7 @@ An idle Node process costs about 49 MB resident on that machine. `unfold-channel
 
 ## What the process is for
 
-[`unfold-channel.mjs`](../../apps/unfold/extensions/claude-code/channel/unfold-channel.mjs) does two independent jobs:
+`unfold-channel.mjs`, then at `apps/unfold/extensions/claude-code/channel/` in the `unfold` plugin, did two independent jobs:
 
 1. **The conversation relay**, on unless `UNFOLD_CONVERSATION=0`. It holds `POST /api/linked-sessions/<id>/conversation/wants` open, and for each read the owner's browser makes it reads the transcript path the hooks recorded in `sessions/<id>.json` and posts the entries back. The [how-to](../how-to/link-claude-code-sessions.md#6-read-the-conversation-in-unfold) says this lives in the channel server "because it is the one process that lives as long as the session". Nothing in the job needs that: the transcript is a file, and the session id comes from a file the hooks write.
 2. **The channel**, on only with `UNFOLD_CHANNEL=1` and the development flag `--dangerously-load-development-channels plugin:unfold@unfold`. It pushes waiting Unfold messages into an idle session. This one does need a per-session stdio MCP server: Claude Code accepts channel notifications only from an MCP server of that session ([channels](https://code.claude.com/docs/en/channels-reference)).
@@ -84,8 +84,28 @@ The owner accepted all five recommendations on 2026-12-19.
 4. **Serve ended sessions' conversations?** Recommended: yes, for sessions whose transcript Claude Code still keeps (`cleanupPeriodDays`, 30 days by default), owner-only as today. Against: a new capability to explain, and a page that answers for a session that is gone. For: "what did that session do?" is mostly asked after it ended.
 5. **Build the server endpoint (stage 3) now or after measuring stage 1?** Recommended: after. Stage 1 already removes the memory; whether the remaining requests matter for the server is a measurement, not a guess.
 
+## What was built
+
+| Stage | Pull request | Plugin | What changed against this design |
+| --- | --- | --- | --- |
+| 1. One relay per person | [#315](https://github.com/unfold-hq/unfold/pull/315) | shipped in 0.23.0 | A session is live only through its Claude Code process, depth 0 in `processes/<pid>.json`. Depth 1 is VS Code's extension host or a terminal's shell, which outlive every session, so the "Which sessions" rule above was narrowed before stage 1 was written |
+| 2. Channel as its own plugin | [#316](https://github.com/unfold-hq/unfold/pull/316) | 0.23.0 | An installed plugin is a copy of its own folder with its own data folder, so `unfold-channel` can neither import `unfold`'s code nor read the session files its hooks write. The owner chose to make the channel a client of the relay: it sends its Claude Code process id over the relay's socket (mode 0600 in a 0700 folder) and pushes the framed messages it gets back. It holds no credential. #315 had not raised the plugin version, so 0.23.0 ships stages 1 and 2 together |
+| 3. One held request per person | [#318](https://github.com/unfold-hq/unfold/pull/318) | 0.24.0 | The relay names the sessions it can read, at most 1000, and a relay id; the server does not hand out every session of the person. With two machines, one would otherwise get reads for the other's sessions, and the two relays would keep releasing each other's poll. Ended sessions with a transcript on disk are served while the relay runs (decision 4) |
+| 4. Hygiene in the guide | [#317](https://github.com/unfold-hq/unfold/pull/317) | — | As proposed, in [Keep your machine light](../how-to/link-claude-code-sessions.md#keep-your-machine-light) |
+
+**Measured on 2026-12-19**, synthetic: one relay with 1 and 100 live sessions against a fake Unfold that holds every poll for 25 s, on the incident's laptop.
+
+| | Resident | Footprint | Requests held |
+| --- | --- | --- | --- |
+| Idle Node process, for scale | 48 MB | 12 MB | — |
+| Relay, 1 session (stage 1) | 49–61 MB | 22 MB | 1 |
+| Relay, 100 sessions (stage 1) | 41–82 MB | 28–40 MB | 100 at once, 100 new every ~25 s |
+| Before stage 1, 100 sessions | about 1.2 GB | about 4.3 GB | 100 |
+
+The memory goal was met by stage 1; stage 3 takes the held requests from one per session to one per relay.
+
 ## Not verified
 
 - Whether the VS Code extension can start sessions with the channel development flag at all.
-- That one Node process serving many sessions stays near the 49 MB of an idle one; stage 1's tests should measure it with 100 sessions.
+- The measurements above with real Claude Code sessions on plugin 0.23.0 or later, and stage 3 against a deployed Unfold.
 - How macOS, Linux and Windows treat a detached Node process when the editor that started it quits. The sign-in waiter's behaviour suggests it survives, but nobody has checked it for hours of runtime.
