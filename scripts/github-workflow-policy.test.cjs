@@ -34,8 +34,8 @@ const runShell = (script, env) => {
 };
 const KEYLESS_SIGNER = '^https://github\\.com/unfold-hq/unfold/\\.github/workflows/on_release_published\\.yml@refs/tags/unfold-v0\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$';
 
-test('the repository runs CI only on GitHub Actions, through the twelve entry points this test knows', () => {
-  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_schedule.yml', 'on_source_change.yml', 'on_weekly_overview.yml']);
+test('the repository runs CI only on GitHub Actions, through the thirteen entry points this test knows', () => {
+  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_source_change.yml', 'on_weekly_overview.yml']);
   assert.ok(!fs.existsSync(path.join(root, '.forgejo')), 'no second CI system runs from .forgejo');
 });
 
@@ -113,15 +113,30 @@ test('no workflow, action or image build pulls from Docker Hub, so CI needs neit
   }
 });
 
-test('the workflows use only the repository secrets the move names, and the Cloudflare deploy token only in the site and documentation deploy jobs', () => {
-  const allowed = ['AGENT_STANDARDS_MODEL_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_DNS_READ_TOKEN'];
+test('the workflows use only the repository secrets the move names, the Cloudflare deploy token only in the site and documentation deploy jobs, and the Renovate App only in Renovate', () => {
+  const allowed = ['AGENT_STANDARDS_MODEL_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_DNS_READ_TOKEN', 'RENOVATE_APP_ID', 'RENOVATE_APP_PRIVATE_KEY'];
   const used = new Set();
   for (const { file, name, job } of allJobs()) {
     const secrets = [...JSON.stringify(job).matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]);
     secrets.forEach(secret => used.add(secret));
     if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy'), `${file}: ${name} holds the deploy token`);
+    if (secrets.some(secret => secret.startsWith('RENOVATE_APP_'))) assert.ok(file === 'on_renovate.yml' && name === 'renovate', `${file}: ${name} holds the Renovate App key`);
   }
   assert.deepEqual([...used].filter(secret => !allowed.includes(secret)), []);
+});
+
+test('Renovate runs on a schedule in GitHub Actions, on this repository alone, with a token scoped to it and a digest-pinned image', () => {
+  const renovate = workflows['on_renovate.yml'];
+  assert.deepEqual(Object.keys(renovate.on).sort(), ['schedule', 'workflow_dispatch']);
+  assert.equal(renovate.concurrency['cancel-in-progress'], false, 'a run never cancels one that is pushing branches');
+  const steps = renovate.jobs.renovate.steps;
+  const mint = steps.find(step => step.uses?.startsWith('actions/create-github-app-token@'));
+  assert.equal(mint.with.repositories, 'unfold', 'the installation token reaches this repository only');
+  const run = steps.find(step => step.uses?.startsWith('renovatebot/github-action@'));
+  assert.equal(run.with.token, '${{ steps.app.outputs.token }}');
+  assert.match(`${run.with['renovate-image']}:${run.with['renovate-version']}`, /^ghcr\.io\/renovatebot\/renovate:[0-9.]+-full@sha256:[0-9a-f]{64}$/);
+  const runner = JSON.parse(text(run.with.configurationFile));
+  assert.deepEqual([runner.platform, runner.repositories, runner.autodiscover, runner.onboarding, runner.requireConfig], ['github', ['unfold-hq/unfold'], false, false, 'required']);
 });
 
 test('a pull request runs the push\'s checks without write access or secrets, and builds and scans the image contexts from a fork too', () => {
@@ -499,7 +514,7 @@ test('Ploeg\'s pin pull request merges itself once green: the newest gets auto-m
 
 test('every scheduled workflow reports its scheduled run in one issue, and only that job and the weekly overview may write issues', () => {
   const scheduled = Object.entries(workflows).filter(([, workflow]) => workflow.on.schedule).map(([file]) => file).sort();
-  assert.deepEqual(scheduled, ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_schedule.yml', 'on_weekly_overview.yml']);
+  assert.deepEqual(scheduled, ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_weekly_overview.yml']);
   const condition = `${guard} && github.event_name == 'schedule' && !cancelled()`;
   for (const file of scheduled) {
     const { report, ...others } = workflows[file].jobs;
