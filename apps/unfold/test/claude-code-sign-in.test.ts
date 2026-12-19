@@ -225,7 +225,7 @@ async function fakeUnfold(options: { hangStart?: boolean } = {}): Promise<Ticket
 function runHook(payload: Record<string, unknown>, env: Record<string, string>): Promise<{ stdout: string; code: number | null; ms: number }> {
   const began = Date.now();
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [hook], { env: { PATH: process.env.PATH ?? '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [hook], { env: { PATH: process.env.PATH ?? '', UNFOLD_CONVERSATION: '0', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     child.stdout.on('data', chunk => { stdout += chunk; });
     child.on('error', reject);

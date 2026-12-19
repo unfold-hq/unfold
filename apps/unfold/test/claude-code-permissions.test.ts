@@ -77,7 +77,7 @@ async function fakeUnfold(collects: Step[]) {
 function runHook(payload: Record<string, unknown>, env: Record<string, string>, { terminateAfterMs = 0 } = {}): Promise<{ stdout: string; code: number | null; ms: number }> {
   const started = Date.now();
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [hook], { env: { PATH: process.env.PATH ?? '', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [hook], { env: { PATH: process.env.PATH ?? '', UNFOLD_CONVERSATION: '0', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     child.stdout.on('data', chunk => { stdout += chunk; });
     child.on('error', reject);
