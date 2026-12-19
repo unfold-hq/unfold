@@ -622,7 +622,7 @@ Each needs the owner. The plan follows the recommendation until he decides.
 1. **The ClickUp token copy in Unfold.** Decided by the owner on 2026-11-18
    (D12, [ADR-0060](../../../docs/adr/adr-0060-ploeg-owns-every-tracker-and-forge-connection-and-unfold-holds-none.md)): no copy. Reads and hand-off go through Ploeg (ask 6), and
    no personal links in v1.
-2. **Changing the spend cap at runtime.** v1 reads and confirms the cap the
+2. **Changing the spend cap at runtime.** Decided by the owner on 2026-12-03: the recommendation. v1 reads and confirms the cap the
    chart installs. Recommended: keep it so for self-hosted; a runtime Team
    cap contract in Ploeg is needed for hosted and should be asked for before
    hosted.
@@ -636,7 +636,7 @@ Each needs the owner. The plan follows the recommendation until he decides.
    asks 4 (onboarding values profile) and 5 (active forges in `/connections`)
    as issues in ploeg-hq, and ask 6 (Scope and item read, hand-over action) as
    a record, because it is a new operator contract.
-5. **Where Team membership lives** (D14, P3). "Team member" decides who
+5. **Where Team membership lives** (D14, P3). Decided by the owner on 2026-12-03: the recommendation. "Team member" decides who
    starts work directly and who approves, but a Ploeg Team names no people.
    Recommended: at the identity provider, read through today's
    `ploeg.userTeams` mapping in Unfold's configuration and, hosted, the groups
@@ -648,7 +648,7 @@ Each needs the owner. The plan follows the recommendation until he decides.
    directly, which is the case P3 exists to stop. Trade-off of the
    recommendation: one more mapping for an Admin to maintain until SSO groups
    exist.
-6. **Where a session link lives without a Ploeg Work Item** (D15, P5). Today a
+6. **Where a session link lives without a Ploeg Work Item** (D15, P5). Decided by the owner on 2026-12-03: the recommendation. Today a
    session links only to a task that has a Ploeg Work Item in the person's
    Teams. Recommended: Unfold links the session to the Tracker Item in its own
    store, keyed by Integration Account and task id, records the estimate
@@ -657,7 +657,7 @@ Each needs the owner. The plan follows the recommendation until he decides.
    ask Ploeg to admit a person-owned Work Item with no budget, so there is one
    model of work; a new operator contract on P5's path, and Ploeg would hold
    Work Items it never runs.
-7. **Who sees cost per Client: a Finance role or the Account owner** (P7).
+7. **Who sees cost per Client: a Finance role or the Account owner** (P7). Decided by the owner on 2026-12-03: the recommendation.
    The Access Roles decided on 2026-10-14 have no Finance role, and
    [Users and their journeys](../../../docs/concepts/users-and-journeys.md#open-questions)
    leaves open whether finance is served by exports only. Recommended: in v1
@@ -669,7 +669,7 @@ Each needs the owner. The plan follows the recommendation until he decides.
    the role set before anyone asked for it. Either way nobody sees cost per
    person (ADR-0023, application [ADR-0068](../../../apps/unfold/docs/adrs/0068-a-person-sees-their-own-usage-and-nobody-elses.md)).
 8. **How a person is matched to a tracker account, and Client users** (D13,
-   P1, journey i). Recommended: the sign-in's verified email against the
+   P1, journey i). Decided by the owner on 2026-12-03: the recommendation. Recommended: the sign-in's verified email against the
    Workspace's members, with no manual mapping; a sign-in that matches nothing
    sees no task and is told to ask the Admin to invite that address in
    ClickUp. A Client user, once Client memberships exist, is matched the same
@@ -681,7 +681,7 @@ Each needs the owner. The plan follows the recommendation until he decides.
    their sign-in but is a second place that goes stale and lets an Admin widen
    what a person sees. Not verified: that ClickUp reports a verified email for
    every member (user-journeys.md section 8).
-9. **The carrier of a task's repository** (D16, P4). Ploeg's binding already
+9. **The carrier of a task's repository** (D16, P4). Decided by the owner on 2026-12-03: the recommendation. Ploeg's binding already
    routes on labels (`repo/<key>`, Ploeg ADR-0186), while the journeys
    describe a dropdown custom field **Repository** with the allowed
    repositories as options. Recommended: v1 uses the `repo/<key>` label Ploeg
@@ -692,7 +692,7 @@ Each needs the owner. The plan follows the recommendation until he decides.
    (Risks) is settled. Alternative: the field first, which puts a Ploeg ask on
    P4's path. Not verified: whether the Unfold member may create labels or a
    custom field as a Member.
-10. **Tracker writes on a person's behalf** (D14, D15, P3, P5). Under D12
+10. **Tracker writes on a person's behalf** (D14, D15, P3, P5). Decided by the owner on 2026-12-03: the recommendation. Under D12
     Unfold holds no token, so "the person as assignee" when they start from
     Unfold and the approval and decline comments are tracker writes Ploeg must
     make for a proven person. Recommended: extend ask 6's hand-over action to
