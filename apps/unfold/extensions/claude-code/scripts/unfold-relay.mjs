@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,8 @@ export function relaySettings(env = process.env) {
     scanMs: Math.max(100, Number(env.UNFOLD_RELAY_SCAN_MS) || 5000),
     quietMs: Math.max(1000, Number(env.UNFOLD_RELAY_QUIET_MS) || 30 * 60_000),
     timeoutMs: Number(env.UNFOLD_HOOK_TIMEOUT_MS) || 3000,
+    relayRetryMs: Math.max(1000, Number(env.UNFOLD_RELAY_PERSON_RETRY_MS) || 10 * 60_000),
+    sessionsCap: 1000,
   };
 }
 
@@ -85,6 +87,26 @@ export function liveSessions(dir = dataDir()) {
   return live;
 }
 
+/**
+ * The sessions this machine can read a conversation of: every session the hooks recorded whose transcript is still on
+ * disk, ended ones too, newest first and at most `cap`.
+ */
+export function readableSessions(dir = dataDir(), cap = 1000) {
+  let names = [];
+  try { names = readdirSync(join(dir, 'sessions')); } catch { return []; }
+  const found = [];
+  for (const name of names) {
+    const sessionId = /^(.+)\.json$/.exec(name)?.[1];
+    if (!sessionId || !sessionPattern.test(sessionId)) continue;
+    try {
+      const file = join(dir, 'sessions', name);
+      const { transcriptPath } = JSON.parse(readFileSync(file, 'utf8'));
+      if (typeof transcriptPath === 'string' && transcriptPath && existsSync(transcriptPath)) found.push({ sessionId, at: statSync(file).mtimeMs });
+    } catch { continue; }
+  }
+  return found.sort((a, b) => b.at - a.at).slice(0, cap).map(entry => entry.sessionId);
+}
+
 function relayed(dir, sessionId) {
   try {
     const state = JSON.parse(readFileSync(join(dir, 'sessions', `${sessionId}.json`), 'utf8'));
@@ -138,12 +160,32 @@ function relayer(url, settings) {
       return error instanceof UnfoldRefused && (error.status === 404 || error.status === 405) ? settings.absentMs : settings.retryMs;
     }
   }
+  const relayId = randomUUID();
+  /**
+   * One poll for every session this machine can read. Returns `absent` when this Unfold has no such route (an older
+   * server), else how long to wait before the next poll.
+   */
+  async function onceForAll(dir, signal) {
+    if (!token()) return { absent: false, wait: settings.absentMs };
+    const asked = Date.now();
+    try {
+      const { wants } = await post('/api/linked-sessions/conversation/wants', { relay: relayId, sessions: readableSessions(dir, settings.sessionsCap) }, settings.holdMs + 5000, signal);
+      const valid = (Array.isArray(wants) ? wants.slice(0, 50) : []).filter(want => typeof want?.id === 'string' && /^[0-9a-f-]{36}$/.test(want.id) && typeof want.sessionId === 'string' && sessionPattern.test(want.sessionId));
+      for (const want of valid) await post(`/api/linked-sessions/${encodeURIComponent(want.sessionId)}/conversation/answers/${want.id}`, answerOf(want.sessionId, want), settings.timeoutMs, signal).catch(() => undefined);
+      return { absent: false, wait: valid.length || Date.now() - asked >= settings.retryMs ? 0 : settings.retryMs };
+    } catch (error) {
+      if (signal.aborted) return { absent: false, wait: 0 };
+      if (process.env.UNFOLD_HOOK_DEBUG) process.stderr.write(`unfold relay: ${error.message}\n`);
+      if (error instanceof UnfoldRefused && (error.status === 404 || error.status === 405)) return { absent: true, wait: 0 };
+      return { absent: false, wait: settings.retryMs };
+    }
+  }
   async function inbox(sessionId) {
     if (!token()) return [];
     const messages = await collect((path, body) => post(path, body, settings.timeoutMs, new AbortController().signal), sessionId);
     return messages.map(message => ({ content: framed(message), kind: String(message.kind), sender: String(message.createdBy ?? '').replace(/[^\w .@-]/g, '').slice(0, 80) }));
   }
-  return { once, inbox };
+  return { once, onceForAll, inbox };
 }
 
 /** The session whose Claude Code process is `pid`, as the hooks recorded it; empty when they did not. */
@@ -190,18 +232,33 @@ const pause = (ms, signal) => new Promise(done => {
 });
 
 /**
- * Serves conversation reads for every live session of this person, one request per session, and the channel servers'
- * inbox questions on its socket, until no session has run for `quietMs` or the plugin's data directory is gone. Holds
+ * Serves conversation reads with one held request for every session this machine can read, ended ones included, or,
+ * against an Unfold without that route, with one request per live session, trying the one request again every
+ * `relayRetryMs`. Also answers the channel servers' inbox questions on its socket, until no session has run for `quietMs` or the plugin's data directory is gone. Holds
  * the lock for `url` while it runs.
  */
 export async function relay(url, settings = relaySettings(), dir = dataDir()) {
   const lock = lockFile(url, dir);
   if (!takeLock(lock)) return;
-  const { once, inbox } = relayer(url, settings);
+  const { once, onceForAll, inbox } = relayer(url, settings);
   const relaying = process.env.UNFOLD_CONVERSATION !== '0';
   const close = listen(relaySocket(url), inbox, dir);
   const serving = new Map();
   let lastLive = Date.now();
+  let forAll = null;
+  let perSessionUntil = 0;
+  const pollForAll = () => {
+    const stop = new AbortController();
+    forAll = stop;
+    void (async () => {
+      while (!stop.signal.aborted) {
+        const { absent, wait } = await onceForAll(dir, stop.signal);
+        if (absent) { perSessionUntil = Date.now() + settings.relayRetryMs; break; }
+        if (wait) await pause(wait, stop.signal);
+      }
+      if (forAll === stop) forAll = null;
+    })();
+  };
   const serve = sessionId => {
     const stop = new AbortController();
     serving.set(sessionId, stop);
@@ -215,14 +272,17 @@ export async function relay(url, settings = relaySettings(), dir = dataDir()) {
   try {
     while (existsSync(dir) && holder(lock) === process.pid) {
       const live = liveSessions(dir);
-      for (const sessionId of live) if (relaying && !serving.has(sessionId)) serve(sessionId);
-      for (const [sessionId, stop] of serving) if (!live.has(sessionId)) { stop.abort(); serving.delete(sessionId); }
+      const oneForAll = relaying && Date.now() >= perSessionUntil;
+      if (oneForAll && !forAll) pollForAll();
+      for (const sessionId of live) if (relaying && !oneForAll && !serving.has(sessionId)) serve(sessionId);
+      for (const [sessionId, stop] of serving) if (oneForAll || !live.has(sessionId)) { stop.abort(); serving.delete(sessionId); }
       if (live.size) lastLive = Date.now();
       else if (Date.now() - lastLive >= settings.quietMs) break;
       await pause(settings.scanMs);
     }
   } finally {
     for (const stop of serving.values()) stop.abort();
+    forAll?.abort();
     close();
     releaseLock(lock);
   }

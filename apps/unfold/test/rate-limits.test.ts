@@ -30,6 +30,7 @@ test('each route counts against the limits its cost calls for', () => {
     ['POST', '/api/ofrep/v1/evaluate/flags', []],
     ['POST', '/api/ofrep/v1/evaluate/flags/now.loop', []],
     ['POST', '/api/linked-sessions/abcdefgh/conversation/wants', []],
+    ['POST', '/api/linked-sessions/conversation/wants', []],
     ['POST', '/api/linked-sessions/abcdefgh/conversation/answers/0f0e0d0c-0b0a-0908-0706-050403020100', ['mutation']],
   ];
   for (const [method, path, expected] of table) assert.deepEqual(personLimits(method, path), expected, `${method} ${path}`);

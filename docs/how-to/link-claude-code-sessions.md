@@ -192,9 +192,9 @@ On your own running session's page, **Conversation** shows what you typed, what 
 
 A tool call shows the summary a tool prompt shows ([What the summary contains](#what-the-summary-contains)), without the list of programs: for a shell command the description Claude gave it, never the command; for a file tool the path. Tool output, file contents and Claude's thinking never leave your machine. Prompts and replies have the secrets the summary masks replaced by `[redacted]`, which also masks long hashes and ids.
 
-One small background process of the plugin, the relay, does the reading for all your running sessions on the machine. The first session you start or prompt starts it, it holds a request open to Unfold for each running session and answers only when you look, and it ends by itself half an hour after your last session ended. It needs no development flag and no `UNFOLD_CHANNEL`. Turn it off with `UNFOLD_CONVERSATION=0`.
+One small background process of the plugin, the relay, does the reading for all your sessions on the machine. The first session you start or prompt starts it, it holds one request open to Unfold for all of them and answers only when you look, and it ends by itself half an hour after your last session ended. Against an Unfold older than this route it holds one request per running session instead. It needs no development flag and no `UNFOLD_CHANNEL`. Turn it off with `UNFOLD_CONVERSATION=0`.
 
-When the page says the machine is not answering, the laptop is asleep or offline, the session closed, or it runs plugin 0.13 or older or with `UNFOLD_CONVERSATION=0`. An ended session's conversation stays on the machine that ran it.
+When the page says the machine is not answering, the laptop is asleep or offline, the session closed, or it runs plugin 0.13 or older or with `UNFOLD_CONVERSATION=0`. An ended session's conversation stays on the machine that ran it. With plugin 0.24.0 or later you can read it while the relay runs there: while any Claude Code session runs on that machine and half an hour after, as long as Claude Code keeps the transcript (`cleanupPeriodDays`, 30 days by default).
 
 ## 7. Talk to the session from Unfold
 

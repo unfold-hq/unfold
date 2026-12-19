@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "unfold-channel",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "description": "Pushes Unfold's messages into an idle Claude Code session. It has nothing for other clients: Claude Code reads its server from .claude-plugin/plugin.json.",
   "author": {
     "name": "Unfold",

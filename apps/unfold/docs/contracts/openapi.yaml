@@ -3572,6 +3572,36 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /api/linked-sessions/conversation/wants:
+    post:
+      tags: [Linked Sessions]
+      operationId: pollPersonConversationWants
+      summary: 'A relay''s poll for conversation reads of the sessions it can read'
+      description: 'Held at most 25 seconds; a newer poll of the same relay releases its older one empty, and two relays of one person do not touch each other. A read goes to this poll or to a poll for its one session, whichever is there first. While a relay names a session, it counts as relaying, an ended one included. Sessions of another person are ignored. Not an Action Record.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [relay, sessions]
+              properties:
+                relay: { type: string, pattern: '^[A-Za-z0-9_-]{8,64}$' }
+                sessions: { type: array, maxItems: 1000, items: { type: string } }
+      responses:
+        '200':
+          description: '`{wants: [{sessionId, id, after}]}`'
+          content:
+            application/json:
+              schema: { type: object, properties: { wants: { type: array, items: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
   /api/linked-sessions/{linkedSessionId}/conversation/answers/{wantId}:
     parameters:
       - $ref: '#/components/parameters/LinkedSessionId'

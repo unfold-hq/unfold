@@ -390,6 +390,8 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['agent_trace_revision', [400], 'The Agent Trace names no full commit id.', 'Name the commit in vcs.revision as a full commit id.'],
     ['agent_trace_invalid', [400], 'The Agent Trace record is not valid.', 'Fix the field the message names and send it again.'],
     ['conversation_busy', [429], 'The session already has as many conversation reads waiting as it takes.', 'Wait for those to finish.'],
+    ['relay_invalid', [400], 'The conversation relay did not name itself with an id of 8 to 64 letters, digits, - or _.', 'Update the Unfold plugin; its relay sends a valid id.'],
+    ['sessions_invalid', [400], 'The conversation relay did not list the sessions it can read.', 'Update the Unfold plugin; its relay sends the list.'],
     ['confirmation_required', [403], 'Answering a prompt from an editor, agent or chat needs the person\'s confirmation.', 'Confirm the answer when your client asks, or answer in the browser.'],
     ['permission_decision', [400], 'The answer to the prompt is not allow or deny.', 'Answer allow or deny.'],
     ['permission_reason', [400], 'Only a denial carries a reason.', 'Leave the reason out when you allow.'],
