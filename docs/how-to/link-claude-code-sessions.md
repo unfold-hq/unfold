@@ -136,7 +136,7 @@ For Codex, GitHub Copilot, VS Code, Cursor and Kiro, which install the same plug
 * **Pull requests link too.** When the session opens a pull request that is a Work Item's, for example while fixing up a Ploeg pull request, the session links to that Work Item.
 * **Or pick it on the page.** The session's page suggests open Work Items on the same repository, with a **Link** button each, and has a field to link any Work Item by id. A Work Item you unlink is never linked again automatically.
 * **Titles.** A name you give the session with `/rename` becomes its title in Unfold. A session without one shows the subject of its first commit, or its branch in words, such as "Connect a repository" for `docs/connect-a-repository`.
-* **Credential renewal.** The plugin renews its own credential by itself and asks for a browser approval once every 90 days, or never with `UNFOLD_IDP_TOKEN_COMMAND` (step 2). When you set `UNFOLD_TOKEN` yourself and it expires within a week, the session tells you once when it starts; get a new one, or remove `UNFOLD_TOKEN` and let the plugin sign you in.
+* **Credential renewal.** The plugin renews its own credential by itself and asks for a browser approval once every 90 days, or never with `UNFOLD_IDP_TOKEN_COMMAND` (step 2). When you set `UNFOLD_TOKEN` yourself and it expires within a week, the session tells you once when it starts to run `/unfold:login` and remove `UNFOLD_TOKEN` ([Keep the credential out of your settings](#keep-the-credential-out-of-your-settings)).
 * **Commits.** The session is asked to end each commit with `Unfold-Session: <its page>`. After each commit the plugin writes an Agent Trace record to `refs/notes/agent-trace` and sends it to Unfold. To share the records on the forge, see [Show reviewers which lines an agent wrote](#show-reviewers-which-lines-an-agent-wrote).
 
 The Work Item page lists every linked session in its **Agent sessions** card: state, owner, branch and AI-written lines. Your own sessions also offer `claude --resume <id>` and, under Remote Control, **Open in Claude**.
@@ -345,6 +345,33 @@ The plugin sends:
 
 While you read a session's conversation in Unfold, it sends that session's prompts and replies, secrets masked, and one summary line per tool call, to your browser through Unfold, which stores none of it. To collect messages it sends only the session id, and which kinds of message it wants. It never sends tool output, file contents, Claude's thinking or your Claude credentials. Telemetry goes wherever your own `OTEL_*` settings send it. Unfold only reads counts from those stores, and only you and administrators see them.
 
+## Keep your machine light
+
+Many parallel agent sessions cost memory even when you look at none of them. On 2026-12-19 a 16 GB laptop ran 17.8 GB into swap with 99 idle Claude Code sessions, one plugin process per session, and a language server fed by agent worktrees ([incident record](../../apps/unfold/docs/research/2026-12-19-incident-idle-sessions-exhaust-laptop-memory.md)). Since plugin 0.23.0 the plugin itself costs one relay process per machine, not one process per session. The rest is how you work.
+
+### End sessions you are not using
+
+A Claude Code session in VS Code is a `claude` process, about 100 MB, that keeps running after you stop looking at it. `claudeCode.archiveInactiveSessions` only hides old sessions in the list and `cleanupPeriodDays` only deletes old transcripts; neither ends a process ([VS Code settings](https://code.claude.com/docs/en/vs-code-settings#keyboard-and-session-settings)). Ending one loses nothing: the transcript stays, and you resume it from the session history or with `claude --resume <id>`.
+
+```sh
+pgrep -f 'native-binary/claude' | wc -l
+```
+
+counts them. `~/.claude/sessions/<pid>.json` says, per process, whether the session is `idle` or `busy` and when that last changed (`updatedAt`, milliseconds). End only idle ones, and leave a `busy` one alone even when it is old.
+
+### Keep agent worktrees few, or outside the folder you have open
+
+Claude Code puts a session's worktree in `.claude/worktrees/<name>/` inside the repository. `.gitignore` hides it from git, not from your editor: VS Code watches it, and opening one file from it, such as a diff, makes the TypeScript language server load that worktree's whole project, `node_modules` types included. Fifteen worktrees made one language server grow to 20 GB.
+
+* Remove a worktree once its branch is merged: `git worktree list`, then `git worktree unlock <path>` (Claude Code locks the ones it creates) and `git worktree remove <path>`. Check first that `git -C <path> status --short` is empty.
+* For work of your own, put the worktree beside the repository instead: `git worktree add ../<repo>-<topic> -b <branch>`.
+* Add `"**/.claude/worktrees/**": true` to `files.watcherExclude` in VS Code.
+* When the editor gets slow, **TypeScript: Restart TS Server** frees what the language server holds.
+
+### Keep the credential out of your settings
+
+Sign in with `/unfold:login` (step 2) and leave `UNFOLD_TOKEN` out of `~/.claude/settings.json`. A token there wins over the credential the plugin keeps in the Keychain, is never renewed, and is in the environment of every command an agent runs, so an agent that reads your settings or prints its environment can show it. With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` Claude Code keeps credential-like variables out of the commands its agents run ([environment variables](https://code.claude.com/docs/en/env-vars#what-the-subprocess-environment-scrub-removes)).
+
 ## When it does not work
 
 | Symptom | Cause | Fix |
@@ -360,6 +387,7 @@ While you read a session's conversation in Unfold, it sends that session's promp
 | The channel pushes nothing | `unfold-channel` is not installed, or Claude Code started without `--dangerously-load-development-channels plugin:unfold-channel@unfold`, without `UNFOLD_CHANNEL=1`, or with `-p` | Install it and start Claude Code as in step 7, then check `/mcp` shows `unfold-channel` connected |
 | **Approve** and **Deny** never show | The session did not start with `UNFOLD_REMOTE_APPROVAL=1`, or the prompt was already answered in the terminal or waited longer than `UNFOLD_REMOTE_APPROVAL_WAIT_S` | Set the variable and start or resume the session; answer older prompts in the terminal |
 | An answer from `unfold-mcp` is refused with "cannot answer its own prompts" | `unfold-mcp` uses the same credential as the plugin | Give `unfold-mcp` its own credential, or answer in the browser |
+| The machine gets slow and swap fills up while you use Claude Code | Many idle sessions, each a process, and a language server that loaded agent worktrees | [Keep your machine light](#keep-your-machine-light): end idle sessions, remove merged worktrees, restart the TS server |
 | A commit shows "no record" | The commit holds no line this session's editing tools wrote, such as a commit you made by hand | Nothing to fix; only agent-written lines are attributed |
 | A commit never appears | On a slow disk or a large repository, git did not show the commit within `UNFOLD_HOOK_GIT_TIMEOUT_MS` (default 2000) in three hooks | Raise the variable; `UNFOLD_HOOK_DEBUG=1` names the commit |
 | **No telemetry for this session** | Telemetry is off in your Claude Code settings, or Unfold has no `observability.metricsUrl` or `logsUrl` | Enable telemetry; an operator sets the store URLs ([live operations](../../apps/unfold/docs/operations/live.md)) |
