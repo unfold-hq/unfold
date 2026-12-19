@@ -77,8 +77,8 @@ test('the client sends the token and fails loudly on an error answer', async () 
   await assert.rejects(request('POST', '/bad', {}), error => error.status === 403 && /POST \/bad answered 403: forbidden/.test(error.message));
 });
 
-test('the scheduled workflows are found from the workflow files themselves, and this repository has the six this change reports on', () => {
-  assert.deepEqual(scheduledWorkflows(root).map(workflow => workflow.file), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_schedule.yml', 'on_weekly_overview.yml']);
+test('the scheduled workflows are found from the workflow files themselves, and this repository has the seven it reports on', () => {
+  assert.deepEqual(scheduledWorkflows(root).map(workflow => workflow.file), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_weekly_overview.yml']);
   assert.equal(scheduledWorkflows(root).find(workflow => workflow.file === 'on_nightly.yml').name, '[Workflow] On Nightly');
 });
 
