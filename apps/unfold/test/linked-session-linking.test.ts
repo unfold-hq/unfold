@@ -8,7 +8,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LinkedSessions, displayTitle, parseLinkedEvent, pullRequestKey, repositoryPath, trackerReferences, type LinkedNowItem, type LinkedPloeg } from '../src/linked-sessions.ts';
+import { LinkedSessions, displayTitle, parseLinkedEvent, pullRequestKey, renewalHint, repositoryPath, trackerReferences, type LinkedNowItem, type LinkedPloeg } from '../src/linked-sessions.ts';
 import { mentionsIn } from '../extensions/claude-code/scripts/mentions.mjs';
 import type { User } from '../src/types.ts';
 
@@ -105,11 +105,21 @@ test('a session started with a credential that expires within a week is told so 
   const soon = await linked.report(owner, event({}), base, { credentialExpiresAt: '2026-10-28T00:00:00Z' });
   assert.deepEqual(soon.credential, { expiresAt: '2026-10-28T00:00:00.000Z', expiresSoon: true });
   assert.match(soon.context, /expires 2026-10-28/);
+  assert.doesNotMatch(soon.context, /replace UNFOLD_TOKEN/);
   const later = await linked.report(owner, event({}), base, { credentialExpiresAt: '2026-11-20T00:00:00Z' });
   assert.equal(later.credential?.expiresSoon, false);
   assert.doesNotMatch(later.context, /expires/);
   assert.equal((await linked.report(owner, event({}), base)).credential, null);
   assert.deepEqual(soon.trackerPrefixes, ['VIK']);
+});
+
+test('the expiry hint sends a Claude Code person to the browser sign-in and away from UNFOLD_TOKEN', () => {
+  const claude = renewalHint('claude-code');
+  assert.match(claude, /run \/unfold:login/);
+  assert.match(claude, /remove UNFOLD_TOKEN/);
+  const other = renewalHint('codex');
+  assert.doesNotMatch(other, /\/unfold:login/);
+  assert.match(other, /remove UNFOLD_TOKEN/);
 });
 
 test('the plugin finds task references for the prefixes Unfold named, Unfold Work Item links and named Work Items', () => {
