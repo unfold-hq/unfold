@@ -175,6 +175,16 @@ test('a command the team runs streams into a read-only terminal on its tool call
   await assert.rejects(bob.rpc('subscribe', { channel: own }), 'another connection cannot read it');
   assert.deepEqual(await alice.rpc('disposeTerminal', { channel: own }), {});
   await assert.rejects(alice.rpc('subscribe', { channel: own }), 'a disposed terminal is gone');
+  const ownInTheProtocolScheme = 'ahp-terminal:/7b1e9a52-3c4d-4e5f-8a6b-c7d8e9f0a1b2';
+  assert.deepEqual(await alice.rpc('createTerminal', { channel: ownInTheProtocolScheme, claim: { kind: 'client', clientId: 'alice' }, cwd: 'file:///home/alice', cols: 80, rows: 24 }), {}, 'VS Code 1.151 names its own terminal in the protocol\'s scheme with one path segment');
+  assert.deepEqual((await alice.rpc('subscribe', { channel: ownInTheProtocolScheme })).snapshot.state.content, [{ type: 'unclassified', value: clientTerminalNotice }]);
+  alice.notify('dispatchAction', { channel: ownInTheProtocolScheme, clientSeq: 201, action: { type: 'terminal/input', data: 'ls\r' } });
+  assert.equal((await alice.until(message => message.params?.origin?.clientSeq === 201)).params.rejectionReason, noClientShell, 'it starts no shell in that scheme either');
+  await assert.rejects(bob.rpc('subscribe', { channel: ownInTheProtocolScheme }), 'another connection cannot read it');
+  assert.deepEqual(await alice.rpc('disposeTerminal', { channel: ownInTheProtocolScheme }), {});
+  for (const inTheTeamNamespace of [terminal.replace(/\d+$/, 'abc'), 'ahp-terminal:/unknown-session/7', 'ahp-terminal://authority/7b1e9a52']) {
+    await assert.rejects(alice.rpc('createTerminal', { channel: inTheTeamNamespace, claim: { kind: 'client', clientId: 'alice' } }), (error: Json) => error.code === -32602 || error.code === -32009, `${inTheTeamNamespace} stays closed to a client`);
+  }
   assert.equal(alice.inbox.some(message => message.params?.channel === terminal && message.params?.action?.type === 'terminal/input' && !message.params.rejectionReason), false, 'no input is ever echoed as accepted');
 
   server.app.store.appendEvent(session.id, 'tool', 'system', { name: 'bash', status: 'completed', partId: 'call-1', output: `\u001b[32m3 passing\u001b[0m\npassword=${adminPassword}\n` }, 'run-1');

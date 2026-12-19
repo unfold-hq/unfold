@@ -40,9 +40,14 @@ export const noClientShell = 'This terminal starts no shell. Write in the sessio
 export const maxClientTerminals = 16;
 
 const clientTerminalPattern = /^[a-z][a-z0-9+.-]{0,40}:\/[A-Za-z0-9_./-]{1,200}$/;
+const teamNamespacePattern = /^ahp-terminal:\/[^/]*\//;
 
-/** Whether a URI a client names for a terminal of its own is one this host holds for it: any well-formed URI outside the team's `ahp-terminal:` namespace. */
-export const clientTerminalUri = (uri: unknown): uri is string => typeof uri === 'string' && clientTerminalPattern.test(uri) && !uri.startsWith('ahp-terminal:');
+/**
+ * Whether a URI a client names for a terminal of its own is one this host holds for it: any well-formed URI outside the
+ * team's namespace. The team's namespace is `ahp-terminal:/<session>/<command>`, so in that scheme a client's own terminal
+ * has one path segment, which is what VS Code 1.151 names (`ahp-terminal:/<uuid>`); earlier releases name `agenthost-terminal:/<uuid>`.
+ */
+export const clientTerminalUri = (uri: unknown): uri is string => typeof uri === 'string' && clientTerminalPattern.test(uri) && !teamNamespacePattern.test(uri);
 
 /** What a client's own terminal shows, since it runs nothing: where the team's commands appear instead. */
 export const clientTerminalNotice = [
