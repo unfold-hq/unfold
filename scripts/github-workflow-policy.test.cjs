@@ -34,8 +34,8 @@ const runShell = (script, env) => {
 };
 const KEYLESS_SIGNER = '^https://github\\.com/unfold-hq/unfold/\\.github/workflows/on_release_published\\.yml@refs/tags/unfold-v0\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$';
 
-test('the repository runs CI only on GitHub Actions, through the eleven entry points this test knows', () => {
-  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_schedule.yml', 'on_source_change.yml']);
+test('the repository runs CI only on GitHub Actions, through the twelve entry points this test knows', () => {
+  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_schedule.yml', 'on_source_change.yml', 'on_weekly_overview.yml']);
   assert.ok(!fs.existsSync(path.join(root, '.forgejo')), 'no second CI system runs from .forgejo');
 });
 
@@ -235,7 +235,7 @@ test('the VS Code integration suite also runs weekly and on command against the 
   assert.deepEqual(job.steps.at(-1), { uses: './.github/actions/vscode-integration', with: { targets: '${{ matrix.target }}' } });
   assert.deepEqual(job.permissions, undefined, 'it keeps the workflow\'s read-only token');
   assert.equal(job.env.MISE_AUTO_INSTALL, 'false');
-  for (const { file, job: other } of allJobs()) assert.ok(![].concat(other.needs ?? []).includes('vscode-integration') || file === 'on_pull_request.yml', `${file}: nothing waits for the weekly run`);
+  for (const { file, name, job: other } of allJobs()) assert.ok(![].concat(other.needs ?? []).includes('vscode-integration') || file === 'on_pull_request.yml' || name === 'report', `${file}: nothing but the issue report waits for the weekly run`);
   assert.equal(actions['vscode-integration'].inputs.targets.default, 'stable,insiders');
 });
 
@@ -277,7 +277,7 @@ test('the release train versions Unfold and the site from a checked development 
   assert.match(train.on.schedule[0].cron, /^\d+ \* \* \* \*$/);
   assert.deepEqual(train.on.workflow_run, { workflows: [workflows['on_source_change.yml'].name.replace(/[[\]*?+!]/g, '\\$&')], types: ['completed'], branches: ['development'] });
   assert.deepEqual(train.concurrency, { group: 'release-train', 'cancel-in-progress': false });
-  assert.deepEqual(Object.keys(train.jobs).sort(), ['build-contexts', 'checks', 'checks-unfold', 'pending', 'ploeg-pin', 'release', 'site-release']);
+  assert.deepEqual(Object.keys(train.jobs).sort(), ['build-contexts', 'checks', 'checks-unfold', 'pending', 'ploeg-pin', 'release', 'report', 'site-release']);
   for (const ref_name of ['development', 'main', 'topic']) {
     for (const gate of ['', 'false', 'true']) {
       const context = { github: { ref_name }, vars: { UNFOLD_RELEASES_ENABLED: gate } };
@@ -495,6 +495,41 @@ test('Ploeg\'s pin pull request merges itself once green: the newest gets auto-m
   for (const { file, name, job: other } of allJobs()) {
     if (other !== job) assert.doesNotMatch(JSON.stringify(other), /release_train_pin\.py/, `${file}: ${name}`);
   }
+});
+
+test('every scheduled workflow reports its scheduled run in one issue, and only that job and the weekly overview may write issues', () => {
+  const scheduled = Object.entries(workflows).filter(([, workflow]) => workflow.on.schedule).map(([file]) => file).sort();
+  assert.deepEqual(scheduled, ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_schedule.yml', 'on_weekly_overview.yml']);
+  const condition = `${guard} && github.event_name == 'schedule' && !cancelled()`;
+  for (const file of scheduled) {
+    const { report, ...others } = workflows[file].jobs;
+    assert.ok(report, `${file} has a report job`);
+    assert.deepEqual([report.needs].flat().sort(), Object.keys(others).sort(), `${file}: report waits for every other job, so any red job opens the issue`);
+    assert.equal(report.if, condition, file);
+    for (const [event_name, runs] of [['schedule', true], ['workflow_dispatch', false], ['push', false], ['workflow_run', false]]) {
+      assert.equal(evaluate(report.if, { github: { event_name }, cancelled: () => false }), runs, `${file}: ${event_name}`);
+    }
+    assert.equal(evaluate(report.if, { github: { event_name: 'schedule' }, cancelled: () => true }), false, `${file}: a cancelled run reports nothing`);
+    assert.deepEqual(report.permissions, { contents: 'read', issues: 'write' }, file);
+    assert.deepEqual(report.steps.at(-1), { uses: './.github/actions/scheduled-run-issue', with: { failed: "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" } }, file);
+  }
+  const reportStep = actions['scheduled-run-issue'].runs.steps.at(-1);
+  assert.equal(reportStep.run, 'mise exec node -- node scripts/scheduled-ci.mjs report');
+  assert.deepEqual(reportStep.env, { GITHUB_TOKEN: '${{ github.token }}', FAILED: '${{ inputs.failed }}' });
+  for (const { file, name, job } of allJobs()) {
+    if (name === 'report' || (file === 'on_weekly_overview.yml' && name === 'overview')) continue;
+    assert.equal(job.permissions?.issues, undefined, `${file}: ${name} cannot write issues`);
+  }
+});
+
+test('the weekly overview updates its one issue on Monday morning from the repository\'s own script', () => {
+  const weekly = workflows['on_weekly_overview.yml'];
+  assert.deepEqual(Object.keys(weekly.on).sort(), ['schedule', 'workflow_dispatch']);
+  assert.match(weekly.on.schedule[0].cron, /^\d+ [6-9] \* \* 1$/, 'Monday morning, after the weekly runs of on_schedule and on_agent_standards');
+  const job = weekly.jobs.overview;
+  assert.equal(job.if, guard);
+  assert.deepEqual(job.permissions, { contents: 'read', actions: 'read', issues: 'write', 'pull-requests': 'read' });
+  assert.deepEqual(job.steps.at(-1), { name: 'Update the Weekly CI overview issue', env: { GITHUB_TOKEN: '${{ github.token }}' }, run: 'mise exec node -- node scripts/scheduled-ci.mjs overview' });
 });
 
 test('the GitHub templates hold no tracker line, and the owner reviews the GitHub configuration', () => {
