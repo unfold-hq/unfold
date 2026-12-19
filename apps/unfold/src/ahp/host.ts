@@ -2014,7 +2014,8 @@ export class AgentHost {
   /**
    * A Work Item session takes the person's own read and archive flags, drafts and active-client presence, the answers to the
    * host's questions, and Stop, which only asks whether to withdraw. Every other change is refused, because Ploeg owns the
-   * Work Item. Archiving is not cancelling.
+   * Work Item. Archiving is not cancelling. A draft and a half-typed answer go back to that person's own windows only:
+   * everyone who may see the Work Item subscribes to the same chat, and unsent text is nobody else's.
    */
   private async dispatchToWorkItem(client: Client, channel: string, kind: ChannelKind, publicId: string, action: Json, origin: Origin): Promise<string | undefined> {
     const entry = this.workItems.remembered(client.user, publicId);
@@ -2026,7 +2027,7 @@ export class AgentHost {
       case 'chat/inputCompleted': return kind === 'chat' ? this.answerWorkItem(client, channel, entry, action, origin) : 'chat/inputCompleted is dispatched on the chat channel';
       case 'chat/turnStarted': case 'chat/pendingMessageSet': return kind === 'chat' ? this.messageWorkItem(client, channel, publicId, action, origin) : `${action.type} is dispatched on the chat channel`;
       case 'chat/turnResume': return kind === 'chat' ? this.tryWorkItemAgain(client, channel, publicId, action, origin) : 'chat/turnResume is dispatched on the chat channel';
-      case 'chat/draftChanged': case 'chat/inputAnswerChanged': this.echo(client, channel, action, origin); return undefined;
+      case 'chat/draftChanged': case 'chat/inputAnswerChanged': this.echo(client, channel, action, origin, viewer => viewer.user.id === client.user.id); return undefined;
       case 'session/activeClientSet': case 'session/activeClientRemoved': return kind === 'session' ? this.setActiveClient(client, channel, publicId, action, origin) : `${action.type} is dispatched on the session channel`;
       default: return workItemRefusal(action.type);
     }
