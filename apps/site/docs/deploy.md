@@ -31,7 +31,7 @@ Each Worker binds its own sign-up database: production `unfold-site-signups`, wh
 
 ## DNS
 
-The `unfoldhq.dev` zone's records live in [ops/dns/dnsconfig.js](../ops/dns/dnsconfig.js) as DNSControl config; account-wide objects live outside this repository. [`on_dns_change.yml`](../../../.github/workflows/on_dns_change.yml) runs DNSControl in two jobs, and installs it with the [dnscontrol action](../../../.github/actions/dnscontrol/action.yml):
+The `unfoldhq.dev` zone's records live in [ops/dns/dnsconfig.js](../ops/dns/dnsconfig.js) as DNSControl config; account-wide objects live outside this repository. [`on_dns_change.yml`](../../../.github/workflows/on_dns_change.yml) runs DNSControl in two jobs on GitHub Actions, and on no cluster the operator runs ([ADR-0065](../../../docs/adr/adr-0065-unfold-delivery-depends-on-github-ghcr-and-cloudflare-and-on-no-operator-cluster.md)). It installs DNSControl with the [dnscontrol action](../../../.github/actions/dnscontrol/action.yml):
 
 - `dns` only reads. A push to `development` that changes `apps/site/ops/dns/`, the workflow or the action previews the corrections, and so does a manual run. Every day at 05:45 UTC it fails when the live zone differs from the config.
 - `apply` runs after `dns` on that push alone, never on the schedule, a manual run or another branch, and applies the config with `dnscontrol push`.
@@ -58,11 +58,11 @@ The site train counts only commits under `apps/site`, so an Unfold change alone 
 
 ## Credentials
 
-The deploy uses the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` on `unfold-hq/unfold`, which only the site and documentation deploy jobs read. The owner sets and rotates them; no value lives in this repository.
+The deploy uses the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` on `unfold-hq/unfold`, which only the site and documentation deploy jobs read. The owner sets them with `gh secret set` and renews the token before its expiry, at most a year after it was made ([ADR-0065](../../../docs/adr/adr-0065-unfold-delivery-depends-on-github-ghcr-and-cloudflare-and-on-no-operator-cluster.md)); no value lives in this repository.
 
 With no route, the token needs Account › Workers Scripts: Edit, Account › Account Settings: Read and Account › D1: Edit. The D1 permission is new with the sign-up form: the upload binds the Worker to the database by id. Cloudflare's own Workers token templates pair D1 with Edit; a narrower Read-only grant has not been tried. Reading the `workers.dev` subdomain is covered by the scripts permission. The routes need Zone › Workers Routes: Edit on the `unfoldhq.dev` zone as well. Without it, wrangler uploads the Worker and then fails to bind the route.
 
-When Cloudflare answers 401 the token itself is rejected, and a 403 on the route means it lacks Workers Routes on the zone: fix either in the owner's secret store, not in this repository.
+When Cloudflare answers 401 the token itself is rejected, and a 403 on the route means it lacks Workers Routes on the zone: fix either in Cloudflare and set the token again with `gh secret set CLOUDFLARE_API_TOKEN --repo unfold-hq/unfold`, not in this repository.
 
 ## The sign-up database
 
@@ -77,7 +77,7 @@ The form writes to a D1 database bound as `SIGNUPS` ([ADR-0016](../../../docs/ad
    If wrangler offers to add the binding to `wrangler.toml`, decline: the binding is already there.
 
 2. Copy the `database_id` it prints into `wrangler.toml`, replacing `PASTE-THE-EU-D1-DATABASE-ID-HERE` under `[[d1_databases]]`. This is the only place the id lives. Commit it as `fix(site): set the sign-up database id`.
-3. Give the deploy token Account › D1: Edit. The token lives in the owner's secret store and a roller in the operator's cluster rotates it, so the permission is added there, not in this repository.
+3. Give the deploy token Account › D1: Edit in Cloudflare, not in this repository. Editing a token's permissions keeps its value; when the owner makes a new token instead, they set it with `gh secret set CLOUDFLARE_API_TOKEN --repo unfold-hq/unfold`.
 4. Check the database: Cloudflare's dashboard lists it under Storage & databases › D1 with the EU jurisdiction. The table does not exist until the first sign-up; the Worker creates it.
 
 After the first deploy, sign up on `https://staging.unfoldhq.dev` and read it back:
