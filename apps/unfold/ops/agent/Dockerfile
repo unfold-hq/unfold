@@ -4,7 +4,7 @@ ARG WOLFI_BASE_IMAGE=${REGISTRY_CHAINGUARD}/chainguard/wolfi-base:latest@sha256:
 # renovate: datasource=npm depName=opencode-ai
 ARG OPENCODE_VERSION=1.19.5
 # renovate: datasource=npm depName=minimatch
-ARG NPM_MINIMATCH_VERSION=11.0.8
+ARG NPM_MINIMATCH_VERSION=11.0.10
 
 FROM ${WOLFI_BASE_IMAGE} AS node
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
