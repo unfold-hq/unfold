@@ -113,13 +113,14 @@ test('no workflow, action or image build pulls from Docker Hub, so CI needs neit
   }
 });
 
-test('the workflows use only the repository secrets the move names, the Cloudflare deploy token only in the site and documentation deploy jobs, and the Renovate App only in Renovate', () => {
-  const allowed = ['AGENT_STANDARDS_MODEL_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_DNS_READ_TOKEN', 'RENOVATE_APP_ID', 'RENOVATE_APP_PRIVATE_KEY'];
+test('the workflows use only the repository secrets the move names, the Cloudflare deploy token only in the site and documentation deploy jobs, the DNS write token only in the apply job of the dns environment, and the Renovate App only in Renovate', () => {
+  const allowed = ['AGENT_STANDARDS_MODEL_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_DNS_READ_TOKEN', 'CLOUDFLARE_DNS_WRITE_TOKEN', 'RENOVATE_APP_ID', 'RENOVATE_APP_PRIVATE_KEY'];
   const used = new Set();
   for (const { file, name, job } of allJobs()) {
     const secrets = [...JSON.stringify(job).matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]);
     secrets.forEach(secret => used.add(secret));
     if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy'), `${file}: ${name} holds the deploy token`);
+    if (secrets.includes('CLOUDFLARE_DNS_WRITE_TOKEN')) assert.ok(file === 'on_dns_change.yml' && name === 'apply' && job.environment === 'dns', `${file}: ${name} holds the DNS write token outside the dns environment's apply job`);
     if (secrets.some(secret => secret.startsWith('RENOVATE_APP_'))) assert.ok(file === 'on_renovate.yml' && name === 'renovate', `${file}: ${name} holds the Renovate App key`);
   }
   assert.deepEqual([...used].filter(secret => !allowed.includes(secret)), []);
@@ -484,13 +485,50 @@ test('a site or Unfold release candidate deploys to staging and a stable site re
 
 test('the unfoldhq.dev zone is previewed and checked for drift with the read-only DNS token alone', () => {
   const dns = workflows['on_dns_change.yml'];
-  assert.deepEqual(dns.on.push.paths, ['apps/site/ops/dns/**', '.github/workflows/on_dns_change.yml']);
+  assert.deepEqual(dns.on.push.paths, ['apps/site/ops/dns/**', '.github/workflows/on_dns_change.yml', '.github/actions/dnscontrol/**']);
+  assert.deepEqual(Object.keys(dns.jobs).sort(), ['apply', 'dns', 'report']);
   const job = dns.jobs.dns;
   assert.deepEqual(job.env, { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_DNS_READ_TOKEN }}', CLOUDFLARE_ACCOUNT_ID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}' });
+  assert.equal(job.environment, undefined);
   const commands = job.steps.map(step => step.run ?? '').join('\n');
   assert.match(commands, /dnscontrol preview --creds creds\.json/);
   assert.match(commands, /--expect-no-changes/);
   assert.doesNotMatch(commands, /dnscontrol push/);
+});
+
+test('only a push to development applies the zone, from the dns environment, after the preview and the deletion guard', () => {
+  const apply = workflows['on_dns_change.yml'].jobs.apply;
+  assert.equal(apply.needs, 'dns');
+  assert.equal(apply.environment, 'dns');
+  assert.equal(apply.env, undefined, 'the write token reaches only the steps that call Cloudflare');
+  const event = (event_name, ref) => ({ github: { event_name, ref } });
+  assert.equal(evaluate(apply.if, event('push', 'refs/heads/development')), true);
+  for (const [name, ref] of [['schedule', 'refs/heads/development'], ['workflow_dispatch', 'refs/heads/development'], ['push', 'refs/heads/main'], ['pull_request', 'refs/pull/1/merge']]) {
+    assert.equal(evaluate(apply.if, event(name, ref)), false, `${name} on ${ref} applies nothing`);
+  }
+  const steps = apply.steps;
+  const index = predicate => steps.findIndex(predicate);
+  const token = index(step => step.id === 'token');
+  const guard = index(step => step.id === 'guard');
+  const push = index(step => /dnscontrol push/.test(step.run ?? ''));
+  assert.ok(token === 0 && token < guard && guard < push, 'the token check, the guard and the push run in that order');
+  assert.equal(steps.filter(step => /dnscontrol push/.test(step.run ?? '')).length, 1);
+  assert.equal(steps[push].if, "steps.guard.outputs.apply == 'true'");
+  assert.match(steps[guard].run, /dnscontrol preview --creds creds\.json/);
+  assert.match(steps[guard].run, /node "\$\{GITHUB_WORKSPACE\}\/scripts\/dns-apply-guard\.mjs" preview\.txt messages\.txt/);
+  assert.match(steps[guard].run, /git log --format=%B "\$\{range\}"/);
+  assert.equal(steps[guard].env.BEFORE, '${{ github.event.before }}');
+  assert.match(steps[push].run, /--expect-no-changes/);
+  for (const step of steps.slice(1)) assert.equal(step.if?.startsWith('steps.'), true, `${step.name ?? step.uses} waits for the token check`);
+  const checkout = steps.find(step => step.uses?.startsWith('actions/checkout@'));
+  assert.deepEqual(checkout.with, { 'fetch-depth': 0, 'persist-credentials': false });
+  const holders = steps.filter(step => JSON.stringify(step).includes('secrets.CLOUDFLARE_DNS_WRITE_TOKEN')).map(step => step.id ?? step.name);
+  assert.deepEqual(holders, ['token', 'guard', 'Push']);
+  const tokenCheck = env => runShell(steps[token].run, { GITHUB_STEP_SUMMARY: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dns-summary-')), 'summary'), ...env });
+  const missing = tokenCheck({ TOKEN: '' });
+  assert.equal(missing.status, 0, 'a missing write token never fails the push');
+  assert.deepEqual(missing.outputs, { present: 'false' });
+  assert.deepEqual(tokenCheck({ TOKEN: 'set' }).outputs, { present: 'true' });
 });
 
 test('Ploeg\'s pin pull request merges itself once green: the newest gets auto-merge and the older ones close', () => {
