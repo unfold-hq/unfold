@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { budgetExpiries, dueWithin, failureTitle, githubClient, issueAction, notGreen, overview, OVERVIEW_TITLE, report, repositoryExpiries, scheduledWorkflows, staleRenovate, vexExpiries } from './scheduled-ci.mjs';
+import { budgetExpiries, dueWithin, failureTitle, githubClient, issueAction, notGreen, overview, OVERVIEW_TITLE, report, repositoryExpiries, scheduledWorkflows, staleRenovate, vexExpiries, workflowFile } from './scheduled-ci.mjs';
 
 const repoUrl = 'https://github.com/unfold-hq/unfold';
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -80,6 +80,25 @@ test('the client sends the token and fails loudly on an error answer', async () 
 test('the scheduled workflows are found from the workflow files themselves, and this repository has the seven it reports on', () => {
   assert.deepEqual(scheduledWorkflows(root).map(workflow => workflow.file), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_nightly.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_weekly_overview.yml']);
   assert.equal(scheduledWorkflows(root).find(workflow => workflow.file === 'on_nightly.yml').name, '[Workflow] On Nightly');
+});
+
+test('the overview leaves out its own workflow, named by GITHUB_WORKFLOW_REF, so its running run never lists it', async t => {
+  assert.equal(workflowFile('unfold-hq/unfold/.github/workflows/on_weekly_overview.yml@refs/heads/development'), 'on_weekly_overview.yml');
+  assert.equal(workflowFile(undefined), undefined);
+  assert.ok(!scheduledWorkflows(root, 'on_weekly_overview.yml').some(workflow => workflow.file === 'on_weekly_overview.yml'));
+  assert.equal(scheduledWorkflows(root, 'on_weekly_overview.yml').length, scheduledWorkflows(root).length - 1);
+  const directory = fixtureRepository(t);
+  writeFileSync(join(directory, '.github/workflows/on_weekly_overview.yml'), "name: '[Workflow] On Weekly Overview'\n\non:\n  schedule:\n    - cron: '37 7 * * 1'\n");
+  const github = fakeGithub([
+    [/^GET \/actions\/workflows\/on_nightly\.yml\/runs/, { workflow_runs: [{ conclusion: 'success' }] }],
+    [/^GET \/actions\/workflows\/on_weekly_overview\.yml\/runs/, { workflow_runs: [] }],
+    [/^GET \/pulls/, []],
+    [/^GET \/issues/, [issue(40, OVERVIEW_TITLE)]],
+  ]);
+  const result = await overview({ request: github.request, repoUrl, root: directory, now: new Date('2026-11-01T07:00:00Z'), self: 'on_weekly_overview.yml' });
+  assert.deepEqual(result, { action: 'update', number: 40, attention: 0 });
+  assert.ok(!github.calls.some(call => call.path.includes('on_weekly_overview.yml')));
+  assert.doesNotMatch(github.writes()[0].body.body, /On Weekly Overview/);
 });
 
 test('a workflow is listed when its latest scheduled run did not succeed or never completed', () => {
