@@ -198,7 +198,7 @@ Not to be confused with: An evaluation framework and log format from the UK AI S
 
 **Open problems:** No stated schema stability policy; storage changed in 0.3.206 (https://inspect.aisi.org.uk/eval-logs.html); 0.x versioning with near-daily releases (https://github.com/UKGovernmentBEIS/inspect_ai/releases)
 
-**Watched:** github-releases `UKGovernmentBEIS/inspect_ai` at 0.3.291
+**Watched:** github-releases `UKGovernmentBEIS/inspect_ai` at 0.3.298
 
 ## ISO/IEC 42001:2023 Artificial intelligence - Management system (AIMS) { #iso-iec-42001 }
 
