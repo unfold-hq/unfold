@@ -163,7 +163,7 @@ Not to be confused with: Not the GitHub MCP Registry or vendor marketplaces; ser
 
 **Open problems:** GA not declared; README still warns of possible breaking changes or data resets: https://github.com/modelcontextprotocol/registry
 
-**Watched:** github-releases `modelcontextprotocol/registry` at v1.8.9
+**Watched:** github-releases `modelcontextprotocol/registry` at v1.8.41
 
 ## MCP Server Cards (SEP-2127, ext-server-card) { #mcp-server-card }
 

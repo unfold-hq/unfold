@@ -157,7 +157,7 @@ standards:
     date: '2026-11-10'
     url: https://github.com/modelcontextprotocol/registry/releases
   watch:
-  - {kind: github-releases, ref: modelcontextprotocol/registry, current: "v1.8.9"}
+  - {kind: github-releases, ref: modelcontextprotocol/registry, current: "v1.8.41"}
   adoption:
   - 'Public registry announced in preview 2025-09-08: https://blog.modelcontextprotocol.io/posts/2025-09-08-mcp-registry-preview/'
   relations:
@@ -5398,7 +5398,7 @@ standards:
     date: '2026-11-12'
     url: https://github.com/kubernetes-sigs/agent-sandbox/releases/tag/v1.0.11
   watch:
-  - {kind: github-releases, ref: kubernetes-sigs/agent-sandbox, current: "v1.0.11"}
+  - {kind: github-releases, ref: kubernetes-sigs/agent-sandbox, current: "v1.0.15"}
   adoption:
   - 'v1.0.0 (2026-08-28) serves only v1beta1, removes v1alpha1, adds sandboxd (REST fs :8080, gRPC ProcessService :9090),
     Go router, NeMo Gym/Gymnasium integrations, MCP get_sandbox_status tool: https://github.com/kubernetes-sigs/agent-sandbox/releases/tag/v1.0.0'
@@ -6648,7 +6648,7 @@ standards:
     date: '2026-11-17'
     url: https://github.com/UKGovernmentBEIS/inspect_ai/releases/tag/0.3.291
   watch:
-  - {kind: github-releases, ref: UKGovernmentBEIS/inspect_ai, current: "0.3.291"}
+  - {kind: github-releases, ref: UKGovernmentBEIS/inspect_ai, current: "0.3.298"}
   adoption:
   - inspect_evals benchmark collection (https://github.com/UKGovernmentBEIS/inspect_evals)
   - Repo is MIT-licensed, ~3.2k stars (https://github.com/UKGovernmentBEIS/inspect_ai)

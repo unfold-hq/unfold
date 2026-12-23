@@ -425,7 +425,7 @@ Not to be confused with: kubernetes-sigs/agent-sandbox; CRDs Sandbox (agents.x-k
 
 **Open problems:** Release 1.0 still serves v1beta1, not v1; no GA claim: https://github.com/kubernetes-sigs/agent-sandbox/releases/tag/v1.0.0; No upgrade from <v0.5.0 without storage migration; Helm users must apply CRDs before helm upgrade: https://github.com/kubernetes-sigs/agent-sandbox/releases/tag/v1.0.0; sandboxd binds 0.0.0.0 by default, so a NetworkPolicy is needed: https://github.com/kubernetes-sigs/agent-sandbox/releases/tag/v1.0.0
 
-**Watched:** github-releases `kubernetes-sigs/agent-sandbox` at v1.0.11
+**Watched:** github-releases `kubernetes-sigs/agent-sandbox` at v1.0.15
 
 ## Kubernetes Dynamic Resource Allocation (DRA, structured parameters) { #k8s-dra }
 
