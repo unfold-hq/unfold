@@ -60,9 +60,11 @@ export async function report({ request, repoUrl, workflow, failed, runUrl }) {
   return { action, number: existing?.number };
 }
 
-export function scheduledWorkflows(root) {
+export const workflowFile = workflowRef => workflowRef?.match(/\/\.github\/workflows\/([^/@]+)@/)?.[1];
+
+export function scheduledWorkflows(root, self) {
   const directory = join(root, '.github/workflows');
-  return readdirSync(directory).filter(file => /\.ya?ml$/.test(file)).sort().flatMap(file => {
+  return readdirSync(directory).filter(file => /\.ya?ml$/.test(file) && file !== self).sort().flatMap(file => {
     const text = readFileSync(join(directory, file), 'utf8');
     if (!/^ {2}schedule:\s*$/m.test(text)) return [];
     const name = text.match(/^name:\s*['"]?(.*?)['"]?\s*$/m)?.[1] ?? file;
@@ -146,8 +148,8 @@ async function latestScheduledRun(request, file) {
   }
 }
 
-export async function overview({ request, repoUrl, root, now, runUrl }) {
-  const workflows = scheduledWorkflows(root);
+export async function overview({ request, repoUrl, root, now, runUrl, self }) {
+  const workflows = scheduledWorkflows(root, self);
   const latestRuns = {};
   for (const workflow of workflows) {
     latestRuns[workflow.file] = await latestScheduledRun(request, workflow.file);
@@ -175,7 +177,7 @@ async function main(command, env) {
     if (!['true', 'false'].includes(env.FAILED)) throw new Error(`FAILED must be true or false, not ${env.FAILED}`);
     return report({ request, repoUrl, workflow: env.GITHUB_WORKFLOW, failed: env.FAILED === 'true', runUrl });
   }
-  if (command === 'overview') return overview({ request, repoUrl, root: fileURLToPath(new URL('..', import.meta.url)), now: new Date(), runUrl });
+  if (command === 'overview') return overview({ request, repoUrl, root: fileURLToPath(new URL('..', import.meta.url)), now: new Date(), runUrl, self: workflowFile(env.GITHUB_WORKFLOW_REF) });
   throw new Error('usage: scheduled-ci.mjs report|overview');
 }
 
