@@ -2,15 +2,15 @@
 type: how-to
 audience: [owner, operator]
 owner: unfold
-last_verified: 2026-11-26
-verified_by: "Read the pinned Ploeg's cmd/ploegd/runtime_connections.go (the gitlab connector), pkg/provider/gitlab/connect.go, pkg/connection/config.go (the methods a flow accepts), docs/reference/configuration.md (executor.gitlab) and docs/reference/support-matrix.yaml (forge-gitlab); read apps/unfold/src/gitlab-connections.ts, public/views/connect-gitlab.js and src/ploeg-steps.json (connect-gitlab, connect-gitlab-service-account and gitlab.mint), and test/connect-gitlab.test.ts against a fake Ploeg. The service-account flow is planned and was not run; nothing was run against a live GitLab. On 2026-11-24 the service-account section was reread against ploeg-hq/ploeg#464 (merged into v0.2.0-rc.131), the pinned 0.2.0-rc.134 bundle and apps/unfold/src/ploeg-steps.json; not run live. On 2026-11-26 the releases were rechecked after ploeg-steps.json recorded 0.2.0-rc.131 for connect-gitlab, connect-gitlab-service-account and gitlab.mint: #464's merge commit is v0.2.0-rc.131, gitlab_service_account first appears in that release's operator schema, and pkg/provider/gitlab/connect.go probes a pasted personal token's scopes and Maintainer reach from that release; test/connect-gitlab.test.ts covers rc.130 and rc.131 against a fake Ploeg."
+last_verified: 2026-12-24
+verified_by: "Read the pinned Ploeg's cmd/ploegd/runtime_connections.go (the gitlab connector), pkg/provider/gitlab/connect.go, pkg/connection/config.go (the methods a flow accepts), docs/reference/configuration.md (executor.gitlab) and docs/reference/support-matrix.yaml (forge-gitlab); read apps/unfold/src/gitlab-connections.ts, public/views/connect-gitlab.js and src/ploeg-steps.json (connect-gitlab, connect-gitlab-service-account and gitlab.mint), and test/connect-gitlab.test.ts against a fake Ploeg. The service-account flow is planned and was not run; nothing was run against a live GitLab. On 2026-11-24 the service-account section was reread against ploeg-hq/ploeg#464 (merged into v0.2.0-rc.131), the pinned 0.2.0-rc.134 bundle and apps/unfold/src/ploeg-steps.json; not run live. On 2026-11-26 the releases were rechecked after ploeg-steps.json recorded 0.2.0-rc.131 for connect-gitlab, connect-gitlab-service-account and gitlab.mint: #464's merge commit is v0.2.0-rc.131, gitlab_service_account first appears in that release's operator schema, and pkg/provider/gitlab/connect.go probes a pasted personal token's scopes and Maintainer reach from that release; test/connect-gitlab.test.ts covers rc.130 and rc.131 against a fake Ploeg. On 2026-12-24 the status was reread against the support matrix and ADR-0203 in the pinned 0.2.0-rc.163 bundle."
 ---
 
 # Connect GitLab
 
 Use this when your code lives on GitLab and you want Ploeg to push agent branches and open merge requests there. Result: Ploeg holds a GitLab credential, pushes each writer Run's branch and opens a merge request for review. Unfold holds no GitLab credential ([ADR-0060](../adr/adr-0060-ploeg-owns-every-tracker-and-forge-connection-and-unfold-holds-none.md)).
 
-GitLab is **Experimental** as a forge: Ploeg implements it, but every writer Run shares one token, which puts it outside Ploeg's supported profile ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md)). This page says what works today and what is planned.
+GitLab is **Experimental** as a forge: Ploeg implements it, but has tested its per-Run tokens only against a fake GitLab, which keeps it outside Ploeg's supported profile ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md#forges)). A GitLab configured in Ploeg's chart shares one token between Runs unless `executor.gitlab.mintPerRun` is on.
 
 ## Today: configure GitLab in Ploeg
 
@@ -22,7 +22,7 @@ The operator of Ploeg sets GitLab in Ploeg's chart. The [configuration reference
 4. Set `executor.gitlab.webhookSecret` and add a project or group webhook to `https://<ploeg>/webhooks/forge/gitlab` with the same secret, so Ploeg hears about merge request events.
 5. If a Team has a reading Role, set `executor.gitlab.readTokenSecret` to a read-only token; the chart refuses to render without one.
 
-Every writer Run pushes with the token from step 2. That token can reach every project the user can, so keep the user's memberships to the projects agents work in.
+Unless `executor.gitlab.mintPerRun` is on, every writer Run pushes with the token from step 2. That token can reach every project the user can, so keep the user's memberships to the projects agents work in.
 
 ## Today: connect GitLab through Ploeg's connection API
 
@@ -40,7 +40,7 @@ Ploeg serves the `gitlab_service_account` method from 0.2.0-rc.131 ([ploeg-hq/pl
 4. Ploeg creates a service account in that group with the temporary token, keeps the service account's own credential in its secret store, and revokes the temporary token.
 5. For each writer Run, Ploeg mints a project access token limited to that Run's project and revokes it when the Run ends, so no Run holds a token that reaches another project.
 
-The per-Run project tokens are what would bring GitLab inside Ploeg's supported profile, as GitHub App installation tokens and Forgejo repository tokens already are.
+A run against a live GitLab is what would bring GitLab inside Ploeg's supported profile, as GitHub App installation tokens and Forgejo repository tokens already are.
 
 ## Related
 
