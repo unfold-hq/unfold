@@ -263,6 +263,32 @@ test('a plan change and a signal turning to Watch each trigger a judgement insid
   assert.equal(t.auth.calls.filter(call => call.startsWith('admit')).length, 3, 'quiet turned to Watch');
 });
 
+test('health names the step of the plan and the last output of a working Run, and nothing it cannot read', async () => {
+  const t = setup({ flag: false });
+  const view = await t.service.health(operator, '190', '305');
+  assert.deepEqual(view.doing?.output, { at: t.state.entries.at(-1)!.at, what: 'go test ./...' });
+  assert.equal(view.doing?.step?.number, 1);
+  t.state.fail = true;
+  assert.equal((await t.service.health(operator, '190', '305')).doing, null, 'a read that failed does not let an old output age');
+  const silent = setup({ flag: false, available: false });
+  assert.equal((await silent.service.health(operator, '190', '305')).doing, null);
+});
+
+test('a page that reads health every few seconds starts no judgement within 30 seconds of the last', async () => {
+  const t = setup();
+  await t.service.health(operator, '190', '305');
+  await t.service.settled('305');
+  t.state.entries.push(planEntry(20, '09:05:10', 1));
+  t.clock.now += 3000;
+  await t.service.health(operator, '190', '305');
+  await t.service.settled('305');
+  assert.equal(t.net.requests.length, 1);
+  t.clock.now += 27_000;
+  await t.service.health(operator, '190', '305');
+  await t.service.settled('305');
+  assert.equal(t.net.requests.length, 2, 'the changed plan is judged once the rest is over');
+});
+
 test('a viewer reads health and verdicts but never starts a judgement', async () => {
   const t = setup();
   const view = await t.service.health(viewer, '190', '305');

@@ -8,6 +8,7 @@ import { guardSignals, transcriptCalls } from '../../public/core/guard.js';
 import { activityOf, activityTally, tallyCall } from '../../public/core/activity.js';
 import { runWork } from '../../public/core/expectations.js';
 import { isProgressCheck } from '../../public/core/checks.js';
+import { latestOutput, planStep } from '../../public/core/latest-output.js';
 import { judgeLimits, type JudgeState, type RunJudge, type RunJudgement } from './judge.ts';
 
 /** The Ploeg reads Run health needs. Both refuse a Work Item outside the caller's Teams. */
@@ -21,7 +22,9 @@ export type HealthSignal = { key: string; health: string; reason: string; judged
 /** What the health route answers for one Run. `health` is null for a Run that is not running; `combined` is the badge, the signals raised by the judge. */
 /** A Run's Work Kind as the rules set it, with why, and the expectations it was judged against (RFC-0009). */
 export type RunWorkView = { kind: string; family: string; label: string; source: string; rule: string; expectations: { readMinutes: number | null; firstChangeMinutes: number | null; cycles: number | null; verifyBeforeShip: boolean; changes: boolean; pinned: string[] } };
-export type RunHealthView = { runId: string; state: PloegRun['state']; health: string | null; signals: HealthSignal[]; deciding: string | null; reason: string; combined: { health: string; source: 'signals' | 'judge' } | null; judge: RunJudgement | null; judgeState: JudgeState; judgements: number; history: RunJudgement[]; stale: boolean; asOf: string; demo: boolean; work: RunWorkView | null };
+/** What the agent of a running Run is at: the step of its own plan, when it has one, and its last output with the moment it came. */
+export type RunDoing = { step: { number: number; of: number; text: string } | null; output: { at: string; what: string } | null };
+export type RunHealthView = { runId: string; state: PloegRun['state']; health: string | null; signals: HealthSignal[]; deciding: string | null; reason: string; combined: { health: string; source: 'signals' | 'judge' } | null; judge: RunJudgement | null; judgeState: JudgeState; judgements: number; history: RunJudgement[]; stale: boolean; asOf: string; demo: boolean; work: RunWorkView | null; doing: RunDoing | null };
 export type RunHealthOptions = {
   demo: boolean;
   judge?: RunJudge;
@@ -34,7 +37,7 @@ export type RunHealthOptions = {
 type Result = { health: string | null; signals: HealthSignal[]; deciding: string | null; reason: string; stale?: boolean };
 type Tripwire = { id: string; severity: string; label: string; at: number | null };
 type Tally = ReturnType<typeof activityTally>;
-type Tail = { tally: Tally; placed: Set<string>; cursor: number; entries: TranscriptEntry[]; plan: TranscriptEntry | null; calls: Map<string, TranscriptEntry>; tripwires: Map<string, Tripwire>; available: boolean; reason: 'demo' | 'unsupported'; reading: Promise<boolean> | null; last: Result | null; lastAt: string; reported: string | null; signals: Record<string, string>; planKey: string; judgedPlanKey: string; judgedAt: number; attempts: number | null; state: JudgeState; judging: Promise<void> | null };
+type Tail = { tally: Tally; placed: Set<string>; cursor: number; entries: TranscriptEntry[]; plan: TranscriptEntry | null; calls: Map<string, TranscriptEntry>; tripwires: Map<string, Tripwire>; available: boolean; reason: 'demo' | 'unsupported'; reading: Promise<boolean> | null; last: Result | null; lastAt: string; reported: string | null; signals: Record<string, string>; turnedWatch: boolean; planKey: string; judgedPlanKey: string; judgedAt: number; attempts: number | null; state: JudgeState; judging: Promise<void> | null };
 
 const tailEntries = judgeLimits.windowEntries;
 const tailCalls = 20;
@@ -47,7 +50,7 @@ const tripwireLimit = 50;
  * Computes the health of a running Run on Unfold's server (RFC-0007, Unfold ADR 0046), so every viewer sees one answer
  * and the judge does not depend on a browser. It keeps, per Run, a small tail of the transcript read incrementally from
  * Ploeg, and every guard.js tripwire hit it saw (up to 50), so a hit still counts once its entries left the tail. With the Team's `cards.health.judge` flag on, a non-viewer's read may start one shadow judgement: on a plan
- * change, on a signal turning to Watch, otherwise at most every 10 minutes, at most 9 per Run, one at a time, never in
+ * change, on a signal turning to Watch, otherwise at most every 10 minutes, never within 30 seconds of the last, at most 9 per Run, one at a time, never in
  * the demo and never for a Run that is not running. A judgement only records and shows.
  */
 export class RunHealthService {
@@ -63,7 +66,7 @@ export class RunHealthService {
   private tail(runId: string): Tail {
     let tail = this.tails.get(runId);
     if (!tail) {
-      tail = { tally: activityTally(), placed: new Set(), cursor: 0, entries: [], plan: null, calls: new Map(), tripwires: new Map(), available: true, reason: 'unsupported', reading: null, last: null, lastAt: '', reported: null, signals: {}, planKey: '', judgedPlanKey: '', judgedAt: 0, attempts: null, state: 'idle', judging: null };
+      tail = { tally: activityTally(), placed: new Set(), cursor: 0, entries: [], plan: null, calls: new Map(), tripwires: new Map(), available: true, reason: 'unsupported', reading: null, last: null, lastAt: '', reported: null, signals: {}, turnedWatch: false, planKey: '', judgedPlanKey: '', judgedAt: 0, attempts: null, state: 'idle', judging: null };
       this.tails.set(runId, tail);
       if (this.tails.size > trackedRuns) for (const [id, entry] of this.tails) { if (!entry.judging && id !== runId) { this.tails.delete(id); break; } }
     }
@@ -128,7 +131,7 @@ export class RunHealthService {
     const base = { runId, state: run.state, judge: history[0] ?? null, judgements: this.store.countRunJudgements(runId), history, demo };
     if (run.state !== 'running') {
       this.tails.delete(runId);
-      return { ...base, health: null, signals: [], deciding: null, reason: '', combined: null, judgeState: 'off', stale: false, asOf: new Date(now).toISOString(), work: null };
+      return { ...base, health: null, signals: [], deciding: null, reason: '', combined: null, judgeState: 'off', stale: false, asOf: new Date(now).toISOString(), work: null, doing: null };
     }
     const tail = this.tail(runId);
     const fresh = await this.read(user, workItemId, runId, tail);
@@ -141,7 +144,7 @@ export class RunHealthService {
     const judgeState = await this.consider(user, detail, run, tail, result, entries, stale, demo);
     const view = { ...base, judge: this.store.runJudgements(runId, 1)[0] ?? null, judgements: this.store.countRunJudgements(runId) };
     const { tally: _tally, ...workView } = work;
-    return { ...view, health: result.health, signals: result.signals, deciding: result.deciding, reason: result.reason, combined: combineHealth({ health: result.health ?? 'unknown' }, view.judge), judgeState, stale, asOf: tail.lastAt, work: workView as RunWorkView };
+    return { ...view, health: result.health, signals: result.signals, deciding: result.deciding, reason: result.reason, combined: combineHealth({ health: result.health ?? 'unknown' }, view.judge), judgeState, stale, asOf: tail.lastAt, work: workView as RunWorkView, doing: stale || !tail.available ? null : { step: planStep(tail.plan?.plan), output: latestOutput(tail.entries, tail.calls) } };
   }
 
   private remember(user: User, workItemId: string, runId: string, tail: Tail, result: Result, now: number): void {
@@ -155,6 +158,7 @@ export class RunHealthService {
 
   private async consider(user: User, detail: PloegDetail, run: PloegRun, tail: Tail, result: Result, entries: TranscriptEntry[], stale: boolean, demo: boolean): Promise<JudgeState> {
     const previous = tail.signals;
+    tail.turnedWatch ||= result.signals.some(entry => entry.health === 'watch' && previous[entry.key] !== 'watch');
     tail.signals = Object.fromEntries(result.signals.map(entry => [entry.key, entry.health]));
     const plan = latestPlan(entries);
     tail.planKey = plan ? JSON.stringify(plan) : '';
@@ -166,10 +170,11 @@ export class RunHealthService {
     if (user.role === 'viewer' || stale || !result.health || result.health === 'not_yet') return tail.state;
     const now = this.clock();
     const planChanged = tail.planKey !== '' && tail.planKey !== tail.judgedPlanKey;
-    const turnedWatch = result.signals.some(entry => entry.health === 'watch' && previous[entry.key] !== 'watch');
-    if (!planChanged && !turnedWatch && now - tail.judgedAt < judgeLimits.intervalMs) return tail.state;
+    const rested = now - tail.judgedAt;
+    if (rested < (planChanged || tail.turnedWatch ? judgeLimits.restMs : judgeLimits.intervalMs)) return tail.state;
     tail.attempts += 1;
     tail.judgedAt = now;
+    tail.turnedWatch = false;
     tail.judgedPlanKey = tail.planKey;
     tail.state = 'judging';
     const judge = this.options.judge;

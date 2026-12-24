@@ -893,7 +893,7 @@ function runHealthEntry(runId) {
   return entry;
 }
 
-const healthShape = entry => JSON.stringify([entry.data?.combined, entry.data?.reason, entry.data?.judge?.id, entry.data?.judgeState, entry.data?.stale, Boolean(entry.error)]);
+const healthShape = entry => JSON.stringify([entry.data?.combined, entry.data?.reason, entry.data?.judge?.id, entry.data?.judgeState, entry.data?.doing, entry.data?.stale, Boolean(entry.error)]);
 
 function runningRuns() {
   return (state.ploegDetail?.runs || []).filter(run => run.state === 'running' && String(state.ploegDetail?.item?.id) === String(work.detailId)).map(run => String(run.id));
@@ -1034,7 +1034,7 @@ function registerLive() {
   live.register('work-logs', { interval: logInterval, refresh: pollRunLogs, scope: 'global' });
   document.addEventListener('toggle', loadOpenedLogs, true);
   live.register('work-transcripts', { interval: transcriptInterval, refresh: pollRunTranscripts, scope: 'global' });
-  live.register('work-health', { interval: healthInterval, refresh: pollRunHealth, scope: 'global' });
+  live.register('work-health', { interval: pace, refresh: pollRunHealth, scope: 'global' });
   live.register('work-tripwire', { interval: healthInterval, refresh: pollTripwire, scope: 'global' });
   document.addEventListener('toggle', loadOpenedTranscripts, true);
 }

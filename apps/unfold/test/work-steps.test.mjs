@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stepWidths, workSteps } from '../public/core/work-steps.js';
-import { stepsMarkup, totalTime } from '../public/core/work-steps-view.js';
+import { doingMarkup, stepsMarkup, totalTime } from '../public/core/work-steps-view.js';
 
 const zero = Date.parse('2026-12-24T21:00:00Z');
 const at = seconds => new Date(zero + seconds * 1000).toISOString();
@@ -111,4 +111,18 @@ test('start times name the day once, and the seconds only while the attempt is s
 test('a step shorter than a second reads as such', () => {
   const quick = workSteps(detail('leased', [run(1, 'tests', 0.3, 0.8), run(2, 'builder', 1, null)]), null, now(5));
   assert.match(stepsMarkup(quick, now(5)), /&lt; 1 s/);
+});
+
+test('a working agent shows its step, its last output and how long it has been silent', () => {
+  const builder = run(2, 'builder', 10, null);
+  const health = (doing, error = null) => new Map([['2', { data: { doing }, error }]]);
+  const doing = { step: { number: 2, of: 4, text: 'Write <the> function' }, output: { at: at(20), what: 'npm test' } };
+  const text = markup => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const line = doingMarkup([run(1, 'tests', 0, 9), builder], health(doing), now(32));
+  assert.equal(text(line), '2 of 4: Write &lt;the&gt; function npm test 12 s since its last output');
+  assert.match(line, /data-elapsed-since=/);
+  assert.equal(doingMarkup([builder], health(doing, { message: 'gone' }), now(32)), '', 'no clock runs on while Unfold cannot read');
+  assert.equal(doingMarkup([builder], health({ step: null, output: null }), now(32)), '');
+  assert.equal(doingMarkup([builder], null, now(32)), '');
+  assert.match(text(doingMarkup([builder, run(3, 'reviewer', 10, null)], health(doing), now(32))), /^Builder 2 of 4/, 'with several at work, each line names its agent');
 });

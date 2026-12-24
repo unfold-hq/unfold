@@ -14,7 +14,7 @@ import { checkoutTarget, checkoutCommand, checkoutLink } from './core/checkout.j
 import { agentsWindowButton } from './agents-window.js';
 import { traceMarkup } from './core/attribution.js';
 import { workSteps } from './core/work-steps.js';
-import { stepsMarkup, totalTime } from './core/work-steps-view.js';
+import { doingMarkup, stepsMarkup, totalTime } from './core/work-steps-view.js';
 import { cardView } from './cards/card-model.js';
 import { deliveryStages, stageTime } from './core/delivery-track.js';
 import { streamChart, streamLanes } from './core/value-stream.js';
@@ -1730,7 +1730,7 @@ export function statusMarkup(detail, model, { reason = null, plan = null } = {})
   const groups = statusFacts(detail, model.card, { now: model.now }).map(group => `<div class="work-status-group" role="group" aria-labelledby="work-status-${group.id}"><h4 class="work-status-label overline" id="work-status-${group.id}">${escape(group.label)}</h4><div class="stat-row work-status-stats">${group.facts.map(fact => ui.stat(fact)).join('')}</div></div>`).join('');
   const steps = workSteps(detail, model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, model.now);
   const row = model.flags?.['work.live-view'] === true ? '' : stepsMarkup(steps, model.now);
-  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${ui.disclosure({ summary: 'All figures', id: `work-figures-${detail.item.id}`, plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
+  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${row ? doingMarkup(detail.runs, model.runHealth, model.now) : ''}${ui.disclosure({ summary: 'All figures', id: `work-figures-${detail.item.id}`, plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
 }
 
 /**

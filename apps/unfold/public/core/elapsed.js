@@ -14,13 +14,14 @@ const secondsSince = (start, now) => Math.max(0, Math.floor((now - start) / 1000
  * The time since `since`, as a `<time>` that `tickElapsed` keeps current. Empty for a missing or invalid moment.
  * @param {string|number|null|undefined} since
  * @param {number} [now]
+ * @param {string} [began] What happened at `since`, for the title.
  * @returns {string}
  */
-export function elapsedTag(since, now = Date.now()) {
+export function elapsedTag(since, now = Date.now(), began = 'Started') {
   const start = typeof since === 'number' ? since : Date.parse(since ?? '');
   if (!Number.isFinite(start)) return '';
   const seconds = secondsSince(start, now);
-  return `<time class="num" datetime="${machineDuration(seconds)}" data-elapsed-since="${start}" title="${escape(`Started ${dateTime(start)}`)}">${escape(elapsed(seconds))}</time>`;
+  return `<time class="num" datetime="${machineDuration(seconds)}" data-elapsed-since="${start}" title="${escape(`${began} ${dateTime(start)}`)}">${escape(elapsed(seconds))}</time>`;
 }
 
 /** Writes the current time into every `elapsedTag` under `root`. */
