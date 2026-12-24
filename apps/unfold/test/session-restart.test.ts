@@ -25,9 +25,10 @@ async function listen(server: Server, port = 0): Promise<number> {
 }
 
 function ploeg() {
-  const state = { credentialRequests: 0, blocks: 0, observedUsd: 0.04, capability: 'reserved', leaseLapsed: false, execution: undefined as Record<string, any> | undefined };
+  const state = { credentialRequests: 0, blocks: 0, observedUsd: 0.04, capability: 'reserved', leaseLapsed: false, away: false, turnedAway: 0, execution: undefined as Record<string, any> | undefined };
   const leaseMs = 120_000;
   const server = createServer(async (req, res) => {
+    if (state.away) { state.turnedAway++; req.socket.destroy(); return; }
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const input = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
@@ -188,6 +189,39 @@ test('a running session survives a workbench restart: its worker reconnects with
   assert.equal(f.app.store.events(session.id).some(event => event.type === 'session.interrupted'), false);
   assert.equal(await waitFor(() => f.cluster.worker()!.process.exitCode, code => code !== null, { reason: 'the worker of the completed session kept running', withinMs: 15_000 }), 0);
   assert.match(f.cluster.worker()!.logs, /relay revoked the worker \(HTTP 401\); stopping/);
+});
+
+test('a running session survives a restart of the workbench and Ploeg together: the workbench asks again until Ploeg answers', { timeout: testTimeout(90_000) }, async t => {
+  const f = await workbench(t, { graceMs: 300_000 });
+  const session = f.app.engine.create(createInput({ runtime: 'opencode', budgetUsd: 2 }) as any, owner);
+  await f.app.engine.start(session.id, owner);
+  await waitFor(() => prompted(f, session.id), undefined, { reason: 'the agent never received its prompt', withinMs: 30_000 });
+  f.authority.state.away = true;
+  await f.restart();
+  const before = f.authority.state.turnedAway;
+  await waitFor(() => f.authority.state.turnedAway >= before + 2 || f.session(session.id).status === 'interrupted', undefined, { reason: 'the workbench never asked Ploeg again', withinMs: 15_000 });
+  assert.equal(f.session(session.id).status, 'running', 'an unreachable Ploeg does not end work it still holds');
+  assert.ok(f.app.store.events(session.id).some(event => event.type === 'workspace.waiting' && /about 2 minutes to come back/.test(String(event.data.message))), 'the time to come back is what the two-minute lease leaves, not the longer reconnect window');
+  f.authority.state.away = false;
+  await waitFor(() => f.app.store.events(session.id).some(event => event.type === 'workspace.reconnected'), undefined, { reason: 'the session was not taken back once Ploeg answered', withinMs: 15_000 });
+  assert.equal(f.session(session.id).status, 'running');
+  assert.equal(f.authority.state.blocks, 0, 'the inference key of the running agent stays usable');
+});
+
+test('a finished Run is not lost when Ploeg is away as the next Run starts: the reviewer waits for it', { timeout: testTimeout(90_000) }, async t => {
+  const f = await workbench(t);
+  const session = f.app.engine.create(createInput({ runtime: 'opencode', budgetUsd: 2 }) as any, owner);
+  await f.app.engine.start(session.id, owner);
+  await waitFor(() => prompted(f, session.id), undefined, { reason: 'the agent never received its prompt', withinMs: 30_000 });
+  f.authority.state.away = true;
+  f.harness.answer('Changed the README and ran the tests.');
+  await waitFor(() => f.session(session.id).runs[0].status, status => status === 'completed', { reason: 'the builder never finished', withinMs: 15_000 });
+  const before = f.authority.state.turnedAway;
+  await waitFor(() => f.authority.state.turnedAway >= before + 3 || f.session(session.id).status === 'failed', undefined, { reason: 'the workbench never asked Ploeg again', withinMs: 15_000 });
+  assert.equal(f.session(session.id).status, 'running', 'an unreachable Ploeg does not fail the session');
+  assert.equal(f.harness.state.prompts, 1, 'no agent starts while Ploeg cannot confirm it');
+  f.authority.state.away = false;
+  await waitFor(() => f.harness.state.prompts, prompts => prompts === 2, { reason: 'the reviewer never started once Ploeg answered', withinMs: 15_000 });
 });
 
 test('a cancelled session revokes its worker, which gets a 401 and stops, and a restart does not revive it', { timeout: testTimeout(90_000) }, async t => {
