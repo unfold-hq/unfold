@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { approvedToMerge, cloneFailure, closeReasonLabel, detailReason, listReason, needsYouBlocks, parseBudgetReason, failedRunsFault, infraFault, parseStuckReason, retryable, retryCaution, routingWarning, sessionDriven, withdrawnReason } from '../public/core/reasons.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { waitingGroup } from '../public/core/reasons.js';
+import { waitingQuestion } from '../public/core/blackboard.js';
 
 const space = ' ';
 const shift = closeReason => ({ id: '9', round: 2, branch: 'agent/x', budgetUsd: 3, spentUsd: 2.97, reservedUsd: 0.1, openedAt: '2026-09-30T09:00:00Z', closedAt: '2026-09-30T10:00:00Z', closeReason });
@@ -411,6 +412,23 @@ test('an approved Work Item whose pull request is still open waits for your merg
   const approved = { item: item('review_approved'), shifts: [], runs: [], events: [{ id: '9', action: 'work_item.needs_human', detail: { reason: 'the reviewer approved; a person is asked to merge' } }] };
   assert.equal(detailReason(approved).chip, 'Approved: merge it', 'the Work Item page reads Ploeg\'s own words');
   assert.equal(detailReason(approved).headline, null);
+});
+
+test('a pull request that merged after Ploeg stopped reads Merged whatever stopped the work, and asks for nothing that spends', () => {
+  const merged = { pullRequest: { mergedAt: '2026-09-30T11:00:00Z' } };
+  for (const closeReason of ['run stuck: builder round 2', 'question_for_person', 'fix_round_cap_reached', 'budget exhausted: pool $1.00, spent $0.90, reserved $0.05', 'ci_not_passed']) {
+    const reason = listReason(item(closeReason, merged));
+    assert.deepEqual([reason.code, reason.chip, reason.requeue, retryable(reason)], ['merged_untracked', 'Merged', '', false], closeReason);
+  }
+  assert.equal(chip('run stuck: builder round 2', { ...merged, question: { typed: true } }), 'Merged', 'an open question no longer matters');
+  assert.equal(chip('credential_leak', merged), 'Credential leaked', 'a leaked credential still has to be rotated');
+  assert.equal(chip('run stuck: builder round 2', { pullRequest: { mergedAt: '2026-09-30T08:00:00Z' } }), 'Agent is stuck', 'work started again after the merge stopped for its own reason');
+  assert.equal(chip('run stuck: builder round 2', { pullRequest: {} }), 'Agent is stuck');
+
+  const stuck = { item: item('run stuck: builder round 2', merged), shifts: [shift('run stuck: builder round 2')], runs: [{ id: '4', shiftId: '9', role: 'builder', round: 2, writes: true, state: 'finished', outcome: 'stuck', stuckReason: 'the rebase conflicts' }], events: [{ id: '9', action: 'work_item.needs_human', detail: { reason: 'shift stopped: builder reported stuck in round 2' } }] };
+  const reason = detailReason(stuck);
+  assert.deepEqual([reason.chip, reason.headline, reason.run], ['Merged', null, null]);
+  assert.equal(waitingQuestion(stuck, reason), null, 'Now and the Work Item page offer no Answer');
 });
 
 const cloneOutput = 'Cloning into \'/mnt/ci-shared/work/28\'...\nfatal: unable to access \'https://forge.test/acme/unfold.git/\': Resolving timed out after 300003 milliseconds';

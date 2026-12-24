@@ -345,7 +345,8 @@ function build(code, item, text = '', demo = false) {
  * sentence names the budget but no spend, because the demo spends nothing. An `awaiting_review` Work Item gets
  * its `reviewHold`, so a pull request whose CI did not pass or still runs says so. A `needs_human` item whose `question`
  * is a typed question to a person (Now attaches it), or whose Shift closed `question_for_person` (Ploeg ADR-0121), reads
- * "Question for you".
+ * "Question for you". One whose pull request merged after its last Shift closed reads "Merged" whatever stopped it, except
+ * a leaked credential, because starting it again would spend on work that is already in.
  * @param {object | null | undefined} item
  * @param {{ demo?: boolean }} [options]
  * @returns {Reason | null}
@@ -354,11 +355,16 @@ export function listReason(item, { demo = false } = {}) {
   if (item?.state === 'awaiting_review') return reviewHold(item);
   if (!item || !['needs_human', 'stale'].includes(item.state)) return null;
   if (item.state === 'stale') return build(number(item.infraFailures) && item.infraFailures >= 10 ? 'stale_infrastructure' : 'stale_attempts', item);
-  if (item.question?.typed === true) return build('person_question', item);
   const closeReason = item.latestShift?.closeReason ?? item.closeReason ?? '';
+  if (mergedAfterItStopped(item) && !sessionDriven(item) && closeReason !== 'credential_leak') return build('merged_untracked', item);
+  if (item.question?.typed === true) return build('person_question', item);
   const { code, text } = item.latestShift && !item.latestShift.closedAt && !item.closeReason ? { code: 'unknown', text: '' } : classify(closeReason);
   if (sessionDriven(item) && !sessionCodes.has(code)) return build('operator_stopped', item);
   return build(approvedCode(code, item), item, text, demo);
+}
+
+function mergedAfterItStopped(item) {
+  return Date.parse(item.pullRequest?.mergedAt ?? '') > Date.parse(item.latestShift?.closedAt ?? '');
 }
 
 function approvedCode(code, item) {
@@ -648,7 +654,7 @@ export function detailReason(detail) {
     reason = build('approved_to_merge', item, closeReason, Boolean(detail.demo));
     headline = null;
   }
-  if (budgetCodes.has(reason.code)) headline = null;
+  if (budgetCodes.has(reason.code) || reason.code === 'merged_untracked') headline = null;
   if (reason.code === 'writing_run_failed_repeatedly') {
     headline = null;
     const sentence = `${run?.role ? `The ${run.role}` : 'The writer'} failed three times ${run?.round ? `in Round ${run.round}` : 'in one Round'} without writing the branch, so Ploeg stopped trying.`;
