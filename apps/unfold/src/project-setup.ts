@@ -55,7 +55,7 @@ type Sources = {
 type Ploeg = { isDemo: boolean; connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }>; teams(user: User): Promise<PloegTeam[]> };
 type Guide = { standing(user: User, target: string): Promise<PrepareRecord | undefined>; start(user: User, input: unknown): Promise<unknown> };
 type Steps = { manages(user: User): boolean; confirmCap(user: User, input: unknown): Promise<unknown> };
-type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void> };
+type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean> };
 
 type ChosenRepository = { key: string } | { forge: string; connection: string; repository: string };
 type ChosenGuide = { usd: number; period: string };
@@ -126,7 +126,8 @@ export class ProjectSetup {
 
   /** Everything the New project page can offer `user` before a forge or tracker is asked for its repositories or Lists. */
   async offered(user: User): Promise<SetupOptions> {
-    const { ploeg, desk, forges, trackers, steps } = this.options;
+    const { ploeg, desk, trackers, steps, addsRepositories } = this.options;
+    const forges = await addsRepositories() ? this.options.forges : [];
     const manage = steps.manages(user);
     const [repositories, teams, offeredForges, offeredTrackers] = await Promise.all([this.repositories(user), manage ? ploeg.routing(user).then(answer => answer.all) : ploeg.teams(user), this.tools(user, manage, forges), this.tools(user, manage, trackers)]);
     const tenants = desk.list(user).filter(entry => entry.mayEdit);

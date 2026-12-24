@@ -130,7 +130,7 @@ test('a store the destructive migration already ran on gets its old table back a
 });
 
 test('while repositories.stored is off, the write routes answer 404 and a stored repository joins nothing', async t => {
-  const app = await application('live');
+  const app = await application('live', config => { config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'off' } } }, unknown: [] }; });
   t.after(() => app.close());
   const { cookie } = await login(app.url);
   const stored = { id: 'shop', key: 'forge.example.test/acme/shop', url: 'https://forge.example.test/acme/shop', name: 'acme/shop', description: '', baseBranch: 'main', tenant: 'default', createdAt: at, createdBy: 'admin', updatedAt: at, updatedBy: 'admin' };

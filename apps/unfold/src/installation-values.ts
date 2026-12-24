@@ -68,7 +68,6 @@ export function installationValues(settings: Installation): Record<string, unkno
     auth: { localLogin: false },
     credentialsSecret: 'unfold-credentials',
     credentialRefs: { [operatorTokenEnv]: operatorTokenSecret },
-    featureFlags: { flags: { 'repositories.stored': { defaultVariant: 'on' } } },
     storeKey: { existingSecret: 'unfold-store-key', allowFileOnDataVolume: false },
     ingress: ingress ? { enabled: true, className: ingress.className, host: new URL(url).hostname, tlsSecret: ingress.tlsSecret } : { enabled: false },
     workspaceNamespace,

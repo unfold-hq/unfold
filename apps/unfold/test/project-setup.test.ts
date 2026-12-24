@@ -65,14 +65,14 @@ async function connectedPloeg(t: TestContext): Promise<{ world: World; url: stri
   return { world, url: `http://127.0.0.1:${address.port}` };
 }
 
-async function workbench(t: TestContext) {
+async function workbench(t: TestContext, addsRepositories = true) {
   const { world, url } = await connectedPloeg(t);
   const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
   process.env[env] = randomBytes(24).toString('hex');
   const app = await application('live', config => {
     config.ploeg = { url, tokenEnv: env, userTeams: { op: ['silver'] } };
     config.repositories = [];
-    config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'on' } } }, unknown: [] };
+    if (!addsRepositories) config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'off' } } }, unknown: [] };
   });
   t.after(async () => { await app.close(); delete process.env[env]; });
   app.app.store.addUser({ id: 'op', name: 'op', role: 'operator', passwordHash: await hashPassword('op-password-271828') });
@@ -192,6 +192,15 @@ test('an operator makes a project from what is there and adds no repository or L
   const own = await op('POST', '/api/client-projects/setup', { name: 'Two', team: 'silver', repository: { key: 'acme-website' } });
   assert.equal(own.status, 201, own.text);
   assert.equal((await op('POST', `/api/client-projects/${own.body.project.id}/guide`, { repository: 'acme-website', usd: 20, period: 'day' })).status, 403);
+});
+
+test('an installation that turned adding repositories off offers only those it has', async t => {
+  const { admin } = await workbench(t, false);
+  const offered = await admin('GET', '/api/client-projects/options');
+  assert.deepEqual(offered.body.forges, []);
+  assert.deepEqual(offered.body.trackers.map((tool: any) => tool.kind), ['clickup']);
+  const refused = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
+  assert.equal(refused.body.error.code, 'repositories_off');
 });
 
 test('a List that is linked outside any project joins the project that asks for it', async t => {
