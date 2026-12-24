@@ -1,6 +1,6 @@
 import { workMarkup, ploegReview, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
-import { api, unauthorized } from '../core/api.js';
+import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, renderHtml, notify, announce, safeUrl, download } from '../core/dom.js';
 import { buildHash } from '../core/route.js';
 import { live } from '../core/live.js';
@@ -592,7 +592,7 @@ async function submitContext(data, form) {
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 401) unauthorized();
-      throw new Error(result.error?.message || 'Ploeg did not store the file.');
+      throw new Error(uploadRefusal(response.status, result, 'Ploeg did not store the file.'));
     }
     work.contextResult = result.created
       ? { id, tone: 'success', title: 'Context added', text: `Ploeg stored ${result.context?.name || file.name}. The next Run that starts on this Work Item gets it.` }

@@ -10,8 +10,14 @@ export function unauthorized() { unauthorizedHandler(); }
 
 /** What a failed answer without an Unfold error body means: a proxy answered in Unfold's place, or Unfold gave no reason. */
 function unexplained(status) {
+  if (status === 413) return 'The proxy in front of Unfold refused this as too large, so Unfold never saw it. Send something smaller, or ask an administrator to raise the size the proxy accepts.';
   if (status >= 502 && status <= 504) return 'Unfold is not reachable right now; the proxy in front of it answered instead. It may be restarting. Try again in a minute.';
   return `Unfold answered ${status} without saying why. Try again in a minute; if it keeps failing, report a problem.`;
+}
+
+/** Why an upload was refused: Unfold's own reason, else the proxy's part in it when the answer cannot be Unfold's, else `fallback`. */
+export function uploadRefusal(status, body, fallback) {
+  return body.error?.message || (status === 413 || (status >= 502 && status <= 504) ? unexplained(status) : fallback);
 }
 
 /**

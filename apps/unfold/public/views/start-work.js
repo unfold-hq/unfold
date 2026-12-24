@@ -1,5 +1,5 @@
 import { state, onForget } from '../core/state.js';
-import { api, unauthorized } from '../core/api.js';
+import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
 import { enabled, exposed, track } from '../core/flags.js';
@@ -128,7 +128,7 @@ async function sendFile(id, file) {
   const response = await fetch(`/api/ploeg/work-items/${encodeURIComponent(id)}/context?${new URLSearchParams({ name: file.name })}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Unfold-Request': '1' }, credentials: 'same-origin' });
   const result = await response.json().catch(() => ({}));
   if (response.status === 401) unauthorized();
-  if (!response.ok) throw new Error(result.error?.message || 'Ploeg did not store the file.');
+  if (!response.ok) throw new Error(uploadRefusal(response.status, result, 'Ploeg did not store the file.'));
   return { name: file.name, addedAt: result.context?.addedAt };
 }
 
