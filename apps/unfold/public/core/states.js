@@ -104,7 +104,7 @@ export const verdicts = table({
  * `next` is the step for a person once it has stopped retrying. `infra` failures do not use up agent attempts.
  */
 export const failureReasons = table({
-  infra_node: ['The machine running the Run failed', 'severe', 'zap', { infra: true, owner: 'the cluster', action: 'It retries automatically. If it keeps happening, check the nodes and images.', cause: 'Infrastructure, not the agent', retries: true, next: 'If it keeps happening, check the nodes and images.' }],
+  infra_node: ['Infrastructure stopped the Run', 'severe', 'zap', { infra: true, owner: 'the cluster', action: 'It retries automatically. If it keeps happening, read what the Run reported: it names the machine, the image or the forge.', cause: 'Infrastructure, not the agent', retries: true, next: 'If it keeps happening, read what the Run reported: it names the machine, the image or the forge.' }],
   infra_llm: ['The model gateway failed', 'severe', 'zap', { infra: true, owner: 'the model gateway', action: 'Check the gateway keys, quotas and provider status.', cause: 'The model gateway, not the agent', retries: true, next: 'Check the gateway keys, quotas and provider status.' }],
   agent_error: ['The agent exited with an error', 'danger', 'x-circle', { infra: false, owner: 'the agent configuration', action: 'Read the log tail in the Run’s stuck reason.', cause: 'The agent exited with an error', retries: false, next: 'Read the last lines it printed, then fix the brief or the agent setup, or pick another model.' }],
   budget: ['The agent reached its token ceiling', 'danger', 'coins', { infra: false, owner: 'the ticket size or the Role’s cap', action: 'Split the ticket or raise the Role’s cap.', cause: 'The ticket is too big for the Role’s token ceiling', retries: false, next: 'Split the ticket or raise the Role’s cap.' }],
@@ -118,6 +118,10 @@ export const failureReasons = table({
 const stoppedResponding = Object.freeze({ ...failureReasons.agent_error, label: 'The agent stopped responding', glyph: 'clock', owner: 'the agent harness', action: 'Read the last lines it printed to see where it stopped.', cause: 'The agent stopped responding', next: 'Its reason names the watchdog that stopped it. A hung command or a long silent model call is the usual cause.', outputLabel: 'Last lines it printed' });
 const watchdogSummary = /^acp (?:agent stopped responding|idle watchdog stopped the agent|prompt wall stopped the agent)\b/;
 const stderrPart = /(?:^| \| )stderr: /;
+const forgeSilent = Object.freeze({ ...failureReasons.infra_node, label: 'The forge did not answer', owner: 'the forge', action: 'It retries automatically. If it keeps happening, check that the forge is up and that the cluster can reach it.', cause: 'The forge did not answer', next: 'If it keeps happening, check that the forge is up and that the cluster can reach it.' });
+const forgeClosed = Object.freeze({ ...failureReasons.infra_node, label: 'Ploeg could not get into the forge', glyph: 'shield', owner: 'whoever manages Ploeg’s forge account', action: 'It retries automatically. If it keeps happening, check the password, token or App Ploeg uses on the forge.', cause: 'No access to the forge', next: 'If it keeps happening, check that the forge is up and still accepts the password, token or App Ploeg uses there. Ploeg’s log holds the forge’s answer.' });
+const forgeSilentSummary = /^could not clone the repository, because the forge did not answer\b/;
+const forgeClosedSummary = /^could not (?:(?:mint|record) a (?:push|read) credential|check target readiness)\b/;
 const harnessOutput = 'What the agent printed';
 const keyBudgetWords = /Budget has been exceeded!?\s*Key=|ExceededBudget:\s*Key\b/;
 const sharedBudgetWords = /Budget has been exceeded!?\s*(?:Team|TeamMember|User|End User|Organization|Project|Tag|Model access group)=|ExceededBudget:\s*(?:Team|User|End User|Organization|Project|Tag)=/i;
@@ -134,7 +138,8 @@ const sharedSpent = Object.freeze({ ...failureReasons.shared_budget_spent, outpu
 
 /**
  * The failure meta of a Run, or null when it did not fail. A Run whose summary says an ACP watchdog stopped it reads
- * as an agent that stopped responding. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
+ * as an agent that stopped responding. An `infra_node` Run whose summary names the forge reads as the forge's fault, not
+ * the machine's. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
  * answer reads as a Run that spent its own allowance (its key's budget) or as a spent shared budget, with `foldOutput`
  * set so the raw harness output stays folded. Every other Run reads as its `failureReason`, whose key it keeps.
  * @param {{ failureReason?: string | null, summary?: string | null }} run
@@ -143,6 +148,8 @@ const sharedSpent = Object.freeze({ ...failureReasons.shared_budget_spent, outpu
 export function runFailure(run) {
   if (!run?.failureReason) return null;
   if (run.failureReason === 'agent_error' && watchdogSummary.test(run.summary || '')) return stoppedResponding;
+  if (run.failureReason === 'infra_node' && forgeSilentSummary.test(run.summary || '')) return forgeSilent;
+  if (run.failureReason === 'infra_node' && forgeClosedSummary.test(run.summary || '')) return forgeClosed;
   if (run.failureReason === 'agent_error' || run.failureReason === 'budget') {
     const text = `${run.stuckReason || ''} ${run.summary || ''}`;
     if (keyBudgetWords.test(text)) return allowanceSpent;

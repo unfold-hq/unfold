@@ -690,7 +690,7 @@ export function detailReason(detail) {
     variant,
     cause: clone,
     headline,
-    run: run ? { id: run.id, role: run.role, round: run.round, text: run.stuckReason || run.summary || '', failure: failureReason(run.failureReason) } : null,
+    run: run ? { id: run.id, role: run.role, round: run.round, text: run.stuckReason || run.summary || '', failure: runFailure(run) } : null,
   };
   const attempt = (detail.runs || []).filter(entry => !shift?.id || !entry.shiftId || entry.shiftId === shift.id).sort(newestFirst);
   return { ...refined, caution: retryable(refined) ? retryCaution(refined, failedRunsFault(attempt)) : '' };

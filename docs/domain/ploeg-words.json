@@ -290,7 +290,7 @@
       "values": [
         {
           "value": "infra_node",
-          "label": "The machine running the Run failed",
+          "label": "Infrastructure stopped the Run",
           "mcp": "infra_node"
         },
         {

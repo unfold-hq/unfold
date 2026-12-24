@@ -1,5 +1,5 @@
 import { taskIdText, trackerOf } from '../core/trackers.js';
-import { failureReason } from '../core/states.js';
+import { runFailure as failureOf } from '../core/states.js';
 import { combineHealth, healthMeta, reportsSteps, runHealth } from '../core/run-health.js';
 import { guardSignals, policyDrift } from '../core/guard.js';
 import { tripwireChecks, tripwireHitScore, tripwireMaxScore } from '../core/tripwire.js';
@@ -45,7 +45,7 @@ function runStatus(run) {
 
 function runFailure(run) {
   if (!run.failureReason) return null;
-  const meta = failureReason(run.failureReason);
+  const meta = failureOf(run);
   return { key: run.failureReason, label: meta?.label ?? 'The Run failed', infra: meta?.infra === true };
 }
 
