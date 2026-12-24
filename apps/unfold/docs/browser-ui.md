@@ -244,7 +244,7 @@ The search button, `/`, and Ctrl K or ⌘ K open the palette ([`palette.js`](../
 
 * Empty, it shows **Recent** (the last eight Work Items and sessions you opened in this browser, kept per user under `localStorage` key `unfold.recent`), **Commands** and **Go to**.
 * Typing matches pages, Work lanes and Settings pages (**Go to**); commands (switch theme, pause or resume live updates, refresh this page, new session, keyboard shortcuts, preferences, desktop notifications, density, single-key shortcuts, copy link, and sign out outside the demo); **Work Items**; and **Sessions**. Matching ignores case and accents and takes the words in any order.
-* Work Items come from what the tab already loaded, plus at most one `GET /api/ploeg/now` a minute when the palette opens. A number such as `108` offers "Open Work Item #108". No match offers **Open Work**. A failed read shows a notice with Retry.
+* Work Items come from what the tab already loaded, plus at most one `GET /api/ploeg/now` a minute when the palette opens. A number such as `108`, or a pasted link to a Work Item page, offers "Open Work Item #108". A pasted link of the tracker task or the pull request, or the reference in a branch name such as `CU-86abc`, finds the loaded Work Item it belongs to. No match offers **Open Work**. A failed read shows a notice with Retry.
 * Arrow keys, Page Up and Down, Enter and Esc work from anywhere in the palette; Tab stays inside it. On phones it is a full-screen sheet with a Cancel button.
 
 ### Attention signals
