@@ -17,6 +17,7 @@ const values = (overrides: Partial<PreflightValues> = {}): PreflightValues => ({
   externalSecrets: { enabled: false },
   secrets: [],
   reach: { models: [], issuers: [], forges: [], repositories: [], gitRewrites: [] },
+  missingLiveSettings: [],
   passwordSignIn: false,
   ploeg: { enabled: true, namesConsumers: true, executorTypes: [], runtimeClasses: [], nodeArchitectures: [{ value: 'ploeg.nodeSelector', architecture: '' }, { value: 'ploeg.executor.nodeSelector', architecture: '' }], monitoring: {} },
   ...overrides,
@@ -47,6 +48,11 @@ test('a cluster that has everything the values name passes every line', () => {
   const findings = checkCluster(values(), facts());
   assert.deepEqual(findings.filter(({ status }) => status !== 'PASS'), []);
   assert.match(preflightReport(findings, 'live'), /7 passed, 0 to look at, 0 to fix\.\n.*\nThe cluster has what these values name\.$/);
+});
+
+test('a value Unfold does not start without is named', () => {
+  const findings = checkCluster(values({ missingLiveSettings: ['config.execution.team'] }), facts());
+  says(about(findings, 'config.execution.team'), 'FAIL', /does not start without it/, /^Set config\.execution\.team; values\.live\.example\.yaml shows how$/);
 });
 
 test('a class the cluster lacks names the ones it has and the value to set', () => {

@@ -40,7 +40,7 @@ def release_values(values, version, digests, registry=IMAGES):
 
 
 def rendered_images(archive_path, *overrides):
-    rendered = command('helm', 'template', 'unfold', archive_path, '--set', 'ploeg.enabled=false', '--set', 'mode=live', '--set', 'baseUrl=https://unfold.invalid', '--set', 'workspacePodRuntimeClassName=kata', *(argument for override in overrides for argument in ('--set', override)))
+    rendered = command('helm', 'template', 'unfold', archive_path, '--set', 'ploeg.enabled=false', '--set', 'mode=live', '--set', 'baseUrl=https://unfold.invalid', '--set', 'workspacePodRuntimeClassName=kata', '--set', 'config.ploeg.url=https://ploeg.invalid', '--set', 'config.ploeg.tokenEnv=PLOEG_OPERATOR_TOKEN', '--set', 'config.execution.team=delivery', *(argument for override in overrides for argument in ('--set', override)))
     return sorted(set(re.findall(r'^\s*(?:- )?image: "?([^"\s]+)"?\s*$', rendered, re.M)) | set(re.findall(r'\\?"image\\?":\s*\\?"([^"\\]+)', rendered)))
 
 

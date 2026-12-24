@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseAllDocuments } from 'yaml';
 import type { PreflightValues } from '../src/preflight.ts';
 import { standInPorts } from '../src/preflight-stand-in.ts';
+import { minimalLive, minimalLiveValues, setValues } from './chart-support.ts';
 
 type Manifest = { kind: string; metadata: { name: string; namespace?: string; labels?: Record<string, string>; annotations?: Record<string, string> }; rules?: { resources: string[]; verbs: string[]; resourceNames?: string[] }[]; spec: Record<string, any> };
 
@@ -43,6 +44,17 @@ test('the check works before the values are complete, which the installation ref
   const { passed } = preflight(incomplete);
   assert.equal(passed.mode, 'live');
   assert.equal(passed.ploeg.enabled, true);
+});
+
+test('live values without a Ploeg address, token or Team are refused before anything changes, and the check names them', { skip }, () => {
+  assert.equal(helm(minimalLive).status, 0);
+  for (const setting of ['config.ploeg.url', 'config.ploeg.tokenEnv', 'config.execution.team']) {
+    const without = setValues(minimalLiveValues.filter(value => !value.startsWith(`${setting}=`)));
+    assert.match(helm(without).stderr, new RegExp(`set ${setting.replaceAll('.', '\\.')} \\(`));
+    assert.deepEqual(preflight(without).passed.missingLiveSettings, [setting]);
+  }
+  assert.deepEqual(preflight(live).passed.missingLiveSettings, []);
+  assert.deepEqual(preflight(['--set', 'mode=demo']).passed.missingLiveSettings, []);
 });
 
 test('the pod gets the values a person set at the paths the check reads, and no other', { skip }, () => {
