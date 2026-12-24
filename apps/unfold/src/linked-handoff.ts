@@ -4,6 +4,7 @@ import { actionContext } from './action-records.ts';
 import { plainRedactedText } from './redaction.ts';
 import { LinkedSessionError, LinkedSessions, type LinkedHandover, type LinkedSession, type PresentedLinkedSession } from './linked-sessions.ts';
 import { digestSessionLimit, readSessionsCost } from './linked-telemetry.ts';
+import { registeredRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegClientClaim, type PloegConnectionRepository, type PloegRequeued, type PloegState } from './ploeg.ts';
 
 /** The Ploeg calls moving work between a person's own sessions and Ploeg needs. */
@@ -257,10 +258,12 @@ export class LinkedHandoff {
   private config: AppConfig;
   private fetcher: typeof fetch;
   private clock: () => Date;
-  constructor(linked: LinkedSessions, ploeg: HandoffPloeg, vault: ClaimVault, config: AppConfig, options: { fetch?: typeof fetch; now?: () => Date } = {}) {
+  private registered: RegisteredTargets;
+  constructor(linked: LinkedSessions, ploeg: HandoffPloeg, vault: ClaimVault, config: AppConfig, options: { fetch?: typeof fetch; now?: () => Date; registered?: RegisteredTargets } = {}) {
     this.linked = linked; this.ploeg = ploeg; this.vault = vault; this.config = config;
     this.fetcher = options.fetch ?? fetch;
     this.clock = options.now ?? (() => new Date());
+    this.registered = options.registered ?? (async () => []);
   }
 
   /** What the person's own sessions did in `window`: sessions, Work Items touched, commits, AI-written lines and the estimated cost. */
@@ -292,7 +295,7 @@ export class LinkedHandoff {
     const session = this.owned(user, id, false);
     const teams = (await this.ploeg.teams(user)).map(team => team.id);
     const connections = await this.ploeg.connections(user);
-    const { targets, suggested } = admissionTargets(connections.repositories, session.repository);
+    const { targets, suggested } = admissionTargets([...connections.repositories, ...await registeredRepositories(user, connections.repositories, this.registered)], session.repository);
     const message = !connections.supported ? 'This Ploeg cannot list its repositories, so none can be offered.' : !targets.length ? 'Ploeg has no ready repository to start a Work Item in.' : '';
     return { teams, targets, suggested, message };
   }

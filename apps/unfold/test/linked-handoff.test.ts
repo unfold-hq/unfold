@@ -85,6 +85,7 @@ async function fakePloeg(t: TestContext) {
     if (req.headers.authorization !== `Bearer ${bearer}`) { res.writeHead(401).end(); return; }
     const path = url.pathname.replace('/api/v1/operator/', '');
     if (path === 'teams') return send(200, { teams: ploegDemo.teams });
+    if (path === 'targets') return send(200, { targets: [{ key: 'shop', source: 'runtime', state: 'active', forge: 'gitlab', repository: 'example/shop', branch: 'main', readiness: { state: 'ready', reasons: [], reason: '', prepareAvailable: false } }] });
     if (path === 'connections') return send(200, { generatedAt: '2026-10-24T10:00:00Z', checkedAt: null, eventWindowDays: 30, repositories: [repository('order-service'), repository('market-research', 'not_ready', 'example', 'market-research')], boards: [] });
     if (path === 'work-items' && req.method === 'POST') return send(201, { workItem: { id: '109', team: 'delivery', state: 'queued', shiftId: null, budgetUsd: 5, poolUsd: null }, created: true, replayed: false });
     let match = /^work-items\/(\d+)\/requeue$/.exec(path);
@@ -121,7 +122,7 @@ test('the owner starts a Work Item from their session: Ploeg admits it as them, 
   const options = await request(server.url, '/api/linked-sessions/session-handoff-1/start-options', op);
   assert.equal(options.status, 200, options.text);
   assert.deepEqual(options.body.teams, ['delivery']);
-  assert.deepEqual(options.body.targets.map((entry: { key: string }) => entry.key), ['order-service']);
+  assert.deepEqual(options.body.targets.map((entry: { key: string }) => entry.key), ['order-service', 'shop'], 'a repository registered at runtime is offered too');
   assert.equal(options.body.suggested, 'order-service');
   assert.equal((await request(server.url, '/api/linked-sessions/session-handoff-1/start-options', other)).status, 404, 'only the owner starts work from a session');
   const bad = await request(server.url, '/api/linked-sessions/session-handoff-1/work-items', { method: 'POST', cookie: op.cookie, body: { team: 'delivery', target: 'order-service', title: '', brief: 'x' } });

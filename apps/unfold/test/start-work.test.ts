@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { StartWork, isStartWorkRoute, type StartPloeg } from '../src/start-work.ts';
 import { actionContext } from '../src/action-records.ts';
 import { hashPassword } from '../src/auth.ts';
+import type { PloegWorkTarget } from '../src/ploeg-connection-api.ts';
 import { PloegError, type PloegAdmission, type PloegConnectionRepository, type PloegTeam } from '../src/ploeg.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import type { User } from '../src/types.ts';
@@ -29,11 +30,12 @@ function fakeClient(fields: { teams?: PloegTeam[]; repositories?: PloegConnectio
 
 const everything = { reachesWorkItem: () => true };
 const noProjects = { startable: () => [], started: async () => ({ stored: [], failed: [] }) };
+const noneRegistered = async () => [];
 const refusal = (code: string, status: number) => (error: unknown) => { assert.equal((error as PloegError).code, code); assert.equal((error as PloegError).status, status); return true; };
 
 test('the options name each Team with its Roles and spend cap, and only ready repositories the person reaches', async () => {
   const { client } = fakeClient({ teams: [team('delivery', { spendCap: cap }), team('research', { spendCap: null }), team('older')], repositories: [repository('order-service'), repository('market-research', { readiness: 'not_ready' }), repository('other-client')] });
-  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' }, noProjects);
+  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' }, noProjects, noneRegistered);
   const options = await service.options(operator);
   assert.deepEqual(options.teams, [{ id: 'delivery', roles: ['implementer', 'reviewer'], spendCap: cap }, { id: 'research', roles: ['implementer', 'reviewer'], spendCap: null }, { id: 'older', roles: ['implementer', 'reviewer'] }], 'a cap Ploeg does not report stays apart from no cap');
   assert.deepEqual(options.targets, [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }]);
@@ -41,15 +43,23 @@ test('the options name each Team with its Roles and spend cap, and only ready re
 });
 
 test('the options say why there is nothing to choose', async () => {
-  const message = async (fields: Parameters<typeof fakeClient>[0]) => (await new StartWork(fakeClient(fields).client, everything, noProjects).options(operator)).message;
+  const message = async (fields: Parameters<typeof fakeClient>[0]) => (await new StartWork(fakeClient(fields).client, everything, noProjects, noneRegistered).options(operator)).message;
   assert.match(await message({ teams: [] }), /no Team/);
   assert.match(await message({ supported: false, repositories: [] }), /cannot list its repositories/);
   assert.match(await message({ repositories: [repository('market-research', { readiness: 'not_ready' })] }), /no ready repository/);
 });
 
+test('a repository registered at runtime is offered beside the configured ones, and a Ploeg that cannot list them offers the configured ones', async () => {
+  const registered = (key: string, fields: Partial<PloegWorkTarget> = {}): PloegWorkTarget => ({ key, source: 'runtime', state: 'active', forge: 'gitlab', repository: `example/group/${key}`, branch: 'main', readiness: 'ready', reason: '', prepareAvailable: false, ...fields });
+  const offered = async (targets: () => Promise<PloegWorkTarget[]>) => (await new StartWork(fakeClient().client, { reachesWorkItem: (_user, target) => target?.repo !== 'group/other-client' }, noProjects, targets).options(operator)).targets;
+  const added = [registered('shop'), registered('unprepared', { readiness: 'not_ready' }), registered('removed', { state: 'removed' }), registered('other-client'), registered('order-service', { source: 'static' })];
+  assert.deepEqual(await offered(async () => added), [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'shop', repository: 'example/group/shop', baseBranch: 'main' }]);
+  assert.deepEqual((await offered(async () => { throw new PloegError(501, 'ploeg_unsupported', 'older'); })).map(target => target.key), ['order-service']);
+});
+
 test('work never starts in a repository outside what the person reaches, for a viewer, or from an editor or an agent', async () => {
   const { client, admitted } = fakeClient({ repositories: [repository('order-service'), repository('other-client')] });
-  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' }, noProjects);
+  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' }, noProjects, noneRegistered);
   await assert.rejects(service.start(operator, { ...written, target: 'other-client' }), refusal('unknown_target', 404));
   await assert.rejects(service.start(operator, { ...written, target: 'never-registered' }), refusal('unknown_target', 404));
   await assert.rejects(service.start({ ...operator, role: 'viewer' }, written), refusal('forbidden', 403));
@@ -66,7 +76,7 @@ test('listing Work Items stays with the Ploeg views', () => {
   assert.equal(isStartWorkRoute('POST', '/api/ploeg/work-items/109/context'), false);
 });
 
-async function fakePloeg(t: TestContext) {
+async function fakePloeg(t: TestContext, registered: object[] = []) {
   const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
   process.env[env] = randomBytes(24).toString('hex');
   const admissions: { actor: string; body: Record<string, string> }[] = [];
@@ -77,6 +87,7 @@ async function fakePloeg(t: TestContext) {
     const path = new URL(req.url!, 'http://fixture.invalid').pathname.replace('/api/v1/operator/', '');
     if (path === 'teams') return send(200, { teams: ploegDemo.teams });
     if (path === 'connections') return send(200, { generatedAt: '2026-12-24T10:00:00Z', checkedAt: null, eventWindowDays: 30, repositories: [repository('order-service')], boards: [] });
+    if (path === 'targets') return send(200, { targets: registered });
     if (path !== 'work-items' || req.method !== 'POST') return res.writeHead(404).end();
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const earlier = admissions.find(entry => entry.body.requestId === body.requestId);
@@ -125,4 +136,18 @@ test('an operator starts work without a ticket: Ploeg admits it as them, a retry
   const actions = await request(server.url, '/api/actions', op);
   assert.ok(actions.body.actions.some((record: { action: string; outcome: string }) => record.action === 'POST /api/ploeg/work-items' && record.outcome === 'done'));
   assert.equal((await request(server.url, '/api/ploeg/work-items', { method: 'DELETE', cookie: op.cookie, body: {} })).status, 405);
+});
+
+test('work starts from Unfold in a repository that was added on screen, and the project form can choose it', async t => {
+  const ploeg = await fakePloeg(t, [{ key: 'shop', source: 'runtime', state: 'active', forge: 'gitlab', repository: 'example/group/shop', branch: 'main', readiness: { state: 'ready', reasons: [], reason: '', prepareAvailable: false } }]);
+  const server = await application('live', config => { config.ploeg = { ...ploeg.config, userTeams: { op: ['delivery'] } }; });
+  t.after(() => server.close());
+  const password = randomBytes(24).toString('hex');
+  server.app.store.addUser({ id: 'op', name: 'op', role: 'operator', passwordHash: await hashPassword(password) });
+  const op = await login(server.url, 'op', password);
+  const { body } = await request(server.url, '/api/ploeg/connections', op);
+  assert.deepEqual([body.repositories, body.registered].map((entries: { key: string }[]) => entries.map(entry => entry.key)), [['order-service'], ['shop']]);
+  const started = await request(server.url, '/api/ploeg/work-items', { method: 'POST', cookie: op.cookie, body: { ...written, target: 'shop' } });
+  assert.equal(started.status, 201, started.text);
+  assert.equal(ploeg.admissions[0].body.target, 'shop');
 });

@@ -58,7 +58,7 @@ async function loadDetail(id) {
 
 async function loadPloeg() {
   const [repositories, teams] = await Promise.all([
-    api('/api/ploeg/connections').then(answer => answer.repositories, () => []),
+    api('/api/ploeg/connections').then(answer => [...answer.repositories, ...answer.registered ?? []], () => []),
     api('/api/ploeg/teams').then(answer => answer.teams, () => []),
   ]);
   Object.assign(view, { repositories, teams });

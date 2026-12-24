@@ -11,7 +11,7 @@ import { GitlabConnections } from './gitlab-connections.ts';
 import { ClaudeRoutines } from './claude-routines.ts';
 import { clickUpRoute, isClickUpRoute } from './clickup-onboarding-http.ts';
 import { HeldTasks } from './held-tasks.ts';
-import { HttpPloegConnectionApi } from './ploeg-connection-api.ts';
+import { HttpPloegConnectionApi, registeredRepositories } from './ploeg-connection-api.ts';
 import { ReadinessPrepare } from './readiness-prepare.ts';
 import { Auth, signedInUser, editorCredentialDays, editorLabel, localLoginEnabled, localLoginOff, type EditorRequestView } from './auth.ts';
 import type { Engine } from './engine.ts';
@@ -313,6 +313,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   delivery.usePersonProof(proof, attribution);
   void delivery.reconcileAll().catch(() => undefined);
   const connectionApi = new HttpPloegConnectionApi((user, path, options) => ploeg.operatorCall(user, path, options));
+  const targets = (user: User) => connectionApi.targets(user);
   const heldTasks = new HeldTasks(connectionApi);
   const handoff = new TaskHandoff(config, ploeg, heldTasks);
   const tenants = new TenantScope(config);
@@ -325,9 +326,9 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   }))).filter(source => source !== undefined));
   const linkedUsage = new LinkedUsage(store.db, config, { jobs });
   const linked = new LinkedSessions(store.db, config, ploeg, { resolveTasks: references.resolve, usage: linkedUsage });
-  const linkedHandoff = new LinkedHandoff(linked, ploeg, store, config);
+  const linkedHandoff = new LinkedHandoff(linked, ploeg, store, config, { registered: targets });
   const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg });
-  const startWork = new StartWork(ploeg, tenants, projectDesk);
+  const startWork = new StartWork(ploeg, tenants, projectDesk, targets);
   const chatStore = new ChatStore(store.db);
   const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
   const takeOver = new TakeOver(ploeg);
@@ -352,7 +353,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const cardArt = new CardArtGenerator(config);
   const upkeep = new StoreUpkeep(store, errors);
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
-  const targets = (user: User) => connectionApi.targets(user);
   const onboarding = new Onboarding({ store, ploeg, config, insight, targets, provesPeople: Boolean(proof), stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
   const clickup = new ClickUpOnboarding({
     steps: onboarding, api: connectionApi, reads: ploeg, connections: trackerConnections, config, store, demo: ploeg.isDemo,
@@ -1451,7 +1451,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (path === '/api/ploeg/events') return json(res, 200, sanitize(withNamedEvents(await ploeg.events(user, { team: optional('team'), before: optional('before') }, fresh))));
             if (path === '/api/ploeg/proposed') return json(res, 200, sanitize(await ploeg.proposed(user, fresh)));
             if (path === '/api/ploeg/now') return json(res, 200, sanitize(await ploeg.now(user, fresh)));
-            if (path === '/api/ploeg/connections') return json(res, 200, sanitize(await ploeg.connections(user, fresh)));
+            if (path === '/api/ploeg/connections') {
+              const connections = await ploeg.connections(user, fresh);
+              return json(res, 200, sanitize({ ...connections, registered: await registeredRepositories(user, connections.repositories, targets) }));
+            }
             if (path === '/api/ploeg/work-items') return json(res, 200, sanitize(await ploeg.items(user, text(url.searchParams.get('team'), 'Team', 100), url.searchParams.get('state') ?? 'all', url.searchParams.get('cursor') ?? '0', fresh)));
             const card = /^\/api\/ploeg\/work-items\/([^/]+)\/card$/.exec(path);
             if (card) return json(res, 200, sanitize(await ploeg.card(user, card[1], fresh)));
