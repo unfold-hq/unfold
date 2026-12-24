@@ -135,6 +135,43 @@ test('a record answer to a Dutch question leads in Dutch and keeps the English a
   assert.equal(recordAnswer('next', leased, 'client', 'nl'), null, 'a question the record cannot answer still goes to the model');
 });
 
+const stoppedBy = (closeReason: string, state: PloegItem['state'] = 'needs_human') => ({ provider: 'clickup', state, latestShift: { id: '5', closeReason, closedAt: at } }) as Partial<PloegItem>;
+const pull = { url: 'LEAK-url', number: 77, mergeState: 'clean', baseBranch: 'main', headSha: 'x', checkedAt: at } as PloegItem['pullRequest'];
+const withPlay = (state: 'open' | 'merged' | 'closed') => ({ ...card(0.42), plays: [{ number: 77, state }] }) as unknown as RunCard;
+
+test('a pull request a person closed is not called open, and the approval is not why the work stopped', () => {
+  const closed = workItemBrief(detail({ ...stoppedBy('review_approved'), pullRequest: pull }, [run({ state: 'finished' })]), withPlay('closed'));
+  assert.equal(recordAnswer('pull_request', closed, 'internal'), 'Pull request #77 was closed without merging.');
+  assert.equal(recordAnswer('stopped', closed, 'internal'), 'It stopped because its pull request was closed without merging.');
+  assert.equal(recordAnswer('next', closed, 'internal'), 'Leave it if you no longer want the change. To try again, assign the task to the Team again in its tracker.');
+  assert.match(briefText(closed), /Pull request #77: closed without merging/);
+  const merged = workItemBrief(detail({ state: 'done', pullRequest: pull }, [run({ state: 'finished' })]), withPlay('merged'));
+  assert.equal(recordAnswer('pull_request', merged, 'internal'), 'Pull request #77 was merged.');
+  const open = workItemBrief(detail({ ...stoppedBy('review_approved'), pullRequest: pull }, [run({ state: 'finished' })]), withPlay('open'));
+  assert.equal(recordAnswer('stopped', open, 'internal'), 'It stopped because the agents are done and a person has to merge the pull request.');
+  assert.equal(recordAnswer('next', open, 'internal'), 'Read the pull request and merge it on the forge. Merging finishes the Work Item.');
+});
+
+test('a stop is explained in words, never with a reason code, and names the next step for a colleague', () => {
+  const question = workItemBrief(detail(stoppedBy('question_for_person'), [run({ state: 'finished' })]));
+  assert.equal(recordAnswer('stopped', question, 'client'), 'It stopped because an agent asked a question that only a person can answer.');
+  assert.equal(recordAnswer('next', question, 'internal'), 'Answer the question on the Work Item page. The agents then continue with your answer.');
+  const budget = workItemBrief(detail(stoppedBy('budget exhausted: pool 6.00, spent 5.10, reserved 0.00'), [run({ state: 'finished' })]));
+  assert.equal(recordAnswer('stopped', budget, 'internal'), 'It stopped because its budget could not pay for the next round.');
+  const stale = workItemBrief(detail(stoppedBy('', 'stale'), [run({ state: 'finished' })]));
+  assert.equal(recordAnswer('stopped', stale, 'internal'), 'It stopped because the agents failed on every attempt.');
+  const unheard = workItemBrief(detail(stoppedBy('some_new_reason'), [run({ state: 'finished' })]));
+  assert.equal(recordAnswer('stopped', unheard, 'internal'), 'It is stopped and waiting for a person. Its Work Item page shows what Ploeg recorded.');
+  for (const brief of [question, budget, stale, unheard]) assert.equal(recordAnswer('next', brief, 'client'), null);
+});
+
+test('a task that waits for another says which one to a colleague, and only that it waits to a Client', () => {
+  const queued = workItemBrief(detail({ provider: 'clickup', state: 'queued', waitingFor: [{ externalId: '86a1', title: 'Collect the details', workItemId: null }] } as Partial<PloegItem>, []));
+  assert.equal(recordAnswer('stopped', queued, 'internal'), 'It has not stopped. It is waiting until another task is done. It waits for “Collect the details”.');
+  assert.equal(recordAnswer('stopped', queued, 'client'), 'It has not stopped. It is waiting until another task is done.');
+  assert.doesNotMatch(briefText(queued), /Collect the details/);
+});
+
 test('the next step is never answered from the record for a Client', () => {
   assert.equal(recordAnswer('next', workItemBrief(detail()), 'client'), null);
 });
