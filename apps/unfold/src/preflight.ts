@@ -6,6 +6,7 @@ import type { KubernetesClient } from './runtime/kubernetes.ts';
 /** The chart values the preflight reads, at the paths a person sets them. The chart passes names, switches and addresses, never a credential. */
 export type PreflightValues = {
   mode: 'demo' | 'live';
+  releaseNamespace: string;
   ingress: { enabled: boolean; className: string; host: string };
   storage: { className: string };
   workspaceNamespace: string;
@@ -36,7 +37,7 @@ export type PreflightValues = {
 export type ClassFact = { name: string; isDefault: boolean };
 export type RuntimeClassFact = { name: string; handler: string; nodeSelector: Record<string, string> };
 export type NodeFact = { name: string; labels: Record<string, string>; ready: boolean };
-export type NamespaceFact = { exists: boolean; helmRelease?: string };
+export type NamespaceFact = { exists: boolean; helmRelease?: string; helmNamespace?: string };
 
 /** What the preflight read from the cluster. `null` marks a read the API server refused or did not answer. */
 export type ClusterFacts = {
@@ -159,10 +160,11 @@ function components(values: PreflightValues, facts: ClusterFacts): Finding[] {
   });
 }
 
-function namespace(value: string, name: string, create: boolean, fact: NamespaceFact | null | undefined): Finding {
+function namespace({ value, nameValue, name, create }: { value: string; nameValue: string; name: string; create: boolean }, installsInto: string, fact: NamespaceFact | null | undefined): Finding {
   if (!fact) return unread(value, `the namespace ${name}`);
   if (!create) return fact.exists ? pass(value, `false, and the namespace ${name} exists.`) : fail(value, `false, and the namespace ${name} does not exist.`, `Create it with the label pod-security.kubernetes.io/enforce=restricted, or set ${value}: true`);
   if (!fact.exists) return pass(value, `true; the chart will create the namespace ${name}.`);
+  if (fact.helmRelease && fact.helmNamespace && fact.helmNamespace !== installsInto) return fail(value, `true, but the namespace ${name} belongs to the Helm release ${fact.helmRelease} in ${fact.helmNamespace}, so Helm refuses the installation in ${installsInto}.`, `Set ${nameValue} to a namespace of its own for this installation, such as ${installsInto}-${name.replace(/^unfold-/, '')}. When the installation in ${fact.helmNamespace} is gone for good, ${value}: false takes over what it left`);
   if (fact.helmRelease) return pass(value, `true, and the Helm release ${fact.helmRelease} already owns the namespace ${name}.`);
   return fail(value, `true, but the namespace ${name} already exists and no Helm release owns it, so Helm refuses the installation.`, `Set ${value}: false, and label the namespace: kubectl label namespace ${name} pod-security.kubernetes.io/enforce=restricted`);
 }
@@ -181,8 +183,8 @@ export function checkCluster(values: PreflightValues, facts: ClusterFacts): Find
     classChoice('storage.className', 'StorageClass', values.storage.className, facts.storageClasses, noStorage),
     ...(live ? [classChoice('workspaceStorageClass', 'StorageClass', values.workspaceStorageClass, facts.storageClasses, noStorage), ...runtimes(values, facts)] : []),
     ...components(values, facts),
-    namespace('createWorkspaceNamespace', values.workspaceNamespace, values.createWorkspaceNamespace, facts.namespaces[values.workspaceNamespace]),
-    ...(values.delivery.enabled ? [namespace('delivery.verifier.createNamespace', values.delivery.namespace, values.delivery.createNamespace, facts.namespaces[values.delivery.namespace])] : []),
+    namespace({ value: 'createWorkspaceNamespace', nameValue: 'workspaceNamespace', name: values.workspaceNamespace, create: values.createWorkspaceNamespace }, values.releaseNamespace, facts.namespaces[values.workspaceNamespace]),
+    ...(values.delivery.enabled ? [namespace({ value: 'delivery.verifier.createNamespace', nameValue: 'delivery.verifier.namespace', name: values.delivery.namespace, create: values.delivery.createNamespace }, values.releaseNamespace, facts.namespaces[values.delivery.namespace])] : []),
     ...checkSecrets(values, facts.secrets, facts.namespaces),
   ];
 }
@@ -203,7 +205,7 @@ export async function readCluster(client: Pick<KubernetesClient, 'request'>, val
     read('/apis/storage.k8s.io/v1/storageclasses', classes('storageclass.kubernetes.io/is-default-class')),
     read('/apis/node.k8s.io/v1/runtimeclasses', body => body.items.map((item: any) => ({ name: item.metadata.name, handler: item.handler, nodeSelector: item.scheduling?.nodeSelector ?? {} })) as RuntimeClassFact[]),
     read('/api/v1/nodes', body => body.items.map((item: any) => ({ name: item.metadata.name, labels: item.metadata.labels ?? {}, ready: item.status?.conditions?.some((condition: any) => condition.type === 'Ready' && condition.status === 'True') ?? false })) as NodeFact[]),
-    eachOf(owned, name => read(`/api/v1/namespaces/${name}`, body => ({ exists: Boolean(body), helmRelease: body?.metadata?.annotations?.['meta.helm.sh/release-name'] }) as NamespaceFact, true)),
+    eachOf(owned, name => read(`/api/v1/namespaces/${name}`, body => ({ exists: Boolean(body), helmRelease: body?.metadata?.annotations?.['meta.helm.sh/release-name'], helmNamespace: body?.metadata?.annotations?.['meta.helm.sh/release-namespace'] }) as NamespaceFact, true)),
     eachOf(secrets, place => read(`/api/v1/namespaces/${place.replace('/', '/secrets/')}`, secretFact, true)),
   ]);
   return { version, apis, ingressClasses, storageClasses, runtimeClasses, nodes, namespaces: namespaceFacts, secrets: secretFacts };

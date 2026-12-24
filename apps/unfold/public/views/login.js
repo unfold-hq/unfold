@@ -15,8 +15,18 @@ let invalid = false;
 
 const act = (attribute, options) => button(options).replace(/^<(a|button) /, `<$1 ${attribute} `);
 
-function loginFailure(code) {
+const providerFailures = {
+  oidc_discovery: 'Unfold cannot reach your identity provider or cannot read its settings.',
+  oidc_keys: 'Unfold cannot read the signing keys of your identity provider.',
+  oidc_exchange: 'Your identity provider did not finish the sign-in.',
+};
+
+/** Words the `login_error` code a failed single sign-on comes back with, or an empty string without one. */
+export function loginFailure(code) {
   if (!code) return '';
+  if (Object.hasOwn(providerFailures, code)) return `${providerFailures[code]} Try again in a minute. If it keeps failing, tell your administrator (${code}).`;
+  if (code === 'oidc_busy') return 'Too many sign-ins are waiting to finish. Try again in a few minutes.';
+  if (code === 'account_disabled') return 'Your account is turned off. Ask an administrator to turn it on.';
   if (code === 'oidc_not_entitled') return 'You signed in, but your account is in none of the groups this workbench admits. Ask an administrator for the unfold group.';
   if (code === 'oidc_state') return 'The sign-in attempt expired. Start it again.';
   if (code === 'access_denied') return 'You cancelled the sign-in at the identity provider.';

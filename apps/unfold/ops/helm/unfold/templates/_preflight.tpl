@@ -30,6 +30,7 @@
 {{- $verifier := .Values.delivery.verifier -}}
 {{- $ploeg := default (dict) .Values.ploeg -}}
 {{- $monitoring := default (dict) (get $ploeg "monitoring") -}}
+{{- $_ := set $picked "releaseNamespace" .Release.Namespace -}}
 {{- $_ := set $picked "ingress" (pick .Values.ingress "enabled" "className" "host") -}}
 {{- $_ := set $picked "delivery" (dict "enabled" .Values.delivery.enabled "runtimeClassName" $verifier.runtimeClassName "namespace" $verifier.namespace "createNamespace" $verifier.createNamespace) -}}
 {{- $_ := set $picked "externalSecrets" (dict "enabled" .Values.externalSecrets.enabled) -}}
