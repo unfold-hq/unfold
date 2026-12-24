@@ -194,6 +194,19 @@ test('the OpenAPI description is a valid OpenAPI 3.1 document whose references r
   assert.deepEqual(unresolved, []);
 });
 
+test('every field in the OpenAPI description has a schema', () => {
+  const written: string[] = [];
+  const visit = (value: unknown, at: string, fields: boolean) => {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (fields && typeof item !== 'boolean' && (!item || typeof item !== 'object' || Array.isArray(item))) written.push(`${at}/${key}`);
+      visit(item, `${at}/${key}`, !fields && key === 'properties');
+    }
+  };
+  visit(spec, '', false);
+  assert.deepEqual(written, []);
+});
+
 test('every operation the rate limiter counts lists 429, and no other does apart from the live-update stream cap', () => {
   const connectionCapped = new Set(['GET /api/sessions/{sessionId}/events']);
   const problems: string[] = [];
