@@ -713,6 +713,7 @@ test('Cancel is offered to operators on live work only, and its dialog lists wha
   assert.match(dialog, /Revokes the forge tokens/);
   assert.match(dialog, /Comments on the task in Vikunja/);
   assert.match(dialog, /This cannot be undone/);
+  assert.match(dialog, /take the task off the Team in [^.]+ and assign it again/);
   assert.match(dialog, /<button type="submit" class="button secondary" value="keep" autofocus>Keep it<\/button><button type="submit" class="button danger" value="cancel">Cancel Work Item<\/button>/);
   const stopped = cancelDialogMarkup(demoDetail('109'));
   assert.match(stopped, /<ul class="work-consequences"><li><svg[^]*?<\/svg><span>Withdraws the Work Item\.<\/span><\/li><li><svg[^]*?<\/svg><span>Comments on the task in Vikunja/, 'nothing runs, so the dialog promises no stopped Runs');
