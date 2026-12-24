@@ -184,6 +184,20 @@ test('an installation line turned red by a refused step clears once Ploeg accept
   assert.equal(line((await onboarding.checklist(admin)).stages, 'install-claims').status, 'unknown');
 });
 
+test('an installation that cannot prove who a person is says so before the first connection is tried', async t => {
+  const checklistOf = async (options: { provesPeople?: boolean; connections?: PloegConnections }) => {
+    const ploeg = fakePloeg({ teams: [team('bronze', dayCap)], ...(options.connections ? { connections: options.connections } : {}) });
+    return new Onboarding({ store: await withStore(t), ploeg, now: clock, config: { repositories: [], taskSources: [] }, ...(options.provesPeople ? { provesPeople: true } : {}) }).checklist(admin);
+  };
+  const proof = line((await checklistOf({})).stages, 'install-proof');
+  assert.equal(proof.status, 'problem');
+  assert.match(proof.text, /no single sign-on with a token exchange for Ploeg/);
+  assert.match(proof.install!, /person tokens/);
+  assert.equal(line((await checklistOf({ provesPeople: true })).stages, 'install-proof').status, 'unknown', 'Unfold cannot tell whether Ploeg accepts the proof before a change');
+  const routed: PloegConnections = { ...emptyConnections, repositories: [{ key: 'acme', label: '', forge: 'github', owner: 'acme', repo: 'shop', baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [] }], boards: [{ tracker: 'clickup', name: 'Sprint', projectId: '9', team: null, repository: 'acme', default: null, allow: [], webhook: 'present', teams: [], sources: [] }] };
+  assert.equal(line((await checklistOf({ connections: routed })).stages, 'install-proof').status, 'unknown', 'an installation that configures its board and repository needs no proof to work');
+});
+
 test('step events are recorded once per line and carry no screen text', async t => {
   const store = await withStore(t);
   const onboarding = setup(t, store, fakePloeg({ teams: [] }));

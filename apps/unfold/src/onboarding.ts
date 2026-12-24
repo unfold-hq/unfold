@@ -103,7 +103,7 @@ type Recorder = { ingest(events: InsightEvent[], user: User): number };
 export type StepLines = (manage: boolean, context: { otherForges: string[]; user: User }) => Partial<Record<StepId, ChecklistLine>>;
 type Readiness = { lines(user: User, input: { repositories: PloegConnectionRepository[]; unread: boolean; teams: PloegTeam[] | null; budget: TeamBudget[]; manage: boolean; fresh: boolean }): Promise<ReadinessLines> };
 type FirstTaskStages = { lines(user: User, input: { manage: boolean; fresh: boolean }): Promise<FirstTaskLines> };
-type Options = { pinned?: string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines; targets?: (user: User) => Promise<PloegWorkTarget[]> };
+type Options = { pinned?: string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines; targets?: (user: User) => Promise<PloegWorkTarget[]>; provesPeople?: boolean };
 
 const stateId = (tenant: string) => `onboarding:${tenant}`;
 const askAdmin = 'Ask an administrator to connect this.';
@@ -153,6 +153,7 @@ export class Onboarding {
   private readonly stored: StoredEntries;
   private readonly pinned: string;
   private readonly targets: (user: User) => Promise<PloegWorkTarget[]>;
+  private readonly provesPeople: boolean;
   private stepLines: StepLines | undefined;
   private readiness: Readiness | undefined;
   private firstTask: FirstTaskStages | undefined;
@@ -164,6 +165,7 @@ export class Onboarding {
     this.pinned = options.pinned ?? pinnedRelease();
     this.stepLines = options.stepLines;
     this.targets = options.targets ?? (async () => []);
+    this.provesPeople = options.provesPeople ?? false;
   }
 
   /** Shows the lines `lines` gives for the steps this Ploeg serves, in place of their "Unfold adds its screen" line. */
@@ -478,6 +480,11 @@ export class Onboarding {
     if (present.length) lines.push({ id: 'install-webhook', stage: 1, title: 'Webhooks reach Ploeg', status: broken.length ? 'warning' : 'ok', text: broken.length ? `${present.length} of ${boards.length} boards tell Ploeg about assignments; ${list(broken.map(board => board.name))} ${broken.length === 1 ? 'does' : 'do'} not.` : `Every board Ploeg checks tells it about assignments.`, ...(broken.length ? { fix: manage ? 'See the board below for its fix.' : askAdmin } : {}) });
     else if (broken.length) lines.push({ id: 'install-webhook', stage: 1, title: 'Webhooks reach Ploeg', status: 'problem', text: 'No board tells Ploeg about assignments, so assigning a task to a Team starts nothing.', install: installValues[9].value, fix: ask });
     else lines.push({ id: 'install-webhook', stage: 1, title: 'Webhooks reach Ploeg', status: 'unknown', text: connections === null ? 'Ploeg’s connections could not be read.' : 'No board Ploeg checks yet; the first bound List tells.', install: installValues[9].value });
+
+    const proof = { id: 'install-proof', stage: 1, title: 'Unfold proves who you are to Ploeg', install: installValues[5].value };
+    if (this.provesPeople) lines.push({ ...proof, status: 'unknown', text: 'Unfold exchanges your single sign-on for proof Ploeg can check; the first connection tells whether Ploeg accepts it.' });
+    else if (connections === null || connections.repositories.length && boards.length) lines.push({ ...proof, status: 'unknown', text: 'Unfold has no person tokens for Ploeg. Only what an administrator connects on this page needs them.' });
+    else lines.push({ ...proof, status: 'problem', text: 'Ploeg connects an account, registers a repository or binds a List only for a person it can prove, and this Unfold has no single sign-on with a token exchange for Ploeg. Signing in with a password here is not enough.', fix: ask });
 
     for (const [code, refusal] of Object.entries(optInRefusals) as [OptInRefusal, typeof optInRefusals[OptInRefusal]][]) {
       lines.push(optInRefused.has(code)
