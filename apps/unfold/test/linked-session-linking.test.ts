@@ -98,6 +98,8 @@ test('a session without a title shows its own first commit, else its branch in w
   assert.equal(displayTitle({ ...session, branch: 'development' }), 'Claude Code session in unfold');
   const commits = [{ sha, subject: 'Merge pull request #1', at: '', trailer: true, aiLines: null, files: null }, { sha, subject: 'fix: someone else', at: '', trailer: false, aiLines: null, files: null }, { sha, subject: 'feat(unfold): link by mention', at: '', trailer: true, aiLines: null, files: null }];
   assert.equal(displayTitle({ ...session, branch: 'docs/x', commits }), 'feat(unfold): link by mention');
+  const withoutTrailers = [{ sha, subject: 'fix: someone else', at: '', trailer: false, aiLines: 0, files: 1 }, { sha, subject: 'feat(unfold): written here', at: '', trailer: false, aiLines: 12, files: 1 }];
+  assert.equal(displayTitle({ ...session, branch: 'docs/x', commits: withoutTrailers }), 'feat(unfold): written here', 'a commit that holds the session\'s own lines is its own without a trailer');
 });
 
 test('a session started with a credential that expires within a week is told so once in its context', async () => {

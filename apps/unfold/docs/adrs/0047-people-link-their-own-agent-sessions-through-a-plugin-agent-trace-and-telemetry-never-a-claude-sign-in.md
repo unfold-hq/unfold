@@ -167,3 +167,14 @@ The update of 2026-10-23 said the Claude Code hooks reach Claude Code alone, "as
 Still holding: Unfold never starts or pays for a Linked Session and holds no Claude credential. Not checked: anything in a running VS Code.
 
 Confirmation: `test/agent-plugin.test.ts` checks that the Copilot hooks are exactly the Claude Code hooks VS Code maps and run the script with `--vscode`, the six commands and their Claude Code route, the agent's tools and the rule. `test/claude-code-plugin.test.ts` runs the hook on VS Code 1.147 payloads, and `test/linked-sessions.test.ts` covers the `vscode-copilot` harness.
+
+## Update, 2026-12-24
+
+[Issue 251](https://github.com/unfold-hq/unfold/issues/251) reported that every Linked Session wrote the address of its Unfold page into commits and pull requests, also in public repositories. A commit keeps that address for good, and it names the host an installation runs on.
+
+* **The address needs a choice per repository.** A session is told to add the `Unfold-Session:` trailer and `session=` only when the configuration registers the repository, on the same forge host, with `sessionLinks: true`. The default is off, also for a repository Unfold does not know ([contract](../contracts/ai-marking.md#session-addresses-in-a-repository)).
+* **Why in the configuration and not in the repository.** A file in the repository would tell every installation what to do, and in a public repository it would itself show that one uses Unfold. The person who runs the installation owns the address, so that person decides.
+* **The marking stays.** `Assisted-by` and the pull request marker are written everywhere, because they name no installation.
+* **A session's own commit** is now also recognised by the lines it wrote, because most commits no longer carry the trailer. The commit itself reaches Unfold through the plugin's report, as before.
+
+Confirmation: `test/ai-marking.test.ts` checks the start-up text for a repository that chose it, by each form of its address, and for one that did not, one of the same name on another forge, and an unknown one.

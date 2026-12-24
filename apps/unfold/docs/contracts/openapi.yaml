@@ -487,6 +487,7 @@ paths:
                   reports: { type: object }
                   repositories: { type: array, items: { type: object } }
                   taskSources: { type: array, items: { type: object } }
+                  administratorTaskSources: { type: integer, description: 'How many task connections of the person''s own Tenants and Clients only an administrator reads, because Ploeg reads them with the organisation''s tracker account.' }
                   trackers:
                     type: array
                     description: 'Every registered tracker: its provider key, product name, the mark it shows before a non-numeric task id, and whether a task is handed off by assigning the Team''s tracker user.'
@@ -1482,7 +1483,7 @@ paths:
       tags: [Tasks]
       operationId: listTaskSources
       summary: 'Task connections the person may use'
-      description: 'Public connection records with `handoff` and `needsLink`; never connector credentials.'
+      description: 'Public connection records with `handoff` and `needsLink`; never connector credentials. A List whose connection Ploeg holds carries `held` (`member`, the tracker account Ploeg works as, and the `binding` with its Team and state) and is listed only for an administrator.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -1600,7 +1601,7 @@ paths:
       tags: [Tasks]
       operationId: checkTaskSource
       summary: 'Test a registered task connection'
-      description: 'Test connection: reads with the connection''s own token, or the person''s link when it has none, and changes nothing. Checks the account and project where the adapter can describe them, reads the first page of open tasks and previews five, and says whether tasks can be handed to Ploeg. A failed step is a `problem` check, not an error answer. 404 `source_not_found`; 409 `source_unlinked`.'
+      description: 'Test connection: reads with the connection''s own token, or the person''s link when it has none, and changes nothing. Checks the account and project where the adapter can describe them, reads the first page of open tasks and previews five, and says whether tasks can be handed to Ploeg. A List whose connection Ploeg holds is read through Ploeg. A failed step is a `problem` check, not an error answer. 404 `source_not_found`; 409 `source_unlinked`.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -1987,7 +1988,7 @@ paths:
       tags: [Tasks]
       operationId: listTasks
       summary: 'One page of a connection''s tasks'
-      description: '404 `source_not_found`; 409 `source_unlinked` when the connection reads with the person''s link and they have none.'
+      description: 'A List whose connection Ploeg holds answers its open tasks with `titleOnly: true` and no description, labels or assignees, for the first 20 pages (400 `task_page_invalid` past them). 404 `source_not_found`; 409 `source_unlinked` when the connection reads with the person''s link and they have none.'
       x-unfold-role: viewer
       parameters:
         - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
@@ -2079,6 +2080,7 @@ paths:
       tags: [Tasks]
       operationId: getTaskPloegStatus
       summary: 'Ploeg''s Teams, the task''s hand-off and its Work Items'
+      description: 'For a List whose connection Ploeg holds, `teams` is empty and `handoff.reason` says which tracker account to assign the task to.'
       x-unfold-role: viewer
       security:
         - sessionCookie: []
@@ -4242,21 +4244,22 @@ paths:
       tags: [Ploeg]
       operationId: getConnectClickUp
       summary: 'Connect ClickUp: the member guide, which steps this Ploeg serves, and the connections and bound Lists'
-      description: 'The member guide comes from the ClickUp adapter''s setup capability. `steps` says whether this Ploeg serves connecting (its `tracker-connections` read), the List read (gated on the pinned Ploeg release) and binding (its `tracker-bindings` read): true, false, or null when Ploeg could not be asked. Each connection is one Ploeg holds (system ADR-0060, Ploeg ADR-0195), with Ploeg''s own state of it, and each saved List with its binding and checklist line. When Ploeg serves binding, every bound List''s state is read again first. Never a token.'
+      description: 'The member guide comes from the ClickUp adapter''s setup capability. `steps` says whether this Ploeg serves connecting (its `tracker-connections` read), the List read (gated on the pinned Ploeg release) and binding (its `tracker-bindings` read): true, false, or null when Ploeg could not be asked. `refused` is set when Ploeg serves connecting but the installation has not opted in. Each connection is one Ploeg holds (system ADR-0060, Ploeg ADR-0195), with Ploeg''s own state of it, and each saved List with its binding and checklist line. When Ploeg serves binding, every bound List''s state is read again first. Never a token.'
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{manage, demo, guide, steps, connections}`'
+          description: '`{manage, demo, guide, steps, refused, connections, unrecorded}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [manage, demo, guide, steps, connections, unrecorded]
+                required: [manage, demo, guide, steps, refused, connections, unrecorded]
                 properties:
                   manage: { type: boolean }
                   demo: { type: boolean }
                   guide: { type: [object, 'null'], properties: { why: { type: string }, steps: { type: array, items: { type: string } }, docs: { type: string }, tokenLabel: { type: string }, tokenShape: { type: string } } }
                   steps: { type: object, properties: { connect: { type: [boolean, 'null'] }, lists: { type: [boolean, 'null'] }, bind: { type: [boolean, 'null'] } } }
+                  refused: { type: [object, 'null'], description: 'Ploeg refused the tracker connections read because the installation has not opted in; `install` names the install value.', properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
                   connections: { type: array, items: { type: object, required: [id, account, method, setAt, ploeg, sources], properties: { id: { type: string }, account: { type: string }, method: { type: string }, setAt: { type: [string, 'null'] }, ploeg: { type: [object, 'null'] }, sources: { type: array, items: { type: object } } } } }
                   unrecorded: { type: array, description: 'ClickUp connections Ploeg holds that Unfold has not recorded, such as one whose connect answer was lost; empty for a person who does not manage the Tenant.', items: { type: object, required: [id, account, state], properties: { id: { type: string }, account: { type: string }, state: { type: string } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }

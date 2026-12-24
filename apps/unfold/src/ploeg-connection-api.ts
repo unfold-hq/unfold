@@ -158,12 +158,12 @@ export class HttpPloegConnectionApi implements PloegConnectionApi {
   }
 
   async items(user: User, connection: string, scopeId: string, after?: string): Promise<PloegScopeItems> {
-    const data = object(await this.call(user, `tracker-connections/${segment(connection)}/scopes/${segment(scopeId)}/items${after ? `?${new URLSearchParams({ after })}` : ''}`));
+    const data = object(await this.call(user, `tracker-connections/${segment(connection)}/scopes/${segment(scopeId)}/items${after ? `?${new URLSearchParams({ after })}` : ''}`, { slow: true }));
     return { items: list(data.items, item => { const entry = object(item); const said = untrusted(entry); return { id: text(entry.id, 256), url: text(entry.url, 2048), updatedAt: optional(entry.updatedAt, 64), untrusted: { title: optional(said.title, 4096) ?? '', status: optional(said.status, 4096) ?? '' } }; }, 100), nextCursor: optional(data.nextCursor, 512) };
   }
 
   async item(user: User, connection: string, id: string): Promise<PloegTrackerItem> {
-    const data = object(await this.call(user, `tracker-connections/${segment(connection)}/items/${segment(id)}`));
+    const data = object(await this.call(user, `tracker-connections/${segment(connection)}/items/${segment(id)}`, { slow: true }));
     const entry = data.item === undefined ? data : object(data.item);
     const said = untrusted(entry);
     return { id: text(entry.id, 256), url: text(entry.url, 2048), scope: optional(entry.scope, 256) ?? '', closed: entry.closed === true, createdAt: optional(entry.createdAt, 64), updatedAt: optional(entry.updatedAt, 64), untrusted: { title: optional(said.title, 4096) ?? '', description: optional(said.description, 16384) ?? '', labels: list(said.labels, label => text(label, 4096), 100) } };

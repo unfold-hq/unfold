@@ -73,6 +73,7 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['link_busy', [429], 'Too many link attempts are waiting to finish.', 'Wait a few minutes, then link again.'],
     ['link_profile', [502], 'The provider did not confirm which account the link belongs to.', 'Try again in a minute. If it keeps failing, check the token\'s permissions.'],
     ['link_required', [409], 'The repository is cloned with your own forge link, and your account has none.', 'Link the forge under Settings › Linked accounts, then start again.'],
+    ['source_read_by_ploeg', [409], 'Ploeg holds this task connection, so Unfold has no token for its tracker and does not import its tasks.', 'Assign the task in its tracker to the member the Tasks page names; Ploeg then takes it in.'],
     ['source_unlinked', [409], 'This task connection needs your own tracker account, and you have not linked one.', 'Link the tracker under Linked accounts, then try again.'],
   ],
   'Sessions': [

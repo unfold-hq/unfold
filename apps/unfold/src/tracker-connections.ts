@@ -188,6 +188,7 @@ export class TrackerConnections {
       list.push({
         id: source.id, name: source.name, provider: connection.provider, baseUrl: connection.baseUrl, project: source.project, repositoryId: source.repositoryId, executionOwner: source.executionOwner,
         ...(held ? { token: held.token, ...(held.tokenType ? { tokenType: held.tokenType } : {}) } : {}),
+        ...(connection.ploeg ? { held: { connection: connection.ploeg.connection, member: connection.account ?? '', ...(source.binding ? { binding: { team: source.binding.team, state: source.binding.state } } : {}) } } : {}),
         ...(target ? { ploeg: { target } } : {}), tenant: source.tenant, ...(source.client ? { client: source.client } : {}), connection: connection.id,
       });
     }
