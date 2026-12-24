@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { PloegClient } from '../src/ploeg.ts';
+import { PloegClient, reviewRowsRead } from '../src/ploeg.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { configuration } from './api-support.ts';
 
@@ -99,4 +99,26 @@ test('an unsupported merge state is read as not reported, and a malformed pull r
   assert.equal(page.items.find(entry => entry.id === '105')?.pullRequest?.mergeState, null);
   const broken = await ploegWith(t, { 105: { ...conflicted, number: 'five' } });
   await assert.rejects(broken.client.items(admin, 'delivery', 'all', '0'));
+});
+
+test('with more work to review than Now reads facts for, every row keeps its pull request and the latest changed are read', async t => {
+  const { client } = await ploegWith(t, {});
+  const facts: string[] = [];
+  Object.assign(client, { factsSupported: async () => true, workItemFacts: async (id: string) => { facts.push(id); return { pullRequests: [] }; } });
+  const items = client.items.bind(client);
+  const minutes = Array.from({ length: reviewRowsRead + 4 }, (_, index) => index);
+  const template = (await items(admin, 'delivery', 'awaiting_review', '0')).items[0];
+  const waiting = minutes.map(minute => ({ ...template, id: String(900 + minute), updatedAt: `2026-10-03T09:${String(minute).padStart(2, '0')}:00Z`, pullRequest: { url: `https://forge.example.invalid/example/order-service/pulls/${900 + minute}`, number: 900 + minute, mergeState: null, baseBranch: null, headSha: '', checkedAt: null } }));
+  Object.assign(client, { items: async (...read: Parameters<typeof items>) => read[1] === 'delivery' && read[2] === 'awaiting_review' ? { ...await items(...read), items: waiting, nextCursor: null } : items(...read) });
+  const rows = (await client.now(admin)).waiting.filter(entry => entry.state === 'awaiting_review' && Number(entry.id) >= 900);
+  assert.equal(rows.length, waiting.length);
+  assert.deepEqual(rows.filter(row => !row.pullRequestUrl.endsWith(`/pulls/${row.id}`)).map(row => row.id), [], 'no row loses its pull request');
+  assert.deepEqual(facts.sort(), waiting.slice(-reviewRowsRead).map(row => row.id).sort(), 'the page lists the latest changed first, so those are read');
+});
+
+test('a pull request carries the verdict of the latest agent reviewer, and none when there was none', async t => {
+  const { client } = await ploegWith(t, { 105: { ...conflicted, agentVerdict: 'approve', agentVerdictRound: 3 }, 101: { ...conflicted, agentVerdict: 'maybe' } });
+  const byId = Object.fromEntries((await client.items(admin, 'delivery', 'all', '0')).items.map(entry => [entry.id, entry]));
+  assert.equal(byId['105'].pullRequest?.agentVerdict, 'approve');
+  assert.equal('agentVerdict' in byId['101'].pullRequest!, false);
 });

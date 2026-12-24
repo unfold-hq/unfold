@@ -67,6 +67,13 @@ test('a pull request whose CI did not pass is listed under Needs you, not Ready 
   assert.deepEqual([counts.review, counts.needsYou], [3, 1]);
 });
 
+test('a review row keeps the agent verdict after its Run left the recent Runs', () => {
+  const row = { ...nowData().waiting[0], id: '788', state: 'awaiting_review', title: 'Change 788', closeReason: null, latestShift: null, pullRequest: { url: '', number: null, agentVerdict: 'approve' } };
+  const markup = waiting => nowMarkup(view({ data: { ...nowData(), waiting: [waiting], recent: [] } }), options, nowAt);
+  assert.match(markup(row), /Agent approved/);
+  assert.doesNotMatch(markup({ ...row, pullRequest: { url: '', number: null } }), /Agent approved/);
+});
+
 test('a waiting row says why it waits and what to do, in words every pointer can read', () => {
   const html = nowMarkup(view(), options, nowAt);
   assert.match(html, /Every Round ran/, 'plan_exhausted in needs_human says what happened, without hedging');

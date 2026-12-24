@@ -43,7 +43,8 @@ export type PloegClientClaim = { run: { id: string; workItemId: string; shiftId:
 /** Whether a Work Item's pull request merges into its base branch, as Ploeg's review poll last confirmed it (Ploeg ADR-0040). */
 export type PloegMergeState = 'clean' | 'conflicted' | 'unknown';
 /** A Work Item's pull request as Ploeg reports it. `mergeState` is null when Ploeg did not report one; `number`, `baseBranch` and `checkedAt` are null when unknown. `mergedAt` is there once it merged. */
-export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null; mergedAt?: string };
+/** The pull request Ploeg opened for a Work Item. `agentVerdict` is the verdict of the latest reading Run of its latest Shift, absent when that Run gave none. */
+export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null; mergedAt?: string; agentVerdict?: 'approve' | 'request_changes' | 'inconclusive' };
 export type PloegRun = { id: string; workItemId: string; shiftId: string | null; team: string; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; expiresAt: string | null; outcome: string | null; summary: string; stuckReason: string; links: string[]; findings: string; verdict: string; problem: string; solution: string; failureReason: string | null; authorizedUsd: number; usage: { inputTokens?: number; outputTokens?: number; costUsd?: number; cacheReadInputTokens?: number; models?: string[] } | null; costStatus: PloegCostStatus; keyAlias: string | null; limits?: PloegRunLimits; harness?: string | null } & PloegBlackboardRun;
 /** A shadow reviewer's Run (Ploeg ADR-0096) carries `shadow: true`; any other Run leaves it out. */
 export type PloegBlackboardRun = { shadow?: true };
@@ -122,7 +123,7 @@ export type PloegNow = { demo: boolean; teams: string[]; waiting: PloegNowItem[]
 export type PloegNowTruncatedState = 'awaiting_review' | 'needs_human' | 'proposed' | 'leased' | 'queued';
 /** How many Work Items Now reads per team and state before it marks that state truncated. */
 export const nowStateCap = 200;
-/** How many waiting Work Items of each kind Now reads pull request facts for, per read: ready for review, and approved by the agent reviewers. */
+/** How many waiting Work Items of each kind Now reads pull request facts for, per read, the latest changed first as the page lists them: ready for review, and approved by the agent reviewers. */
 export const reviewRowsRead = 10;
 const questionRowsRead = 10;
 const budgetEventsRead = 100;
@@ -393,6 +394,7 @@ function clientWait(value: unknown): PloegClientWait {
   return { reason: 'start_from_claude_code', message: field(data.message, 4096), actsFor: nullable(data.actsFor, entry => field(entry, 256)), handedBy: nullable(data.handedBy, entry => field(entry, 256)), runId: identifier(typeof data.runId === 'number' ? String(data.runId) : data.runId), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes) };
 }
 const mergeStates: PloegMergeState[] = ['clean', 'conflicted', 'unknown'];
+const agentVerdicts = ['approve', 'request_changes', 'inconclusive'] as const;
 /** The values of each enum in Ploeg's operator contract that this client accepts; `test/ploeg-contract.test.ts` checks them against Ploeg's published schema. */
 const findingAnswerStatuses = ['fixed', 'disagree', 'out_of_scope', 'deferred'] as const;
 export const ploegAccepted = Object.freeze({ findingAnswerStatuses, workItemStates: [...states, ...Object.keys(ploegStateAliases)], runStates, runCostStatuses, askStates, askCostStatuses, mergeStates, refusalCodes, refusalCodesAhead });
@@ -401,7 +403,8 @@ function pullRequest(value: unknown): PloegPullRequest {
   const number = data.number === undefined || data.number === null ? null : numeric(data.number, true);
   if (number === 0) throw invalid();
   const mergeState = data.mergeState === undefined ? null : field(data.mergeState, 32);
-  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt), ...(data.mergedAt === undefined || data.mergedAt === null ? {} : { mergedAt: timestamp(data.mergedAt) }) };
+  const agentVerdict = agentVerdicts.find(entry => entry === data.agentVerdict);
+  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt), ...(data.mergedAt === undefined || data.mergedAt === null ? {} : { mergedAt: timestamp(data.mergedAt) }), ...(agentVerdict ? { agentVerdict } : {}) };
 }
 function provenance(data: Record<string, unknown>): Pick<PloegItem, 'sourceWorkItemId' | 'createdKind' | 'ready'> {
   const source = data.sourceWorkItemId ?? data.source_work_item_id;
@@ -1902,13 +1905,16 @@ export class PloegClient {
     const proposed = await this.proposed(user, fresh);
     const order: Record<string, number> = { awaiting_review: 0, needs_human: 1, proposed: 2 };
     const rows = [...reads.flatMap(read => read.items), ...proposed.items].map(nowItem);
-    await Promise.all(rows.filter(row => reviewRead(row) === 'ci').slice(0, reviewRowsRead).map(async row => {
+    const newestFirst = rows.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const readyForReview = newestFirst.filter(row => reviewRead(row) === 'ci');
+    for (const row of readyForReview) row.pullRequestUrl = row.pullRequest?.url ?? '';
+    await Promise.all(readyForReview.slice(0, reviewRowsRead).map(async row => {
       const play = await this.reviewPlay(row, fresh);
       applyReview(row, play);
       row.pullRequestUrl = row.pullRequest?.url || play.url || await this.reviewUrl(user, row.id, fresh);
     }));
-    await Promise.all(rows.filter(row => row.state === 'needs_human').slice(0, questionRowsRead).map(row => this.waitingQuestion(user, row, fresh)));
-    await Promise.all(rows.filter(row => reviewRead(row) === 'approved').slice(0, reviewRowsRead).map(row => this.reviewFacts(row, fresh)));
+    await Promise.all(newestFirst.filter(row => row.state === 'needs_human').slice(0, questionRowsRead).map(row => this.waitingQuestion(user, row, fresh)));
+    await Promise.all(newestFirst.filter(row => reviewRead(row) === 'approved').slice(0, reviewRowsRead).map(row => this.reviewFacts(row, fresh)));
     const truncated: PloegNowTruncatedState[] = [...states.filter(state => reads.some(read => read.state === state && read.truncated)), ...(proposed.truncated ? ['proposed' as const] : [])];
     return { rows: rows.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1)), truncated };
   }
