@@ -179,6 +179,8 @@ Run them from `apps/unfold` in a checkout of the release you install, after `mis
 
 ## 5. Set up sign-in
 
+With Zitadel, [Set up sign-in with Zitadel](set-up-sign-in-with-zitadel.md) replaces steps 1 to 4 below and the settings of [section 6](#6-choose-how-ploeg-attributes-changes): a script sets up Zitadel and writes these values. With another provider:
+
 1. Register the workbench at your identity provider as a public client with PKCE, client id `unfold`, redirect URI `<baseUrl>/api/auth/oidc/callback`, and the `openid`, `email` and `profile` scopes ([Signing in with the estate](../../apps/unfold/docs/operations/live.md#signing-in-with-the-estate)).
 2. Add it to the values:
 
@@ -202,7 +204,7 @@ Run them from `apps/unfold` in a checkout of the release you install, after `mis
 
 Every change Unfold makes in Ploeg names a person. The chart sets `ploeg.operator.attribution: asserted`: Ploeg accepts the person Unfold names in a header and records the change as *asserted*.
 
-To have Ploeg record changes as *proven* by the person's own sign-in, and refuse any change without that proof, set up person tokens on both sides and then `ploeg.operator.attribution: proven`:
+To have Ploeg record changes as *proven* by the person's own sign-in, and refuse any change without that proof, set up person tokens on both sides and then `ploeg.operator.attribution: proven`. Connecting a forge or tracker from Unfold's screens needs this. [Set up sign-in with Zitadel](set-up-sign-in-with-zitadel.md) is a complete, tested example. For another provider, such as Authentik:
 
 | Where | Setting |
 | --- | --- |

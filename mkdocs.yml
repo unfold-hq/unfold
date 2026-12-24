@@ -63,6 +63,7 @@ nav:
       - Protect data at rest and in transit: how-to/protect-data-at-rest-and-in-transit.md
       - Install from one settings file: how-to/install-from-one-settings-file.md
       - Self-host the whole stack in the EU: how-to/self-host-the-whole-stack.md
+      - Set up sign-in with Zitadel: how-to/set-up-sign-in-with-zitadel.md
       - Keep the agent-standards catalogue current: how-to/keep-the-agent-standards-catalogue-current.md
       - Operate Ploeg:
           - Overview: ploeg/index.md

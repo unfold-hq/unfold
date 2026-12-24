@@ -1,0 +1,175 @@
+name: unfold-zitadel
+
+x-postgres: &postgres
+  image: public.ecr.aws/docker/library/postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+    interval: 2s
+    retries: 60
+
+services:
+  proxy:
+    image: public.ecr.aws/docker/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    networks:
+      default:
+        aliases: [auth.localhost, unfold.localhost]
+    healthcheck:
+      test: ["CMD", "test", "-s", "/data/caddy/pki/authorities/local/root.crt"]
+      interval: 2s
+      retries: 30
+
+  zitadel-database:
+    <<: *postgres
+    environment:
+      POSTGRES_PASSWORD: example-only
+
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323
+    command: start-from-init --masterkeyFromEnv
+    user: "0"
+    environment:
+      ZITADEL_MASTERKEY: example-only-32-characters-long!
+      ZITADEL_TLS_ENABLED: "false"
+      ZITADEL_EXTERNALDOMAIN: auth.localhost
+      ZITADEL_EXTERNALPORT: "8443"
+      ZITADEL_EXTERNALSECURE: "true"
+      ZITADEL_DATABASE_POSTGRES_HOST: zitadel-database
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: example-only
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: example-only
+      ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+      ZITADEL_DEFAULTINSTANCE_OIDCSETTINGS_ACCESSTOKENLIFETIME: 5m
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_ALLOWREGISTER: "false"
+      ZITADEL_DEFAULTINSTANCE_RESTRICTIONS_DISALLOWPUBLICORGREGISTRATION: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: https://auth.localhost:8443/ui/v2/login
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: https://auth.localhost:8443/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: https://auth.localhost:8443/ui/v2/login/logout?post_logout_redirect=
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: Example
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: ada@example.com
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_FIRSTNAME: Ada
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_LASTNAME: Example
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_ADDRESS: ada@example.com
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_VERIFIED: "true"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: Example-only-1
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
+      ZITADEL_FIRSTINSTANCE_PATPATH: /tokens/configure
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: configure
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: Sets up this example
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /tokens/login
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_USERNAME: login
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: Zitadel's sign-in page
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+    volumes:
+      - tokens:/tokens
+    depends_on:
+      zitadel-database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 2s
+      retries: 90
+
+  zitadel-login:
+    image: ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf
+    user: "0"
+    environment:
+      HOSTNAME: 0.0.0.0
+      ZITADEL_API_URL: http://zitadel:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /tokens/login
+      CUSTOM_REQUEST_HEADERS: "Host:auth.localhost:8443"
+    volumes:
+      - tokens:/tokens:ro
+    depends_on:
+      zitadel:
+        condition: service_healthy
+
+  configure:
+    profiles: [configure]
+    image: ghcr.io/unfold-hq/unfold:${UNFOLD_VERSION:?Set UNFOLD_VERSION to the Unfold release of this checkout, such as 0.4.0-rc.230}
+    user: "0"
+    entrypoint: ["node", "/app/ops/zitadel/example.mjs"]
+    command: []
+    environment:
+      UNFOLD_VERSION: ${UNFOLD_VERSION}
+      ZITADEL_URL: https://auth.localhost:8443
+      UNFOLD_URL: https://unfold.localhost:8443
+      ADMIN: ada@example.com
+      ZITADEL_TOKEN_FILE: /tokens/configure
+      NODE_EXTRA_CA_CERTS: /certificates/caddy/pki/authorities/local/root.crt
+    volumes:
+      - .:/app/ops/zitadel
+      - tokens:/tokens:ro
+      - certificates:/certificates:ro
+    depends_on:
+      proxy:
+        condition: service_healthy
+      zitadel-login:
+        condition: service_healthy
+
+  ploeg-database:
+    <<: *postgres
+    profiles: [unfold]
+    environment:
+      POSTGRES_PASSWORD: example-only
+      POSTGRES_DB: ploeg
+
+  ploeg:
+    profiles: [unfold]
+    image: ghcr.io/ploeg-hq/ploegd:${PLOEG_VERSION:-unset}
+    env_file:
+      - path: settings/ploeg.env
+        required: false
+    environment:
+      SSL_CERT_FILE: /settings/ca.crt
+      PLOEG_CONFIG: /settings/ploeg.yaml
+      PLOEG_DATABASE_URL: postgres://postgres:example-only@ploeg-database:5432/ploeg?sslmode=disable
+      PLOEG_WORKER_SIGNING_KEY: example-only-worker-signing-key-0123456789
+      PLOEG_WORKER_BOOTSTRAPS: "[]"
+      PLOEG_WORKER_LLM_POLICIES: "[]"
+      LITELLM_ADMIN_URL: http://no-gateway-in-this-example.invalid
+      LITELLM_MASTER_KEY: example-only
+      PLOEG_SECRET_STORE: openbao
+      PLOEG_SECRET_STORE_OPENBAO_ADDR: https://no-secret-store-in-this-example.invalid
+      PLOEG_SECRET_STORE_OPENBAO_ROLE: ploeg
+    volumes:
+      - ./settings:/settings:ro
+    depends_on:
+      ploeg-database:
+        condition: service_healthy
+
+  unfold:
+    profiles: [unfold]
+    image: ghcr.io/unfold-hq/unfold:${UNFOLD_VERSION}
+    env_file:
+      - path: settings/unfold.env
+        required: false
+    environment:
+      UNFOLD_MODE: live
+      UNFOLD_CONFIG: /settings/unfold.json
+      NODE_EXTRA_CA_CERTS: /settings/ca.crt
+    volumes:
+      - ./settings:/settings:ro
+      - unfold:/data
+    depends_on:
+      - ploeg
+    healthcheck:
+      test: ["CMD", "node", "-e", "Promise.all(['http://127.0.0.1:4080/healthz','http://ploeg:8080/readyz'].map(u=>fetch(u).then(r=>r.ok||process.exit(1)))).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  certificates:
+  tokens:
+  unfold:

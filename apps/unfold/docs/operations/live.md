@@ -376,6 +376,8 @@ OAuth is optional on top: a workbench that registers a ClickUp OAuth application
 
 ## Signing in with the estate
 
+This section describes Authentik. For Zitadel, follow [Set up sign-in with Zitadel](../../../../docs/how-to/set-up-sign-in-with-zitadel.md).
+
 Register the workbench as an OAuth2 application at the estate's Authentik: a public client with PKCE, so no secret exists, client id `unfold`, redirect URI `<baseUrl>/api/auth/oidc/callback` matched strictly, the `openid`, `email` and `profile` scopes so groups are sent, and one scope mapping that turns membership into a role claim. At the second estate that is a blueprint in the Authentik blueprints ConfigMap next to the other applications, with groups `unfold-admins` and `unfold-operators` granted through the entitlements model rather than by hand. The profile then carries:
 
 ```json
@@ -550,9 +552,10 @@ What Unfold does with it:
 * At sign-in it keeps the person's access token, and the refresh token when the provider returns one, encrypted in its store and bound to that browser login. Signing out deletes them; store upkeep deletes them once the login expires. The browser never sees them.
 * Before each change it makes in Ploeg for a person, it exchanges the access token (`grant_type` `urn:ietf:params:oauth:grant-type:token-exchange`, `subject_token_type` access token, `audience` as configured) and sends the result as `X-Ploeg-Person-Token` beside the usual headers. It reuses the result until 30 seconds before it expires. Reads carry no person token.
 * A change through `unfold-mcp` over HTTP exchanges the access token of that request instead, once per request; Unfold neither keeps nor refreshes it. The Agents-window chat's tools use the person's kept sign-in.
+* A provider may answer a plain exchange with an opaque token, which Ploeg cannot verify; Zitadel does. Unfold then asks once more with `requested_token_type` `urn:ietf:params:oauth:token-type:jwt`, and asks for a JWT at once from then on. A provider that has only opaque tokens to give leaves the change unproven, and the Status page points to the person-token settings.
 * When it cannot get a token, the change goes out as before, with the person named by Unfold, and the Status page tells that person in plain words. An expired access token is refreshed first when a refresh token is kept. An administrator acting for someone else's session never sends one.
 
-What the identity provider and Ploeg need:
+What the identity provider and Ploeg need, with Authentik as the example. For Zitadel, a script sets up both sides ([Set up sign-in with Zitadel](../../../../docs/how-to/set-up-sign-in-with-zitadel.md)):
 
 * **The sign-in provider.** Authentik exchanges only an access token it still holds. Its access tokens last as long as the provider's access token validity (one hour by default), and Unfold sessions last `sessionHours` (twelve by default). For proof to last the whole session, allow the `refresh_token` grant on the provider, give it the `offline_access` scope mapping and add `offline_access` to `auth.oidc.scopes`. Without that, proof lapses an hour after sign-in, and the Status page asks the person to sign in again.
 * **Ploeg.** Unfold's consumer in `PLOEG_OPERATOR_CONSUMERS` lists `"audiences": ["ploeg-for-unfold"]`. `PLOEG_OPERATOR_PERSON_ISSUER` is the issuer of the exchanged tokens; for Authentik's global issuer that is `https://authentik.example/`. Set `PLOEG_OPERATOR_PERSON_SUBJECT_NAMESPACE` to Unfold's account namespace: `auth.oidc.subjectNamespace`, or `auth.oidc.issuer` when that is unset. Ploeg derives the person's id from that namespace and the token's subject. That id must equal the Unfold account id Unfold puts in `X-Ploeg-Actor`, or Ploeg refuses every change with `actor_conflict`.

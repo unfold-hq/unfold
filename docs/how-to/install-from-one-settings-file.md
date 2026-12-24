@@ -74,7 +74,7 @@ Keep a copy of `unfold-store-key` in your vault: without it, what Unfold stored 
 
 **The route for webhooks.** Send `/webhooks/` on the host of `webhookUrl` to the Service `ploeg`, port 8080. The chart makes no Ingress for it.
 
-**Identity provider.** In authentik that is an application with a public provider for sign-in, a second provider for the exchanged token, and a confidential client that may only exchange tokens ([Proving people to Ploeg](../../apps/unfold/docs/operations/live.md#proving-people-to-ploeg)). Where one confidential client does both, give `signIn.clientId` and `signIn.tokenExchange.clientId` the same id. Three things about the exchanged token decide whether Ploeg accepts a person:
+**Identity provider.** With Zitadel, a script does this for you and writes the `signIn` part of the file ([Set up sign-in with Zitadel](set-up-sign-in-with-zitadel.md)). In authentik that is an application with a public provider for sign-in, a second provider for the exchanged token, and a confidential client that may only exchange tokens ([Proving people to Ploeg](../../apps/unfold/docs/operations/live.md#proving-people-to-ploeg)). Where one confidential client does both, give `signIn.clientId` and `signIn.tokenExchange.clientId` the same id. Three things about the exchanged token decide whether Ploeg accepts a person:
 
 * it carries the groups claim, as the sign-in does;
 * it names the person by the same `sub` as the sign-in;

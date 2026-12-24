@@ -52,7 +52,7 @@ Test files link to the file; the JSON names the tests in each file that carry th
 
 | Integration | Unfold claims | Fakes and unit tests | Deterministic runs | Live, opt-in | Desktop probe | Strongest proof | Not proven |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [OIDC sign-in](provision-and-deprovision-people.md) | Signs people in through an OpenID Connect provider and maps groups to roles | [api-oidc.test.ts](../../test/api-oidc.test.ts) (2) | none | `npm run test:mcp-e2e`: real Authentik in Docker Compose; signs in on Authentik's own login page; no model call | none | Live, opt-in |  |
+| [OIDC sign-in](provision-and-deprovision-people.md) | Signs people in through an OpenID Connect provider and maps groups to roles | [api-oidc.test.ts](../../test/api-oidc.test.ts) (2) | none | `npm run test:mcp-e2e`: real Authentik and real Zitadel in Docker Compose; signs in on their own login pages, and through Zitadel proves the person to a real Ploeg; no model call | none | Live, opt-in |  |
 | [SCIM 2.0](provision-and-deprovision-people.md) | Creates, updates and deactivates people and groups that an identity provider pushes | [identity-scim.test.ts](../../test/identity-scim.test.ts) (2) | none | none | none | Fakes only | Never driven by a real identity provider's SCIM client. |
 | [Shared Signals (SSF, CAEP and RISC)](provision-and-deprovision-people.md) | Receives signed Security Event Tokens that end sessions or turn accounts off | [identity-shared-signals.test.ts](../../test/identity-shared-signals.test.ts) (2) | none | none | none | Fakes only | Never received from a real SSF transmitter. |
 

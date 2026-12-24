@@ -34,6 +34,7 @@ export type PersonProofStatus = { state: 'proven' | 'degraded'; gap?: ProofGap; 
 
 const exchangeGrant = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const accessTokenType = 'urn:ietf:params:oauth:token-type:access_token';
+const jwtTokenType = 'urn:ietf:params:oauth:token-type:jwt';
 const earlyMs = 30_000;
 const fallbackLifetimeSeconds = 300;
 const maxTokenBytes = 8192;
@@ -52,6 +53,10 @@ const summaries: Record<ProofGap, string> = {
 
 function jwtShaped(value: unknown): value is string {
   return typeof value === 'string' && value.length <= maxTokenBytes && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(value);
+}
+
+function opaque(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && !jwtShaped(value);
 }
 
 function claimsOf(token: string): Record<string, unknown> {
@@ -91,6 +96,7 @@ export class PersonProof {
   private readonly carriedTokens = new WeakMap<RequestProof, Promise<string | undefined>>();
   private readonly rejections = new WeakMap<Response, { reason?: string }>();
   private readonly attribution: PloegAttribution | undefined;
+  private asksForJwt = false;
 
   constructor(settings: PersonTokenSettings, store: Store, options: { refresh?: RefreshTokens; fetch?: typeof fetch; now?: () => number; attribution?: PloegAttribution } = {}) {
     this.settings = settings;
@@ -268,22 +274,36 @@ export class PersonProof {
     return renewed;
   }
 
+  /**
+   * Trades a person's access token for one of Ploeg's audience. Ploeg verifies only a JWT, and a provider may answer a
+   * plain exchange with an opaque token: Zitadel does unless the request names the JWT token type, which other
+   * providers refuse. So the first opaque answer is asked again as a JWT, and once that works every later exchange asks
+   * for a JWT at once.
+   */
   private async exchange(grant: { accessToken: string; subject: string }): Promise<{ token: string; until: number }> {
+    let data = await this.requestExchange(grant.accessToken, this.asksForJwt);
+    if (!this.asksForJwt && opaque(data.access_token)) {
+      data = await this.requestExchange(grant.accessToken, true);
+      this.asksForJwt = jwtShaped(data.access_token);
+    }
+    const token = data.access_token;
+    if (opaque(token)) throw new ExchangeFailure('unconfigured');
+    if (!jwtShaped(token)) throw new ExchangeFailure('unreachable');
+    if (claimsOf(token).sub !== grant.subject) throw new ExchangeFailure('mismatch');
+    const now = this.now();
+    return { token, until: tokenExpiry(token, typeof data.expires_in === 'number' ? data.expires_in : undefined, now) - earlyMs };
+  }
+
+  private async requestExchange(accessToken: string, asJwt: boolean): Promise<Record<string, unknown>> {
     const secret = process.env[this.settings.clientSecretEnv];
     if (!secret) throw new ExchangeFailure('unconfigured');
-    const body = new URLSearchParams({ grant_type: exchangeGrant, client_id: this.settings.clientId, client_secret: secret, subject_token: grant.accessToken, subject_token_type: accessTokenType, audience: this.settings.audience });
+    const body = new URLSearchParams({ grant_type: exchangeGrant, client_id: this.settings.clientId, client_secret: secret, subject_token: accessToken, subject_token_type: accessTokenType, audience: this.settings.audience, ...(asJwt ? { requested_token_type: jwtTokenType } : {}) });
     let response: Response;
     try { response = await this.fetchImpl(this.settings.tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: body.toString(), signal: AbortSignal.timeout(requestTimeoutMs), redirect: 'error' }); }
     catch { throw new ExchangeFailure('unreachable'); }
     if (response.status === 400 || response.status === 401 || response.status === 403) { await response.body?.cancel().catch(() => undefined); throw new ExchangeFailure('refused'); }
     if (!response.ok) { await response.body?.cancel().catch(() => undefined); throw new ExchangeFailure('unreachable'); }
-    let data: Record<string, unknown>;
-    try { data = await response.json() as Record<string, unknown>; } catch { throw new ExchangeFailure('unreachable'); }
-    const token = data?.access_token;
-    if (!jwtShaped(token)) throw new ExchangeFailure('unreachable');
-    if (claimsOf(token).sub !== grant.subject) throw new ExchangeFailure('mismatch');
-    const now = this.now();
-    return { token, until: tokenExpiry(token, typeof data.expires_in === 'number' ? data.expires_in : undefined, now) - earlyMs };
+    try { return (await response.json() as Record<string, unknown> | null) ?? {}; } catch { throw new ExchangeFailure('unreachable'); }
   }
 
   private note(signIn: string, gap: ProofGap): void {
