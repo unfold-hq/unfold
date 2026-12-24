@@ -1,4 +1,4 @@
-import { PloegError } from './ploeg.ts';
+import { PloegError, type PloegConnectionRepository } from './ploeg.ts';
 import type { User } from './types.ts';
 
 /** A tracker connection as Ploeg reports it (Ploeg ADR-0195 sections 1 and 6): references and the account, never a secret. */
@@ -39,8 +39,17 @@ export type PloegBindResult = { binding: PloegBinding | null; created: boolean; 
 /** The binding body Unfold sends: the connection, the List by id, and registered Work Target keys only (rule R11). */
 export type PloegBindInput = { connection: string; scope: { id: string }; default: string; allow: string[]; label?: string };
 
-/** A Work Target a person registered at runtime (Ploeg ADR-0193), which Ploeg's connections read leaves out. */
-export type PloegWorkTarget = { key: string; state: string; forge: string; repository: string; branch: string; readiness: 'ready' | 'not_ready' | 'unknown' };
+/** A Work Target as Ploeg's targets read reports it (Ploeg ADR-0193): from the configuration, or registered at runtime, which Ploeg's connections read leaves out. */
+export type PloegWorkTarget = { key: string; source: 'runtime' | 'static'; state: string; forge: string; repository: string; branch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; prepareAvailable: boolean };
+
+/** The active Work Targets registered at runtime, as the repositories Ploeg's connections read would report, without the ones it did report. */
+export function runtimeRepositories(targets: PloegWorkTarget[], reported: PloegConnectionRepository[]): PloegConnectionRepository[] {
+  const known = new Set(reported.map(repository => repository.key));
+  return targets.filter(target => target.source === 'runtime' && target.state === 'active' && !known.has(target.key)).map(target => {
+    const [owner = '', ...rest] = target.repository.split('/');
+    return { key: target.key, label: target.key, forge: target.forge, owner, repo: rest.join('/'), baseBranch: target.branch, readiness: target.readiness, reason: target.reason, lastForgeEventAt: null, boards: [], prepareAvailable: target.prepareAvailable };
+  });
+}
 
 /**
  * Ploeg's connection, Scope read and binding routes, as one interface so the onboarding can be built and tested
@@ -183,8 +192,8 @@ export function workTarget(value: unknown): PloegWorkTarget {
   const data = object(value);
   const readiness = data.readiness && typeof data.readiness === 'object' ? data.readiness as Record<string, unknown> : {};
   return {
-    key: optional(data.key, 128) ?? '', state: optional(data.state, 64) ?? '', forge: optional(data.forge, 128) ?? '',
+    key: optional(data.key, 128) ?? '', source: oneOf(data.source, ['runtime', 'static'] as const, 'runtime'), state: optional(data.state, 64) ?? '', forge: optional(data.forge, 128) ?? '',
     repository: optional(data.repository, 300) ?? '', branch: optional(data.branch, 255) ?? '',
-    readiness: oneOf(readiness.state, ['ready', 'not_ready'] as const, 'unknown'),
+    readiness: oneOf(readiness.state, ['ready', 'not_ready'] as const, 'unknown'), reason: optional(readiness.reason, 2000) ?? '', prepareAvailable: readiness.prepareAvailable === true,
   };
 }

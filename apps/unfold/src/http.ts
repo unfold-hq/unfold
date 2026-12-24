@@ -338,14 +338,16 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const cardArt = new CardArtGenerator(config);
   const upkeep = new StoreUpkeep(store, errors);
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
-  const onboarding = new Onboarding({ store, ploeg, config, insight, stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
+  const connectionApi = new HttpPloegConnectionApi((user, path, options) => ploeg.operatorCall(user, path, options));
+  const targets = (user: User) => connectionApi.targets(user);
+  const onboarding = new Onboarding({ store, ploeg, config, insight, targets, stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
   const clickup = new ClickUpOnboarding({
-    steps: onboarding, api: new HttpPloegConnectionApi((user, path, options) => ploeg.operatorCall(user, path, options)), reads: ploeg, connections: trackerConnections, config, store, demo: ploeg.isDemo,
+    steps: onboarding, api: connectionApi, reads: ploeg, connections: trackerConnections, config, store, demo: ploeg.isDemo,
     personal: user => { try { const login = links?.describe(user.id, 'clickup').login; return { ids: [], names: login ? [user.name, login] : [user.name] }; } catch { return { ids: [], names: [user.name] }; } },
     audit: change => audit.record({ actor: auditActor(change.user), tenants: [change.tenant], fact: { kind: 'entity', action: change.action, entity: { type: change.entity, uid: change.uid, name: change.name, data: change.data }, outcome: 'success' } }),
   });
   agentHost?.automations.useBoundLists(clickup);
-  const readinessPrepare = new ReadinessPrepare({ store, ploeg, onboarding });
+  const readinessPrepare = new ReadinessPrepare({ store, ploeg, onboarding, targets });
   onboarding.useReadiness(readinessPrepare);
   const reports = new ReportService(store, config, applicationVersion, undefined, { jobs });
   const secrets = knownSecrets(config);

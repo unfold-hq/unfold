@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { PloegError, type PloegAdmitted, type PloegCancellation, type PloegClient, type PloegConnectionRepository, type PloegConnections, type PloegPrepareAdmission, type PloegTeam } from './ploeg.ts';
+import { PloegError, type PloegAdmitted, type PloegCancellation, type PloegClient, type PloegConnectionRepository, type PloegPrepareAdmission, type PloegTeam } from './ploeg.ts';
+import { runtimeRepositories, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import type { ChecklistAction, ChecklistLine, Onboarding, TeamBudget } from './onboarding.ts';
 import { defaultTenant } from './tenancy.ts';
 import type { User } from './types.ts';
@@ -21,7 +22,7 @@ export type ReadinessLines = { prepare: ChecklistLine; review: ChecklistLine | n
 type PreparePloeg = Pick<PloegClient, 'connections' | 'routing' | 'admitPrepare' | 'decide' | 'detail'> & { readonly isDemo: boolean };
 type Gate = Pick<Onboarding, 'manages' | 'admit' | 'pullRequestOpened'>;
 type StateStore = { getSecret<T>(id: string): T | undefined; setSecret(id: string, value: unknown): void };
-type Options = { store: StateStore; ploeg: PreparePloeg; onboarding: Gate; now?: () => Date };
+type Options = { store: StateStore; ploeg: PreparePloeg; onboarding: Gate; targets?: (user: User) => Promise<PloegWorkTarget[]>; now?: () => Date };
 
 const stateId = (tenant: string) => `readiness-prepare:${tenant}`;
 const keyPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
@@ -49,11 +50,12 @@ export class ReadinessPrepare {
   private readonly store: StateStore;
   private readonly ploeg: PreparePloeg;
   private readonly onboarding: Gate;
+  private readonly targets: (user: User) => Promise<PloegWorkTarget[]>;
   private readonly now: () => Date;
   private readonly locks = new Map<string, Promise<unknown>>();
 
   constructor(options: Options) {
-    this.store = options.store; this.ploeg = options.ploeg; this.onboarding = options.onboarding; this.now = options.now ?? (() => new Date());
+    this.store = options.store; this.ploeg = options.ploeg; this.onboarding = options.onboarding; this.targets = options.targets ?? (async () => []); this.now = options.now ?? (() => new Date());
   }
 
   /** The readiness Work Items Unfold remembers, by Work Target key. */
@@ -81,7 +83,7 @@ export class ReadinessPrepare {
       const stored = this.records()[target];
       const held = stored?.state === 'admitted' && stored.workItemId ? await this.follow(user, stored, true, true) : stored;
       if (held?.state === 'admitted') return { prepare: held, replayed: true };
-      const repository = (await this.ploeg.connections(user, true)).repositories.find(entry => entry.key === target);
+      const repository = await this.registered(user, target);
       if (!repository) throw new PloegError(404, 'ploeg_not_found', 'Ploeg reports no registered repository with that key.');
       if (repository.readiness === 'ready') throw new PloegError(409, 'target_already_ready', `${named(repository)} is ready already: its base branch has an AGENTS.md, so there is nothing to prepare.`);
       if (repository.prepareAvailable !== true) throw new PloegError(409, 'prepare_unavailable', `Ploeg does not offer a readiness pull request for ${named(repository)}${repository.reason ? `: ${repository.reason}` : '.'}`);
@@ -104,6 +106,11 @@ export class ReadinessPrepare {
       this.save(target, prepare);
       return { prepare, replayed: admitted.replayed };
     });
+  }
+
+  private async registered(user: User, target: string): Promise<PloegConnectionRepository | undefined> {
+    const configured = (await this.ploeg.connections(user, true)).repositories;
+    return configured.find(entry => entry.key === target) ?? runtimeRepositories(await this.targets(user), configured).find(entry => entry.key === target);
   }
 
   /**
@@ -130,14 +137,14 @@ export class ReadinessPrepare {
   }
 
   /**
-   * The Prepare and Review-and-merge stages for the checklist, from Ploeg's connections read and each live readiness
-   * Work Item. Seeing a readiness pull request open records `onboarding.first_agent_pr_opened` once per Tenant.
+   * The Prepare and Review-and-merge stages for the checklist, from the repositories Ploeg reports, configured and
+   * registered at runtime, and each live readiness Work Item. `unread` says Ploeg's runtime targets could not be read.
+   * Seeing a readiness pull request open records `onboarding.first_agent_pr_opened` once per Tenant.
    */
-  async lines(user: User, input: { connections: PloegConnections | null; teams: PloegTeam[] | null; budget: TeamBudget[]; manage: boolean; fresh: boolean }): Promise<ReadinessLines> {
-    const { connections, budget, manage } = input;
+  async lines(user: User, input: { repositories: PloegConnectionRepository[]; unread: boolean; teams: PloegTeam[] | null; budget: TeamBudget[]; manage: boolean; fresh: boolean }): Promise<ReadinessLines> {
+    const { repositories, unread, budget, manage } = input;
     const records: Record<string, PrepareRecord> = {};
     for (const [key, record] of Object.entries(this.records())) records[key] = record.state === 'admitted' && record.workItemId ? await this.follow(user, record, input.fresh, manage) : record;
-    const repositories = connections?.repositories ?? [];
     const teams = new Map((input.teams ?? []).map(team => [team.id, team]));
     const confirmed = budget.filter(entry => entry.confirmed && entry.spendCap);
     const prepareChecks: ChecklistLine[] = [];
@@ -183,7 +190,9 @@ export class ReadinessPrepare {
       prepareChecks.push({ id, stage: 7, title: name, status: 'pending', text, ...(manage ? {} : { fix: ask }), ...(actions.length ? { actions } : {}) });
     }
     const waiting = prepareChecks.filter(line => line.status !== 'ok' && line.status !== 'problem').length;
-    const prepare: ChecklistLine = prepareChecks.length
+    const prepare: ChecklistLine = unread && !prepareChecks.length
+      ? { id: 'prepare-repository', stage: 7, title: 'Prepare a repository', status: 'unknown', text: 'Ploeg’s registered repositories could not be read, so Unfold cannot tell whether one needs a readiness pull request.', fix: manage ? 'Check again in a minute.' : ask, ...(manage ? { action: { label: 'Check again', kind: 'refresh' as const } } : {}) }
+      : prepareChecks.length
       ? { id: 'prepare-repository', stage: 7, title: 'Prepare a repository', status: waiting ? 'pending' : prepareChecks.some(line => line.status === 'problem') ? 'problem' : 'ok', text: waiting ? 'A repository that misses only AGENTS.md can get one readiness pull request from Ploeg. A person confirms the cap first.' : 'Every repository that needed a readiness pull request has one, or says why it cannot.', checks: prepareChecks }
       : { id: 'prepare-repository', stage: 7, title: 'Prepare a repository', status: bindable.length ? 'ok' : 'pending', text: bindable.length ? 'Every prepared repository is ready.' : 'No registered repository needs a readiness pull request.' };
     const open = reviewChecks.filter(line => line.status !== 'ok').length;

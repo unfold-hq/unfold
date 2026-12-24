@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { PloegError, type PloegConnections, type PloegTeam } from './ploeg.ts';
+import { PloegError, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
+import { runtimeRepositories, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import type { ReadinessLines } from './readiness-prepare.ts';
 import { defaultTenant } from './tenancy.ts';
@@ -90,8 +91,8 @@ export type StoredEntries = { repositories(): { id: string; name: string; url: s
 type Recorder = { ingest(events: InsightEvent[], user: User): number };
 /** The line a later slice shows for a step this Ploeg serves, from what Unfold holds; none keeps the step's "Unfold adds its screen" line. */
 export type StepLines = (manage: boolean, context: { otherForges: string[]; user: User }) => Partial<Record<StepId, ChecklistLine>>;
-type Readiness = { lines(user: User, input: { connections: PloegConnections | null; teams: PloegTeam[] | null; budget: TeamBudget[]; manage: boolean; fresh: boolean }): Promise<ReadinessLines> };
-type Options = { pinned?: string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines };
+type Readiness = { lines(user: User, input: { repositories: PloegConnectionRepository[]; unread: boolean; teams: PloegTeam[] | null; budget: TeamBudget[]; manage: boolean; fresh: boolean }): Promise<ReadinessLines> };
+type Options = { pinned?: string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines; targets?: (user: User) => Promise<PloegWorkTarget[]> };
 
 const stateId = (tenant: string) => `onboarding:${tenant}`;
 const askAdmin = 'Ask an administrator to connect this.';
@@ -139,6 +140,7 @@ export class Onboarding {
   private readonly steps: PloegSteps;
   private readonly stored: StoredEntries;
   private readonly pinned: string;
+  private readonly targets: (user: User) => Promise<PloegWorkTarget[]>;
   private stepLines: StepLines | undefined;
   private readiness: Readiness | undefined;
 
@@ -148,6 +150,7 @@ export class Onboarding {
     this.stored = options.stored ?? { repositories: () => [], sources: () => 0 };
     this.pinned = options.pinned ?? pinnedRelease();
     this.stepLines = options.stepLines;
+    this.targets = options.targets ?? (async () => []);
   }
 
   /** Shows the lines `lines` gives for the steps this Ploeg serves, in place of their "Unfold adds its screen" line. */
@@ -298,15 +301,17 @@ export class Onboarding {
     const manage = this.manages(user);
     const storedRepositories = this.stored.repositories();
     const budget = (teams ?? []).map(entry => budgetOf(entry, state, manage));
-    const readiness = served['prepare-repository'] === true && this.readiness && !connections?.demo ? await this.readiness.lines(user, { connections, teams, budget, manage, fresh }).catch(() => null) : null;
+    const registered = served['register-repositories'] === true && !connections?.demo ? await this.targets(user).catch(() => null) : [];
+    const runtime = runtimeRepositories(registered ?? [], connections?.repositories ?? []);
+    const readiness = served['prepare-repository'] === true && this.readiness && !connections?.demo ? await this.readiness.lines(user, { repositories: [...connections?.repositories ?? [], ...runtime], unread: registered === null, teams, budget, manage, fresh }).catch(() => null) : null;
     if (readiness) Object.assign(state, this.read());
-    const stages = this.stages({ user, connections, teams, served, state, manage, storedRepositories, budget, readiness });
+    const stages = this.stages({ user, connections, runtime, teams, served, state, manage, storedRepositories, budget, readiness });
     this.track(user, state, stages);
     return { demo: Boolean(connections?.demo), manage, onboarding: Boolean(state.startedAt) && this.empty(), pinnedBundle: this.pinned, stages, installValues: manage ? installValues : [], storedRepositories, connections, reads, fetchedAt: this.now().toISOString(), budget };
   }
 
-  private stages(input: { user: User; connections: PloegConnections | null; teams: PloegTeam[] | null; served: Record<StepId, boolean | null>; state: StepState; manage: boolean; storedRepositories: ReturnType<StoredEntries['repositories']>; budget: TeamBudget[]; readiness: ReadinessLines | null }): ChecklistLine[] {
-    const { user, connections, teams, served, state, manage, storedRepositories, budget, readiness } = input;
+  private stages(input: { user: User; connections: PloegConnections | null; runtime: PloegConnectionRepository[]; teams: PloegTeam[] | null; served: Record<StepId, boolean | null>; state: StepState; manage: boolean; storedRepositories: ReturnType<StoredEntries['repositories']>; budget: TeamBudget[]; readiness: ReadinessLines | null }): ChecklistLine[] {
+    const { user, connections, runtime, teams, served, state, manage, storedRepositories, budget, readiness } = input;
     const step = (id: StepId) => this.steps.steps.find(entry => entry.id === id)!;
     const repositories = connections?.repositories ?? [];
     const boards = connections?.boards ?? [];
@@ -339,7 +344,11 @@ export class Onboarding {
       ? { id: 'connect-github', stage: 2, title: 'Connect GitHub', status: 'ok', configured: true, text: `Configured by the installation: Ploeg pushes to ${pair.forgeName} for ${github.length === 1 ? '1 repository' : `${github.length} repositories`}.` }
       : notServed('connect-github', 'Connect GitHub', 'Ploeg: a GitHub forge with its App id and private key (Connect GitHub as a forge in Ploeg’s docs).', secondForge));
 
-    const notReady = repositories.filter(repository => repository.readiness === 'not_ready');
+    const routed = [...repositories, ...runtime];
+    const notReady = routed.filter(repository => repository.readiness === 'not_ready');
+    const unchecked = routed.filter(repository => repository.readiness === 'unknown');
+    const unpreparable = notReady.filter(repository => !readiness || repository.prepareAvailable !== true);
+    const named = (entries: PloegConnectionRepository[]) => list(entries.map(repository => `${repository.owner}/${repository.repo}`));
     const count = (n: number) => n === 1 ? '1 repository' : `${n} repositories`;
     const activeStored = storedRepositories.filter(entry => entry.state === 'active');
     const offStored = storedRepositories.filter(entry => entry.state === 'off');
@@ -367,14 +376,18 @@ export class Onboarding {
 
     const manualPrepare = connections?.demo
       ? { id: 'prepare-repository', stage: 7, title: 'Prepare a repository', status: 'pending' as const, text: 'Demo · no readiness pull request opens, no Run starts and no money is spent.' }
-      : notServed('prepare-repository', 'Prepare a repository', 'Add an AGENTS.md at the root of the repository’s base branch by hand.', notReady.length ? ` ${list(notReady.map(repository => `${repository.owner}/${repository.repo}`))} ${notReady.length === 1 ? 'needs' : 'need'} one.` : '');
+      : notServed('prepare-repository', 'Prepare a repository', 'Add an AGENTS.md at the root of the repository’s base branch by hand.', notReady.length ? ` ${named(notReady)} ${notReady.length === 1 ? 'needs' : 'need'} one.` : '');
     lines.push(readiness?.prepare ?? manualPrepare);
 
-    lines.push(readiness?.review ?? (!repositories.length
+    lines.push(readiness?.review ?? (!routed.length
       ? { id: 'review-and-merge', stage: 8, title: 'Review and merge', status: 'pending', text: 'Waits for a registered repository.' }
-      : notReady.length
-        ? { id: 'review-and-merge', stage: 8, title: 'Review and merge', status: 'problem', text: `${list(notReady.map(repository => `${repository.owner}/${repository.repo}`))} ${notReady.length === 1 ? 'is' : 'are'} not ready, so Ploeg refuses work routed there.`, fix: manage ? 'Add an AGENTS.md at the root of the base branch. Ploeg checks again on the next task.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) }
-        : { id: 'review-and-merge', stage: 8, title: 'Review and merge', status: 'ok', configured: true, text: 'Every repository Ploeg routes to is ready for agents.' }));
+      : unpreparable.length
+        ? { id: 'review-and-merge', stage: 8, title: 'Review and merge', status: 'problem', text: `${named(unpreparable)} ${unpreparable.length === 1 ? 'is' : 'are'} not ready, so Ploeg refuses work routed there.`, fix: manage ? 'Add an AGENTS.md at the root of the base branch. Ploeg checks again on the next task.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) }
+        : notReady.length
+          ? { id: 'review-and-merge', stage: 8, title: 'Review and merge', status: 'pending', text: `Waits for the readiness pull request of ${named(notReady)}, or for an AGENTS.md you add yourself.` }
+          : unchecked.length
+            ? { id: 'review-and-merge', stage: 8, title: 'Review and merge', status: 'unknown', text: `Ploeg could not check whether ${named(unchecked)} ${unchecked.length === 1 ? 'is' : 'are'} ready for agents.`, fix: manage ? 'Check again in a minute.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) }
+            : { id: 'review-and-merge', stage: 8, title: 'Review and merge', status: 'ok', ...(runtime.length ? {} : { configured: true }), text: 'Every repository Ploeg routes to is ready for agents.' }));
 
     const prepared = readiness?.bindable.length ? ` Ready for a List now that its readiness pull request merged: ${list(readiness.bindable)}.` : '';
     const bind = boards.length
