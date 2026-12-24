@@ -149,6 +149,10 @@ test('Teams, spend caps and webhooks come from Ploeg’s Teams and connections r
   const uncapped = await setup(t, await withStore(t), fakePloeg({ teams: [team('bronze', null)] })).checklist(admin);
   assert.equal(line(uncapped.stages, 'install-spend-cap').status, 'problem');
   assert.match(line(uncapped.stages, 'install-spend-cap').fix!, /spend cap/);
+
+  const mixed = await setup(t, await withStore(t), fakePloeg({ teams: [team('bronze', dayCap), team('silver', null)] })).checklist(admin);
+  assert.equal(line(mixed.stages, 'install-spend-cap').status, 'warning', 'one Team without a cap does not hold back the Teams that have one');
+  assert.match(line(mixed.stages, 'install-spend-cap').text, /^silver has no spend cap/);
 });
 
 test('a dry run the installation has not opted in to turns its installation line red with the install value', async t => {
