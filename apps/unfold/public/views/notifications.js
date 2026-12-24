@@ -3,6 +3,7 @@ import { api } from '../core/api.js';
 import { escape, renderHtml, notify } from '../core/dom.js';
 import { badge, button, callout, emptyState, skeleton, table, timeAt } from '../core/ui.js';
 import { failureCallout, failureOf } from '../core/failure.js';
+import { proposedTriggers } from '../core/push-offer.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 
@@ -73,9 +74,10 @@ function channelBlock(channel) {
 
 function form(data) {
   const chosen = data.preferences;
+  const moments = proposedTriggers(chosen);
   const zone = chosen.quietHours?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const channels = data.channels.map(channel => check(`channel.${channel.id}`, channel.label, chosen.channels.includes(channel.id), channel.available ? '' : 'not configured', !channel.available)).join('');
-  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, chosen.triggers.includes(trigger.id))).join('') + check('handedOff', 'Notify me about work I handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready, from whichever app you handed it off');
+  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id))).join('') + check('handedOff', 'Notify me about work I handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready. This covers hand-offs from Unfold, your editor and Claude or ChatGPT, not a task you assign in the tracker itself: the moments above tell you about those');
   const quiet = chosen.quietHours;
   return `<form data-form="notify-preferences" class="settings-rows">
 <fieldset><legend class="settings-row-label">Send to</legend>${channels}</fieldset>
@@ -103,7 +105,7 @@ function render() {
   else if (!data.enabled) content = `<section class="card settings-card">${emptyState({ icon: 'bell', title: 'Notifications are off for you', body: 'An administrator turned them off with the notifications.push flag. Ask them to turn it on for you.', compact: true })}</section>`;
   else {
     const demo = data.demo ? callout({ tone: 'neutral', title: 'This is the demo', body: '<p>The demo saves your choices but sends no notifications.</p>' }) : '';
-    content = `${demo}<section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Work you handed off tells you unless you turn it off; choose the other moments yourself.</p></div></header><div class="card-body">${form(data)}</div></section>
+    content = `${demo}<section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off unless you turn that off.</p></div></header><div class="card-body">${form(data)}</div></section>
 <section class="card settings-card" aria-labelledby="notify-channels"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-channels">Channels</h2></div></header><div class="card-body settings-rows">${data.channels.map(channelBlock).join('')}</div></section>
 <section class="card settings-card" aria-labelledby="notify-recent"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-recent">Recent</h2></div></header><div class="card-body">${recent(data)}</div></section>`;
   }

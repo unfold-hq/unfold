@@ -1325,6 +1325,12 @@
   gap: var(--space-1);
 }
 
+.settings-card fieldset:has(> .flag-check) {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+
 .flag-serve {
   display: none;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
