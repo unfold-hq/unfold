@@ -182,7 +182,7 @@ function startLane(standings) {
   const failed = sources.length > 0 && errors.length === sources.length;
   const refused = new Map((Array.isArray(view.data?.refused) ? view.data.refused : []).map(entry => [`${entry.provider}:${entry.externalId}`, refusalSentence(entry)]));
   const queue = !start.loaded || failed ? null : startQueue(lists, standings, start.handed, { sources, connections: start.connections, refused });
-  return startCard({ queue, sources, error: failed ? errors[0] : '', errorCode: failed ? errorCode : '', room: roomOf(view.data), singleKeys: singleKeysEnabled(), demo: Boolean(view.data?.demo), board: chosenBoard(), all: start.all, include: start.include });
+  return startCard({ queue, sources, error: failed ? errors[0] : '', errorCode: failed ? errorCode : '', room: roomOf(view.data), singleKeys: singleKeysEnabled(), demo: Boolean(view.data?.demo), board: chosenBoard(), all: start.all, include: start.include, manage: state.bootstrap?.user?.role === 'admin' });
 }
 
 function snoozeOptions() {
@@ -201,12 +201,13 @@ function yoursCard() { return view.data ? `${linkedWaitingCard(view.linked?.sess
 function renderNow() {
   if (view.since === undefined) arrive();
   const handOver = state.bootstrap?.user?.role !== 'viewer' && taskSources().some(source => source.executionOwner === 'ploeg');
+  const connect = state.bootstrap?.user?.role === 'admin' && !taskSources().length;
   const fleet = fleetShown();
   const loop = !fleet && loopShown();
   const content = fleet && view.data
     ? fleetBoard(fleetModel({ now: view.data, summary: view.summary.data, linked: view.linked?.sessions, permissions: view.linked?.permissions, at: Date.now() }))
     : loop ? loopContent()
-    : nowMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+    : nowMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
   renderHtml(shell(`${pushOfferMarkup(offerKind(), { busy: offer.busy })}${content}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${startWorkButton()}` }));

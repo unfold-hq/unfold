@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { PloegError, PloegOperatorRefusal, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
-import { optInRefusals, pinnedRelease, ploegSteps, unavailableText, type ChecklistLine, type OptInRefusal, type PloegStep, type StepId } from './onboarding.ts';
+import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText, type Availability, type ChecklistLine, type OptInRefusal, type ShownRefusal, type StepId } from './onboarding.ts';
 import type { HandOverList } from './first-task.ts';
 import { findTaskProvider, type ServiceAccountGuide } from './task-providers/index.ts';
 import { apiRoot, type TaskTarget } from './tasks.ts';
@@ -10,7 +10,7 @@ import type { ConnectionSource, SourceBinding, TrackerConnection, TrackerConnect
 import type { AppConfig, User } from './types.ts';
 
 /** What the onboarding needs from the checklist backbone (slice S1) and the spend-cap gate (slice S6). */
-type Steps = { manages(user: User): boolean; admit(user: User, id: StepId, team?: string): Promise<void>; notOptedIn(user: User, step: StepId, code: OptInRefusal): void; available(user: User, id: StepId, fresh?: boolean): Promise<{ step: PloegStep; served: boolean | null }> };
+type Steps = { manages(user: User): boolean; admit(user: User, id: StepId, team?: string): Promise<void>; notOptedIn(user: User, step: StepId, code: OptInRefusal): void; optedIn(step: StepId): void; available(user: User, id: StepId, fresh?: boolean): Promise<Availability> };
 type Reads = { connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }> };
 type Pending = { user: string; signIn: string; at: string };
 /** What identifies the signed-in Admin's own ClickUp account: its immutable user ids where Unfold knows them, and the names and email addresses it goes by. */
@@ -32,7 +32,7 @@ export type ShownCheck = PloegBindingCheck;
 /** What Connect ClickUp shows: the member guide, which steps this Ploeg serves, the connections Ploeg holds and the Lists bound through them. */
 export type ClickUpView = {
   manage: boolean; demo: boolean; guide: { why: string; steps: string[]; docs: string; tokenLabel: string; tokenShape: string } | null;
-  steps: { connect: boolean | null; lists: boolean | null; bind: boolean | null };
+  steps: { connect: boolean | null; lists: boolean | null; bind: boolean | null }; refused: ShownRefusal | null;
   connections: { id: string; account: string; method: string; setAt: string | null; ploeg: { id: string; state: string; invalidReason: string | null } | null; sources: (ConnectionSource & { line: ChecklistLine })[] }[];
   unrecorded: { id: string; account: string; state: string }[];
 };
@@ -71,14 +71,14 @@ export class ClickUpOnboarding {
   /** What Connect ClickUp shows to `user`, with each bound List's state read from Ploeg again when Ploeg serves the binding read. */
   async view(user: User): Promise<ClickUpView> {
     const manage = this.options.steps.manages(user);
-    const served = async (id: StepId) => { try { return (await this.options.steps.available(user, id, true)).served; } catch { return null; } };
-    const [connect, lists, bind] = await Promise.all([served('connect-clickup'), served('read-scopes'), served('bind-lists')]);
-    const held = connect ? await this.options.api.trackerConnections(user).catch(() => null) : null;
+    const asked = async (id: StepId) => { try { return await this.options.steps.available(user, id, true); } catch { return { served: null, refused: null }; } };
+    const [{ served: connect, refused }, { served: lists }, { served: bind }] = await Promise.all([asked('connect-clickup'), asked('read-scopes'), asked('bind-lists')]);
+    const held = connect && !refused ? await this.options.api.trackerConnections(user).catch(() => null) : null;
     if (bind && manage) await this.refresh(user).catch(() => undefined);
     const recorded = new Set(this.held().map(connection => connection.ploeg.connection));
     const sources = this.connections.sources();
     return {
-      manage, demo: this.options.demo === true, guide: this.guide(), steps: { connect, lists, bind },
+      manage, demo: this.options.demo === true, guide: this.guide(), steps: { connect, lists, bind }, refused: refused ? shownRefusal(refused) : null,
       connections: this.held().map(connection => {
         const found = held?.find(entry => entry.id === connection.ploeg!.connection);
         return { id: connection.id, account: connection.account ?? '', method: connection.ploeg!.method, setAt: connection.tokenSetAt ?? null, ploeg: found ? { id: found.id, state: found.state, invalidReason: found.invalidReason } : null, sources: sources.filter(source => source.connection === connection.id).map(source => ({ ...source, line: sourceLine(source, manage) })) };
@@ -208,6 +208,7 @@ export class ClickUpOnboarding {
   }
 
   private async keep(user: User, connection: PloegTrackerConnection, method: string): Promise<TrackerConnection> {
+    this.options.steps.optedIn('connect-clickup');
     const personal = this.options.personal?.(user) ?? { ids: [], names: [user.name] };
     const own = new Set(personal.names.map(name => name.trim().toLowerCase()).filter(Boolean));
     const names = [connection.account?.email, connection.account?.login].filter((name): name is string => Boolean(name)).map(name => name.trim().toLowerCase());
@@ -297,6 +298,7 @@ export class ClickUpOnboarding {
     const name = typeof list.name === 'string' && list.name.trim() ? list.name.trim().slice(0, 100) : '';
     const body = { connection: connection.ploeg.connection, scope: { id: scope }, default: defaultKey, allow: allow.filter(key => key !== defaultKey), ...(name ? { label: name } : {}) };
     const dry = await this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, body, true));
+    this.options.steps.optedIn('bind-lists');
     if (input.dryRun === true || dry.checks.some(check => check.status === 'problem')) return { dryRun: true, checks: dry.checks, binding: dry.binding, created: false };
     let made: Awaited<ReturnType<PloegConnectionApi['bind']>>;
     try { made = await this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, body, false)); }

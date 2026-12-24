@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppConfig, User } from '../src/types.ts';
 import { Store } from '../src/store.ts';
-import { PloegClient, PloegError, type PloegConnections, type PloegTeam } from '../src/ploeg.ts';
+import { PloegClient, PloegError, type PloegConnections, type PloegTeam, type StepRead } from '../src/ploeg.ts';
 import { Onboarding, ploegSteps } from '../src/onboarding.ts';
 import { TrackerConnections } from '../src/tracker-connections.ts';
 import { ClickUpOnboarding, sourceLine, type ClickUpChange, type Personal } from '../src/clickup-onboarding.ts';
@@ -86,7 +86,7 @@ async function fakePloeg(t: TestContext): Promise<Fake> {
   return fake;
 }
 
-async function setup(t: TestContext, options: { served?: Record<string, boolean>; teams?: PloegTeam[]; scopesReleased?: boolean; personal?: Personal } = {}) {
+async function setup(t: TestContext, options: { served?: Record<string, StepRead>; teams?: PloegTeam[]; scopesReleased?: boolean; personal?: Personal } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-clickup-'));
   const file = join(directory, 'clickup.sqlite');
   const store = new Store(file);
@@ -121,6 +121,16 @@ test('while Ploeg does not serve the connection step, connecting is refused with
   await assert.rejects(clickup.connectWithToken(admin, { token: memberToken }), rejects('ploeg_step_unavailable', 503));
   await assert.rejects(clickup.lists(admin, 'tc-000000000000'), rejects('connection_not_found', 404));
   assert.deepEqual(writes(fake), []);
+});
+
+test('an installation that lets Unfold connect nothing shows the install value on Connect ClickUp, not a connection to paste a token into', async t => {
+  const { clickup, fake } = await setup(t, { served: { 'tracker-connections': { refused: 'permission_required' } } });
+  const view = await clickup.view(admin);
+  assert.equal(view.steps.connect, true, 'Ploeg serves the step');
+  assert.equal(view.refused?.code, 'permission_required');
+  assert.match(view.refused!.install!, /manageConnections: true/);
+  assert(!fake.seen.some(entry => entry.path.startsWith('tracker-connections')), 'the refused read is not sent again');
+  assert.equal((await (await setup(t)).clickup.view(admin)).refused, null);
 });
 
 test('the member token goes to Ploeg’s token flow once, and Unfold keeps the connection id and never the token', async t => {

@@ -597,6 +597,14 @@ test('an empty In flight card invites a hand-over when you can make one', () => 
   assert.doesNotMatch(nowMarkup(quiet, options, nowAt), /now-hand-over/, 'viewers and workbenches without a Ploeg task connection get no invitation');
 });
 
+test('an empty In flight card sends an Admin without a task source to Connections', () => {
+  const data = { ...nowData(), running: [], active: [] };
+  const quiet = view({ data, summary: summary({ totals: { workItems: { queued: 0 }, runs: { pending: 0 }, spend: {} } }) });
+  assert.match(nowMarkup(quiet, { ...options, connect: true }, nowAt), /Nothing in flight[\s\S]*No list or board is connected yet\.[\s\S]*href="#settings\/connections" id="now-connect"/);
+  assert.doesNotMatch(nowMarkup(quiet, options, nowAt), /now-connect/);
+  assert.doesNotMatch(nowMarkup(view({ data: nowData() }), { ...options, connect: true }, nowAt), /now-connect/, 'running work needs no pointer to the set-up');
+});
+
 test('a failed active group keeps the running Runs and adds nothing', () => {
   const data = { ...nowData(), active: [{ id: '186', team: 'bronze', state: 'queued', title: 'Queued', createdAt: at, updatedAt: at }], errors: { active: 'Ploeg timed out' } };
   assert.equal(waitingToRun(data), null);

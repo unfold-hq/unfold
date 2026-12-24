@@ -260,14 +260,15 @@ function toggle({ action, label, pressed }) {
  * The Start lane of the loop: the first `startLimit` tasks an agent can take, in the tracker's order, each saying why
  * it is there and opening the hand-off sheet, with the review room above them. Show all lists every task with a board
  * switch when there are several boards; Include adds the tasks agents cannot take, each with its reason. `board` is
- * the chosen connection id, or empty for all; it applies while every task shows.
- * @param {{ queue: object[]|null, sources: object[], error?: string, errorCode?: string, room: object|null, singleKeys?: boolean, demo?: boolean, board?: string, all?: boolean, include?: boolean }} input
+ * the chosen connection id, or empty for all; it applies while every task shows. `manage` offers Connections to an
+ * Admin while no task source hands work to Ploeg.
+ * @param {{ queue: object[]|null, sources: object[], error?: string, errorCode?: string, room: object|null, singleKeys?: boolean, demo?: boolean, board?: string, all?: boolean, include?: boolean, manage?: boolean }} input
  * @returns {string}
  */
-export function startCard({ queue, sources, error = '', errorCode = '', room, singleKeys = false, demo = false, board = '', all = false, include = false }) {
+export function startCard({ queue, sources, error = '', errorCode = '', room, singleKeys = false, demo = false, board = '', all = false, include = false, manage = false }) {
   const names = new Map(sources.map(source => [source.id, source.name]));
   let body;
-  if (!sources.length) body = emptyState({ icon: 'tasks', compact: true, title: 'No task connection hands work to Ploeg', body: 'An administrator connects your tracker’s list or board on Connections, with Ploeg running its work. Its open tasks show up here to hand off.' });
+  if (!sources.length) body = emptyState({ icon: 'tasks', compact: true, title: 'No task connection hands work to Ploeg', body: 'An administrator connects your tracker’s list or board on Connections, with Ploeg running its work. Its open tasks show up here to hand off.', actions: manage ? button({ label: 'Open Connections', icon: 'arrow', size: 'sm', href: '#settings/connections', id: 'start-connections' }) : '' });
   else if (error && !queue) body = emptyState({ icon: 'x-circle', compact: true, tone: 'danger', title: 'Could not list your tasks', body: `${escape(error)}${errorCodeNote(errorCode)}`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'start-reload', id: 'start-reload' }) });
   else if (!queue) body = skeleton({ rows: 3 });
   else if (!queue.length) body = emptyState({ icon: 'check-circle', compact: true, title: 'Nothing left to start', body: `Every open task is with Ploeg already. Make more work Ready in ${escape(trackerNames(sources))}.`, actions: button({ label: 'Open Tasks', size: 'sm', variant: 'ghost', href: '#tasks', id: 'start-tasks' }) });
