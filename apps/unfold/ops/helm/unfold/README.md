@@ -126,7 +126,7 @@ The pod has no Kubernetes token, does not mount the data volume and makes no HTT
 
 What it does not show:
 
-- Whether the new version opens your database, such as a valid store key that is not the key the database was written with. Back up before you upgrade.
+- Whether the new version opens your database, such as a valid store key that is not the key the database was written with. Back up before you upgrade, and let the upgrade [go back by itself](#an-upgrade-that-goes-back-by-itself).
 - Whether Ploeg, the gateway or a tracker answers. The [smoke test](#smoke-test) and the Status page show that after the upgrade.
 - A setting that depends on a Secret this same upgrade creates through `externalSecrets`, or on a folder that only the workbench mounts. A failure that may come from there is logged as `start_check.undecided` and does not stop the upgrade.
 
@@ -137,6 +137,37 @@ There is no check on a first install or on `helm rollback`, and Argo CD, which r
 | `startCheck.enabled` | `true` | Runs the check before an upgrade. |
 | `startCheck.timeoutSeconds` | `240` | How long the pod may take, image pull and waiting for a Secret included. Keep it below the timeout of `helm upgrade` or your HelmRelease, five minutes by default. |
 | `startCheck.resources` | 10m/128Mi requests, 1/512Mi limits | The check container. |
+
+## An upgrade that goes back by itself
+
+The start check stops most bad upgrades before anything changes. For the rest, let the tool that upgrades return to the release that ran before when the new one does not become ready.
+
+With Helm 4 (Helm 3 calls the flag `--atomic`):
+
+```sh
+helm upgrade unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n unfold \
+  -f values.live.local.yaml --rollback-on-failure --timeout 5m
+```
+
+With Flux, in the HelmRelease. `test.enable` also runs the [smoke test](#smoke-test) and goes back when that fails:
+
+```yaml
+spec:
+  timeout: 5m
+  test:
+    enable: true
+  upgrade:
+    remediation:
+      remediateLastFailure: true
+```
+
+Unfold does not answer from the moment its old pod stops until the tool gives up and starts it again. The timeout is therefore about as long as a failed upgrade keeps Unfold down. Keep it above `startCheck.timeoutSeconds`. Flux adds that time once more for every number in `remediation.retries`, so leave it out: a version that does not start once rarely starts the second time.
+
+What does not go back:
+
+- Unfold's database. The older version starts on it as the newer one left it. That is the promise from one stable release to the one before it ([compatibility](../../../../../docs/operations/compatibility.md)), and it held when 0.4.0-rc.226 started on a database that newer versions had used, twenty candidates later. Older than that: restore the backup.
+- Ploeg's database, on which the release before still runs ([Recover from a failed upgrade](../../../../ploeg/docs/how-to/recover-from-a-failed-upgrade.md)).
+- A Secret you changed. The older version reads the new content.
 
 ## Product events and export
 
