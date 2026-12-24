@@ -153,6 +153,13 @@ function json(res: ServerResponse, status: number, value: unknown): void {
   res.end(JSON.stringify(value));
 }
 
+/** Sends the browser of a failed single sign-on back to the sign-in page, which words the code, and logs why. */
+function returnToSignIn(res: ServerResponse, error: any): void {
+  const code = String(error?.code || 'oidc_failed');
+  console.error(JSON.stringify({ level: 'warn', event: 'login.failed', method: 'oidc', code, message: String(error?.message || '').slice(0, 300) }));
+  res.writeHead(303, { Location: `/?login_error=${encodeURIComponent(code.replace(/[^a-z0-9_]/gi, '').slice(0, 40))}` });
+}
+
 /** Where the OpenAPI description of this API lives, served read-only at `GET /api/openapi.yaml`. */
 export const openApiDocument = new URL('../docs/contracts/openapi.yaml', import.meta.url);
 
@@ -613,7 +620,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         const editor = url.searchParams.get('editor') ?? undefined;
         if (editor !== undefined && !auth.editorPending(editor)) return fault(404, 'editor_login_unknown', 'This editor sign-in is unknown or has expired. Start it again from your editor.');
         const browser = auth.beginBrowserFlow(req);
-        res.writeHead(303, { Location: await oidc.begin(browser.binding, editor), 'Set-Cookie': browser.cookie });
+        try { res.writeHead(303, { Location: await oidc.begin(browser.binding, editor), 'Set-Cookie': browser.cookie }); }
+        catch (error) { returnToSignIn(res, error); }
         res.end();
         return;
       }
@@ -627,9 +635,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (proof && identity.tokens) proof.remember(issued.signIn, identity.id, identity.subject, identity.tokens);
           if (identity.editor) auth.claimEditor(identity.editor, issued.user);
           res.writeHead(303, { Location: identity.editor ? `/#editor-sign-in/${encodeURIComponent(identity.editor)}` : '/', 'Set-Cookie': issued.cookie });
-        } catch (error: any) {
-          console.error(JSON.stringify({ level: 'warn', event: 'login.failed', method: 'oidc', code: String(error?.code || 'oidc_failed'), message: String(error?.message || '').slice(0, 300) }));
-          res.writeHead(303, { Location: `/?login_error=${encodeURIComponent(String(error?.code || 'oidc_failed').replace(/[^a-z0-9_]/gi, '').slice(0, 40))}` });
+        } catch (error) {
+          returnToSignIn(res, error);
         }
         res.end();
         return;

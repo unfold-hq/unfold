@@ -345,16 +345,15 @@ paths:
       tags: [Identity]
       operationId: beginOidcSignIn
       summary: 'Redirect to the single sign-on provider'
-      description: 'Starts an authorization-code request with PKCE, `state` and `nonce`. With `editor`, the sign-in completes that editor ticket; an unknown, expired or claimed one answers 404 `editor_login_unknown`.'
+      description: 'Starts an authorization-code request with PKCE, `state` and `nonce`. With `editor`, the sign-in completes that editor ticket; an unknown, expired or claimed one answers 404 `editor_login_unknown`. When the provider cannot be reached or its settings cannot be read, the browser goes back to the sign-in page at `/?login_error=<code>`, for example `oidc_discovery`.'
       x-unfold-requires: [oidc]
       security: []
       parameters:
         - { name: editor, in: query, required: false, schema: { type: string } }
       responses:
-        '303': { description: Redirect to the provider. }
+        '303': { description: 'Redirect to the provider, or to `/?login_error=<code>`.' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-        '502': { $ref: '#/components/responses/BadGateway' }
   /api/auth/oidc/callback:
     get:
       tags: [Identity]
