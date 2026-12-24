@@ -1,214 +1,242 @@
-import { state } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, renderHtml, notify } from '../core/dom.js';
-import { button, callout, connectionsRefused, skeleton } from '../core/ui.js';
-import { shell } from '../shell.js';
+import { renderHtml, announce, notify } from '../core/dom.js';
+import { clickupMarkup, formReady, freshForm, freshView, leadsNowhere, listIdFrom, onlyWayDown, withOnlyChoices } from '../core/clickup.js';
+import { shell, underConnections } from '../shell.js';
+import { confirmAction } from './dialogs.js';
 
-const fresh = () => ({ data: null, error: '', busy: false, tokenError: '', map: null, level: null, trail: [], levelError: '', checks: null, bindError: '', connection: '', list: '', listName: '', team: '', repository: '', allow: [] });
-const view = fresh();
+const base = '/api/onboarding/clickup';
+const view = freshView();
+onForget(() => Object.assign(view, freshView()));
+let reading = 0;
 
-const optIn = {
-  'connections_not_accepted': 'Ploeg does not accept connections from the screen on this installation yet.',
-  'bindings_not_accepted': 'The Team does not accept Lists from the screen yet.',
-  'permission_required': 'Unfold’s consumer in Ploeg lacks the permission for this step.',
-  'person_claim_required': 'Your sign-in lacks a claim Ploeg asks for this step.',
+const words = {
+  'tracker_unavailable': 'ClickUp did not answer just now. Try again in a minute.',
+  'unknown_connection': 'Unfold may not look inside this ClickUp connection yet. The person who installed Unfold allows it with readTrackers.',
+  'capability_missing': 'Unfold cannot show your Lists here.',
 };
-const tones = { ok: 'success', warning: 'attention', problem: 'danger', pending: 'neutral', unknown: 'neutral' };
-
-function stepNote(served, what) {
-  if (served === true) return '';
-  if (served === null) return callout({ tone: 'attention', title: `Ploeg could not be asked whether it can ${what}`, body: '<p>Check again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) });
-  return callout({ tone: 'neutral', title: `This Ploeg does not ${what} yet`, body: '<p>Unfold sends it nothing for this step. Settings → Connections names the Ploeg release that adds it and the configuration entry to use until then.</p>', actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
-}
-
-function guide(data) {
-  const memberGuide = data.guide;
-  if (!memberGuide) return '';
-  const token = `<form data-form="clickup-token" class="account-token"><div class="field"><label class="field-label" for="clickup-token">${escape(memberGuide.tokenLabel)}</label><input id="clickup-token" name="token" type="password" autocomplete="off" spellcheck="false" required aria-describedby="clickup-token-hint"><p class="field-hint" id="clickup-token-hint">Unfold hands it to Ploeg once and keeps no copy. It is never shown again.</p></div>${view.tokenError ? `<p class="field-error" role="alert">${escape(view.tokenError)}</p>` : ''}${button({ type: 'submit', label: 'Hand the token to Ploeg', variant: 'primary', size: 'sm', busy: view.busy })}</form>`;
-  const oauth = `<p>Does this installation have a ClickUp OAuth application? Then sign in as the member instead of pasting.</p>${button({ label: 'Sign in to ClickUp as the Unfold member', size: 'sm', action: 'clickup-oauth' })}`;
-  return `<section class="settings-section"><h2>Create the Unfold member</h2><p>${escape(memberGuide.why)}</p><ol>${memberGuide.steps.map(step => `<li>${escape(step)}</li>`).join('')}</ol><p><a href="${escape(memberGuide.docs)}" target="_blank" rel="noopener noreferrer">ClickUp’s token documentation</a></p>${data.manage && data.steps.connect ? `${token}${oauth}` : ''}</section>`;
-}
-
-function sourceRow(source, manage) {
-  const line = source.line;
-  const actions = manage ? [
-    line.action?.kind === 'refresh' ? button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'clickup-check', data: { source: source.id } }) : '',
-    source.binding ? button({ label: 'Remove the binding', size: 'sm', action: 'clickup-unbind', data: { source: source.id } }) : '',
-  ].join('') : '';
-  return `<li class="check-line" data-status="${escape(line.status)}"><strong>${escape(line.title)}</strong> <span class="badge" data-tone="${tones[line.status] ?? 'neutral'}">${escape(line.status)}</span><p>${escape(line.text)}</p>${line.fix ? `<p>${escape(line.fix)}</p>` : ''}${actions}</li>`;
-}
-
-function connections(data) {
-  if (!data.connections.length) return '';
-  return `<section class="settings-section"><h2>Connected through Ploeg</h2>${data.connections.map(connection => `<div class="connection-card"><p><strong>${escape(connection.account || connection.id)}</strong> · ${escape(connection.method === 'oauth' ? 'signed in' : 'token pasted')}${connection.setAt ? ` on ${escape(connection.setAt.slice(0, 10))}` : ''} · Ploeg reports ${escape(connection.ploeg?.state ?? 'nothing yet')}${connection.ploeg?.invalidReason ? ` (${escape(connection.ploeg.invalidReason)})` : ''}. Unfold keeps no token.</p>${connection.sources.length ? `<ul class="check-lines">${connection.sources.map(source => sourceRow(source, data.manage)).join('')}</ul>` : ''}${data.manage ? button({ label: 'Remove this connection', size: 'sm', action: 'clickup-remove', data: { connection: connection.id } }) : ''}</div>`).join('')}</section>`;
-}
-
-function unrecorded(data) {
-  if (!data.manage || !data.unrecorded?.length) return '';
-  return `<section class="settings-section"><h2>Held by Ploeg, not recorded here</h2><p>Ploeg holds these ClickUp connections, but Unfold has no record of them, for example because the answer to a connect was lost. Adopt one to use it here, or remove it from Ploeg.</p><ul>${data.unrecorded.map(entry => `<li><span>${escape(entry.account || entry.id)}</span> · Ploeg reports ${escape(entry.state)} ${button({ label: 'Adopt', size: 'sm', variant: 'primary', action: 'clickup-adopt', data: { connection: entry.id } })} ${button({ label: 'Remove from Ploeg', size: 'sm', action: 'clickup-forget', data: { connection: entry.id } })}</li>`).join('')}</ul></section>`;
-}
-
-function mapStep(data) {
-  if (!data.manage || !data.connections.length) return '';
-  if (data.steps.bind !== true) return stepNote(data.steps.bind, 'bind Lists to a Team at runtime');
-  const map = view.map;
-  if (!map) return `<section class="settings-section"><h2>Bind a List</h2>${button({ label: 'Choose a List to bind', size: 'sm', variant: 'primary', action: 'clickup-map' })}</section>`;
-  const listField = data.steps.lists === true && !view.levelError ? picker() : typedList(data.steps.lists === true ? view.levelError : 'This Ploeg cannot list the connection’s Lists yet, so paste the List’s id: the number in its ClickUp address.');
-  const teams = map.teams.map(team => `<option value="${escape(team.id)}"${team.id === view.team ? ' selected' : ''}${team.bindable ? '' : ' disabled'}>${escape(team.id)}${team.bindable ? '' : ' (no spend cap)'}</option>`).join('');
-  const repositories = map.repositories.map(repository => `<option value="${escape(repository.key)}"${repository.key === view.repository ? ' selected' : ''}>${escape(repository.name)}</option>`).join('');
-  const further = map.repositories.filter(repository => repository.key !== view.repository).map(repository => `<label><input type="checkbox" data-clickup-allow value="${escape(repository.key)}"${view.allow.includes(repository.key) ? ' checked' : ''}> ${escape(repository.name)}</label>`).join('');
-  const waiting = map.waiting.length ? `<p>${escape(map.waiting.join(', '))} ${map.waiting.length === 1 ? 'is' : 'are'} registered but not ready: merge the readiness pull request first.</p>` : '';
-  const checks = view.checks ? `<ul class="check-lines">${view.checks.map(check => `<li data-status="${escape(check.status)}"><strong>${escape(check.id)}</strong> ${escape(check.status)}${check.text ? `: ${escape(check.text)}` : ''}</li>`).join('')}</ul>` : '';
-  const ready = view.connection && view.list && view.team && view.repository;
-  return `<section class="settings-section"><h2>Bind a List</h2>
-    <div class="field"><label class="field-label" for="clickup-connection">Connection</label><select id="clickup-connection" data-clickup-field="connection">${data.connections.map(connection => `<option value="${escape(connection.id)}"${connection.id === view.connection ? ' selected' : ''}>${escape(connection.account || connection.id)}</option>`).join('')}</select></div>
-    <div class="field"><label class="field-label" for="clickup-list">List</label>${listField}</div>
-    <div class="field"><label class="field-label" for="clickup-team">Team</label><select id="clickup-team" data-clickup-field="team"><option value="">Choose a Team</option>${teams}</select></div>
-    ${map.repositories.length ? `<div class="field"><label class="field-label" for="clickup-repository">Default repository</label><select id="clickup-repository" data-clickup-field="repository"><option value="">Choose a ready repository</option>${repositories}</select></div>${further ? `<fieldset class="field"><legend>Further repositories a repo label may pick</legend>${further}</fieldset>` : ''}` : '<p>No repository is ready for agents yet, so no List can be bound.</p>'}
-    ${waiting}${checks}${view.bindError ? `<p class="field-error" role="alert">${escape(view.bindError)}</p>` : ''}
-    ${button({ label: 'Dry run', size: 'sm', action: 'clickup-dry-run', disabled: !ready, busy: view.busy })} ${button({ label: 'Bind', size: 'sm', variant: 'primary', action: 'clickup-bind', disabled: !ready, busy: view.busy })}
-  </section>`;
-}
-
-function typedList(hint) {
-  return `<input id="clickup-list" data-clickup-field="list" value="${escape(view.list)}" inputmode="text" autocomplete="off" aria-describedby="clickup-list-hint"><p class="field-hint" id="clickup-list-hint">${escape(hint)}</p>`;
-}
-
-const scopeName = scope => scope.untrusted?.name || scope.id;
-
-function picker() {
-  const trail = [{ ref: '', name: 'ClickUp' }, ...view.trail].map((step, depth) => button({ label: step.name, size: 'sm', variant: 'ghost', action: 'clickup-level', data: { depth } })).join(' › ');
-  const level = view.level;
-  const rows = !level ? '<p>Reading the level from Ploeg…</p>' : !level.scopes.length ? '<p>Nothing here that the Unfold member can see.</p>' : `<ul>${level.scopes.map(scope => `<li><span>${escape(scopeName(scope))}</span> <small>${escape(scope.kind)}</small> ${scope.browsable ? button({ label: 'Open', size: 'sm', action: 'clickup-open', data: { ref: scope.ref, name: scopeName(scope) } }) : ''}${scope.bindable ? button({ label: view.list === scope.id ? 'Chosen' : 'Choose', size: 'sm', variant: view.list === scope.id ? 'primary' : 'secondary', action: 'clickup-pick', data: { id: scope.id, name: scopeName(scope) } }) : ''}</li>`).join('')}</ul>`;
-  const more = level?.nextCursor ? button({ label: 'Show more', size: 'sm', action: 'clickup-more' }) : '';
-  const chosen = view.list ? `<p>Chosen: <span>${escape(view.listName || view.list)}</span></p>` : '';
-  return `<nav aria-label="Where in ClickUp">${trail}</nav>${rows}${more}${chosen}`;
-}
-
-function content() {
-  if (view.error && !view.data) return callout({ tone: 'danger', title: 'Could not read Connect ClickUp', body: `<p role="alert">${escape(view.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) });
-  const data = view.data;
-  if (!data) return skeleton({ rows: 4 });
-  if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: '<p>The demo connects nothing: it holds no ClickUp connection and sends Ploeg nothing.</p>' });
-  if (data.refused) return connectionsRefused({ refused: data.refused, name: 'ClickUp', action: 'clickup-reload' });
-  return `${data.manage ? '' : '<p>Ask an administrator to connect ClickUp.</p>'}${stepNote(data.steps.connect, 'connect ClickUp from the screen')}${guide(data)}${connections(data)}${unrecorded(data)}${mapStep(data)}`;
-}
+const explain = error => error.code === 'conflicts_with_static' ? `The installation’s own configuration already decides where tasks in this List go${error.staticEntry ? ` (${error.staticEntry})` : ''}.` : words[error.code] ?? error.message;
+const members = () => view.data?.connections ?? [];
+const lists = () => members().flatMap(connection => connection.sources);
 
 function render() {
   if (state.view !== 'connect-clickup') return;
-  renderHtml(shell(`<div class="settings-page">${content()}</div>`, { title: 'Connect ClickUp', subtitle: 'Create the member Unfold works as, hand its token to Ploeg once, and bind Lists to a Team.' }));
+  renderHtml(shell(`<div class="settings-page connect-page">${clickupMarkup(view)}</div>`, { ...underConnections(members().length ? 'ClickUp' : 'Connect ClickUp'), subtitle: 'Assign a ClickUp task to Unfold, and an agent opens a pull request for it.' }));
 }
 
-function failure(error) {
-  if (optIn[error.code]) return `${optIn[error.code]} ${error.message}`;
-  if (error.code === 'tracker_unavailable') return 'Ploeg could not read ClickUp just now. Try again in a minute.';
-  if (error.code === 'capability_missing') return 'Ploeg cannot list this tracker’s containers.';
-  if (error.code === 'unknown_connection') return 'Ploeg does not let Unfold read this connection: Unfold’s consumer needs readTrackers naming it.';
-  if (error.code === 'conflicts_with_static') return `Configured by the installation${error.staticEntry ? `: ${error.staticEntry}` : ''}. Unfold stored no binding.`;
-  return error.message;
+const focus = id => document.getElementById(id)?.focus({ preventScroll: true });
+
+function returnedFromClickUp() {
+  const params = new URLSearchParams(globalThis.location?.search ?? '');
+  const failure = params.get('clickup_error');
+  if (params.get('clickup') !== 'connected' && !failure) return;
+  history.replaceState(null, '', `${location.pathname}${location.hash}`);
+  if (!failure) { notify('ClickUp is connected.'); announce('ClickUp is connected.'); return; }
+  view.tokenError = failure === 'onboarding_state_invalid' ? 'That sign-in took too long or started in another browser. Try again.' : failure === 'connection_token_personal' ? 'That was your own ClickUp account. Sign in as the member you made for Unfold.' : `ClickUp was not connected (${failure}). Try again.`;
 }
 
 async function load() {
   view.error = '';
+  returnedFromClickUp();
   const sources = api('/api/task-sources').catch(() => null);
-  try { view.data = await api('/api/onboarding/clickup'); if (!view.connection) view.connection = view.data.connections[0]?.id ?? ''; }
+  try { view.data = await api(base); }
   catch (error) { if (error.status !== 401) view.error = error.message; }
   const listed = await sources;
   if (listed && state.bootstrap) state.bootstrap.taskSources = listed;
-  const params = new URLSearchParams(globalThis.location?.search ?? '');
-  if (params.get('clickup') === 'connected') notify('ClickUp is connected through Ploeg. Unfold keeps no token.');
-  if (params.get('clickup_error')) notify(`ClickUp was not connected (${params.get('clickup_error')}).`, true);
   render();
+  const { data } = view;
+  const first = data?.manage && !data.refused && !data.demo && data.steps.bind === true && !lists().length && members().some(connection => connection.ploeg?.state === 'active');
+  if (first && !view.form.map) await openForm();
+}
+
+async function reload() {
+  Object.assign(view, freshView());
+  render();
+  await load();
 }
 
 async function saveToken(data, form) {
-  view.busy = true; view.tokenError = ''; render();
-  try { await api('/api/onboarding/clickup/token', { method: 'POST', body: JSON.stringify({ token: data.token }) }); form.reset(); notify('Ploeg holds the member’s token now. Unfold kept no copy.'); }
-  catch (error) { if (error.status !== 401) view.tokenError = failure(error); }
-  view.busy = false;
+  view.busy = 'token'; view.tokenError = ''; render();
+  try {
+    await api(`${base}/token`, { method: 'POST', body: JSON.stringify({ token: data.token.trim() }) });
+    form.reset(); view.replacing = '';
+    notify('ClickUp is connected.'); announce('ClickUp is connected.');
+  } catch (error) { if (error.status !== 401) view.tokenError = explain(error); }
+  view.busy = '';
   await load();
+  focus(view.tokenError ? 'clickup-token' : 'clickup-form-title');
 }
 
-async function oauth() {
-  try { const { authorizeUrl } = await api('/api/onboarding/clickup/oauth', { method: 'POST', body: '{}' }); globalThis.location.assign(authorizeUrl); }
-  catch (error) { if (error.status !== 401) notify(failure(error), true); }
+async function signIn() {
+  view.busy = 'oauth'; view.tokenError = ''; render();
+  try { const { authorizeUrl } = await api(`${base}/oauth`, { method: 'POST', body: '{}' }); globalThis.location.assign(authorizeUrl); }
+  catch (error) {
+    if (error.status !== 401) view.tokenError = explain(error);
+    view.busy = '';
+    await load();
+  }
 }
 
-async function readLevel(parent, after) {
+async function openForm() {
+  view.form = { ...freshForm(), open: true };
+  render();
+  const form = view.form;
+  try { form.map = await api(`${base}/map`); }
+  catch (error) { if (error.status !== 401) form.error = explain(error); }
+  if (view.form !== form) return;
+  Object.assign(form, withOnlyChoices(form, view.data));
+  render();
+  if (form.map?.repositories.length && view.data.steps.lists === true) await readLevel();
+}
+
+async function addAnother() {
+  await openForm();
+  focus('clickup-form-title');
+}
+
+async function readLevel(after) {
+  const { form } = view;
+  const mine = ++reading;
+  const parent = form.trail.at(-1)?.ref;
   const query = new URLSearchParams({ ...(parent ? { parent } : {}), ...(after ? { after } : {}) });
   try {
-    const level = await api(`/api/onboarding/clickup/connections/${encodeURIComponent(view.connection)}/lists${query.size ? `?${query}` : ''}`);
-    view.level = after && view.level ? { ...level, scopes: [...view.level.scopes, ...level.scopes] } : level;
-    view.levelError = '';
-  } catch (error) { if (error.status !== 401) view.levelError = `${failure(error)} Paste the List’s id instead: the number in its ClickUp address.`; }
+    const level = await api(`${base}/connections/${encodeURIComponent(form.connection)}/lists${query.size ? `?${query}` : ''}`);
+    if (mine !== reading) return;
+    const only = after ? null : onlyWayDown(level);
+    if (only) {
+      form.trail = [...form.trail, { ref: only.ref, name: only.untrusted?.name || only.id, skipped: true }];
+      return readLevel();
+    }
+    form.level = after && form.level ? { ...level, scopes: [...form.level.scopes, ...level.scopes] } : level;
+    form.levelError = '';
+  } catch (error) {
+    if (mine !== reading) return;
+    if (error.status !== 401) form.levelError = `${explain(error)} You can paste a link to the List instead.`;
+  }
   render();
 }
 
-async function openMap() {
-  try { view.map = await api('/api/onboarding/clickup/map'); }
-  catch (error) { if (error.status !== 401) notify(failure(error), true); }
+async function go(trail) {
+  view.form.trail = trail;
+  view.form.level = null;
   render();
-  if (view.map && view.data.steps.lists === true && view.connection) { view.trail = []; view.level = null; await readLevel(); }
+  await readLevel();
+  focus('clickup-picker');
 }
 
-function openScope(control) {
-  view.trail = [...view.trail, { ref: control.dataset.ref, name: control.dataset.name }];
-  view.level = null; render();
-  return readLevel(control.dataset.ref);
+function pick(control) {
+  Object.assign(view.form, { list: control.dataset.id, listName: control.dataset.name, typed: '', typing: false, problems: [], error: '' });
+  render();
+  focus(view.form.repository ? 'clickup-bind' : 'clickup-repository');
 }
 
-function openDepth(control) {
-  view.trail = view.trail.slice(0, Number(control.dataset.depth));
-  view.level = null; render();
-  return readLevel(view.trail.at(-1)?.ref);
+function change() {
+  Object.assign(view.form, { list: '', listName: '' });
+  render();
+  focus('clickup-picker');
 }
 
-async function bind(dryRun) {
-  view.busy = true; view.bindError = ''; view.checks = null; render();
-  const name = view.listName;
+function typeLink(typing) {
+  Object.assign(view.form, { typing, typed: '' });
+  render();
+  focus(typing ? 'clickup-link' : 'clickup-picker');
+}
+
+async function bind() {
+  const { form } = view;
+  view.busy = 'bind'; form.problems = []; form.error = ''; render();
+  const list = { id: form.list || listIdFrom(form.typed), ...(form.listName ? { name: form.listName } : {}) };
   try {
-    const result = await api('/api/onboarding/clickup/bindings', { method: 'POST', body: JSON.stringify({ connection: view.connection, list: { id: view.list, ...(name ? { name } : {}) }, team: view.team, default: view.repository, allow: view.allow, dryRun }) });
-    view.checks = result.checks;
-    if (!result.dryRun) { notify(result.binding?.state === 'active' ? 'The List is bound and active.' : 'Ploeg holds the binding; its line says what it still waits for.'); view.map = null; }
-  } catch (error) { if (error.status !== 401) { view.bindError = failure(error); view.checks = error.checks ?? null; } }
-  view.busy = false;
+    const result = await api(`${base}/bindings`, { method: 'POST', body: JSON.stringify({ connection: form.connection, list, team: form.team, default: form.repository, allow: form.allow, dryRun: false }) });
+    if (result.dryRun) form.problems = result.checks.filter(check => check.status === 'problem').map(check => check.text || check.id);
+    else {
+      view.form = freshForm();
+      const text = `${result.source?.name ?? 'The List'} is added.`;
+      notify(text); announce(text);
+    }
+  } catch (error) {
+    if (error.status !== 401) { form.error = explain(error); form.problems = (error.checks ?? []).filter(check => check.status === 'problem' && check.text).map(check => check.text); }
+  }
+  view.busy = '';
+  await load();
+  if (!view.form.open) focus('clickup-add');
+}
+
+async function act(busy, path, method, done) {
+  view.busy = busy; render();
+  try { await api(`${base}/${path}`, { method, ...(method === 'POST' ? { body: '{}' } : {}) }); if (done) notify(done); }
+  catch (error) { if (error.status !== 401) notify(explain(error), true); }
+  view.busy = '';
   await load();
 }
 
-async function act(path, method, done) {
-  try { await api(path, { method, ...(method === 'POST' ? { body: '{}' } : {}) }); notify(done); }
-  catch (error) { if (error.status !== 401) notify(failure(error), true); }
+function removeList(control) {
+  const source = lists().find(entry => entry.id === control.dataset.source);
+  if (!source) return;
+  confirmAction(`Remove ${source.name}?`, `Tasks you assign in ${source.name} no longer start an agent. Nothing changes in ClickUp, and you can add the List again.`, 'Remove the List', () => act('', `bindings/${encodeURIComponent(source.id)}`, 'DELETE', `${source.name} is removed.`), { tone: 'danger' });
+}
+
+async function takeDown(connection) {
+  try {
+    for (const source of connection.sources) await api(`${base}/bindings/${encodeURIComponent(source.id)}`, { method: 'DELETE' });
+    await api(`${base}/connections/${encodeURIComponent(connection.id)}`, { method: 'DELETE' });
+    view.form = freshForm();
+    notify('ClickUp is disconnected.');
+  } catch (error) { if (error.status !== 401) notify(explain(error), true); }
   await load();
 }
 
-/** Connect ClickUp (`#settings/connect-clickup`): the member guide, the token or sign-in handed to Ploeg once, and Lists bound to a Team and ready repositories through Ploeg. */
+function disconnect(control) {
+  const connection = members().find(entry => entry.id === control.dataset.connection);
+  if (!connection) return;
+  confirmAction('Disconnect ClickUp?', 'Unfold stops working in ClickUp. Its member and token stay there; delete them in ClickUp if you no longer need them.', 'Disconnect', () => takeDown(connection), { tone: 'danger', details: connection.sources.map(source => `${source.name} no longer starts an agent.`) });
+}
+
+function discard(control) {
+  confirmAction('Discard this connection?', 'Unfold forgets it, and you can connect ClickUp again from the start.', 'Discard', () => act('', `unrecorded/${encodeURIComponent(control.dataset.connection)}`, 'DELETE', 'The connection is discarded.'), { tone: 'danger' });
+}
+
+function choose(element) {
+  const { form } = view;
+  form[element.dataset.clickupField] = element.value;
+  form.allow = form.allow.filter(key => key !== form.repository);
+  if (element.dataset.clickupField === 'connection') { Object.assign(form, { list: '', listName: '', levelError: '' }); return go([]); }
+  render();
+}
+
+/** Connect ClickUp (`#settings/connect-clickup`): make the member Unfold works as and connect it, then choose the Lists that send Unfold work. */
 export default {
   id: 'connect-clickup',
   match: hash => hash === 'settings/connect-clickup' ? {} : null,
   load,
   render,
   actions: {
-    'clickup-reload': () => { Object.assign(view, fresh()); render(); return load(); },
-    'clickup-oauth': oauth,
-    'clickup-map': openMap,
-    'clickup-open': openScope,
-    'clickup-level': openDepth,
-    'clickup-more': () => readLevel(view.trail.at(-1)?.ref, view.level?.nextCursor),
-    'clickup-pick': control => { view.list = control.dataset.id; view.listName = control.dataset.name; render(); },
-    'clickup-dry-run': () => bind(true),
-    'clickup-bind': () => bind(false),
-    'clickup-check': control => act(`/api/onboarding/clickup/bindings/${encodeURIComponent(control.dataset.source)}/check`, 'POST', 'Checked again with Ploeg.'),
-    'clickup-unbind': control => act(`/api/onboarding/clickup/bindings/${encodeURIComponent(control.dataset.source)}`, 'DELETE', 'The binding is removed.'),
-    'clickup-adopt': control => act(`/api/onboarding/clickup/unrecorded/${encodeURIComponent(control.dataset.connection)}/adopt`, 'POST', 'Unfold uses this connection now. It keeps no token.'),
-    'clickup-forget': control => act(`/api/onboarding/clickup/unrecorded/${encodeURIComponent(control.dataset.connection)}`, 'DELETE', 'Ploeg removed the connection.'),
-    'clickup-remove': control => act(`/api/onboarding/clickup/connections/${encodeURIComponent(control.dataset.connection)}`, 'DELETE', 'Ploeg removed the connection.'),
+    'clickup-reload': reload,
+    'clickup-oauth': signIn,
+    'clickup-replace': control => { view.replacing = view.replacing ? '' : control.dataset.connection; view.tokenError = ''; render(); focus('clickup-token'); },
+    'clickup-add': addAnother,
+    'clickup-cancel': () => { view.form = freshForm(); render(); focus('clickup-add'); },
+    'clickup-open': control => go([...view.form.trail, { ref: control.dataset.ref, name: control.dataset.name }]),
+    'clickup-level': control => go(view.form.trail.slice(0, Number(control.dataset.depth))),
+    'clickup-more': () => readLevel(view.form.level?.nextCursor),
+    'clickup-pick': pick,
+    'clickup-change': change,
+    'clickup-type': () => typeLink(true),
+    'clickup-browse': () => typeLink(false),
+    'clickup-bind': bind,
+    'clickup-check': control => act(`check-${control.dataset.source}`, `bindings/${encodeURIComponent(control.dataset.source)}/check`, 'POST'),
+    'clickup-unbind': removeList,
+    'clickup-adopt': control => act(`adopt-${control.dataset.connection}`, `unrecorded/${encodeURIComponent(control.dataset.connection)}/adopt`, 'POST', 'ClickUp is connected.'),
+    'clickup-forget': discard,
+    'clickup-disconnect': disconnect,
   },
   forms: { 'clickup-token': saveToken },
   changes: {
-    '[data-clickup-field]': element => { view[element.dataset.clickupField] = element.value; if (element.dataset.clickupField === 'repository') view.allow = view.allow.filter(key => key !== element.value); render(); },
-    '[data-clickup-allow]': element => { view.allow = element.checked ? [...new Set([...view.allow, element.value])] : view.allow.filter(key => key !== element.value); },
+    '[data-clickup-field]': choose,
+    '[data-clickup-link]': element => { document.getElementById('clickup-link-error').hidden = !leadsNowhere(element.value.trim()); },
+    '[data-clickup-allow]': element => { view.form.allow = element.checked ? [...new Set([...view.form.allow, element.value])] : view.form.allow.filter(key => key !== element.value); },
   },
   inputs: {
-    'input[data-clickup-field="list"]': element => { view.list = element.value.trim(); const ready = view.connection && view.list && view.team && view.repository; for (const control of document.querySelectorAll('[data-action="clickup-dry-run"], [data-action="clickup-bind"]')) control.disabled = !ready; },
+    '[data-clickup-link]': element => { view.form.typed = element.value.trim(); const add = document.getElementById('clickup-bind'); if (add) add.disabled = !formReady(view.form); },
   },
 };

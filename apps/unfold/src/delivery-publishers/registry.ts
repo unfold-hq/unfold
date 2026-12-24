@@ -27,6 +27,8 @@ export interface DeliveryPublisherAdapter {
   /** The `delivery.publisher.kind` that selects it. */
   readonly kind: string;
   readonly label: string;
+  /** The page where an administrator connects this forge, where Unfold has one. */
+  readonly connectPage?: string;
   /** Whether `url` is an API root of this forge. */
   acceptsApiUrl(url: URL): boolean;
   /** Whether a registered repository URL is one this forge can publish to. */

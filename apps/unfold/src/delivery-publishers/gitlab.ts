@@ -76,6 +76,7 @@ export class GitLabPublisher implements DeliveryPublisher {
 export const gitlabPublishing: DeliveryPublisherAdapter = {
   kind: 'gitlab',
   label: 'GitLab',
+  connectPage: '#settings/connections/gitlab',
   acceptsApiUrl: url => url.pathname.replace(/\/+$/, '').endsWith('/api/v4'),
   acceptsRepository: url => httpsRepository(url, true),
   accountRequest: (address, token) => ({ url: underAddress(address, '/api/v4/user'), headers: { 'private-token': token } }),
