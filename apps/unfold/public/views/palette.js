@@ -158,14 +158,14 @@ const list = value => Array.isArray(value) ? value : [];
  * list, Now's groups (in `source.now.data`, then any older Now responses in `more`), the Runs list and the
  * Activity feed. The first source that names a field wins it. A Run that is running puts its Work Item in the
  * `leased` state. Ids that are not Work Item ids are dropped.
- * @returns {{ id: string, title: string, team: string, state: string, externalId: string, provider: string, source: string }[]}
+ * @returns {{ id: string, title: string, team: string, state: string, externalId: string, provider: string, source: string, url: string, pullRequestUrl: string }[]}
  */
 export function workItemIndex(source = {}, more = []) {
   const found = new Map();
   const add = (id, fields = {}) => {
     const key = String(id ?? '');
     if (!workItemId.test(key)) return;
-    const known = found.get(key) || { id: key, title: '', team: '', state: '', externalId: '', provider: '', source: '' };
+    const known = found.get(key) || { id: key, title: '', team: '', state: '', externalId: '', provider: '', source: '', url: '', pullRequestUrl: '' };
     const origin = String(fields.sourceWorkItemId ?? '');
     found.set(key, {
       id: key,
@@ -175,6 +175,8 @@ export function workItemIndex(source = {}, more = []) {
       externalId: known.externalId || text(fields.externalId),
       provider: known.provider || text(fields.provider),
       source: known.source || (workItemId.test(origin) && origin !== key ? origin : ''),
+      url: known.url || text(fields.url),
+      pullRequestUrl: known.pullRequestUrl || text(fields.pullRequestUrl) || text(fields.pullRequest?.url),
     });
   };
   const nows = [source.now?.data, ...more].filter(Boolean);
@@ -347,7 +349,7 @@ const originFact = /^by a Run on #/;
 function workItemEntry(item, fields) {
   const standing = item?.state ? workItemState(item.state) : null;
   const facts = workItemFacts(item);
-  return { itemId: item.id, label: item.title || `Work Item #${item.id}`, facts, meta: facts.filter(fact => !originFact.test(fact)).join(' · '), standing, icon: standing?.glyph || 'work', tone: standing?.tone, hash: `work/${item.id}`, run: 'go', ...fields };
+  return { itemId: item.id, label: item.title || `Work Item #${item.id}`, facts, meta: facts.filter(fact => !originFact.test(fact)).join(' · '), standing, icon: standing?.glyph || 'work', tone: standing?.tone, hash: `work/${item.id}`, run: 'go', externalId: item.externalId, links: [item.url, item.pullRequestUrl].filter(Boolean), ...fields };
 }
 
 /**
@@ -412,13 +414,44 @@ const noMatch = { score: 0, base: 0, label: [], meta: [], parent: [] };
 const retryEntry = { id: 'retry-work-items', run: 'retry' };
 const nextStep = { id: 'next-work', group: 'next', label: 'Open Work', meta: 'Every lane of every Team', quiet: true, icon: 'work', hash: 'work', run: 'go', enter: true };
 
-function numberQuery(typed) { return /^#?([1-9][0-9]{0,19})$/.exec(typed.replace(/\s+/g, '')); }
+const branchReference = /^[a-z]{2,10}-([a-z0-9]+)$/i;
+
+function addressOf(value) {
+  try {
+    const url = new URL(value);
+    return /^https?:$/.test(url.protocol) ? url : null;
+  } catch { return null; }
+}
+
+const placeOf = url => `${url.host}${url.pathname.replace(/\/+$/, '')}`.toLowerCase();
+
+function namesTask(url, entry) {
+  const external = text(entry.externalId).toLowerCase();
+  if (!external || /^[0-9]+$/.test(external)) return false;
+  return url.pathname.toLowerCase().split('/').includes(external);
+}
+
+/**
+ * The loaded Work Items a pasted reference names: the link of the tracker task or of the pull request, whatever query
+ * or fragment it was copied with, or the reference agents put in a branch and a commit (`CU-86abc`). Empty for
+ * ordinary words. A numeric task id counts only through the task's own link, because any address can hold a number.
+ */
+function pastedReference(typed, entries) {
+  const items = entries.filter(entry => entry.group === 'items' && entry.itemId);
+  const url = addressOf(typed);
+  if (url) return items.filter(entry => (entry.links ?? []).some(link => { const known = addressOf(link); return known && placeOf(known) === placeOf(url); }) || namesTask(url, entry));
+  const reference = branchReference.exec(typed)?.[1].toLowerCase();
+  return reference ? items.filter(entry => text(entry.externalId).toLowerCase() === reference) : [];
+}
+
+function numberQuery(typed) { return (/^#?([1-9][0-9]{0,19})$/.exec(typed.replace(/\s+/g, ''))) || /^https?:\/\/[^\s#]+#work\/([1-9][0-9]{0,19})(?:\?\S*)?$/.exec(typed); }
 
 /**
  * Filters and orders `entries` for `query`. Without a query: the primary entries under Recent, Commands and Go
  * to. With one: every match, best first within each group (a recent item's boost counts there), a few per group,
  * groups ordered by their best match without that boost; for one or two letters Go to and Commands come first. A
- * Work Item number (`105` or `#105`) always offers that Work Item first, by title when it is loaded. Without
+ * Work Item number (`105`, `#105` or a link to its page) always offers that Work Item first, by title when it is
+ * loaded. A pasted link of a tracker task or a pull request finds the loaded Work Item it belongs to. Without
  * any match there is one `next` group that offers the Work page. `status` holds the state of the Work Item
  * search: `loading` shows a loading Work Items group when the query matched no page or command, and `offline` (no
  * Ploeg for this account) drops the number jump and the Work page.
@@ -435,6 +468,7 @@ export function searchPalette(query, entries, status = {}) {
     const match = matchEntry(typed, entry);
     if (match) scored.push({ entry, match, order });
   });
+  for (const entry of pastedReference(typed, entries)) if (!scored.some(result => result.entry === entry)) scored.push({ entry, match: noMatch, order: 0 });
   const jump = status.offline ? null : numberQuery(typed);
   if (jump) {
     const known = scored.find(result => result.entry.itemId === jump[1]);

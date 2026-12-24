@@ -56,7 +56,7 @@ test('highlighting escapes every character and marks only the matched ranges', (
 
 test('the Work Item index merges everything the tab loaded, one entry per id, and keeps the first known fields', () => {
   assert.deepEqual(index.map(item => item.id), ['105', '108', '109', '106', '110', '102', '103', '111', '104']);
-  assert.deepEqual(index[0], { id: '105', title: 'Round half-cent totals consistently', team: 'delivery', state: 'awaiting_review', externalId: 'DEMO-5', provider: 'demo', source: '' });
+  assert.deepEqual(index[0], { id: '105', title: 'Round half-cent totals consistently', team: 'delivery', state: 'awaiting_review', externalId: 'DEMO-5', provider: 'demo', source: '', url: '', pullRequestUrl: '' });
   assert.equal(index.find(item => item.id === '102').state, 'leased', 'a running Run on Now puts its Work Item in Running');
   assert.equal(index.find(item => item.id === '111').state, 'leased', 'so does a running Run in the Runs list');
   assert.equal(index.find(item => item.id === '103').state, '', 'a finished Run does not say what state its Work Item is in');
@@ -72,6 +72,22 @@ test('a Work Item is identified by its number, tracker reference, origin and Tea
   assert.deepEqual(workItemFacts(item('106')), ['#106', 'by a Run on #105', 'delivery']);
   assert.deepEqual(workItemFacts({ id: '107', state: 'proposed', externalId: 'run-46-1', team: 'research' }), ['#107', 'research'], 'a run-… id is hidden even without a provider');
   assert.deepEqual(workItemFacts({ id: '104' }), ['#104']);
+});
+
+test('a pasted link or branch reference finds the Work Item it belongs to', () => {
+  const waiting = [
+    { id: '4', title: 'Put the order number in the subject', state: 'awaiting_review', provider: 'clickup', externalId: '86std113', url: 'https://app.clickup.com/t/86std113', pullRequestUrl: 'https://forge.example/acme/shop/-/merge_requests/2' },
+    { id: '5', title: 'Show the pay button', state: 'needs_human', provider: 'vikunja', externalId: '2', url: 'https://tasks.example/tasks/2' },
+  ];
+  const entries = paletteEntries(context({ items: workItemIndex({ now: { data: { waiting } } }), recent: [], sessions: [] }));
+  const found = query => searchPalette(query, entries).flatMap(group => group.results.map(result => result.entry.hash));
+  assert.deepEqual(found('https://app.clickup.com/t/86std113'), ['work/4']);
+  assert.deepEqual(found('https://app.clickup.com/t/9012345/86STD113?comment=77'), ['work/4'], 'a link with the workspace and a comment');
+  assert.deepEqual(found('https://forge.example/acme/shop/-/merge_requests/2/'), ['work/4'], 'a number in an address is no task id');
+  assert.deepEqual(found('https://tasks.example/tasks/2#comment'), ['work/5']);
+  assert.deepEqual(found('CU-86std113'), ['work/4']);
+  assert.deepEqual(found('https://unfold.example/#work/5?from=now'), ['work/5']);
+  assert.deepEqual(found('https://app.clickup.com/t/86other'), ['work'], 'an unknown link offers the Work page');
 });
 
 test('recent Work Items and sessions come from the hash, move to the front and keep at most eight', () => {
