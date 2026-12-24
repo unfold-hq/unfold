@@ -3,6 +3,7 @@ import { PloegError, PloegOperatorRefusal, type PloegConnections, type PloegTeam
 import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText, type Availability, type ChecklistAction, type ChecklistLine, type OptInRefusal, type ShownRefusal, type StepId } from './onboarding.ts';
 import { findDeliveryPublisher } from './delivery-publishers/index.ts';
+import { toolState, type ScreenTool } from './connected-tools.ts';
 import type { HandOverList } from './first-task.ts';
 import { findTaskProvider, type ServiceAccountGuide } from './task-providers/index.ts';
 import { apiRoot, type TaskTarget } from './tasks.ts';
@@ -41,6 +42,7 @@ export type ClickUpView = {
 };
 
 const provider = 'clickup';
+const connectClickupHref = '#settings/connect-clickup';
 const methodId = 'onboarding:clickup-method';
 const pendingId = (state: string) => `clickup-flow:${createHash('sha256').update(state).digest('hex')}`;
 const pendingMinutes = 10;
@@ -95,17 +97,26 @@ export class ClickUpOnboarding {
     };
   }
 
-  /** The checklist lines of Connect ClickUp and Bind Lists, from what Unfold holds, for a Ploeg that serves the steps. */
+  /** ClickUp as a tool people connect from the screen: how its connections fare in Ploeg now, and the Lists bound through them. */
+  async tool(user: User): Promise<ScreenTool> {
+    const held = this.held();
+    const ids = new Set(held.map(connection => connection.id));
+    const read = held.length ? await this.options.api.trackerConnections(user).catch(() => null) : null;
+    const states = held.map(connection => read ? read.find(entry => entry.id === connection.ploeg.connection)?.state ?? 'removed' : 'unknown');
+    return { kind: provider, role: 'tasks', state: toolState(states), reaches: this.connections.sources().filter(source => ids.has(source.connection)).map(source => source.name) };
+  }
+
+  /** The checklist lines of Connect ClickUp and Add your Lists, from what Unfold holds, for a Ploeg that serves the steps. */
   lines(manage: boolean): Partial<Record<StepId, ChecklistLine>> {
     const held = this.held();
-    const action = (label: string) => manage ? { action: { label, href: '#settings/connect-clickup', kind: 'link' as const } } : { fix: 'Ask an administrator to connect this.' };
+    const action = (label: string) => manage ? { action: { label, href: connectClickupHref, kind: 'link' as const } } : { fix: 'Ask an administrator to connect this.' };
     const connect: ChecklistLine = held.length
-      ? { id: 'connect-clickup', stage: 4, title: 'Connect ClickUp', status: 'ok', text: `Unfold works in ClickUp as ${held.map(connection => connection.account || connection.ploeg!.connection).join(' and ')}.`, ...(manage ? { action: { label: 'Open Connect ClickUp', href: '#settings/connect-clickup', kind: 'link' as const } } : {}) }
+      ? { id: 'connect-clickup', stage: 4, title: 'Connect ClickUp', status: 'ok', text: `Unfold works in ClickUp as ${held.map(connection => connection.account || connection.ploeg!.connection).join(' and ')}.`, ...(manage ? { action: { label: 'Open Connect ClickUp', href: connectClickupHref, kind: 'link' as const } } : {}) }
       : { id: 'connect-clickup', stage: 4, title: 'Connect ClickUp', status: 'pending', text: 'Give Unfold its own member in ClickUp, so your team can assign tasks to it.', ...action('Connect ClickUp') };
     const bound = this.connections.sources().filter(source => held.some(connection => connection.id === source.connection));
     const lines = bound.map(source => sourceLine(source, manage));
     const status = !lines.length ? 'pending' : lines.some(line => line.status === 'problem') ? 'problem' : lines.some(line => line.status !== 'ok') ? 'warning' : 'ok';
-    const bind: ChecklistLine = { id: 'bind-lists', stage: 9, title: 'Bind Lists', status, text: lines.length ? `Unfold takes tasks from ${lines.filter(line => line.status === 'ok').length} of ${lines.length} ${lines.length === 1 ? 'List' : 'Lists'}.` : 'Unfold takes tasks from no List yet.', ...(status === 'ok' ? {} : action(lines.length ? 'Check the Lists' : 'Add a List')) };
+    const bind: ChecklistLine = { id: 'bind-lists', stage: 9, title: 'Add your Lists', status, text: lines.length ? `Unfold takes tasks from ${lines.filter(line => line.status === 'ok').length} of ${lines.length} ${lines.length === 1 ? 'List' : 'Lists'}.` : 'Unfold takes tasks from no List yet.', ...(status === 'ok' ? {} : action(lines.length ? 'Check the Lists' : 'Add a List')) };
     return { 'connect-clickup': connect, 'bind-lists': bind };
   }
 
@@ -450,7 +461,7 @@ export function sourceLine(source: ConnectionSource, manage: boolean): Checklist
   const base = { id: `bind-${source.id}`, stage: 9, title: source.name };
   const fix = (text: string, action: ChecklistAction) => manage ? { fix: text, action } : { fix: 'Ask an administrator to connect this.' };
   const checkAgain: ChecklistAction = { label: 'Check again', kind: 'refresh' };
-  const open: ChecklistAction = { label: 'Open Connect ClickUp', href: '#settings/connect-clickup', kind: 'link' };
+  const open: ChecklistAction = { label: 'Open Connect ClickUp', href: connectClickupHref, kind: 'link' };
   const binding = source.binding;
   if (!binding) return { ...base, status: 'pending', text: 'No repository is linked to this List, so nothing starts from it.', ...fix('Add the List again and choose its repository.', open) };
   const repository = `${binding.target.owner}/${binding.target.repo}`;

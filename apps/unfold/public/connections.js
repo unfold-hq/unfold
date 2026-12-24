@@ -165,7 +165,14 @@ function confirmCaps(budget) {
   return `<p class="checklist-entry-note">Ploeg starts no Run that would take the Team’s spend this period (UTC) over its cap. Confirming records your name and the time.</p><div class="checklist-confirm">${open.map(entry => button({ label: `Confirm ${capWording(entry.spendCap)} for ${entry.team}`, size: 'sm', icon: 'check', action: 'connections-confirm-cap', data: { team: entry.team, usd: String(entry.spendCap.usd), period: entry.spendCap.period } })).join('')}</div>`;
 }
 
-function stageAction(line, values, budget = []) {
+/**
+ * The buttons and disclosures of one checklist line.
+ * @param {object} line A line of a `GET /api/onboarding` response.
+ * @param {object[]} [values] Its `installValues`.
+ * @param {object[]} [budget] Its `budget`.
+ * @returns {string}
+ */
+export function lineActions(line, values = [], budget = []) {
   const actions = [line.action, ...(Array.isArray(line.actions) ? line.actions : [])].filter(Boolean);
   return actions.map(action => oneAction(action, line, values, budget)).join('');
 }
@@ -191,7 +198,7 @@ function stageRow(line, values, nested = false, budget = []) {
   const waits = line.waitsFor ? `<p class="checklist-waits">Waits for ${escape(line.waitsFor.record)}${line.waitsFor.release ? ` (Ploeg ${escape(line.waitsFor.release)})` : ''}.</p>` : '';
   const install = line.install && line.status !== 'ok' ? `<p class="checklist-install">Install value: <code>${escape(line.install)}</code></p>` : '';
   const fix = line.fix && line.status !== 'ok' ? `<p class="health-next">${icon('arrow')}<span>${escape(line.fix)}</span></p>` : '';
-  const action = stageAction(line, values, budget);
+  const action = lineActions(line, values, budget);
   const checks = line.checks?.length ? `<ol class="health-list checklist-checks" aria-labelledby="${id}">${line.checks.map(check => stageRow(check, values, true, budget)).join('')}</ol>` : '';
   return `<li class="health-check checklist-line" data-tone="${look.tone}" data-status="${line.status}">${number || `<span class="health-icon" aria-hidden="true">${icon(look.glyph)}</span>`}<div class="health-main"><div class="health-heading"><${heading} class="health-title" id="${id}">${escape(line.title)}</${heading}>${badge({ tone: look.tone, glyph: look.glyph, label: look.label, size: 'sm' })}${configured}${optIn}</div><p class="health-detail">${escape(line.text)}</p>${install}${waits}${fix}${action ? `<div class="checklist-action">${action}</div>` : ''}${checks}</div></li>`;
 }

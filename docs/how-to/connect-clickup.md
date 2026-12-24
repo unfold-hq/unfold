@@ -21,7 +21,7 @@ Use this when your agency plans its work in ClickUp and you want Ploeg to take t
 
 ## 1. Open Connect ClickUp
 
-In Unfold, open **Settings › Connections**. Its **Connect ClickUp** line opens the page (the address is `#settings/connect-clickup`). The page shows one step at a time: how to connect while nothing is connected, then your Lists.
+In Unfold, open **Settings › Connections**. Choose **Connect ClickUp** on the step **Connect your tasks**, or **ClickUp** under **Connect more**, to open the page (the address is `#settings/connect-clickup`). The page shows one step at a time: how to connect while nothing is connected, then your Lists.
 
 ## 2. Make the member Unfold works as
 

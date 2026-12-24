@@ -406,6 +406,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', pinned: pinnedRelease(), plan: ploegSteps,
   });
   const claudeRoutines = new ClaudeRoutines({ ploeg, steps: onboarding, store });
+  onboarding.useTools(user => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]));
   onboarding.useStepLines((manage, context) => ({ ...clickup.lines(manage), ...gitlab.lines(github.lines(manage, context), manage), 'connect-claude': claudeRoutines.line(context.user) }));
   const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof, enabled: (flag, tenant = defaultTenant) => flags.getBooleanValue(flag, false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }) });
   if (oidc) oidc.provisioned = person => lifecycle.tenantProvisioned(person);

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { PloegError, PloegOperatorRefusal, type PloegConnections } from './ploeg.ts';
 import { compareReleases, optInRefusals, shownRefusal, type ChecklistLine, type OptInRefusal, type PloegSteps, type ShownRefusal, type StepId } from './onboarding.ts';
+import { toolState, type ScreenTool } from './connected-tools.ts';
 import type { PloegRegistration, PublicRepository } from './stored-repositories.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
 import type { User } from './types.ts';
@@ -345,6 +346,16 @@ export class ForgeConnections {
 
   /** How many connections of this forge made from this screen Ploeg last reported usable. */
   usable(): number { return this.accounts().filter(entry => entry.state === 'active' || entry.state === 'awaiting_consent').length; }
+
+  /** This forge as a tool people connect from the screen: how its connections fare in Ploeg now, and the repositories Ploeg registered through them. */
+  async tool(user: User): Promise<ScreenTool> {
+    const accounts = this.accounts();
+    const held = accounts.length ? await this.held(user) : null;
+    const states = held && 'connections' in held ? this.liveAccounts(held.connections).map(entry => entry.state) : accounts.map(() => 'unknown');
+    const ids = new Set(accounts.map(entry => entry.connection));
+    const reaches = this.options.repositories.repositories().filter(entry => entry.tenant === defaultTenant && entry.ploeg && ids.has(entry.ploeg.connection)).map(entry => entry.name);
+    return { kind: this.forge.kind, role: 'code', state: toolState(states), reaches };
+  }
 
   private accountFor(connection: string): string | undefined { return this.accounts().find(entry => entry.connection === connection)?.id; }
 

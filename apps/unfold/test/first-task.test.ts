@@ -40,7 +40,7 @@ function stage(options: { tasks?: Task[] | null; refusals?: Partial<PloegRefusal
 
 test('before a task arrives, the line names each active List, the member to assign and what Ploeg does with it', async () => {
   const { task, pullRequest } = await stage({ lists: [sprint, { ...sprint, list: 'Bugs', repository: 'acme/docs' }, { ...sprint, list: 'Later', active: false }] }).lines();
-  assert.equal(task.text, 'In ClickUp, assign a small task in Sprint 12 or Bugs to unfold. Ploeg starts it for Team delivery on acme/shop or the repository its List is bound to, within the Team’s spend cap.');
+  assert.equal(task.text, 'In ClickUp, assign a small task in Sprint 12 or Bugs to unfold. Team delivery then works on it in acme/shop or the repository of its List, within its spend cap, and opens a pull request.');
   assert.deepEqual([task.status, task.action, pullRequest.status], ['pending', { label: 'Check again', kind: 'refresh' }, 'pending']);
 });
 

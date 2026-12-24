@@ -75,7 +75,7 @@ Once you have [opted Ploeg in to connection flows](../../apps/ploeg/docs/how-to/
 ## How you know it works
 
 * The Status page shows the workspaces, gateway and Ploeg as `ok` or `idle`, and `GET /healthz` reports a compatible `ploegContract`.
-* **Settings → Connections** lists each board and repository with its checks green ([Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection)).
+* **Settings → Connections** has nothing under **To fix**, and **All checks** lists each board and repository with its checks green ([Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection)).
 * ploegd logs `per-run forge credentials enabled` for Forgejo and `per-run GitHub App installation tokens enabled` for GitHub, and a Run's worker logs `using a per-run forge credential minted for this run` ([Verify](../../apps/ploeg/docs/how-to/connect-github-as-a-forge.md#verify), [Credential flow](../../apps/ploeg/docs/security/credential-flow.md#how-the-broker-knows-a-forgejo-token-is-restricted)).
 * [First managed session](../../apps/unfold/docs/operations/live.md#first-managed-session) runs to its end on a small budget and shows the final spend.
 * A test report from **Report a problem** appears in the tracker you chose.

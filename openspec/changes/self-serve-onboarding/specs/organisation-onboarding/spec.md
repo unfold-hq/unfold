@@ -15,8 +15,8 @@ configured.
 
 - **WHEN** an Admin signs in to a Tenant that has no source and no
   repository, stored or configured
-- **THEN** Unfold opens Settings → Connections with every stage grey and the
-  first stage's action offered
+- **THEN** Unfold opens Settings → Connections with every step grey and the
+  first step's action offered
 
 #### Scenario: A configured installation signs in
 
@@ -36,6 +36,19 @@ configured.
   no runtime entries opens the page
 - **THEN** each configured entry is shown as "Configured by the installation"
   with its checks, and nothing is created or changed
+
+### Requirement: The Connections page opens with the next step
+
+Settings → Connections SHALL open with the one step to take next, what is
+connected and what is broken. It SHALL keep the checklist lines one click
+away under **All checks**.
+
+#### Scenario: The next step
+
+- **WHEN** an Admin opens the page of a Tenant with a forge connection and no
+  registered repository
+- **THEN** the page shows four steps with only **Connect your code** open and
+  offers to choose repositories, and no other step has an action
 
 ### Requirement: Only an Admin connects and adds
 

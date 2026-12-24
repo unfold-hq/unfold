@@ -170,7 +170,7 @@ export class ReadinessPrepare {
           continue;
         }
         prepareChecks.push({ id, stage: 7, title: name, status: pr ? 'ok' : 'pending', text: pr ? `Ploeg opened the readiness pull request (Work Item #${record.workItemId}, capped at ${dollars(record.budgetUsd)}, confirmed by ${record.by.name}).` : `Ploeg is preparing ${name}: Work Item #${record.workItemId}, capped at ${dollars(record.budgetUsd)}, confirmed by ${record.by.name}. Cancelling stops it and starts nothing new.`, ...(cancel ? { action: cancel } : {}) });
-        if (pr) reviewChecks.push({ id: `review:${repository.key}`, stage: 8, title: name, status: 'warning', text: `Review and merge the readiness pull request: it adds only AGENTS.md. A reviewer’s findings are posted on it and no Run fixes them, so change the branch yourself if a command is wrong. Merging makes ${name} ready.`, action: { label: 'Open the pull request', href: pr.url, kind: 'link', external: true } });
+        if (pr) reviewChecks.push({ id: `review:${repository.key}`, stage: 8, title: name, status: 'warning', text: `An agent opened a pull request that adds only AGENTS.md. Read it and merge it, and agents can work in ${name}. If something in it is wrong, correct it on the branch yourself: no agent works on it again.`, action: { label: 'Open the pull request', href: pr.url, kind: 'link', external: true } });
         continue;
       }
       if ((record?.state === 'cancelled' || record?.state === 'admitting') && record.pullRequest && record.pullRequest.state !== 'closed') {

@@ -5,6 +5,7 @@ import type { TeamSpendCap } from './hand-off-spend.ts';
 import type { ReadinessLines } from './readiness-prepare.ts';
 import type { FirstTaskLines } from './first-task.ts';
 import { onboardingClocks, type OnboardingClocks, type TenantClocks } from './onboarding-clocks.ts';
+import { connectedTools, type ConnectedTool, type ScreenTool } from './connected-tools.ts';
 import { defaultTenant } from './tenancy.ts';
 import type { AppConfig, InsightEvent, User } from './types.ts';
 
@@ -77,6 +78,7 @@ export type Checklist = {
   storedRepositories: ReturnType<StoredEntries['repositories']>;
   connections: PloegConnections | null; reads: { connections: string | null; teams: string | null }; fetchedAt: string;
   budget: TeamBudget[];
+  tools: ConnectedTool[];
 };
 /** An Admin's confirmation of a Team's spend cap: the cap as Ploeg reported it when they confirmed, who confirmed it and when. */
 export type CapConfirmation = { team: string; usd: number; period: TeamSpendCap['period']; by: { id: string; name: string }; at: string };
@@ -158,6 +160,7 @@ export class Onboarding {
   private stepLines: StepLines | undefined;
   private readiness: Readiness | undefined;
   private firstTask: FirstTaskStages | undefined;
+  private tools: (user: User) => Promise<ScreenTool[]> = async () => [];
 
   constructor(options: Options) {
     this.store = options.store; this.ploeg = options.ploeg; this.config = options.config; this.insight = options.insight;
@@ -173,6 +176,9 @@ export class Onboarding {
   useStepLines(lines: StepLines): void { this.stepLines = lines; }
   /** Shows the readiness pull request (slice S7) on the Prepare and Review-and-merge stages once Ploeg serves the step. */
   useReadiness(readiness: Readiness): void { this.readiness = readiness; }
+
+  /** Lists the forges and trackers `tools` reads as connected, broken or still to connect, next to the ones the installation configures. */
+  useTools(tools: (user: User) => Promise<ScreenTool[]>): void { this.tools = tools; }
 
   /** Reads the First task and First pull request stages (slice S8) from Ploeg instead of only naming the next action. */
   useFirstTask(firstTask: FirstTaskStages): void { this.firstTask = firstTask; }
@@ -262,7 +268,7 @@ export class Onboarding {
     }
     if (id !== 'prepare-repository' || matches(this.read().caps?.[team], found.spendCap)) return;
     this.refused(user, id, this.pinned, 'spend_cap_unconfirmed');
-    throw new PloegError(409, 'spend_cap_unconfirmed', found.spendCap ? `Confirm Team ${team}’s spend cap of ${amount(found.spendCap)} on the Budget line of the onboarding checklist first.` : `This Ploeg does not report Team ${team}’s spend cap, so there is no cap to confirm and Unfold starts no readiness work.`);
+    throw new PloegError(409, 'spend_cap_unconfirmed', found.spendCap ? `Confirm Team ${team}’s spend cap of ${amount(found.spendCap)} on Settings → Connections first.` : `This Ploeg does not report Team ${team}’s spend cap, so there is no cap to confirm and Unfold starts no readiness work.`);
   }
 
   /**
@@ -360,7 +366,10 @@ export class Onboarding {
       this.ploeg.connections(user, fresh).catch(error => { reads.connections = failure(error); return null; }),
       this.ploeg.routing(user, fresh).then(routing => routing.all).catch(error => { reads.teams = failure(error); return null; }),
     ]);
-    const answers = await Promise.all(this.steps.steps.map(step => this.available(user, step.id, fresh).catch((): Availability => ({ step, served: null, refused: null }))));
+    const [answers, screenTools] = await Promise.all([
+      Promise.all(this.steps.steps.map(step => this.available(user, step.id, fresh).catch((): Availability => ({ step, served: null, refused: null })))),
+      this.tools(user),
+    ]);
     const served = Object.fromEntries(answers.map(answer => [answer.step.id, answer.served])) as Record<StepId, boolean | null>;
     const optInRefused = Object.fromEntries(answers.map(answer => [answer.step.id, answer.refused])) as Record<StepId, OptInRefusal | null>;
     this.noteReads(user, answers);
@@ -373,13 +382,13 @@ export class Onboarding {
     const readiness = served['prepare-repository'] === true && this.readiness && !connections?.demo ? await this.readiness.lines(user, { repositories: [...connections?.repositories ?? [], ...runtime], unread: registered === null, teams, budget, manage, fresh }).catch(() => null) : null;
     const firstTask = this.firstTask && connections && !connections.demo ? await this.firstTask.lines(user, { manage, fresh }) : null;
     if (readiness || firstTask) Object.assign(state, this.read());
-    const stages = this.stages({ user, connections, runtime, teams, served, optInRefused, state, manage, storedRepositories, budget, readiness, firstTask });
+    const stages = this.stages({ user, connections, runtime, teams, served, optInRefused, state, manage, storedRepositories, budget, readiness, firstTask, connected: screenTools.some(tool => tool.state === 'works') });
     this.track(user, state, stages);
-    return { demo: Boolean(connections?.demo), manage, onboarding: Boolean(state.startedAt) && this.empty(), pinnedBundle: this.pinned, stages, installValues: manage ? installValues : [], storedRepositories, connections, reads, fetchedAt: this.now().toISOString(), budget };
+    return { demo: Boolean(connections?.demo), manage, onboarding: Boolean(state.startedAt) && this.empty(), pinnedBundle: this.pinned, stages, installValues: manage ? installValues : [], storedRepositories, connections, reads, fetchedAt: this.now().toISOString(), budget, tools: connectedTools(screenTools, connections) };
   }
 
-  private stages(input: { user: User; connections: PloegConnections | null; runtime: PloegConnectionRepository[]; teams: PloegTeam[] | null; served: Record<StepId, boolean | null>; optInRefused: Record<StepId, OptInRefusal | null>; state: StepState; manage: boolean; storedRepositories: ReturnType<StoredEntries['repositories']>; budget: TeamBudget[]; readiness: ReadinessLines | null; firstTask: FirstTaskLines | null }): ChecklistLine[] {
-    const { user, connections, runtime, teams, served, optInRefused, state, manage, storedRepositories, budget, readiness, firstTask } = input;
+  private stages(input: { user: User; connections: PloegConnections | null; runtime: PloegConnectionRepository[]; teams: PloegTeam[] | null; served: Record<StepId, boolean | null>; optInRefused: Record<StepId, OptInRefusal | null>; state: StepState; manage: boolean; storedRepositories: ReturnType<StoredEntries['repositories']>; budget: TeamBudget[]; readiness: ReadinessLines | null; firstTask: FirstTaskLines | null; connected: boolean }): ChecklistLine[] {
+    const { user, connections, runtime, teams, served, optInRefused, state, manage, storedRepositories, budget, readiness, firstTask, connected } = input;
     const step = (id: StepId) => this.steps.steps.find(entry => entry.id === id)!;
     const repositories = connections?.repositories ?? [];
     const boards = connections?.boards ?? [];
@@ -394,14 +403,14 @@ export class Onboarding {
       const record = step(id);
       const known = served[id];
       const refusal = optInRefused[id];
-      if (refusal) return { id, stage: record.stage, title, status: 'pending', text: `Waits for the installation: “${optInRefusals[refusal].title}” is not set yet (${refusal}).${extra}`, fix: manage ? 'The Installation line above has the value for the person who installed Unfold and Ploeg. Check again once it is set.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) };
+      if (refusal) return { id, stage: record.stage, title, status: 'pending', text: `Waits for the installation: “${optInRefusals[refusal].title}” is not set yet (${refusal}).${extra}`, fix: manage ? 'Send the missing install value to the person who installed Unfold and Ploeg, then check again.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) };
       if (known === true && own[id]) return own[id];
       if (known === null) return { id, stage: record.stage, title, status: 'unknown', text: `Ploeg could not be asked whether it serves this step.${extra}`, fix: manage ? 'Check again in a minute.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) };
       const text = known ? `This Ploeg serves the step; Unfold adds its screen in a later release.${extra}` : `${unavailableText(record, this.pinned)}${extra}`;
       return { id, stage: record.stage, title, status: 'unavailable', text, reason: known ? 'unfold_step_pending' : 'ploeg_step_unavailable', waitsFor: { record: known ? 'a later Unfold release' : record.record, release: known ? null : record.release }, configEntry, fix: manage ? 'Until then, add it to the configuration the person who installed Ploeg and Unfold keeps.' : askAdmin, action: action({ label: 'Show the configuration entry', kind: 'config-entry' }) };
     };
 
-    const installation = this.installationLines({ connections, teams, optInRefused: new Set([...Object.values(state.optInRefused), ...Object.values(optInRefused)]), manage });
+    const installation = this.installationLines({ connections, teams, optInRefused: new Set([...Object.values(state.optInRefused), ...Object.values(optInRefused)]), manage, connected });
     const installStatus: LineStatus = installation.some(line => line.status === 'problem') ? 'problem' : installation.some(line => line.status === 'unknown') ? 'unknown' : 'ok';
     const lines: ChecklistLine[] = [
       { id: 'sign-in', stage: 0, title: 'Sign in', status: 'ok', text: 'You are signed in through this installation’s sign-in.' },
@@ -461,18 +470,18 @@ export class Onboarding {
 
     const prepared = readiness?.bindable.length ? ` Ready for a List now that its readiness pull request merged: ${list(readiness.bindable)}.` : '';
     const bind = boards.length
-      ? { id: 'bind-lists', stage: 9, title: 'Bind Lists', status: 'ok' as const, configured: true, text: `Configured by the installation: Ploeg routes ${boards.length === 1 ? '1 board' : `${boards.length} boards`}, listed below.${prepared}` }
-      : notServed('bind-lists', 'Bind Lists', 'Ploeg: trackers.<tracker>.projects with the List, its Team and its repository. Unfold: a taskSources entry with the same List and its ploeg target.', prepared);
+      ? { id: 'bind-lists', stage: 9, title: 'Add your Lists', status: 'ok' as const, configured: true, text: `Configured by the installation: Ploeg routes ${boards.length === 1 ? '1 board' : `${boards.length} boards`}, listed below.${prepared}` }
+      : notServed('bind-lists', 'Add your Lists', 'Ploeg: trackers.<tracker>.projects with the List, its Team and its repository. Unfold: a taskSources entry with the same List and its ploeg target.', prepared);
     lines.push(prepared && !bind.text.includes(prepared) ? { ...bind, text: `${bind.text}${prepared}` } : bind);
 
     lines.push(notServed('connect-claude', 'Connect Claude', 'Ploeg: carrier: routine on the Team’s claude-environment Role, PLOEG_CLAUDE_ROUTINES and the credential gateway (Ploeg ADR-0197). Until then the Team runs on unattended: api.'));
-    lines.push(firstTask?.task ?? { id: 'first-task', stage: 10, title: 'First task', status: 'pending', text: 'Assign a task in a routed board to the Team’s tracker user, or hand one off from Tasks.', ...(manage || sources.length ? { action: { label: 'Open Tasks', href: '#tasks', kind: 'link' as const } } : {}) });
+    lines.push(firstTask?.task ?? { id: 'first-task', stage: 10, title: 'First task', status: 'pending', text: 'Assign a small task to the Team’s user in your tracker, or hand one over from Tasks.', ...(manage || sources.length ? { action: { label: 'Open Tasks', href: '#tasks', kind: 'link' as const } } : {}) });
     lines.push(firstTask?.pullRequest ?? { id: 'first-pull-request', stage: 11, title: 'First pull request', status: 'pending', text: 'Nothing to do: Now shows the Work Item moving until its Run opens a pull request.' });
     return lines;
   }
 
-  private installationLines(input: { connections: PloegConnections | null; teams: PloegTeam[] | null; optInRefused: ReadonlySet<OptInRefusal | null>; manage: boolean }): ChecklistLine[] {
-    const { connections, teams, optInRefused, manage } = input;
+  private installationLines(input: { connections: PloegConnections | null; teams: PloegTeam[] | null; optInRefused: ReadonlySet<OptInRefusal | null>; manage: boolean; connected: boolean }): ChecklistLine[] {
+    const { connections, teams, optInRefused, manage, connected } = input;
     const ask = manage ? 'Hand the install value to the person who installed Unfold and Ploeg.' : askAdmin;
     const lines: ChecklistLine[] = [];
     if (teams === null) lines.push({ id: 'install-team', stage: 1, title: 'A Team exists', status: 'unknown', text: 'Ploeg’s Teams could not be read.', fix: manage ? 'Check again in a minute.' : askAdmin });
@@ -494,7 +503,8 @@ export class Onboarding {
     else lines.push({ id: 'install-webhook', stage: 1, title: 'Webhooks reach Ploeg', status: 'unknown', text: connections === null ? 'Ploeg’s connections could not be read.' : 'No board Ploeg checks yet; the first bound List tells.', install: installValues[9].value });
 
     const proof = { id: 'install-proof', stage: 1, title: 'Unfold proves who you are to Ploeg', install: installValues[5].value };
-    if (this.provesPeople) lines.push({ ...proof, status: 'unknown', text: 'Unfold exchanges your single sign-on for proof Ploeg can check; the first connection tells whether Ploeg accepts it.' });
+    if (connected) lines.push({ ...proof, status: 'ok', text: 'Ploeg accepted a connection made from this screen.' });
+    else if (this.provesPeople) lines.push({ ...proof, status: 'unknown', text: 'Unfold exchanges your single sign-on for proof Ploeg can check; the first connection tells whether Ploeg accepts it.' });
     else if (connections === null || connections.repositories.length && boards.length) lines.push({ ...proof, status: 'unknown', text: 'Unfold has no person tokens for Ploeg. Only what an administrator connects on this page needs them.' });
     else lines.push({ ...proof, status: 'problem', text: 'Ploeg connects an account, registers a repository or binds a List only for a person it can prove, and this Unfold has no single sign-on with a token exchange for Ploeg. Signing in with a password here is not enough.', fix: ask });
 

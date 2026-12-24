@@ -20,7 +20,7 @@ You need a Ploeg of 0.2.0-rc.128 or later whose installation turned routines on 
 
 ## 2. Paste the fire URL and token in Unfold
 
-Open **Settings → Linked accounts** (`#settings/accounts`), or **Connect Claude** on the onboarding checklist. The **Claude** card is there when one of your Teams can run work on your own Claude. Open **Link Claude**, choose the Team when there is more than one, paste the fire URL under **Trigger URL** and the token under **Trigger token**, and choose **Connect**. The old address `#settings/claude` opens the same page.
+Open **Settings → Linked accounts** (`#settings/accounts`), or **Connect Claude** under **All checks** on **Settings → Connections**. The **Claude** card is there when one of your Teams can run work on your own Claude. Open **Link Claude**, choose the Team when there is more than one, paste the fire URL under **Trigger URL** and the token under **Trigger token**, and choose **Connect**. The old address `#settings/claude` opens the same page.
 
 Unfold sends both to Ploeg as you, only with the proof your single sign-on gives it: without that proof it sends nothing and asks you to sign in again. Ploeg keeps the token in its secret store. Unfold never stores, logs or shows the token: the action log and audit trail record it as `[redacted]`, and no page shows it again. To rotate it, open **Replace the token**, paste the URL and the new token and choose **Connect**. **Disconnect** asks Ploeg to delete the routine and its token, after a confirmation.
 

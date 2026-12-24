@@ -125,6 +125,8 @@ export interface TaskProviderAdapter {
   readonly name: string;
   /** The product name for messages. */
   readonly label: string;
+  /** The page of Unfold that connects this tracker through Ploeg, for one people connect from the screen. */
+  readonly connectPage?: string;
   /** A fixture that only demo mode may configure. */
   readonly fixture?: true;
   /** `html` when the tracker sends descriptions as HTML, which the browser shows as Markdown. */

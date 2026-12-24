@@ -2,8 +2,8 @@ import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, renderHtml, announce, notify } from '../core/dom.js';
 import { button, callout, demoNote, ploegUnconfigured, skeleton } from '../core/ui.js';
+import { installMessage, setupHeadline, setupMarkup } from '../core/setup.js';
 import { shell } from '../shell.js';
-import { checklistHeadline, checklistMarkup, connectionsMarkup, connectionsModel } from '../connections.js';
 
 const view = { data: null, error: '', loading: false };
 onForget(() => Object.assign(view, { data: null, error: '', loading: false }));
@@ -12,20 +12,13 @@ function body() {
   if (state.ploegStatus === 'unconfigured') return ploegUnconfigured();
   if (view.error && !view.data) return callout({ tone: 'danger', title: 'Could not read the connections', body: `<p>${escape(view.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'connections-refresh' }) });
   if (!view.data) return skeleton({ rows: 4 });
-  const wiring = view.data.connections ? connectionsMarkup(connectionsModel(view.data.connections)) : callout({ tone: 'attention', title: 'Could not read how boards and repositories are wired', body: `<p>${escape(readFailure(view.data.reads?.connections))}</p>` });
-  return `${view.data.demo ? demoNote('Illustrative Ploeg connections. Nothing on this page was connected, and no model calls or charges were made.') : ''}${checklistMarkup(view.data)}${wiring}`;
-}
-
-function readFailure(code) {
-  if (code === 'ploeg_scope') return 'Your account has access to no Team in Ploeg, so the boards and repositories are not shown. The checklist above still applies.';
-  return `Ploeg did not answer the connections read${code ? ` (${code})` : ''}. Check again in a minute.`;
+  return `${view.data.demo ? demoNote('Illustrative Ploeg connections. Nothing on this page was connected, and no model calls or charges were made.') : ''}${setupMarkup(view.data, { checksOpen: Boolean(document.getElementById('connections-checks')?.open) })}`;
 }
 
 function renderConnections() {
-  const refresh = button({ label: view.loading ? 'Checking…' : 'Check again', icon: 'refresh', size: 'sm', action: 'connections-refresh', busy: view.loading });
-  const tracker = button({ label: 'Connect a tracker', icon: 'link', size: 'sm', variant: 'ghost', href: '#settings/task-setup' });
-  const content = `<div class="settings-page connections-page"${view.loading ? ' aria-busy="true"' : ''}><div class="connections-actions">${tracker}${refresh}</div>${body()}</div>`;
-  renderHtml(shell(content, { title: 'Connections', subtitle: 'What is connected, what is missing, and the one action that fixes each line.' }));
+  const refresh = button({ id: 'connections-again', label: view.loading ? 'Checking…' : 'Check again', icon: 'refresh', size: 'sm', action: 'connections-refresh', busy: view.loading });
+  const content = `<div class="settings-page connect-page connections-page"${view.loading ? ' aria-busy="true"' : ''}>${body()}<div class="connections-actions">${refresh}</div></div>`;
+  renderHtml(shell(content, { title: 'Connections', subtitle: 'Where agents find your code and your tasks.' }));
 }
 
 async function load(fresh = false) {
@@ -36,7 +29,8 @@ async function load(fresh = false) {
   view.loading = false;
   if (state.view !== 'connections') return;
   renderConnections();
-  if (view.data) announce(checklistHeadline(view.data));
+  if (view.data) announce(setupHeadline(view.data));
+  if (fresh && document.activeElement === document.body) (document.getElementById('setup-now') ?? document.getElementById('connections-again'))?.focus({ preventScroll: true });
 }
 
 async function enterConnections() {
@@ -88,11 +82,16 @@ async function cancelPrepare(control) {
   await load(true);
 }
 
-/** Connections (`#settings/connections`): the onboarding checklist, then every board and repository Ploeg routes to with each wiring check and its fix. */
+async function copyInstallMessage() {
+  try { await navigator.clipboard.writeText(installMessage(view.data)); notify('Copied. Send it to the person who installed Unfold.'); }
+  catch { notify('Unfold could not copy it. Open Show the settings and copy them from there.', true); }
+}
+
+/** Connections (`#settings/connections`): the one step to take while Unfold is being set up, what is connected, what to fix, and every check folded away. */
 export default {
   id: 'connections',
   match: hash => hash === 'settings/connections' ? {} : null,
   enter: enterConnections,
   render: renderConnections,
-  actions: { 'connections-refresh': () => load(true), 'connections-confirm-cap': confirmCap, 'connections-prepare': prepare, 'connections-cancel-prepare': cancelPrepare },
+  actions: { 'connections-refresh': () => load(true), 'connections-confirm-cap': confirmCap, 'connections-prepare': prepare, 'connections-cancel-prepare': cancelPrepare, 'connections-copy-install': copyInstallMessage },
 };
