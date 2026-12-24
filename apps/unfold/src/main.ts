@@ -1,7 +1,7 @@
 import { defaultWorkspaceRetentionDays } from './runtime/retention.ts';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Store, adoptRenamedDatabase, storeKeyFromEnvironment } from './store.ts';
+import { Store, adoptRenamedDatabase, storeKeysFromEnvironment } from './store.ts';
 import { Engine } from './engine.ts';
 import { DemoRuntime } from './runtime/demo.ts';
 import { seedDemoProject } from './demo-project.ts';
@@ -27,7 +27,7 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
   const databasePath = join(config.dataDir, 'unfold.sqlite');
   const adopted = adoptRenamedDatabase(databasePath);
   if (adopted) console.error(JSON.stringify({ level: 'info', event: 'store.renamed', message: `Moved the database from ${adopted} to ${databasePath}.` }));
-  const store = new Store(databasePath, { key: storeKeyFromEnvironment() });
+  const store = new Store(databasePath, storeKeysFromEnvironment());
   const connections = new TrackerConnections(store, config, { enforced: config.tenancy?.enforce === true });
   connections.sync();
   if (config.mode === 'demo') seedDemoProject(connections.projects, new Date().toISOString());

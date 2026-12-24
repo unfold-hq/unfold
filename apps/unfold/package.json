@@ -23,6 +23,7 @@
     "user:on": "node scripts/user-access.ts on",
     "user:role": "node scripts/user-access.ts role",
     "user:password": "node scripts/user-access.ts password",
+    "store:forget-secrets": "node scripts/store-key.ts forget",
     "mcp": "node scripts/mcp.ts",
     "smoke": "node scripts/smoke.mjs",
     "ahp:e2e": "node test/sdk-e2e/ahp-e2e.mjs",

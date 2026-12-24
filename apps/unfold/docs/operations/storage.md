@@ -2,8 +2,8 @@
 type: reference
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-10-25
-verified_by: "The store key section written with the implementation on branch feat/no-shared-sandbox-credentials (src/store.ts, test/store-key.test.ts). Written with the implementation on branch feat/sqlite-hygiene: src/store.ts constructor, optimize and quickCheck, src/store-upkeep.ts and the upkeep hook in src/insight.ts; test/store-upkeep.test.ts passed. Durability trade-off from the 2026-10-20 research on single-replica restarts (section 3); the owner accepted it."
+last_verified: 2026-12-24
+verified_by: "Rotation and the lost key run on a kind cluster on 2026-12-24. The store key section written with the implementation on branch feat/no-shared-sandbox-credentials (src/store.ts, test/store-key.test.ts). Written with the implementation on branch feat/sqlite-hygiene: src/store.ts constructor, optimize and quickCheck, src/store-upkeep.ts and the upkeep hook in src/insight.ts; test/store-upkeep.test.ts passed. Durability trade-off from the 2026-10-20 research on single-replica restarts (section 3); the owner accepted it."
 ---
 
 # Storage
@@ -46,7 +46,7 @@ A malformed `UNFOLD_STORE_KEY` stops the start rather than falling back to a fil
 
 ### Moving the key off the volume
 
-1. Copy the existing key into OpenBao: `base64 -w0 /data/workbench/unfold.sqlite.key` in the workbench pod gives the value. Using the same bytes means older backups still open with the key in OpenBao.
+1. Copy the existing key into your vault. The image has no shell, so let Node print it: `kubectl -n unfold exec deploy/unfold -- node -p 'fs.readFileSync("/data/workbench/unfold.sqlite.key","base64")'`. Using the same bytes means older backups still open with the key in the vault.
 2. Point `storeKey.existingSecret` at the Secret that carries it and roll the workbench.
 3. On start the workbench opens every stored secret with `UNFOLD_STORE_KEY`. A row only the key file opens is sealed again under `UNFOLD_STORE_KEY`, so a new key works too. Then the database is checkpointed, the key file is deleted and `store.key_adopted` is logged with the number of resealed rows.
 4. If neither key opens a row, the start stops with `UNFOLD_STORE_KEY does not open the stored internal state` and nothing changes: the key file stays where it was.
@@ -55,15 +55,44 @@ With a new key rather than the file's bytes, a backup taken before the move need
 
 ### Rotating the key
 
-Unfold reseals the stored secrets under a new `UNFOLD_STORE_KEY` only with the old key in the key file, the same path as moving the key off the volume. Rotating a key that already lives in a Secret therefore puts the old key on the volume for one start:
+Unfold takes the key it replaces from `UNFOLD_STORE_KEY_PREVIOUS`. At start it opens each stored secret with the new key or else with the previous one, and seals what only the previous key opens again under the new key.
 
-1. Keep the old key: its value is in the vault, or in the Secret `storeKey` names.
-2. Write a new key, 32 random bytes as base64 (`openssl rand -base64 32`), to the vault entry or Secret, but do not roll the workbench yet. An ExternalSecret copies it at its next refresh, so check that the Secret holds the new value. A workbench that restarts before step 3 stops at start with `UNFOLD_STORE_KEY does not open the stored internal state` and changes nothing; step 3, run from a pod that mounts the data volume while the workbench is down, lets it start.
-3. Write the old key's raw bytes to the key file: `kubectl exec deploy/unfold -- sh -c 'echo <old key as base64> | base64 -d > /data/workbench/unfold.sqlite.key && chmod 600 /data/workbench/unfold.sqlite.key'`.
-4. Restart the workbench (`kubectl rollout restart deploy/unfold`). On start each row the new key does not open is opened with the key file and sealed again under the new key, the file is deleted and `store.key_adopted` reports how many rows were resealed. If neither key opens a row, the start stops and nothing changes.
-5. Keep the old key with the backups taken under it until they age out.
+1. Put both keys in the vault entry or Secret: the new one, 32 random bytes as base64 (`openssl rand -base64 32`), under the name `storeKey` uses, and the old one beside it, for example as `previous`.
+2. Name the old one in the values and upgrade.
 
-The workbench takes no previous key from the environment, so the old key sits in a file on the data volume between steps 3 and 4, and the rotation needs a restart. A second input for the old key, which would let a rotation never touch the volume, is not built.
+    ```yaml
+    credentialRefs:
+      UNFOLD_STORE_KEY_PREVIOUS: {name: unfold-store-key, key: previous}
+    ```
+
+3. Look for `store.key_rotated` in the log of the workbench. It says how many secrets were sealed again. If neither key opens a secret, the start stops with `UNFOLD_STORE_KEY does not open the stored internal state` and nothing changes.
+4. Take the entry out of `credentialRefs`, upgrade, and remove the old key from the Secret. Keep it in the vault with the backups taken under it until they age out.
+
+A workbench that restarts with only the new key stops at start and changes nothing. Step 2 lets it start.
+
+### When the key is lost
+
+Without the key nobody can read the stored secrets, and the workbench does not start: `UNFOLD_STORE_KEY does not open the stored internal state`. Look for the key first: in the vault's older versions, in a copy of the Secret, or in `unfold.sqlite.key` on the volume or in a backup. Someone who finds it later cannot get back what step 2 removes, so copy the volume if there is any chance.
+
+If it is gone, remove the secrets and go on with a new key. Accounts, sessions with their history, settings and the audit trail stay, because they are not sealed with it.
+
+1. Put a new key in the Secret `storeKey` names, and restart the workbench. It stops at start with the message above.
+2. Remove what the new key does not open, in a copy of the stopped pod:
+
+    ```sh
+    pod=$(kubectl -n unfold get pods -l app.kubernetes.io/name=unfold -o name | head -1)
+    kubectl -n unfold debug "$pod" --copy-to=unfold-store-key --container=workbench --attach -- node scripts/store-key.ts forget
+    kubectl -n unfold delete pod unfold-store-key
+    ```
+
+    It prints how many secrets of each kind it removed.
+3. The workbench starts at its next attempt. `kubectl -n unfold rollout restart deploy/unfold` makes it start now.
+
+What has to be done again:
+
+- **People** sign in again when Unfold proves them to Ploeg, link their accounts again and connect their editors again.
+- **An administrator** enters the tokens of the connections made on the screen again, and the secrets of webhooks.
+- **Sessions** that were working, or whose change was not delivered yet, cannot go on. Duplicate them.
 
 ## When the check fails
 

@@ -39,6 +39,7 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_ADMIN_PASSWORD` | secret |  |  | Password of that administrator, at least 12 characters; creates the account only when it is absent and local sign-in is on. |
 | `UNFOLD_LOCAL_LOGIN` | true \| false | `true` | `auth.localLogin` | Whether people may sign in with a local name and password. |
 | `UNFOLD_STORE_KEY` | secret |  |  | 32-byte key sealing internal state, as base64, base64url or 64 hex characters. Unset, Unfold keeps a key file next to the database. |
+| `UNFOLD_STORE_KEY_PREVIOUS` | secret |  |  | The key UNFOLD_STORE_KEY replaces, set for one start while the key is rotated. What only this key opens is sealed again under UNFOLD_STORE_KEY. |
 | `UNFOLD_GITLAB_CLIENT_ID` | string |  | `links.gitlab.clientId` | OAuth application id for linking GitLab accounts. |
 | `UNFOLD_CLICKUP_CLIENT_ID` | string |  | `links.clickup.clientId` | OAuth application id for linking ClickUp accounts. |
 | `UNFOLD_FLAGS_FILE` | path |  | `flags.file` | flagd file that wins over the inline flag rules and is watched. |

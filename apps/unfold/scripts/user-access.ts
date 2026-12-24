@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import { AuditTrail } from '../src/audit/service.ts';
 import { AccountAdministration } from '../src/identity/administration.ts';
-import { Store, storeKeyFromEnvironment } from '../src/store.ts';
+import { Store, storeKeysFromEnvironment } from '../src/store.ts';
 import type { UserRole } from '../src/types.ts';
 
 const usage = `Usage: node scripts/user-access.ts <command>
@@ -23,7 +23,7 @@ function run(accounts: AccountAdministration, [command, name = '', role = '']: s
   throw new Error(usage);
 }
 
-const store = new Store(join(resolve(process.env.UNFOLD_DATA_DIR || '.unfold'), 'unfold.sqlite'), { key: storeKeyFromEnvironment() });
+const store = new Store(join(resolve(process.env.UNFOLD_DATA_DIR || '.unfold'), 'unfold.sqlite'), storeKeysFromEnvironment());
 try { console.log(run(new AccountAdministration(store, new AuditTrail({ store })), process.argv.slice(2))); }
 catch (error) { console.error((error as Error).message); process.exitCode = 1; }
 finally { store.close(); }
