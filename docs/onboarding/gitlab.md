@@ -10,7 +10,7 @@ verified_by: "Read docs/how-to/connect-gitlab.md, docs/how-to/review-an-agent-pr
 
 With GitLab connected, agents clone your GitLab projects, push their branches and open merge requests there for you to review. GitLab has two separate connections: the one Ploeg pushes and opens merge requests with (the Admin sets it up once), and each person's own GitLab link, which Unfold clones with for that person's sessions.
 
-**Status:** GitLab is **Experimental** as a forge: every writer Run pushes with one shared token, which puts it outside Ploeg's supported profile ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md), [Connect GitLab](../how-to/connect-gitlab.md)). Creating the connection from a temporary Owner token needs Ploeg 0.2.0-rc.131 or later, the release this Unfold records for it ([ploeg-steps.json](../../apps/unfold/src/ploeg-steps.json)); the pinned Ploeg is newer, so it is offered. It was not run against a live GitLab.
+**Status:** GitLab is **Experimental** as a forge: Ploeg has tested its per-Run tokens only against a fake GitLab, which keeps it outside Ploeg's supported profile ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md), [Connect GitLab](../how-to/connect-gitlab.md)). Creating the connection from a temporary Owner token needs Ploeg 0.2.0-rc.131 or later, the release this Unfold records for it ([ploeg-steps.json](../../apps/unfold/src/ploeg-steps.json)); the pinned Ploeg is newer, so it is offered. It was not run against a live GitLab.
 
 ## Admin: connect GitLab once
 
