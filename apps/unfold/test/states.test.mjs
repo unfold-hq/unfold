@@ -155,6 +155,9 @@ test('a Run the forge kept from starting names the forge, not the machine', () =
     assert.match(failureNote(closed), /Ploeg retries it automatically\. If it keeps happening, check that the forge is up and still accepts the password, token or App/);
     assert.doesNotMatch(failureNote(closed), /node|image/);
   }
+  const expired = read('could not check target readiness: could not read acme/shop from forge "forgejo": Get "https://forge.example/api/v1/repos/acme/shop": tls: failed to verify certificate: x509: certificate has expired or is not yet valid');
+  assert.equal(expired.label, 'Ploeg does not trust the forge’s certificate');
+  assert.match(failureNote(expired), /Ploeg retries it automatically\. If it keeps happening, check the forge’s certificate: it expired/);
   assert.deepEqual([silent.key, silent.infra], ['infra_node', true], 'the failure reason stays infra_node');
   assert.equal(read('exec run was terminated mid-run (pod shutdown)'), failureReason('infra_node'));
   assert.equal(runFailure({ failureReason: 'agent_error', summary: 'could not mint a push credential' }), failureReason('agent_error'));

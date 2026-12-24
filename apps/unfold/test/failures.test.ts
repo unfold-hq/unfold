@@ -9,6 +9,11 @@ test('a Run whose agent tool does not answer while starting says so, and says no
   assert.equal(executionFailure('timeout', 'workspace', 'not_submitted').message, 'The operation exceeded its configured time limit.');
 });
 
+test('a workspace that is gone sends the reader to the machine, and a service that is gone does not', () => {
+  assert.match(executionFailure('connectivity', 'execution', 'accepted').remediation, /^Ask an administrator whether the machine it ran on is gone/);
+  assert.equal(executionFailure('connectivity', 'credentials', 'not_submitted').message, 'The required service could not be reached or its response was interrupted.');
+});
+
 test('a refused model call names the cause the gateway gave, and stays general without one', () => {
   const refused = (cause?: 'model_unavailable' | 'provider_quota' | 'bad_request') => classifyFailure(new RuntimeFailure('gateway_rejected', 'execution', 'accepted', undefined, undefined, cause), 'execution');
   assert.equal(refused('model_unavailable').message, 'The model gateway does not offer the model this session asked for.');
