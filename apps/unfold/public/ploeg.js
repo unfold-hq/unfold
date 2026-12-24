@@ -39,6 +39,7 @@ import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions } from './core/blackboard.js';
 import { takeOverMarkup } from './core/take-over.js';
 import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './core/slow-start.js';
+import { blockersOf } from './core/blockers.js';
 import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
@@ -887,6 +888,14 @@ function slowStartNote(detail, now) {
   return wait !== null && wait > slowStartSeconds ? `No worker has picked this up for ${duration(wait)}. ${slowStartAdvice}` : '';
 }
 
+function blockerList(blockers) {
+  const rows = blockers.map(blocker => {
+    const title = escape(blocker.title || blocker.externalId);
+    return `<li class="work-evidence" data-tone="neutral"><span class="work-evidence-icon" aria-hidden="true">${icon('clock')}</span><div class="work-evidence-main"><p class="work-evidence-title">${blocker.workItemId ? `<a href="#work/${escape(blocker.workItemId)}">${title}</a>` : title}</p></div></li>`;
+  }).join('');
+  return rows ? `<ul class="work-evidence-list">${rows}</ul>` : '';
+}
+
 function statusBox(detail, model) {
   const item = detail.item;
   const slow = slowStartNote(detail, model.now);
@@ -900,10 +909,12 @@ function statusBox(detail, model) {
     return ui.card({ id: 'work-decision', region: true, title: waiting ? 'Waiting for a worker' : 'Running now', icon: waiting ? 'clock' : 'activity', tone: slow ? 'attention' : waiting ? '' : 'live', level: 3, body });
   }
   if (item.state === 'queued' || item.state === 'ingested') {
+    const blockers = blockersOf(item);
+    const blocked = blockers.length ? `It starts when ${blockers.length === 1 ? 'this task is' : 'these tasks are'} done in ${trackerName(item.provider) || 'the tracker'}:` : '';
     const later = item.nextEligibleAt && Date.parse(item.nextEligibleAt) > model.now ? `<p>${escape('Ploeg retries it after')} ${ui.timeAt(item.nextEligibleAt)} ${escape('(infrastructure backoff).')}</p>` : '';
     const infra = amount(item.infraFailures) && item.infraFailures > 0 ? `<p>${escape(`${plural(item.infraFailures, 'infrastructure failure')} so far. These do not count against the agent’s attempts.`)}</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : 'It starts when a worker of the Team is free. The tracker sets its priority.')}</p>${later}${infra}</div>${whatYouCanDo(`<p>${escape(`${slow || 'Nothing is needed now.'} To change its priority, change it in the tracker; Unfold never re-ranks work.`)}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
-    return ui.card({ id: 'work-decision', region: true, title: 'Waiting to start', icon: 'circle-dashed', tone: slow ? 'attention' : '', level: 3, body });
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : blocked || 'It starts when a worker of the Team is free. The tracker sets its priority.')}</p>${blockerList(blockers)}${later}${infra}</div>${whatYouCanDo(`<p>${escape(blocked ? 'Nothing is needed now. To start it sooner, remove the dependency in the tracker; Ploeg reads it again within a few minutes.' : `${slow || 'Nothing is needed now.'} To change its priority, change it in the tracker; Unfold never re-ranks work.`)}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
+    return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Waiting for another task' : 'Waiting to start', icon: blocked ? 'clock' : 'circle-dashed', tone: slow ? 'attention' : '', level: 3, body });
   }
   if (item.state === 'done' && displayState(item, detail.events) === 'rejected') {
     const rejected = detail.events.find(entry => entry.action === 'work_item.rejected');
