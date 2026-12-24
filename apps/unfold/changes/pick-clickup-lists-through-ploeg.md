@@ -2,7 +2,7 @@
 type: changed
 highlight: false
 ---
-Pick a ClickUp List on Connect ClickUp by opening its Workspaces, Spaces and Folders as Ploeg reads them.
+Pick a ClickUp List by opening its Workspaces, Spaces and Folders as Ploeg reads them.
 
 Connections Ploeg holds that Unfold lost track of are listed too.
 

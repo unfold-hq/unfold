@@ -70,7 +70,7 @@ test('Up next names no tracker it does not know, and a failed list shows its err
   setTrackers(registry);
   const none = startCard({ queue: null, sources: [] });
   assert.doesNotMatch(none, /Vikunja|ClickUp/, 'the empty state names no tracker');
-  assert.match(none, /connects your tracker’s list or board on Connections/);
+  assert.match(none, /adds a List to a project/);
   const failed = startCard({ queue: null, sources: [{ id: 'a', provider: 'clickup' }], error: 'ClickUp did not answer.', errorCode: 'task_source_unavailable' });
   assert.match(failed, /Could not list your tasks[\s\S]*Error code <code>task_source_unavailable<\/code>/);
   const empty = startCard({ queue: [], sources: [{ id: 'a', provider: 'clickup' }] });

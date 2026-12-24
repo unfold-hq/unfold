@@ -1,29 +1,17 @@
 const guide = { why: 'ClickUp has no bot accounts.', steps: ['Invite a new address as a Member.', 'Sign up as that member in a private window.', 'Generate its API token.'], docs: 'https://help.clickup.com', tokenLabel: 'API token', tokenShape: 'a ClickUp personal API token' };
-const repositories = [{ key: 'shop', repositoryId: 'shop', name: 'Shop' }, { key: 'docs', repositoryId: 'docs', name: 'Docs' }];
-const container = (kind, id, name) => ({ kind, id, ref: `${kind}:${id}`, bindable: kind === 'list', browsable: kind !== 'list', untrusted: { name } });
-const levels = {
-  '': [container('workspace', '9', 'Acme')],
-  'workspace:9': [container('space', '1', 'Clients'), container('space', '2', 'Internal')],
-  'space:1': [container('folder', '5', 'Webshop'), container('list', '700', 'Loose ends')],
-  'folder:5': [container('list', '777', 'Sprint 12'), container('list', '778', 'Bugs')],
-};
-
 /** A stand-in for Unfold's ClickUp onboarding routes that keeps what a person connected and records every write. */
 async function standIn(page) {
   const held = { connected: false, lists: [], refuseOnce: true };
   const sent = [];
-  const source = list => ({ id: `source-${list.id}`, name: list.name, connection: 'c1', project: list.id, repositoryId: 'shop', binding: { id: `b-${list.id}`, team: 'silver', state: 'active', reason: null, default: 'shop', allow: [], target: { forge: 'github', owner: 'acme', repo: 'shop', baseBranch: 'main' } }, line: { id: `bind-${list.id}`, stage: 9, title: list.name, status: 'ok', text: 'Works.' } });
+  const source = list => ({ id: `source-${list.id}`, name: list.name, connection: 'c1', project: list.id, repositoryId: 'shop', clientProject: 'cp-0123456789ab', binding: { id: `b-${list.id}`, team: 'silver', state: 'active', reason: null, default: 'shop', allow: [], target: { forge: 'github', owner: 'acme', repo: 'shop', baseBranch: 'main' } }, line: { id: `bind-${list.id}`, stage: 9, title: list.name, status: 'ok', text: 'Works.' } });
   const view = () => ({ manage: true, demo: false, method: 'token', guide, steps: { connect: true, lists: true, bind: true }, refused: null, unrecorded: [], connections: held.connected ? [{ id: 'c1', account: 'Unfold Bot', method: 'token', setAt: null, ploeg: { id: 'clickup-1', state: 'active', invalidReason: null }, sources: held.lists.map(source) }] : [] });
   const answer = (method, path, query, body) => {
     if (method === 'GET' && path === '') return [200, view()];
-    if (method === 'GET' && path === '/map') return [200, { teams: [{ id: 'silver', bindable: true }], repositories, waiting: [] }];
-    if (method === 'GET' && path === '/connections/c1/lists') return [200, { parent: null, scopes: levels[query.get('parent') ?? ''] ?? [], nextCursor: null }];
     if (method === 'POST' && path === '/token') {
       if (held.refuseOnce) { held.refuseOnce = false; return [503, { error: { code: 'ploeg_unavailable', message: 'Ploeg could not be reached. Try again in a minute.' } }]; }
       held.connected = true;
       return [201, { connection: { id: 'c1' } }];
     }
-    if (method === 'POST' && path === '/bindings') { held.lists.push({ id: body.list.id, name: body.list.name }); return [201, { dryRun: false, checks: [], binding: { state: 'active' }, source: source(body.list), created: true }]; }
     if (method === 'DELETE' && path.startsWith('/bindings/')) { held.lists = held.lists.filter(list => `/bindings/source-${list.id}` !== path); return [200, { removed: 'b' }]; }
     if (method === 'DELETE' && path === '/connections/c1') { held.connected = false; return [200, { removed: 'c1' }]; }
     return [503, { error: { code: 'unexpected', message: `${method} ${path}` } }];
@@ -38,10 +26,10 @@ async function standIn(page) {
     const [status, json] = answer(request.method(), path, url.searchParams, body);
     await route.fulfill({ status, json });
   });
-  return { sent, remove: () => page.unroute(pattern) };
+  return { held, sent, remove: () => page.unroute(pattern) };
 }
 
-/** Connect ClickUp from nothing to a working List and back, against a stand-in for its routes: a refused token beside its field with focus back on it, the List chosen by name and by link, one List added and removed, and disconnecting, at desktop and 390px. */
+/** Connect ClickUp from nothing to its Lists and back, against a stand-in for its routes: a refused token beside its field with focus back on it, a project as the way on, a List removed, and disconnecting, at desktop and 390px. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const viewport = page.viewportSize();
@@ -68,24 +56,16 @@ export async function run({ app, page, assert, screenshot }) {
       await token.fill('pk_1_STANDINTOKEN');
       await page.keyboard.press('Enter');
 
-      await page.getByRole('heading', { name: 'Choose your first List', exact: true }).waitFor();
-      await press('Clients');
-      await press('Webshop');
-      await press('Sprint 12');
-      assert.equal(await page.getByRole('button', { name: 'Add List', exact: true }).isDisabled(), true, 'a List can be added before its repository is chosen');
-      await page.getByLabel('Repository', { exact: true }).selectOption('shop');
-      await fits('Adding a List');
-      await screenshot(`connect-clickup-list-${width}`);
-      await press('Add List');
+      await page.getByText('ClickUp is connected', { exact: true }).waitFor();
+      assert.equal(await page.locator('#clickup-project').getAttribute('href'), '#projects/new');
+      await fits('A connected ClickUp');
+      await screenshot(`connect-clickup-connected-${width}`);
+      clickup.held.lists.push({ id: '777', name: 'Sprint 12' });
+      await page.goto(`${origin}/#now`);
+      await page.goto(`${origin}/#settings/connect-clickup`);
       await page.getByRole('heading', { name: 'Sprint 12', exact: true }).waitFor();
       assert.match(await page.locator('.settings-card-note').innerText(), /assign a task in one of these Lists to Unfold Bot/);
-
-      await press('Add a List');
-      await press('Paste a link instead');
-      await page.getByLabel('Link to the List', { exact: true }).fill('https://app.clickup.com/9/home');
-      await page.keyboard.press('Tab');
-      await page.getByText('That link does not lead to a List.', { exact: true }).waitFor();
-      await press('Cancel');
+      assert.equal(await page.getByRole('link', { name: 'Open the project of Sprint 12', exact: true }).getAttribute('href'), '#projects/cp-0123456789ab');
       await fits('The Lists');
       await screenshot(`connect-clickup-works-${width}`);
 
@@ -95,9 +75,7 @@ export async function run({ app, page, assert, screenshot }) {
       await press('Disconnect');
       await page.locator('#confirm-dialog').getByRole('button', { name: 'Disconnect', exact: true }).click();
       await token.waitFor();
-      assert.deepEqual(clickup.sent.map(([method, path]) => `${method} ${path}`), ['POST /token', 'POST /token', 'POST /bindings', 'DELETE /bindings/source-777', 'DELETE /connections/c1']);
-      const [, , body] = clickup.sent[2];
-      assert.deepEqual([body.list, body.default, body.team, body.allow], [{ id: '777', name: 'Sprint 12' }, 'shop', 'silver', []], 'the only Team was not filled in');
+      assert.deepEqual(clickup.sent.map(([method, path]) => `${method} ${path}`), ['POST /token', 'POST /token', 'DELETE /bindings/source-777', 'DELETE /connections/c1']);
       await clickup.remove();
     }
   } finally {

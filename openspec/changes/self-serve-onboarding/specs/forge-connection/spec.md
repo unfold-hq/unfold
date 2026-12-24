@@ -64,7 +64,8 @@ SHALL take whether a repository may be prepared from Ploeg's
 
 - **WHEN** an Admin picks a repository that passes Ploeg's readiness check
 - **THEN** Ploeg registers it, Unfold stores it keyed by forge instance and
-  `owner/name`, grants it to Own work, and its line is green
+  `owner/name`, grants it to Own work and the Admin's project, and its line
+  is green
 
 #### Scenario: A repository missing only AGENTS.md
 

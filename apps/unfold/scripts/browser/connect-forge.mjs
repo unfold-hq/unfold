@@ -1,4 +1,3 @@
-const repository = (name, extra = {}) => ({ repository: name, private: true, canWrite: true, registered: false, key: null, stored: false, ...extra });
 const refusal = (code, message) => [409, { error: { code, message } }];
 
 /** A stand-in for Unfold's GitHub or GitLab onboarding routes that keeps what a person connected and records every write. */
@@ -12,18 +11,12 @@ async function standIn(page, kind) {
   const view = () => ({ demo: false, manage: true, served: { connect: true, register: true }, secondForge: null, refused: null, ...own, repositories: held.repositories, connections: [...held.broken ? [{ id: 'c0', kind, instance: kind, method: 'gitlab_service_account', source: 'runtime', state: 'invalid', invalidReason: 'credential_refused', account: 'unfold-old', app: null, canMint: null }] : [], ...held.connected ? [{ id: 'c1', kind, instance: kind, method: 'gitlab_service_account', source: 'runtime', state: 'active', invalidReason: null, account, app: 'app-1', canMint: true }] : []], accounts: [] });
   const answer = (method, path, body) => {
     if (method === 'GET' && path === '') return [200, view()];
-    if (method === 'GET' && path === '/connections/c1/repositories') return [200, { connection: 'c1', repositories: ['acme/shop', 'acme/website', 'other/shop'].map(name => repository(name, { stored: held.repositories.some(entry => entry.repository === name) })).concat(repository('acme/handbook', { canWrite: false })) }];
     if (method === 'POST' && path === '/connections') {
       if (held.refuseOnce) { held.refuseOnce = false; return refusal('group_not_found', 'GitLab has no such group, or the token cannot see it.'); }
       held.connected = true;
       return [201, { connection: { id: 'c1' }, account: null, serviceAccount: null, warnings: [] }];
     }
     if (method === 'POST' && path === '/flows') return refusal('connection_limit', 'This installation allows no more connections.');
-    if (method === 'POST' && path === '/targets') {
-      if (body.repository === 'other/shop' && body.key === 'other-shop') return [200, { outcome: 'refused', reason: 'key_taken', message: 'Another repository already has this short name. Pick another one.', checks: [] }];
-      held.repositories.push({ id: body.key, repository: body.repository, connection: 'c1' });
-      return [201, { outcome: 'accepted', reason: null, message: 'The repository is added.', checks: [], readiness: 'not_ready', repository: { id: body.key } }];
-    }
     if (method === 'DELETE' && path.startsWith('/targets/') && held.usedOnce) { held.usedOnce = false; return refusal('repository_in_use', 'Website still sends tasks to this repository. Remove that List first.'); }
     if (method === 'DELETE' && path.startsWith('/targets/')) { held.repositories = held.repositories.filter(entry => `/targets/${entry.id}` !== path); return [200, { removed: path }]; }
     if (method === 'DELETE' && path === '/connections/c1') { held.connected = false; return [200, { removed: 'c1', leftAtVendor: [{ kind: kind === 'gitlab' ? 'service_account' : 'installation', id: account, url: null }] }]; }
@@ -41,7 +34,7 @@ async function standIn(page, kind) {
   return { sent, held, remove: () => page.unroute(pattern) };
 }
 
-/** Connect GitLab from nothing to repositories and back, and return from GitHub to the list of repositories, against stand-ins for their routes: a refused token beside its field, a short name asked only when it is taken, a repository removed, and disconnecting, at desktop and 390px. */
+/** Connect GitLab from nothing to its repositories and back, and return from GitHub, against stand-ins for their routes: a refused token beside its field, a project as the way on, a repository its Lists still use kept with the reason, a repository removed, a broken connection repaired beside a new one, and disconnecting, at desktop and 390px. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const viewport = page.viewportSize();
@@ -71,25 +64,15 @@ export async function run({ app, page, assert, screenshot }) {
       await token.fill('glpat-STANDINTOKENSTANDIN');
       await page.keyboard.press('Enter');
 
-      await heading('Choose where agents may work').waitFor();
-      await page.getByRole('button', { name: 'Add acme/shop', exact: true }).waitFor();
-      await fits('Choosing repositories');
-      await screenshot(`connect-gitlab-choose-${width}`);
-      await press('Add acme/shop');
-      await page.getByText('acme/shop is added', { exact: true }).waitFor();
-      assert.equal(await focused(), 'forge-next', 'after adding, the keyboard is not on the next step');
-      await page.getByText(/a file named AGENTS\.md/).waitFor();
-      await screenshot(`connect-gitlab-added-${width}`);
-
-      await press('Add a repository');
-      await press('Add other/shop');
-      const name = page.getByLabel('Short name', { exact: true });
-      await name.waitFor();
-      assert.equal(await name.inputValue(), 'other-shop-2');
-      await fits('A taken name');
-      await name.fill('second-shop');
-      await press('Add other/shop');
-      await page.getByText('other/shop is added', { exact: true }).waitFor();
+      await page.getByText('GitLab is connected', { exact: true }).waitFor();
+      assert.equal(await page.locator('#forge-project').getAttribute('href'), '#projects/new');
+      await fits('A connected GitLab');
+      await screenshot(`connect-gitlab-connected-${width}`);
+      gitlab.held.repositories.push({ id: 'acme-shop', repository: 'acme/shop', connection: 'c1' }, { id: 'second-shop', repository: 'other/shop', connection: 'c1' });
+      await page.goto(`${origin}/#now`);
+      await page.goto(`${origin}/#settings/connections/gitlab`);
+      await heading('acme/shop').waitFor();
+      assert.equal(await page.locator('#forge-project').count(), 0, 'the page still asks for a first project');
       await press('Disconnect');
       await confirm('Disconnect');
       await page.getByText('Website still sends tasks to this repository. Remove that List first.', { exact: true }).waitFor();
@@ -103,8 +86,7 @@ export async function run({ app, page, assert, screenshot }) {
       await confirm('Disconnect');
       await page.getByText(/The account unfold-acme is still in your GitLab group/).waitFor();
       await heading('Give Unfold access to GitLab').waitFor();
-      assert.deepEqual(gitlab.sent.map(([method, path]) => `${method} ${path}`), ['POST /connections', 'POST /connections', 'POST /targets', 'POST /targets', 'POST /targets', 'DELETE /targets/acme-shop', 'DELETE /targets/second-shop', 'DELETE /targets/acme-shop', 'DELETE /connections/c1']);
-      assert.deepEqual([gitlab.sent[2][2], gitlab.sent[4][2].key], [{ connection: 'c1', repository: 'acme/shop', key: 'acme-shop', dryRun: false }, 'second-shop']);
+      assert.deepEqual(gitlab.sent.map(([method, path]) => `${method} ${path}`), ['POST /connections', 'POST /connections', 'DELETE /targets/acme-shop', 'DELETE /targets/second-shop', 'DELETE /targets/acme-shop', 'DELETE /connections/c1']);
 
       Object.assign(gitlab.held, { broken: true, refuseOnce: true });
       gitlab.sent.length = 0;
@@ -127,7 +109,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.getByLabel('Your GitLab group', { exact: true }).fill('acme');
       await token.fill('glpat-STANDINTOKENSTANDIN');
       await press('Connect');
-      await heading('Choose where agents may work').waitFor();
+      await page.getByText('GitLab is connected', { exact: true }).waitFor();
       assert.deepEqual(gitlab.sent.map(([, , body]) => [body.group, body.connection]), [['old', 'c0'], ['acme', undefined]], 'the token for another group went to the broken connection');
       await fits('A new connection beside a broken one');
       await gitlab.remove();
@@ -143,13 +125,9 @@ export async function run({ app, page, assert, screenshot }) {
       assert.deepEqual(github.sent, [['POST', '/flows', { method: 'manifest', owner: 'acme' }]]);
       github.held.connected = true;
       await page.goto(`${origin}/?github=connected#settings/connections/github`);
-      await heading('Choose where agents may work').waitFor();
+      await page.getByText('GitHub is connected', { exact: true }).waitFor();
       assert.ok(!page.url().includes('github=connected'), 'the return from GitHub stays in the address');
-      await press('Add all 3');
-      await page.getByRole('button', { name: 'Remove acme/website', exact: true }).waitFor();
-      await page.getByLabel('Short name', { exact: true }).waitFor();
-      assert.deepEqual(github.held.repositories.map(entry => entry.repository), ['acme/shop', 'acme/website'], 'one taken name kept the others from being added');
-      await fits('Repositories on GitHub');
+      await fits('A connected GitHub');
       await screenshot(`connect-github-works-${width}`);
       await github.remove();
     }

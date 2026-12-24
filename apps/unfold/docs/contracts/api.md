@@ -853,14 +853,20 @@ A shared session exposes a credential-free `execution` binding. `POST /api/sessi
 
 ### Client Projects
 
-What people write once for the work they start: a [Client Project](../../../../docs/reference/glossary.md#client-project) with its goal, brief, files, repositories, default Team and budget. Unfold keeps them; Ploeg sees none of it until a person starts work from one.
+What people write once for the work they start: a [Client Project](../../../../docs/reference/glossary.md#client-project) with its goal, brief, files, repositories, Lists, Team and budget. Unfold keeps them. Ploeg learns the repositories and which List goes to which Team, and sees the text and files only when a person starts work from the project ([ADR-0069](../../../../docs/adr/adr-0069-a-project-is-the-one-thing-a-person-makes-to-set-unfold-up.md)).
 
 | Route | Answer |
 | --- | --- |
 | `GET /api/client-projects` | `{tenants: [{tenant, visible, mayEdit, projects}]}` for each Tenant the person reaches, Own work first. `visible` says whether the Tenant has a Client, so whether the repository screens show Client Projects |
+| `GET /api/client-projects/options` | What the New project page offers: the Tenants, forges and trackers with their usable accounts, the repositories Ploeg knows, the Lists other projects have, and the Teams with their spend cap. Nothing at a forge or tracker is read |
+| `POST /api/client-projects/setup` with `{name, team, tenant?, repository, list?}` | 201 `{project, links, problem}`. `repository` is `{key}` for one Ploeg knows or `{forge, connection, repository}` for a new one, `list` is `{tracker, connection, id, name}`; a new repository and a List need an administrator. A refusal before the project exists makes nothing; after it, `problem` says what did not go through. It spends nothing |
 | `POST /api/client-projects` with `{name, tenant?, goal?, brief?, targets?, team?, budgetUsd?}` | 201 `{project}` with its address in `Location` |
-| `GET /api/client-projects/:id` | `{project, mayEdit, gives, work, started, workError}`. `gives` is the exact text its work starts with, or empty; `work` is the newest 12 Work Items started from it that the person may read, `started` how many there are in all |
-| `PATCH /api/client-projects/:id` | Changes the fields it names; an empty value clears one. Send the `updatedAt` you read, and a change someone else saved in between answers 409 `project_changed` |
+| `GET /api/client-projects/:id` | `{project, mayEdit, gives, work, started, workError}`. `gives` is the exact text its work starts with, or empty; `work` is the newest 12 Work Items of the project that the person may read, each with `startedBy` or the `list` it came from, `started` how many there are in all |
+| `GET /api/client-projects/:id/links` | `{manage, unread, repositories, lists, team}`: where each repository and List stands in Ploeg now, and the Team with its spend cap |
+| `POST /api/client-projects/:id/guide` with `{repository, usd, period}` | Lets an agent write the repository's `AGENTS.md`, once the person confirmed the cap they saw. Administrators only; this is the one route here that spends |
+| `POST /api/client-projects/:id/repositories`, `DELETE …/repositories/:key` | Adds a repository, as in `setup`, or takes one off. 409 `repository_in_use` for the one its Lists send their tasks to |
+| `POST /api/client-projects/:id/lists`, `DELETE …/lists/:list` | Links a List, or with an empty body the Lists that wait on the project; or takes one off, after which Ploeg takes no tasks from it. Administrators only. 409 `list_in_project` when another project has it |
+| `PATCH /api/client-projects/:id` | `{project, problem}`. Changes the fields it names; an empty value clears one. Another Team or other repositories reach the project's Lists, which only an administrator may do. Send the `updatedAt` you read, and a change someone else saved in between answers 409 `project_changed` |
 | `DELETE /api/client-projects/:id` | `{removed}`. Deletes the project with its files. 409 `project_own_work` for Own work, 409 `project_in_use` while a task source or repository belongs to it. Work already started keeps running |
 | `POST /api/client-projects/:id/files?name=` with the bytes | 201 `{project}`. The same name replaces the file. At most 10 files of 5 MiB each and 20 MiB together |
 | `GET`, `DELETE /api/client-projects/:id/files/:fileId` | The file as a download, or `{project}` without it |

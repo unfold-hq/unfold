@@ -21,7 +21,7 @@ Use this when your agency plans its work in ClickUp and you want Ploeg to take t
 
 ## 1. Open Connect ClickUp
 
-In Unfold, open **Settings › Connections**. Choose **Connect ClickUp** on the step **Connect your tasks**, or **ClickUp** under **Connect more**, to open the page (the address is `#settings/connect-clickup`). The page shows one step at a time: how to connect while nothing is connected, then your Lists.
+In Unfold, open **Projects › New project** and choose **Connect ClickUp** when it asks where the tasks come from. Or open **Settings › Connections** and choose **ClickUp** (the address is `#settings/connect-clickup`). The page shows how to connect while nothing is connected, then your Lists.
 
 ## 2. Make the member Unfold works as
 
@@ -37,20 +37,20 @@ Paste the token into **API token of the new member** and choose **Connect**. Unf
 
 On an installation with a ClickUp OAuth application the page shows **Sign in to ClickUp** instead. Open the page in the private window where you are signed in as the new member, and choose it there. Unfold learns which of the two an installation takes the first time Ploeg refuses the other.
 
-## 4. Add your Lists
+## 4. Choose the List on a project
 
-After connecting, the page asks for your first List. Later, **Add a List** opens the same form.
+A List belongs to a project, which says which repository and Team its tasks go to.
 
-1. Open the Space and Folder, and choose the **List**. Unfold opens a level with one container by itself. **Paste a link instead** takes the link that ClickUp's **Copy link** gives.
-2. Choose the **Repository** Unfold opens its pull requests in. Only repositories that are ready for agents are offered.
-3. Choose the **Team**, when your installation has more than one that can take work.
-4. Choose **Add List**. Unfold first asks Ploeg whether the List can be added. When something is in the way, the page names it and adds nothing.
+1. Choose **New project** on the page, or open **Projects**. When you came from a new project, Unfold brings you back to it.
+2. Choose the repository. After that, open the Space and Folder and choose the **List**. Unfold opens a level with one container by itself. **Paste a link instead** takes the link that ClickUp's **Copy link** gives.
+3. Give the project a name, and choose the **Team** when your installation has more than one that can take work. Choose **Create project**. When something is in the way, the page names it and makes nothing.
+4. When the repository is not ready for agents yet, the page of the project says how to get it ready. Choose **Start taking tasks** after that.
 
-A List says **Works** once Ploeg reports it active. To start work, assign a task in that List to the Unfold member.
+To take tasks from another List too, choose **Add a List** on the page of the project. A List says **Works** once Ploeg reports it active. To start work, assign a task in that List to the Unfold member.
 
 ### Where the tasks move to
 
-When you add a List, Unfold looks in it for four statuses by name and says which ones it found. From then on a task moves by itself:
+When Unfold links a List, it looks in it for four statuses by name and says which ones it found. From then on a task moves by itself:
 
 | When | To the first of these the List has |
 | --- | --- |
@@ -69,7 +69,7 @@ A status the List does not have leaves the task where it is; the comments on the
 | ClickUp no longer accepts Unfold's token | Make a new token as the Unfold member and paste it into the same message. Your Lists stay as they are. |
 | **Waiting for ClickUp** | ClickUp does not tell Unfold about tasks yet. Choose **Check again** in a few minutes. If it stays, ClickUp cannot reach the installation. |
 
-The bin beside a List removes it here and in Ploeg; the tasks stay in ClickUp. **Disconnect** removes the Lists and then the connection. The member and its token stay in ClickUp until you delete them there.
+The bin beside a List, or the cross beside it on its project, removes it here and in Ploeg; the tasks stay in ClickUp. **Disconnect** removes the Lists and then the connection. The member and its token stay in ClickUp until you delete them there.
 
 ## Configure ClickUp in Ploeg instead
 

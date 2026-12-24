@@ -117,38 +117,6 @@
         "labs": true
       }
     },
-    "work.start": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-12-24",
-        "expires": "2027-03-01",
-        "title": "Start work without a ticket",
-        "description": "Adds Start work to Now, Work and the command palette for operators and administrators. Say what should be done, add files, and see before anything is sent which Team and repository take it, what the agents get, what is left of the Team's budget and what happens next. Ploeg queues it as a Work Item under your name, with no tracker task behind it. A draft stays while you look around.",
-        "client": true,
-        "labs": true
-      }
-    },
-    "work.projects": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-12-24",
-        "expires": "2027-03-01",
-        "title": "Projects",
-        "description": "Adds Projects to the navigation. Write a goal, a brief and files once, name the repositories, a default Team and the most one attempt may spend, and start work from there: every agent gets the brief and the files with your task, word for word as the page shows them. Work that starts from a tracker does not get them. It also turns on Start work.",
-        "client": true,
-        "labs": true
-      }
-    },
     "teams.builder": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -184,13 +152,13 @@
     "repositories.stored": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
+      "defaultVariant": "on",
       "metadata": {
         "kind": "permission",
         "owner": "Ryan Grippeling",
         "created": "2026-11-17",
         "title": "Repositories added from the screen",
-        "description": "Lets administrators add, change and remove repositories with POST, PATCH and DELETE /api/repositories, and lets those stored repositories join the repositories the workbench uses: task sources, hand-off, sessions and the Tenant checks. While it is off, those routes answer 404 repositories_off, stored repositories stay in the database marked off and nothing uses them. Evaluated for the default Tenant at start-up and on each request to /api/repositories.",
+        "description": "Lets administrators add, change and remove repositories from the screen, as part of a project or with POST, PATCH and DELETE /api/repositories, and lets those stored repositories join the repositories the workbench uses: task sources, hand-off, sessions and the Tenant checks. While it is off, those routes answer 404 repositories_off, stored repositories stay in the database marked off and nothing uses them. Evaluated for the default Tenant at start-up and on each request to /api/repositories.",
         "client": false,
         "labs": false
       }

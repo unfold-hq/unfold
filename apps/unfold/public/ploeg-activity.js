@@ -384,11 +384,11 @@ export function onboardingSection(clocks, helpers, now = Date.now()) {
   const waited = clocks.waitingSince ? span((now - Date.parse(clocks.waitingSince)) / 1000) : '';
   const agent = clocks.agent
     ? tile({ label: 'First agent pull request', value: span(clocks.agent.p50), detail: `${spread(clocks.agent, 'From the first sign-in')} · goal ${goal}`, glyph: 'pull-request' }, helpers)
-    : ui.stat({ label: 'First agent pull request', value: 'Not yet', text: true, detail: `Started ${waited} ago · goal ${goal}`, href: '#settings/connections', icon: 'pull-request' }, helpers);
+    : ui.stat({ label: 'First agent pull request', value: 'Not yet', text: true, detail: `Started ${waited} ago · goal ${goal}`, href: '#projects', icon: 'pull-request' }, helpers);
   const task = [
     clocks.task.ready ? tile({ label: 'First task pull request', value: span(clocks.task.ready.p50), detail: spread(clocks.task.ready, 'On a repository that was ready'), glyph: 'tasks' }, helpers) : '',
     clocks.task.afterReadiness ? tile({ label: 'First task pull request', value: span(clocks.task.afterReadiness.p50), detail: spread(clocks.task.afterReadiness, 'After a readiness pull request a person merged'), glyph: 'tasks' }, helpers) : '',
-  ].join('') || (clocks.agent ? ui.stat({ label: 'First task pull request', value: 'Not yet', text: true, detail: 'The checklist names the next step', href: '#settings/connections', icon: 'tasks' }, helpers) : '');
+  ].join('') || (clocks.agent ? ui.stat({ label: 'First task pull request', value: 'Not yet', text: true, detail: 'The page of a project says what the next step is', href: '#projects', icon: 'tasks' }, helpers) : '');
   return insightsSection('insights-onboarding', 'Onboarding', 'From the first sign-in to a pull request', `<div class="stat-row insights-stats insights-stats-outcomes insights-stats-onboarding">${agent}${task}</div>`, helpers);
 }
 

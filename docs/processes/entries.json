@@ -60,6 +60,12 @@
       {"entries": "GET /api/tasks/lookup", "step": "start.ticket.pick"},
       {"entries": "POST /api/task-imports", "step": "session.open.create"},
       {"entries": "* /api/repositories*", "step": "session.open.create"},
+      {"entries": "GET /api/client-projects/options", "step": "connect.project.choose"},
+      {"entries": "POST /api/client-projects/setup", "step": "connect.project.make"},
+      {"entries": "GET /api/client-projects/{clientProjectId}/links", "step": "connect.project.next-step"},
+      {"entries": "POST /api/client-projects/{clientProjectId}/guide", "step": "connect.repository.ask-prepare"},
+      {"entries": "* /api/client-projects/{clientProjectId}/repositories*", "step": "connect.repository.register"},
+      {"entries": "* /api/client-projects/{clientProjectId}/lists*", "step": "connect.board.bind"},
       {"entries": "* /api/client-projects*", "step": "start.without-ticket.project"},
       {"entries": "POST /api/sessions/{sessionId}/permissions/*", "step": "session.talk.permission"},
       {"entries": "GET /api/sessions/{sessionId}/permissions", "step": "session.talk.permission"},
@@ -183,6 +189,7 @@
       {"entries": "tasks", "step": "start.ticket.pick"},
       {"entries": "work", "step": "decide.judge.evidence"},
       {"entries": "start-work", "step": "start.without-ticket.describe"},
+      {"entries": "new-project", "step": "connect.project.choose"},
       {"entries": "projects", "step": "start.without-ticket.project"},
       {"entries": "proposed", "step": "follow-up.proposed.see-proposal"},
       {"entries": "take-on", "step": "follow-up.proposed.see-proposal"},
@@ -246,7 +253,7 @@
       {"entries": "costs", "step": "money.see-costs.economics"},
       {"entries": "notify", "step": "follow.notice.choose-channel"},
       {"entries": "editor", "step": "access.tools.ask-code"},
-      {"entries": "connect", "step": "connect.code.check-ready"}
+      {"entries": "connect", "step": "connect.project.choose"}
     ]
   },
   {

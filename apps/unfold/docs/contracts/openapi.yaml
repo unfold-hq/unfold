@@ -1782,6 +1782,51 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/options:
+    get:
+      tags: [Tasks]
+      operationId: readProjectOptions
+      summary: 'What a project can be made of'
+      description: 'The forges and trackers people connect from the screen with the accounts that work now, the repositories Ploeg knows, and the Teams with their spend caps. `manage` says whether the person may add repositories and Lists; without it the accounts are left out.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'What the New project page offers'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOptions' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/setup:
+    post:
+      tags: [Tasks]
+      operationId: setUpClientProject
+      summary: 'Make a project and connect it'
+      description: 'Registers the repository in Ploeg when it is new, makes the project and links the List to the Team. It spends nothing. A List whose repository is not ready waits on the project. A refusal before the project exists makes nothing; after it, `problem` says what did not go through and the project keeps the rest. A browser session only. An operator may use repositories Ploeg already knows; only an administrator adds a repository or a List.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectSetupInput' }
+      responses:
+        '201':
+          description: '`{project, links, problem}`, with the address of the project in `Location`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOutcome' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects/{clientProjectId}:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
@@ -1807,7 +1852,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, title, state, team, pullRequestUrl, startedAt, startedBy]
+                      required: [id, title, state, team, pullRequestUrl, startedAt, startedBy, list]
                       properties:
                         id: { type: string }
                         title: { type: string }
@@ -1815,7 +1860,8 @@ paths:
                         team: { type: string }
                         pullRequestUrl: { type: string, description: 'Empty while there is no pull request.' }
                         startedAt: { type: string, format: date-time }
-                        startedBy: { type: string }
+                        startedBy: { type: string, description: 'Who started it from the project; empty for a task from a List.' }
+                        list: { type: string, description: 'The List its task came from; empty for work a person started from the project.' }
                   started: { type: integer, minimum: 0 }
                   workError: { type: string }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1825,7 +1871,7 @@ paths:
       tags: [Tasks]
       operationId: updateClientProject
       summary: 'Change a Client Project'
-      description: 'Changes the fields the body names; an empty text, an empty list or null clears one. A browser session only (403 `browser_only`). `updatedAt`, when sent, must be the one the person read: 409 `project_changed` otherwise. Own work keeps its name (409 `project_own_work`).'
+      description: 'Changes the fields the body names; an empty text, an empty list or null clears one. A browser session only (403 `browser_only`). `updatedAt`, when sent, must be the one the person read: 409 `project_changed` otherwise. Own work keeps its name (409 `project_own_work`). With Lists linked, only an administrator changes the Team or the repositories, neither can be cleared (409 `project_without_team`, `project_without_repository`), and Unfold links the Lists again; `problem` says why that did not go through.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -1839,10 +1885,10 @@ paths:
                 - { type: object, properties: { updatedAt: { type: string, format: date-time } } }
       responses:
         '200':
-          description: '`{project}`'
+          description: '`{project, problem}`'
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ClientProjectAnswer' }
+              schema: { $ref: '#/components/schemas/ClientProjectChange' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1869,6 +1915,168 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/links:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: readClientProjectLinks
+      summary: 'What a project is connected to'
+      description: 'Where each repository and List of the project stands in Ploeg now, and its Team with its spend cap.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{manage, unread, repositories, lists, team}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectLinks' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/guide:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: writeClientProjectGuide
+      summary: 'Let an agent write AGENTS.md'
+      description: 'Confirms the spend cap of the project''s Team that the person was shown and asks Ploeg for one pull request that adds AGENTS.md to a repository of the project. 409 `spend_cap_changed` when Ploeg reports another cap.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [repository, usd, period], properties: { repository: { type: string, description: The key of the repository. }, usd: { type: number }, period: { type: string, enum: [day, week, month] } } }
+      responses:
+        '200':
+          description: '`{project, links, problem}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOutcome' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/repositories:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: addClientProjectRepository
+      summary: 'Add a repository to a project'
+      description: 'Registers the repository in Ploeg first when it is new. The Lists of the project are linked again, so their tasks may go there too.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectRepositoryChoice' }
+      responses:
+        '200':
+          description: '`{project, links, problem}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOutcome' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/repositories/{targetKey}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+      - { name: targetKey, in: path, required: true, description: 'The key of the repository in Ploeg.', schema: { type: string }, example: website }
+    delete:
+      tags: [Tasks]
+      operationId: removeClientProjectRepository
+      summary: 'Take a repository off a project'
+      description: 'The repository stays connected to Unfold. 409 `repository_in_use` while the Lists of the project send their work there.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{project, links, problem}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOutcome' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/lists:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: addClientProjectList
+      summary: 'Link a List to a project'
+      description: 'Links one List, or with an empty body the Lists that wait on the project. A List belongs to one project (409 `list_in_project`).'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectListChoice' }
+      responses:
+        '200':
+          description: '`{project, links, problem}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOutcome' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/lists/{projectListId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+      - { name: projectListId, in: path, required: true, description: 'The id of the List in the links of the project.', schema: { type: string }, example: website }
+    delete:
+      tags: [Tasks]
+      operationId: removeClientProjectList
+      summary: 'Take a List off a project'
+      description: 'Ploeg stops taking tasks from it. Nothing changes in the tracker.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{project, links, problem}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectOutcome' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects/{clientProjectId}/files:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
@@ -9695,6 +9903,125 @@ components:
       type: object
       required: [project]
       properties: { project: { $ref: '#/components/schemas/ClientProject' } }
+    ClientProjectChange:
+      type: object
+      required: [project, problem]
+      properties:
+        project: { $ref: '#/components/schemas/ClientProject' }
+        problem: { $ref: '#/components/schemas/ProjectProblem' }
+    ProjectProblem:
+      type: [object, 'null']
+      description: 'Why a step after the change itself did not go through.'
+      required: [code, message]
+      properties: { code: { type: string }, message: { type: string } }
+    ProjectTool:
+      type: object
+      description: 'A forge or tracker a project can take repositories or Lists from.'
+      required: [kind, name, href, state, accounts]
+      properties:
+        kind: { type: string }
+        name: { type: string }
+        href: { type: [string, 'null'], description: 'The page that connects it, or null when this person or this installation cannot.' }
+        state: { type: string, enum: [works, waiting, broken, unknown, absent] }
+        accounts: { type: array, description: 'The accounts that work now.', items: { type: object, required: [id, account], properties: { id: { type: string }, account: { type: string } } } }
+    ProjectTeam:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        spendCap: { type: [object, 'null'], description: 'Its spend cap as Ploeg reports it: null when it has none, left out when Ploeg does not say.', additionalProperties: true }
+    ProjectOptions:
+      type: object
+      required: [demo, manage, tenants, home, forges, trackers, repositories, lists, teams]
+      properties:
+        demo: { type: boolean }
+        manage: { type: boolean }
+        tenants: { type: array, items: { type: string }, description: 'The Tenants the person may add a project to.' }
+        home: { type: string, description: 'The Tenant that repositories and Lists added from the screen belong to.' }
+        forges: { type: array, items: { $ref: '#/components/schemas/ProjectTool' } }
+        trackers: { type: array, items: { $ref: '#/components/schemas/ProjectTool' } }
+        repositories:
+          type: array
+          items:
+            type: object
+            required: [key, name, forge, ready, projects]
+            properties:
+              key: { type: string }
+              name: { type: string, example: acme/website }
+              forge: { type: string }
+              ready: { type: boolean }
+              projects: { type: array, items: { type: string }, description: 'The names of the projects that name it.' }
+        lists:
+          type: array
+          description: 'The Lists that belong to a project already; empty for whoever may not add one.'
+          items: { type: object, required: [connection, id, project], properties: { connection: { type: string }, id: { type: string }, project: { type: string } } }
+        teams: { type: array, items: { $ref: '#/components/schemas/ProjectTeam' } }
+    ProjectRepositoryChoice:
+      type: object
+      description: 'A repository Ploeg knows by `key`, or one a connected forge account reaches by `forge`, `connection` and `repository`.'
+      properties:
+        key: { type: string }
+        forge: { type: string }
+        connection: { type: string }
+        repository: { type: string, example: acme/website }
+    ProjectListChoice:
+      type: object
+      description: 'A List of a connected tracker account.'
+      properties:
+        tracker: { type: string }
+        connection: { type: string }
+        id: { type: string }
+        name: { type: string }
+    ProjectSetupInput:
+      allOf:
+        - { $ref: '#/components/schemas/ClientProjectInput' }
+        - type: object
+          required: [name]
+          properties:
+            tenant: { type: string, description: 'The default Tenant when left out.' }
+            repository: { oneOf: [{ $ref: '#/components/schemas/ProjectRepositoryChoice' }, { type: 'null' }] }
+            list: { oneOf: [{ $ref: '#/components/schemas/ProjectListChoice' }, { type: 'null' }] }
+    ProjectLinks:
+      type: object
+      required: [manage, unread, repositories, lists, team]
+      properties:
+        manage: { type: boolean, description: 'Whether the person may add repositories and Lists to the project.' }
+        unread: { type: boolean, description: 'True when Ploeg did not answer which repositories it has.' }
+        repositories:
+          type: array
+          items:
+            type: object
+            required: [key, name, state, reason, pullRequestUrl, workItemId]
+            properties:
+              key: { type: string }
+              name: { type: string }
+              state: { type: string, enum: [ready, needs_guide, preparing, review, stopped, not_ready, unknown] }
+              reason: { type: string }
+              pullRequestUrl: { type: string, description: 'The pull request that adds AGENTS.md while it waits for a person, or empty.' }
+              workItemId: { type: string }
+        lists:
+          type: array
+          items:
+            type: object
+            required: [id, list, connection, name, member, repository, state, text, action]
+            properties:
+              id: { type: string }
+              list: { type: string, description: 'The id of the List in the tracker.' }
+              connection: { type: string }
+              name: { type: string }
+              member: { type: string, description: 'The tracker member people assign tasks to.' }
+              repository: { type: string }
+              state: { type: string, enum: [waiting, works, attention, stopped, paused] }
+              text: { type: string }
+              action: { type: [object, 'null'], additionalProperties: true }
+        team: { oneOf: [{ $ref: '#/components/schemas/ProjectTeam' }, { type: 'null' }] }
+    ProjectOutcome:
+      type: object
+      required: [project, links, problem]
+      properties:
+        project: { $ref: '#/components/schemas/ClientProject' }
+        links: { $ref: '#/components/schemas/ProjectLinks' }
+        problem: { $ref: '#/components/schemas/ProjectProblem' }
     ConnectionSource:
       type: object
       description: 'A task source saved under a tracker connection.'

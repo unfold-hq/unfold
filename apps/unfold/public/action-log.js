@@ -8,6 +8,12 @@ const id = '[^/]+';
 const phrases = [
   ['POST', 'ploeg/work-items', 'started work'],
   ['POST', 'client-projects', 'made a project'],
+  ['POST', 'client-projects/setup', 'made a project'],
+  ['POST', `client-projects/${id}/repositories`, 'added a repository to a project'],
+  ['DELETE', `client-projects/${id}/repositories/${id}`, 'took a repository off a project'],
+  ['POST', `client-projects/${id}/lists`, 'linked a List to a project'],
+  ['DELETE', `client-projects/${id}/lists/${id}`, 'took a List off a project'],
+  ['POST', `client-projects/${id}/guide`, 'let an agent write the guide of a repository'],
   ['PATCH', `client-projects/${id}`, 'changed a project'],
   ['DELETE', `client-projects/${id}`, 'removed a project'],
   ['POST', `client-projects/${id}/files`, 'added a file to a project'],

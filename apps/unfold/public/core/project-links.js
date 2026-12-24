@@ -1,0 +1,113 @@
+import { escape } from './dom.js';
+import { waitNote } from './elapsed.js';
+import { badge, button, card, iconButton, skeleton } from './ui.js';
+import { capWording } from '../connections.js';
+
+const repositoryLooks = {
+  ready: { tone: 'success', label: 'Ready' },
+  needs_guide: { tone: 'attention', label: 'Needs a guide' },
+  preparing: { tone: 'accent', label: 'Being prepared' },
+  review: { tone: 'attention', label: 'Waits for review' },
+  stopped: { tone: 'danger', label: 'Stopped' },
+  not_ready: { tone: 'danger', label: 'Not ready' },
+  unknown: { tone: 'neutral', label: 'Unknown' },
+};
+const listLooks = {
+  waiting: { tone: 'neutral', label: 'Not started' },
+  works: { tone: 'success', label: 'Works' },
+  attention: { tone: 'attention', label: 'Needs attention' },
+  stopped: { tone: 'danger', label: 'Stopped' },
+  paused: { tone: 'neutral', label: 'Paused' },
+};
+
+const linkRow = ({ name, look, remove }) => `<li class="project-link"><span class="project-link-name">${escape(name)}</span>${badge({ ...look, size: 'sm' })}${remove}</li>`;
+const addLink = (label, href) => button({ label, icon: 'plus', size: 'sm', variant: 'ghost', href });
+
+function codeLinks(project, { repositories, lists }, mayEdit) {
+  const rows = repositories.map((entry, index) => linkRow({ name: entry.name, look: repositoryLooks[entry.state], remove: mayEdit && (index || !lists.length) ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-repository-remove', data: { key: entry.key, name: entry.name } }) : '' })).join('');
+  return `<h3 class="project-links-title">Code</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">Any ready repository.</p>'}${mayEdit ? addLink('Add a repository', `#projects/${project.id}/code`) : ''}`;
+}
+
+function taskLinks(project, { lists, manage, repositories, team }, mayEdit) {
+  const rows = lists.map(entry => linkRow({ name: entry.name, look: listLooks[entry.state], remove: manage && mayEdit ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-list-remove', data: { list: entry.id, name: entry.name } }) : '' })).join('');
+  const add = manage && mayEdit && repositories.length && team ? addLink('Add a List', `#projects/${project.id}/tasks`) : '';
+  return `<h3 class="project-links-title">Tasks</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">You start work in Unfold.</p>'}${add}`;
+}
+
+function teamLink(project, team) {
+  const cap = team?.spendCap ? `<p class="meta">At most ${escape(capWording(team.spendCap))}</p>` : team?.spendCap === null ? '<p class="meta">No spending limit yet</p>' : '';
+  return `<h3 class="project-links-title">Team</h3><p class="project-link-name">${escape(project.team || 'Chosen at each start')}</p>${cap}`;
+}
+
+/** The card beside a project with its code, its Lists and its Team, each with how it fares and, for whoever may, how to change it. */
+export function linksCard(project, links, mayEdit) {
+  if (!links) return card({ id: 'project-links', title: 'Connected', body: skeleton({ rows: 3 }) });
+  return card({ id: 'project-links', title: 'Connected', body: `${codeLinks(project, links, mayEdit)}${taskLinks(project, links, mayEdit)}${teamLink(project, links.team)}` });
+}
+
+const checkAgain = button({ id: 'project-check', label: 'Check again', icon: 'refresh', size: 'sm', action: 'project-check' });
+const follow = (workItemId, label) => workItemId ? button({ label, variant: 'primary', href: `#work/${workItemId}` }) : checkAgain;
+
+function guideStep(entry, { manage, team }) {
+  const text = `Agents work from a short guide in the repository, a file named AGENTS.md. ${entry.name} has none yet.`;
+  const title = `Get ${entry.name} ready for agents`;
+  if (!manage) return { title, text: `${text} An administrator lets an agent write it.` };
+  if (!team) return { title: 'Choose the Team', text: `${text} The Team of this project writes it.`, actions: button({ label: 'Choose a Team', variant: 'primary', action: 'project-edit' }) };
+  if (!team.spendCap) return { title, text: `${text} An agent of Team ${team.id} can write it once that Team has a spending limit. The person who installed Unfold sets it.` };
+  return { title, text: `${text} An agent can write it and open a pull request for you to review. It costs at most USD ${team.spendCap.usd.toFixed(2)}.`, actions: button({ id: 'project-guide', label: 'Let an agent write it', variant: 'primary', action: 'project-guide', data: { repository: entry.key, usd: String(team.spendCap.usd), period: team.spendCap.period } }) };
+}
+
+const repositorySteps = {
+  needs_guide: guideStep,
+  preparing: entry => ({ title: `An agent is getting ${entry.name} ready`, text: 'It writes the guide for agents and opens a pull request. You review and merge that.', actions: follow(entry.workItemId, 'Follow the work') }),
+  review: entry => ({ title: 'Review and merge the guide', text: `The pull request adds the guide for agents to ${entry.name}. After you merge it, agents can start.`, actions: `${button({ label: 'Open the pull request', variant: 'primary', href: entry.pullRequestUrl, external: true })}${checkAgain}` }),
+  stopped: entry => ({ title: 'The agent that writes the guide needs you', text: `It stopped before ${entry.name} was ready.`, actions: follow(entry.workItemId, 'See what it needs') }),
+  not_ready: entry => ({ title: `Agents cannot work in ${entry.name} yet`, text: entry.reason || 'Ploeg does not say why.', actions: checkAgain }),
+  unknown: entry => ({ title: `Unfold cannot find ${entry.name}`, text: entry.reason, actions: checkAgain }),
+};
+
+function listStep(entry) {
+  const action = entry.action?.href ? button({ label: entry.action.label, variant: 'primary', href: entry.action.href }) : checkAgain;
+  return { title: entry.state === 'stopped' ? `${entry.name} no longer sends work to agents` : `${entry.name} needs attention`, text: entry.text, actions: action };
+}
+
+const names = lists => new Intl.ListFormat('en').format(lists.map(list => list.name));
+
+function firstWork(project, links, mayStart) {
+  const [list] = links.lists.filter(entry => entry.state === 'works');
+  if (list) return { title: 'Hand over the first task', text: `Assign a task in ${list.name} to ${list.member || 'the Unfold member'}. An agent then opens a pull request for it.` };
+  if (!mayStart) return null;
+  return { title: 'Start the first work', text: 'Say what should be done. An agent then opens a pull request for you to review.', actions: button({ label: 'Start work', variant: 'primary', action: 'start-work', data: { project: project.id } }) };
+}
+
+/**
+ * The one thing to do now to get work through a project, or null once it runs: its code, the guide in its repository,
+ * the Lists that wait, what broke, and then the first task.
+ * @param {{ detail: object, links: object, mayStart?: boolean }} model
+ * @returns {{ title: string, text: string, actions?: string } | null}
+ */
+export function nextStep({ detail: { project, mayEdit, started }, links, mayStart = false }) {
+  if (links.unread) return { title: 'Unfold cannot see where this project stands', text: 'Ploeg, the part that runs the agents, did not answer. Check again in a minute.', actions: checkAgain };
+  const [first, ...others] = links.repositories;
+  const waiting = links.lists.filter(list => list.state === 'waiting');
+  if (!first && !project.isDefault && !started && mayEdit) return { title: 'Choose the code', text: 'Agents work in a repository. Choose the one this project is about.', actions: button({ label: 'Choose a repository', variant: 'primary', href: `#projects/${project.id}/code` }) };
+  if (first && first.state !== 'ready') return repositorySteps[first.state](first, links);
+  if (waiting.length && links.manage && !links.team) return { title: 'Choose the Team', text: `It does the work of ${names(waiting)}.`, actions: button({ label: 'Choose a Team', variant: 'primary', action: 'project-edit' }) };
+  if (waiting.length && links.manage) return { title: `Start taking tasks from ${names(waiting)}`, text: `${first?.name ?? 'The repository'} is ready. From now on, a task you assign to ${waiting[0].member || 'the Unfold member'} starts an agent.`, actions: button({ id: 'project-link-lists', label: 'Start taking tasks', variant: 'primary', action: 'project-link-lists' }) };
+  const broken = links.lists.find(list => list.state === 'stopped' || list.state === 'attention');
+  if (broken) return listStep(broken);
+  const unready = others.find(entry => entry.state !== 'ready');
+  if (unready) return repositorySteps[unready.state](unready, links);
+  return started ? null : firstWork(project, links, mayStart);
+}
+
+const waits = { guide: 'Unfold hands the guide to an agent.', lists: 'Unfold links the List to the Team.', removing: 'Unfold takes it off the project.' };
+
+/** The Next step card of a project page, or '' while there is nothing to do or nothing read yet. `busy` names the step that runs since `busySince`. */
+export function nextCard(model, busy, busySince) {
+  if (!model.links) return '';
+  const step = nextStep(model);
+  if (!step) return '';
+  const wait = busy ? waitNote(waits[busy], busySince) : '';
+  return `<section class="card project-next" aria-labelledby="project-next-title"><div class="card-body"><p class="project-next-label">Next step</p><h2 class="project-next-title" id="project-next-title" tabindex="-1">${escape(step.title)}</h2><p>${escape(step.text)}</p>${step.actions && !busy ? `<div class="connect-actions">${step.actions}</div>` : ''}${wait}</div></section>`;
+}

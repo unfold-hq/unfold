@@ -40,7 +40,7 @@ Ploeg serves the `gitlab_service_account` method from 0.2.0-rc.131 ([ploeg-hq/pl
 4. Ploeg creates a service account in that group with the temporary token, keeps the service account's own credential in its secret store, and revokes the temporary token.
 5. For each writer Run, Ploeg mints a project access token limited to that Run's project and revokes it when the Run ends, so no Run holds a token that reaches another project.
 
-The page then lists the projects of the group. **Add** checks a project and lets agents work in it. When GitLab stops accepting Unfold's token, the same page asks for a new one and the projects stay.
+After that, [make a project](../../apps/unfold/docs/browser-ui.md#projects) in Unfold: it lists the repositories of the group, checks the one you choose and lets agents work in it. When GitLab stops accepting Unfold's token, the same page asks for a new one and the projects stay.
 
 A run against a live GitLab is what would bring GitLab inside Ploeg's supported profile, as GitHub App installation tokens and Forgejo repository tokens already are.
 

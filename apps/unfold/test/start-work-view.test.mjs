@@ -49,7 +49,7 @@ test('before the start the sheet names what the agents get, the Team, what is le
 });
 
 test('the sheet says why it offers nothing, and that Ploeg could not be asked', () => {
-  assert.match(startWorkFacts({ options: { ...options, targets: [], message: 'Ploeg has no ready repository.' }, draft: draft() }), /Ploeg has no ready repository\.[\s\S]*#connections/);
+  assert.match(startWorkFacts({ options: { ...options, targets: [], message: 'Ploeg has no ready repository.' }, draft: draft() }), /Ploeg has no ready repository\.[\s\S]*#projects\/new/);
   assert.match(startWorkFacts({ options: null, error: 'Ploeg did not answer.', draft: draft() }), /Ploeg did not answer\.[\s\S]*start-work-retry/);
 });
 

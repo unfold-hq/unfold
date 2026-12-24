@@ -72,7 +72,7 @@ With **The loop on Now** turned on under Settings › Labs, Now ends in an **Up 
 
 ## Start it without a ticket
 
-When the work has no ticket, an operator or administrator can start it from Unfold. This is behind the Labs flag `work.start` (**Settings › Labs › Start work without a ticket**).
+When the work has no ticket, an operator or administrator can start it from Unfold.
 
 1. On **Now** or **Work**, choose **Start work**, or search for it in the command palette.
 2. Say what should be done and when it is done. This text and its title are all the agents read from you, next to the repository and the files you add.
@@ -82,11 +82,11 @@ Ploeg queues a Work Item under your name; no task is made in the tracker. Unfold
 
 ### Write it once in a project
 
-When you explain the same things with every task, put them in a project. This is behind the Labs flag `work.projects` (**Settings › Labs › Projects**).
+When you explain the same things with every task, put them in a project.
 
-1. Open **Projects** and choose **New project**. Give it a name and a goal, and write what every agent should know.
-2. Choose its repositories, a default Team and, if you want one, a budget for one attempt. It can only lower what the Team may spend.
-3. On the project page, add the files agents should have, such as a list of terms or a design.
+1. Open **Projects** and choose the project, or make one with **New project**.
+2. Choose **Write the brief** and write what every agent should know. **Edit** also has a goal and a budget for one attempt. The budget can only lower what the Team may spend.
+3. Add the files agents should have, such as a list of terms or a design.
 4. Choose **Start work** there. The sheet shows the exact text the project adds before you start.
 
 The project's text comes after yours, and tells the agent to follow your task where the two disagree. A ticket that starts in the tracker does not get it: put what holds for every Run in a repository in its `AGENTS.md`.

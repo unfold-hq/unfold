@@ -1,6 +1,6 @@
 model {
   connect = process 'Connect your code and tickets' {
-    description 'One time per repository and board. Settings shows which step is next.'
+    description 'An administrator makes a project. Unfold asks for the code and the tasks, and the page of the project says which step is next.'
     metadata {
       begins 'An administrator wants agents to work on a repository'
       ends 'A ticket on a connected board can start work in that repository'
@@ -9,11 +9,47 @@ model {
       guide ['unfold:docs/onboarding/gitlab.md', 'unfold:docs/onboarding/clickup.md', 'unfold:docs/concepts/connect-a-repository.md', 'unfold:docs/concepts/how-unfold-connects.md']
     }
 
+    project = part 'Make a project' {
+
+      choose = step 'Say where code and tasks are' {
+        description '''
+          New project asks one question at a time. When nothing is connected yet, it sends the administrator to connect it and back again.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/project-setup.ts#offered'
+          test 'unfold:apps/unfold/test/project-setup.test.ts#"an operator makes a project from what is there and adds no repository or List"'
+        }
+      }
+
+      make = step 'Make the project' {
+        description '''
+          One request registers the repository, makes the project and links the list to its Team. When the repository or the list is refused, no project is left behind.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/project-setup.ts#create'
+          test 'unfold:apps/unfold/test/project-setup.test.ts#"one request makes a project whose repository and List both work"'
+        }
+      }
+
+      next-step = step 'Take the next step' {
+        description '''
+          The page of the project names one step at a time: prepare the repository, merge the instructions, start taking tasks, hand over the first one. A list waits on the project until its repository is ready.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/project-setup.ts#standing'
+          test 'unfold:apps/unfold/test/project-setup.test.ts#"a List waits on the project until its repository is ready, and one press links it"'
+        }
+      }
+    }
+
     code = part 'Connect GitHub or GitLab' {
 
-      check-ready = step 'See which step is next' {
+      check-ready = step 'See what is connected' {
         description '''
-          Settings lists every step with its state. A step Ploeg cannot do yet names the install setting that is missing.
+          Connections lists each account with what it reaches and what to fix. All checks lists every step with its state. A step Ploeg cannot do yet names the install setting that is missing.
         '''
         metadata {
           certainty 'implemented'
@@ -200,6 +236,12 @@ model {
     }
   }
 
+  administrator -[does]-> connect.project.choose
+  connect.project.choose -[uses]-> product.unfold
+  product.unfold -[does]-> connect.project.make
+  connect.project.make -[uses]-> product.ploeg
+  administrator -[does]-> connect.project.next-step
+  connect.project.next-step -[uses]-> product.unfold
   administrator -[does]-> connect.code.check-ready
   connect.code.check-ready -[uses]-> product.unfold
   administrator -[does]-> connect.code.github-app
@@ -239,10 +281,24 @@ model {
 }
 
 views {
+  dynamic view connect_project {
+    title 'Make a project'
+    variant sequence
+    administrator -> product.unfold 'Say where code and tasks are' {
+      notes '[[connect.project.choose]]'
+    }
+    product.unfold -> product.ploeg 'Make the project' {
+      notes '[[connect.project.make]]'
+    }
+    administrator -> product.unfold 'Take the next step' {
+      notes '[[connect.project.next-step]]'
+    }
+  }
+
   dynamic view connect_code {
     title 'Connect GitHub or GitLab'
     variant sequence
-    administrator -> product.unfold 'See which step is next' {
+    administrator -> product.unfold 'See what is connected' {
       notes '[[connect.code.check-ready]]'
     }
     administrator -> forge 'Create or install the GitHub App' {

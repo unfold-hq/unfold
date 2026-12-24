@@ -153,7 +153,7 @@ test('files go on a project within its limits, replace one another by name, and 
   assert.equal((app.app.store.db.prepare('SELECT count(*) AS n FROM client_project_files').get() as { n: number }).n, 0, 'removing a project removes its files');
 });
 
-test('Own work keeps its name and place, and a project with task sources or repositories is not removed', async t => {
+test('Own work keeps its name and place, and a project gives its repositories back when it is removed, but not while a List sends it work', async t => {
   const app = await application('live');
   t.after(() => app.close());
   const op = call(app, await person(app, 'op', 'operator'));
@@ -165,9 +165,13 @@ test('Own work keeps its name and place, and a project with task sources or repo
   assert.deepEqual([own.status, own.body.project.goal, own.body.project.updatedBy], [200, 'Keep the lights on', 'op'], 'a project from before this change can be edited');
   assert.equal((await op('PATCH', '/cp-000000000001', { name: 'Ours' })).body.error.code, 'project_own_work');
   assert.equal((await op('DELETE', '/cp-000000000001')).body.error.code, 'project_own_work');
-  db.prepare("INSERT INTO repositories(id,tenant,key,created_at,body) VALUES('r-shop','default','forge.example.test/shop',?,'{}')").run(at);
+  db.prepare("INSERT INTO repositories(id,tenant,key,created_at,body) VALUES('r-shop','default','forge.example.test/shop',?,?)").run(at, JSON.stringify({ id: 'r-shop', key: 'forge.example.test/shop', url: 'https://forge.example.test/shop', tenant: 'default' }));
   db.prepare("INSERT INTO repository_grants(client_project_id,repository_id,granted_at,granted_by) VALUES(?,'r-shop',?,'op')").run(project.id, at);
+  db.prepare("INSERT INTO tracker_connection_sources(id,connection_id,tenant,client,client_project_id,created_at,body) VALUES('shop-list','tc-000000000001','default',NULL,?,?,?)").run(project.id, at, JSON.stringify({ id: 'shop-list', connection: 'tc-000000000001', name: 'Shop', tenant: 'default' }));
   assert.equal((await op('DELETE', `/${project.id}`)).body.error.code, 'project_in_use');
+  db.prepare("DELETE FROM tracker_connection_sources WHERE id='shop-list'").run();
+  assert.equal((await op('DELETE', `/${project.id}`)).status, 200);
+  assert.equal((db.prepare('SELECT count(*) AS n FROM repository_grants').get() as { n: number }).n, 0);
 });
 
 test('while tenancy is enforced another Tenant cannot tell a project exists, and only its Developers and Admins change it', async t => {

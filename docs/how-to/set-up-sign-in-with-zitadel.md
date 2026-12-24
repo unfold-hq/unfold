@@ -101,7 +101,7 @@ signIn:
 **`values.yaml`** is for an installation whose [Helm values you write by hand](self-host-the-whole-stack.md#4-write-the-values), such as one with code on Forgejo. Leave it out when you use the settings file, which becomes the same values. Pass it to Helm after your own: `-f values.live.local.yaml -f sign-in/values.yaml`.
 
 - Helm replaces a list whole, so its entry under `ploeg.operator.consumers` replaces yours. If yours has another budget or another Secret, change that here.
-- It says who may connect. What they may connect to and where Ploeg keeps the credentials stay your own settings: [Let operators connect trackers and forges](../../apps/ploeg/docs/how-to/let-operators-connect-trackers-and-forges.md) and [Configure a connection secret store](../../apps/ploeg/docs/how-to/configure-a-connection-secret-store.md). To add repositories from the screen, turn on the feature flag `repositories.stored` under `featureFlags.flags`.
+- It says who may connect. What they may connect to and where Ploeg keeps the credentials stay your own settings: [Let operators connect trackers and forges](../../apps/ploeg/docs/how-to/let-operators-connect-trackers-and-forges.md) and [Configure a connection secret store](../../apps/ploeg/docs/how-to/configure-a-connection-secret-store.md).
 
 Then delete the service account from step 1 in Zitadel.
 

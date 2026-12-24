@@ -18,15 +18,15 @@ Before you start:
 
 - You are an administrator of the Tenant in Unfold.
 - You can invite a member to your ClickUp Workspace. The member Unfold works as takes one seat on a paid plan.
-- At least one repository is ready for agents, and each Team you want to bind has a spend cap.
+- The Team that does the work has a spend cap.
 
 1. Create the ClickUp member Unfold works as: invite an address your agency controls, such as `unfold@your-agency.example`, as a **Member** (not a guest or an admin), and give it the Spaces or Lists Unfold should work in. ClickUp has no bot accounts, and a token always acts as the person who made it, so never use your own account.
 2. Open the invitation in a private browser window, finish signing up as that member, then open the avatar menu, **Settings › Apps**, choose **Generate** under **API Token** and copy the token. It starts with `pk_`.
-3. Open **Settings › Connect ClickUp**, paste the token into **API token of the new member** and choose **Connect**. If the page shows **Sign in to ClickUp** instead, sign in as the new member. Unfold keeps no copy of the token.
+3. In Unfold, open **Projects › New project**, choose the repository and then **Connect ClickUp**. Paste the token into **API token of the new member** and choose **Connect**. If the page shows **Sign in to ClickUp** instead, sign in as the new member. Unfold keeps no copy of the token.
 4. If the page says ClickUp cannot be connected from this screen yet, give the token to Ploeg's operator for Ploeg's own configuration instead: `trackers.clickup` with the token from the environment and the hand-over users in `trackers.clickup.agents` (chart: `tracker.clickup`, token in `tracker.clickup.tokenSecret`), as [Assign work to an agent](../how-to/assign-work-to-an-agent.md#configure-the-board-and-team) shows.
-5. The page then asks for your first List: choose the **List** and the **Repository**, and the **Team** when there is more than one, and choose **Add List**.
+5. Unfold brings you back to the project. Choose the **List**, name the project, choose **Create project**, and follow the next step on its page.
 
-Done when: each List says **Works** (step 5). A List that stays on **Waiting for ClickUp** waits for its webhook: Ploeg does not poll ClickUp.
+Done when: the List says **Works** on the page of the project. A List that stays on **Waiting for ClickUp** waits for its webhook: Ploeg does not poll ClickUp.
 
 Full detail: [Connect ClickUp](../how-to/connect-clickup.md) and [Connect ClickUp and bind Lists](../../apps/unfold/docs/operations/task-connections.md#connect-clickup-and-bind-lists).
 

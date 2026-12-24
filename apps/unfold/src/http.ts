@@ -81,7 +81,9 @@ import { LinkedUsage, linkedWorkCharges, ploegRunUsage } from './linked-usage.ts
 import { ploegTrackerReference } from './task-providers/index.ts';
 import { LinkedHandoff, handoffRoute as serveLinkedHandoff, isHandoffRoute } from './linked-handoff.ts';
 import { StartWork, isStartWorkRoute, startWorkRoute } from './start-work.ts';
+import { ListWork } from './list-work.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute } from './client-projects.ts';
+import { ProjectSetup, projectSetupRoute } from './project-setup.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
 import { LinkedInbox } from './linked-inbox.ts';
@@ -334,7 +336,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const linkedUsage = new LinkedUsage(store.db, config, { jobs });
   const linked = new LinkedSessions(store.db, config, ploeg, { resolveTasks: references.resolve, usage: linkedUsage });
   const linkedHandoff = new LinkedHandoff(linked, ploeg, store, config, { registered: targets });
-  const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg });
+  const listWork = new ListWork({ ploeg, projects: trackerConnections.projects, lists: project => trackerConnections.sources().filter(source => source.clientProject === project && source.executionOwner === 'ploeg').map(source => ({ provider: trackerConnections.connection(source.connection)?.provider ?? '', list: source.project, name: source.name })) });
+  const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => trackerConnections.repositories.revoke(user, project), arrivals: (user, project) => listWork.record(user, project) });
   const startWork = new StartWork(ploeg, tenants, projectDesk, targets);
   const chatStore = new ChatStore(store.db);
   const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
@@ -413,6 +416,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
     gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', pinned: pinnedRelease(), plan: ploegSteps,
   });
+  const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
   const claudeRoutines = new ClaudeRoutines({ ploeg, steps: onboarding, store });
   onboarding.useTools(user => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]));
   onboarding.useStepLines((manage, context) => ({ ...clickup.lines(manage), ...gitlab.lines(github.lines(manage, context), manage), 'connect-claude': claudeRoutines.line(context.user) }));
@@ -1068,6 +1072,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           fault(405, 'method', 'Change a stored repository with PATCH or remove it with DELETE.');
         }
         if (isClientProjectRoute(path)) {
+          const connected = await projectSetupRoute(projectSetup, { method, path, user, body: () => body(req) });
+          if (connected) { if (connected.location) res.setHeader('Location', connected.location); return json(res, connected.status, sanitize(connected.body)); }
           const answer = await clientProjectRoute(projectDesk, { method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
           if ('file' in answer) return sendDownload(res, answer.file);
           if (answer.location) res.setHeader('Location', answer.location);

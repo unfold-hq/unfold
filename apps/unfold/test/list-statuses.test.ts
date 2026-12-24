@@ -3,7 +3,6 @@ import test from 'node:test';
 import { matchListStatuses, type ListStatuses } from '../src/list-statuses.ts';
 import { PloegOperatorRefusal } from '../src/ploeg.ts';
 import type { PloegBindResult } from '../src/ploeg-connection-api.ts';
-import { movesText } from '../public/views/connect-clickup.js';
 
 const answer = (problem = ''): PloegBindResult => ({ binding: null, created: false, checks: [{ id: 'scope_readable', status: 'ok', text: 'The List is readable.' }, { id: 'statuses_exist', status: problem ? 'problem' : 'ok', text: problem }] });
 
@@ -45,9 +44,4 @@ test('a Ploeg without a status for work in progress gets the other three', async
 
 test('another refusal is passed on', async () => {
   await assert.rejects(matchListStatuses(async () => { throw new PloegOperatorRefusal(409, 'conflicts_with_static', 'A static route decides this Scope.', {}); }), (error: unknown) => error instanceof PloegOperatorRefusal && error.code === 'conflicts_with_static');
-});
-
-test('the notice after adding a List says where its tasks move to', () => {
-  assert.equal(movesText({ done: 'complete', active: 'in progress', awaiting_review: 'in review' }), 'Its tasks move to In progress, In review, or Complete by themselves.');
-  assert.equal(movesText({}), 'Its tasks keep their own status in ClickUp.');
 });

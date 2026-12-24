@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { backToProject, dropDraft, freshDraft, leaveProject, projectBackLink, projectToReturnTo, returnedToProject, saveDraft, savedDraft } from '../public/core/project-draft.js';
+
+const kept = new Map();
+globalThis.sessionStorage = { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: key => kept.delete(key) };
+globalThis.location = { hash: '' };
+
+test('a project being made survives the trip to a forge, until it is made', () => {
+  assert.deepEqual(savedDraft(), freshDraft());
+  saveDraft({ ...freshDraft(), name: 'Web shop' });
+  assert.equal(savedDraft().name, 'Web shop');
+  dropDraft();
+  assert.deepEqual(savedDraft(), freshDraft());
+});
+
+test('connecting a tool brings a person back to the project they left, for an hour', () => {
+  const now = Date.now();
+  assert.equal(backToProject(), false);
+  leaveProject('projects/new', now);
+  assert.equal(projectToReturnTo(now + 59 * 60_000), 'projects/new');
+  assert.equal(projectToReturnTo(now + 61 * 60_000), '');
+  assert.deepEqual(projectBackLink('Connect GitLab').breadcrumbs.map(step => step.label), ['Projects', 'New project', 'Connect GitLab']);
+  assert.equal(backToProject(), true);
+  assert.equal(globalThis.location.hash, 'projects/new');
+  returnedToProject();
+  assert.deepEqual(projectBackLink('Connect GitLab'), {});
+});
+
+test('only a project page is a place to go back to', () => {
+  leaveProject('https://elsewhere.example/');
+  assert.equal(projectToReturnTo(), '');
+});

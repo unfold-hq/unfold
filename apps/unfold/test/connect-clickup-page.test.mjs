@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clickupMarkup, formReady, freshForm, freshView, leadsNowhere, listIdFrom, onlyWayDown, withOnlyChoices } from '../public/core/clickup.js';
+import { clickupMarkup, freshView } from '../public/core/clickup.js';
 
 const guide = { why: 'ClickUp has no bot accounts.', steps: ['Invite a member.', 'Sign up as that member.', 'Copy its token.'], docs: 'https://help.example/tokens', tokenLabel: 'API token', tokenShape: 'a ClickUp token' };
 const page = extra => ({ manage: true, demo: false, method: 'token', guide, steps: { connect: true, lists: true, bind: true }, refused: null, connections: [], unrecorded: [], ...extra });
@@ -10,9 +10,6 @@ const cutOff = (id, name) => list(id, name, { line: line({ status: 'problem', re
 const connection = extra => ({ id: 'c1', account: 'Unfold Bot', method: 'token', setAt: null, ploeg: { id: 'clickup-1', state: 'active', invalidReason: null }, sources: [], ...extra });
 const show = (data, view = {}) => clickupMarkup({ ...freshView(), data: page(data), ...view });
 const buttons = markup => [...markup.matchAll(/<span class="button-label">([^<]+)</g)].map(([, label]) => label);
-const map = extra => ({ teams: [{ id: 'silver', bindable: true }], repositories: [{ key: 'shop', repositoryId: 'shop', name: 'Shop' }], waiting: [], ...extra });
-const level = scopes => ({ scopes, nextCursor: null });
-const scope = (kind, id, name) => ({ kind, id, ref: `${kind}:${id}`, bindable: kind === 'list', browsable: kind !== 'list', untrusted: { name } });
 
 test('before ClickUp is connected the page asks for one thing: the member’s token, or signing in where the installation does that', () => {
   const token = show({});
@@ -56,12 +53,12 @@ test('Lists that stopped for one reason are one message with one repair, and the
   assert.doesNotMatch(markup, /connect-list-note/);
 });
 
-test('a broken connection shows its own repair and pauses its Lists, with no way to add another', () => {
+test('a broken connection shows its own repair and pauses its Lists, without sending anyone to a new project', () => {
   const markup = show({ connections: [connection({ ploeg: { id: 'clickup-1', state: 'invalid', invalidReason: 'credential_refused' }, sources: [list('s1', 'Sprint 12')] })] });
   assert.match(markup, /ClickUp no longer accepts Unfold’s token/);
   assert.match(markup, />Paused</);
   assert.ok(buttons(markup).includes('Reconnect'));
-  assert.ok(!buttons(markup).includes('Add a List'));
+  assert.ok(!buttons(markup).includes('New project'));
   const gone = show({ connections: [connection({ ploeg: { id: 'clickup-1', state: 'removed', invalidReason: null } })] });
   assert.match(gone, /no longer exists/);
   assert.deepEqual(buttons(gone), ['Remove it']);
@@ -75,35 +72,16 @@ test('a List that waits for ClickUp says why and offers Check again', () => {
   assert.ok(buttons(markup).includes('Check again'));
 });
 
-test('adding a List asks only what has more than one answer, and stays off until everything is chosen', () => {
-  const data = { connections: [connection()] };
-  const form = withOnlyChoices({ ...freshForm(), open: true, map: map(), level: level([scope('list', '777', 'Sprint 12'), scope('list', '778', '<b>Bugs</b>')]) }, page(data));
-  assert.deepEqual([form.connection, form.repository, form.team], ['c1', 'shop', 'silver']);
-  assert.equal(formReady(form), false);
-  assert.equal(formReady({ ...form, list: '777' }), true);
-  const one = show(data, { form });
-  assert.match(one, /Choose your first List/);
-  assert.match(one, /&lt;b&gt;Bugs&lt;\/b&gt;/);
-  assert.doesNotMatch(one, /id="clickup-team"|other repositories/);
-  assert.match(one, /id="clickup-bind"[^>]*disabled|disabled[^>]*id="clickup-bind"/);
-  const several = show(data, { form: { ...form, map: map({ teams: [{ id: 'silver', bindable: true }, { id: 'gold', bindable: true }, { id: 'uncapped', bindable: false }], repositories: [{ key: 'shop', name: 'Shop' }, { key: 'docs', name: 'Docs' }] }) } });
-  assert.match(several, /id="clickup-team"/);
-  assert.doesNotMatch(several, /uncapped/, 'a Team that cannot take work yet is not offered');
-  assert.match(several, /Tasks in this List also touch other repositories/);
-});
-
-test('when no List can be added yet the form says the one thing that is missing', () => {
-  const blocked = missing => show({ connections: [connection()] }, { form: { ...freshForm(), open: true, map: map(missing) } });
-  assert.match(blocked({ repositories: [] }), /Connect a repository first/);
-  assert.match(blocked({ repositories: [], waiting: ['acme/docs'] }), /Merge the readiness pull request of acme\/docs/);
-  assert.match(blocked({ teams: [] }), /no Team of agents yet/);
-  assert.match(blocked({ teams: [{ id: 'silver', bindable: false }] }), /No Team has a spending limit yet/);
-});
-
-test('a List already added cannot be chosen again', () => {
-  const markup = show({ connections: [connection({ sources: [list('s1', 'Sprint 12')] })] }, { form: { ...freshForm(), open: true, map: map(), level: level([scope('list', '777', 'Sprint 12')]) } });
-  assert.match(markup, /Added already/);
-  assert.doesNotMatch(markup, /data-action="clickup-pick"/);
+test('once ClickUp is connected the way on is a project, until a List hangs on one', () => {
+  const connected = show({ connections: [connection()] });
+  assert.match(connected, /ClickUp is connected[\s\S]*href="#projects\/new" id="clickup-project"/);
+  assert.doesNotMatch(connected, /Add a List|Choose/);
+  const linked = show({ connections: [connection({ sources: [list('s1', 'Sprint 12', { clientProject: 'cp-0123456789ab' })] })] });
+  assert.doesNotMatch(linked, /clickup-project/);
+  assert.match(linked, /href="#projects\/cp-0123456789ab"[^>]*aria-label="Open the project of Sprint 12"|aria-label="Open the project of Sprint 12"[^>]*href="#projects\/cp-0123456789ab"/);
+  const steps = bind => ({ connections: [connection()], steps: { connect: true, lists: bind, bind } });
+  assert.match(show(steps(false)), /Lists cannot be added from this screen yet/);
+  assert.match(show(steps(null)), /could not check whether Lists can be added/);
 });
 
 test('an installation that cannot connect ClickUp from the screen says who can, and the demo connects nothing', () => {
@@ -113,30 +91,9 @@ test('an installation that cannot connect ClickUp from the screen says who can, 
   assert.match(show({ demo: true }), /The demo connects nothing/);
 });
 
-test('a List link from ClickUp gives its id, and anything else is called out only once typed', () => {
-  assert.equal(listIdFrom('901234567890'), '901234567890');
-  assert.equal(listIdFrom(' https://app.clickup.com/9001/v/li/901234567890 '), '901234567890');
-  assert.equal(listIdFrom('https://app.clickup.com/9001/v/li/901234567890?pr=1'), '901234567890');
-  assert.equal(listIdFrom('https://app.clickup.com/9001/v/l/6-901234567890-1'), '901234567890');
-  assert.equal(listIdFrom('https://app.clickup.com/t/86c0a1'), '');
-  assert.equal(leadsNowhere(''), false);
-  assert.equal(leadsNowhere('https://app.clickup.com/t/86c0a1'), true);
-});
-
-test('the picker opens the only container itself and stops where there is something to choose', () => {
-  const space = scope('space', '1', 'Delivery');
-  assert.equal(onlyWayDown(level([space])), space);
-  assert.equal(onlyWayDown(level([space, scope('space', '2', 'Design')])), null);
-  assert.equal(onlyWayDown(level([scope('list', '777', 'Sprint 12')])), null);
-  assert.equal(onlyWayDown({ scopes: [space], nextCursor: 'more' }), null);
-  assert.equal(onlyWayDown(null), null);
-});
-
 test('while ClickUp answers, the page says what it waits for and for how long', () => {
   const plain = markup => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
   const busySince = Date.now() - 4000;
   assert.match(plain(show({}, { busy: 'token', busySince })), /ClickUp checks the token\. +4 s/);
-  const form = { ...freshForm(), open: true, map: map(), level: level([scope('list', '777', 'Website')]), connection: 'c1', list: '777', listName: 'Website', repository: 'shop', team: 'silver' };
-  assert.match(plain(show({ connections: [connection()] }, { form, busy: 'bind', busySince })), /Unfold reads the List and asks ClickUp to report its changes\. +4 s/);
-  assert.doesNotMatch(show({ connections: [connection()] }, { form }), /wait-note/);
+  assert.doesNotMatch(show({}), /wait-note/);
 });

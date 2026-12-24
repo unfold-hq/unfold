@@ -1,25 +1,11 @@
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
-import { icon } from './icons.js';
 import { badge, button, callout, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
 
-const shownAtOnce = 50;
-const searchFrom = 9;
-const addAllUpTo = 10;
-const plural = (count, one, many) => count === 1 ? one : many;
 const checkAgain = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'forge-reload' });
 
 /** The state of a Connect GitHub or Connect GitLab page before anything is read. */
-export const freshForge = (kind = '') => ({ kind, data: null, error: '', busy: '', busySince: 0, adding: null, formError: '', way: '', group: '', another: false, replacing: '', warnings: [], left: [], inUse: '', justAdded: [], picking: false, connection: '', granted: null, grantedError: '', query: '', names: {}, refused: {} });
-
-/**
- * The short name Unfold gives a repository: its path in lower case with every other character a hyphen.
- * @param {string} repository
- * @returns {string}
- */
-export function suggestedName(repository) {
-  return repository.toLowerCase().replace(/[^a-z0-9_.:-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 128);
-}
+export const freshForge = (kind = '') => ({ kind, data: null, error: '', busy: '', busySince: 0, formError: '', way: '', group: '', another: false, replacing: '', warnings: [], left: [], inUse: '' });
 
 /** Every connection the page shows: the ones Ploeg holds, then the ones Unfold still remembers and Ploeg no longer has. */
 export function connectionsOf(data) {
@@ -29,13 +15,8 @@ export function connectionsOf(data) {
 }
 
 const works = connection => connection.state === 'active';
-/** The connections repositories can be added through now. */
-export const usableOf = data => connectionsOf(data).filter(works);
 const accountOf = connection => connection.account || connection.id;
 const groupOf = (data, connection) => data.accounts.find(entry => entry.connection === connection.id)?.group ?? '';
-
-/** The repositories of a list still to add: not added yet, and open for Unfold to push to. */
-export const addable = granted => granted.repositories.filter(entry => entry.canWrite && !entry.registered && !entry.stored);
 
 const formError = view => view.formError ? `<p class="field-error" id="forge-error" role="alert">${escape(view.formError)}</p>` : '';
 const describedBy = (view, hint) => `aria-describedby="${hint}${view.formError ? ' forge-error' : ''}"${view.formError ? ' aria-invalid="true"' : ''}`;
@@ -104,10 +85,9 @@ const forges = {
     form: githubForm,
     another: 'Connect another organisation',
     connected: 'Installed on',
-    waiting: connection => ({ title: `An owner of ${accountOf(connection)} still has to approve Unfold`, text: 'GitHub asked them. After they approve, you choose the repositories here.' }),
+    waiting: connection => ({ title: `An owner of ${accountOf(connection)} still has to approve Unfold`, text: 'GitHub asked them. After they approve, you choose the repositories in your project.' }),
     repair: (view, connection) => ({ title: `Unfold can no longer reach ${accountOf(connection)} on GitHub`, text: 'Install Unfold there again. Your repositories stay as they are.', actions: reinstall(view.data, connection, 'Continue to GitHub') }),
     limited: 'An owner of the organisation may still have to approve a permission on GitHub. If adding a repository fails, start there.',
-    missing: (view, connection) => ({ text: 'Not in the list? Give Unfold access to it on GitHub.', actions: reinstall(view.data, connection, 'Change access on GitHub', 'secondary') }),
     change: (view, connection) => reinstall(view.data, connection, 'Change access on GitHub', 'ghost'),
     leaving: 'Unfold is uninstalled there.',
   },
@@ -118,10 +98,9 @@ const forges = {
     form: view => gitlabForm(view, { submit: 'Connect' }),
     another: 'Connect another group',
     connected: 'Connected as',
-    waiting: connection => ({ title: `GitLab still has to approve ${accountOf(connection)}`, text: 'After that, you choose the repositories here.' }),
+    waiting: connection => ({ title: `GitLab still has to approve ${accountOf(connection)}`, text: 'After that, you choose the repositories in your project.' }),
     repair: (view, connection) => ({ title: connection.state === 'token_missing' ? 'Unfold’s GitLab token is missing' : gitlabBroken[connection.invalidReason] ?? `The GitLab connection stopped working${connection.invalidReason ? ` (${connection.invalidReason})` : ''}`, text: `Connect ${accountOf(connection)} again. Its repositories stay as they are.`, reconnects: true }),
     limited: 'Agents need Unfold’s account to be Maintainer of a project, with a token that has the scope api. If adding a repository fails, check those two.',
-    missing: (view, connection) => ({ text: `Not in the list? Make ${accountOf(connection)} a Maintainer of it in GitLab, then look again.`, actions: '' }),
     change: (view, connection) => connection.method === 'token' ? button({ label: 'Replace the token', size: 'sm', variant: 'ghost', action: 'forge-replace', data: { connection: connection.id } }) : '',
     leaving: 'Its account stays there; remove it in GitLab if you no longer need it.',
   },
@@ -148,16 +127,6 @@ function brokenConnection(view, connection) {
   return `${callout({ tone: 'danger', title, body: `<p>${escape(text)}</p>`, actions: reconnect })}${open ? card('forge-reconnect-title', `Reconnect ${accountOf(connection)}`, gitlabForm(view, { submit: 'Reconnect', repairing: connection })) : ''}`;
 }
 
-function added(view) {
-  const names = view.justAdded;
-  if (!names.length) return '';
-  const ready = names.every(entry => entry.readiness === 'ready');
-  const one = names.length === 1;
-  const title = one ? `${names[0].repository} is added` : `${names.length} repositories are added`;
-  const next = ready ? `Agents can work in ${one ? 'it' : 'them'}.` : `Before agents start, ${one ? 'it needs' : 'each needs'} a short guide for them, a file named AGENTS.md. Unfold helps you with that.`;
-  return callout({ tone: 'success', title, body: `<p>${escape(next)}</p>`, actions: button({ id: 'forge-next', label: 'Continue', variant: 'primary', size: 'sm', href: '#settings/connections' }) });
-}
-
 function repositoryRow(view, entry) {
   const connection = connectionsOf(view.data).find(found => found.id === entry.connection);
   const paused = connection && !works(connection) ? badge({ tone: 'neutral', label: 'Paused', size: 'sm' }) : '';
@@ -168,63 +137,15 @@ function repositoryRow(view, entry) {
 function repositoriesCard(view) {
   const { data } = view;
   if (!data.repositories.length) return '';
-  const add = data.manage && data.served.register === true && usableOf(data).length && !view.picking ? `<div class="card-actions">${button({ id: 'forge-open', label: 'Add a repository', icon: 'plus', size: 'sm', action: 'forge-open' })}</div>` : '';
-  return `<section class="card settings-card" aria-labelledby="forge-repositories-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="forge-repositories-title">Repositories</h2></div>${add}</header><ul class="connect-lists">${data.repositories.map(entry => repositoryRow(view, entry)).join('')}</ul></section>`;
+  return `<section class="card settings-card" aria-labelledby="forge-repositories-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="forge-repositories-title">Repositories</h2></div></header><ul class="connect-lists">${data.repositories.map(entry => repositoryRow(view, entry)).join('')}</ul></section>`;
 }
 
-function refusal(view, entry) {
-  const refused = view.refused[entry.repository];
-  if (!refused) return '';
-  const failed = refused.checks.filter(check => check.result === 'fail');
-  const why = failed.length ? `<ul>${failed.map(check => `<li>${escape(check.text || check.name)}</li>`).join('')}</ul>` : '';
-  const id = `forge-name-${suggestedName(entry.repository)}`;
-  const rename = refused.reason === 'key_taken' ? `<div class="field"><label class="field-label" for="${escape(id)}">Short name</label><input id="${escape(id)}" data-forge-name="${escape(entry.repository)}" maxlength="128" autocomplete="off" spellcheck="false" value="${escape(view.names[entry.repository] ?? '')}"><p class="field-hint">In lower case. A task picks this repository with the label repo/ and this name.</p></div>` : '';
-  return `<div class="scope-problem"><div class="field-error" role="alert"><p>${escape(refused.message)}</p>${why}</div>${rename}</div>`;
-}
-
-function addingNote(view) {
-  const { number, of, repository } = view.adding;
-  return waitNote(`${of > 1 ? `${number} of ${of}: ` : ''}${forges[view.kind].name} checks what Unfold may do in ${repository}.`, view.busySince);
-}
-
-function grantedRow(view, entry) {
-  const name = `<span class="scope-name">${escape(entry.repository)}</span>`;
-  if (entry.registered || entry.stored) return `<li><div class="scope-row" data-added>${icon('check')}${name}<span class="scope-note">Added</span></div></li>`;
-  if (!entry.canWrite) return `<li><div class="scope-row" data-added>${icon('folder')}${name}<span class="scope-note">Unfold may only read it</span></div></li>`;
-  const add = button({ id: `forge-add-${suggestedName(entry.repository)}`, label: 'Add', ariaLabel: `Add ${entry.repository}`, size: 'sm', action: 'forge-add', data: { repository: entry.repository }, busy: view.busy === `add-${entry.repository}` });
-  return `<li><div class="scope-row">${icon('folder')}${name}${add}</div>${view.busy === `add-${entry.repository}` ? addingNote(view) : ''}${refusal(view, entry)}</li>`;
-}
-
-function grantedList(view) {
-  if (!view.granted) return `<div class="scope-picker" aria-busy="true">${skeleton({ rows: 3 })}</div>`;
-  const all = view.granted.repositories;
-  const query = view.query.trim().toLowerCase();
-  const found = query ? all.filter(entry => entry.repository.toLowerCase().includes(query)) : all;
-  const search = all.length >= searchFrom ? `<div class="field"><label class="field-label" for="forge-query">Find a repository</label><input id="forge-query" type="search" data-forge-query autocomplete="off" spellcheck="false" value="${escape(view.query)}"></div>` : '';
-  const empty = `<p class="scope-empty">${query ? `No repository has “${escape(view.query.trim())}” in its name.` : 'There is no repository here that Unfold may see.'}</p>`;
-  const rows = found.length ? `<ul class="scope-list" id="forge-list">${found.slice(0, shownAtOnce).map(entry => grantedRow(view, entry)).join('')}</ul>` : empty;
-  const more = found.length > shownAtOnce ? `<p class="field-hint">Showing ${shownAtOnce} of ${found.length}. Type part of a name to find the others.</p>` : '';
-  return `${search}<div class="scope-picker">${rows}</div>${more}`;
-}
-
-function pickerCard(view) {
+function whatNext(view) {
   const { data } = view;
-  const forge = forges[view.kind];
-  const usable = usableOf(data);
-  if (!data.manage || !usable.length) return '';
+  if (!data.manage || data.repositories.length || !connectionsOf(data).some(works)) return '';
   if (data.served.register === null) return callout({ tone: 'attention', title: 'Unfold could not check whether repositories can be added', body: '<p>Try again in a minute.</p>', actions: checkAgain });
   if (data.served.register === false) return callout({ tone: 'neutral', title: 'Repositories cannot be added from this screen yet', body: '<p>This installation runs a version that cannot do it. The person who installed Unfold can add them in its configuration.</p>' });
-  if (!view.picking) return '';
-  const title = data.repositories.length ? 'Add a repository' : 'Choose where agents may work';
-  if (view.grantedError) return card('forge-picker-title', title, callout({ tone: 'danger', title: `Unfold could not read your repositories on ${forge.name}`, body: `<p role="alert">${escape(view.grantedError)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'forge-look' }) }));
-  const connection = usable.find(entry => entry.id === view.connection) ?? usable[0];
-  const from = usable.length > 1 ? `<div class="field"><label class="field-label" for="forge-connection">${forge.name} account</label><select id="forge-connection" data-forge-connection>${usable.map(entry => `<option value="${escape(entry.id)}"${entry === connection ? ' selected' : ''}>${escape(accountOf(entry))}</option>`).join('')}</select></div>` : '';
-  const open = view.granted ? addable(view.granted) : [];
-  const everything = open.length > 1 && open.length <= addAllUpTo ? button({ id: 'forge-add-all', label: `Add all ${open.length}`, variant: 'primary', action: 'forge-add-all', busy: view.busy === 'add-all' }) : '';
-  const done = data.repositories.length ? button({ label: 'Close', action: 'forge-close' }) : '';
-  const missing = forge.missing(view, connection);
-  const elsewhere = view.granted ? `<div class="connect-missing"><p class="field-hint">${escape(missing.text)}</p><div class="connect-actions">${missing.actions}${button({ id: 'forge-look', label: 'Look again', icon: 'refresh', size: 'sm', variant: 'ghost', action: 'forge-look' })}</div></div>` : '';
-  return card('forge-picker-title', title, `${from}${grantedList(view)}${everything || done ? `<div class="connect-actions">${everything}${done}</div>` : ''}${view.busy === 'add-all' ? addingNote(view) : ''}${elsewhere}`);
+  return callout({ tone: 'success', title: `${forges[view.kind].name} is connected`, body: '<p>Make a project to choose the repository agents work in.</p>', actions: button({ id: 'forge-project', label: 'New project', size: 'sm', variant: 'primary', href: '#projects/new' }) });
 }
 
 function accountLine(view, connection) {
@@ -233,7 +154,7 @@ function accountLine(view, connection) {
   const label = `<p>${works(connection) ? forge.connected : 'Account'} <strong>${escape(accountOf(connection))}</strong></p>`;
   if (connection.source === 'static') return `<div class="connect-account">${label}${badge({ tone: 'neutral', label: 'Set by the installation', size: 'sm' })}</div>`;
   const replacing = works(connection) && view.replacing === connection.id ? `<div class="connect-replace connect-body">${gitlabForm(view, { submit: 'Save the token', repairing: connection })}</div>` : '';
-  return `<div class="connect-account">${label}${works(connection) && !view.picking ? forge.change(view, connection) : ''}${button({ label: 'Disconnect', size: 'sm', variant: 'ghost', action: 'forge-disconnect', data: { connection: connection.id } })}${replacing}</div>`;
+  return `<div class="connect-account">${label}${works(connection) ? forge.change(view, connection) : ''}${button({ label: 'Disconnect', size: 'sm', variant: 'ghost', action: 'forge-disconnect', data: { connection: connection.id } })}${replacing}</div>`;
 }
 
 const leftBehind = {
@@ -273,7 +194,7 @@ function forColleagues(view) {
   return `${connectionsOf(data).map(connection => brokenConnection(view, connection)).join('')}${repositoriesCard(view) || `<div class="card">${emptyState({ icon: 'link', ...empty })}</div>`}`;
 }
 
-/** The Connect GitHub or Connect GitLab page for `view`: how to connect while nothing is connected, then the repositories, and only the one thing to repair when something broke. */
+/** The Connect GitHub or Connect GitLab page for `view`: how to connect while nothing is connected, then what it reaches, and only the one thing to repair when something broke. */
 export function forgeMarkup(view) {
   const { data } = view;
   const forge = forges[view.kind];
@@ -286,8 +207,5 @@ export function forgeMarkup(view) {
   if (!connections.length) return `${aftermath(view)}${card('forge-connect-title', forge.connectTitle, forge.form(view))}`;
   const another = view.another ? `${card('forge-connect-title', forge.another, forge.form(view))}<div class="connect-actions">${button({ label: 'Cancel', action: 'forge-another' })}</div>` : '';
   const more = !view.another && data.connections.length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
-  return `${aftermath(view)}${connections.map(connection => brokenConnection(view, connection)).join('')}${added(view)}${repositoriesCard(view)}${pickerCard(view)}${another}${connections.map(connection => accountLine(view, connection)).join('')}${more}`;
+  return `${aftermath(view)}${connections.map(connection => brokenConnection(view, connection)).join('')}${whatNext(view)}${repositoriesCard(view)}${another}${connections.map(connection => accountLine(view, connection)).join('')}${more}`;
 }
-
-/** How many of `names` were added, as the toast says it. */
-export const addedText = names => `${names.length === 1 ? names[0] : `${names.length} repositories`} ${plural(names.length, 'is', 'are')} added.`;

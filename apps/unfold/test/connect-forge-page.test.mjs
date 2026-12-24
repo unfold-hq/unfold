@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addable, addedText, connectionsOf, forgeMarkup, forgeWords, freshForge, suggestedName } from '../public/core/forge.js';
+import { connectionsOf, forgeMarkup, forgeWords, freshForge } from '../public/core/forge.js';
 
 const connection = extra => ({ id: 'c1', state: 'active', invalidReason: null, account: 'acme', app: 'app-1', method: 'gitlab_service_account', source: 'runtime', canMint: true, ...extra });
 const account = extra => ({ id: 'ia-c1', connection: 'c1', account: 'acme', state: 'active', ...extra });
 const added = (id, repository, extra = {}) => ({ id, repository, connection: 'c1', ...extra });
-const open = (repository, extra = {}) => ({ repository, private: true, canWrite: true, registered: false, key: null, stored: false, ...extra });
 const both = { demo: false, manage: true, served: { connect: true, register: true }, secondForge: null, refused: null, connections: [], accounts: [], repositories: [] };
 const forges = {
   github: { ...both, callbackUrl: 'https://unfold.example/callback', apps: [] },
@@ -69,38 +68,14 @@ test('when Ploeg does not say whether it can connect, an administrator still see
   const markup = show('gitlab', { ...connected, served: { connect: null, register: null }, repositories: [added('r1', 'acme/shop')] });
   assert.match(markup, /could not check whether GitLab can be connected/);
   assert.match(markup, /acme\/shop/);
-  assert.ok(!buttons(markup).includes('Add a repository'));
+  assert.ok(!buttons(markup).includes('New project'));
 });
 
-test('after connecting, the one thing on the page is choosing repositories', () => {
-  const granted = { connection: 'c1', repositories: [open('acme/shop'), open('acme/web'), open('acme/docs', { canWrite: false }), open('acme/api', { stored: true })] };
-  const markup = show('github', { ...connected, apps: [{ id: 'app-1' }] }, { picking: true, connection: 'c1', granted });
-  assert.match(markup, /Choose where agents may work/);
-  assert.deepEqual(buttons(markup), ['Add', 'Add', 'Add all 2', 'Change access on GitHub', 'Look again', 'Disconnect', 'Connect another organisation']);
-  assert.match(markup, /Unfold may only read it/);
-  assert.match(markup, />Added</);
-  assert.deepEqual(addable(granted).map(entry => entry.repository), ['acme/shop', 'acme/web']);
-});
-
-test('a long list is searched instead of scrolled, and nobody adds it all at once', () => {
-  const repositories = Array.from({ length: 64 }, (_, index) => open(`acme/service-${index}`));
-  const view = { picking: true, connection: 'c1', granted: { connection: 'c1', repositories } };
-  const all = show('gitlab', connected, view);
-  assert.match(all, /Showing 50 of 64/);
-  assert.ok(!buttons(all).some(label => label.startsWith('Add all')));
-  assert.equal(buttons(show('gitlab', connected, { ...view, query: 'SERVICE-63' })).filter(label => label === 'Add').length, 1);
-  assert.match(show('gitlab', connected, { ...view, query: '<nothing>' }), /No repository has “&lt;nothing&gt;” in its name/);
-});
-
-test('a refused repository says only what failed, and asks for a short name when that is the problem', () => {
-  const view = { picking: true, connection: 'c1', granted: { connection: 'c1', repositories: [open('acme/shop')] } };
-  const checks = [{ name: 'granted', result: 'pass', text: 'Unfold may use it.' }, { name: 'not_archived', result: 'fail', text: 'The repository is <archived>.' }];
-  const archived = show('github', connected, { ...view, refused: { 'acme/shop': { reason: 'target_not_ready', message: 'Agents cannot work here.', checks } } });
-  assert.match(archived, /The repository is &lt;archived&gt;\./);
-  assert.doesNotMatch(archived, /Unfold may use it|Short name/);
-  const taken = show('github', connected, { ...view, names: { 'acme/shop': 'acme-shop-2' }, refused: { 'acme/shop': { reason: 'key_taken', message: 'Another repository has this name.', checks: [] } } });
-  assert.match(taken, /Short name/);
-  assert.match(taken, /value="acme-shop-2"/);
+test('after connecting, the way on is a project, until a repository hangs on one', () => {
+  const github = show('github', { ...connected, apps: [{ id: 'app-1' }] });
+  assert.match(github, /GitHub is connected[\s\S]*href="#projects\/new" id="forge-project"/);
+  assert.deepEqual(buttons(github), ['New project', 'Change access on GitHub', 'Disconnect', 'Connect another organisation']);
+  assert.doesNotMatch(show('gitlab', { ...connected, repositories: [added('r1', 'acme/shop')] }), /forge-project/);
 });
 
 test('a broken connection shows its repair first and pauses its repositories', () => {
@@ -112,7 +87,7 @@ test('a broken connection shows its repair first and pauses its repositories', (
   const form = show('gitlab', broken, { replacing: 'c1' });
   assert.match(form, /data-form="forge-token"[^>]*data-connection="c1"/);
   assert.match(form, /value="acme\/web"/);
-  assert.ok(!buttons(gitlab).includes('Add a repository'));
+  assert.ok(!buttons(gitlab).includes('New project'));
   const ownAccount = show('gitlab', { connections: [connection({ state: 'invalid', invalidReason: 'credential_refused', method: 'token' })] }, { replacing: 'c1' });
   assert.match(ownAccount, /Make a new token for the GitLab account <strong>acme<\/strong>/);
   const github = show('github', { ...broken, apps: [{ id: 'app-1' }] });
@@ -173,27 +148,15 @@ test('an installation that cannot connect from the screen says who can change th
   assert.match(show('gitlab', { ...connected, served: { connect: true, register: false } }), /Repositories cannot be added from this screen yet/);
 });
 
-test('names people never have to type are made for them', () => {
-  assert.equal(suggestedName('Acme/Web Shop'), 'acme-web-shop');
-  assert.equal(addedText(['acme/shop']), 'acme/shop is added.');
-  assert.equal(addedText(['a/b', 'a/c']), '2 repositories are added.');
-  assert.equal(forgeWords('forgejo'), undefined);
-});
+test('a forge Unfold has no page for has no words', () => { assert.equal(forgeWords('forgejo'), undefined); });
 
 const plain = markup => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
-test('while the forge answers, the page says what it checks and for how long, also per repository of several', () => {
+test('while the forge answers, the page says what it checks and for how long', () => {
   const busySince = Date.now() - 4000;
   const own = show('gitlab', {}, { busy: 'connect', busySince, group: 'acme' });
   assert.match(plain(own), /GitLab checks your token and gives Unfold an account in acme\. +4 s/);
   assert.match(own, /<span role="status">GitLab checks/);
   assert.match(plain(show('gitlab', {}, { way: 'token', busy: 'connect', busySince })), /GitLab checks the token\. +4 s/);
-  const repositories = [open('acme/website'), open('acme/shop'), open('acme/tools')];
-  const adding = { ...connected, repositories: [] };
-  const three = show('gitlab', adding, { picking: true, granted: { repositories }, busy: 'add-all', busySince, adding: { number: 2, of: 3, repository: 'acme/shop' } });
-  assert.match(plain(three), /2 of 3: GitLab checks what Unfold may do in acme\/shop\. +4 s/);
-  const one = show('github', adding, { picking: true, granted: { repositories }, busy: 'add-acme/shop', busySince, adding: { number: 1, of: 1, repository: 'acme/shop' } });
-  assert.equal(one.match(/class="wait-note"/g).length, 1);
-  assert.match(plain(one), /GitHub checks what Unfold may do in acme\/shop\./);
-  assert.doesNotMatch(show('gitlab', adding, { picking: true, granted: { repositories } }), /wait-note/);
+  assert.doesNotMatch(show('gitlab'), /wait-note/);
 });

@@ -22,9 +22,9 @@ Before you start:
 
 **Part 1: the forge connection Ploeg uses.**
 
-1. Open **Settings › Connections** and choose **Connect GitLab** (or go to `https://unfold.example.org/#settings/connections/gitlab`).
+1. Open **Projects › New project** and choose **Connect GitLab** (or go to `https://unfold.example.org/#settings/connections/gitlab`).
 2. Choose **Make a token in GitLab**. The name and the scope are filled in; let the token expire tomorrow. Paste it with the path of your group and choose **Connect**. Ploeg uses the token once to make a service account in the group, then revokes it. With a service account of your own, choose **I already have a service account** and paste its token (scope `api`) instead; Unfold hands it to Ploeg once and keeps no copy.
-3. Choose **Add** on each project agents may work in.
+3. Unfold brings you back to the project. Choose the repository agents may work in, answer the other two questions and choose **Create project**. Add more repositories later on the page of the project.
 4. If adding fails because Unfold cannot give each Run its own GitLab credential, nothing is added: the person who installed Ploeg configures the projects in Ploeg's chart instead (`executor.gitlab`), as [Connect GitLab](../how-to/connect-gitlab.md#today-configure-gitlab-in-ploeg) describes, including the merge request webhook.
 
 If the page says that GitLab cannot be connected from this screen yet, the person who installed Ploeg must allow GitLab connections first (`connections.allow`); [Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#connect-gitlab-and-register-projects) has the details.

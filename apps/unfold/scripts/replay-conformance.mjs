@@ -11,7 +11,7 @@ const unfold = fileURLToPath(new URL('../', import.meta.url));
 const builder = resolve(unfold, '../site/scripts/build-demo.mjs');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 const screenshots = process.env.REPLAY_SCREENSHOTS ? resolve(process.env.REPLAY_SCREENSHOTS) : undefined;
-const views = ['now', 'sessions', 'tasks', 'work', 'work/105', 'work/124', 'work/125', 'work/119', 'proposed', 'runs', 'activity', 'insights', 'binder', 'packs', 'season', 'settings/preferences', 'settings/environment', 'settings/cards', 'settings/accounts', 'settings/card-designer'];
+const views = ['now', 'sessions', 'tasks', 'projects', 'projects/new', 'work', 'work/105', 'work/124', 'work/125', 'work/119', 'proposed', 'runs', 'activity', 'insights', 'binder', 'packs', 'season', 'settings/preferences', 'settings/environment', 'settings/cards', 'settings/accounts', 'settings/card-designer'];
 
 const root = await mkdtemp(join(tmpdir(), 'unfold-replay-site-'));
 const site = join(root, 'site');

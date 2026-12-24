@@ -108,7 +108,7 @@ async function recordViews() {
     for (const path of ['/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity', '/api/binder', '/api/packs/odds', '/api/task-sources', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks', '/api/ploeg']) await get(path);
     const teams: string[] = (await get('/api/ploeg/teams')).body && ((await get('/api/ploeg/teams')).body as any).teams;
     for (const team of teams) await get(`/api/ploeg?${query({ team })}`);
-    for (const [window] of ploegWindows) { await get(`/api/ploeg/summary?${query({ window })}`); await get(`/api/ploeg/economics?${query({ window })}`); }
+    for (const [window] of ploegWindows) { await get(`/api/ploeg/summary?${query({ window })}`); await get(`/api/ploeg/economics?${query({ window })}`); await get(`/api/ploeg/deliveries?${query({ window })}`); }
     for (const team of ['', ...teams]) for (const state of ['', ...Object.keys(runStates)]) for (const outcome of ['', ...Object.keys(runOutcomes)]) {
       let before: string | undefined = '';
       while (before !== undefined) {
@@ -128,6 +128,11 @@ async function recordViews() {
         let after = page?.nextCursor;
         while (after) after = ((await get(`/api/ploeg/work-items?${query({ team: overview.selectedTeam, state: lane, after: String(after) })}`)).body as any)?.nextCursor;
       }
+    }
+    for (const path of ['/api/client-projects/options', '/api/ploeg/start-options', '/api/now/snoozes']) await get(path);
+    for (const tenant of ((await get('/api/client-projects')).body as any)?.tenants ?? []) for (const project of tenant.projects) {
+      const base = `/api/client-projects/${encodeURIComponent(project.id)}`;
+      for (const path of [base, `${base}/links`]) await get(path);
     }
     const packs = (await get('/api/packs')).body as any;
     for (const pack of packs?.packs ?? []) await get(`/api/packs/${encodeURIComponent(pack.id)}`);

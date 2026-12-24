@@ -1632,13 +1632,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.setup-count {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
-
 .setup-steps {
   margin: 0;
   padding: 0;
@@ -1709,29 +1702,8 @@
   font-weight: var(--weight-semibold);
 }
 
-.setup-step:not([data-state="now"]) .setup-title,
-.setup-main .setup-note {
+.setup-step:not([data-state="now"]) .setup-title {
   color: var(--text-muted);
-}
-
-.setup-repositories {
-  display: grid;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.setup-repositories > li {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.setup-repository {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  overflow-wrap: anywhere;
 }
 
 .setup-gaps {
@@ -1873,14 +1845,6 @@
   margin-inline-start: calc(var(--space-2) * -1);
 }
 
-.connect-allow {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 .scope-picker {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -1983,22 +1947,6 @@ button.scope-row:focus-visible {
   font-size: var(--text-xs);
 }
 
-.scope-problem {
-  display: grid;
-  gap: var(--space-3);
-  padding: 0 var(--space-3) var(--space-3);
-}
-
-.scope-problem p,
-.scope-problem ul {
-  max-width: var(--prose-max);
-  margin: 0;
-}
-
-.scope-problem ul {
-  padding-inline-start: var(--space-4);
-}
-
 .scope-empty {
   margin: 0;
   padding: var(--space-3);
@@ -2008,19 +1956,4 @@ button.scope-row:focus-visible {
 
 .scope-picker > .button {
   margin: var(--space-2);
-}
-
-.scope-chosen {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-weight: var(--weight-medium);
-}
-
-.scope-chosen > svg.icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--success-fg);
 }

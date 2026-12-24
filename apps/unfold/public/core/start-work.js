@@ -18,8 +18,12 @@ export function titleFrom(brief) {
   return cut.slice(0, space > 0 ? space : titleMax).trim();
 }
 
-/** The project the draft starts from, or null: none was picked, or it is gone. */
-export function chosenProject(options, draft = {}) { return draft.project ? (options?.projects ?? []).find(project => project.id === draft.project) ?? null : null; }
+/** The project the draft starts from, or null: the person chose none, or it is gone. Until they choose, that is the only project there is. */
+export function chosenProject(options, draft = {}) {
+  const projects = options?.projects ?? [];
+  if (draft.project === null) return projects.length === 1 ? projects[0] : null;
+  return projects.find(project => project.id === draft.project) ?? null;
+}
 
 const offeredTargets = (options, project) => (options?.targets ?? []).filter(target => !project || project.targets.includes(target.key));
 
@@ -91,20 +95,21 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   if (error) return callout({ tone: 'danger', title: 'Could not ask Ploeg', body: `<p>${escape(error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'start-work-retry' }) });
   if (!options) return skeleton({ rows: 3 });
   const project = chosenProject(options, draft);
-  if (project && options.targets.length && !project.targets.length) return callout({ tone: 'neutral', title: 'No ready repository', body: `<p>${escape(`None of the repositories of ${project.name} is ready in Ploeg.`)} <a href="#settings/connections">Open Connections</a></p>` });
+  if (project && options.targets.length && !project.targets.length) return callout({ tone: 'neutral', title: 'No ready repository', body: `<p>${escape(`No repository of ${project.name} is ready for agents yet.`)} <a href="#projects/${escape(project.id)}">See what is missing</a></p>` });
   const chosen = chosenWhere(options, draft, remembered);
   const team = options.teams.find(entry => entry.id === chosen.team);
   const target = options.targets.find(entry => entry.key === chosen.target);
-  if (!team || !target) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#connections">Open Connections</a></p>` });
+  if (!team || !target) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
   return `<div class="field">${whereMarkup(options, chosen, team, project)}</div><section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project)}</section>`;
 }
 
-/** The choice of a project the work starts from, for whoever has Projects on. Until the projects are read it shows only that it reads them. */
+/** The choice of a project the work starts from. Until the projects are read it shows only that it reads them. */
 export function startWorkProject({ options, draft }) {
   const projects = options?.projects ?? [];
   const choices = options ? [['', 'No project'], ...projects.map(project => [project.id, project.name])] : [['', 'Reading projects…']];
-  const hint = options && !projects.length ? 'You have no project yet. <a href="#projects">Make one</a>' : 'Its brief, files and budget go along with your text.';
-  return `<div class="field"><label class="field-label" for="start-work-project-choice">Project</label><select id="start-work-project-choice" name="project" aria-describedby="start-work-project-hint"${options ? '' : ' disabled'}>${choices.map(([id, name]) => `<option value="${escape(id)}"${id === (draft.project ?? '') ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select><p class="field-hint" id="start-work-project-hint">${hint}</p></div>`;
+  const chosen = chosenProject(options, draft)?.id ?? '';
+  const hint = options && !projects.length ? 'You have no project yet. <a href="#projects/new">Make one</a>' : 'Its brief, files and budget go along with your text.';
+  return `<div class="field"><label class="field-label" for="start-work-project-choice">Project</label><select id="start-work-project-choice" name="project" aria-describedby="start-work-project-hint"${options ? '' : ' disabled'}>${choices.map(([id, name]) => `<option value="${escape(id)}"${id === chosen ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select><p class="field-hint" id="start-work-project-hint">${hint}</p></div>`;
 }
 
 /** The files added to the draft, each with a button that takes it out again. */
@@ -118,12 +123,11 @@ export function startWorkCheck(brief) { return briefCheck(brief, { action: 'star
 
 /**
  * The Start work sheet: one text field, a title taken from it, files, then the Team, the repository, what the agents
- * get and what happens. `model` is `{ options, error, draft, remembered, demo, projects }`; `projects` adds the choice of
- * a project on top.
+ * get and what happens. `model` is `{ options, error, draft, remembered, demo }`.
  */
 export function startWorkMarkup(model) {
-  const { draft, demo = false, projects = false } = model;
-  return `<form data-form="start-work" class="sheet start-work" novalidate><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">Start work</h2></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body">${demo ? demoNote('No agents run in the demo, so nothing starts and nothing is spent') : ''}${projects ? `<div id="start-work-project">${startWorkProject(model)}</div>` : ''}
+  const { draft, demo = false } = model;
+  return `<form data-form="start-work" class="sheet start-work" novalidate><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">Start work</h2></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body">${demo ? demoNote('No agents run in the demo, so nothing starts and nothing is spent') : ''}<div id="start-work-project">${startWorkProject(model)}</div>
     <div class="field"><label class="field-label" for="start-work-brief">What should be done?</label><textarea id="start-work-brief" name="brief" rows="7" maxlength="20000" required aria-describedby="start-work-brief-check start-work-brief-error" placeholder="${escape('Retry failed webhooks with backoff.\n\nDone when:\n- a failed delivery is tried five times')}">${escape(draft.brief)}</textarea><div class="linked-start-check" id="start-work-brief-check" aria-live="polite">${startWorkCheck(draft.brief)}</div><p class="field-error" id="start-work-brief-error" data-error-for="start-work-brief" hidden></p></div>
     <div class="field"><label class="field-label" for="start-work-title">Title</label><input id="start-work-title" name="title" maxlength="200" required autocomplete="off" value="${escape(draft.title)}" aria-describedby="start-work-title-hint start-work-title-error"><p class="field-hint" id="start-work-title-hint">Follows your first line until you change it.</p><p class="field-error" id="start-work-title-error" data-error-for="start-work-title" hidden></p></div>
     <div class="field"><label class="field-label" for="start-work-file">Files</label><input id="start-work-file" type="file" multiple accept="${escape(contextAccept)}" aria-describedby="start-work-file-hint start-work-file-error"><p class="field-hint" id="start-work-file-hint">Optional: a specification, a log, a screenshot. At most 20 MiB each.</p><p class="field-error" id="start-work-file-error" data-error-for="start-work-file" hidden></p><div id="start-work-files">${startWorkFiles(draft.files)}</div></div>
