@@ -23,7 +23,8 @@ function readFailure(code) {
 
 function renderConnections() {
   const refresh = button({ label: view.loading ? 'Checking…' : 'Check again', icon: 'refresh', size: 'sm', action: 'connections-refresh', busy: view.loading });
-  const content = `<div class="settings-page connections-page"${view.loading ? ' aria-busy="true"' : ''}><div class="connections-actions">${refresh}</div>${body()}</div>`;
+  const tracker = button({ label: 'Connect a tracker', icon: 'link', size: 'sm', variant: 'ghost', href: '#settings/task-setup' });
+  const content = `<div class="settings-page connections-page"${view.loading ? ' aria-busy="true"' : ''}><div class="connections-actions">${tracker}${refresh}</div>${body()}</div>`;
   renderHtml(shell(content, { title: 'Connections', subtitle: 'What is connected, what is missing, and the one action that fixes each line.' }));
 }
 

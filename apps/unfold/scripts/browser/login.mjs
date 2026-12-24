@@ -41,7 +41,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   await signIn();
   await page.getByRole('heading', { level: 1, name: 'Linked accounts', exact: true }).waitFor();
   await page.route('**/api/health', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'The workbench did not answer.' } } }));
-  await page.getByRole('link', { name: 'Environment', exact: true }).click();
+  await page.getByRole('link', { name: 'Workbench', exact: true }).click();
   const gateway = page.locator('.health-check', { has: page.getByRole('heading', { name: 'Model gateway', exact: true }) });
   await gateway.getByText('Unknown', { exact: true }).waitFor();
   await page.unroute('**/api/health');
@@ -51,6 +51,7 @@ export async function run({ page, live, password, assert, screenshot }) {
   assert.equal(await page.locator('#toast').evaluate(toast => toast.textContent.includes('Cannot read')), false, 'an expired session on Environment showed a script error');
   await signIn();
   await page.getByRole('heading', { level: 1, name: 'Environment', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'You', exact: true }).click();
   await page.getByRole('link', { name: 'Linked accounts', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Linked accounts', exact: true }).waitFor();
   await page.getByRole('button', { name: /^Account and theme/ }).click();

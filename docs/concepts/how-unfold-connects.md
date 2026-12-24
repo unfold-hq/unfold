@@ -14,8 +14,8 @@ Unfold connects to people, their tools, Ploeg and outside systems in more than t
 
 ## Who sets it up
 
-* **You**: under **Settings › Yours**, for your own account only.
-* **Admin**: under **Settings › Workbench**, from the screen, for the Tenant.
+* **You**: under **Settings › You**, for your own account only.
+* **Admin**: under **Settings › Connections** or **Settings › Workbench**, from the screen, for the Tenant.
 * **Installation**: in Unfold's configuration, environment or Helm values, by whoever runs the installation.
 
 ## Who you are

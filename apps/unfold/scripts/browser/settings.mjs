@@ -1,6 +1,6 @@
 import { navigate } from './navigate.mjs';
 
-/** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, the style guide's preview that leaving restores, Connect VS Code from the account menu with its install links and a manual address minted only on click, and the Settings pages grouped as Yours and Workbench with Administration's background work, audit trail check and Tenant export at desktop and phone width. */
+/** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, the style guide's preview that leaving restores, Connect VS Code from the account menu with its install links and a manual address minted only on click, and the three sections of Settings with Administration's background work, audit trail check and Tenant export at desktop and phone width. */
 export async function run({ page, assert, screenshot }) {
   const root = name => page.evaluate(attribute => document.documentElement.getAttribute(attribute), name);
   const pageWidth = () => page.locator('.settings-page').evaluate(element => element.getBoundingClientRect().width);
@@ -14,6 +14,7 @@ export async function run({ page, assert, screenshot }) {
   await runtimeCheck.getByText('Registered', { exact: true }).waitFor();
   await screenshot('environment');
   const environmentWidth = await pageWidth();
+  await page.getByRole('link', { name: 'You', exact: true }).click();
   await page.getByRole('link', { name: 'Linked accounts', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Linked accounts', exact: true }).waitFor();
   assert.equal(await pageWidth(), environmentWidth, 'Linked accounts and Environment use different content widths');
@@ -86,7 +87,8 @@ export async function run({ page, assert, screenshot }) {
   await screenshot('connect-vscode');
 
   const subnav = page.getByRole('navigation', { name: 'Settings' });
-  assert.deepEqual(await subnav.locator('.app-subnav-heading').allTextContents(), ['Yours', 'Workbench'], 'Settings does not group the person’s pages apart from the workbench’s');
+  assert.deepEqual(await subnav.locator('.app-subnav-sections a').allTextContents(), ['You', 'Connections', 'Workbench'], 'Settings does not show its three sections');
+  await subnav.getByRole('link', { name: 'Workbench', exact: true }).click();
   await subnav.getByRole('list', { name: 'Workbench' }).getByRole('link', { name: 'Administration', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Administration', exact: true }).waitFor();
   assert.equal(await pageWidth(), environmentWidth, 'Administration and Environment use different content widths');

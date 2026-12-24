@@ -103,7 +103,8 @@ function renderPreferences() {
     option('cardMotion', 'off', 'Off', 'No ceremonies; the card still updates'),
   ].join(''), 'settings-options');
   const sound = switchRow('cardSound', 'Card sound', 'Off by default. Short synthesised sounds for card ceremonies and pack openings; nothing is downloaded.');
-  const cards = card('cards', 'Run cards', `${motion}${sound}`);
+  const pages = `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">Your own cards</p><p class="settings-row-hint">Say which logins are yours so your binder finds your cards, or design how a card looks.</p></div><div class="settings-row-controls">${button({ label: 'Card logins', href: '#settings/cards', size: 'sm' })}${button({ label: 'Card designer', href: '#settings/card-designer', size: 'sm' })}</div></div>`;
+  const cards = card('cards', 'Run cards', `${motion}${sound}${pages}`);
   const guide = `<p class="settings-footnote">${icon('spark')}<span>Building Unfold? The <a href="#design">living style guide</a> shows every component and token in the current theme.</span></p>`;
   renderHtml(shell(`<div class="settings-page">${appearance}${behaviour}${cards}${guide}</div>`, { title: 'Preferences', subtitle: 'How Unfold looks and behaves in this browser. Stored here only.' }));
 }
