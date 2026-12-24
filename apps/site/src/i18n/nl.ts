@@ -264,7 +264,7 @@ export const nl: Dictionary = {
       },
       {
         title: 'Toegang',
-        text: 'Standaard krijgt elke beheerde Run een eigen modelsleutel met een budget en een verlooptijd, krijgen reviewers een forge-token dat alleen mag lezen, en blijven beheersleutels in Ploeg. Schrijvers delen één push-token, tenzij je Ploeg een wachtwoord voor een Forgejo-bot geeft; dan krijgt elke schrijvende Run een token voor alleen zijn eigen repository, dat wordt ingetrokken als de Run klaar is. Sleutels en tokens buiten bereik van de agent houden is een instelling die je zelf aanzet.',
+        text: 'Standaard krijgt elke beheerde Run een eigen modelsleutel met een budget en een verlooptijd, krijgen reviewers een forge-token dat alleen mag lezen, en blijven beheersleutels in Ploeg. Elke schrijvende Run krijgt een push-token voor alleen zijn eigen repository, dat wordt ingetrokken als de Run klaar is. Daarvoor is een wachtwoord voor een Forgejo-bot, een GitHub-app of een GitLab-serviceaccount nodig; zonder weigert de chart te installeren. Sleutels en tokens buiten bereik van de agent houden is een instelling die je zelf aanzet.',
       },
       {
         title: 'Bewijs',

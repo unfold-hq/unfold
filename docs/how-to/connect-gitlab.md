@@ -10,19 +10,19 @@ verified_by: "Read the pinned Ploeg's cmd/ploegd/runtime_connections.go (the git
 
 Use this when your code lives on GitLab and you want Ploeg to push agent branches and open merge requests there. Result: Ploeg holds a GitLab credential, pushes each writer Run's branch and opens a merge request for review. Unfold holds no GitLab credential ([ADR-0060](../adr/adr-0060-ploeg-owns-every-tracker-and-forge-connection-and-unfold-holds-none.md)).
 
-GitLab is **Experimental** as a forge: Ploeg implements it, but has tested its per-Run tokens only against a fake GitLab, which keeps it outside Ploeg's supported profile ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md#forges)). A GitLab configured in Ploeg's chart shares one token between Runs unless `executor.gitlab.mintPerRun` is on.
+GitLab is **Experimental** as a forge: Ploeg implements it, but has tested its per-Run tokens only against a fake GitLab, which keeps it outside Ploeg's supported profile ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md#forges)). A GitLab configured in Ploeg's chart needs `executor.gitlab.mintPerRun`: since Ploeg 0.2.0-rc.166 the chart refuses an executor whose writers would share one token.
 
 ## Today: configure GitLab in Ploeg
 
 The operator of Ploeg sets GitLab in Ploeg's chart. The [configuration reference](../../apps/ploeg/docs/reference/configuration.md) lists every key.
 
-1. Create a GitLab user for Ploeg and give it the Developer role or higher on the projects agents work in.
+1. Create a service account in the GitLab group that holds the projects agents work in, and give it the Maintainer role on them.
 2. Create a token for it with scope `api` and store it in a Kubernetes Secret.
-3. Set `executor.gitlab.url` to the GitLab base URL without `/api/v4`, and `executor.gitlab.tokenSecret` to the Secret. When `executor.gitlab.url` is set, GitLab must be the release's only forge.
+3. Set `executor.gitlab.url` to the GitLab base URL without `/api/v4`, `executor.gitlab.tokenSecret` to the Secret and `executor.gitlab.mintPerRun: true`. Ploeg then mints a project access token for each Run, limited to its project, and revokes it when the Run settles.
 4. Set `executor.gitlab.webhookSecret` and add a project or group webhook to `https://<ploeg>/webhooks/forge/gitlab` with the same secret, so Ploeg hears about merge request events.
 5. If a Team has a reading Role, set `executor.gitlab.readTokenSecret` to a read-only token; the chart refuses to render without one.
 
-Unless `executor.gitlab.mintPerRun` is on, every writer Run pushes with the token from step 2. That token can reach every project the user can, so keep the user's memberships to the projects agents work in.
+Without a group service account, `supportProfile: unsupported` and `executor.sharedForgeToken: true` let every writer Run push with the token from step 2 instead, and GitLab must then be the release's only forge. That token reaches every project its user can, so keep the user's memberships to the projects agents work in.
 
 ## Today: connect GitLab through Ploeg's connection API
 

@@ -76,7 +76,7 @@ const secretKeys = (node: unknown): string[] => {
 const documents = (yaml: string) => parseAllDocuments(yaml).map(document => document.toJS() as Manifest | null).filter((manifest): manifest is Manifest => Boolean(manifest?.kind));
 
 test('the check knows every Secret key the installed pods read, Ploeg\'s defaults included', { skip }, () => {
-  for (const extra of [[], ['--set', 'ploeg.executor.enabled=false'], ['--set', 'ploeg.executor.type=cronjob'], ['--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"coding","budget":"5"}]', '--set-json', 'ploeg.executor.forgejo.readTokenSecret=null'], ['--set', 'ploeg.executor.gitlab.url=https://gitlab.example', '--set-json', 'ploeg.executor.forgejo=null', '--set', 'ploeg.executor.forge=gitlab', '--set-json', 'ploeg.executor.gitlab.readTokenSecret={"name":"agent-reader-token","key":"GITLAB_TOKEN"}']]) {
+  for (const extra of [[], ['--set', 'ploeg.executor.enabled=false'], ['--set', 'ploeg.executor.type=cronjob'], ['--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"coding","budget":"5"}]', '--set-json', 'ploeg.executor.forgejo.readTokenSecret=null'], ['--set', 'ploeg.executor.gitlab.url=https://gitlab.example', '--set', 'ploeg.executor.gitlab.mintPerRun=true', '--set-json', 'ploeg.executor.forgejo=null', '--set', 'ploeg.executor.forge=gitlab', '--set-json', 'ploeg.executor.gitlab.readTokenSecret={"name":"agent-reader-token","key":"GITLAB_TOKEN"}']]) {
     const installed = helm([...complete, ...extra]);
     assert.equal(installed.status, 0, installed.stderr);
     const read = new Set(documents(installed.stdout).filter(({ metadata }) => !metadata.annotations?.['helm.sh/hook']).flatMap(secretKeys));

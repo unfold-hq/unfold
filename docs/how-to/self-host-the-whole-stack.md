@@ -291,6 +291,8 @@ A cluster moves one version: the Unfold chart. Each release carries the Ploeg ch
 
 If Ploeg's migration fails, follow [Recover from a failed upgrade](../../apps/ploeg/docs/how-to/recover-from-a-failed-upgrade.md): roll back one release, or restore the pre-upgrade backup.
 
+Since Ploeg 0.2.0-rc.166 the chart refuses an executor whose forge cannot give each writing Run its own push token: set `botPasswordSecret` for Forgejo, an App for GitHub or `mintPerRun` for GitLab before you upgrade ([what to set](../../apps/ploeg/docs/how-to/recover-from-a-failed-upgrade.md)). An installation that connects its forge on the screen, as [the settings file](install-from-one-settings-file.md) sets it up, needs nothing.
+
 Ploeg chart 0.3.0 changes two defaults. An empty `operator.attribution` resolves to `proven`, which this chart's `asserted` default keeps off, and under `supportProfile: P1` an empty `networkPolicy.ploegd.ingressFrom` refuses the render, which step 4's values already set.
 
 ## Known gaps

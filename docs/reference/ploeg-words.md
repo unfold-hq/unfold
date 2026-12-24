@@ -269,6 +269,7 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `round.reopened` | [Round](glossary.md#round) | Round retried after a failed writer | not exposed |  |
 | `run.claimed` | [Run](glossary.md#run) | An agent started | not exposed |  |
 | `run.expired` | [Run](glossary.md#run) | An agent stopped responding | not exposed |  |
+| `run.shared_forge_token` | [Run](glossary.md#run) | An agent pushes with the token all agents share | not exposed |  |
 | `shift.closed` | [Shift](glossary.md#shift) | Attempt closed | not exposed |  |
 | `lease.acquired` | [Lease](glossary.md#lease) | A worker took the Work Item | not exposed |  |
 | `lease.expired` | [Lease](glossary.md#lease) | Worker stopped responding · Ploeg retries | not exposed |  |
