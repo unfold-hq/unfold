@@ -292,6 +292,22 @@ test('a duration that also counts working hours says so, and never reads as if n
   assert.deepEqual([cycle.value, cycle.detail], ['1 h 25 min', '0 h in working hours · so far']);
 });
 
+test('with more than one attempt the page says which figures are of all attempts and which of this one', () => {
+  const card = { workItemId: '50', state: 'awaiting_review', totals: { runs: 3, shifts: 2, costUsd: 2.5 }, roles: [], plays: [] };
+  const spend = shown => statusFacts(shown, card, {}).flatMap(group => group.facts).find(fact => fact.label === 'Spend').detailHtml;
+  assert.match(spend(detail()), /This attempt · Settled/);
+  assert.doesNotMatch(spend({ ...detail(), shifts: detail().shifts.slice(0, 1) }), /This attempt/);
+});
+
+test('work that no tracker holds never points at one', () => {
+  const queued = provider => { const shown = detail(); return detailMarkup({ ...shown, runs: [], shifts: [], item: { ...shown.item, provider, state: 'queued', latestShift: null } }, model({ detailId: '50', lane: 'queued' })); };
+  assert.match(queued('vikunja'), /The tracker sets its priority\.[^]*change it in the tracker/);
+  assert.doesNotMatch(queued('manual'), /The tracker sets its priority|change it in the tracker/);
+  const withdrawn = provider => { const shown = detail(); return detailMarkup({ ...shown, item: { ...shown.item, provider, state: 'withdrawn' } }, model({ detailId: '50', lane: 'closed' })); };
+  assert.match(withdrawn('vikunja'), /To start again, assign the task to the Team in Vikunja\./);
+  assert.match(withdrawn('manual'), /To do it after all, start new work with the same text\./);
+});
+
 test('the status panel shows the row of steps and what is known, and keeps every figure one click away', () => {
   const html = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review' }));
   const panel = html.slice(html.indexOf('id="work-status"'), html.indexOf('</section>', html.indexOf('id="work-status"')));
@@ -604,6 +620,8 @@ test('a Run reads as its verdict when it reviewed and as its outcome when it wro
   assert.equal(runResult({ state: 'finished', writes: false, verdict: 'approve' }).label, 'Agent approved', 'agent review never reads as a human approval');
   assert.equal(runResult({ state: 'finished', writes: false, outcome: 'no_change_needed', findings: 'Two readings of "over 25" are possible.' }).title, 'Reported findings');
   assert.equal(runResult({ state: 'finished', writes: false, outcome: 'no_change_needed', findings: '' }).title, 'Finished reading', 'a reading Run never says that the task needs no change');
+  assert.deepEqual([true, false].map(writes => runResult({ state: 'finished', writes, outcome: 'no_change_needed', askedPerson: true }).title), ['Asked a person a question', 'Asked a person a question'], 'a Run that asked a person has no opinion about the task yet');
+  assert.equal(runResult({ state: 'finished', writes: true, outcome: 'pr_updated', askedPerson: true }).title, 'Updated the pull request');
   assert.equal(runResult({ state: 'finished', writes: true, outcome: 'no_change_needed' }).title, 'No change needed');
   assert.equal(runResult({ state: 'running' }).label, 'Running');
   assert.equal(runResult(ploegDemo.details['110'].runs[0]).label, 'Cancelled before it started');

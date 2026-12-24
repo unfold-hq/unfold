@@ -16,6 +16,7 @@ const phrases = [
   ['POST', `ploeg/work-items/${id}/reject`, 'rejected'],
   ['POST', `ploeg/work-items/${id}/cancel`, 'stopped'],
   ['POST', `ploeg/work-items/${id}/retry`, 'retried'],
+  ['POST', `ploeg/work-items/${id}/requeue`, 'started it again'],
   ['POST', `ploeg/work-items/${id}/notes`, 'left a note for the next Run'],
   ['POST', `ploeg/work-items/${id}/questions/${id}/answer`, 'answered an agent’s question'],
   ['POST', `ploeg/work-items/${id}/context`, 'added a context file'],
@@ -111,14 +112,16 @@ export function engineRows(events, workItemId) {
   return (events || []).flatMap(entry => {
     const attribution = entry?.detail?.attribution;
     if (!attribution || typeof attribution !== 'object') return [];
-    const person = String(attribution.actingUser || attribution.actor || entry.actor || '').trim() || 'Someone';
+    const userId = String(attribution.actingUser || attribution.actor || '').trim();
+    const named = !attribution.actingUser || attribution.actingUser === attribution.actor ? entry.actorName : '';
+    const person = String(named || userId || entry.actor || '').trim() || 'Someone';
     return [{
       source: 'engine',
       id: `engine-${entry.id}`,
       recordId: entry.id,
       at: entry.at,
       person,
-      userId: '',
+      userId,
       role: '',
       what: auditEvent(entry).label.replace(/^./, letter => letter.toLowerCase()),
       action: entry.action ?? '',
@@ -130,6 +133,28 @@ export function engineRows(events, workItemId) {
       inputs: {},
     }];
   });
+}
+
+const engineEventsOf = Object.freeze({
+  approve: 'work_item.approved', reject: 'work_item.rejected', cancel: 'work_item.withdrawn', requeue: 'work_item.requeued',
+  notes: 'operator.note.added', answer: 'question.answered', context: 'context_added',
+});
+const sameActWithinMs = 30_000;
+
+/**
+ * Unfold's records with Ploeg's events beside them, without telling one act twice: an event Ploeg wrote for an action
+ * Unfold already recorded for the same person is left out.
+ * @param {object[]} records Rows from `recordRow`.
+ * @param {object[]} engine Rows from `engineRows`.
+ */
+export function withoutEchoes(records, engine) {
+  const left = engine.slice();
+  for (const record of records) {
+    const caused = record.outcome === 'done' ? engineEventsOf[record.action.split('/').at(-1)] : undefined;
+    const echo = left.findIndex(row => row.action === caused && row.userId === record.userId && Math.abs(Date.parse(record.at) - Date.parse(row.at)) <= sameActWithinMs);
+    if (caused && echo >= 0) left.splice(echo, 1);
+  }
+  return [...records, ...left];
 }
 
 /** Rows newest first; rows at the same moment keep Unfold's record before the engine's event it caused. */
@@ -258,13 +283,18 @@ export function exportButtons({ action, shown = true } = {}) {
   return `<div class="action-log-export" role="group" aria-label="Download what is listed">${['csv', 'json'].map(format => ui.button({ label: format.toUpperCase(), icon: 'download', variant: 'secondary', size: 'sm', action, data: { format }, ariaLabel: `Download what is listed as ${format.toUpperCase()}` })).join('')}</div>`;
 }
 
+/** The rows of one Work Item, newest first: Unfold's records and the Ploeg events that name their person. */
+export function workActionRows(records, detail) {
+  return newestFirst(withoutEchoes((records || []).map(recordRow), engineRows(detail.events, detail.item.id)));
+}
+
 /**
  * The Work Item page's "Who did what" card. `model.actions` is `{ records, nextBefore, error }` or null while loading;
  * `detail.events` adds Ploeg's attributed events, marked as from the engine.
  */
 export function workActionsMarkup(detail, model) {
   const loaded = model.actions;
-  const rows = newestFirst([...(loaded?.records || []).map(recordRow), ...engineRows(detail.events, detail.item.id)]);
+  const rows = workActionRows(loaded?.records, detail);
   const admin = model.userRole === 'admin';
   const hint = `<p class="meta action-log-hint">${escape(visibilityHint({ admin, engine: true }))}</p>`;
   const demo = model.demoMode ? ui.demoNote('Demo workbench · only what was done here, nothing invented, no model calls, no spend') : '';

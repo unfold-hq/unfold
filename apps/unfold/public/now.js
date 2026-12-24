@@ -58,7 +58,7 @@ export const subgroupLimit = 3;
 
 const groups = [
   { id: 'review', state: 'awaiting_review', title: 'Ready for your review', hint: 'Open the pull request, then merge or ask for changes in the forge.', empty: 'No pull request waits for your review.', tone: 'review', glyph: 'pull-request', more: '#work?lane=awaiting_review', place: 'Work' },
-  { id: 'needs', state: 'needs_human', title: 'Needs you', hint: 'Ploeg stopped. Fix the cause, then assign the task to the Team again.', empty: 'Ploeg is not stuck on anything.', tone: 'attention', glyph: 'alert', more: '#work?lane=needs_human', place: 'Work' },
+  { id: 'needs', state: 'needs_human', title: 'Needs you', hint: 'Agents stopped here. Open one to see why and what to do.', empty: 'Ploeg is not stuck on anything.', tone: 'attention', glyph: 'alert', more: '#work?lane=needs_human', place: 'Work' },
   { id: 'proposed', state: 'proposed', title: 'Proposed', hint: 'Agents found this work. Nothing runs until you approve it.', empty: 'No proposal waits for a decision.', tone: 'neutral', glyph: 'proposed', more: '#proposed', place: 'Proposed' },
 ];
 const origins = { split: 'Split from', clarify: 'Clarifies', discovered: 'Found while working on' };
