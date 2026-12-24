@@ -43,6 +43,13 @@ test('the Send back dialog names the pull request and the cost and asks what is 
   assert.match(sendBackMarkup(item, { demo: true }), /This is the demo: nothing restarts and nothing is spent\./);
 });
 
+test('text from the tracker, Ploeg and the forge is escaped in the Send back dialog', () => {
+  const hostile = '<img src=x onerror=alert(1)>';
+  const html = sendBackMarkup({ ...reviewed().item, title: hostile, team: hostile }, { pullRequest: hostile, error: hostile, missing: hostile });
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /&lt;img/);
+});
+
 test('the notice says the work went back, or that the demo sent nothing', () => {
   const { item } = reviewed();
   assert.equal(sendBackNotice(item, { fromRound: 1 }), 'Sent “Fix rounding” back. The agents continue with what you wrote.');
