@@ -36,7 +36,7 @@ The `unfoldhq.dev` zone's records live in [ops/dns/dnsconfig.js](../ops/dns/dnsc
 - `dns` only reads. A push to `development` that changes `apps/site/ops/dns/`, the workflow or the action previews the corrections, and so does a manual run. Every day at 05:45 UTC it fails when the live zone differs from the config.
 - `apply` runs after `dns` on that push alone, never on the schedule, a manual run or another branch, and applies the config with `dnscontrol push`.
 
-`dns` reads the zone with the repository secret `CLOUDFLARE_DNS_READ_TOKEN`, a Cloudflare token with Zone Read, DNS Read and Dynamic URL Redirects Read on `unfoldhq.dev` alone. `apply` runs in the GitHub environment `dns` and reads that environment's secret `CLOUDFLARE_DNS_WRITE_TOKEN`, a token with Zone Read, DNS Edit and Dynamic URL Redirects Edit on `unfoldhq.dev` alone; no other job can read it, and [the workflow policy test](../../../scripts/github-workflow-policy.test.cjs) fails when another job names it. The owner creates the token, sets it with `gh secret set CLOUDFLARE_DNS_WRITE_TOKEN --env dns --repo unfold-hq/unfold`, and limits the environment's deployment branches to `development`. While the secret is absent, `apply` says so in a notice and its summary and passes, so the push stays green and the daily drift check fails until the config is applied.
+`dns` reads the zone with the repository secret `CLOUDFLARE_DNS_READ_TOKEN`, a Cloudflare token with Zone Read, DNS Read and Dynamic URL Redirects Read on `unfoldhq.dev` alone. `apply` runs in the GitHub environment `dns` and reads that environment's secret `CLOUDFLARE_DNS_WRITE_TOKEN`, a token with Zone Read, DNS Edit and Dynamic URL Redirects Edit on `unfoldhq.dev` alone; no other job can read it, and [the workflow policy test](../../../scripts/github-workflow-policy.test.cjs) fails when another job names it. [Credentials](../../../docs/operations/credentials.md#cloudflare_dns_write_token) says how to replace it. Limit the environment's deployment branches to `development`. While the secret is absent, `apply` says so in a notice and its summary and passes, so the push stays green and the daily drift check fails until the config is applied.
 
 `apply` previews again with the write token and hands the output and the messages of the commits the push brings, from `github.event.before` to the pushed commit, to [scripts/dns-apply-guard.mjs](../../../scripts/dns-apply-guard.mjs). The guard refuses when the preview would create a zone, which means the token cannot see the one the config names, and refuses every deletion that no commit in that range names in a `DNS-Allow-Delete: <name>` line, with the name exactly as DNSControl prints it: a full name such as `old.unfoldhq.dev`, and `unfoldhq.dev` for a record at the apex. One line names one record. A refusal fails the job, and the zone stays as it was. When the preview has no corrections the job stops there; otherwise it pushes and previews once more with `--expect-no-changes`. [scripts/dns-apply-guard.test.mjs](../../../scripts/dns-apply-guard.test.mjs), part of `mise run verify`, holds the cases the guard allows and refuses.
 
@@ -58,7 +58,7 @@ The site train counts only commits under `apps/site`, so an Unfold change alone 
 
 ## Credentials
 
-The deploy uses the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` on `unfold-hq/unfold`, which only the site and documentation deploy jobs read. The owner sets them with `gh secret set` and renews the token before its expiry, at most a year after it was made ([ADR-0065](../../../docs/adr/adr-0065-unfold-delivery-depends-on-github-ghcr-and-cloudflare-and-on-no-operator-cluster.md)); no value lives in this repository.
+The deploy uses the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` on `unfold-hq/unfold`, which only the site and documentation deploy jobs read. [Credentials](../../../docs/operations/credentials.md) says who can replace each one, when it ends and how to set it; no value lives in this repository.
 
 With no route, the token needs Account › Workers Scripts: Edit, Account › Account Settings: Read and Account › D1: Edit. The D1 permission is new with the sign-up form: the upload binds the Worker to the database by id. Cloudflare's own Workers token templates pair D1 with Edit; a narrower Read-only grant has not been tried. Reading the `workers.dev` subdomain is covered by the scripts permission. The routes need Zone › Workers Routes: Edit on the `unfoldhq.dev` zone as well. Without it, wrangler uploads the Worker and then fails to bind the route.
 
@@ -66,7 +66,7 @@ When Cloudflare answers 401 the token itself is rejected, and a 403 on the route
 
 ## The sign-up database
 
-The form writes to a D1 database bound as `SIGNUPS` ([ADR-0016](../../../docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md)). A D1 jurisdiction can only be set when a database is created, so the owner creates it once by hand. Until its id is in `wrangler.toml`, `pnpm run build:release` stops the deploy with an instruction and the previous release stays live; local builds, `mise run verify` and pull request checks do not need it.
+The form writes to a D1 database bound as `SIGNUPS` ([ADR-0016](../../../docs/adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md)). A D1 jurisdiction can only be set when a database is created, so it is created once by hand. Until its id is in `wrangler.toml`, `pnpm run build:release` stops the deploy with an instruction and the previous release stays live; local builds, `mise run verify` and pull request checks do not need it.
 
 1. From `apps/site`, with a token or `wrangler login` session that may create D1 databases on the account that holds the zone, create the database in the EU jurisdiction:
 
@@ -77,7 +77,7 @@ The form writes to a D1 database bound as `SIGNUPS` ([ADR-0016](../../../docs/ad
    If wrangler offers to add the binding to `wrangler.toml`, decline: the binding is already there.
 
 2. Copy the `database_id` it prints into `wrangler.toml`, replacing `PASTE-THE-EU-D1-DATABASE-ID-HERE` under `[[d1_databases]]`. This is the only place the id lives. Commit it as `fix(site): set the sign-up database id`.
-3. Give the deploy token Account › D1: Edit in Cloudflare, not in this repository. Editing a token's permissions keeps its value; when the owner makes a new token instead, they set it with `gh secret set CLOUDFLARE_API_TOKEN --repo unfold-hq/unfold`.
+3. Give the deploy token Account › D1: Edit in Cloudflare, not in this repository. Editing a token's permissions keeps its value; a new token is set as [Credentials](../../../docs/operations/credentials.md#cloudflare_api_token) says.
 4. Check the database: Cloudflare's dashboard lists it under Storage & databases › D1 with the EU jurisdiction. The table does not exist until the first sign-up; the Worker creates it.
 
 After the first deploy, sign up on `https://staging.unfoldhq.dev` and read it back:

@@ -18,7 +18,9 @@ Before you add a secret, use the first of these that works:
 2. **A GitHub App of the organisation**, whose installation token lives one hour.
 3. **A stored secret**, with the narrowest permissions, an end date, and a GitHub environment when one job reads it.
 
-Never use a token that belongs to a person's own account. In Cloudflare, that means an account-owned API token instead of a user token.
+Never use a token that belongs to a person's own account. In Cloudflare, that means an [account-owned API token](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) instead of a user token.
+
+Today the Cloudflare account itself is the maintainer's. It [moves once](move-cloudflare-account.md), when an organisation can hold it ([ADR-0068](../adr/adr-0068-unfolds-credentials-belong-to-the-project-and-its-cloudflare-account-moves-once-to-an-organisation.md)); until then nobody else can replace a Cloudflare token.
 
 What the project holds besides these secrets, such as the domain and the marketplace accounts, is in [GOVERNANCE.md](../../GOVERNANCE.md#what-the-project-holds).
 
@@ -38,7 +40,7 @@ After a leak, revoke the old value first, and accept that its job fails until st
 
 - **For:** deploying the site and the documentation, in the `site-deploy-*` jobs of `on_release_published.yml` and the `deploy` job of `on_docs_change.yml`.
 - **Without it:** the published site and documentation stay up, and no change to them goes live.
-- **Issued by:** Cloudflare, under API Tokens. Account: Workers Scripts Edit, Account Settings Read, D1 Edit. Zone `unfoldhq.dev`: Workers Routes Edit.
+- **Issued by:** Cloudflare, under Manage Account, Account API Tokens. Account: Workers Scripts Edit, Account Settings Read, D1 Edit. Zone `unfoldhq.dev`: Workers Routes Edit.
 - **Who can replace it:** an owner of `unfold-hq` who can sign in to the Cloudflare account. One person today.
 - **Ends:** unknown
 - **Set it:** `gh secret set CLOUDFLARE_API_TOKEN --repo unfold-hq/unfold`
@@ -58,7 +60,7 @@ After a leak, revoke the old value first, and accept that its job fails until st
 
 - **For:** previewing the DNS records and the daily drift check, in the `dns` job of `on_dns_change.yml`.
 - **Without it:** the daily check fails and opens its issue, and a DNS change is not applied, because `apply` waits for `dns`.
-- **Issued by:** Cloudflare, under API Tokens. Zone `unfoldhq.dev`: Zone Read, DNS Read, Dynamic URL Redirects Read.
+- **Issued by:** Cloudflare, under Manage Account, Account API Tokens. Zone `unfoldhq.dev`: Zone Read, DNS Read, Dynamic URL Redirects Read.
 - **Who can replace it:** an owner of `unfold-hq` who can sign in to the Cloudflare account. One person today.
 - **Ends:** unknown
 - **Set it:** `gh secret set CLOUDFLARE_DNS_READ_TOKEN --repo unfold-hq/unfold`
@@ -68,7 +70,7 @@ After a leak, revoke the old value first, and accept that its job fails until st
 
 - **For:** applying a merged DNS change, in the `apply` job of `on_dns_change.yml`. It is a secret of the `dns` environment, so no other job can read it.
 - **Without it:** `apply` says so and passes, and the zone keeps its old records until someone changes them in Cloudflare.
-- **Issued by:** Cloudflare, under API Tokens. Zone `unfoldhq.dev`: Zone Read, DNS Edit, Dynamic URL Redirects Edit.
+- **Issued by:** Cloudflare, under Manage Account, Account API Tokens. Zone `unfoldhq.dev`: Zone Read, DNS Edit, Dynamic URL Redirects Edit.
 - **Who can replace it:** an owner of `unfold-hq` who can sign in to the Cloudflare account. One person today.
 - **Ends:** unknown
 - **Set it:** `gh secret set CLOUDFLARE_DNS_WRITE_TOKEN --env dns --repo unfold-hq/unfold`
