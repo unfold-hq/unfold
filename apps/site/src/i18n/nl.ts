@@ -85,7 +85,7 @@ export const nl: Dictionary = {
     archKicker: '03 / ONDER DE MOTORKAP',
     archTitle: 'Eén product. Heldere rollen.',
     archIntro:
-      'Ploeg autoriseert de beheerde uitvoering en kent er budget aan toe. In Unfold start, stuur en inspecteer je het werk. Beide staan in één repository en delen één Unfold-versie.',
+      'Ploeg autoriseert de beheerde uitvoering en kent er budget aan toe. In Unfold start, stuur en inspecteer je het werk. Elke Unfold-versie bevat de Ploeg-versie waarmee die is getest.',
     cluster: 'BEHEERDE UITVOERING',
     front: 'Browser / VS Code',
     engine: 'Autorisatie · budgetten · orkestratie',
@@ -310,7 +310,7 @@ export const nl: Dictionary = {
     button: 'Zet me op de lijst',
   },
   parts: {
-    title: 'Twee applicaties, één versie',
+    title: 'Twee applicaties, één installatie',
     items: [
       {
         name: 'Ploeg',
@@ -323,7 +323,8 @@ export const nl: Dictionary = {
         text: 'Unfold is de voorkant, in de browser of in VS Code. Daar start je werk, stuur je agents bij terwijl ze bezig zijn en bekijk je wat ze hebben gemaakt. Staat gedeelde uitvoering aan, dan autoriseert Ploeg de Runs die je daar start en kent er budget aan toe, maar voert Unfold ze nog zelf uit; staat die uit, dan draait Unfold sessies op eigen houtje. Gepland: Ploeg voert elke Run uit, en Unfold draait zonder Ploeg alleen nog de deterministische demo.',
       },
     ],
-    version: 'Beide staan in één repository en krijgen samen één Unfold-versienummer.',
+    version:
+      'Elk heeft een eigen repository. Een Unfold-versie bevat de Ploeg-versie waarmee die is getest, in één chart.',
   },
   open: {
     title: 'Zelf te hosten en open source',

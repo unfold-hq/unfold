@@ -26,7 +26,7 @@ export const SITE_INDEXABLE = isIndexable(SITE_URL);
 export const SITE_NAME = 'Unfold';
 
 export const SOURCE_URL = 'https://github.com/unfold-hq/unfold';
-export const DEMO_GUIDE_URL = `${SOURCE_URL}/blob/development/docs/workflows/local-demo.md`;
+export const DEMO_GUIDE_URL = `${SOURCE_URL}/blob/development/docs/get-started/evaluate.md`;
 export const CAPABILITY_MATRIX_URL = `${SOURCE_URL}/blob/development/docs/reference/capability-matrix.md`;
 export const LICENSE_URL = `${SOURCE_URL}/blob/development/LICENSE`;
 export const DOCS_URL = 'https://docs.unfoldhq.dev/';
