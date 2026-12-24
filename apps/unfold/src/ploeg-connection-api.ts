@@ -37,7 +37,7 @@ export type PloegBindingCheck = { id: string; status: 'ok' | 'problem' | 'unknow
 /** A binding create or dry run: the binding Ploeg would store or stored, whether this call made it, and each check. */
 export type PloegBindResult = { binding: PloegBinding | null; created: boolean; checks: PloegBindingCheck[] };
 /** The binding body Unfold sends: the connection, the List by id, and registered Work Target keys only (rule R11). */
-export type PloegBindInput = { connection: string; scope: { id: string }; default: string; allow: string[]; label?: string };
+export type PloegBindInput = { connection: string; scope: { id: string }; default: string; allow: string[]; label?: string; statuses?: Record<string, string> };
 
 /** A Work Target as Ploeg's targets read reports it (Ploeg ADR-0193): from the configuration, or registered at runtime, which Ploeg's connections read leaves out. */
 export type PloegWorkTarget = { key: string; source: 'runtime' | 'static'; state: string; forge: string; repository: string; branch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; prepareAvailable: boolean };

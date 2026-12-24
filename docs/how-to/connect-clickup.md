@@ -48,6 +48,19 @@ After connecting, the page asks for your first List. Later, **Add a List** opens
 
 A List says **Works** once Ploeg reports it active. To start work, assign a task in that List to the Unfold member.
 
+### Where the tasks move to
+
+When you add a List, Unfold looks in it for four statuses by name and says which ones it found. From then on a task moves by itself:
+
+| When | To the first of these the List has |
+| --- | --- |
+| Agents start on it | In progress, Doing |
+| Its pull request waits for a person | In review, Review |
+| Agents need a person | Blocked, On hold |
+| Its pull request is merged | Complete, Done |
+
+A status the List does not have leaves the task where it is; the comments on the task still say what happened. After you rename a status, remove the List and add it again. Do the same for a List you added before Unfold did this.
+
 ## Keep it working
 
 | What the page says | What to do |

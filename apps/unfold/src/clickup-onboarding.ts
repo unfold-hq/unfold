@@ -5,6 +5,7 @@ import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText
 import { findDeliveryPublisher } from './delivery-publishers/index.ts';
 import { toolState, type ScreenTool } from './connected-tools.ts';
 import type { HandOverList } from './first-task.ts';
+import { matchListStatuses, type ListStatuses } from './list-statuses.ts';
 import { findTaskProvider, type ServiceAccountGuide } from './task-providers/index.ts';
 import { apiRoot, type TaskTarget } from './tasks.ts';
 import { defaultTenant } from './tenancy.ts';
@@ -308,8 +309,9 @@ export class ClickUpOnboarding {
    * `dryRun` it is all that runs. A repository that is not ready is refused before anything is sent. A create that
    * Ploeg answers with the binding that already exists stores that one, so a retried create leaves one binding.
    * `409 conflicts_with_static` means the installation's configuration routes the List; nothing is stored then.
+   * `statuses` are the List's statuses its tasks move to while agents work (design D18), found by name.
    */
-  async bind(user: User, input: Record<string, unknown>): Promise<{ dryRun: boolean; checks: ShownCheck[]; binding: PloegBinding | null; source?: ConnectionSource; created: boolean }> {
+  async bind(user: User, input: Record<string, unknown>): Promise<{ dryRun: boolean; checks: ShownCheck[]; binding: PloegBinding | null; source?: ConnectionSource; created: boolean; statuses: ListStatuses }> {
     this.manage(user);
     const connection = this.connection(typeof input.connection === 'string' ? input.connection : '');
     const list = input.list && typeof input.list === 'object' && !Array.isArray(input.list) ? input.list as Record<string, unknown> : {};
@@ -324,12 +326,13 @@ export class ClickUpOnboarding {
     const chosen = [defaultKey, ...allow].map(key => ready.find(repository => repository.key === key));
     if (chosen.some(found => !found)) throw fail(409, 'repository_not_ready', `That repository is not ready for agents yet, so the List was not added${waiting.length ? `. ${waiting.join(', ')} ${waiting.length === 1 ? 'waits' : 'wait'} until someone merges the pull request that prepares it` : ''}.`);
     const name = typeof list.name === 'string' && list.name.trim() ? list.name.trim().slice(0, 100) : '';
-    const body = { connection: connection.ploeg.connection, scope: { id: scope }, default: defaultKey, allow: allow.filter(key => key !== defaultKey), ...(name ? { label: name } : {}) };
-    const dry = await this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, body, true));
+    const named = { connection: connection.ploeg.connection, scope: { id: scope }, default: defaultKey, allow: allow.filter(key => key !== defaultKey), ...(name ? { label: name } : {}) };
+    const withStatuses = (statuses: ListStatuses) => Object.keys(statuses).length ? { ...named, statuses } : named;
+    const { statuses, dry } = await matchListStatuses(found => this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, withStatuses(found), true)));
     this.options.steps.optedIn('bind-lists');
-    if (input.dryRun === true || dry.checks.some(check => check.status === 'problem')) return { dryRun: true, checks: dry.checks, binding: dry.binding, created: false };
+    if (input.dryRun === true || dry.checks.some(check => check.status === 'problem')) return { dryRun: true, checks: dry.checks, binding: dry.binding, created: false, statuses };
     let made: Awaited<ReturnType<PloegConnectionApi['bind']>>;
-    try { made = await this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, body, false)); }
+    try { made = await this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, withStatuses(statuses), false)); }
     catch (error) {
       if (!(error instanceof PloegOperatorRefusal && error.code === 'binding_exists')) throw error;
       throw new PloegOperatorRefusal(409, 'binding_exists', 'This List is already added for this Team with another repository. Remove it first, then add it again.', error.detail);
@@ -338,7 +341,7 @@ export class ClickUpOnboarding {
     const repository = chosen[0]!;
     const source = this.saveSource(user, connection, scope, name || made.binding.scopeName || dry.binding?.scopeName || `List ${scope}`, repository, team, made.binding);
     if (made.created) this.options.audit?.({ user, tenant: connection.tenant, entity: 'Tracker binding', action: 'create', uid: made.binding.id, name: source.name, data: { team, list: scope, default: defaultKey, state: made.binding.state } });
-    return { dryRun: false, checks: dry.checks, binding: made.binding, source, created: made.created };
+    return { dryRun: false, checks: dry.checks, binding: made.binding, source, created: made.created, statuses };
   }
 
   private saveSource(user: User, connection: TrackerConnection, scope: string, name: string, repository: BindableRepository, team: string, binding: PloegBinding): ConnectionSource {
