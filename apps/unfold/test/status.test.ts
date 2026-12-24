@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/store.ts';
-import { StatusBoard, type PloegProbe } from '../src/status.ts';
+import { StatusBoard, ploegProbeFailure, type PloegProbe } from '../src/status.ts';
+import { PloegError } from '../src/ploeg.ts';
 import { executionFailure } from '../src/failures.ts';
 import type { Provisioning } from '../src/engine.ts';
 import type { AppConfig, Session, User } from '../src/types.ts';
@@ -138,4 +139,18 @@ test('the demo says its checks are not in use rather than reporting illustrative
   assert.deepEqual(report.checks.map(check => [check.id, check.state]), [['ploeg', 'not_used'], ['gateway', 'not_used'], ['workspaces', 'not_used']]);
   assert.match(report.checks[0].summary, /illustrative demo data/);
   assert.equal(report.startLimitSeconds, undefined);
+});
+
+test('a refused Ploeg credential is named as such, and is not reported as a Ploeg that does not answer', async () => {
+  const { board: status } = board([], [], { ploeg: 'credential' });
+  const check = (await status.report(alice)).checks.find(entry => entry.id === 'ploeg');
+  assert.equal(check?.state, 'down');
+  assert.match(check?.summary ?? '', /no credential that Ploeg accepts/);
+  assert.doesNotMatch(check?.summary ?? '', /did not answer/);
+  assert.equal(ploegProbeFailure(new PloegError(503, 'ploeg_credential_refused', 'refused')), 'credential');
+  assert.equal(ploegProbeFailure(new PloegError(503, 'ploeg_credential', 'missing')), 'credential');
+  assert.equal(ploegProbeFailure(new PloegError(403, 'ploeg_scope', 'no Team')), 'ok');
+  assert.equal(ploegProbeFailure(new PloegError(503, 'ploeg_unconfigured', 'none')), 'unconfigured');
+  assert.equal(ploegProbeFailure(new PloegError(503, 'ploeg_unavailable', 'gone')), 'down');
+  assert.equal(ploegProbeFailure(new Error('other')), 'down');
 });

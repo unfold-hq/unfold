@@ -1215,3 +1215,25 @@ test('an operator request that fails without a readable answer logs its route, e
   assert.equal(typeof logged.elapsedMs, 'number');
   assert(!lines.join('\n').includes(bearer) && !lines.join('\n').includes('pk_1_SECRET') && !lines.join('\n').includes('secret=query'));
 });
+
+test('a Ploeg that refuses the operator credential is told apart from one that does not answer, in every kind of request', async t => {
+  const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
+  const bearer = randomBytes(24).toString('hex');
+  process.env[env] = bearer;
+  const server = createServer((_req, res) => { res.writeHead(401, { 'content-type': 'application/json', 'www-authenticate': 'Bearer realm="ploeg-operator"' }).end(JSON.stringify({ schemaVersion: '1.0', error: { code: 'unauthorized', message: 'A configured operator bearer credential is required.' } })); });
+  server.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => { server.close(); server.closeAllConnections(); delete process.env[env]; });
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  const lines: string[] = [];
+  t.mock.method(console, 'error', (line: unknown) => { lines.push(String(line)); });
+  const client = new PloegClient({ ...configuration('/tmp/unfold-refused', 'live'), ploeg: { url: `http://127.0.0.1:${address.port}`, tokenEnv: env } });
+  const refused = (error: unknown) => error instanceof PloegError && error.code === 'ploeg_credential_refused' && error.status === 503;
+  await assert.rejects(client.teams(admin), refused);
+  await assert.rejects(client.now(admin), refused);
+  await assert.rejects(client.operatorCall(admin, 'connection-flows?secret=query', { method: 'POST', body: { token: 'pk_1_SECRET' } }), refused);
+  const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
+  assert.deepEqual(events.map(entry => [entry.event, entry.method, entry.route]), [['ploeg.credential_refused', 'GET', 'teams'], ['ploeg.credential_refused', 'GET', 'teams'], ['ploeg.credential_refused', 'POST', 'connection-flows']]);
+  assert(!lines.join('\n').includes(bearer) && !lines.join('\n').includes('pk_1_SECRET') && !lines.join('\n').includes('secret=query'));
+});

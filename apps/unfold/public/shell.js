@@ -50,6 +50,7 @@ const ploegStates = {
   connected: ['success', 'Ploeg connected', 'Ploeg answered the last check.'],
   partial: ['attention', 'Ploeg partly unavailable', 'Some of Ploeg’s data could not be read in the last check.'],
   unavailable: ['danger', 'Ploeg unreachable', 'Ploeg did not answer the last check. Pages show the last data they read.'],
+  credential: ['danger', 'Ploeg refuses Unfold', 'Unfold has no credential that Ploeg accepts. Pages show the last data they read.'],
   unconfigured: ['neutral', 'Ploeg not configured', 'No Ploeg connection is configured for this workbench.'],
   'no-access': ['neutral', 'No Ploeg teams', 'Your account has no Ploeg teams. Ask an administrator for access.'],
 };

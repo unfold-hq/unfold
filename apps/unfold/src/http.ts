@@ -31,7 +31,7 @@ import { isLinkProvider, type Links } from './links.ts';
 import type { Oidc, OidcIdentity } from './oidc.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { StatusBoard, gatewayProbe } from './status.ts';
+import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
 import { CardService, importStatusLine } from './cards/service.ts';
@@ -339,7 +339,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     ploeg: async user => {
       if (!config.ploeg && config.mode !== 'demo') return 'unconfigured';
       try { await ploeg.teams(user, true); return 'ok'; }
-      catch (error) { return error instanceof PloegError && error.code === 'ploeg_unconfigured' ? 'unconfigured' : error instanceof PloegError && error.status === 403 ? 'ok' : 'down'; }
+      catch (error) { return ploegProbeFailure(error); }
     },
     ...(cards ? { cards: () => importStatusLine(cards.status().import) } : {}),
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),

@@ -3,6 +3,7 @@ import { EngineError, type Provisioning } from './engine.ts';
 import { executionFailure, type FailureCategory } from './failures.ts';
 import type { StatusNote, Store } from './store.ts';
 import type { AppConfig, User } from './types.ts';
+import { PloegError } from './ploeg.ts';
 import type { PloegCompatibility } from './ploeg-compatibility.ts';
 import type { PersonProofStatus } from './person-proof.ts';
 import { residencyReport, type Residency } from './residency.ts';
@@ -27,7 +28,14 @@ export type StatusReport = {
   /** Where model requests went against the gateway policy, and where each part runs; it does not change `overall`. */
   residency: Residency;
 };
-export type PloegProbe = 'ok' | 'unconfigured' | 'down';
+export type PloegProbe = 'ok' | 'unconfigured' | 'credential' | 'down';
+/** What a failed read of Ploeg's Teams says about the connection: an account without a Team still proves Ploeg answers. */
+export function ploegProbeFailure(error: unknown): PloegProbe {
+  if (!(error instanceof PloegError)) return 'down';
+  if (error.code === 'ploeg_unconfigured') return 'unconfigured';
+  if (error.code === 'ploeg_credential' || error.code === 'ploeg_credential_refused') return 'credential';
+  return error.status === 403 ? 'ok' : 'down';
+}
 export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; cards?(): string | null; contract?(): PloegCompatibility };
 
 const hour = 3_600_000;
@@ -151,6 +159,7 @@ export class StatusBoard {
     if (probe === 'unconfigured') return { ...base, state: 'not_used', summary: 'This workbench is not connected to Ploeg.' };
     const cards = this.probes.cards?.() ?? null;
     const detail = cards ? { detail: `Run cards: ${cards}` } : {};
+    if (probe === 'credential') return { ...base, state: 'down', summary: 'Unfold has no credential that Ploeg accepts. Runs that Ploeg started go on, but Unfold cannot read or start work until an administrator gives both the same token.', ...detail };
     return probe === 'ok'
       ? { ...base, state: 'ok', summary: 'Ploeg answered. Work Items and Runs are up to date.', ...detail }
       : { ...base, state: 'down', summary: 'Ploeg did not answer. Work it dispatches waits, and pages show the last data they read.', ...detail };

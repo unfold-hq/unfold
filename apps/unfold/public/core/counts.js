@@ -36,10 +36,11 @@ export function sessionsNeedingYou(sessions) { return Array.isArray(sessions) ? 
 
 /**
  * Describes the Ploeg connection from a `GET /api/ploeg/now` response or the error it failed with:
- * `demo`, `connected`, `partial` (some groups failed), `unconfigured`, `no-access` or `unavailable`.
+ * `demo`, `connected`, `partial` (some groups failed), `unconfigured`, `no-access`, `credential`
+ * (Unfold's credential is missing or refused) or `unavailable`.
  */
 export function ploegStatusFrom(data, error = null) {
-  if (error) return error.code === 'ploeg_unconfigured' ? 'unconfigured' : error.code === 'ploeg_scope' ? 'no-access' : 'unavailable';
+  if (error) return error.code === 'ploeg_unconfigured' ? 'unconfigured' : error.code === 'ploeg_scope' ? 'no-access' : ['ploeg_credential', 'ploeg_credential_refused'].includes(error.code) ? 'credential' : 'unavailable';
   if (!data) return null;
   if (data.demo) return 'demo';
   const failed = Object.values(data.errors || {}).filter(Boolean).length;

@@ -174,6 +174,10 @@ When an operator request to Ploeg ends without an answer Unfold can read, the pe
 
 A request made for a person, such as reading their routines on Linked accounts, first exchanges the person's sign-in for a person token at the identity provider. `elapsedMs` includes that exchange, but the timeout starts only when Unfold sends the request to Ploeg, so a `TimeoutError` well above 5000 ms on a GET means the exchange was slow and Ploeg then did not answer within its own 5000 ms.
 
+### Why Unfold says Ploeg refuses it
+
+`ploeg_credential_refused` on a request, **Ploeg refuses Unfold** at the top of every page and **Unfold has no credential that Ploeg accepts** on the Status page mean that Ploeg runs and answered HTTP 401 to Unfold's operator token. Each refused request logs one `ploeg.credential_refused` line with its `method` and `route`. The usual cause is a token that was replaced on one side only. Runs that Ploeg started go on in the meantime. Give the variable that `ploeg.tokenEnv` names and the token of this consumer in Ploeg the same value, then restart both: each reads its token once, at start.
+
 ### Why an Ask has no answer
 
 Each failed or refused Ask stores a `failureCode`, says why in plain words on the Work Item page, in the VS Code chat and through `unfold_ask`, and offers **Ask again** when another try may help. Every failure is logged as `ask.failed` or `ask.refused`.

@@ -39,6 +39,8 @@ test('the Ploeg connection state reads the Now answer or its error', () => {
   assert.equal(ploegStatusFrom(now({ errors: { waiting: 'x', running: 'y', recent: 'z' } })), 'unavailable');
   assert.equal(ploegStatusFrom(null, { code: 'ploeg_unconfigured' }), 'unconfigured');
   assert.equal(ploegStatusFrom(null, { code: 'ploeg_scope' }), 'no-access');
+  assert.equal(ploegStatusFrom(null, { code: 'ploeg_credential' }), 'credential');
+  assert.equal(ploegStatusFrom(null, { code: 'ploeg_credential_refused' }), 'credential');
   assert.equal(ploegStatusFrom(null, { code: 'ploeg_unavailable' }), 'unavailable');
   assert.equal(ploegStatusFrom(null, new Error('network')), 'unavailable');
   assert.equal(ploegStatusFrom(null), null);

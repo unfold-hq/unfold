@@ -210,6 +210,9 @@ test('the page-level failure names the cause and offers the ways forward', () =>
   assert.match(failure, /Ploeg could not be reached\./);
   assert.match(failure, /id="now-retry-page"[^>]*data-action="now-retry"/);
   assert.match(failure, /href="#settings\/environment"[^>]*>[\s\S]*?Check Environment/);
+  const refused = nowMarkup({ data: null, error: { message: 'x', code: 'ploeg_credential_refused' } }, options, nowAt);
+  assert.match(refused, /Ploeg refuses Unfold/);
+  assert.doesNotMatch(refused, /Could not reach Ploeg/);
   assert.match(nowMarkup({ data: null, error: { message: 'x', code: 'ploeg_unconfigured' } }, options, nowAt), /Ploeg is not connected[\s\S]*href="#settings\/environment"/);
   assert.match(nowMarkup({ data: null, error: { message: 'x', code: 'ploeg_scope' } }, options, nowAt), /Your account has no Ploeg Teams/);
   const loading = nowMarkup({ data: null, error: null }, options, nowAt);
