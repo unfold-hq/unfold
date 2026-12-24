@@ -306,6 +306,19 @@ export function workItemState(key) { return stateMeta(`workItem:${key}`); }
 export function runState(key) { return stateMeta(`run:${key}`); }
 /** The meta of a Run outcome, or null when the Run reported none. */
 export function runOutcome(key) { return key ? stateMeta(`outcome:${key}`) : null; }
+const readerOutcomes = table({
+  findings: ['Reported findings', 'neutral', 'eye', { short: 'Findings' }],
+  read: ['Finished reading', 'neutral', 'check', { short: 'Finished reading' }],
+});
+/**
+ * The outcome meta of one Run, or null when it reported none. Ploeg records `no_change_needed` for every reading Run
+ * that ended well, because a reading Run never changes anything. "No change needed" would read as its opinion about the
+ * task, so such a Run reads as what it did.
+ */
+export function outcomeOf(run) {
+  if (run?.writes !== false || run.outcome !== 'no_change_needed') return runOutcome(run?.outcome);
+  return run.findings ? readerOutcomes.findings : readerOutcomes.read;
+}
 /** The meta of an agent verdict; an empty verdict is "No agent verdict". */
 export function verdict(key) { return stateMeta(`verdict:${key || 'none'}`); }
 /** The meta of a Run failure reason, or null when the Run did not fail. */
@@ -381,6 +394,7 @@ const closeLabels = {
   review_approved: ['An agent reviewer approved', 'success'],
   pull_request_closed: ['The pull request was closed without merging', 'neutral'],
   plan_exhausted: ['Every planned Round ran', 'neutral'],
+  nothing_changed: ['The writer changed nothing', 'attention'],
   question_for_person: ['An agent asked a person a question', 'attention'],
   taken_over: ['A person took it over', 'attention'],
   review_failed: ['No agent reviewed it: the reviewer kept failing', 'attention'],

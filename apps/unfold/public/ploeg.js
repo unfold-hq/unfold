@@ -6,7 +6,7 @@ import { icon } from './core/icons.js';
 import { markdown } from './core/markdown.js';
 import { count as formatCount, money, moneyHtml, plural, duration, dateTime, decimal, time as clockTime } from './core/format.js';
 import * as ui from './core/ui.js';
-import { workItemState, runOutcome, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason, costStatuses, costStatusWord } from './core/states.js';
+import { workItemState, runOutcome, outcomeOf, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason, costStatuses, costStatusWord } from './core/states.js';
 import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, retryable } from './core/reasons.js';
 import { grafanaTeam, runExplorer } from './core/observability.js';
 import { checkoutTarget, checkoutCommand, checkoutLink } from './core/checkout.js';
@@ -38,6 +38,7 @@ import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions } from './core/blackboard.js';
 import { takeOverMarkup } from './core/take-over.js';
+import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './core/slow-start.js';
 import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
@@ -312,7 +313,7 @@ export function runResult(run) {
   if (run.state === 'stopped') return runState('stopped');
   if (run.state !== 'finished') return run.state === 'running' ? runState('running') : { ...runState('pending'), label: 'Waiting for a worker' };
   if (!run.writes && run.verdict) { const meta = verdictMeta(run.verdict); return { ...meta, label: meta.short, title: meta.label }; }
-  if (run.outcome) { const meta = runOutcome(run.outcome); return { ...meta, label: meta.short || meta.label, title: meta.label }; }
+  if (run.outcome) { const meta = outcomeOf(run); return { ...meta, label: meta.short || meta.label, title: meta.label }; }
   if (run.failureReason) return { ...runFailure(run), tone: 'danger' };
   return unreportedOutcome(run);
 }
@@ -680,6 +681,7 @@ const reasonLinks = {
   pull_request_closed: 'pr',
   run_stuck: 'tracker',
   plan_exhausted: 'tracker',
+  nothing_changed: 'tracker',
 };
 
 /**
@@ -879,21 +881,28 @@ function reviewBox(detail, model, plan) {
   return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
 }
 
+function slowStartNote(detail, now) {
+  const wait = workerWait(detail, now);
+  return wait !== null && wait > slowStartSeconds ? `No worker has picked this up for ${duration(wait)}. ${slowStartAdvice}` : '';
+}
+
 function statusBox(detail, model) {
   const item = detail.item;
+  const slow = slowStartNote(detail, model.now);
   const shift = latestShift(detail);
   const running = detail.runs.filter(run => run.state !== 'finished');
   if (item.state === 'leased') {
-    const lines = running.length ? running.map(run => `<li class="work-evidence" data-tone="live"><span class="work-evidence-icon" aria-hidden="true"><span class="live-dot"></span></span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(run.state === 'running' ? `running${run.startedAt ? ` for ${duration(runSeconds(run, model.now)) || 'a moment'}` : ''}` : 'waiting for a worker')}</p></div>${runJump(run)}</li>`).join('') : '';
+    const lines = running.length ? running.map(run => `<li class="work-evidence" data-tone="${run.state === 'running' ? 'live' : 'neutral'}"><span class="work-evidence-icon" aria-hidden="true">${run.state === 'running' ? '<span class="live-dot"></span>' : icon('clock')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(run.state === 'running' ? `running${run.startedAt ? ` for ${duration(runSeconds(run, model.now)) || 'a moment'}` : ''}` : 'waiting for a worker')}</p></div>${runJump(run)}</li>`).join('') : '';
+    const waiting = waitingRuns(detail).length > 0;
     const lease = item.lease?.renewedAt ? `<p class="meta">The worker last checked in ${ui.timeAgo(item.lease.renewedAt)}.</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(shift ? `Round ${shift.round} is running.` : 'An agent is working on it.')}</p>${lines ? `<ul class="work-evidence-list">${lines}</ul>` : ''}${lease}</div>${whatYouCanDo(`<p>${escape('Nothing is needed now. This page refreshes itself while live updates are on.')}${model.canCancel ? ` ${escape('Cancel the Work Item to stop its Runs.')}` : ''}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
-    return ui.card({ id: 'work-decision', region: true, title: 'Running now', icon: 'activity', tone: 'live', level: 3, body });
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : shift ? `Round ${shift.round} is running.` : 'An agent is working on it.')}</p>${lines ? `<ul class="work-evidence-list">${lines}</ul>` : ''}${lease}</div>${whatYouCanDo(`<p>${escape(slow || 'Nothing is needed now. This page refreshes itself while live updates are on.')}${model.canCancel ? ` ${escape('Cancel the Work Item to stop its Runs.')}` : ''}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
+    return ui.card({ id: 'work-decision', region: true, title: waiting ? 'Waiting for a worker' : 'Running now', icon: waiting ? 'clock' : 'activity', tone: slow ? 'attention' : waiting ? '' : 'live', level: 3, body });
   }
   if (item.state === 'queued' || item.state === 'ingested') {
     const later = item.nextEligibleAt && Date.parse(item.nextEligibleAt) > model.now ? `<p>${escape('Ploeg retries it after')} ${ui.timeAt(item.nextEligibleAt)} ${escape('(infrastructure backoff).')}</p>` : '';
     const infra = amount(item.infraFailures) && item.infraFailures > 0 ? `<p>${escape(`${plural(item.infraFailures, 'infrastructure failure')} so far. These do not count against the agent’s attempts.`)}</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : 'It starts when a worker of the Team is free. The tracker sets its priority.')}</p>${later}${infra}</div>${whatYouCanDo(`<p>${escape('Nothing is needed now. To change its priority, change it in the tracker; Unfold never re-ranks work.')}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
-    return ui.card({ id: 'work-decision', region: true, title: 'Waiting to start', icon: 'circle-dashed', level: 3, body });
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : 'It starts when a worker of the Team is free. The tracker sets its priority.')}</p>${later}${infra}</div>${whatYouCanDo(`<p>${escape(`${slow || 'Nothing is needed now.'} To change its priority, change it in the tracker; Unfold never re-ranks work.`)}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
+    return ui.card({ id: 'work-decision', region: true, title: 'Waiting to start', icon: 'circle-dashed', tone: slow ? 'attention' : '', level: 3, body });
   }
   if (item.state === 'done' && displayState(item, detail.events) === 'rejected') {
     const rejected = detail.events.find(entry => entry.action === 'work_item.rejected');
@@ -1478,29 +1487,30 @@ function askItem(ask, { modelOffered = false } = {}) {
 export function askMarkup(detail, model) {
   const asks = model.asks;
   const demo = Boolean(asks?.demo || detail.demo);
-  const intro = demo
-    ? 'This is a demo: answers come from fixed rules about this Work Item, with no model call and no spend.'
-    : 'Ask in your own words where this work stands. The agents do not see your question and it does not change the work. Standing questions, such as why it stopped or what it cost, are answered from the record for free; any other answer is paid from your Team\'s Ask Allowance.';
   const pending = model.askBusy && model.askDraft ? askItem({ askerName: 'You', question: model.askDraft, status: 'answering', costStatus: demo ? 'demo' : 'provisional', createdAt: '' }) : '';
   const allowance = !demo ? asks?.allowance : null;
-  const usedUp = Boolean(allowance && (!allowance.asksEnabled || allowance.remainingUsd < allowance.askBudgetUsd));
+  const recordOnly = Boolean(allowance && !allowance.asksEnabled);
+  const intro = demo
+    ? 'This is a demo: answers come from fixed rules about this Work Item, with no model call and no spend.'
+    : `Ask where this work stands. The agents do not see your question and it does not change the work. Standing questions, such as why it stopped or what it cost, are answered from the record for free${recordOnly ? '.' : '; any other answer is paid from your Team\'s Ask Allowance.'}`;
+  const usedUp = Boolean(allowance && !recordOnly && allowance.remainingUsd < allowance.askBudgetUsd);
   let list;
   if (!asks) list = ui.skeleton({ rows: 2, variant: 'list' });
   else if (asks.error) list = `<p class="work-ask-error" role="alert">${icon('alert')}<span>${escape(asks.error)}</span></p>`;
   else if (!asks.items.length && !pending) list = `<p class="work-ask-empty">${escape('Nobody has asked about this Work Item yet.')}</p>`;
-  else list = `<ol class="work-ask-list" id="work-ask-list" tabindex="-1" aria-label="Asks about this Work Item">${pending}${asks.items.map(ask => askItem(ask, { modelOffered: !demo && !usedUp && !model.askBusy })).join('')}</ol>`;
+  else list = `<ol class="work-ask-list" id="work-ask-list" tabindex="-1" aria-label="Asks about this Work Item">${pending}${asks.items.map(ask => askItem(ask, { modelOffered: !demo && !usedUp && !recordOnly && !model.askBusy })).join('')}</ol>`;
   const resets = allowance ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(allowance.resetAt)) : '';
-  const left = allowance ? `<p class="work-ask-allowance" role="${usedUp ? 'alert' : 'status'}">${icon(usedUp ? 'alert' : 'coins')}<span>${usedUp ? escape(`Your Team's Ask Allowance is used up. It resets on ${resets}.`) : `${moneyHtml(Math.max(0, allowance.remainingUsd))} ${escape(`of ${money(allowance.limitUsd)} left this month · resets on ${resets}`)}`}</span></p>` : '';
+  const left = recordOnly ? `<p class="work-ask-allowance" role="status">${icon('info')}<span>${escape('Your Team has no model for other questions, so those get no answer. An administrator can add an inference policy for the ask Role in Ploeg.')}</span></p>` : allowance ? `<p class="work-ask-allowance" role="${usedUp ? 'alert' : 'status'}">${icon(usedUp ? 'alert' : 'coins')}<span>${usedUp ? escape(`Your Team's Ask Allowance is used up. It resets on ${resets}.`) : `${moneyHtml(Math.max(0, allowance.remainingUsd))} ${escape(`of ${money(allowance.limitUsd)} left this month · resets on ${resets}`)}`}</span></p>` : '';
   const action = ui.button({ label: 'Ask a question', icon: 'help-circle', size: 'sm', action: 'work-ask-open', busy: model.askBusy, disabled: usedUp });
   return `<section class="card work-ask" id="work-ask" aria-labelledby="work-ask-title"${model.askBusy ? ' aria-busy="true"' : ''}><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-ask-title">${icon('help-circle')}Ask about this work</h3><p class="card-subtitle">${escape(intro)}</p></div><div class="card-actions">${action}</div></header><div class="card-body work-ask-body">${left}${list}</div></section>`;
 }
 
-/** The Ask a question dialog for `detail`: one question of at most 2000 characters, which never reaches the agents, and outside the demo a choice to ask the model even for a standing question. `question` fills the field, to ask a failed question again. */
-export function askDialogMarkup(detail, { question = '' } = {}) {
+/** The Ask a question dialog for `detail`: one question of at most 2000 characters, which never reaches the agents, and outside the demo a choice to ask the model even for a standing question. `question` fills the field, to ask a failed question again; `recordOnly` leaves out the model for a Team without one. */
+export function askDialogMarkup(detail, { question = '', recordOnly = false } = {}) {
   const demo = Boolean(detail.demo);
   const field = `<div class="field"><label class="field-label" for="work-ask-question">${escape('Your question')}</label><textarea id="work-ask-question" name="question" rows="3" maxlength="2000" required aria-describedby="work-ask-hint">${escape(question)}</textarea><p class="field-hint" id="work-ask-hint">${escape('For example: why did it stop, what changed, what has it cost so far?')}</p><p class="field-error" data-error-for="question" hidden></p></div>`;
-  const note = demo ? 'This is a demo: the answer comes from fixed rules, with no model call and no spend.' : 'The answer comes from what Unfold knows about this Work Item. The agents do not see your question. A standing question, such as where it stands, why it stopped, what it cost or what to do next, is answered from the record for free; any other answer is one model call paid from your Team\'s Ask Allowance.';
-  const anyway = demo ? '' : `<div class="session-choice"><input type="checkbox" id="work-ask-model" name="askModel" value="true" aria-describedby="work-ask-model-hint"><div><label class="field-label" for="work-ask-model">${escape('Ask the model even if the record answers it')}</label><p class="field-hint" id="work-ask-model-hint">${escape('One model call, paid from your Team\'s Ask Allowance.')}</p></div></div>`;
+  const note = demo ? 'This is a demo: the answer comes from fixed rules, with no model call and no spend.' : 'The answer comes from what Unfold knows about this Work Item. The agents do not see your question. A standing question, such as where it stands, why it stopped, what it cost or what to do next, is answered from the record for free' + (recordOnly ? '. Your Team has no model for other questions.' : '; any other answer is one model call paid from your Team\'s Ask Allowance.');
+  const anyway = demo || recordOnly ? '' : `<div class="session-choice"><input type="checkbox" id="work-ask-model" name="askModel" value="true" aria-describedby="work-ask-model-hint"><div><label class="field-label" for="work-ask-model">${escape('Ask the model even if the record answers it')}</label><p class="field-hint" id="work-ask-model-hint">${escape('One model call, paid from your Team\'s Ask Allowance.')}</p></div></div>`;
   return `<form data-form="work-ask" data-id="${escape(detail.item.id)}" class="work-ask-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape('Ask about this work')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body"><p>${escape(note)}</p>${field}${anyway}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${ui.button({ label: 'Ask', variant: 'primary', type: 'submit' })}</footer></form>`;
 }
 
@@ -1566,6 +1576,8 @@ function statusHeadline(detail, reason, plan) {
     const run = running[0];
     return `${state.heading || state.label} · ${run.role || 'Agent'}${run.round ? ` in Round ${run.round}` : ''}`;
   }
+  const waiting = waitingRuns(detail);
+  if (waiting.length) return `Waiting for a worker · ${waiting[0].role || 'Agent'}${waiting[0].round ? ` in Round ${waiting[0].round}` : ''}`;
   return state.heading || state.label;
 }
 

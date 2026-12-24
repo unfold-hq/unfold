@@ -3,7 +3,7 @@ import { refusalSentence } from '../now.js';
 import { demoNote } from '../core/ui.js';
 import { safeUrl } from '../core/dom.js';
 import { listReason } from '../core/reasons.js';
-import { runFailure, runOutcome } from '../core/states.js';
+import { runFailure, outcomeOf, runOutcome } from '../core/states.js';
 import { compactDuration, dateTime, money, plural, time } from '../core/format.js';
 import { cx, escape, plane, span } from './parts.js';
 import { harnessName } from '../core/linked-sessions.js';
@@ -98,7 +98,7 @@ const stuckFix = 'Read why it stuck, then clarify or split the ticket';
 function remark(run) {
   if (run.state === 'running') return { text: 'Running', tone: 'live', fix: '' };
   if (run.outcome === 'failed') { const failure = runFailure(run); return { text: failure?.infra ? 'Infrastructure fault' : (failure?.label ?? 'Failed'), tone: failure?.infra ? 'machine' : 'failed', fix: failure && !failure.infra ? failure.next ?? '' : '' }; }
-  const outcome = runOutcome(run.outcome);
+  const outcome = outcomeOf(run);
   return { text: outcome?.short ?? outcome?.label ?? 'Finished', tone: outcome?.tone ?? 'neutral', fix: run.outcome === 'stuck' ? stuckFix : '' };
 }
 

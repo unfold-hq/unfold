@@ -13,6 +13,7 @@ const chip = (closeReason, extra) => listReason(item(closeReason, extra))?.chip;
 test('every needs-human close reason code gets a chip, a sentence and an action that ends with re-assigning in the tracker', () => {
   const expected = {
     plan_exhausted: 'Every Round ran, no result',
+    nothing_changed: 'The writer changed nothing',
     fix_round_cap_reached: 'Reviewer still wants changes',
     budget_exhausted_before_fix_round: 'Budget ran out',
     writing_run_failed_repeatedly: 'Writer kept failing',
