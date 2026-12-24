@@ -25,6 +25,7 @@ COPY extensions/claude-code/skills/unfold ./extensions/claude-code/skills/unfold
 COPY extensions/claude-code/skills/link-work-item ./extensions/claude-code/skills/link-work-item
 COPY docs/contracts/openapi.yaml ./docs/contracts/openapi.yaml
 COPY docs/contracts/config.v1.schema.json ./docs/contracts/config.v1.schema.json
+COPY docs/contracts/installation.v1.schema.json ./docs/contracts/installation.v1.schema.json
 ARG IMAGE_VERSION=dev
 RUN if [ "${IMAGE_VERSION}" != dev ]; then node scripts/stamp-version.mjs "${IMAGE_VERSION}" app; fi
 RUN install -d -o node -g node -m 0700 /data && install -d /app/.node-cache && chown -R node:node /app

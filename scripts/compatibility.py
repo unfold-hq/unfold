@@ -379,6 +379,7 @@ SURFACES = {
     f'{CONTRACTS}/card-theme.v1.schema.json': (document, compare_accepted),
     f'{CONTRACTS}/config.v1.schema.json': (document, compare_accepted),
     f'{CONTRACTS}/config.v1.environment.json': (environment, compare_names),
+    f'{CONTRACTS}/installation.v1.schema.json': (document, compare_accepted),
     'apps/unfold/ops/helm/unfold': (chart, compare_chart),
     'apps/unfold/extensions/vscode/package.json': (extension, compare_names),
     'apps/unfold/src/mcp.ts': (mcp_tools, compare_names),

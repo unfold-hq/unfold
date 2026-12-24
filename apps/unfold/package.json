@@ -58,11 +58,11 @@
     "hyparquet": "1.32.0",
     "playwright": "1.64.1",
     "three": "0.186.1",
-    "typescript": "7.0.2",
-    "yaml": "2.9.1"
+    "typescript": "7.0.2"
   },
   "dependencies": {
     "hyparquet-writer": "0.18.0",
-    "ws": "8.23.0"
+    "ws": "8.23.0",
+    "yaml": "2.9.1"
   }
 }
