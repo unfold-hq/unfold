@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { linksCard, nextCard, nextStep } from '../public/core/project-links.js';
+
+const project = extra => ({ id: 'cp-0123456789ab', name: 'Web shop', team: 'silver', isDefault: false, ...extra });
+const repository = (state, extra) => ({ key: 'shop', name: 'acme/shop', state, reason: '', workItemId: '', pullRequestUrl: '', ...extra });
+const list = (state, extra) => ({ id: '777', name: 'Sprint 12', member: 'Unfold Bot', state, reason: '', fix: '', ...extra });
+const team = { id: 'silver', spendCap: { usd: 20, period: 'day' } };
+const links = extra => ({ unread: false, manage: true, team, repositories: [repository('ready')], lists: [], ...extra });
+const step = (linked, detail = {}, mayStart = true) => nextStep({ detail: { project: project(), mayEdit: true, started: 0, ...detail }, links: links(linked), mayStart });
+
+test('a project asks for one thing at a time, from its code to its first task', () => {
+  assert.equal(step({ repositories: [] }).title, 'Choose the code');
+  assert.match(step({ repositories: [repository('needs_guide')] }).actions, /data-action="project-guide" data-repository="shop" data-usd="20" data-period="day"/);
+  assert.match(step({ repositories: [repository('preparing', { workItemId: '41' })] }).actions, /#work\/41/);
+  assert.match(step({ repositories: [repository('review', { pullRequestUrl: 'https://git.example.test/pulls/4' })] }).actions, /https:\/\/git\.example\.test\/pulls\/4/);
+  assert.match(step({ lists: [list('waiting')] }).actions, /project-link-lists/);
+  assert.match(step({ lists: [list('works')] }).text, /Assign a task in Sprint 12 to Unfold Bot/);
+  assert.match(step({}).actions, /data-action="start-work"/);
+  assert.equal(step({}, { started: 1 }), null, 'a project that runs has nothing to do');
+});
+
+test('the guide costs money, so its step names the most it can cost and is offered only to who may spend it', () => {
+  const needs = extra => step({ repositories: [repository('needs_guide')], ...extra });
+  assert.match(needs({}).text, /costs at most USD 20\.00/);
+  assert.equal(needs({ manage: false }).actions, undefined);
+  assert.match(needs({ team: null }).actions, /project-edit/);
+  assert.equal(needs({ team: { id: 'silver', spendCap: null } }).actions, undefined, 'without a cap nobody can say what it costs');
+});
+
+test('what broke comes before work, and nothing is guessed when Ploeg does not answer', () => {
+  assert.match(step({ lists: [list('stopped', { reason: 'ClickUp refused the token.' })] }, { started: 3 }).title, /Sprint 12/);
+  assert.match(step({ unread: true }).title, /cannot see where this project stands/);
+  assert.equal(nextCard({ detail: {}, links: null }, '', 0), '');
+});
+
+test('while a step runs its button makes way for what Unfold waits for', () => {
+  const model = { detail: { project: project(), mayEdit: true, started: 0 }, links: links({ lists: [list('waiting')] }), mayStart: true };
+  assert.match(nextCard(model, '', 0), /project-link-lists/);
+  const busy = nextCard(model, 'lists', Date.now());
+  assert.match(busy, /Unfold links the List to the Team\./);
+  assert.doesNotMatch(busy, /<button/);
+});
+
+test('the card names the code, the Lists and the Team with how each fares, and only who may gets a way to change them', () => {
+  const linked = links({ repositories: [repository('ready'), repository('needs_guide', { key: 'docs', name: 'acme/docs' })], lists: [list('works')] });
+  const mine = linksCard(project(), linked, true);
+  assert.match(mine, /acme\/shop[\s\S]*Ready[\s\S]*acme\/docs[\s\S]*Needs a guide[\s\S]*Sprint 12[\s\S]*Works[\s\S]*silver[\s\S]*At most /);
+  assert.doesNotMatch(mine, /Take acme\/shop off/, 'the Lists send their tasks to the first repository');
+  assert.match(mine, /Take acme\/docs off this project[\s\S]*Take Sprint 12 off this project/);
+  assert.doesNotMatch(linksCard(project(), linked, false), /<button|href=/);
+  const operator = linksCard(project(), { ...linked, manage: false }, true);
+  assert.doesNotMatch(operator, /project-list-remove|\/tasks"/, 'only an administrator binds Lists');
+  assert.match(linksCard(project(), null, true), /skeleton/);
+});
+
+test('names from a forge or tracker never become markup', () => {
+  const bad = '<img src=x>';
+  const linked = links({ repositories: [repository('needs_guide', { name: bad })], lists: [list('stopped', { name: bad, reason: bad, fix: bad })] });
+  assert.doesNotMatch(linksCard(project({ team: bad }), linked, true) + nextCard({ detail: { project: project(), mayEdit: true, started: 0 }, links: linked }, '', 0), /<img/);
+});

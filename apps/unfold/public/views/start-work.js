@@ -2,21 +2,18 @@ import { state, onForget } from '../core/state.js';
 import { api, unauthorized } from '../core/api.js';
 import { $, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
-import { enabled, exposed, track } from '../core/flags.js';
 import { chosenProject, chosenWhere, lateFiles, requestFor, startBody, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
 import { contextErrors } from '../ploeg.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 
 const whereKey = 'unfold.startWork';
-const emptyDraft = () => ({ brief: '', title: '', titled: false, project: '', team: '', target: '', files: [], request: null });
+const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', files: [], request: null });
 const view = { draft: emptyDraft(), options: null, error: '', opened: 0, sending: false };
 onForget(() => Object.assign(view, { draft: emptyDraft(), options: null, error: '', opened: view.opened + 1 }));
 
-const projectsOn = () => enabled('work.projects');
-
-/** Whether the signed-in person can start work from the browser: Start work or Projects is on under Labs, they are no viewer and Ploeg is connected. */
-export const canStartWork = () => (enabled('work.start') || projectsOn()) && Boolean(state.bootstrap?.user) && state.bootstrap.user.role !== 'viewer' && state.ploegStatus !== 'unconfigured';
+/** Whether the signed-in person can start work from the browser: they are no viewer and Ploeg is connected. */
+export const canStartWork = () => Boolean(state.bootstrap?.user) && state.bootstrap.user.role !== 'viewer' && state.ploegStatus !== 'unconfigured';
 
 /** The Start work button of a page header, or '' when the person cannot start work. */
 export const startWorkButton = () => canStartWork() ? button({ label: 'Start work', icon: 'plus', variant: 'primary', action: 'start-work' }) : '';
@@ -29,7 +26,7 @@ function remember(where) {
   try { globalThis.localStorage?.setItem(whereKey, JSON.stringify(where)); } catch { return; }
 }
 
-const model = () => ({ options: view.options, error: view.error, draft: view.draft, remembered: remembered(), demo: state.bootstrap?.mode === 'demo', projects: projectsOn() });
+const model = () => ({ options: view.options, error: view.error, draft: view.draft, remembered: remembered(), demo: state.bootstrap?.mode === 'demo' });
 
 function renderFacts() {
   const facts = $('#start-work-facts');
@@ -70,14 +67,12 @@ function openStartWork(element) {
   if (!canStartWork()) return;
   view.opened += 1;
   const { project } = element?.dataset ?? {};
-  if (!projectsOn()) { if (view.draft.project) pickProject(''); }
-  else if (project && project !== view.draft.project) pickProject(project);
-  else if (!project && !view.draft.brief.trim()) pickProject('');
+  if (project && project !== view.draft.project) pickProject(project);
+  else if (!project && !view.draft.brief.trim()) pickProject(null);
   if (project && !chosenProject(view.options, view.draft)) view.options = null;
   const dialog = openPloegDialog(startWorkMarkup(model()));
   dialog.classList.add('sheet-dialog');
   dialog.querySelector('#start-work-brief')?.focus();
-  exposed(enabled('work.start') ? 'work.start' : 'work.projects', { screen: state.view });
   void loadOptions();
 }
 
@@ -168,7 +163,6 @@ async function start(form) {
   remember(where);
   const files = await sendFiles(workItem.id, draft.files, projectFiles);
   view.draft = emptyDraft();
-  track('work.start_submitted');
   form.closest('dialog')?.close();
   const notice = startedNotice({ id: workItem.id, team: workItem.team, ...files });
   location.hash = `work/${workItem.id}`;

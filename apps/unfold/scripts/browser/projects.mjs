@@ -1,18 +1,10 @@
-/** Projects: a Labs notice while work.projects is off; after opting in the example project shows what agents get, a new project keeps its text when the sheet closes, saves, takes a file and starts work that carries the project, which against a stubbed admission sends the project and names a file Ploeg refused. */
+/** Projects: the demo's labelled example shows what agents get, a new project asks one question at a time and refuses a taken name, editing keeps its text when the sheet closes, a file is added, and work started from the project carries it, which against a stubbed admission sends the project and names a file Ploeg refused; removing asks first, at desktop and phone widths. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   await page.setViewportSize({ width: 1440, height: 1040 });
-  await page.goto(`${origin}/#projects`);
-  await page.getByText('Projects is a Labs feature').waitFor();
-  const nav = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Projects' });
-  assert.equal(await nav.count(), 0, 'Projects shows while the flag is off');
-
-  await page.goto(`${origin}/#settings/labs`);
-  const choice = page.getByRole('group', { name: 'Projects: your choice' });
-  await choice.getByRole('button', { name: 'On', exact: true }).click();
-  await page.getByText(/On for you · Your choice: on/).first().waitFor();
-  await nav.first().click();
+  await page.goto(`${origin}/#now`);
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Projects' }).first().click();
   const example = page.getByRole('link', { name: /Order service \(example\)/ });
   await example.getByText('example/order-service').waitFor();
   await screenshot('projects');
@@ -26,36 +18,43 @@ export async function run({ app, page, assert, screenshot }) {
   await screenshot('project');
 
   await page.goto(`${origin}/#projects`);
-  await page.getByRole('button', { name: 'New project' }).click();
-  const sheet = page.locator('dialog.sheet-dialog[open]');
-  await sheet.getByLabel('Name').fill('order service (EXAMPLE)');
-  await sheet.getByLabel('What should every agent know?').fill('- Retries never charge twice.\n\n<img src=x onerror=alert(1)>');
-  await sheet.getByLabel('example/order-service').check();
-  assert.match(await sheet.getByText('example/market-research').innerText(), /Not ready in Ploeg/);
-  await sheet.getByLabel('Default Team').selectOption('research');
-  await sheet.getByLabel('Budget for one attempt').fill('nothing');
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'New project' }).click();
-  await sheet.getByText('Your unsaved text is back').waitFor();
-  assert.match(await sheet.getByLabel('What should every agent know?').inputValue(), /Retries never charge twice/);
-  assert.equal(await sheet.getByLabel('example/order-service').isChecked(), true);
-  await sheet.getByRole('button', { name: 'Create project' }).click();
-  await sheet.getByText('Write an amount, such as 5.00, or leave it empty.').waitFor();
-  await sheet.getByLabel('Budget for one attempt').fill('2,50');
-  await sheet.getByRole('button', { name: 'Create project' }).click();
-  await sheet.getByText('There is already a project called order service (EXAMPLE). Your text is still here.').waitFor();
-  await sheet.getByLabel('Name').fill('Payments');
-  await screenshot('project-form');
-  await sheet.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('link', { name: 'New project' }).click();
+  await page.getByRole('heading', { name: 'Where is the code?' }).waitFor();
+  await page.getByRole('button', { name: 'example/order-service' }).click();
+  await page.getByRole('button', { name: 'Without a List: I start work in Unfold' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('order service (EXAMPLE)');
+  await page.getByLabel('Team', { exact: true }).selectOption('research');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByText('There is already a project called order service (EXAMPLE).').waitFor();
+  await page.getByLabel('Name', { exact: true }).fill('Payments');
+  await page.getByRole('button', { name: 'Create project' }).click();
   await page.waitForURL(/#projects\/cp-[0-9a-f]{12}$/);
   await page.getByRole('heading', { name: 'Payments', level: 1 }).waitFor();
+  await page.getByRole('heading', { name: 'Start the first work' }).waitFor();
+  await screenshot('project-made');
+
+  const sheet = page.locator('dialog.sheet-dialog[open]');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await sheet.getByLabel('What should every agent know?').fill('- Retries never charge twice.\n\n<img src=x onerror=alert(1)>');
+  await sheet.getByLabel('Budget for one attempt').fill('nothing');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await sheet.getByText('Your unsaved text is back').waitFor();
+  assert.match(await sheet.getByLabel('What should every agent know?').inputValue(), /Retries never charge twice/);
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await sheet.getByText('Write an amount, such as 5.00, or leave it empty.').waitFor();
+  await sheet.getByLabel('Budget for one attempt').fill('2,50');
+  await screenshot('project-form');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Saved Payments.').first().waitFor();
+  await page.getByText('Retries never charge twice.').first().waitFor();
   assert.equal(await page.locator('#main img').count(), 0, 'text in a brief becomes markup');
 
   await page.getByLabel('Add files').setInputFiles([{ name: 'terms.md', mimeType: 'text/markdown', buffer: Buffer.from('# Terms') }, { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.from('') }]);
   await page.getByRole('link', { name: 'terms.md' }).waitFor();
   await page.getByText('empty.md: The file is empty.').waitFor();
 
-  await page.getByRole('button', { name: 'Start work' }).click();
+  await page.locator('#main, main').getByRole('button', { name: 'Start work', exact: true }).first().click();
   await sheet.getByText('What Payments says, after your text').waitFor();
   assert.equal(await sheet.getByLabel('Project').evaluate(element => element.selectedOptions[0].textContent), 'Payments');
   assert.equal(await sheet.getByLabel('Team').inputValue(), 'research', 'the project does not set its Team');
@@ -102,9 +101,5 @@ export async function run({ app, page, assert, screenshot }) {
   await page.locator('dialog[open]').getByRole('button', { name: 'Remove project' }).click();
   await page.waitForURL(/#projects$/);
   await page.getByRole('link', { name: /Payments/ }).waitFor({ state: 'detached' });
-
   await page.setViewportSize({ width: 1440, height: 1040 });
-  await page.goto(`${origin}/#settings/labs`);
-  await choice.getByRole('button', { name: 'Default' }).click();
-  await nav.first().waitFor({ state: 'detached' });
 }

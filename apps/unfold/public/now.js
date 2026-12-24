@@ -659,8 +659,8 @@ function runningCard(view, context) {
   if (error && !queued.length) body = errorState('running', 'Could not load what is running', error);
   else if (!total) {
     const pending = view.summary?.data?.totals?.runs?.pending;
-    const detail = amount(pending) && pending > 0 ? `${format.plural(pending, 'Run')} ${pending === 1 ? 'waits' : 'wait'} for a worker.` : context.handOver ? 'Hand a task to a team and follow it here, from queue to pull request.' : context.connect ? 'No list or board is connected yet. Connections shows what is left before the first agent pull request.' : 'Nothing is queued either.';
-    const action = context.handOver ? button({ id: 'now-hand-over', label: 'Hand over a task', icon: 'tasks', size: 'sm', href: '#tasks' }) : context.connect ? button({ id: 'now-connect', label: 'Open Connections', icon: 'arrow', size: 'sm', href: '#settings/connections' }) : '';
+    const detail = amount(pending) && pending > 0 ? `${format.plural(pending, 'Run')} ${pending === 1 ? 'waits' : 'wait'} for a worker.` : context.handOver ? 'Hand a task to a team and follow it here, from queue to pull request.' : context.connect ? 'Make a project from your code and your tasks. Agents work on it, and what they do shows up here.' : 'Nothing is queued either.';
+    const action = context.handOver ? button({ id: 'now-hand-over', label: 'Hand over a task', icon: 'tasks', size: 'sm', href: '#tasks' }) : context.connect ? button({ id: 'now-connect', label: 'New project', icon: 'plus', size: 'sm', href: '#projects/new' }) : '';
     body = emptyState({ icon: 'runs', compact: true, title: 'Nothing in flight', body: escape(detail), actions: action });
   } else {
     const failed = error ? `<li>${errorState('running', 'Could not load what is running', error)}</li>` : '';

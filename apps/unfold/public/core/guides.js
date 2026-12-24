@@ -51,7 +51,7 @@ const pageNames = {
   'settings/notifications': 'Notifications',
   'settings/editors': 'Signed-in editors',
   'settings/agent-sessions': 'Agent sessions',
-  'settings/connections': 'Connections',
+  'projects/new': 'New project',
 };
 
 const needsYou = ['[data-group="needs"] a.list-row[href^="#work/"]', '.loop-unstick a.list-row[href^="#work/"]'];
@@ -99,7 +99,7 @@ export const guideGroups = [
   { id: 'daily', label: 'Every day', guides: [
     { id: 'give-task', title: 'give a task to agents', keywords: 'hand over assign ticket team start', when: acts, steps: [pickTask, handOver, inFlight] },
     { id: 'start-work', title: 'start work without a task', keywords: 'new idea describe brief start', when: context => context.acts && context.starts, steps: [
-      { page: 'now', target: ['[data-action="start-work"]'], text: 'Choose **Start work**. Describe what you want, then pick a Team and a repository.' },
+      { page: 'now', target: ['[data-action="start-work"]'], text: 'Choose **Start work**. Describe what you want and choose the project it belongs to.' },
       inFlight,
     ] },
     { id: 'follow', title: 'see what agents are doing', keywords: 'progress running follow watch status live', steps: [
@@ -143,8 +143,8 @@ export const guideGroups = [
       { page: 'settings/editors', target: ['[aria-labelledby="vscode-connect-title"]', '#vscode-connect-title'], text: 'Do you use VS Code? Connect it under **Signed-in editors**. You then work with Unfold in its Agents window.', none: 'Is it not there? An administrator has to turn VS Code access on first.' },
       { page: 'settings/agent-sessions', target: ['#linked-setup'], text: 'Do you use Claude Code? Follow the steps under **Agent sessions**. Its sessions then show up in Unfold.', none: 'Your sessions are on this page.' },
     ] },
-    { id: 'connect', title: 'connect our code and tasks', keywords: 'setup install tracker repository list administrator', when: context => context.admin, steps: [
-      { page: 'settings/connections', target: ['[aria-labelledby="setup-title"]', '#setup-now', '[aria-labelledby="checklist-title"]', '#page-title'], text: '**Connections** shows what is connected and what the next step is. Work from top to bottom.' },
+    { id: 'connect', title: 'make a project from our code and tasks', keywords: 'setup connect install tracker repository list administrator github gitlab clickup', when: context => context.admin, steps: [
+      { page: 'projects/new', target: ['.setup-steps', '#page-title'], text: 'A project holds your code, your tasks and the Team that does the work. Unfold asks for them one at a time and connects them. After that, the page of the project says what the next step is.' },
     ] },
   ] },
 ];

@@ -1,18 +1,10 @@
-/** Start work without a ticket: nothing shows while work.start is off; after opting in under Labs the sheet opens from Now, Work and the palette, names every choice before the start, keeps its draft, is refused by the demo, and against a stubbed admission sends the files, repeats its request id on a retry and opens the Work Item. */
+/** Start work without a ticket: the sheet opens from Now, Work and the palette, names every choice before the start, keeps its draft, is refused by the demo, and against a stubbed admission sends the files, repeats its request id on a retry and opens the Work Item. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.goto(`${origin}/#now`);
   await page.locator('[data-now-row]').first().waitFor();
   const open = page.locator('#main, main').getByRole('button', { name: 'Start work', exact: true });
-  assert.equal(await open.count(), 0, 'Start work shows while the flag is off');
-
-  await page.goto(`${origin}/#settings/labs`);
-  const choice = page.getByRole('group', { name: 'Start work without a ticket: your choice' });
-  await choice.getByRole('button', { name: 'On', exact: true }).click();
-  await page.getByText(/On for you · Your choice: on/).first().waitFor();
-
-  await page.goto(`${origin}/#now`);
   await open.click();
   const sheet = page.locator('dialog.sheet-dialog[open]');
   const brief = sheet.getByLabel('What should be done?');
@@ -62,7 +54,9 @@ export async function run({ app, page, assert, screenshot }) {
   assert.deepEqual(files, ['webhooks.md']);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].requestId, requests[1].requestId, 'a retry after a lost answer could start the work twice');
-  assert.deepEqual({ ...requests[1], requestId: '', brief: '' }, { team: 'delivery', target: 'order-service', title: 'Webhook retries', brief: '', requestId: '' });
+  const { requestId: _request, brief: _brief, projectRevision: _revision, project, ...where } = requests[1];
+  assert.deepEqual(where, { team: 'delivery', target: 'order-service', title: 'Webhook retries' });
+  assert.match(project, /^cp-[0-9a-f]{12}$/, 'the only project there is was not filled in');
   await page.unroute('**/api/ploeg/work-items');
   await page.unroute('**/api/ploeg/work-items/101/context?name=*');
 
@@ -80,9 +74,4 @@ export async function run({ app, page, assert, screenshot }) {
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 1440, height: 1040 });
-  await page.goto(`${origin}/#settings/labs`);
-  await choice.getByRole('button', { name: 'Default' }).click();
-  await page.goto(`${origin}/#now`);
-  await page.locator('[data-now-row]').first().waitFor();
-  await open.waitFor({ state: 'detached' });
 }

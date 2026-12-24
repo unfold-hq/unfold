@@ -101,8 +101,8 @@ test('review room reads as a sentence and is full at the limit', () => {
 
 test('Up next lists the first five tasks agents can take in the tracker’s order, then Show all and Include', () => {
   assert.match(startCard({ queue: [], sources: [], room: null }), /No task connection hands work to Ploeg/);
-  assert.doesNotMatch(startCard({ queue: [], sources: [], room: null }), /start-connections/, 'only an Admin can connect one');
-  assert.match(startCard({ queue: [], sources: [], room: null, manage: true }), /No task connection hands work to Ploeg[\s\S]*href="#settings\/connections" id="start-connections"/);
+  assert.doesNotMatch(startCard({ queue: [], sources: [], room: null }), /start-projects/, 'only an Admin can connect one');
+  assert.match(startCard({ queue: [], sources: [], room: null, manage: true }), /No task connection hands work to Ploeg[\s\S]*href="#projects" id="start-projects"/);
   assert.match(startCard({ queue: null, sources: [source], error: 'Vikunja is down', room: null }), /Could not list your tasks[\s\S]*Vikunja is down[\s\S]*start-reload/);
   assert.match(startCard({ queue: [], sources: [source], room: null }), /Nothing left to start/);
   const ready = Array.from({ length: startLimit + 3 }, (_, index) => entryOf(task(index + 1, { labels: [{ name: 'ready' }] }), 'unfold', index));

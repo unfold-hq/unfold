@@ -1,118 +1,15 @@
 import { escape } from './dom.js';
-import { icon } from './icons.js';
 import { badge, button, callout, disclosure } from './ui.js';
-import { capWording, checklistMarkup, connectionsMarkup, connectionsModel, lineActions } from '../connections.js';
+import { checklistMarkup, connectionsMarkup, connectionsModel } from '../connections.js';
 
-const stepTitles = { code: 'Connect your code', ready: 'Get a repository ready for agents', tasks: 'Connect your tasks', first: 'Hand over the first task' };
-const settledLists = new Set(['ok', 'warning', 'problem']);
 const lineOf = (data, id) => data.stages.find(line => line.id === id);
 const toolsOf = data => Array.isArray(data.tools) ? data.tools : [];
 const isConnected = tool => tool.state !== 'absent';
-const connectable = (data, role) => toolsOf(data).filter(tool => tool.role === role && tool.href);
 const andList = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-const dollars = usd => `USD ${Number(usd).toFixed(2)}`;
-
-const reached = {
-  code: data => ['ok', 'warning'].includes(lineOf(data, 'register-repositories')?.status),
-  ready: data => {
-    const review = lineOf(data, 'review-and-merge');
-    return review?.status === 'ok' || Boolean(review?.checks?.some(check => check.status === 'ok')) || Boolean(data.connections?.repositories.some(repository => repository.readiness === 'ready'));
-  },
-  tasks: data => settledLists.has(lineOf(data, 'bind-lists')?.status) || lineOf(data, 'pick-lists')?.status === 'ok',
-  first: data => lineOf(data, 'first-pull-request')?.status === 'ok',
-};
-
-/**
- * The four steps from an empty installation to the first pull request, each done or not. A step counts as done once a
- * later one is, because no task reaches an agent before the steps ahead of it work.
- * @param {object} data A `GET /api/onboarding` response.
- * @returns {{ id: string, title: string, done: boolean }[]}
- */
-export function setupSteps(data) {
-  const ids = Object.keys(stepTitles);
-  const arrived = ['ok', 'problem'].includes(lineOf(data, 'first-pull-request')?.status) || lineOf(data, 'first-task')?.status === 'ok';
-  return ids.map((id, index) => ({ id, title: stepTitles[id], done: ids.slice(index).some(later => reached[later](data)) || (arrived && id !== 'first') }));
-}
-
 const unread = data => Boolean(data.reads?.connections && data.reads?.teams);
-const currentStep = data => data.demo || unread(data) ? undefined : setupSteps(data).find(step => !step.done);
-
-function note(data, line) {
-  if (!line) return '';
-  const fix = line.fix && line.status !== 'ok' ? `<p class="setup-note">${escape(line.fix)}</p>` : '';
-  const main = !line.actions?.length && line.action?.kind === 'link' ? line.action : undefined;
-  const actions = main ? button({ label: main.label, variant: 'primary', href: main.href, external: Boolean(main.external) }) : lineActions(line, data.installValues, data.budget);
-  return `<p>${escape(line.text)}</p>${fix}${actions ? `<div class="connect-actions">${actions}</div>` : ''}`;
-}
-
-const say = (text, actions) => `<p>${escape(text)}</p><div class="connect-actions">${actions.join('')}</div>`;
-const offersPage = line => line?.status === 'pending' && line.action?.kind === 'link';
-
-function codeStep(data) {
-  const forges = connectable(data, 'code');
-  const held = forges.filter(isConnected);
-  const connect = lineOf(data, 'connect-github');
-  if (!held.length) {
-    if (!offersPage(connect)) return note(data, connect);
-    return say('Agents read your code and open pull requests there. Nothing is merged without you.', forges.map(tool => button({ label: `Connect ${tool.name}`, href: tool.href })));
-  }
-  const usable = held.filter(tool => tool.state === 'works' || tool.state === 'unknown');
-  if (!usable.length) return say(held[0].state === 'waiting' ? `An owner of your ${held[0].name} organisation still has to approve Unfold. After that you choose the repositories.` : `Repair the ${held[0].name} connection first. After that you choose the repositories.`, [button({ label: `Open ${held[0].name}`, href: held[0].href })]);
-  const register = lineOf(data, 'register-repositories');
-  if (!offersPage(register)) return note(data, register);
-  return say(`${andList(usable.map(tool => tool.name))} ${usable.length === 1 ? 'is' : 'are'} connected. Choose the repositories agents may work in.`, usable.map(tool => button({ label: usable.length === 1 ? 'Choose repositories' : `Choose from ${tool.name}`, variant: usable.length === 1 ? 'primary' : 'secondary', href: tool.href })));
-}
-
-function confirmLimits(open) {
-  const buttons = open.map(entry => button({ label: `Confirm ${capWording(entry.spendCap)} for ${entry.team}`, action: 'connections-confirm-cap', data: { team: entry.team, usd: String(entry.spendCap.usd), period: entry.spendCap.period } }));
-  return `<p class="setup-note">${open.length === 1 ? 'First confirm how much the Team may spend.' : 'First confirm how much a Team may spend.'} An agent never goes over it.</p><div class="connect-actions">${buttons.join('')}</div>`;
-}
-
-function offerGuide(check, open) {
-  const offers = (check.actions ?? []).filter(action => action.kind === 'prepare');
-  const explain = '<p>An agent can write the guide and open a pull request with nothing else in it. You review and merge it.</p>';
-  if (offers.length === 1) return `${explain}<p class="setup-note">It costs at most ${dollars(offers[0].data.usd)}, from the budget of Team ${escape(offers[0].data.team)}.</p><div class="connect-actions">${button({ label: 'Let an agent write it', variant: 'primary', action: 'connections-prepare', data: offers[0].data })}</div>`;
-  if (offers.length) return `${explain}<div class="connect-actions">${offers.map(({ data }) => button({ label: `Let Team ${data.team} write it, for at most ${dollars(data.usd)}`, action: 'connections-prepare', data })).join('')}</div>`;
-  return `${explain}${confirmLimits(open)}`;
-}
-
-function readyStep(data) {
-  const open = (data.budget ?? []).filter(entry => entry.spendCap && !entry.confirmed);
-  const checks = ['prepare-repository', 'review-and-merge'].flatMap(id => lineOf(data, id)?.checks ?? []).filter(check => check.status !== 'ok');
-  if (!checks.length) return note(data, lineOf(data, 'review-and-merge'));
-  const canOffer = check => check.actions?.some(action => action.kind === 'prepare') || (check.status === 'pending' && !check.action && !check.actions?.length && open.length > 0);
-  const rows = checks.map(check => `<li><h4 class="setup-repository">${escape(check.title)}</h4>${canOffer(check) ? offerGuide(check, open) : note(data, check)}</li>`);
-  return `<p>Agents work from a short guide in the repository, a file named AGENTS.md.</p><ul class="setup-repositories">${rows.join('')}</ul>`;
-}
-
-function tasksStep(data) {
-  const trackers = connectable(data, 'tasks');
-  const held = trackers.find(isConnected);
-  const other = button({ label: 'Use another tracker', variant: 'ghost', href: '#settings/task-setup' });
-  if (held) {
-    const lists = lineOf(data, 'bind-lists');
-    return offersPage(lists) ? say(`${held.name} is connected. Choose the List agents take their tasks from.`, [button({ label: 'Choose a List', variant: 'primary', href: held.href })]) : note(data, lists);
-  }
-  const connect = lineOf(data, 'connect-clickup');
-  if (!offersPage(connect)) return `${note(data, connect)}<div class="connect-actions">${other}</div>`;
-  return say('You give an agent work by assigning it a task, so Unfold needs a place in your tracker.', [...trackers.map(tool => button({ label: `Connect ${tool.name}`, variant: 'primary', href: tool.href })), other]);
-}
-
+const workArrived = data => ['ok', 'problem'].includes(lineOf(data, 'first-pull-request')?.status) || lineOf(data, 'first-task')?.status === 'ok';
+const settingUp = data => !data.demo && !unread(data) && !workArrived(data);
 const listsWait = data => lineOf(data, 'first-task')?.reason === 'lists_not_active';
-
-function firstStep(data) {
-  const task = lineOf(data, 'first-task');
-  if (listsWait(data)) return note(data, { ...task, action: lineOf(data, 'bind-lists').action ?? task.action });
-  return note(data, task?.status === 'ok' ? lineOf(data, 'first-pull-request') : task);
-}
-
-const bodies = { code: codeStep, ready: readyStep, tasks: tasksStep, first: firstStep };
-
-function stepRow(data, step, index, current) {
-  const now = step === current;
-  const mark = step.done ? `${icon('check')}<span class="sr-only">Done</span>` : String(index + 1);
-  return `<li class="setup-step" data-state="${step.done ? 'done' : now ? 'now' : 'later'}"${now ? ' aria-current="step"' : ''}><span class="setup-mark">${mark}</span><div class="setup-main"><h3 class="setup-title"${now ? ' id="setup-now" tabindex="-1"' : ''}>${escape(step.title)}</h3>${now ? bodies[step.id](data) : ''}</div></li>`;
-}
 
 const missing = {
   'install-team': 'There is no Team of agents yet',
@@ -142,10 +39,18 @@ function installGaps(data) {
   });
 }
 
-function setupCard(data, current) {
-  if (!data.manage && current.id !== 'first') return callout({ tone: 'neutral', title: 'Unfold is not set up yet', body: '<p>An administrator connects your code and your tasks first. After that you can hand work to agents.</p>' });
-  const steps = setupSteps(data);
-  return `<section class="card settings-card" aria-labelledby="setup-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-title">Set up Unfold</h2></div><p class="setup-count">${steps.filter(step => step.done).length} of ${steps.length} done</p></header><ol class="setup-steps">${steps.map((step, index) => stepRow(data, step, index, steps.find(entry => !entry.done))).join('')}</ol></section>`;
+const anyTool = data => toolsOf(data).some(isConnected);
+const anotherTracker = button({ label: 'Another tracker', size: 'sm', variant: 'ghost', href: '#settings/task-setup' });
+
+function connectMore(data, label) {
+  if (!data.manage || data.demo) return '';
+  const open = toolsOf(data).filter(tool => !isConnected(tool) && tool.href);
+  return `<footer class="settings-card-footer setup-more"><p class="settings-card-note">${label}</p>${open.map(tool => button({ label: tool.name, ariaLabel: `Connect ${tool.name}`, size: 'sm', variant: 'ghost', href: tool.href })).join('')}${anotherTracker}</footer>`;
+}
+
+function startCard(data) {
+  if (!data.manage) return callout({ tone: 'neutral', title: 'Unfold is not set up yet', body: '<p>An administrator makes the first project. After that you can hand work to agents.</p>' });
+  return `<section class="card settings-card" aria-labelledby="setup-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-title">Nothing is connected yet</h2></div></header><div class="card-body connect-body"><p>Make a project first. Unfold asks where its code and its tasks are, and connects them.</p><div class="connect-actions">${button({ id: 'setup-now', label: 'New project', variant: 'primary', href: '#projects/new' })}</div></div>${connectMore(data, 'Or connect one first')}</section>`;
 }
 
 const link = (label, tool) => ({ label, ariaLabel: `${label} ${tool.name}`, href: tool.href });
@@ -166,24 +71,18 @@ function toolRow(tool, manage) {
   return `<li class="connect-list"><div class="connect-list-main"><h3 class="connect-list-name">${escape(tool.name)}</h3>${reaches}</div>${look ? badge({ ...look, size: 'sm' }) : ''}${open ? `<div class="connect-list-actions">${open}</div>` : ''}</li>`;
 }
 
-function toolsCard(data, current) {
-  const tools = toolsOf(data);
-  const held = tools.filter(isConnected).sort((a, b) => rank(a) - rank(b));
-  if (!held.length) return '';
-  const inStep = role => current?.id === role && !held.some(tool => tool.role === role);
-  const open = tools.filter(tool => !isConnected(tool) && tool.href && !inStep(tool.role));
-  const other = inStep('tasks') ? [] : [button({ label: 'Another tracker', size: 'sm', variant: 'ghost', href: '#settings/task-setup' })];
-  const more = data.manage && !data.demo ? `<footer class="settings-card-footer setup-more"><p class="settings-card-note">Connect more</p>${[...open.map(tool => button({ label: tool.name, ariaLabel: `Connect ${tool.name}`, size: 'sm', variant: 'ghost', href: tool.href })), ...other].join('')}</footer>` : '';
-  return `<section class="card settings-card" aria-labelledby="tools-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="tools-title">Connected</h2></div></header><ul class="connect-lists">${held.map(tool => toolRow(tool, data.manage)).join('')}</ul>${more}</section>`;
+function toolsCard(data) {
+  const held = toolsOf(data).filter(isConnected).sort((a, b) => rank(a) - rank(b));
+  return held.length ? `<section class="card settings-card" aria-labelledby="tools-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="tools-title">Connected</h2></div></header><ul class="connect-lists">${held.map(tool => toolRow(tool, data.manage)).join('')}</ul>${connectMore(data, 'Connect more')}</section>` : '';
 }
 
 const brokenTools = data => toolsOf(data).filter(tool => tool.state === 'broken');
 
-function toFix(data, model, current) {
+function toFix(data, model) {
   const unreachable = brokenTools(data).map(tool => ({ title: tool.name, text: `Unfold can no longer reach ${tool.name}, so its ${tool.role === 'code' ? 'repositories' : 'tasks'} wait until you repair the connection.`, action: tool.href && link('Repair', tool) }));
   const lists = lineOf(data, 'bind-lists');
-  const stopped = lists && !lists.configured && !(current && listsWait(data)) && ['problem', 'warning'].includes(lists.status) ? [{ title: 'Your Lists', text: lists.text, action: lists.action }] : [];
-  const wiring = [...model?.boards ?? [], ...model?.repositories ?? []].flatMap(entry => entry.checks.filter(check => check.status === 'problem' && check.id !== 'route' && !(current?.id === 'ready' && check.id === 'ready')).map(check => ({ title: entry.title, text: check.text, fix: check.fix })));
+  const stopped = lists && !lists.configured && !listsWait(data) && ['problem', 'warning'].includes(lists.status) ? [{ title: 'Your Lists', text: lists.text, action: lists.action }] : [];
+  const wiring = [...model?.boards ?? [], ...model?.repositories ?? []].flatMap(entry => entry.checks.filter(check => check.status === 'problem' && check.id !== 'route' && !(check.id === 'ready' && settingUp(data))).map(check => ({ title: entry.title, text: check.text, fix: check.fix })));
   return [...unreachable, ...stopped, ...wiring, ...(model?.unrouted ?? []).map(source => ({ title: source.name, text: source.check.text, fix: source.check.fix }))];
 }
 
@@ -203,29 +102,26 @@ function readFailure(data) {
 }
 
 /**
- * One sentence over the Connections page: how much there is to fix once a connection broke, else the step to take now.
+ * One sentence over the Connections page: how much there is to fix, or that nothing is connected yet.
  * @param {object} data A `GET /api/onboarding` response.
  * @returns {string}
  */
 export function setupHeadline(data) {
-  const current = currentStep(data);
-  if (current && !brokenTools(data).length) return `Step ${setupSteps(data).findIndex(step => step.id === current.id) + 1} of 4: ${current.title}.`;
-  const problems = toFix(data, data.connections && connectionsModel(data.connections), current).length;
-  return problems ? `${problems} ${problems === 1 ? 'thing' : 'things'} to fix.` : 'Nothing to fix.';
+  const problems = toFix(data, data.connections && connectionsModel(data.connections)).length;
+  if (problems) return `${problems} ${problems === 1 ? 'thing' : 'things'} to fix.`;
+  return settingUp(data) && !anyTool(data) ? 'Nothing is connected yet.' : 'Nothing to fix.';
 }
 
 /**
- * The Connections page: the one step to take now while Unfold is being set up, what is connected and what to fix, and
- * every check of Ploeg folded away under **All checks**.
+ * The Connections page: what is connected and what to fix, or the way to a first project while nothing is connected,
+ * and every check of Ploeg folded away under **All checks**.
  * @param {object} data A `GET /api/onboarding` response.
  * @param {{ checksOpen?: boolean }} [options]
  * @returns {string}
  */
 export function setupMarkup(data, { checksOpen = false } = {}) {
-  const current = currentStep(data);
   const model = data.connections ? connectionsModel(data.connections) : null;
   const checks = disclosure({ id: 'connections-checks', summary: 'All checks', open: checksOpen, body: `<div class="setup-checks">${checklistMarkup(data)}${model ? connectionsMarkup(model) : ''}</div>` });
-  const setup = current ? `${installGaps(data)}${setupCard(data, current)}` : '';
-  const fix = fixCard(toFix(data, model, current), data.manage);
-  return `${readFailure(data)}${brokenTools(data).length ? `${fix}${setup}` : `${setup}${fix}`}${toolsCard(data, current)}${checks}`;
+  const start = settingUp(data) && !anyTool(data) ? startCard(data) : '';
+  return `${readFailure(data)}${settingUp(data) ? installGaps(data) : ''}${fixCard(toFix(data, model), data.manage)}${start}${toolsCard(data)}${checks}`;
 }
