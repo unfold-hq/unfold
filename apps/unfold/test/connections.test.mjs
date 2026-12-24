@@ -40,13 +40,13 @@ test('each broken wire is a problem with its fix, and broken entries sort first'
   assert.match(html, /Boards checked 20 min ago/);
 });
 
-test('a webhook whose assignments do not arrive does not read as working', () => {
+test('a webhook whose assignments do not arrive is a problem to fix', () => {
   const model = connectionsModel(data({ boards: [board('Unfold', { webhook: 'undelivered' })] }), at);
   const check = model.boards[0].checks.find(entry => entry.id === 'webhook');
-  assert.equal(check.status, 'warning');
-  assert.match(check.text, /the newest assignment did not arrive by it/);
-  assert.match(check.fix, /Check the address of the webhook in Vikunja/);
-  assert.equal(connectionsHeadline(model), '1 to check across 1 board and 2 repositories.');
+  assert.equal(check.status, 'problem');
+  assert.match(check.text, /did not reach Ploeg through the webhook in Vikunja/);
+  assert.match(check.fix, /Vikunja can reach it/);
+  assert.equal(connectionsHeadline(model), '1 problem to fix across 1 board and 2 repositories.');
 });
 
 test('a task source that sends work elsewhere than the board routes is flagged', () => {
