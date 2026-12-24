@@ -21,6 +21,7 @@ An agent is never a maintainer. An agent's work is merged under the name of a pe
 | A decision that outlives its change | A new record in [the decision ledger](docs/adr/index.md), in a pull request | The owner, after comments. Without agreement the owner decides and records why. |
 | What Unfold offers and what it costs | A record in the decision ledger | The owner |
 | A release candidate | [The release train](docs/operations/ci.md#the-release-train), every hour, without a person | Nobody. A failed check stops it. |
+| A stable release | A public release issue and [the promotion workflow](docs/operations/stable-releases.md), after a candidate ran for days ([ADR-0066](docs/adr/adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md)) | A maintainer. From the second maintainer on, one who did not start it approves it. |
 | A security report | A private advisory, as [SECURITY.md](SECURITY.md) says | The maintainers |
 | A new maintainer | A public nomination issue open for seven days, then a pull request to MAINTAINERS.md | The maintainers |
 | A change to this page | A pull request open for at least seven days | The maintainers; with two or more, all of them agree |
@@ -43,8 +44,8 @@ No asset below should depend on one person. Today they do.
 | Release candidates | The release train and `GITHUB_TOKEN` | They keep coming, but only from updates that merge themselves. Nobody else can merge a change or repair a failed release. |
 | Signing identity | No key exists. The identity is `on_release_published.yml` in this repository, through GitHub's OIDC | Published signatures stay verifiable. A fork signs as itself. |
 | The VS Code extension | The `unfold-hq` namespace on Open VSX and the `unfold-hq` publisher on the Visual Studio Marketplace, both published to without a stored token | Releases keep publishing. Nobody else can change the accounts behind them. |
-| `unfoldhq.dev`: its DNS, the site and the documentation | Cloudflare | The site stays up. Deploys and DNS changes stop when their tokens expire, within a year ([ADR-0065](docs/adr/adr-0065-unfold-delivery-depends-on-github-ghcr-and-cloudflare-and-on-no-operator-cluster.md)). |
-| Actions secrets | [The list of names and the jobs that read them](docs/operations/ci.md#settings-secrets-and-variables) | Each one works until it expires. Nobody else can renew it. |
+| `unfoldhq.dev`: its DNS, the site and the documentation | The maintainer's own Cloudflare account, until an organisation can hold [an account of Unfold's own](docs/adr/adr-0068-unfolds-credentials-belong-to-the-project-and-its-cloudflare-account-moves-once-to-an-organisation.md) | The site stays up. Nobody else can change DNS in Cloudflare or replace its tokens, and deploys stop when those end, within a year. |
+| Actions secrets | [Credentials](docs/operations/credentials.md) lists each one | Each one works until it expires. Nobody else can renew it. |
 | The GitHub Apps that run Renovate and open the Ploeg pin | The `unfold-hq` organisation | They keep working until their key is revoked. |
 | Private security advisories | GitHub, visible to organisation owners and repository administrators | Nobody else can read or answer one. |
 | Name and mark | [Trademark policy](docs/brand/TRADEMARK.md), proposed | A fork takes another name. |
@@ -59,10 +60,10 @@ These rules bind today:
 
 1. Accounts, apps and credentials belong to the project's organisation at each provider, never to a person's own account, wherever the provider offers that.
 2. The `unfold-hq` organisation requires two-factor authentication and accepts only secure methods: a passkey, a security key, an authenticator app or GitHub Mobile, and no text messages.
-3. A stored credential that expires has its expiry date in this repository, where a scheduled check warns before it passes. This is not built yet for the Cloudflare tokens; until then the owner reads their dates in Cloudflare.
+3. Every stored credential has a section in [Credentials](docs/operations/credentials.md) with what stops without it, who can replace it and when it ends. A pull request that adds a secret without one fails, and [the weekly CI overview](docs/operations/ci.md#the-weekly-ci-overview) lists each secret 30 days before it ends, or every week while its end date is unknown.
 4. Every January the maintainers compare the table above with the live settings, in a public issue that records the result and names no secret value.
 
-Rule 1 has not been checked yet for the Cloudflare account, the domain registration, the Open VSX namespace and the Marketplace publisher.
+Rule 1 does not hold yet for the Cloudflare account ([ADR-0068](docs/adr/adr-0068-unfolds-credentials-belong-to-the-project-and-its-cloudflare-account-moves-once-to-an-organisation.md)). It has not been checked for the domain registration, the Open VSX namespace and the Marketplace publisher.
 
 These rules start when a second maintainer joins:
 

@@ -78,3 +78,4 @@ Chosen option: "GitHub Actions, GHCR and Cloudflare only, with secrets set by th
 
 * Refines [ADR-0055](adr-0055-github-unfold-hq-is-the-project-home.md), which moved CI, releases and publication to GitHub and left Renovate, the DNS apply and the secrets on the operator's cluster.
 * 2026-12-19 — Accepted by the owner. Renovate moves in [pull request #310](https://github.com/unfold-hq/unfold/pull/310) and the DNS apply in [pull request #320](https://github.com/unfold-hq/unfold/pull/320); neither has run on GitHub yet.
+* 2026-12-24 — Points 3 and 4 are replaced by [ADR-0068](adr-0068-unfolds-credentials-belong-to-the-project-and-its-cloudflare-account-moves-once-to-an-organisation.md): the credentials belong to the project instead of the owner, and the Cloudflare account moves once, to an organisation.
