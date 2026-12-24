@@ -19,6 +19,9 @@ export interface DeliveryPublisher {
   verifiedPullRequest(record: PublicationRecord, number: number): Promise<PullRequestEvidence | undefined>;
 }
 
+/** A read-only request to a forge. */
+export type AccountRequest = { url: string; headers: Record<string, string> };
+
 /** One forge Unfold publishes to. */
 export interface DeliveryPublisherAdapter {
   /** The `delivery.publisher.kind` that selects it. */
@@ -28,6 +31,8 @@ export interface DeliveryPublisherAdapter {
   acceptsApiUrl(url: URL): boolean;
   /** Whether a registered repository URL is one this forge can publish to. */
   acceptsRepository(url: string): boolean;
+  /** The request that answers which account `token` belongs to, on the forge a person opens at `address`. */
+  accountRequest(address: string, token: string): AccountRequest;
   create(config: PublisherConfig, options?: { plainHttp?: boolean }): DeliveryPublisher;
 }
 

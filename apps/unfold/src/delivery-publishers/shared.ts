@@ -10,6 +10,9 @@ export type PushOutcome = 'pushed' | 'present' | 'foreign';
 /** A repository URL split into its origin, the namespace that owns it, its name and its full path. */
 export type RepositoryCoordinates = { origin: string; owner: string; name: string; fullName: string; protocol: 'https' | 'http' };
 
+/** `path` below the root address `address`, whether or not that ends in a slash. */
+export const underAddress = (address: string, path: string): string => `${address.replace(/\/+$/, '')}${path}`;
+
 const branchPattern = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 
 export function validDeliveryBranch(branch: string): boolean {

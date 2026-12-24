@@ -27,6 +27,7 @@
 {{- $_ := set $picked "externalSecrets" (dict "enabled" .Values.externalSecrets.enabled) -}}
 {{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "namesConsumers" (or (not (empty (get (default (dict) (get $ploeg "operator")) "consumers"))) (hasKey (default (dict) (get $ploeg "env")) "PLOEG_OPERATOR_CONSUMERS")) "executorTypes" (fromJsonArray (include "unfold.ploegExecutorTypes" .)) "runtimeClasses" (fromJsonArray (include "unfold.ploegRuntimeClasses" .)) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
 {{- $_ := set $picked "secrets" (fromJsonArray (include "unfold.preflightSecrets" .)) -}}
+{{- $_ := set $picked "reach" (fromJson (include "unfold.preflightReach" .)) -}}
 {{- $_ := set $picked "operatorTokenEnv" (get (default (dict) .Values.config.ploeg) "tokenEnv") -}}
 {{- $_ := set $picked "passwordSignIn" (and .Values.auth.localLogin (not (hasKey (default (dict) .Values.config.auth) "oidc")) (not (has "UNFOLD_ADMIN_PASSWORD" (fromJsonArray (include "unfold.extraEnvNames" .))))) -}}
 {{- toJson $picked -}}
@@ -82,7 +83,7 @@ executor:
     passwordSecret: {name: ploeg-scaler, key: password}
 {{- end -}}
 
-{{- define "unfold.ploegSecrets" -}}
+{{- define "unfold.ploegInUse" -}}
 {{- $ploeg := merge (omit (deepCopy (default (dict) .Values.ploeg)) "config") (fromYaml (include "unfold.ploegSecretDefaults" .)) -}}
 {{- $executor := $ploeg.executor -}}
 {{- $workersReadHere := and (get $executor "enabled") (eq (default .Release.Namespace (get $executor "namespace")) .Release.Namespace) -}}
@@ -100,6 +101,12 @@ executor:
 {{- if not (or (get $forge "url") (get $forge "publicUrl")) -}}{{- $unused = append $unused $name -}}{{- end -}}
 {{- end -}}
 {{- range $unused -}}{{- $_ := unset $executor . -}}{{- end -}}
+{{- toJson $ploeg -}}
+{{- end -}}
+
+{{- define "unfold.ploegSecrets" -}}
+{{- $ploeg := fromJson (include "unfold.ploegInUse" .) -}}
+{{- $executor := $ploeg.executor -}}
 {{- $references := fromJsonArray (include "unfold.secretReferences" (list .Release.Namespace "ploeg" $ploeg)) -}}
 {{- $bootstrap := get (default (dict) (get $executor "workerAuth")) "bootstrapSecret" -}}
 {{- if $bootstrap -}}
@@ -162,4 +169,49 @@ executor:
 {{- $references = concat $references (fromJsonArray (include "unfold.secretReferences" (list $here "imagePullSecrets" $v.imagePullSecrets))) -}}
 {{- if get (default (dict) $v.ploeg) "enabled" -}}{{- $references = concat $references (fromJsonArray (include "unfold.ploegSecrets" .)) -}}{{- end -}}
 {{- toJson (default (list) $references) -}}
+{{- end -}}
+
+{{- define "unfold.preflightModels" -}}
+{{- $executor := omit (default (dict) (get (default (dict) .Values.ploeg) "executor")) "enabled" -}}
+{{- if not (get (default (dict) (get .Values.ploeg "executor")) "enabled") -}}{{- $executor = omit $executor "teams" -}}{{- end -}}
+{{- $models := list -}}
+{{- range $path, $model := merge (fromJson (include "unfold.leaves" (list "config.models" .Values.config.models))) (fromJson (include "unfold.leaves" (list "ploeg.executor" $executor))) -}}
+{{- if and $model (regexMatch "(^config\\.models\\[\\d+\\]\\.modelId|(teams|roles|additionalLLMPolicies)\\[\\d+\\]\\.(model|models\\[\\d+\\]))$" $path) -}}{{- $models = append $models (dict "value" $path "alias" (regexReplaceAll "^.*/" $model "")) -}}{{- end -}}
+{{- end -}}
+{{- toJson $models -}}
+{{- end -}}
+
+{{- define "unfold.preflightReach" -}}
+{{- $v := .Values -}}
+{{- $config := default (dict) $v.config -}}
+{{- $reach := dict "models" (list) "issuers" (list) "forges" (list) "repositories" (list) "gitRewrites" (default (list) $v.workspaceGitRewrites) -}}
+{{- if eq $v.mode "live" -}}
+{{- $issuers := list -}}
+{{- with get (default (dict) (get (default (dict) $config.auth) "oidc")) "issuer" -}}{{- $issuers = append $issuers (dict "value" "config.auth.oidc.issuer" "url" .) -}}{{- end -}}
+{{- $_ := set $reach "models" (fromJsonArray (include "unfold.preflightModels" .)) -}}
+{{- with get (default (dict) $config.litellm) "baseUrl" -}}{{- $_ := set $reach "inferenceUrl" . -}}{{- end -}}
+{{- $repositories := list -}}
+{{- range (default (list) $config.repositories) -}}{{- $repositories = append $repositories (pick . "id" "url" "baseBranch") -}}{{- end -}}
+{{- $_ := set $reach "repositories" $repositories -}}
+{{- if $v.workspaceGitSecretName -}}{{- $_ := set $reach "repositoryCredential" (dict "namespace" $v.workspaceNamespace "name" $v.workspaceGitSecretName) -}}{{- end -}}
+{{- if get (default (dict) $v.ploeg) "enabled" -}}
+{{- $ploeg := fromJson (include "unfold.ploegInUse" .) -}}
+{{- $here := .Release.Namespace -}}
+{{- with get (default (dict) (get (default (dict) (get $ploeg "operator")) "personTokens")) "issuer" -}}{{- $issuers = append $issuers (dict "value" "ploeg.operator.personTokens.issuer" "url" .) -}}{{- end -}}
+{{- with get $ploeg.executor "litellm" -}}{{- $_ := set $reach "gateway" (dict "url" .adminUrl "key" (dict "namespace" $here "name" .masterKeySecret.name "key" .masterKeySecret.key)) -}}{{- end -}}
+{{- with $ploeg.database.existingSecret -}}{{- if .name -}}{{- $_ := set $reach "database" (dict "namespace" $here "name" .name "key" .key) -}}{{- end -}}{{- end -}}
+{{- $forges := list -}}
+{{- range $kind := list "forgejo" "gitlab" "github" -}}
+{{- with get $ploeg.executor $kind -}}
+{{- $field := ternary "publicUrl" "url" (not (empty (get . "publicUrl"))) -}}
+{{- $forge := dict "value" (printf "ploeg.executor.%s.%s" $kind $field) "kind" $kind "url" (get . $field) -}}
+{{- with get . "tokenSecret" -}}{{- $_ := set $forge "token" (dict "namespace" $here "name" .name "key" .key) -}}{{- end -}}
+{{- $forges = append $forges $forge -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $reach "forges" $forges -}}
+{{- end -}}
+{{- $_ := set $reach "issuers" $issuers -}}
+{{- end -}}
+{{- toJson $reach -}}
 {{- end -}}
