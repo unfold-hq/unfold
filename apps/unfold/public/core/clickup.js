@@ -1,6 +1,6 @@
 import { escape } from './dom.js';
 import { icon } from './icons.js';
-import { badge, button, callout, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
+import { badge, button, callout, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
 
 const plural = (count, one, many) => count === 1 ? one : many;
 const nameOf = scope => scope.untrusted?.name || scope.id;
@@ -186,7 +186,7 @@ function formBody(view) {
   const repository = select('clickup-repository', 'repository', 'Repository', repositories.length > 1 ? 'Choose a repository' : '', repositories.map(entry => option(entry.key, entry.name, form.repository)).join(''), 'Unfold opens its pull requests here.');
   const team = teams.length > 1 ? select('clickup-team', 'team', 'Team', 'Choose a Team', teams.filter(entry => entry.bindable).map(entry => option(entry.id, entry.id, form.team)).join(''), 'The agents that do the work.') : '';
   const others = repositories.filter(entry => entry.key !== form.repository);
-  const allow = form.repository && others.length ? disclosure({ id: 'clickup-allow', summary: 'Tasks in this List also touch other repositories', plain: true, open: form.allow.length > 0, body: `<fieldset class="connect-allow"><legend class="field-hint">A task goes to one of these when it carries the label repo: with the repository’s name.</legend>${others.map(entry => `<label><input type="checkbox" data-clickup-allow value="${escape(entry.key)}"${form.allow.includes(entry.key) ? ' checked' : ''}> ${escape(entry.name)}</label>`).join('')}</fieldset>` }) : '';
+  const allow = form.repository && others.length ? disclosure({ id: 'clickup-allow', summary: 'Tasks in this List also touch other repositories', plain: true, open: form.allow.length > 0, body: `<fieldset class="connect-allow"><legend class="field-hint">A task goes to one of these when it has the tag behind it.</legend>${others.map(entry => `<label><input type="checkbox" data-clickup-allow value="${escape(entry.key)}"${form.allow.includes(entry.key) ? ' checked' : ''}> ${escape(entry.name)} <code>repo/${escape(entry.key)}</code></label>`).join('')}</fieldset>` }) : '';
   const problems = form.problems.length || form.error ? callout({ tone: 'danger', title: 'This List could not be added', body: `<div role="alert">${form.error ? `<p>${escape(form.error)}</p>` : ''}${form.problems.map(text => `<p>${escape(text)}</p>`).join('')}</div>` }) : '';
   const cancel = listsOf(data).length ? button({ label: 'Cancel', action: 'clickup-cancel' }) : '';
   return `${account}${listField(view)}${repository}${team}${allow}${problems}<div class="connect-actions">${button({ id: 'clickup-bind', label: 'Add List', variant: 'primary', action: 'clickup-bind', disabled: !formReady(form), busy: view.busy === 'bind' })}${cancel}</div>`;
@@ -213,11 +213,6 @@ function accountLine(view, connection) {
   return `<div class="connect-account"><p>${broken ? 'ClickUp member' : 'Connected as'} <strong>${escape(connection.account || connection.id)}</strong></p>${replace}${disconnect}${form}</div>`;
 }
 
-function notServed(step) {
-  if (step === null) return callout({ tone: 'attention', title: 'Unfold could not check whether ClickUp can be connected', body: '<p>Try again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) });
-  return callout({ tone: 'neutral', title: 'ClickUp cannot be connected from this screen yet', body: '<p>This installation runs a version that cannot do it. The person who installed Unfold can connect ClickUp in its configuration.</p>', actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
-}
-
 /** The Connect ClickUp page for `view`: how to connect while nothing is connected, then the Lists, and only the one thing to repair when something broke. */
 export function clickupMarkup(view) {
   const { data } = view;
@@ -225,7 +220,7 @@ export function clickupMarkup(view) {
   if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: '<p>The demo connects nothing. In your own Unfold, you connect ClickUp here.</p>' });
   if (data.refused) return connectionsRefused({ refused: data.refused, name: 'ClickUp', action: 'clickup-reload' });
   if (!data.connections.length && !data.manage) return `<div class="card">${emptyState({ icon: 'link', title: 'ClickUp is not connected yet', body: '<p>Ask an administrator to connect it.</p>' })}</div>`;
-  if (!data.connections.length && data.steps.connect !== true) return notServed(data.steps.connect);
+  if (!data.connections.length && data.steps.connect !== true) return connectNotServed({ name: 'ClickUp', served: data.steps.connect, action: 'clickup-reload' });
   const pending = unfinished(view);
   if (!data.connections.length) return pending || connectCard(view);
   return `${pending}${data.connections.map(connection => brokenConnection(view, connection)).join('')}${listsCard(view)}${addCard(view)}${data.connections.map(connection => accountLine(view, connection)).join('')}`;
