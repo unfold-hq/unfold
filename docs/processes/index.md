@@ -3,7 +3,7 @@ type: explanation
 audience: [owner, operator, developer, product-owner, contributor, agent]
 owner: unfold
 last_verified: 2026-12-24
-verified_by: "Built the map with mise run process-map, opened its pages at desktop and phone width in light and dark mode, and ran mise run process-map-check: 20 processes, 307 steps and 786 ways in"
+verified_by: "Built the map with mise run process-map, opened its pages at desktop and phone width in light and dark mode, and ran mise run process-map-check: 20 processes, 308 steps and 787 ways in"
 ---
 
 # How Unfold works, step by step

@@ -47,6 +47,15 @@ model {
         }
       }
 
+      read-again = step 'Read a busy tracker again' {
+        description 'A tracker allows only so many questions a minute. Ploeg tries again after half a minute, waits longer each time, and stops after six tries.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/read_later.go#ReadLater'
+          test 'ploeg:pkg/httpapi/read_later_test.go#TestReadLaterWaitsLongerEachTimeAndGivesUpAloud'
+        }
+      }
+
       catch-up = step 'Look for assignments that got lost' {
         description '''
           Ploeg compares each board with the last list it read, so a lost message does not lose the work.
@@ -224,6 +233,8 @@ model {
   start.ticket.assign -[uses]-> tracker
   tracker -[does]-> start.ticket.report
   start.ticket.report -[uses]-> product.ploeg
+  product.ploeg -[does]-> start.ticket.read-again
+  start.ticket.read-again -[uses]-> tracker
   product.ploeg -[does]-> start.ticket.catch-up
   start.ticket.catch-up -[uses]-> tracker
   product.ploeg -[does]-> start.intake.copy
@@ -268,6 +279,9 @@ views {
     }
     tracker -> product.ploeg 'Report the assignment' {
       notes '[[start.ticket.report]]'
+    }
+    product.ploeg -> tracker 'Read a busy tracker again' {
+      notes '[[start.ticket.read-again]]'
     }
     product.ploeg -> tracker 'Look for assignments that got lost' {
       notes '[[start.ticket.catch-up]]'

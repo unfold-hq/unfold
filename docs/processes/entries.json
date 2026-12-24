@@ -510,6 +510,7 @@
       {"entries": "webhookCheck.loop", "step": "connect.board.board-hook"},
       {"entries": "clickupCheck.loop", "step": "connect.board.board-hook"},
       {"entries": "assignmentCatchUpLoop", "step": "start.ticket.catch-up"},
+      {"entries": "readLaterLoop", "step": "start.ticket.read-again"},
       {"entries": "reviewLoop", "step": "decide.watch.poll"},
       {"entries": "pullRequestReadLoop", "step": "follow-up.read-others.notice"},
       {"entries": "deployCheckLoop", "step": "decide.after.match-deploy"},

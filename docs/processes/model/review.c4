@@ -39,10 +39,11 @@ model {
       }
 
       cost-comment = step 'Keep the cost up to date' {
-        description 'One comment shows what every Run cost and which checks ran.'
+        description 'One comment shows what every Run cost and which checks ran. It warns when the change edits its own checks or deletes a test.'
         metadata {
-          certainty 'implemented'
+          certainty 'observed'
           source 'ploeg:pkg/shiftengine/publish.go#publishUsageReport'
+          test 'ploeg:pkg/shiftengine/weakened_checks_test.go#TestTheUsageReportWarnsWhenAPullRequestChangesItsOwnChecks'
         }
       }
     }
