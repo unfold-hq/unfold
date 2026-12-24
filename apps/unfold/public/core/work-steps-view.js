@@ -2,6 +2,7 @@ import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { compactDuration, dateTime, dayKey, duration, plural, time as clockTime } from './format.js';
 import { elapsedTag } from './elapsed.js';
+import { starting } from './latest-output.js';
 import { capital, stepWidths } from './work-steps.js';
 
 const marks = { done: 'check', attention: 'alert', failed: 'x-circle', stopped: 'alert' };
@@ -40,12 +41,13 @@ export function stepsMarkup({ steps, agents }, now) {
   return `<ol class="step-row" aria-label="The steps of this Work Item">${steps.map((step, index) => stepMarkup(step, steps[index - 1], widths[index], { now, brief })).join('')}</ol>`;
 }
 
-function doingLine(run, doing, named, now) {
+function doingLine(run, doing, several, now) {
   const { step, output } = doing;
   const at = step ? `<span class="work-doing-step" data-private>${escape(`${step.number} of ${step.of}: ${step.text}`)}</span>` : '';
-  const last = output ? `<span class="work-doing-output" data-private>${escape(output.what)}</span><span class="work-doing-age">${elapsedTag(output.at, now, 'Came')} since its last output</span>` : '';
+  const named = output && !(step && output.what === starting) ? `<span class="work-doing-output" data-private>${escape(output.what)}</span>` : '';
+  const last = output ? `${named}<span class="work-doing-age">${elapsedTag(output.at, now, 'Came')} since its last output</span>` : '';
   if (!at && !last) return '';
-  return `<p class="work-doing">${named ? `<strong>${escape(capital(run.role || 'Agent'))}</strong>` : ''}${at}${last}</p>`;
+  return `<p class="work-doing">${several ? `<strong>${escape(capital(run.role || 'Agent'))}</strong>` : ''}${at}${last}</p>`;
 }
 
 /**

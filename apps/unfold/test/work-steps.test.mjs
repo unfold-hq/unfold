@@ -122,6 +122,7 @@ test('a working agent shows its step, its last output and how long it has been s
   assert.equal(text(line), '2 of 4: Write &lt;the&gt; function npm test 12 s since its last output');
   assert.match(line, /data-elapsed-since=/);
   assert.equal(doingMarkup([builder], health(doing, { message: 'gone' }), now(32)), '', 'no clock runs on while Unfold cannot read');
+  assert.equal(text(doingMarkup([builder], health({ ...doing, output: { at: at(20), what: 'Starting' } }), now(32))), '2 of 4: Write &lt;the&gt; function 12 s since its last output', 'an agent with a plan started already');
   assert.equal(doingMarkup([builder], health({ step: null, output: null }), now(32)), '');
   assert.equal(doingMarkup([builder], null, now(32)), '');
   assert.match(text(doingMarkup([builder, run(3, 'reviewer', 10, null)], health(doing), now(32))), /^Builder 2 of 4/, 'with several at work, each line names its agent');

@@ -314,6 +314,16 @@ test('what an attempt cost never drops when its last Run ends before the cost se
   assert.match(amounts('awaiting_review', [{ ...reviewer, costStatus: 'unknown', usage: null }, cost(builder, 0.22)]), /0,22 so far of/, 'a Run without a reported cost leaves the amount open');
 });
 
+test('the cost of an attempt counts what the agent at work spent, and nothing of an earlier attempt', () => {
+  const line = (runs, costUsd) => /<p class="work-known">([^<]*)/.exec(detailMarkup({ ...detail(), item: { ...detail().item, state: 'leased' }, shifts: [{ ...detail().shifts[0], spentUsd: 0.05, closedAt: null }], runs }, model({ detailId: '50', lane: 'open', card: { workItemId: '50', state: 'running', plays: [], roles: [], live: { runningRuns: 1, runSeconds: 40, observedAt: later, usageComplete: false, costUsd } } })))?.[1].replace(/\s/g, ' ');
+  const [reviewer, builder] = detail().runs;
+  const ended = { ...builder, costStatus: 'observed', usage: { costUsd: 0.05 } };
+  const working = { ...reviewer, state: 'running', finishedAt: null, verdict: '', outcome: null, costStatus: 'unknown', usage: null };
+  assert.match(line([working, ended], 0.18), /0,18 so far of/);
+  assert.match(line([working, ended, { ...ended, id: '7', shiftId: 'an-earlier-attempt', usage: { costUsd: 1 } }], 1.18), /0,18 so far of/);
+  assert.match(line([working, ended], 0.02), /0,05 so far of/, 'an older running total never lowers the amount');
+});
+
 test('a ready-for-review item whose CI did not pass says it is not ready, lists the checks and leads with them, not the review', () => {
   const play = ci => ({ number: 9, state: 'open', url: 'https://forge.test/acme/shop/pulls/9', branch: 'agent/50', ci, reviews: [] });
   const cancelled = { state: 'failure', checks: [{ context: 'e2e / flux-local', state: 'failure' }, { context: 'e2e / kubeconform', state: 'failure' }], headSha: 'abc', capturedAt: '2026-10-11T12:00:00Z' };

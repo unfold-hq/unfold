@@ -1,4 +1,5 @@
-const starting = 'Starting';
+/** What an agent does before its first output. */
+export const starting = 'Starting';
 const thinking = 'Thinking';
 
 const linesOf = text => String(text ?? '').split('\n').map(line => line.trim()).filter(line => /[\p{L}\p{N}]/u.test(line));
