@@ -21,9 +21,13 @@ jobs:
     if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       sha: ${{ steps.pending.outputs.sha }}
       unreleased: ${{ steps.pending.outputs.unreleased }}
+      checked: ${{ steps.checked.outputs.checked }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,10 +37,17 @@ jobs:
       - name: Find the development head and whether it holds unreleased application commits
         id: pending
         run: sh scripts/release-train.sh pending
+      - name: Find whether the push already passed the checks on that head
+        id: checked
+        if: steps.pending.outputs.unreleased == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ steps.pending.outputs.sha }}
+        run: sh scripts/release-train.sh checked "$HEAD"
 
   checks:
     needs: [pending]
-    if: github.repository == 'unfold-hq/unfold' && needs.pending.outputs.unreleased == 'true'
+    if: github.repository == 'unfold-hq/unfold' && needs.pending.outputs.unreleased == 'true' && needs.pending.outputs.checked != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -52,7 +63,7 @@ jobs:
 
   checks-unfold:
     needs: [pending]
-    if: github.repository == 'unfold-hq/unfold' && needs.pending.outputs.unreleased == 'true'
+    if: github.repository == 'unfold-hq/unfold' && needs.pending.outputs.unreleased == 'true' && needs.pending.outputs.checked != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -69,7 +80,7 @@ jobs:
 
   build-contexts:
     needs: [pending]
-    if: github.repository == 'unfold-hq/unfold' && needs.pending.outputs.unreleased == 'true'
+    if: github.repository == 'unfold-hq/unfold' && needs.pending.outputs.unreleased == 'true' && needs.pending.outputs.checked != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -81,7 +92,7 @@ jobs:
 
   ploeg-pin:
     needs: [pending]
-    if: github.repository == 'unfold-hq/unfold' && needs.pending.outputs.unreleased == 'true'
+    if: github.repository == 'unfold-hq/unfold' && needs.pending.outputs.unreleased == 'true' && needs.pending.outputs.checked != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -100,7 +111,7 @@ jobs:
         run: mise exec uv -- uv run --no-project python scripts/ploeg-contract.py check --published
 
   release:
-    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true'
+    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true' && needs.pending.outputs.unreleased == 'true' && !failure() && !cancelled()
     needs: [pending, checks, checks-unfold, build-contexts, ploeg-pin]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -145,7 +156,7 @@ jobs:
         run: gh workflow run on_release_published.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG"
 
   site-release:
-    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true'
+    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true' && needs.release.result == 'success' && !failure() && !cancelled()
     needs: [pending, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 15

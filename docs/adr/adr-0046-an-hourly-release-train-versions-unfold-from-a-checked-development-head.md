@@ -136,6 +136,28 @@ On GitHub Actions the hourly schedule is no reliable start. Between the workflow
 * [scripts/github-workflow-policy.test.cjs](../../scripts/github-workflow-policy.test.cjs), run by `mise run release-check-github`, fails when the train loses the `workflow_run` trigger on `[Workflow] On Source Change` for `development`, its schedule or its dispatch, or when `pending` starts after a push run that failed or was cancelled.
 * In operation: after a merge to `development` whose push check passes, the Actions list shows an `On Release Train` run with event `workflow_run`, and a new `unfold-v` tag follows when the head did not move.
 
+## Amendment 2026-12-24: the train does not repeat the checks the push passed on the same commit
+
+Since the amendment of 2026-11-17 a train normally starts because `[Workflow] On Source Change` passed on `development`. It then ran the same four jobs again on the same commit: on 2026-12-24 run 51677516827 spent 167 of its 225 seconds on them, three minutes after push run 51677060509 had passed them on 11258642, and the merge queue before that. A median of 18 minutes passed between the last merge in a release and its publication, over 19 releases.
+
+1. **`pending`** also runs `release-train.sh checked <head>`. It asks GitHub for a run of `on_source_change.yml` with event `push`, branch `development`, conclusion `success` and exactly this commit.
+2. **`checks`**, **`checks-unfold`**, **`build-contexts`** and **`ploeg-pin`** are skipped when there is one. Without one, after a failure, or when GitHub gives no answer, the train runs them as before.
+3. **`release`** states its own condition: something is unreleased, no job before it failed and nobody stopped the run. A skipped check no longer skips the release. **`site-release`** follows only after a `release` job that succeeded.
+
+This replaces "with no reuse of earlier gate results" in point 3 of the outcome. The rest stands: a release tags exactly the commit that passed `checks` and `ploeg-pin`, and never a newer head.
+
+### Consequences of the 2026-12-24 amendment
+
+* Good, because a release is published about three minutes sooner, and each release costs four fewer jobs.
+* Good, because a head without a passed push check, such as a Ploeg pin merged with `GITHUB_TOKEN`, is still checked before it is tagged.
+* Bad, because a test that fails now and then gets one chance less to fail before a release. The merge queue and the push still run it, each once.
+* Neutral, because a vulnerability published between the push check and the train no longer stops the tag. The publication scans the images it publishes against the absolute budget, and stops there.
+
+### Confirmation of the 2026-12-24 amendment
+
+* [scripts/github-workflow-policy.test.cjs](../../scripts/github-workflow-policy.test.cjs) fails when a check is skipped without a passed push run, when a push run could pass without running one of the four jobs, when a failed or stopped check does not hold the release back, and when the script believes a run of another commit, branch, event or conclusion, or an answer that is not a number.
+* In operation: the `pending` job of the first train after the merge prints `The push check passed on <commit>, so the train does not repeat it.`, and the four jobs show as skipped.
+
 ## Pros and Cons of the Options
 
 ### Keep releasing from each push, with `cancel-in-progress: true`
@@ -159,3 +181,4 @@ On GitHub Actions the hourly schedule is no reliable start. Between the workflow
 * 2026-10-25: amended. Releases are tags only, so `pending` and `current` are computed from tags, not release commits.
 * 2026-11-02: amended. The release jobs run `webgrip-release --no-align --layout trains` from `harbor.webgrip.dev/webgrip/semantic-release` 2.5.1 instead of the `semantic-release-monorepo` composite of `webgrip/workflows`, which [homelab ADR-0089](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/docs/techdocs/docs/adr/adr-0089-tooling-repositories-release-in-layers.md) retires. Point 3 of the outcome holds with that command in place of the composite.
 * 2026-11-17: amended. A green push check on `development` also starts the train, because GitHub dropped most scheduled runs.
+* 2026-12-24: amended. The train skips the checks that a push run passed on the same commit.

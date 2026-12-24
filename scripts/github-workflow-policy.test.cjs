@@ -314,6 +314,54 @@ test('the pull request gate waits for every job except the advisory ones, and pa
   for (const name of heavy) assert.equal(run({ ...all('success'), [name]: { result: 'skipped', outputs: {} } }, true), 1, `${name} skipped in a full run`);
 });
 
+const repeatedByTheTrain = ['checks', 'checks-unfold', 'build-contexts', 'ploeg-pin'];
+
+test('the release train repeats the push\'s checks only when no push check passed on the head, and releases nothing after a failed one', () => {
+  const evaluated = (name, { unreleased = 'true', checked = 'false', release = 'success', failed = false, stopped = false } = {}) => evaluate(train.jobs[name].if, {
+    github: { ref_name: 'development' },
+    vars: { UNFOLD_RELEASES_ENABLED: 'true' },
+    needs: { pending: { outputs: { unreleased, checked } }, release: { result: release } },
+    failure: () => failed,
+    cancelled: () => stopped,
+  });
+  for (const name of repeatedByTheTrain) {
+    assert.equal(source.jobs[name].if, guard, `${name}: a push run never skips it, so a push run that passed ran it`);
+    assert.deepEqual(train.jobs[name].steps.at(-1), source.jobs[name].steps.at(-1), `${name}: the train repeats what the push ran`);
+    assert.equal(evaluated(name), true, name);
+    assert.equal(evaluated(name, { checked: 'true' }), false, `${name} after a push check that passed`);
+    assert.equal(evaluated(name, { checked: '' }), true, `${name} without an answer`);
+    assert.equal(evaluated(name, { unreleased: 'false' }), false, `${name} with nothing to release`);
+  }
+  for (const name of ['release', 'site-release']) {
+    assert.equal(evaluated(name, { checked: 'true' }), true, name);
+    assert.equal(evaluated(name, { failed: true }), false, `${name} after a failed check`);
+    assert.equal(evaluated(name, { stopped: true }), false, `${name} in a cancelled run`);
+  }
+  assert.equal(evaluated('release', { unreleased: 'false' }), false, 'nothing to release');
+  assert.equal(evaluated('site-release', { release: 'skipped' }), false, 'the site follows the application');
+  assert.deepEqual(train.jobs.pending.permissions, { contents: 'read', actions: 'read' });
+  assert.deepEqual(train.jobs.pending.outputs.checked, '${{ steps.checked.outputs.checked }}');
+  const lookup = train.jobs.pending.steps.find(step => step.id === 'checked');
+  assert.deepEqual([lookup.run, lookup.env.HEAD], ['sh scripts/release-train.sh checked "$HEAD"', '${{ steps.pending.outputs.sha }}']);
+});
+
+test('the release train believes only a push check on development that passed on the exact commit', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'release-train-'));
+  const asked = path.join(directory, 'asked');
+  const answer = (body, status = 0) => {
+    fs.writeFileSync(path.join(directory, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$*" > '${asked}'\nprintf '%s' '${body}'\nexit ${status}\n`, { mode: 0o755 });
+    return runShell(`sh ${root}/scripts/release-train.sh checked 0123abc`, { PATH: `${directory}:${process.env.PATH}`, GITHUB_REPOSITORY: 'unfold-hq/unfold' });
+  };
+  for (const [body, status, checked] of [['1', 0, 'true'], ['2', 0, 'true'], ['0', 0, 'false'], ['', 0, 'false'], ['null', 0, 'false'], ['1', 1, 'false']]) {
+    const result = answer(body, status);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.outputs, { checked }, `${JSON.stringify(body)} with exit ${status}`);
+  }
+  const query = new URL(fs.readFileSync(asked, 'utf8').split(' ')[1], 'https://api.github.com');
+  assert.equal(query.pathname, '/repos/unfold-hq/unfold/actions/workflows/on_source_change.yml/runs');
+  assert.deepEqual(Object.fromEntries(query.searchParams), { head_sha: '0123abc', branch: 'development', event: 'push', status: 'success', per_page: '1' });
+});
+
 test('the release train versions Unfold and the site from a checked development head, with the repository\'s own toolchain', () => {
   assert.deepEqual(Object.keys(train.on).sort(), ['schedule', 'workflow_dispatch', 'workflow_run']);
   assert.match(train.on.schedule[0].cron, /^\d+ \* \* \* \*$/);
@@ -322,7 +370,7 @@ test('the release train versions Unfold and the site from a checked development 
   assert.deepEqual(Object.keys(train.jobs).sort(), ['build-contexts', 'checks', 'checks-unfold', 'pending', 'ploeg-pin', 'release', 'report', 'site-release']);
   for (const ref_name of ['development', 'main', 'topic']) {
     for (const gate of ['', 'false', 'true']) {
-      const context = { github: { ref_name }, vars: { UNFOLD_RELEASES_ENABLED: gate } };
+      const context = { github: { ref_name }, vars: { UNFOLD_RELEASES_ENABLED: gate }, needs: { pending: { outputs: { unreleased: 'true' } }, release: { result: 'success' } }, failure: () => false, cancelled: () => false };
       for (const name of ['pending', 'release', 'site-release']) assert.equal(evaluate(train.jobs[name].if, context), ref_name === 'development' && gate === 'true', `${name} ${ref_name} ${gate}`);
     }
   }
@@ -335,6 +383,7 @@ test('the release train versions Unfold and the site from a checked development 
     assert.equal(train.jobs[name].steps[0].with.ref, '${{ needs.pending.outputs.sha }}', name);
   }
   assert.deepEqual(train.jobs.release.needs, ['pending', 'checks', 'checks-unfold', 'build-contexts', 'ploeg-pin']);
+  assert.deepEqual(train.jobs['site-release'].needs, ['pending', 'release']);
   for (const [name, directory] of [['release', 'apps'], ['site-release', 'apps/site']]) {
     const job = train.jobs[name];
     assert.deepEqual(job.permissions, { contents: 'write', actions: 'write' }, name);
