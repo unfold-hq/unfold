@@ -653,8 +653,8 @@ function runningCard(view, context) {
   if (error && !queued.length) body = errorState('running', 'Could not load what is running', error);
   else if (!total) {
     const pending = view.summary?.data?.totals?.runs?.pending;
-    const detail = amount(pending) && pending > 0 ? `${format.plural(pending, 'Run')} ${pending === 1 ? 'waits' : 'wait'} for a worker.` : context.handOver ? 'Hand a task to a team and follow it here, from queue to pull request.' : 'Nothing is queued either.';
-    const action = context.handOver ? button({ id: 'now-hand-over', label: 'Hand over a task', icon: 'tasks', size: 'sm', href: '#tasks' }) : '';
+    const detail = amount(pending) && pending > 0 ? `${format.plural(pending, 'Run')} ${pending === 1 ? 'waits' : 'wait'} for a worker.` : context.handOver ? 'Hand a task to a team and follow it here, from queue to pull request.' : context.connect ? 'No list or board is connected yet. Connections shows what is left before the first agent pull request.' : 'Nothing is queued either.';
+    const action = context.handOver ? button({ id: 'now-hand-over', label: 'Hand over a task', icon: 'tasks', size: 'sm', href: '#tasks' }) : context.connect ? button({ id: 'now-connect', label: 'Open Connections', icon: 'arrow', size: 'sm', href: '#settings/connections' }) : '';
     body = emptyState({ icon: 'runs', compact: true, title: 'Nothing in flight', body: escape(detail), actions: action });
   } else {
     const failed = error ? `<li>${errorState('running', 'Could not load what is running', error)}</li>` : '';
@@ -863,14 +863,15 @@ export function offersRetry(input) {
  * review, needs you with its reason, proposed), what is in flight (running Runs with their budget meter, then Work Items waiting to run) and what finished recently.
  * `input` is `state.now` plus `since` (the digest baseline, null on a first visit), `shown` (the ids on screen,
  * see `visibleNow`), `summary` ({ data, error } of the 24-hour summary) and `caughtUp`.
- * `options` takes `grafanaUrl`, `singleKeys` (show the j/k/o hints), `handOver` (an empty In flight card offers
+ * `options` takes `grafanaUrl`, `singleKeys` (show the j/k/o hints), `connect` (an empty In flight card
+ * sends an Admin without any task source to Connections), `handOver` (an empty In flight card offers
  * to hand over a task), `yours` (markup of the person's own waiting agent sessions, from `linkedWaitingCard`,
  * shown above what Ploeg waits on), `canCancel` (a stopped row offers Cancel) and `sessions` (Unfold's sessions, so a
  * row an Unfold session drives opens it). `snoozes` (the person's, from `GET /api/now/snoozes`) leaves what they snoozed
  * or dismissed out of every list and count and offers Snooze on Needs-you and refused rows; `snoozeOpen` is the key whose
  * choices are open, and `showSnoozed` and `showOlder` unfold the snoozed rows and the refusals older than a week (`sortOut`).
  * @param {object} input
- * @param {{ grafanaUrl?: string, singleKeys?: boolean, handOver?: boolean, yours?: string, canCancel?: boolean, sessions?: object[], snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean }} [options]
+ * @param {{ grafanaUrl?: string, singleKeys?: boolean, handOver?: boolean, connect?: boolean, yours?: string, canCancel?: boolean, sessions?: object[], snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean }} [options]
  * @param {number} [now]
  * @returns {string}
  */

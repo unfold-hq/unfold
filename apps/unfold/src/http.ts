@@ -352,7 +352,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const upkeep = new StoreUpkeep(store, errors);
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
   const targets = (user: User) => connectionApi.targets(user);
-  const onboarding = new Onboarding({ store, ploeg, config, insight, targets, stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
+  const onboarding = new Onboarding({ store, ploeg, config, insight, targets, provesPeople: Boolean(proof), stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
   const clickup = new ClickUpOnboarding({
     steps: onboarding, api: connectionApi, reads: ploeg, connections: trackerConnections, config, store, demo: ploeg.isDemo,
     personal: user => { try { const login = links?.describe(user.id, 'clickup').login; return { ids: [], names: login ? [user.name, login] : [user.name] }; } catch { return { ids: [], names: [user.name] }; } },

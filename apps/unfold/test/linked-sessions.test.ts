@@ -65,7 +65,7 @@ test('a branch names its tracker tasks by prefix, and unknown prefixes are ignor
   assert.deepEqual(branchReferences('development'), []);
 });
 
-test('the first report claims the session, its branch links the Work Item the person may read, and the session is told its link and trailer', async () => {
+test('the first report claims the session, its branch links the Work Item the person may read, and the session is told its link', async () => {
   const ploeg = fakePloeg();
   const linked = service(ploeg);
   const first = await linked.report(owner, event({ branch: 'feat/vik-2051-login', model: 'claude-opus-5-5' }), base);
@@ -73,7 +73,7 @@ test('the first report claims the session, its branch links the Work Item the pe
   assert.equal(first.session.state, 'idle');
   assert.equal(first.session.link, `${base}/#linked-session/0f6c1c9e-1111-4222-8333-944445555666`);
   assert.equal(first.session.resume, 'claude --resume 0f6c1c9e-1111-4222-8333-944445555666');
-  assert.match(first.context, /Unfold-Session: https:\/\/unfold\.example\.org\/#linked-session\//);
+  assert.match(first.context, /as https:\/\/unfold\.example\.org\/#linked-session\/0f6c1c9e-1111-4222-8333-944445555666 /);
   assert.match(first.context, /Work Item 184 \(Fix login\)/);
   assert.equal(first.suggestedTitle, 'VIK-2051 Fix login');
   await linked.report(owner, event({ event: 'prompt', branch: 'feat/vik-2051-login' }), base);

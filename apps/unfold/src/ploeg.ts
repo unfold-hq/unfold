@@ -248,6 +248,9 @@ export class PloegOperatorRefusal extends PloegError {
   constructor(status: number, code: string, message: string, detail: Record<string, unknown>) { super(status, code, message); this.name = 'PloegOperatorRefusal'; this.detail = detail; }
 }
 
+/** What an onboarding step's read route told Unfold: Ploeg serves the step, it does not, it could not be asked (null), or it serves the step and refused the read with this code. */
+export type StepRead = boolean | null | { refused: string };
+
 /** Ploeg refused an Ask because the scope's Ask Allowance cannot cover another one (system ADR-0031, Ploeg ADR-0082). `resetAt` is when the next period opens. */
 export class AskAllowanceUsedUp extends PloegError {
   readonly resetAt: string;
@@ -1210,7 +1213,7 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   return { url: url.href.replace(/\/+$/, ''), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(data.teams !== undefined ? { teams: parseTeams(data.teams) } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
 }
 
-type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean };
+type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean };
 type PloegRequest = (path: string, fresh: boolean, options?: PloegRequestOptions) => Promise<unknown>;
 
 /** Ploeg's operator API as a Ploeg adapter (Unfold ADR 0063): each operation is one request, read against the contract. */
@@ -1355,6 +1358,7 @@ export class PloegClient {
       if (options.operator) return await operatorAnswer(response, token);
       if (!response.ok) {
         const refusal = options.context ? await contextRefusal(response, token) : options.comment ? await commentRefusal(response, token) : options.ask ? await askRefusal(response) : options.chat ? await chatRefusal(response) : options.requeue ? await requeueRefusal(response) : options.takeOver ? await takeOverRefusalOf(response) : options.admission ? await admissionRefusal(response) : options.claim ? await claimRefusal(response) : options.note !== undefined ? await noteRefusal(response, options.note) : options.questionAnswer !== undefined ? await answerRefusal(response, options.questionAnswer) : options.cancel !== undefined ? await cancelRefusal(response, options.cancel) : null;
+        if (options.answer) Object.assign(options.answer, { status: response.status, code: refusal?.code ?? await refusalCode(response) });
         await response.body?.cancel().catch(() => undefined);
         if (refusal) throw refusal;
         if (options.added && (response.status === 404 || (response.status === 400 && /^(?:events|work-items)\?/.test(path)))) throw unsupported();
@@ -1776,17 +1780,19 @@ export class PloegClient {
 
   /**
    * Whether this Ploeg serves an onboarding step, learned from the step's operator read route (ADR-0044): true when
-   * the GET answers, false on 404, null when Ploeg could not be asked. It only ever sends a GET, so a step is never
-   * probed with a write. The demo serves none of them.
+   * the GET answers, false on 404, `refused` with Ploeg's code when Ploeg serves the route and refuses it (403 or
+   * 422), null when Ploeg could not be asked. It only ever sends a GET, so a step is never probed with a write. The
+   * demo serves none of them.
    */
-  async serves(user: User, route: string, fresh = false): Promise<boolean | null> {
+  async serves(user: User, route: string, fresh = false): Promise<StepRead> {
     this.connected(user);
     if (this.demo) return false;
     if (!/^[a-z][a-z-]{0,63}$/.test(route)) throw new Error(`${route} is not an operator read route`);
-    const answer = { status: 0 };
+    const answer = { status: 0, code: '' };
     try { await this.request(route, fresh, { added: true, answer }); return true; }
     catch (error) {
       if (answer.status >= 200 && answer.status < 300) return true;
+      if ((answer.status === 403 || answer.status === 422) && answer.code) return { refused: answer.code };
       if (error instanceof PloegError && error.code === 'ploeg_unsupported') return false;
       return null;
     }

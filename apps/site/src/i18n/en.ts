@@ -83,7 +83,7 @@ export const en = {
     archKicker: '03 / UNDER THE SURFACE',
     archTitle: 'One product. Clear responsibilities.',
     archIntro:
-      'Ploeg authorizes and budgets managed execution. Unfold is where you start, steer and inspect the work. Both ship from one repository, under one Unfold version.',
+      'Ploeg authorizes and budgets managed execution. Unfold is where you start, steer and inspect the work. Each Unfold release carries the Ploeg release it was tested with.',
     cluster: 'MANAGED EXECUTION',
     front: 'Browser / VS Code',
     engine: 'Authorization · budgets · orchestration',
@@ -306,7 +306,7 @@ export const en = {
     button: 'Join the list',
   },
   parts: {
-    title: 'Two applications, one version',
+    title: 'Two applications, one install',
     items: [
       {
         name: 'Ploeg',
@@ -316,11 +316,11 @@ export const en = {
       {
         name: 'Unfold',
         role: 'The workbench',
-        text: 'Unfold is the front end, in the browser or in VS Code. You start work there, steer agents while they run and review what they produced. With shared execution turned on, Ploeg authorizes and budgets the Runs you start there, and Unfold still executes them itself; without it, Unfold runs sessions on its own. Planned: Ploeg executes every Run, and Unfold on its own runs only the deterministic demo. Unfold is Dutch for floor, as in shop floor.',
+        text: 'Unfold is the front end, in the browser or in VS Code. You start work there, steer agents while they run and review what they produced. With shared execution turned on, Ploeg authorizes and budgets the Runs you start there, and Unfold still executes them itself; without it, Unfold runs sessions on its own. Planned: Ploeg executes every Run, and Unfold on its own runs only the deterministic demo.',
       },
     ],
     version:
-      'Both live in one repository and are released together under one Unfold version number.',
+      'Each has its own repository. An Unfold release carries the Ploeg release it was tested with, in one chart.',
   },
   open: {
     title: 'Self-hosted and open source',

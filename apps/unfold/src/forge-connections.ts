@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { PloegError, PloegOperatorRefusal, type PloegConnections } from './ploeg.ts';
-import { compareReleases, optInRefusals, type ChecklistLine, type OptInRefusal, type PloegSteps, type StepId } from './onboarding.ts';
+import { compareReleases, optInRefusals, shownRefusal, type ChecklistLine, type OptInRefusal, type PloegSteps, type ShownRefusal, type StepId } from './onboarding.ts';
 import type { PloegRegistration, PublicRepository } from './stored-repositories.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
 import type { User } from './types.ts';
@@ -31,7 +31,7 @@ export type ForgeAccount = { id: string; connection: string; account: string | n
 export type GithubOverview = {
   demo: boolean; manage: boolean; served: { connect: boolean | null; register: boolean | null };
   secondForge: SecondForge;
-  refused: { code: string; message: string; install: string | null } | null;
+  refused: ShownRefusal | null;
   callbackUrl: string | null; apps: ConnectionApp[]; connections: ForgeConnection[];
   accounts: ForgeAccount[];
 };
@@ -46,6 +46,7 @@ type Steps = {
   admit(user: User, id: StepId): Promise<void>;
   available(user: User, id: StepId, fresh?: boolean): Promise<{ served: boolean | null }>;
   notOptedIn(user: User, step: StepId, code: OptInRefusal): void;
+  optedIn(step: StepId): void;
 };
 type Repositories = {
   admitRegistration(user: User, url: string): void;
@@ -252,13 +253,12 @@ export class ForgeConnections {
   }
 
   /** The connections of this forge Ploeg holds, or how reading them failed: not served, refused with Ploeg's code, or Ploeg not answering. */
-  protected async held(user: User): Promise<{ connections: ForgeConnection[] } | { served: false } | { unread: true } | { refused: { code: string; message: string; install: string | null } }> {
+  protected async held(user: User): Promise<{ connections: ForgeConnection[] } | { served: false } | { unread: true } | { refused: ShownRefusal }> {
     try { return { connections: (await this.pages(user, 'forge-connections', 'connections', 200)).map(forgeConnection).filter(entry => entry.kind === this.forge.kind) }; }
     catch (error) {
       if (!(error instanceof PloegOperatorRefusal) || error.status >= 500) return { unread: true };
       if (error.status === 404 && error.code === 'not_found') return { served: false };
-      const install = optIn.has(error.code) ? optInRefusals[error.code as OptInRefusal].value : null;
-      return { refused: { code: error.code, message: install ? `Ploeg serves this step, but the installation has not opted in (${error.code}).` : error.message, install } };
+      return { refused: shownRefusal(error.code, error.message) };
     }
   }
 
@@ -314,6 +314,7 @@ export class ForgeConnections {
   private async attempt(user: User, path: string, body: Record<string, unknown>, dryRun: boolean): Promise<TargetOutcome> {
     try {
       const answer = await this.call(user, path, body);
+      this.options.steps.optedIn(this.forge.register);
       const target = object(answer.target);
       const { readiness, reasons, prepareAvailable } = readinessOf(answer, target);
       return { dryRun, outcome: 'accepted', reason: null, message: dryRun ? 'Ploeg would register this repository.' : 'Ploeg registered this repository.', checks: checksOf(answer.checks ?? target.checks), target: { key: short(target.key, 128) || String(body.key), repository: short(target.repository, 300) || String(body.repository), branch: short(target.branch, 255), state: short(target.state, 64) || (dryRun ? 'not_registered' : 'active') }, readiness, reasons, prepareAvailable };
@@ -353,6 +354,7 @@ export class ForgeConnections {
     const id = existing?.id ?? `ia-${randomBytes(6).toString('hex')}`;
     const body = { id, tenant: defaultTenant, role: 'forge', provider: this.forge.kind, baseUrl: this.forge.origin, ploegConnection: connection.id, account: connection.account, state: connection.state, createdAt: existing?.createdAt ?? at, createdBy: existing?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
     this.options.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,account_id,created_at,body) VALUES(?,?,'forge',?,?,?,?,?) ON CONFLICT(tenant,provider,base_url,account_id) DO UPDATE SET body=excluded.body").run(id, defaultTenant, body.provider, this.forge.origin, connection.id, body.createdAt, JSON.stringify(body));
+    this.options.steps.optedIn(this.forge.connect);
     this.options.audit(user, { action: existing ? 'update' : 'create', type: 'Integration Account', uid: id, name: `${this.forge.name} connection ${connection.id}${connection.account ? ` (${connection.account})` : ''}`, data: { role: 'forge', provider: body.provider, ploegConnection: connection.id, state: connection.state, ...data } });
     return id;
   }

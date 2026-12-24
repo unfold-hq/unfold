@@ -106,7 +106,6 @@ async function stopProcess(close: () => Promise<void>) {
 async function main() {
   const config = loadConfig();
   requirePloegExecution(config);
-  if (config.mode === 'live' && !config.repositories.length) throw new Error('Configure at least one repository with --config config/live.example.json. For the credential-free demonstration, run npm run demo.');
   const app = await createApplication(config);
   if (config.mode === 'live' && localLoginEnabled(config) && !app.store.getUserByName(config.auth.bootstrapName)) {
     await app.close();
