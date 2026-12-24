@@ -1858,6 +1858,16 @@
         "resources": { "type": "object" }
       }
     },
+    "startCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The pre-upgrade hook: one pod of the new version that starts Unfold with the new settings before the running version stops.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "timeoutSeconds": { "type": "integer", "minimum": 30, "maximum": 3600, "description": "How long the pod may take, image pull and waiting for a Secret included. Keep it below the timeout of helm upgrade, 300 seconds by default." },
+        "resources": { "type": "object" }
+      }
+    },
     "ploeg": {
       "type": "object",
       "properties": { "enabled": { "type": "boolean" } },

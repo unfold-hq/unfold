@@ -286,8 +286,9 @@ A cluster moves one version: the Unfold chart. Each release carries the Ploeg ch
 1. Back up Ploeg's database and Unfold's data directory.
 2. Read the release notes of the Unfold release and of the Ploeg release it carries.
 3. Move the chart version in your HelmRelease, or run `helm upgrade` with the same values file.
-4. Ploeg migrates its own database when `ploegd` starts. Unfold runs one replica with the `Recreate` strategy, so it is down for the few seconds of its restart; sessions on the pull transport reconnect.
-5. Check the Status page and `ploegContract` again. While Unfold reports `incompatible`, it pauses every managed action until the pair matches.
+4. The chart first starts the new Unfold next to the running one with your settings. When it does not start, the upgrade fails, the old version keeps running and `kubectl logs unfold-start-check -n unfold` says what to change ([start check on upgrade](../../apps/unfold/ops/helm/unfold/README.md#start-check-on-upgrade)).
+5. Ploeg migrates its own database when `ploegd` starts. Unfold runs one replica with the `Recreate` strategy, so it is down for the few seconds of its restart; sessions on the pull transport reconnect.
+6. Check the Status page and `ploegContract` again. While Unfold reports `incompatible`, it pauses every managed action until the pair matches.
 
 If Ploeg's migration fails, follow [Recover from a failed upgrade](../../apps/ploeg/docs/how-to/recover-from-a-failed-upgrade.md): roll back one release, or restore the pre-upgrade backup.
 
