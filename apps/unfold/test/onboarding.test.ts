@@ -411,3 +411,14 @@ test('the demo Budget line says it is a demo and offers nothing to confirm', asy
   assert.equal(line(checklist.stages, 'budget').action, undefined);
   await assert.rejects(onboarding.confirmCap(admin, { team: 'delivery', usd: 20, period: 'day' }), (error: unknown) => error instanceof PloegError && error.code === 'ploeg_demo');
 });
+
+test('only someone who manages the Tenant reads the onboarding clocks, and an installation that never started reads nothing from Ploeg', async t => {
+  const store = await withStore(t);
+  const ploeg = fakePloeg();
+  const onboarding = setup(t, store, ploeg);
+  await assert.rejects(onboarding.measure(developer), (error: PloegError) => error.status === 403);
+  assert.deepEqual(await onboarding.measure(admin), { targetSeconds: 900, started: 0, waitingSince: null, agent: null, task: { ready: null, afterReadiness: null } });
+  assert.deepEqual(ploeg.asked, []);
+  onboarding.landing(admin);
+  assert.equal((await onboarding.measure(admin)).waitingSince, clock().toISOString());
+});

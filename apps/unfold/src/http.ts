@@ -807,6 +807,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const answer = await tenantExportRoute(tenantExports, { method, path, user, scope: auth.scope(req), body: () => body(req), res });
           return answer ? json(res, answer.status, answer.body) : undefined;
         }
+        if (method === 'GET' && path === '/api/onboarding/clocks') return json(res, 200, await onboarding.measure(user, url.searchParams.get('refresh') === '1'));
         if (path === '/api/onboarding/spend-cap') {
           if (method === 'POST') return json(res, 200, sanitize({ confirmation: await onboarding.confirmCap(user, await body(req)) }));
           fault(405, 'method', 'Confirm a Team’s spend cap with POST.');

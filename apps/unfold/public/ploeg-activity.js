@@ -374,6 +374,23 @@ function insightsSection(id, title, description, body, { escape }, actions = '')
   return `<section class="section insights-section" aria-labelledby="${id}-title"><header class="section-header"><div class="section-heading"><h2 class="section-title" id="${id}-title">${escape(title)}</h2><p class="section-description">${escape(description)}</p></div>${actions ? `<div class="section-actions">${actions}</div>` : ''}</header><div class="section-body stack gap-md">${body}</div></section>`;
 }
 
+/** The onboarding clocks for an administrator, from `GET /api/onboarding/clocks`: nothing until a Tenant started onboarding on the screen. */
+export function onboardingSection(clocks, helpers, now = Date.now()) {
+  if (!clocks?.started) return '';
+  const many = clocks.started > 1;
+  const goal = span(clocks.targetSeconds);
+  const spread = (clock, one) => many ? `Median of ${count(clock.count)} · 90% within ${span(clock.p90)}` : one;
+  const waited = clocks.waitingSince ? span((now - Date.parse(clocks.waitingSince)) / 1000) : '';
+  const agent = clocks.agent
+    ? tile({ label: 'First agent pull request', value: span(clocks.agent.p50), detail: `${spread(clocks.agent, 'From the first sign-in')} · goal ${goal}`, glyph: 'pull-request' }, helpers)
+    : ui.stat({ label: 'First agent pull request', value: 'Not yet', text: true, detail: `Started ${waited} ago · goal ${goal}`, href: '#settings/connections', icon: 'pull-request' }, helpers);
+  const task = [
+    clocks.task.ready ? tile({ label: 'First task pull request', value: span(clocks.task.ready.p50), detail: spread(clocks.task.ready, 'On a repository that was ready'), glyph: 'tasks' }, helpers) : '',
+    clocks.task.afterReadiness ? tile({ label: 'First task pull request', value: span(clocks.task.afterReadiness.p50), detail: spread(clocks.task.afterReadiness, 'After a readiness pull request a person merged'), glyph: 'tasks' }, helpers) : '',
+  ].join('') || (clocks.agent ? ui.stat({ label: 'First task pull request', value: 'Not yet', text: true, detail: 'The checklist names the next step', href: '#settings/connections', icon: 'tasks' }, helpers) : '');
+  return insightsSection('insights-onboarding', 'Onboarding', 'From the first sign-in to a pull request', `<div class="stat-row insights-stats insights-stats-outcomes insights-stats-onboarding">${agent}${task}</div>`, helpers);
+}
+
 function insightsSkeleton(windowName, switcher, helpers) {
   const tiles = (total, kind) => `<div class="stat-row insights-stats${kind ? ` insights-stats-${kind}` : ''}" aria-hidden="true">${'<div class="stat insights-tile-skeleton"><span class="skeleton insights-skeleton-label"></span><span class="skeleton insights-skeleton-value"></span><span class="skeleton insights-skeleton-detail"></span></div>'.repeat(total)}</div>`;
   const table = rows => `<div class="card insights-table-skeleton" aria-hidden="true">${'<div class="insights-skeleton-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>'.repeat(rows)}</div>`;
@@ -438,7 +455,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
   const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}</div>`);
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {
