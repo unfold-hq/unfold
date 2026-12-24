@@ -15,11 +15,11 @@ export type SetupAccount = { id: string; account: string };
 /** A forge or tracker the New project page offers, with the page that connects it and the accounts that work now. */
 export type SetupTool = { kind: string; name: string; href: string | null; state: ToolState; accounts: SetupAccount[] };
 /** A repository Ploeg already knows: `ready` when agents can work in it, and the projects that name it. */
-export type SetupRepository = { key: string; name: string; forge: string; ready: boolean; guide: boolean; projects: string[] };
+export type SetupRepository = { key: string; name: string; forge: string; ready: boolean; projects: string[] };
 /** A Team a project can name, with its spend cap; null when it has none, left out when Ploeg does not say. */
 export type SetupTeam = { id: string; spendCap?: TeamSpendCap | null };
-/** What the New project page offers `user`. `manage` says whether they may add repositories and Lists; `tenants` are those they may add a project to. */
-export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; home: string; forges: SetupTool[]; trackers: SetupTool[]; repositories: SetupRepository[]; teams: SetupTeam[] };
+/** What the New project page offers `user`. `manage` says whether they may add repositories and Lists; `tenants` are those they may add a project to; `lists` are those that belong to a project already. */
+export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; home: string; forges: SetupTool[]; trackers: SetupTool[]; repositories: SetupRepository[]; lists: { connection: string; id: string; project: string }[]; teams: SetupTeam[] };
 
 /**
  * Where one repository of a project stands: `ready`, `needs_guide` when only AGENTS.md is missing, `preparing` while an
@@ -37,7 +37,7 @@ export type SetupOutcome = { project: PublicProject; links: ProjectLinks; proble
 /** A forge people connect from the screen, as far as a project needs it. */
 export type SetupForge = {
   kind: string; tool(user: User): Promise<ScreenTool>; usableConnections(user: User): Promise<SetupAccount[]>;
-  register(user: User, input: unknown): Promise<{ outcome: 'accepted' | 'refused'; message: string; reason: string | null; target: { key: string } | null }>;
+  register(user: User, input: unknown): Promise<{ outcome: 'accepted' | 'refused'; message: string; reason: string | null; checks: { result: string; text: string }[]; target: { key: string } | null }>;
 };
 /** A tracker people connect from the screen, as far as a project needs it. */
 export type SetupTracker = {
@@ -133,9 +133,17 @@ export class ProjectSetup {
     const naming = (key: string) => tenants.flatMap(entry => entry.projects).filter(project => project.targets.includes(key)).map(project => project.name);
     return {
       demo: ploeg.isDemo, manage, tenants: tenants.map(entry => entry.tenant), home: defaultTenant, forges: offeredForges, trackers: offeredTrackers,
-      repositories: repositories.map(repository => ({ key: repository.key, name: named(repository), forge: repository.forge, ready: repository.readiness === 'ready', guide: repository.prepareAvailable === true, projects: naming(repository.key) })),
+      repositories: repositories.map(repository => ({ key: repository.key, name: named(repository), forge: repository.forge, ready: repository.readiness === 'ready', projects: naming(repository.key) })),
+      lists: manage ? this.listsInProjects() : [],
       teams: teams.map(team => ({ id: team.id, ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })),
     };
+  }
+
+  private listsInProjects(): SetupOptions['lists'] {
+    return this.options.links.sources().flatMap(source => {
+      const project = source.clientProject ? this.projects.project(source.clientProject) : undefined;
+      return project && !project.isDefault ? [{ connection: source.connection, id: source.project, project: project.name }] : [];
+    });
   }
 
   /**
@@ -168,7 +176,7 @@ export class ProjectSetup {
     if (lists.length) {
       if (!team) throw new TaskError(409, 'project_without_team', 'The Lists of this project need a Team. Take the Lists off first.');
       if (Array.isArray(targets) && !targets.length) throw new TaskError(409, 'project_without_repository', 'The Lists of this project need a repository. Take the Lists off first.');
-      this.admitHome(user, before.tenant);
+      if (!this.options.steps.manages(user)) throw new TaskError(403, 'forbidden', 'The Lists of this project send their work to its Team and repositories, so only an administrator changes those.');
     }
     this.options.desk.change(user, id, input);
     const problem = lists.length ? await this.attempt(() => this.linkAgain(user, id, lists)) : null;
@@ -310,7 +318,7 @@ export class ProjectSetup {
     const forge = this.options.forges.find(entry => entry.kind === chosen.forge) ?? invalid('Choose the repository from the list.');
     const key = repositoryKeyFor(chosen.repository, new Set(known.map(entry => entry.key)));
     const answer = await forge.register(user, { connection: chosen.connection, repository: chosen.repository, key, dryRun: false });
-    if (answer.outcome === 'refused' || !answer.target) throw new TaskError(422, 'target_refused', answer.message);
+    if (answer.outcome === 'refused' || !answer.target) throw new TaskError(422, 'target_refused', [answer.message, ...answer.checks.filter(check => check.result === 'fail').map(check => check.text)].filter(Boolean).join(' '));
     await this.options.joinRepositories();
     return answer.target.key;
   }

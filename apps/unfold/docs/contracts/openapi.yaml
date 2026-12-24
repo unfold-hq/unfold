@@ -1851,7 +1851,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, title, state, team, pullRequestUrl, startedAt, startedBy]
+                      required: [id, title, state, team, pullRequestUrl, startedAt, startedBy, list]
                       properties:
                         id: { type: string }
                         title: { type: string }
@@ -1859,7 +1859,8 @@ paths:
                         team: { type: string }
                         pullRequestUrl: { type: string, description: 'Empty while there is no pull request.' }
                         startedAt: { type: string, format: date-time }
-                        startedBy: { type: string }
+                        startedBy: { type: string, description: 'Who started it from the project; empty for a task from a List.' }
+                        list: { type: string, description: 'The List its task came from; empty for work a person started from the project.' }
                   started: { type: integer, minimum: 0 }
                   workError: { type: string }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -9930,7 +9931,7 @@ components:
         spendCap: { type: [object, 'null'], description: 'Its spend cap as Ploeg reports it: null when it has none, left out when Ploeg does not say.', additionalProperties: true }
     ProjectOptions:
       type: object
-      required: [demo, manage, tenants, home, forges, trackers, repositories, teams]
+      required: [demo, manage, tenants, home, forges, trackers, repositories, lists, teams]
       properties:
         demo: { type: boolean }
         manage: { type: boolean }
@@ -9942,14 +9943,17 @@ components:
           type: array
           items:
             type: object
-            required: [key, name, forge, ready, guide, projects]
+            required: [key, name, forge, ready, projects]
             properties:
               key: { type: string }
               name: { type: string, example: acme/website }
               forge: { type: string }
               ready: { type: boolean }
-              guide: { type: boolean, description: 'Whether Ploeg can open a pull request that adds AGENTS.md.' }
               projects: { type: array, items: { type: string }, description: 'The names of the projects that name it.' }
+        lists:
+          type: array
+          description: 'The Lists that belong to a project already; empty for whoever may not add one.'
+          items: { type: object, required: [connection, id, project], properties: { connection: { type: string }, id: { type: string }, project: { type: string } } }
         teams: { type: array, items: { $ref: '#/components/schemas/ProjectTeam' } }
     ProjectRepositoryChoice:
       type: object

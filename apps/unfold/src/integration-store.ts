@@ -18,7 +18,7 @@ export type ClientProject = { id: string; tenant: string; client?: string; slug:
 /** A file kept on a Client Project, without its content. */
 export type ProjectFile = { id: string; name: string; bytes: number; sha256: string; addedAt: string; addedBy: string };
 /** A Work Item started from a Client Project. */
-export type ProjectWork = { workItemId: string; startedAt: string; startedBy: string };
+export type ProjectWork = { workItemId: string; startedAt: string; startedBy: string; list: string };
 
 /** The name of each Tenant's default Client Project, the one without a Client. */
 export const ownWorkName = 'Own work';
@@ -36,7 +36,7 @@ const tables = `
   CREATE TABLE IF NOT EXISTS repository_grants (client_project_id TEXT NOT NULL REFERENCES client_projects(id), repository_id TEXT NOT NULL REFERENCES repositories(id), granted_at TEXT NOT NULL, granted_by TEXT NOT NULL, PRIMARY KEY (client_project_id, repository_id));
   CREATE INDEX IF NOT EXISTS repository_grants_repository ON repository_grants(repository_id);
   CREATE TABLE IF NOT EXISTS client_project_files (id TEXT PRIMARY KEY, client_project_id TEXT NOT NULL REFERENCES client_projects(id), name TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, content BLOB NOT NULL, added_at TEXT NOT NULL, added_by TEXT NOT NULL, UNIQUE (client_project_id, name));
-  CREATE TABLE IF NOT EXISTS client_project_work (work_item_id TEXT PRIMARY KEY, client_project_id TEXT NOT NULL REFERENCES client_projects(id), started_at TEXT NOT NULL, started_by TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS client_project_work (work_item_id TEXT PRIMARY KEY, client_project_id TEXT NOT NULL REFERENCES client_projects(id), started_at TEXT NOT NULL, started_by TEXT NOT NULL, list TEXT NOT NULL DEFAULT '');
   CREATE INDEX IF NOT EXISTS client_project_work_project ON client_project_work(client_project_id, started_at);
 `;
 const sourcesTable = 'CREATE TABLE tracker_connection_sources (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, tenant TEXT NOT NULL, client TEXT, client_project_id TEXT REFERENCES client_projects(id), created_at TEXT NOT NULL, body TEXT NOT NULL)';
@@ -58,6 +58,12 @@ function transaction(db: DatabaseSync, work: () => void, foreignKeysOff = false)
   if (foreignKeysOff) db.exec('PRAGMA foreign_keys=OFF');
   db.exec('BEGIN IMMEDIATE');
   try { work(); db.exec('COMMIT'); } catch (error) { db.exec('ROLLBACK'); throw error; } finally { if (foreignKeysOff) db.exec('PRAGMA foreign_keys=ON'); }
+}
+
+/** Adds to `client_project_work` the List a Work Item came from. An Unfold from before it writes rows without one. */
+function addWorkList(db: DatabaseSync): void {
+  const columns = (db.prepare('PRAGMA table_info(client_project_work)').all() as { name: string }[]).map(column => column.name);
+  if (!columns.includes('list')) db.exec("ALTER TABLE client_project_work ADD COLUMN list TEXT NOT NULL DEFAULT ''");
 }
 
 /**
@@ -174,6 +180,7 @@ function placeInOwnWork(db: DatabaseSync, at: string): void {
 export function ensureIntegrationSchema(db: DatabaseSync, at: string): ConnectionReconcile {
   db.exec(tables);
   const reconciled = reconcileTrackerConnections(db);
+  addWorkList(db);
   reshapeSources(db);
   placeInOwnWork(db, at);
   reshapeRepositories(db);
@@ -278,14 +285,14 @@ export class ClientProjects {
   /** Takes a file off a Client Project; false when it has no such file. */
   removeFile(id: string, fileId: string): boolean { return Number(this.db.prepare('DELETE FROM client_project_files WHERE client_project_id=? AND id=?').run(id, fileId).changes) > 0; }
 
-  /** Records that a Work Item was started from a Client Project. A replayed start and a project removed meanwhile change nothing. */
-  recordWork(id: string, workItemId: string, by: string, at: string): void {
-    this.db.prepare('INSERT OR IGNORE INTO client_project_work(work_item_id,client_project_id,started_at,started_by) SELECT ?,id,?,? FROM client_projects WHERE id=?').run(workItemId, at, by, id);
+  /** Records that a Work Item belongs to a Client Project: started there by a person, or from a task in one of its Lists. A Work Item keeps the first project it is recorded for, and a project removed meanwhile changes nothing. */
+  recordWork(id: string, workItemId: string, { by, at, list = '' }: { by: string; at: string; list?: string }): void {
+    this.db.prepare('INSERT OR IGNORE INTO client_project_work(work_item_id,client_project_id,started_at,started_by,list) SELECT ?,id,?,?,? FROM client_projects WHERE id=?').run(workItemId, at, by, list, id);
   }
 
-  /** The newest `limit` Work Items started from a Client Project and how many there are. */
+  /** The newest `limit` Work Items of a Client Project and how many there are. */
   work(id: string, limit: number): { items: ProjectWork[]; total: number } {
-    const items = this.db.prepare('SELECT work_item_id AS workItemId, started_at AS startedAt, started_by AS startedBy FROM client_project_work WHERE client_project_id=? ORDER BY started_at DESC, work_item_id DESC LIMIT ?').all(id, limit).map(row => ({ ...row }) as ProjectWork);
+    const items = this.db.prepare('SELECT work_item_id AS workItemId, started_at AS startedAt, started_by AS startedBy, list FROM client_project_work WHERE client_project_id=? ORDER BY started_at DESC, work_item_id DESC LIMIT ?').all(id, limit).map(row => ({ ...row }) as ProjectWork);
     return { items, total: (this.db.prepare('SELECT count(*) AS n FROM client_project_work WHERE client_project_id=?').get(id) as { n: number }).n };
   }
 

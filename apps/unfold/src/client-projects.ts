@@ -21,8 +21,8 @@ const targetPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; budgetUsd: number | null; files: ProjectFile[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
 /** The Client Projects of one Tenant. `visible` says whether the Tenant has a Client; `mayEdit` whether the person may add and change projects there. */
 export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[] };
-/** A Work Item started from a project, as the person's Teams let them see it. */
-export type StartedWork = { id: string; title: string; state: string; team: string; pullRequestUrl: string; startedAt: string; startedBy: string };
+/** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. */
+export type StartedWork = { id: string; title: string; state: string; team: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
 /** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`. */
 export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; started: number; workError: string };
 /** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get. */
@@ -119,13 +119,15 @@ export class ProjectDesk {
   private readonly ploeg: ProjectPloeg;
   private readonly now: () => string;
   private readonly release: (user: User, project: ClientProject) => void;
-  constructor({ projects, reach, tenants, ploeg, release, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; now?: () => string }) {
+  private readonly arrivals: (user: User, project: ClientProject) => Promise<void>;
+  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; now?: () => string }) {
     this.projects = projects;
     this.reach = reach;
     this.tenants = tenants;
     this.ploeg = ploeg;
     this.now = now;
     this.release = release;
+    this.arrivals = arrivals;
   }
 
   private mayEdit(user: User, tenant: string): boolean { return user.role !== 'viewer' && (!this.reach.enforced || actsFor(user, { tenant })); }
@@ -169,13 +171,14 @@ export class ProjectDesk {
     return this.reach.reachedTenants(user).map(tenant => ({ tenant, visible: this.projects.visible(tenant), mayEdit: this.mayEdit(user, tenant), projects: this.projects.list(tenant).map(project => this.present(project)) }));
   }
 
-  /** One project with the newest work started from it, read from Ploeg as the person; work of Teams they are not in is left out. */
+  /** One project with its newest work, started there or from a task in its Lists, read from Ploeg as the person; work of Teams they are not in is left out. */
   async detail(user: User, id: string): Promise<ProjectDetail> {
     const project = this.found(user, id);
+    await this.arrivals(user, project).catch(() => undefined);
     const { items, total } = this.projects.work(id, workShown);
     const read = await Promise.allSettled(items.map(async entry => {
       const { item } = await this.ploeg.detail(user, entry.workItemId);
-      return { id: item.id, title: item.title, state: item.state, team: item.team, pullRequestUrl: item.pullRequest?.url ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy };
+      return { id: item.id, title: item.title, state: item.state, team: item.team, pullRequestUrl: item.pullRequest?.url ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
     }));
     const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
     return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []), started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '' };
@@ -266,7 +269,7 @@ export class ProjectDesk {
 
   /** Records a Work Item Ploeg admitted from a project and sends it the project's files. A file that fails never undoes the start; the answer says why. */
   async started(user: User, projectId: string, workItemId: string): Promise<SentFiles> {
-    this.projects.recordWork(projectId, workItemId, user.name, this.now());
+    this.projects.recordWork(projectId, workItemId, { by: user.name, at: this.now() });
     const sent: SentFiles = { stored: [], failed: [] };
     const name = this.projects.project(projectId)?.name ?? '';
     for (const file of this.projects.files(projectId)) {
