@@ -182,7 +182,6 @@ jobs:
       unfold-agent-digest: ${{ steps.digest.outputs.digest-unfold-agent }}
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         name: [unfold, unfold-agent]
     env:
