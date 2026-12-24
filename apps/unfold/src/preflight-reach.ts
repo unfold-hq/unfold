@@ -1,9 +1,11 @@
 import { connect } from 'node:net';
+import { deliveryPublishers, findDeliveryPublisher } from './delivery-publishers/index.ts';
+import { underAddress } from './delivery-publishers/shared.ts';
 import type { Finding } from './preflight.ts';
 import type { KubernetesClient } from './runtime/kubernetes.ts';
 
 type Credential = { namespace: string; name: string; key: string };
-type Forge = { value: string; kind: 'forgejo' | 'gitlab' | 'github'; url: string; token?: Credential };
+type Forge = { value: string; kind: string; url: string; token?: Credential };
 
 /** The addresses the values name and the Secret keys that open them, at the paths a person sets them. */
 export type ReachValues = {
@@ -33,7 +35,6 @@ const pass = (subject: string, found: string): Finding => ({ status: 'PASS', sub
 const fail = (subject: string, found: string, fix: string): Finding => ({ status: 'FAIL', subject, found, fix });
 const warn = (subject: string, found: string, fix: string): Finding => ({ status: 'WARN', subject, found, fix });
 const printable = (text: string) => text.replace(/[^\x20-\x7e]/g, '').slice(0, 200);
-const under = (base: string, path: string) => `${base.replace(/\/+$/, '')}${path}`;
 const shown = (url: string) => { const { origin, pathname } = new URL(url); return printable(`${origin}${pathname === '/' ? '' : pathname}`); };
 const parsed = (text: string): any => { try { return JSON.parse(text); } catch { return undefined; } };
 const gatewayValue = 'ploeg.executor.litellm.adminUrl';
@@ -72,7 +73,7 @@ const olderThan = (version: string, floor: number[]) => {
 
 async function modelGateway(values: ReachValues, { url, key }: NonNullable<ReachValues['gateway']>, read: ReadCredential): Promise<Finding[]> {
   const subject = gatewayValue;
-  const readiness = await get(under(url, '/health/readiness'));
+  const readiness = await get(underAddress(url, '/health/readiness'));
   if ('failure' in readiness) return [fail(subject, `${readiness.failure}.`, openRoute)];
   const state = parsed(readiness.text);
   if (typeof state?.db !== 'string') return [fail(subject, `${shown(url)} answers HTTP ${readiness.status} to /health/readiness, not as a LiteLLM gateway does.`, 'Set it to the root address of LiteLLM, without /v1.')];
@@ -80,7 +81,7 @@ async function modelGateway(values: ReachValues, { url, key }: NonNullable<Reach
   const credential = await read(key);
   if (!credential) return [pass(subject, `LiteLLM answers at ${shown(url)}, with its database.`)];
   const headers = { authorization: `Bearer ${credential}` };
-  const [details, keys, served] = await Promise.all([get(under(url, '/health/readiness/details'), headers), get(under(url, '/key/list?page=1&size=1'), headers), get(under(url, '/v1/models'), headers)]);
+  const [details, keys, served] = await Promise.all([get(underAddress(url, '/health/readiness/details'), headers), get(underAddress(url, '/key/list?page=1&size=1'), headers), get(underAddress(url, '/v1/models'), headers)]);
   if ('failure' in keys || keys.status !== 200) return [fail(subject, `LiteLLM does not let the key in Secret ${key.name} manage keys (${'failure' in keys ? keys.failure : `HTTP ${keys.status}`}).`, `Put LiteLLM's master key in key ${key.key} of Secret ${key.name}.`)];
   const version = String(state.litellm_version ?? ('text' in details ? parsed(details.text)?.litellm_version : undefined) ?? '');
   const floor = oldestGateway.join('.');
@@ -102,14 +103,14 @@ function models(values: ReachValues, served: Answer): Finding[] {
 
 async function inference(url: string): Promise<Finding[]> {
   const subject = inferenceValue;
-  const answer = await get(under(url, '/models'));
+  const answer = await get(underAddress(url, '/models'));
   if ('failure' in answer) return [fail(subject, `${answer.failure}.`, openRoute)];
   if ([200, 401, 403].includes(answer.status)) return [pass(subject, `${shown(url)} answers from this namespace. Agent workspaces reach it through workspaceEgress.`)];
   return [fail(subject, `${shown(url)} answers HTTP ${answer.status} to /models.`, 'Set it to the address of the gateway that ends in /v1.')];
 }
 
 async function issuer({ value, url }: ReachValues['issuers'][number]): Promise<Finding> {
-  const answer = await get(under(url, '/.well-known/openid-configuration'));
+  const answer = await get(underAddress(url, '/.well-known/openid-configuration'));
   if ('failure' in answer) return fail(value, `${answer.failure}.`, openRoute);
   const discovery = answer.status === 200 ? parsed(answer.text) : undefined;
   if (typeof discovery?.issuer !== 'string') return fail(value, `${shown(url)} answers HTTP ${answer.status} to /.well-known/openid-configuration, without an issuer.`, 'Copy the issuer from the provider\'s OpenID configuration.');
@@ -117,21 +118,17 @@ async function issuer({ value, url }: ReachValues['issuers'][number]): Promise<F
   return pass(value, `${shown(url)} answers and names the same issuer.`);
 }
 
-const forgeAccount: Record<Forge['kind'], (url: string, token: string) => { url: string; headers: Record<string, string> }> = {
-  forgejo: (url, token) => ({ url: under(url, '/api/v1/user'), headers: { authorization: `token ${token}` } }),
-  gitlab: (url, token) => ({ url: under(url, '/api/v4/user'), headers: { 'private-token': token } }),
-  github: (url, token) => ({ url: new URL(url).hostname === 'github.com' ? 'https://api.github.com/user' : under(url, '/api/v3/user'), headers: { authorization: `Bearer ${token}` } }),
-};
-
 async function forge({ value, kind, url, token }: Forge, read: ReadCredential): Promise<Finding> {
   const credential = token && await read(token);
-  const request = forgeAccount[kind](url, credential ?? '');
+  const adapter = findDeliveryPublisher(kind);
+  if (!adapter) return fail(value, `Unfold knows no forge called ${printable(kind)}.`, `Use one of ${deliveryPublishers().map(known => known.kind).join(', ')}.`);
+  const request = adapter.accountRequest(url, credential ?? '');
   const answer = await get(request.url, credential ? request.headers : {});
   if ('failure' in answer) return fail(value, `${answer.failure}.`, openRoute);
   if (!credential) return answer.status < 500 ? pass(value, `${shown(url)} answers.`) : fail(value, `${shown(url)} answers HTTP ${answer.status}.`, openRoute);
   if (answer.status === 200 || answer.status === 403) return pass(value, `${shown(url)} answers and knows the token in Secret ${token!.name}.`);
   if (answer.status === 401) return fail(value, `${shown(url)} refuses the token in Secret ${token!.name}.`, `Put a valid token in key ${token!.key} of that Secret.`);
-  return fail(value, `${shown(url)} answers HTTP ${answer.status} to ${new URL(request.url).pathname}, not as ${kind} does.`, `Set ${value} to the root address of the forge.`);
+  return fail(value, `${shown(url)} answers HTTP ${answer.status} to ${new URL(request.url).pathname}, not as ${adapter.label} does.`, `Set ${value} to the root address of the forge.`);
 }
 
 function fetchedFrom(url: string, rewrites: ReachValues['gitRewrites']): string {
@@ -144,7 +141,7 @@ async function repository({ id, url, baseBranch }: ReachValues['repositories'][n
   const source = fetchedFrom(url, values.gitRewrites);
   const secret = values.repositoryCredential;
   const [username, password] = secret ? await Promise.all(['username', 'password'].map(key => read({ ...secret, key }))) : [];
-  const answer = await get(under(source, '/info/refs?service=git-upload-pack'), username && password ? { authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}` } : {});
+  const answer = await get(underAddress(source, '/info/refs?service=git-upload-pack'), username && password ? { authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}` } : {});
   if ('failure' in answer) return fail(subject, `${answer.failure}.`, openRoute);
   const account = username && password ? `the account in Secret ${secret!.name}` : 'an anonymous reader';
   if (answer.status !== 200 || !answer.text.includes('service=git-upload-pack')) return fail(subject, `${shown(source)} answers HTTP ${answer.status} to ${account}, so git cannot clone it.`, 'Correct the URL, or give an account that may read this repository in workspaceGitSecretName.');

@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import type { Finding } from '../src/preflight.ts';
+import { findDeliveryPublisher } from '../src/delivery-publishers/index.ts';
 import { checkReach, credentialReader, type ReachValues } from '../src/preflight-reach.ts';
 
 type Reply = { status?: number; body?: unknown; headers?: Record<string, string> };
@@ -122,6 +123,8 @@ test('each forge is asked for the account behind its token', async context => {
   }
   assert.equal(requests.length, 9);
   says((await checkReach(values({ forges: [{ value: 'ploeg.executor.gitlab.url', kind: 'gitlab', url: `${url}/other`, token: { namespace: 'unfold', name: 'agent-builder-token', key: 'TOKEN' } }] }), credentials({ 'agent-builder-token/TOKEN': 'good' })))[0], 'FAIL', /HTTP 404/, /root address/);
+  says((await checkReach(values({ forges: [{ value: 'ploeg.executor.other.url', kind: 'other', url }] }), credentials({})))[0], 'FAIL', /knows no forge called other/, /forgejo, github, gitlab/);
+  assert.deepEqual(['https://github.com', 'https://github.example/'].map(address => findDeliveryPublisher('github')!.accountRequest(address, 'good').url), ['https://api.github.com/user', 'https://github.example/api/v3/user']);
 });
 
 test('a repository is read the way git clones it, through the rewrite and with the read account', async context => {
