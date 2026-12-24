@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const dockerfile = await readFile(fileURLToPath(new URL('../Dockerfile', import.meta.url)), 'utf8');
+const agentDockerfile = await readFile(fileURLToPath(new URL('../ops/agent/Dockerfile', import.meta.url)), 'utf8');
 
 function installedInTheImage(): string[] {
   const install = /apk add [^\n]*--root \/rootfs [^\n]*\\\n\s+([^\\]+)\\/.exec(dockerfile);
@@ -29,6 +30,14 @@ test('git in the image uses the libcurl that speaks HTTP and HTTPS only, so SQLi
   const packages = installedInTheImage();
   assert.ok(packages.includes('git'));
   assert.ok(packages.includes('libcurl-minimal'), 'without it git pulls in libcurl-openssl4, whose LDAP and Kerberos stack carries sqlite-libs');
+});
+
+test('git in the agent image uses the same libcurl, and its build stops when sqlite-libs comes back or git cannot open an HTTPS connection', () => {
+  const install = /^RUN apk add --no-cache ([^\\\n]*\bgit\b[^\\\n]*)/m.exec(agentDockerfile);
+  assert.ok(install, 'the agent image installs git');
+  assert.ok(install[1].split(/\s+/).includes('libcurl-minimal'));
+  assert.match(agentDockerfile, /&& ! apk info -e sqlite-libs/);
+  assert.match(agentDockerfile, /^RUN git ls-remote https:\/\/127\.0\.0\.1:1\/ 2>&1 \| grep 'Failed to connect'$/m);
 });
 
 test('the image build accepts a git that speaks HTTPS and stops on one that does not', async () => {
