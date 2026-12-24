@@ -60,6 +60,8 @@ function configuredUrl(value: string, name: string): string {
   return value.replace(/\/$/, '');
 }
 
+const oauthScopeToken = /^[!#-\[\]-~]{1,200}$/;
+
 function oidcExchange(value: any): { audiences: string[]; match: 'subject' | 'email'; provision: boolean } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('auth.oidc.exchange must be an object');
   const unknown = Object.keys(value).find(key => !['audiences', 'match', 'provision'].includes(key));
@@ -599,7 +601,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     if (!oidc || typeof oidc !== 'object' || Array.isArray(oidc)) throw new Error('auth.oidc must be an object');
     if (typeof oidc.clientId !== 'string' || !/^[A-Za-z0-9_.:-]{1,200}$/.test(oidc.clientId)) throw new Error('auth.oidc.clientId must be the application client id');
     const scopes = oidc.scopes ?? ['openid', 'email', 'profile'];
-    if (!Array.isArray(scopes) || !scopes.length || scopes.length > 20 || scopes.some((scope: unknown) => typeof scope !== 'string' || !/^[a-z_:.-]{1,64}$/.test(scope)) || !scopes.includes('openid')) throw new Error('auth.oidc.scopes must list scope names including openid');
+    if (!Array.isArray(scopes) || !scopes.length || scopes.length > 20 || scopes.some((scope: unknown) => typeof scope !== 'string' || !oauthScopeToken.test(scope)) || !scopes.includes('openid')) throw new Error('auth.oidc.scopes must list scope names including openid');
     const roles: Record<string, string[]> = { admin: ['unfold-admins'], operator: ['unfold-operators'], viewer: ['unfold-viewers'], ...(oidc.roles ?? {}) };
     for (const role of ['admin', 'operator', 'viewer']) if (!Array.isArray(roles[role]) || roles[role].length > 20 || roles[role].some((group: unknown) => typeof group !== 'string' || !/^[A-Za-z0-9_.:@ -]{1,100}$/.test(group))) throw new Error(`auth.oidc.roles.${role} must list group names`);
     for (const key of ['roleClaim', 'groupsClaim', 'displayName', 'clientSecretEnv']) if (oidc[key] !== undefined && (typeof oidc[key] !== 'string' || !oidc[key] || oidc[key].length > 100)) throw new Error(`auth.oidc.${key} must be a short string`);
