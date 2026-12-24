@@ -221,9 +221,9 @@ const questionClip = 180;
 function questionLine(entry) {
   const question = entry.question;
   if (!question?.text) return '';
-  const who = question.role ? `The ${question.role}` : 'An agent';
+  const who = question.beforeStart ? 'Ploeg' : question.role ? `The ${question.role}` : 'An agent';
   const shown = question.text.length > questionClip ? `${question.text.slice(0, questionClip - 1)}…` : question.text;
-  return `<span class="now-why now-question" title="${escape(`${who} ${question.typed ? 'asks' : 'needs'}: “${question.text}”`)}">${icon('help-circle')}<span data-private>${escape(`“${shown}”`)}</span></span>`;
+  return `<span class="now-why now-question" title="${escape(`${who} ${question.beforeStart === 'too_big' ? 'suggests' : question.typed ? 'asks' : 'needs'}: “${question.text}”`)}">${icon('help-circle')}<span data-private>${escape(`“${shown}”`)}</span></span>`;
 }
 
 function disagreementChip(entry) {

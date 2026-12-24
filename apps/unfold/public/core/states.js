@@ -540,7 +540,7 @@ export function auditEvent(entry) {
     case 'work_item.withdrawn': return event('Withdrawn', 'neutral', 'circle-slash', withdrawnReason(reason) || said);
     case 'work_item.leased':
     case 'work_item.active': return event('Running', 'live', 'runs', said);
-    case 'work_item.needs_human': return event('Needs you', 'attention', 'alert', said);
+    case 'work_item.needs_human': return event('Needs you', 'attention', 'alert', /^premise check: /i.test(reason) ? 'Waits for your answer before it starts' : said);
     case 'work_item.awaiting_review': return event('Ready for your review', 'review', 'pull-request', said);
     case 'work_item.done': return event('Done', 'success', 'check-circle', reason === 'pull request merged' ? 'The pull request was merged' : said);
     case 'work_item.stale': return event('Stopped retrying', 'severe', 'clock', said);

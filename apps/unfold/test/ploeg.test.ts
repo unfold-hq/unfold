@@ -247,6 +247,19 @@ test('the tasks a queued Work Item waits for reach its page and Now', async t =>
   assert.equal(active.some(row => row.id !== '103' && 'waitingFor' in row), false);
 });
 
+test('what Ploeg asks before the first Run reaches the Work Item and its Now row as a question', async t => {
+  const upstreamApi = await upstream(t);
+  const premiseCheck = { verdict: 'ask', question: 'Which day do we close early?', reason: 'The task names no day.', model: 'free-model', attempts: 1, checkedAt: '2026-09-20T10:05:00Z' };
+  const parked = { state: 'needs_human', latestShift: null, premiseCheck };
+  Object.assign(upstreamApi.details['103'].item, parked);
+  Object.assign(upstreamApi.details['103'], { shifts: [], runs: [] });
+  const ploeg = client(upstreamApi.config);
+  assert.deepEqual((await ploeg.detail(admin, '103')).item.premiseCheck, { verdict: 'ask', question: 'Which day do we close early?', reason: 'The task names no day.', checkedAt: '2026-09-20T10:05:00Z' });
+  const row = (await ploeg.now(admin)).waiting.find(entry => entry.id === '103');
+  assert.equal(row?.question?.text, 'Which day do we close early?');
+  assert.equal(row?.question?.beforeStart, 'ask');
+});
+
 test('unsupported versions, redirects, oversized payloads and observed costs without usage remain unavailable', async t => {
   const upstreamApi = await upstream(t);
   const ploeg = client(upstreamApi.config);

@@ -147,6 +147,18 @@ test('each trigger occurrence is sent once, also when Ploeg events are read agai
   assert.ok(!f.sent.some(entry => readable(entry).includes('locale')));
 });
 
+test('a question Ploeg asks before the first Run is a question notice, and never quotes it', async () => {
+  const f = fixture();
+  const ann = f.user('ann');
+  await optIn(f, ann, ['ntfy'], ['question']);
+  await f.notify.tick();
+  f.facts['7'] = facts('Close early', { shifts: [] });
+  f.events.push({ ...event('1', 'work_item.needs_human', '7'), detail: { reason: 'premise check: ask: Which day?' } });
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => JSON.parse(entry.body.toString()).title), ['A question waits for you']);
+  assert.ok(!f.sent.some(entry => readable(entry).includes('Which day')));
+});
+
 test('a budget notice names the highest share crossed once per Shift, never an amount', async () => {
   const f = fixture();
   const ann = f.user('ann');
