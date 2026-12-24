@@ -28,7 +28,7 @@ Docs, the API and the glossary use the Ploeg term. Screens may use a friendlier 
 
 Ploeg term: [Work Item](glossary.md#work-item). Ploeg publishes it in `operator-api.v1.schema.json` `/$defs/item/properties/state`, `operator-api.v1.schema.json` `/$defs/factsWorkItem/properties/state`, `taskspec.v1.schema.json` `/$defs/workItem/properties/state`, `tracker-execution.v1.schema.json` `/$defs/item/properties/state`.
 
-Unfold accepts: apps/unfold/src/ploeg.ts `ploegAccepted.workItemStates`. Screen words: apps/unfold/public/core/states.js `workItemStates`; the stage strip from apps/unfold/public/core/stages.js `workStages`, without a Run card.
+Unfold accepts: apps/unfold/src/ploeg.ts `ploegAccepted.workItemStates`. Screen words: apps/unfold/public/core/states.js `workItemStates`; the stages from apps/unfold/public/core/stages.js `workStages`, without a Run card.
 
 MCP: passes Unfold's state through as `state` in unfold_now, unfold_find_work and unfold_get_work; unfold_find_work's `state` filter accepts both `active` and `leased`.
 

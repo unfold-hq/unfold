@@ -109,6 +109,35 @@ Each check prints `PASS`, `SKIP` or `FAIL` with its reason. No answer, a status 
 | `tests.networkPolicy.enabled` | `false` | Adds the NetworkPolicy `<release>-smoke-test`, created before the pod and removed with it, which admits the test pod to the workbench pods' `http` port. The chart renders no NetworkPolicy for the workbench itself, so turn this on only where a policy of your own already isolates the workbench pods: on a workbench no policy selects, this one would isolate it and refuse every other caller while the test runs. A namespace that also denies egress must allow the test pod DNS and the workbench port. |
 | `tests.resources` | 10m/64Mi requests, 500m/128Mi limits | The test container. |
 
+## Start check on upgrade
+
+Unfold runs one replica with the `Recreate` strategy, because its SQLite database has one writer. The old pod therefore stops before the new one starts, and a version that does not start with your settings would leave nothing running. So `helm upgrade` first starts the new version next to the running one: the pre-upgrade hook pod `<release>-start-check` runs the new image with the new configuration, the same environment variables and the same Secrets as the workbench, on an empty data directory in memory. It answers its own `/readyz`, stops, and only then does Helm change anything.
+
+When it does not start, the upgrade fails, the running version keeps working, and the pod stays for you to read:
+
+```sh
+kubectl logs <release>-start-check -n <namespace>
+kubectl describe pod <release>-start-check -n <namespace>
+```
+
+The log says in one line what Unfold refused. Without a log the pod never started, and `describe` says why: an image that cannot be pulled, or a Secret or key that does not exist. Fix the values and upgrade again; the next upgrade replaces the pod.
+
+The pod has no Kubernetes token, does not mount the data volume and makes no HTTP call to anything your settings name, so it never acts on Ploeg, the gateway, a forge or a tracker. It prefers the node the workbench runs on, so the new image is already there when the workbench moves.
+
+What it does not show:
+
+- Whether the new version opens your database, such as a valid store key that is not the key the database was written with. Back up before you upgrade.
+- Whether Ploeg, the gateway or a tracker answers. The [smoke test](#smoke-test) and the Status page show that after the upgrade.
+- A setting that depends on a Secret this same upgrade creates through `externalSecrets`, or on a folder that only the workbench mounts. A failure that may come from there is logged as `start_check.undecided` and does not stop the upgrade.
+
+There is no check on a first install or on `helm rollback`, and Argo CD, which renders the chart as an install, has none.
+
+| Value | Default | Sets |
+| --- | --- | --- |
+| `startCheck.enabled` | `true` | Runs the check before an upgrade. |
+| `startCheck.timeoutSeconds` | `240` | How long the pod may take, image pull and waiting for a Secret included. Keep it below the timeout of `helm upgrade` or your HelmRelease, five minutes by default. |
+| `startCheck.resources` | 10m/128Mi requests, 1/512Mi limits | The check container. |
+
 ## Product events and export
 
 Unfold records product events from the browser in its own database ([RFC-0001](../../../../../docs/design/rfc-0001-product-events-and-confusion-signals.md)). Recording is on by default and nothing leaves the install until you name a collector.

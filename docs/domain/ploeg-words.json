@@ -26,7 +26,7 @@
       },
       "unfold": {
         "accepts": "apps/unfold/src/ploeg.ts `ploegAccepted.workItemStates`",
-        "labels": "apps/unfold/public/core/states.js `workItemStates`; the stage strip from apps/unfold/public/core/stages.js `workStages`, without a Run card"
+        "labels": "apps/unfold/public/core/states.js `workItemStates`; the stages from apps/unfold/public/core/stages.js `workStages`, without a Run card"
       },
       "mcp": "passes Unfold's state through as `state` in unfold_now, unfold_find_work and unfold_get_work; unfold_find_work's `state` filter accepts both `active` and `leased`",
       "values": [

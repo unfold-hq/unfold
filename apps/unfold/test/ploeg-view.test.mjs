@@ -294,7 +294,6 @@ test('a duration that also counts working hours says so, and never reads as if n
 
 test('with more than one attempt the page says which figures are of all attempts and which of this one', () => {
   const card = { workItemId: '50', state: 'awaiting_review', totals: { runs: 3, shifts: 2, costUsd: 2.5 }, roles: [], plays: [] };
-  assert.match(detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review', card })), /2 attempts · 3 Runs · US\$\s2,50/);
   const spend = shown => statusFacts(shown, card, {}).flatMap(group => group.facts).find(fact => fact.label === 'Spend').detailHtml;
   assert.match(spend(detail()), /This attempt · Settled/);
   assert.doesNotMatch(spend({ ...detail(), shifts: detail().shifts.slice(0, 1) }), /This attempt/);
@@ -307,6 +306,28 @@ test('work that no tracker holds never points at one', () => {
   const withdrawn = provider => { const shown = detail(); return detailMarkup({ ...shown, item: { ...shown.item, provider, state: 'withdrawn' } }, model({ detailId: '50', lane: 'closed' })); };
   assert.match(withdrawn('vikunja'), /To start again, assign the task to the Team in Vikunja\./);
   assert.match(withdrawn('manual'), /To do it after all, start new work with the same text\./);
+});
+
+test('the status panel shows the row of steps and what is known, and keeps every figure one click away', () => {
+  const html = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review' }));
+  const panel = html.slice(html.indexOf('id="work-status"'), html.indexOf('</section>', html.indexOf('id="work-status"')));
+  assert.match(panel, /<span class="work-status-total"/);
+  assert.match(panel, /<p class="work-known">US\$[^<]*1,23[^<]* of US\$[^<]*2,50<\/p>/, 'no checks, diff or approval are known, so none is named');
+  assert(panel.indexOf('class="step-row"') < panel.indexOf('id="work-figures-50"'));
+  assert.match(panel, /<details class="disclosure plain" id="work-figures-50"><summary>/);
+  assert.match(panel, /data-action="work-run" data-id="14"/);
+  assert.doesNotMatch(panel, /data-id="12"/, 'a Run of an earlier attempt is no step of this one');
+  const flying = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review', flags: { 'work.live-view': true } }));
+  assert.doesNotMatch(flying, /class="step-row"/, 'the live view draws its own stages');
+});
+
+test('what an attempt cost never drops when its last Run ends before the cost settles', () => {
+  const amounts = (state, runs) => /<p class="work-known">([^<]*)/.exec(detailMarkup({ ...detail(), item: { ...detail().item, state }, shifts: [{ ...detail().shifts[0], spentUsd: 0.05, closedAt: state === 'leased' ? null : later }], runs }, model({ detailId: '50', lane: 'open' })))?.[1].replace(/\s/g, ' ');
+  const [reviewer, builder] = detail().runs;
+  const cost = (run, costUsd, costStatus = 'observed') => ({ ...run, costStatus, usage: { costUsd } });
+  assert.match(amounts('leased', [{ ...reviewer, state: 'running', finishedAt: null, verdict: '', outcome: null, costStatus: 'unknown', usage: null }, cost(builder, 0.22)]), /0,22 so far of/);
+  assert.match(amounts('awaiting_review', [cost(reviewer, 0.07), cost(builder, 0.22)]), /0,29 of/);
+  assert.match(amounts('awaiting_review', [{ ...reviewer, costStatus: 'unknown', usage: null }, cost(builder, 0.22)]), /0,22 so far of/, 'a Run without a reported cost leaves the amount open');
 });
 
 test('a ready-for-review item whose CI did not pass says it is not ready, lists the checks and leads with them, not the review', () => {
