@@ -130,6 +130,7 @@ MCP: unfold_get_work passes `closeReason` through on each Shift; unfold_now and 
 | `pull_request_merged` | A person merged the pull request | — | same |  |
 | `plan_exhausted` | Every planned Round ran | Every Round ran, no result | same |  |
 | `nothing_changed` | The writer changed nothing | The writer changed nothing | same | Accepted ahead of Ploeg: Ploeg sends it from the first release with ploeg-hq/ploeg#528; until then such a Shift ends as `plan_exhausted` or on a stuck reviewer. |
+| `nothing_left_to_repair` | The pull request needed no more repair | — | same |  |
 | `review_failed` | No agent reviewed it: the reviewer kept failing | Reviewer kept failing | same |  |
 | `fix_round_cap_reached` | The fix Rounds ran out | Reviewer still wants changes | same |  |
 | `budget_exhausted_before_fix_round` | The budget ran out before a fix Round | Budget ran out | same |  |
