@@ -218,7 +218,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `ploeg_decision_conflict` | 409 | The Work Item is not in a state this decision applies to. | Reload the page to see where it stands now, then decide again. |
 | `ploeg_decision_forbidden` | 403 | Unfold's credential for Ploeg may not admit this kind of work. | Ask an administrator to give Unfold's Ploeg credential execute permission. |
 | `ploeg_cancel_body` | 400 | The connected Ploeg version takes no reason with a cancel. | Cancel without a reason, or ask an administrator to update Ploeg. |
-| `ploeg_requeue` | 400 | The restart does not fit what Ploeg allows. | Restart only a Work Item that needs you or went stale, with the values the message names. |
+| `ploeg_requeue` | 400 | The restart does not fit what Ploeg allows. | Restart only a Work Item that needs you, went stale or waits for review, with the values the message names. |
 | `ploeg_note` | 400 | Ploeg refused the note. | Write a note of 1 to 4096 characters. |
 | `ploeg_answer` | 400 | Ploeg refused the answer. | Write an answer of 1 to 4096 characters. |
 | `ploeg_question` | 400 | The question id is not one Ploeg uses. | Answer the question from the Work Item page. |
@@ -249,7 +249,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `request_conflict` | 409 | Ploeg already admitted a different Work Item under this request. | Send the form again. |
 | `dispatch_unavailable` | 503 | Ploeg's dispatch is off, so it takes no new work. | Try again later, or ask an administrator to turn dispatch on. |
 | `pool_above_limit` | 409 | The restart may cost more than Unfold may ask of Ploeg. | Raise maxBudgetUsd of Unfold's consumer in Ploeg, or assign the task to the Team again in the tracker. |
-| `not_requeueable` | 409 | Ploeg restarts only a Work Item that needs you or went stale and has no open Shift. | Reload the page to see where it stands now, then decide again. |
+| `not_requeueable` | 409 | Ploeg restarts only a Work Item that needs you, went stale or waits for review, and has no open Shift. | Reload the page to see where it stands now, then decide again. |
 | `state_changed` | 409 | The Work Item changed since you looked. | Reload the page to see where it stands now, then decide again. |
 | `operator_owned` | 409 | A workbench session drives this Work Item. | Act on that session instead. |
 | `command_conflict` | 409 | Ploeg already took a different command under this id. | Reload the page to see where it stands now, then decide again. |

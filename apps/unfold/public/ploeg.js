@@ -836,9 +836,26 @@ function neutralChecksLine(entries) {
 }
 
 /**
+ * Whether a person may send work that waits for review back to its Team: a pull request is there, no attempt is open
+ * and no Unfold session drives the Work Item, which Ploeg would refuse.
+ * @param {object} detail A Work Item detail.
+ * @param {{ canWrite?: boolean, sessions?: object[] }} [options]
+ * @returns {boolean}
+ */
+export function canSendBack(detail, { canWrite = false, sessions = [] } = {}) {
+  return canWrite && detail.item.state === 'awaiting_review' && Boolean(safeUrl(ploegReview(detail).pullRequestUrl))
+    && !(detail.shifts || []).some(shift => !shift.closedAt) && !drivingSession(detail, sessions);
+}
+
+function sendBackPart(detail, model) {
+  if (!canSendBack(detail, model)) return '';
+  return `<div class="work-decision-part"><p>${escape('Not what you meant? Say what is missing, and the agents continue on the same pull request.')}</p><div class="work-decision-actions">${ui.button({ label: 'Send back', icon: 'undo', variant: 'secondary', action: 'work-send-back', data: { id: detail.item.id } })}</div></div>`;
+}
+
+/**
  * The review box for a Ready-for-review item, below the status panel that already carries the spend and the primary
  * action: the checks before a merge (warnings and successes, with the neutral ones folded into one muted line), the
- * link to the findings and the forge outcomes as a closed disclosure.
+ * link to the findings, the way to send the work back and the forge outcomes as a closed disclosure.
  */
 function reviewBox(detail, model, plan) {
   const item = detail.item;
@@ -878,7 +895,7 @@ function reviewBox(detail, model, plan) {
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
   const actions = plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '';
-  const body = `<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div><div class="work-decision-part">${forge}</div>`;
+  const body = `<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
   const blocked = hold?.code === 'ci_failed';
   return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
 }

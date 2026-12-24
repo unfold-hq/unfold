@@ -375,7 +375,12 @@ export function sheetMarkup({ task, source, repository = '', status, statusError
   return `<form data-form="start-handoff" class="sheet" novalidate aria-labelledby="sheet-title"><input type="hidden" name="source" value="${escape(source.id)}"><input type="hidden" name="task" value="${escape(task.id)}"><header class="dialog-header sheet-header"><div class="sheet-heading"><p class="sheet-eyebrow">Hand off · ${escape(ref)}${source.name ? ` · ${escape(source.name)}` : ''}</p><h2 id="sheet-title">${escape(task.title || `Task ${task.id}`)}</h2></div><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body sheet-body">${demo}<section class="sheet-section" aria-labelledby="sheet-ready"><h3 class="sheet-label" id="sheet-ready">Ready? ${readyBadge(state)}</h3>${facts}${task.url ? `<p class="sheet-open"><a href="${escape(task.url)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker">${escape(`${openTaskLabel(source.provider)} to edit the brief`)}${icon('external')}<span class="sr-only"> (opens in a new tab)</span></a></p>` : ''}</section><section class="sheet-section" aria-labelledby="sheet-team"><h3 class="sheet-label" id="sheet-team">${source.held ? 'Hand over' : 'Team'}</h3>${teamBody}${refusal}</section><section class="sheet-section" aria-labelledby="sheet-terms"><h3 class="sheet-label" id="sheet-terms">What happens</h3><dl class="sheet-terms">${terms}</dl></section>${roomWarn}${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${submit}</footer></form>`;
 }
 
-const retryForms = { 'loop-retry': '<form data-form="loop-retry"', 'work-retry': '<form data-form="work-retry"' };
+function attemptCost(entry, demo) {
+  const budget = entry.latestShift?.budgetUsd;
+  return demo ? 'This is the demo: nothing restarts and nothing is spent.' : `A new attempt spends from Team ${entry.team}’s budget${typeof budget === 'number' ? `, up to ${money(budget)} like the last one` : ''}.`;
+}
+
+const retryForms = { 'loop-retry': '<form data-form="loop-retry"', 'work-retry': '<form data-form="work-retry"', 'work-send-back': '<form data-form="work-send-back"' };
 
 /**
  * The Try again dialog of a stopped Work Item: what it costs, an optional note for the next Runs and one button.
@@ -388,10 +393,34 @@ const retryForms = { 'loop-retry': '<form data-form="loop-retry"', 'work-retry':
  */
 export function retryMarkup(entry, { demo = false, busy = false, error = '', form = 'loop-retry', caution = '' } = {}) {
   const title = entry.title || `Work Item ${entry.id}`;
-  const budget = entry.latestShift?.budgetUsd;
-  const cost = demo ? 'This is the demo: nothing restarts and nothing is spent.' : `A new attempt spends from Team ${entry.team}’s budget${typeof budget === 'number' ? `, up to ${money(budget)} like the last one` : ''}.`;
+  const cost = attemptCost(entry, demo);
   const failure = error ? `<div role="alert">${callout({ tone: 'danger', title: 'Ploeg did not restart it', body: `<p>${escape(error)}</p>` })}</div>` : '';
   return `${retryForms[form] || retryForms['loop-retry']} novalidate aria-labelledby="confirm-title"><input type="hidden" name="id" value="${escape(entry.id)}"><header class="dialog-header"><h2 id="confirm-title">Try “${escape(title)}” again?</h2><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p>Ploeg starts it over from Round 1 with Team ${escape(entry.team)}, as a new attempt of the same Work Item. Its history stays. ${escape(cost)}</p>${caution ? `<p>${escape(caution)}</p>` : ''}<div class="field"><label class="field-label" for="loop-retry-note">What should the next attempt know? <span class="subtle">Optional</span></label><textarea id="loop-retry-note" name="note" maxlength="4096" rows="4" placeholder="For example: the file moved to docs/operate/observability.md"></textarea></div>${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${button({ type: 'submit', variant: 'primary', icon: 'refresh', label: busy ? 'Starting…' : 'Try again', busy, disabled: busy, id: 'loop-retry-submit' })}</footer></form>`;
+}
+
+/**
+ * The Send back dialog of a Work Item whose pull request waits for review: the person says what is not right yet, and
+ * the agents continue on that pull request as a new attempt.
+ * @param {object} entry A Work Item detail's item with its latest Shift.
+ * @param {{ demo?: boolean, busy?: boolean, error?: string, missing?: string, pullRequest?: string }} [options]
+ *   `missing` is the refusal of an empty text and `pullRequest` names the pull request, such as `#12`.
+ * @returns {string}
+ */
+export function sendBackMarkup(entry, { demo = false, busy = false, error = '', missing = '', pullRequest = '' } = {}) {
+  const title = entry.title || `Work Item ${entry.id}`;
+  const failure = error ? `<div role="alert">${callout({ tone: 'danger', title: 'Ploeg did not take it back', body: `<p>${escape(error)}</p>` })}</div>` : '';
+  const effect = `The agents of Team ${entry.team} read what you write here and continue on pull request${pullRequest ? ` ${pullRequest}` : ''}. ${attemptCost(entry, demo)}`;
+  return `${retryForms['work-send-back']} novalidate aria-labelledby="confirm-title"><input type="hidden" name="id" value="${escape(entry.id)}"><header class="dialog-header"><h2 id="confirm-title">Send “${escape(title)}” back?</h2><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p>${escape(effect)}</p><div class="field"><label class="field-label" for="work-send-back-note">What is not right yet?</label><textarea id="work-send-back-note" name="note" maxlength="4096" rows="4" required${missing ? ' aria-invalid="true" aria-describedby="work-send-back-missing"' : ''} placeholder="For example: also show the amount in the e-mail"></textarea>${missing ? `<p class="field-error" id="work-send-back-missing" role="alert">${escape(missing)}</p>` : ''}</div>${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${button({ type: 'submit', variant: 'primary', icon: 'undo', label: busy ? 'Sending…' : 'Send back', busy, disabled: busy, id: 'work-send-back-submit' })}</footer></form>`;
+}
+
+/**
+ * What the toast says once Ploeg took a Work Item back.
+ * @param {object} entry The Work Item the dialog was opened for.
+ * @param {{ demo?: boolean }} result The requeue answer.
+ * @returns {string}
+ */
+export function sendBackNotice(entry, result) {
+  return result?.demo ? 'This is the demo: nothing was sent back and nothing was spent.' : `Sent “${entry.title || `Work Item ${entry.id}`}” back. The agents continue with what you wrote.`;
 }
 
 /**

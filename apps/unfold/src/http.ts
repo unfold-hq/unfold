@@ -1361,7 +1361,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
                 const commandId = data.commandId === undefined ? randomUUID() : text(data.commandId, 'Command id', 128);
                 if (restart[2] === 'requeue') {
                   const expectedState = text(data.expectedState, 'Expected state', 32);
-                  if (!['needs_human', 'stale'].includes(expectedState)) fault(400, 'ploeg_requeue', 'Ploeg restarts only a Work Item that needs you or went stale.');
+                  if (!['needs_human', 'stale', 'awaiting_review'].includes(expectedState)) fault(400, 'ploeg_requeue', 'Ploeg restarts only a Work Item that needs you, went stale or waits for review.');
+                  if (expectedState === 'awaiting_review' && !(typeof data.note === 'string' && data.note.trim())) fault(400, 'ploeg_requeue', 'Say what is not right yet when you send work back.');
                   return json(res, 200, sanitize(await ploeg.requeue(user, restart[1], { commandId, expectedState: expectedState as PloegState, ...(typeof data.note === 'string' && data.note.trim() ? { note: data.note } : {}), ...(data.resume === true ? { resume: true } : {}) })));
                 }
                 const note = text(data.text, 'Note', 4096);
