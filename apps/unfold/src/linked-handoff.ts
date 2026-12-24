@@ -224,6 +224,25 @@ export function admissionTargets(repositories: PloegConnectionRepository[], sess
   return { targets, suggested: matching.length === 1 ? matching[0].key : null };
 }
 
+/** What a person fills in to start a Work Item, with the request id that makes a retry replay Ploeg's first answer. */
+export type StartInput = { requestId: string; team: string; target: string; title: string; brief: string };
+
+/** The {@link StartInput} a request carries, trimmed; 400 `start_input` names the first field that is wrong. Without a `requestId` it gets a new one that starts with `origin`. */
+export function startInput(input: Record<string, unknown>, origin: string, briefMax = briefLimit): StartInput {
+  const text = (value: unknown, label: string, max: number): string => {
+    const entry = typeof value === 'string' ? value.trim() : '';
+    if (!entry || entry.length > max) fail(400, 'start_input', `${label} must be 1 to ${max} characters.`);
+    return entry;
+  };
+  const team = text(input.team, 'Team', 128);
+  const target = text(input.target, 'Repository', 128);
+  const title = text(input.title, 'Title', 200);
+  const brief = text(input.brief, 'Brief', briefMax);
+  const requestId = input.requestId === undefined ? `${origin}-${randomUUID()}` : String(input.requestId);
+  if (!commandPattern.test(team) || !commandPattern.test(target) || !commandPattern.test(requestId)) fail(400, 'start_input', 'Choose a Team and a repository from the lists.');
+  return { requestId, team, target, title, brief };
+}
+
 type StoredClaim = { userId: string; workItemId: string; runToken: string; controlToken: string | null; workerId: string | null; environmentId: string; baseBranch: string; title: string; reference: string; deadline: string };
 
 /**
@@ -282,19 +301,9 @@ export class LinkedHandoff {
   async startWorkItem(user: User, id: string, input: Record<string, unknown>, base: string): Promise<{ workItem: PloegAdmitted; session: PresentedLinkedSession | null; linkError: string; link: string }> {
     const owned = this.owned(user, id, false);
     this.confirmedByPerson(user, () => confirmedHandoff('start', owned.id, '', input));
-    const text = (value: unknown, label: string, max: number) => {
-      const entry = typeof value === 'string' ? value.trim() : '';
-      if (!entry || entry.length > max) fail(400, 'start_input', `${label} must be 1 to ${max} characters.`);
-      return entry;
-    };
-    const team = text(input.team, 'Team', 128);
-    const target = text(input.target, 'Repository', 128);
-    const title = text(input.title, 'Title', 200);
     const context = input.context === undefined ? null : handoffContext(input.context);
-    const brief = text(input.brief, 'Brief', context ? briefLimit - noteLimit - 2 : briefLimit);
+    const { requestId, team, target, title, brief } = startInput(input, 'unfold-linked', context ? briefLimit - noteLimit - 2 : briefLimit);
     const description = context ? `${brief}\n\n${contextNote(context, LinkedSessions.page(base, owned.id))}` : brief;
-    const requestId = input.requestId === undefined ? `unfold-linked-${randomUUID()}` : String(input.requestId);
-    if (!commandPattern.test(team) || !commandPattern.test(target) || !commandPattern.test(requestId)) fail(400, 'start_input', 'Choose a Team and a repository from the lists.');
     const workItem = await this.ploeg.admitWorkItem(user, { requestId, team, target, title, description });
     let session: PresentedLinkedSession | null = null;
     let linkError = '';

@@ -6,6 +6,7 @@ import * as ui from './core/ui.js';
 
 const id = '[^/]+';
 const phrases = [
+  ['POST', 'ploeg/work-items', 'started work'],
   ['POST', `ploeg/work-items/${id}/approve`, 'approved'],
   ['POST', `ploeg/work-items/${id}/reject`, 'rejected'],
   ['POST', `ploeg/work-items/${id}/cancel`, 'stopped'],
