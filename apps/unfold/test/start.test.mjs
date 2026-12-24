@@ -169,7 +169,7 @@ test('the sheet shows readiness, each Team with its last 7 days, the terms and o
   assert.match(html, /Names acceptance conditions/);
   assert.match(html, /id="sheet-team-pewter"[^>]*checked/);
   assert.match(html, /bronze<\/span><span class="sheet-team-why">last used here/);
-  assert.match(html, /writer → reviewer/);
+  assert.match(html, /writer, reviewer/);
   assert.match(html, /58 Runs in 7 d: 21 failed, 4 stuck/);
   assert.match(html, /A branch of acme\/unfold, then a pull request for your review/);
   assert.match(html, /<dt>In Vikunja<\/dt><dd>Assigns “pewter” to #1 in Vikunja and leaves a comment there/);

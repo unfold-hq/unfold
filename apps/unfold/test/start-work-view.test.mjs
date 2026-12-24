@@ -41,7 +41,7 @@ test('before the start the sheet names what the agents get, the Team, what is le
   assert.match(html, /Your text and its title/);
   assert.match(html, /example\/order-service at main, with its own AGENTS\.md/);
   assert.match(html, /1 file you added, as evidence and not as instructions/);
-  assert.match(html, /delivery: implementer → reviewer/);
+  assert.match(html, /delivery: implementer, reviewer/);
   assert.match(html, /left this day \(UTC\)/);
   assert.match(html, /Nothing merges without you/);
   assert.match(html, /A Run that starts sooner works without them/);
