@@ -59,6 +59,12 @@ export async function run({ page, app, assert, screenshot }) {
   await search.fill('');
   await page.getByRole('button', { name: /New session/ }).click();
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'new-title-input', 'The new-session dialog does not start on its first field');
+  await page.route('**/api/sessions', route => route.fulfill({ status: 503, contentType: 'text/html', body: '<h1>503</h1>' }));
+  await page.getByRole('dialog').getByRole('button', { name: 'Create session' }).click();
+  const refusal = page.getByRole('dialog').getByRole('status').filter({ hasText: 'Unfold is not reachable right now' });
+  await refusal.waitFor();
+  assert.equal(await refusal.evaluate(async toast => { await Promise.all(toast.getAnimations().map(animation => animation.finished)); const box = toast.getBoundingClientRect(); return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === toast; }), true, 'The reason a dialog could not be sent is hidden behind the dialog');
+  await page.unroute('**/api/sessions');
   await page.getByRole('dialog').getByRole('button', { name: 'Create session' }).click();
   await page.getByRole('region', { name: 'Start the team when the brief is right' }).getByRole('button', { name: 'Start team', exact: true }).click();
   const keyboardSessionId = new URL(page.url()).hash.slice('#session/'.length);

@@ -103,6 +103,9 @@
 
 #toast.toast {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
   bottom: calc(var(--space-6) + env(safe-area-inset-bottom) + var(--bottombar-height));
   left: 50%;
   z-index: var(--z-toast);
