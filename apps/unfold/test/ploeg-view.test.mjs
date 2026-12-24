@@ -495,12 +495,61 @@ test('the Round ladder is Roles by Rounds with retries counted, and Runs list fa
   assert.deepEqual(runOrder(mixed).map(run => run.id), ['4', '3', '6', '5']);
 });
 
+function waitingDetail(state, minutes) {
+  const base = detail();
+  const queuedAt = '2026-09-20T10:00:00Z';
+  const pending = { ...base.runs[1], id: '21', shiftId: '8', role: 'tests', round: 1, writes: false, state: 'pending', startedAt: null, finishedAt: null, outcome: null, links: [] };
+  const shift = { ...base.shifts[0], id: '8', round: 1, closedAt: null, closeReason: '' };
+  return [
+    { ...base, item: { ...base.item, state, updatedAt: queuedAt, latestShift: shift }, shifts: [shift], runs: state === 'leased' ? [pending] : [], events: [{ id: '2', action: state === 'leased' ? 'round.opened' : 'work_item.queued', at: queuedAt, actor: 'ploeg', detail: {} }] },
+    model({ detailId: '50', now: Date.parse(queuedAt) + minutes * 60_000 }),
+  ];
+}
+
+const decisionBox = html => html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
+
+test('a Work Item whose Runs all wait for a worker never reads as running', () => {
+  const html = detailMarkup(...waitingDetail('leased', 2));
+  assert.match(html, /id="work-status-headline">Waiting for a worker · tests in Round 1</);
+  assert.match(decisionBox(html), /Round 1 is waiting for a worker\./);
+  assert.match(decisionBox(html), /Nothing is needed now\./);
+  assert.doesNotMatch(decisionBox(html), /Round 1 is running|Running now/);
+});
+
+test('work no worker picks up says how long it waits and who can help, instead of that nothing is needed', () => {
+  for (const state of ['leased', 'queued']) {
+    const box = decisionBox(detailMarkup(...waitingDetail(state, 25)));
+    assert.match(box, /No worker has picked this up for 25 min\. If no other work of this Team is running, ask an administrator to check the Team’s workers\./, state);
+    assert.doesNotMatch(box, /Nothing is needed now/, state);
+  }
+});
+
+test('work Ploeg retries later on purpose does not ask anyone to check the workers', () => {
+  const [held, view] = waitingDetail('queued', 25);
+  const box = decisionBox(detailMarkup({ ...held, item: { ...held.item, nextEligibleAt: '2026-09-20T11:00:00Z' } }, view));
+  assert.match(box, /Nothing is needed now\./);
+  assert.doesNotMatch(box, /No worker has picked this up/);
+});
+
+test('a writer that changed nothing shows its own Run as the reason and points at the task', () => {
+  const base = detail();
+  const shift = { ...base.shifts[0], id: '8', round: 2, closeReason: 'nothing_changed' };
+  const writer = { ...base.runs[1], id: '21', shiftId: '8', outcome: 'no_change_needed', summary: 'The rounding is already in src/price.js.', links: [] };
+  const html = detailMarkup({ ...base, item: { ...base.item, state: 'needs_human', latestShift: shift }, shifts: [shift], runs: [writer], checkpoints: [] }, model({ detailId: '50' }));
+  assert.match(html, /The writer changed nothing/);
+  assert.match(decisionBox(html), /The rounding is already in src\/price\.js\./);
+  assert.match(decisionBox(html), /If the change is already there, close the task/);
+});
+
 test('a Run reads as its verdict when it reviewed and as its outcome when it wrote; a Run cancelled before it started says so', () => {
   assert.equal(runResult({ state: 'finished', writes: false, verdict: 'request_changes', outcome: 'no_change_needed' }).label, 'Agent asked for changes');
   assert.equal(runResult({ state: 'finished', writes: false, verdict: 'request_changes' }).title, 'Agent review: changes requested');
   assert.equal(runResult({ state: 'finished', writes: true, outcome: 'pr_opened' }).label, 'PR opened');
   assert.equal(runResult({ state: 'finished', writes: true, outcome: 'pr_opened' }).title, 'Opened a pull request');
   assert.equal(runResult({ state: 'finished', writes: false, verdict: 'approve' }).label, 'Agent approved', 'agent review never reads as a human approval');
+  assert.equal(runResult({ state: 'finished', writes: false, outcome: 'no_change_needed', findings: 'Two readings of "over 25" are possible.' }).title, 'Reported findings');
+  assert.equal(runResult({ state: 'finished', writes: false, outcome: 'no_change_needed', findings: '' }).title, 'Finished reading', 'a reading Run never says that the task needs no change');
+  assert.equal(runResult({ state: 'finished', writes: true, outcome: 'no_change_needed' }).title, 'No change needed');
   assert.equal(runResult({ state: 'running' }).label, 'Running');
   assert.equal(runResult(ploegDemo.details['110'].runs[0]).label, 'Cancelled before it started');
   assert.equal(linkLabel('https://forge.test/acme/shop/pulls/9'), 'Pull request #9');

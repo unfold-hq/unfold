@@ -1,7 +1,7 @@
 import { escape, safeUrl } from './core/dom.js';
 import { icon } from './core/icons.js';
 import * as format from './core/format.js';
-import { runOutcome, verdict as verdictMeta, runFailure, runFailureText, workItemState, tileDetail, unreportedOutcome, stoppedWorkIds } from './core/states.js';
+import { outcomeOf, verdict as verdictMeta, runFailure, runFailureText, workItemState, tileDetail, unreportedOutcome, stoppedWorkIds } from './core/states.js';
 import { listReason, reasonGlyph, routingWarning, needsYouBlocks, waitingGroup, sessionDriven, sessionReason, failedRunsFault, infraFault, retryCaution } from './core/reasons.js';
 import { workItemRef, reasonBand, mergeStateView } from './ploeg.js';
 import { taskChip, trackerName } from './core/trackers.js';
@@ -665,7 +665,7 @@ function runningCard(view, context) {
 }
 
 function recentRow(run, context, earlier = 0) {
-  const outcome = runOutcome(run.outcome);
+  const outcome = outcomeOf(run);
   const tone = outcome?.tone || 'neutral';
   const failure = runFailure(run);
   const verdict = run.verdict && run.verdict !== 'none' ? verdictMeta(run.verdict) : null;

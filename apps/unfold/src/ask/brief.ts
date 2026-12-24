@@ -67,6 +67,7 @@ const stateText: Record<PloegState, string> = {
 const reasonText: Record<string, string> = {
   pool_exhausted: 'it used up its budget',
   plan_exhausted: 'every planned round of work ran without a change being approved',
+  nothing_changed: 'the agent writing the change found nothing to change',
   review_failed: 'no agent could review it: the reviewer kept failing',
   credential_leak: 'a run leaked one of its credentials',
   shared_budget_spent: 'a model budget it shares with other work is spent',
@@ -164,7 +165,7 @@ export function workItemBrief(detail: PloegDetail, card?: RunCard, session?: Bri
     title: clip(item.title, 300)[0],
     objective,
     state: item.state,
-    stateText: stateText[item.state],
+    stateText: item.state === 'leased' && !runs.some(run => run.state === 'running') && runs.some(run => run.state === 'pending') ? 'waiting for a worker to start its next run' : stateText[item.state],
     stoppedBecause,
     pullRequest: pr ? { number: pr.number, status: item.state === 'done' ? 'finished' : item.state === 'withdrawn' ? 'left' : pr.mergeState === 'conflicted' ? 'conflicted' : 'open' } : null,
     previews: deployments.slice(0, limits.previews).map(deployment => ({ environment: clip(deployment.environment, 60)[0], since: deployment.firstDeployedAt })),

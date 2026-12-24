@@ -475,7 +475,8 @@ async function loadAsks(id) {
 function openAsk(question = '') {
   const detail = state.ploegDetail;
   if (!detail || detail.item.id !== work.detailId || work.askBusy) return;
-  const dialog = openPloegDialog(askDialogMarkup(detail, { question }));
+  const allowance = work.asks?.id === work.detailId ? work.asks.data?.allowance : null;
+  const dialog = openPloegDialog(askDialogMarkup(detail, { question, recordOnly: allowance?.asksEnabled === false }));
   dialog.querySelector('#work-ask-question')?.focus();
   dialog.addEventListener('close', () => { if (!work.askBusy) $('[data-action="work-ask-open"]')?.focus(); }, { once: true });
 }

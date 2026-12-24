@@ -112,6 +112,9 @@ test('without a session, each intent answers from the brief alone', () => {
   assert.equal(recordAnswer('done', leased, 'internal'), 'No. It is being worked on now.');
   assert.equal(recordAnswer('pull_request', leased, 'internal'), 'The record shows no pull request yet.');
   assert.equal(recordAnswer('preview', leased, 'internal'), 'There is no preview yet.');
+  const waiting = workItemBrief(detail({}, [run({ state: 'pending', startedAt: null })]));
+  assert.equal(recordAnswer('doing', waiting, 'internal'), 'It is waiting for a worker to start its next run.');
+  assert.equal(recordAnswer('stopped', waiting, 'internal'), 'It has not stopped. It is waiting for a worker to start its next run.');
   const review = workItemBrief(detail({ state: 'awaiting_review', pullRequest: { url: 'LEAK-url', number: 77, mergeState: 'conflicted', baseBranch: 'main', headSha: 'x', checkedAt: at } } as Partial<PloegItem>, [run({ state: 'finished' })]));
   assert.equal(recordAnswer('done', review, 'internal'), 'The agents finished. It is waiting for a person to review pull request #77.');
   assert.equal(recordAnswer('pull_request', review, 'internal'), 'Pull request #77 is open and has merge conflicts. It is linked on the Work Item page.');

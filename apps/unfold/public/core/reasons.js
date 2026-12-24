@@ -43,6 +43,11 @@ const copy = {
     sentence: 'Every planned Round ran, but no writer reported a pull request, or the last reviewer asked for changes and this team has no fix rounds.',
     fix: 'Open the Work Item to see whether the writer changed nothing or the reviewer still wants changes.',
   },
+  nothing_changed: {
+    chip: 'The writer changed nothing',
+    sentence: 'The writer ended without changing anything, so there is no pull request to review.',
+    fix: 'Read why the writer changed nothing. If the change is already there, close the task; otherwise say in the task what must change and where.',
+  },
   fix_round_cap_reached: {
     chip: 'Reviewer still wants changes',
     sentence: 'The reviewer still asked for changes when the Team’s fix Rounds ran out.',
@@ -219,7 +224,7 @@ const number = value => typeof value === 'number' && Number.isFinite(value);
 
 const held = (spent, reserved) => number(spent) && number(reserved) && reserved > 0 && reserved >= spent;
 
-const exactCodes = new Set(['plan_exhausted', 'fix_round_cap_reached', 'checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'review_failed', 'credential_leak', 'shared_budget_spent', 'budget_exhausted_before_fix_round', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input']);
+const exactCodes = new Set(['plan_exhausted', 'nothing_changed', 'fix_round_cap_reached', 'checks_not_passed', 'ci_not_finished', 'ci_not_passed', 'review_failed', 'credential_leak', 'shared_budget_spent', 'budget_exhausted_before_fix_round', 'writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input']);
 
 const sessionCodes = new Set(['operator_failed', 'operator_interrupted', 'operator_expired', 'operator_paused', 'operator_waiting_input', 'operator_stopped']);
 
@@ -278,6 +283,7 @@ function sentenceFor(code, text, item, demo) {
 
 const reasonGlyphs = Object.freeze({
   plan_exhausted: 'pull-request',
+  nothing_changed: 'pull-request',
   fix_round_cap_reached: 'eye',
   budget_exhausted: 'coins',
   budget_exhausted_before_fix_round: 'coins',
@@ -437,6 +443,7 @@ function relevantRun(detail, reason, closeReason) {
   }
   if (['writing_run_failed_repeatedly', 'writing_run_killed_repeatedly', 'stale_attempts', 'stale_infrastructure', 'budget_held'].includes(reason.code)) return runs.find(run => run.writes && (run.outcome === 'failed' || run.failureReason)) || runs.find(run => run.outcome === 'failed' || run.failureReason) || null;
   if (['checks_not_passed', 'ci_not_finished', 'ci_not_passed'].includes(reason.code)) return runs.find(run => run.writes && (run.outcome === 'pr_opened' || run.outcome === 'pr_updated')) || null;
+  if (reason.code === 'nothing_changed') return runs.find(run => run.writes && run.outcome === 'no_change_needed') || null;
   if (reason.code === 'review_failed') return runs.find(run => !run.writes && !run.shadow && (run.outcome === 'failed' || run.failureReason)) || null;
   if (Object.hasOwn(parkedCautions, reason.code)) return runs.find(run => run.outcome === 'failed' && run.failureReason === reason.code) || null;
   if (reason.code === 'unknown') return runs.find(run => run.outcome === 'stuck') || null;

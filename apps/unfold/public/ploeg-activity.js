@@ -1,6 +1,6 @@
 import * as ui from './core/ui.js';
 import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, modelName, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
-import { auditActor, auditEvent, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
+import { auditActor, auditEvent, outcomeOf, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
 import { markdown } from './core/markdown.js';
 import { routingWarning } from './core/reasons.js';
 import { buildHash } from './core/route.js';
@@ -506,7 +506,7 @@ function runBadge(run) {
   if (run.state === 'running') return ui.stateBadge('run:running');
   if (run.state === 'pending') { const meta = runState('pending'); return ui.badge({ tone: meta.tone, glyph: meta.glyph, label: meta.label }); }
   if (reviewOnly(run)) { const meta = verdictMeta(run.verdict); return ui.badge({ tone: meta.tone, glyph: meta.glyph, label: meta.short, title: `${meta.label}. Agent review is evidence, not a human review.` }); }
-  const outcome = runOutcome(run.outcome);
+  const outcome = outcomeOf(run);
   if (outcome) return ui.badge({ tone: outcome.tone, glyph: outcome.glyph, label: outcome.label });
   const none = unreportedOutcome(run);
   return ui.badge({ tone: none.tone, glyph: none.glyph, label: none.label });

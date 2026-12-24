@@ -91,6 +91,18 @@ test('the Ask card shows what is left of the allowance, and disables asking once
   assert.match(empty, /disabled/);
 });
 
+test('a Team without a model for questions can still ask a standing question, and is not told that its allowance ran out', () => {
+  const allowance = { limitUsd: 2, settledUsd: 0, heldUsd: 0, remainingUsd: 2, resetAt: '2026-11-01T00:00:00Z', askCount: 0, askBudgetUsd: 0.02, asksEnabled: false };
+  const html = askMarkup(detail(), { asks: { items: [ask({ id: 'r1', source: 'record', intent: 'stopped', costUsd: 0, costStatus: 'settled', ploegAskId: null, model: null })], allowance, demo: false, error: '' } });
+  assert.match(html, /Your Team has no model for other questions, so those get no answer\./);
+  assert.doesNotMatch(html, /used up|left this month|paid from your Team/);
+  assert.doesNotMatch(html, /data-action="work-ask-open"[^>]*disabled/);
+  assert.doesNotMatch(html, /data-action="work-ask-model"/, 'the model is not offered where there is none');
+  const dialog = askDialogMarkup(detail(), { recordOnly: true });
+  assert.match(dialog, /Your Team has no model for other questions\./);
+  assert.doesNotMatch(dialog, /askModel|Ask Allowance/);
+});
+
 test('an answer from the record says it made no model call and offers to ask the model anyway', () => {
   const record = ask({ id: 'r1', source: 'record', intent: 'stopped', costUsd: 0, costStatus: 'settled', ploegAskId: null, model: null });
   const html = askMarkup(detail(), { asks: { items: [record, ask({ id: 'm1', source: 'model' })], demo: false, error: '' }, askBusy: false });

@@ -2,6 +2,7 @@ import { escape } from '../core/dom.js';
 import { activityMeta } from '../core/activity.js';
 import { faviconPaths } from '../core/brand.js';
 import { compactCount, duration, money, notReported, time } from '../core/format.js';
+import { slowStartAdvice, slowStartSeconds } from '../core/slow-start.js';
 
 export { escape };
 
@@ -41,7 +42,7 @@ export const currentMove = model => model.moves.findLast(move => move.live) ?? n
 export function liveSentence(model) {
   const move = currentMove(model);
   const role = model.running?.role ?? 'The agent';
-  if (model.state === 'queued' || model.state === 'ingested') return { head: 'Waiting for a worker.', sub: model.time.waiting !== null ? `Asked ${span(model.time.waiting)} ago. Nothing is needed from you.` : 'Nothing is needed from you.', tone: 'neutral' };
+  if (model.state === 'queued' || model.state === 'ingested') return { head: 'Waiting for a worker.', sub: model.time.waiting !== null ? `Asked ${span(model.time.waiting)} ago. ${!model.runs.length && model.time.waitingFrom === 'work item' && model.time.waiting > slowStartSeconds ? slowStartAdvice : 'Nothing is needed from you.'}` : 'Nothing is needed from you.', tone: 'neutral' };
   if (model.state === 'awaiting_review') return { head: 'Ready for your review.', sub: model.pullRequest ? `Pull request${model.pullRequest.number ? ` #${model.pullRequest.number}` : ''} is open.` : 'The pull request is open.', tone: 'review' };
   if (model.state === 'needs_human') {
     const failure = [...model.runs].reverse().find(run => run.failure)?.failure;
