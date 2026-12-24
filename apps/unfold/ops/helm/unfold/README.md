@@ -41,7 +41,7 @@ Without a values file yet, use `--set mode=live,install=false`: the check then l
 | `ploeg.executor.type`, `workspaceProvisioner`, `externalSecrets.enabled`, `ploeg.monitoring.*.enabled` | The value needs KEDA, agent-sandbox, External Secrets Operator or the Prometheus Operator, and the cluster does not serve its API |
 | `createWorkspaceNamespace`, `delivery.verifier.createNamespace` | The chart should create a namespace that already exists outside Helm, which stops the installation, or should not create one that is missing |
 
-`helm test` exits with an error when a line says `FAIL`. A `WARN` never fails it. The pod stops after three minutes: if it printed no report, look at `kubectl describe pod -n unfold unfold-preflight-check`, because a node that cannot pull the image from `ghcr.io` cannot run Unfold either.
+`helm test` exits with an error when a line says `FAIL`. A `WARN` never fails it. When a node cannot pull the image, `helm test` stops after three minutes with `trying and failing to pull image` instead of a report; that node cannot run Unfold either.
 
 The check reads the cluster through its own ServiceAccount, which may list ingress classes, storage classes, runtime classes and nodes, and read the namespaces above. The chart passes it names and switches from your values, never `extraEnv`, `config` or a Secret. It does not prove that a node has the runtime a RuntimeClass names, and the report ends with what else it did not check.
 
