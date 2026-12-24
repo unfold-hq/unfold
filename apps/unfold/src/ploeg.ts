@@ -17,6 +17,7 @@ import { valueStream, type ValueStream } from './value-stream.ts';
 import type { CardService, CommentRequest, CommentResult, FactsQuery } from './cards/service.ts';
 import { readRunLogs, RunLogsError, type RunLogs } from './run-logs.ts';
 import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptError, unavailableTranscript, type RunTranscript } from './run-transcript.ts';
+import { budgetWait, hasSpend, type BudgetWait } from './budget-wait.ts';
 import { teamSpendCap, type TeamSpendCap } from './hand-off-spend.ts';
 import type { RunCardFlow, RunCardPipeline, RunCardShape, PloegPlayCITiming, PloegPlayShape, PloegPlayTimeline } from './card-kpis.ts';
 
@@ -24,7 +25,7 @@ export type PloegState = 'ingested' | 'queued' | 'leased' | 'done' | 'needs_huma
 export type PloegTeam = { id: string; paused: boolean | null; queueDepth: number; roles: { id: string; queueDepth: number; harness?: string | null }[]; assignees: string[]; pinnedScopes: string[]; spendCap?: TeamSpendCap | null };
 export type PloegTrackerItems = { items: PloegItem[]; supported: boolean; message?: string };
 export type PloegShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
-export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null; waitingFor?: PloegBlocker[] };
+export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null; waitingFor?: PloegBlocker[]; /** The Team spend cap that keeps its next Run from starting; absent when no cap does. */ budgetWait?: BudgetWait };
 /** A tracker task a Work Item waits for that is not done (Ploeg ADR-0123). `workItemId` is Ploeg's own Work Item for it, or null. `title` is tracker text. */
 export type PloegBlocker = { provider: string; externalId: string; title: string; workItemId: string | null };
 /** A client-carried Run that waits for the person it acts for to start it from their own Claude Code (Ploeg ADR-0112). */
@@ -94,7 +95,7 @@ export type PloegNowShift = Pick<PloegShift, 'round' | 'branch' | 'closeReason' 
 /** The combined CI status Ploeg last captured on a pull request's head commit, and each check's state. */
 export type PloegNowCI = { state: string; checks: { context: string; state: string }[] };
 /** A waiting or active Work Item on Now. `ci` is the CI on its pull request's head, read for the first awaiting_review rows only; absent when not read, null when the forge reported none. */
-export type PloegNowItem = Pick<PloegItem, 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[] } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
+export type PloegNowItem = Pick<PloegItem, 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; budgetWait?: BudgetWait } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
 /** The question a needs_human row on Now waits on: a typed question to a person, or the stuck reason standing in for one. Read from the detail of the first needs_human rows only. */
 export type PloegNowQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string };
 /** The latest Round of a waiting row where a shadow reviewer's verdict differs from the acting reviewers', from the Runs Now already lists (no detail read), so an older disagreement is not shown. Run rows carry no Shift, so Rounds of different Shifts count as one. */
@@ -121,6 +122,7 @@ export const nowStateCap = 200;
 /** How many waiting Work Items of each kind Now reads pull request facts for, per read: ready for review, and approved by the agent reviewers. */
 export const reviewRowsRead = 10;
 const questionRowsRead = 10;
+const budgetEventsRead = 100;
 const questionTextLimit = 1000;
 type Blackboard = {
   waitingQuestion(detail: unknown, reason: unknown): { id: string; text: string; typed: boolean; runId: string; role: string; round: number | null } | null;
@@ -1492,6 +1494,8 @@ export class PloegClient {
     if (!result || result.item.id !== id || !this.allowed(user, result.item.team) || !this.reaches(user, result.item)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no Work Item with this id in the Teams you can see.');
     this.remember(result.item.id, result.item.title);
     const copy = structuredClone(result);
+    const waits = result.item.state === 'queued' || (result.item.state === 'leased' && !result.runs.some(entry => entry.state === 'running'));
+    if (waits) await this.addBudgetWaits(user, [copy.item], fresh);
     return { ...copy, item: presented(copy.item), demo: this.demo, fetchedAt: new Date().toISOString() };
   }
   /** Reads a Work Item's value stream: its tracker, pull request, CI and deploy timeline from Ploeg's delivery facts. The demo has no such facts and says so. */
@@ -1743,6 +1747,8 @@ export class PloegClient {
     const running = await capture('running', () => page('running'), { runs: [] as PloegRunRow[], more: false });
     const recent = await capture('recent', () => page('finished'), { runs: [] as PloegRunRow[], more: false });
     const refused = await capture('refused', () => this.refusals(user, fresh), [] as PloegRefusal[]);
+    const working = new Set(running.runs.map(entry => entry.workItemId));
+    if (!errors.running) await this.addBudgetWaits(user, active.rows.filter(row => !working.has(row.id)), fresh);
     for (const row of waiting.rows) {
       const disagreement = blackboard.disagreementSummary([...running.runs, ...recent.runs].filter(entry => entry.workItemId === row.id));
       if (disagreement && !row.disagreement) row.disagreement = disagreement;
@@ -1842,6 +1848,17 @@ export class PloegClient {
       const root = this.config?.trackerUrl ?? '';
       return { ...entry, board: source?.name ?? '', url: task || root, link: task ? 'task' : root ? 'tracker' : 'none' };
     });
+  }
+  /** Adds the Team spend cap that holds each of these waiting Work Items back. A failed read adds nothing: the work then reads as it did before Unfold knew of caps. */
+  private async addBudgetWaits(user: User, waiting: { team: string; budgetWait?: BudgetWait }[], fresh: boolean): Promise<void> {
+    if (this.demo || !waiting.length) return;
+    try {
+      const teams = (await this.teams(user, fresh)).filter(entry => hasSpend(entry.spendCap) && waiting.some(row => row.team === entry.id));
+      await Promise.all(teams.map(async entry => {
+        const wait = budgetWait(entry.spendCap, (await this.eventPage({ team: entry.id, limit: budgetEventsRead }, fresh)).events);
+        if (wait) for (const row of waiting) if (row.team === entry.id) row.budgetWait = wait;
+      }));
+    } catch (error) { if (!(error instanceof PloegError)) throw error; }
   }
   private async activeItems(user: User, teams: PloegTeam[], fresh: boolean): Promise<{ rows: PloegNowItem[]; truncated: PloegNowTruncatedState[] }> {
     const states = ['leased', 'queued'] as const;

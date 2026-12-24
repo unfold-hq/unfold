@@ -612,11 +612,11 @@ export const tileDetail = Object.freeze({
   review: () => 'Pull requests to read',
   needsYou: () => 'Stopped until a person acts',
   proposed: () => 'Waiting for approval',
-  queued: queued => queued === 0 ? 'Nothing waits to start' : 'Waiting for a worker',
+  queued: queued => queued === 0 ? 'Nothing waits to start' : 'Waiting to start',
   running: ({ running, pending, leased }) => {
     const leftover = isAmount(leased) && leased === 0;
     const working = isAmount(running) && running > 0 ? `${plural(running, 'Run')} ${leftover ? 'still marked running on stopped work' : 'working'}` : '';
-    const waiting = isAmount(pending) && pending > 0 ? `${pending} waiting for a worker` : '';
+    const waiting = isAmount(pending) && pending > 0 ? `${pending} waiting to start` : '';
     return [working, waiting].filter(Boolean).join(' · ') || 'Nothing is working';
   },
 });

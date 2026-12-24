@@ -7,6 +7,7 @@ import { listReason, reasonGlyph, routingWarning, needsYouBlocks, waitingGroup, 
 import { workItemRef, reasonBand, mergeStateView } from './ploeg.js';
 import { taskChip, trackerName } from './core/trackers.js';
 import { blockerNames } from './core/blockers.js';
+import { budgetSentence } from './core/budget-wait.js';
 import { trackerReference } from './core/terms.js';
 import { grafanaTeam } from './core/observability.js';
 import { badge, button, callout, count, disclosure, emptyState, iconButton, kbd, listRow, meter, skeleton, stat, demoNote, ploegUnconfigured } from './core/ui.js';
@@ -635,11 +636,20 @@ function leftoverLine(entry, context) {
 function queuedRow(entry, context) {
   const leased = entry.state === 'leased';
   const blockedBy = blockerNames(entry);
-  const what = leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : blockedBy ? `Waiting for ${blockedBy}` : 'Waiting for a worker';
-  const facts = joinDots([`<span class="now-flight-state">${escape(what)}</span>`, escape(entry.team), reference(entry), repository(entry.target)]);
+  const unfunded = blockedBy ? '' : budgetSentence(entry);
+  const what = unfunded ? 'Waiting for budget' : leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : blockedBy ? `Waiting for ${blockedBy}` : 'Waiting for a worker';
+  const why = context.explainsBudget?.has(String(entry.id)) ? `<span class="now-why now-wrap">${escape(unfunded)}</span>` : '';
+  const facts = `${joinDots([`<span class="now-flight-state">${escape(what)}</span>`, escape(entry.team), reference(entry), repository(entry.target)])}${why}`;
   const since = leased ? null : moment(entry.updatedAt) ?? moment(entry.createdAt);
   const trail = since === null ? '' : `<span class="now-when"><span class="now-when-label">Queued </span>${format.timeHtml(since, { now: context.now })}</span>`;
   return `<li>${listRow({ href: `#work/${entry.id}`, id: `now-row-q-${entry.id}`, tone: leased ? 'live' : 'neutral', lead: icon(leased ? 'circle-half' : 'circle-dashed'), title: entry.title || `Work Item ${entry.id}`, meta: facts, trail, data: { nowRow: true, flight: entry.state } })}</li>`;
+}
+
+/** The first row of each Team that waits for budget: one explanation serves the whole Team. */
+function budgetExplainers(rows) {
+  const first = new Map();
+  for (const entry of rows) if (!blockerNames(entry) && budgetSentence(entry) && !first.has(entry.team)) first.set(entry.team, String(entry.id));
+  return new Set(first.values());
 }
 
 function shiftsOf(active) {
@@ -661,7 +671,9 @@ function runningCard(view, context) {
     body = emptyState({ icon: 'runs', compact: true, title: 'Nothing in flight', body: escape(detail), actions: action });
   } else {
     const failed = error ? `<li>${errorState('running', 'Could not load what is running', error)}</li>` : '';
-    body = `<ul class="list now-list">${runs.map(run => runningRow(run, context)).join('')}${failed}${queued.slice(0, groupLimit).map(entry => queuedRow(entry, context)).join('')}${moreRow(queued.length - Math.min(queued.length, groupLimit), { place: 'Work', more: '#work?lane=queued' }, stateTruncated(data, 'queued'))}</ul>`;
+    const shown = queued.slice(0, groupLimit);
+    const local = { ...context, explainsBudget: budgetExplainers(shown) };
+    body = `<ul class="list now-list">${runs.map(run => runningRow(run, context)).join('')}${failed}${shown.map(entry => queuedRow(entry, local)).join('')}${moreRow(queued.length - Math.min(queued.length, groupLimit), { place: 'Work', more: '#work?lane=queued' }, stateTruncated(data, 'queued'))}</ul>`;
   }
   const label = total ? count(total, { tone: 'live', label: `${format.plural(runs.length, 'Run')} running, ${format.plural(queued.length, 'Work Item')} waiting to run` }) : '';
   return `<section class="card flush now-card now-running" aria-labelledby="now-running-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="now-running-title">In flight${label}</h2></div><div class="card-actions">${button({ id: 'now-running-all', label: 'View all', size: 'sm', variant: 'ghost', href: '#runs?state=running', ariaLabel: 'View all running Runs' })}</div></header><div class="card-body">${body}</div></section>`;

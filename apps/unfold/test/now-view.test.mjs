@@ -419,7 +419,7 @@ test('a live refresh holds new rows behind an "N new" button instead of moving t
 test('the stat row links into Work, Runs and Insights with honest partial labels', () => {
   const html = nowMarkup(view(), options, nowAt);
   assert.match(html, /<div class="stat now-stat" data-tone="attention">[\s\S]*?Waiting on you[\s\S]*?>5<[\s\S]*?<span>1 to review<\/span><span>3 need you<\/span><span>1 proposed<\/span>/, 'the breakdown hides separators at line starts');
-  assert.match(html, /href="#runs\?state=running"[^>]*>[\s\S]*?Running[\s\S]*?1 Run working · 1 waiting for a worker/, 'the Running tile words its detail as Insights does');
+  assert.match(html, /href="#runs\?state=running"[^>]*>[\s\S]*?Running[\s\S]*?1 Run working · 1 waiting to start/, 'the Running tile words its detail as Insights does');
   assert.match(html, /href="#work\?lane=queued"[^>]*>[\s\S]*?Queued[\s\S]*?>2</);
   assert.match(html, /href="#insights\?window=24h"/);
   assert.equal((html.match(/<span class="stat-go" aria-hidden="true">/g) || []).length, 3, 'linked tiles show where they go; Waiting stays a summary');

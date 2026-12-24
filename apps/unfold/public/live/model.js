@@ -1,4 +1,5 @@
 import { blockedSentence } from '../core/blockers.js';
+import { budgetSentence } from '../core/budget-wait.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
 import { runFailure as failureOf } from '../core/states.js';
 import { combineHealth, healthMeta, reportsSteps, runHealth } from '../core/run-health.js';
@@ -324,6 +325,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     team: item.team,
     state: item.state,
     blocked: blockedSentence(item),
+    unfunded: running ? '' : budgetSentence(item),
     repo: item.target ? `${item.target.owner}/${item.target.repo}` : null,
     base: item.target?.baseBranch ?? null,
     branch: latest?.id && shifts.find(shift => shift.id === latest.id)?.branch || null,

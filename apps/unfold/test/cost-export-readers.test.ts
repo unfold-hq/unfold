@@ -190,7 +190,7 @@ test('a billing job reads the FOCUS export with its service account token: its T
 
 test('the chart lets the workbench create TokenReviews for readers only when costExportReaders lists one', { skip: spawnSync('helm', ['version'], { stdio: 'ignore' }).status !== 0 && 'helm is unavailable' }, () => {
   const chart = fileURLToPath(new URL('../ops/helm/unfold', import.meta.url));
-  const render = (...extra: string[]) => spawnSync('helm', ['template', 'unfold', chart, ...minimalLive, ...extra], { encoding: 'utf8' });
+  const render = (...extra: string[]) => spawnSync('helm', ['template', 'unfold', chart, '--namespace', 'default', ...minimalLive, ...extra], { encoding: 'utf8' });
   const configured = render('--set-json', `config.costExportReaders=${JSON.stringify([reader])}`);
   assert.equal(configured.status, 0, configured.stderr);
   assert.match(configured.stdout, /kind: ClusterRole\nmetadata:\n\s+name: default-unfold-reader-tokens\nrules:\n\s+- apiGroups: \[authentication\.k8s\.io\]\n\s+resources: \[tokenreviews\]\n\s+verbs: \[create\]/);
