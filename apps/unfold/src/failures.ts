@@ -35,7 +35,10 @@ const descriptions: Record<FailureCategory, { message: string; remediation: stri
   input_unresolved: { message: 'Execution returned while an operator request was unresolved.', remediation: 'Inspect the recorded permission or question and the runtime evidence. A completed response cannot substitute for the missing operator decision.' },
 };
 
-const runtimeTimeout = { message: 'The agent tool in the workspace did not answer in time while the Run was starting.', remediation: 'Try again. If it keeps happening, check the workspace image and the Status page.', beforePrompt: 'Nothing reached the model, so nothing was spent. Try again; if it keeps happening, check the workspace image and the Status page.' };
+const stageDescriptions: Partial<Record<`${FailureCategory}:${FailureStage}`, { message: string; remediation: string; beforePrompt?: string }>> = {
+  'timeout:runtime': { message: 'The agent tool in the workspace did not answer in time while the Run was starting.', remediation: 'Try again. If it keeps happening, check the workspace image and the Status page.', beforePrompt: 'Nothing reached the model, so nothing was spent. Try again; if it keeps happening, check the workspace image and the Status page.' },
+  'connectivity:execution': { message: 'The workspace stopped answering while the agent worked.', remediation: 'Ask an administrator whether the machine it ran on is gone or overloaded. Start a new session to do the work again. Changes the agent had not handed over stay behind in that workspace.' },
+};
 
 const gatewayRefusals: Partial<Record<GatewayErrorKind, { message: string; remediation: string }>> = {
   model_unavailable: { message: 'The model gateway does not offer the model this session asked for.', remediation: 'Ask an administrator to compare the gateway\'s model list with the models in Unfold\'s configuration: every modelId there must be a model the gateway offers. A new session fails the same way until then.' },
@@ -57,7 +60,7 @@ export function executionFailure(category: FailureCategory, stage: FailureStage,
   const safeAcceptance = acceptances.has(promptAcceptance) ? promptAcceptance : 'unknown';
   const safe = safeDetail(detail);
   const refusal: { message: string; remediation: string; beforePrompt?: string } | undefined = safeCategory === 'gateway_rejected' && gatewayCause && Object.hasOwn(gatewayRefusals, gatewayCause) ? gatewayRefusals[gatewayCause] : undefined;
-  const { message, remediation, beforePrompt } = refusal ?? (safeCategory === 'timeout' && safeStage === 'runtime' ? runtimeTimeout : descriptions[safeCategory]);
+  const { message, remediation, beforePrompt } = refusal ?? stageDescriptions[`${safeCategory}:${safeStage}`] ?? descriptions[safeCategory];
   return { category: safeCategory, stage: safeStage, message, remediation: safeAcceptance === 'not_submitted' && beforePrompt ? beforePrompt : remediation, promptAcceptance: safeAcceptance, automaticRetry: false, ...(safe ? { detail: safe } : {}) };
 }
 

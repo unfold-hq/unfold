@@ -318,8 +318,9 @@ export class OpenCodeRuntime implements AgentRuntime {
           hiccups = 0;
           unreadable = undefined;
         } catch (error) {
-          if (operation.aborted || !transient(error) || ++hiccups > maxObservationHiccups) throw error;
+          if (operation.aborted || !transient(error)) throw error;
           unreadable = error;
+          if (++hiccups > maxObservationHiccups) throw error;
           console.error(JSON.stringify({ level: 'warn', event: 'runtime.observation_retried', session: context.session.id, run: context.run.id, attempt: hiccups, category: (error as RuntimeFailure).category, status: (error as RuntimeFailure).httpStatus ?? null, message: 'Reading the turn\'s state from the workspace failed; reading it again.' }));
           await delay(1000 * hiccups, undefined, { signal: operation }).catch(() => {});
           continue;
@@ -379,7 +380,7 @@ export class OpenCodeRuntime implements AgentRuntime {
       const cause = timeout.aborted && unreadable ? unreadable : error;
       if (timeout.aborted && !unreadable) throw new RuntimeFailure('timeout', 'execution', promptAcceptance, undefined, turnTimedOut('the turn did not finish'));
       const failure = classifyFailure(cause, 'execution', promptAcceptance);
-      throw new RuntimeFailure(failure.category, 'execution', promptAcceptance, cause instanceof RuntimeFailure ? cause.httpStatus : undefined, failure.detail, cause instanceof RuntimeFailure ? cause.gatewayCause : undefined);
+      throw new RuntimeFailure(cause === unreadable ? 'connectivity' : failure.category, 'execution', promptAcceptance, cause instanceof RuntimeFailure ? cause.httpStatus : undefined, failure.detail, cause instanceof RuntimeFailure ? cause.gatewayCause : undefined);
     } finally { completion.abort(); await watching; }
   }
 
