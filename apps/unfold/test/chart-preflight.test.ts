@@ -129,7 +129,9 @@ test('the check calls the addresses the values name with the credentials that be
     repositoryCredential: { namespace: 'unfold-workspaces', name: 'repository-readonly' },
     gitRewrites: [{ url: 'http://forgejo-http.forge.svc.cluster.local:3000/', insteadOf: 'https://forge.example/' }],
     database: here('ploeg-app', 'uri'),
+    scaler: { host: 'ploeg-db-rw.unfold.svc', port: '5432', dbName: 'app' },
   });
+  assert.equal(preflight([...complete, '--set', 'ploeg.executor.type=cronjob']).passed.reach.scaler, undefined, 'a CronJob asks no database whether work waits');
   assert.deepEqual(preflight(['--set', 'ploeg.enabled=false']).passed.reach, { models: [], issuers: [], forges: [], repositories: [], gitRewrites: [] }, 'the demo reaches nothing');
 });
 

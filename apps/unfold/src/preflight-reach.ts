@@ -18,6 +18,8 @@ export type ReachValues = {
   repositoryCredential?: { namespace: string; name: string };
   gitRewrites: { url: string; insteadOf: string }[];
   database?: Credential;
+  /** Where KEDA counts the waiting Runs. Absent when Ploeg's workers start without KEDA. */
+  scaler?: { host: string; port: string; dbName: string };
 };
 
 /** Reads one credential for one request. `undefined` when the Secret or its key is missing, which the check of the Secrets reports. */
@@ -149,6 +151,24 @@ async function repository({ id, url, baseBranch }: ReachValues['repositories'][n
   return pass(subject, `${account.replace(/^./, first => first.toUpperCase())} can read ${shown(source)} and its branch ${printable(baseBranch)}.`);
 }
 
+const clusterName = (host: string) => host.toLowerCase().replace(/\.$/, '').replace(/\.svc(\.cluster\.local)?$/, '').split('.');
+
+function sameServer(one: string, other: string): boolean {
+  const [shorter, longer] = [clusterName(one), clusterName(other)].sort((left, right) => left.length - right.length);
+  return shorter.every((label, at) => label === longer[at]);
+}
+
+function scaler({ host, port, dbName }: NonNullable<ReachValues['scaler']>, address: URL): Finding {
+  const uriPort = address.port || '5432';
+  const uriDatabase = decodeURIComponent(address.pathname.slice(1) || address.username);
+  const read = printable(`${host}:${port}/${dbName}`);
+  const written = printable(`${address.hostname}:${uriPort}/${uriDatabase}`);
+  const found = `KEDA counts the waiting Runs in ${read}, and Ploeg keeps them in ${written}.`;
+  if (!sameServer(host, address.hostname) || port !== uriPort) return warn('ploeg.executor.scaler.host', `${found} If these are two databases, no worker starts and nothing reports it.`, 'Give host and port the values of the connection URI, unless both lead to the same database.');
+  if (dbName !== uriDatabase) return fail('ploeg.executor.scaler.dbName', found, `Set ploeg.executor.scaler.dbName: ${printable(uriDatabase)}`);
+  return pass('ploeg.executor.scaler', 'KEDA counts the waiting Runs in the database Ploeg uses. Its password is not tried.');
+}
+
 async function database(values: ReachValues, read: ReadCredential): Promise<Finding[]> {
   const credential = values.database && await read(values.database);
   if (!credential) return [];
@@ -162,7 +182,8 @@ async function database(values: ReachValues, read: ReadCredential): Promise<Find
     const settle = (outcome?: string) => { socket.destroy(); done(outcome); };
     socket.once('connect', () => settle()).once('timeout', () => settle(reason({ code: 'TIMEOUT' }, host))).once('error', error => settle(reason(error, host)));
   });
-  return [failure ? fail(subject, `${failure}.`, 'Correct the host in the connection URI, or let pods in this namespace reach PostgreSQL.') : pass(subject, `PostgreSQL at ${host} takes connections. Its password is not tried.`)];
+  const connection = failure ? fail(subject, `${failure}.`, 'Correct the host in the connection URI, or let pods in this namespace reach PostgreSQL.') : pass(subject, `PostgreSQL at ${host} takes connections. Its password is not tried.`);
+  return values.scaler ? [connection, scaler(values.scaler, address)] : [connection];
 }
 
 /** Reads credentials from Secrets one at a time, when a check needs them. */

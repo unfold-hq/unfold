@@ -50,6 +50,7 @@ Without a values file yet, use `--set mode=live,install=false`: the check then l
 | `ploeg.executor.<forge>.url` | The forge does not answer, or refuses Ploeg's token |
 | `config.repositories` | Git could not clone a repository, through `workspaceGitRewrites` and with the account in `workspaceGitSecretName`, or it lacks its `baseBranch` |
 | `ploeg.database.existingSecret` | The Secret holds no connection URI, or PostgreSQL takes no connection there |
+| `ploeg.executor.scaler` | `dbName` is not the database in Ploeg's connection URI. Another `host` or `port` is a `WARN`, because two names can lead to one database |
 | A pod under the workspace RuntimeClass | It did not start under that class. A pod with the same kernel as the check is a `WARN`: Kata Containers and gVisor show a kernel of their own |
 | NetworkPolicy | The cluster does not enforce it: a pod could still be called on a port its policy leaves out, or could still call out |
 | `auth.localLogin` | `UNFOLD_ADMIN_PASSWORD` is shorter than 12 characters. No password and no `config.auth.oidc` is a `WARN`: nobody can sign in to a new installation |

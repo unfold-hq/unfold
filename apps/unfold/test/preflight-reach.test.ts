@@ -97,6 +97,22 @@ test('PostgreSQL passes when it takes connections and fails on a value that is n
   says((await check('host=db user=ploeg'))[0], 'FAIL', /not a postgresql:\/\/ connection URI/);
 });
 
+test('KEDA must count the waiting Runs in the database Ploeg writes them to', async context => {
+  const { port } = await service(context, () => undefined);
+  const check = async (host: string, uri: string, scaler: Partial<NonNullable<ReachValues['scaler']>> = {}) => (await checkReach(values({ database: { namespace: 'unfold', name: 'ploeg-app', key: 'uri' }, scaler: { host, port: String(port), dbName: 'app', ...scaler } }), credentials({ 'ploeg-app/uri': uri })))[1];
+  const uri = (host: string, database = 'app') => `postgresql://ploeg:not-in-the-report@${host}:${port}/${database}`;
+  says(await check('127.0.0.1', uri('127.0.0.1')), 'PASS', /the database Ploeg uses/);
+  for (const host of ['ploeg-db-rw', 'ploeg-db-rw.unfold', 'ploeg-db-rw.unfold.svc', 'PLOEG-DB-RW.unfold.svc.cluster.local.']) says(await check('ploeg-db-rw.unfold.svc.cluster.local', uri(host)), 'PASS', /the database Ploeg uses/);
+  const moved = await check('ploeg-db-rw.unfold.svc.cluster.local', uri('new-db-rw.unfold.svc'));
+  assert.equal(moved.subject, 'ploeg.executor.scaler.host');
+  says(moved, 'WARN', new RegExp(`in ploeg-db-rw\\.unfold\\.svc\\.cluster\\.local:${port}/app, and Ploeg keeps them in new-db-rw\\.unfold\\.svc:${port}/app\\. If these are two databases, no worker starts`), /connection URI/);
+  says(await check('ploeg-db-rw.other.svc', uri('ploeg-db-rw.unfold.svc')), 'WARN', /two databases/);
+  says(await check('127.0.0.1', uri('127.0.0.1'), { port: '6432' }), 'WARN', /127\.0\.0\.1:6432/);
+  says(await check('127.0.0.1', uri('127.0.0.1', 'ploeg')), 'FAIL', new RegExp(`${port}/ploeg`), /^Set ploeg\.executor\.scaler\.dbName: ploeg$/);
+  says(await check('127.0.0.1', uri('127.0.0.1', ''), { dbName: 'ploeg' }), 'PASS', /the database Ploeg uses/);
+  assert.doesNotMatch(JSON.stringify(moved), /not-in-the-report/);
+});
+
 test('the identity provider must name the issuer the values name', async context => {
   let issuer = '';
   const { url } = await service(context, ({ url }) => url === '/o/unfold/.well-known/openid-configuration' ? { body: { issuer } } : undefined);

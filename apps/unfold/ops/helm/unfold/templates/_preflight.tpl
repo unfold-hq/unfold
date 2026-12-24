@@ -210,6 +210,10 @@ executor:
 {{- with get (default (dict) (get (default (dict) (get $ploeg "operator")) "personTokens")) "issuer" -}}{{- $issuers = append $issuers (dict "value" "ploeg.operator.personTokens.issuer" "url" .) -}}{{- end -}}
 {{- with get $ploeg.executor "litellm" -}}{{- $_ := set $reach "gateway" (dict "url" .adminUrl "key" (dict "namespace" $here "name" .masterKeySecret.name "key" .masterKeySecret.key)) -}}{{- end -}}
 {{- with $ploeg.database.existingSecret -}}{{- if .name -}}{{- $_ := set $reach "database" (dict "namespace" $here "name" .name "key" .key) -}}{{- end -}}{{- end -}}
+{{- $workers := default (dict) (get .Values.ploeg "executor") -}}
+{{- if and (get $workers "enabled") (ne (toString (get $workers "type")) "cronjob") -}}
+{{- with get $workers "scaler" -}}{{- if .host -}}{{- $_ := set $reach "scaler" (dict "host" .host "port" (toString (default "5432" .port)) "dbName" (default "app" .dbName)) -}}{{- end -}}{{- end -}}
+{{- end -}}
 {{- $forges := list -}}
 {{- range $kind := list "forgejo" "gitlab" "github" -}}
 {{- with get $ploeg.executor $kind -}}
