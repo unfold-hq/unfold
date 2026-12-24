@@ -322,6 +322,7 @@ const settings = [
   { hash: 'settings/environment', label: 'Environment', icon: 'globe', keywords: 'health system configuration checks gateway status' },
   { hash: 'settings/connections', label: 'Connections', icon: 'link', keywords: 'boards repositories webhooks wiring routing tracker forge ploeg connect' },
   { hash: 'settings/task-setup', label: 'Connect a tracker', icon: 'link', keywords: 'clickup workspace space folder list board pick test connection setup add task source' },
+  { hash: 'projects', label: 'Projects', icon: 'folder', keywords: 'project goal brief context files repositories budget client labs' },
   { hash: 'teams', label: 'Teams', icon: 'layers', keywords: 'team builder agents harness model skills permissions budget record assign gate labs' },
   { hash: 'design', label: 'Style guide', icon: 'grid', keywords: 'design system components tokens colours' },
 ];

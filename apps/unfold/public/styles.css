@@ -30,6 +30,7 @@
 @import url('styles/live-work.css') layer(views);
 @import url('styles/tracks.css') layer(views);
 @import url('styles/teams.css') layer(views);
+@import url('styles/projects.css') layer(views);
 @font-face {
   font-family:Archivo;
   font-style:normal;

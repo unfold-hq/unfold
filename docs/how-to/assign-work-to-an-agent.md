@@ -72,6 +72,17 @@ When the work has no ticket, an operator or administrator can start it from Unfo
 
 Ploeg queues a Work Item under your name; no task is made in the tracker. Unfold sends your files right after that. If a Run had already started, Unfold says which files it did not get; the next Run gets them.
 
+### Write it once in a project
+
+When you explain the same things with every task, put them in a project. This is behind the Labs flag `work.projects` (**Settings › Labs › Projects**).
+
+1. Open **Projects** and choose **New project**. Give it a name and a goal, and write what every agent should know.
+2. Choose its repositories, a default Team and, if you want one, a budget for one attempt. It can only lower what the Team may spend.
+3. On the project page, add the files agents should have, such as a list of terms or a design.
+4. Choose **Start work** there. The sheet shows the exact text the project adds before you start.
+
+The project's text comes after yours, and tells the agent to follow your task where the two disagree. A ticket that starts in the tracker does not get it: put what holds for every Run in a repository in its `AGENTS.md`.
+
 ## Watch progress and spend
 
 - **ploegd log:** `work item queued`, `target resolved`, `shift opened`, `round opened`, `shift closed`, `work item withdrawn`.

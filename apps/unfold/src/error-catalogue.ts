@@ -2,7 +2,7 @@
 export type CatalogueEntry = { readonly status: readonly number[]; readonly area: ErrorArea; readonly happened: string; readonly next: string };
 
 /** The parts of Unfold the error codes page groups its codes under, in page order. */
-export const errorAreas = ['Requests', 'Sign-in and accounts', 'Sessions', 'Ploeg and Work Items', 'Take-over and hand-off', 'Asks and chat', 'Tasks and trackers', 'Linked Sessions', 'Client Sign-off', 'Run Cards', 'Card themes and art', 'Reports', 'Billing', 'Notifications', 'Webhooks', 'Request intake', 'Audit and export', 'Feature flags', 'MCP', 'Browser'] as const;
+export const errorAreas = ['Requests', 'Sign-in and accounts', 'Sessions', 'Ploeg and Work Items', 'Take-over and hand-off', 'Asks and chat', 'Tasks and trackers', 'Projects', 'Linked Sessions', 'Client Sign-off', 'Run Cards', 'Card themes and art', 'Reports', 'Billing', 'Notifications', 'Webhooks', 'Request intake', 'Audit and export', 'Feature flags', 'MCP', 'Browser'] as const;
 /** One part of Unfold on the error codes page. */
 export type ErrorArea = typeof errorAreas[number];
 
@@ -377,6 +377,19 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['task_response_too_large', [502], 'The tracker sent more than Unfold reads at once.', 'Shorten the task, or choose another one.'],
     ['task_sensitive_response', [502], 'The tracker put a credential in a task link, so Unfold refused to import it.', 'Remove the credential from the task in the tracker.'],
     ['task_service_failed', [502], 'The tracker failed to finish the request.', tryAgain],
+  ],
+  'Projects': [
+    ['project_invalid', [400], 'A field of the project is missing, holds a value Unfold does not accept, or goes over a limit.', fixInput],
+    ['project_not_found', [404], 'There is no such project, or it is outside what your account may see.', 'Reload Projects to see the projects there are.'],
+    ['project_name_taken', [409], 'There is already a project with this name.', 'Choose another name, or use the project that is there.'],
+    ['project_changed', [409], 'A colleague changed the project after you opened it, so Unfold did not go ahead with what you no longer saw.', 'Reload the project, read what changed, then do it again.'],
+    ['project_own_work', [409], 'Own work is where everything without a Client belongs, so it keeps its name and cannot be removed.', 'Add a project of its own for this work instead.'],
+    ['project_in_use', [409], 'Task sources or repositories still belong to the project, so it cannot be removed.', 'Remove those task sources and repositories first, then remove the project.'],
+    ['project_target', [409], 'The project names its repositories, and the chosen one is not among them.', 'Choose one of the project\'s repositories, or start the work without the project.'],
+    ['project_file_empty', [400], 'The file holds nothing.', 'Choose a file with content.'],
+    ['project_file_too_large', [413], 'The file is larger than one project file may be.', 'Shorten it, or keep it in the repository and name its path in the brief.'],
+    ['project_files_full', [409, 413], 'The project holds as many files, or as much together, as Unfold keeps on one project.', 'Remove a file from the project first.'],
+    ['project_file_not_found', [404], 'The project has no such file; a colleague may have removed or replaced it.', 'Reload the project to see its files.'],
   ],
   'Linked Sessions': [
     ['linked_session_id', [400], 'The session id is not a harness session id.', 'Send the id the harness printed: 8 to 128 letters, digits, - or _.'],

@@ -1,12 +1,22 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AppConfig, User } from './types.ts';
 import { defaultTenant } from './tenancy.ts';
 
 /** What an Integration Account is used for (system ADR-0048): reading a tracker or pushing to a forge. */
 export type IntegrationRole = 'tracker' | 'forge';
+/**
+ * What people wrote on a Client Project for the work started from it. `targets` are the Ploeg Work Targets it is meant
+ * for, none meaning any; they are a choice offered to a person and grant nothing. `budgetUsd` is the most one attempt
+ * may spend, which can only lower what Ploeg allows.
+ */
+export type ProjectSettings = { goal?: string; brief?: string; targets?: string[]; team?: string; budgetUsd?: number };
 /** A Client Project (system ADR-0048): a grouping inside one Client, or inside the Tenant's own work when it has no Client. */
-export type ClientProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; createdAt: string; createdBy: string };
+export type ClientProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; createdAt: string; createdBy: string; updatedAt?: string; updatedBy?: string } & ProjectSettings;
+/** A file kept on a Client Project, without its content. */
+export type ProjectFile = { id: string; name: string; bytes: number; sha256: string; addedAt: string; addedBy: string };
+/** A Work Item started from a Client Project. */
+export type ProjectWork = { workItemId: string; startedAt: string; startedBy: string };
 
 /** The name of each Tenant's default Client Project, the one without a Client. */
 export const ownWorkName = 'Own work';
@@ -23,14 +33,19 @@ const tables = `
   ${repositoriesTable};
   CREATE TABLE IF NOT EXISTS repository_grants (client_project_id TEXT NOT NULL REFERENCES client_projects(id), repository_id TEXT NOT NULL REFERENCES repositories(id), granted_at TEXT NOT NULL, granted_by TEXT NOT NULL, PRIMARY KEY (client_project_id, repository_id));
   CREATE INDEX IF NOT EXISTS repository_grants_repository ON repository_grants(repository_id);
+  CREATE TABLE IF NOT EXISTS client_project_files (id TEXT PRIMARY KEY, client_project_id TEXT NOT NULL REFERENCES client_projects(id), name TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, content BLOB NOT NULL, added_at TEXT NOT NULL, added_by TEXT NOT NULL, UNIQUE (client_project_id, name));
+  CREATE TABLE IF NOT EXISTS client_project_work (work_item_id TEXT PRIMARY KEY, client_project_id TEXT NOT NULL REFERENCES client_projects(id), started_at TEXT NOT NULL, started_by TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS client_project_work_project ON client_project_work(client_project_id, started_at);
 `;
 const sourcesTable = 'CREATE TABLE tracker_connection_sources (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, tenant TEXT NOT NULL, client TEXT, client_project_id TEXT REFERENCES client_projects(id), created_at TEXT NOT NULL, body TEXT NOT NULL)';
 const sourcesIndex = 'CREATE INDEX IF NOT EXISTS tracker_connection_sources_connection ON tracker_connection_sources(connection_id)';
 
 const exists = (db: DatabaseSync, table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table));
 
+const newId = (prefix: string) => `${prefix}-${randomBytes(6).toString('hex')}`;
+
 function insertOwnWork(db: DatabaseSync, tenant: string, by: string, at: string): ClientProject {
-  const project: ClientProject = { id: `cp-${randomBytes(6).toString('hex')}`, tenant, slug: ownWorkSlug, name: ownWorkName, isDefault: true, createdAt: at, createdBy: by };
+  const project: ClientProject = { id: newId('cp'), tenant, slug: ownWorkSlug, name: ownWorkName, isDefault: true, createdAt: at, createdBy: by };
   db.prepare('INSERT INTO client_projects(id,tenant,client,slug,is_default,created_at,body) VALUES(?,?,NULL,?,1,?,?)').run(project.id, tenant, project.slug, at, JSON.stringify(project));
   return project;
 }
@@ -186,7 +201,7 @@ export class ClientProjects {
     this.config = config;
   }
 
-  /** Calls `listener` after each Client Project Unfold creates for a person, so the change is audited. */
+  /** Calls `listener` after Unfold creates Own work for a person on first use, so the change is audited. */
   onCreate(listener: (project: ClientProject, user: User) => void): void { this.listeners.push(listener); }
 
   /** The Client Projects of `tenant`, Own work first. */
@@ -207,6 +222,69 @@ export class ClientProjects {
     const project = insertOwnWork(this.db, tenant, user.name, at);
     for (const listener of this.listeners) listener(project, user);
     return project;
+  }
+
+  /** Creates a Client Project without a Client in `tenant`. Its slug follows its name, with a number when that slug is taken. */
+  create(tenant: string, name: string, settings: ProjectSettings, by: string, at: string): ClientProject {
+    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'project';
+    const taken = new Set(this.list(tenant).filter(entry => !entry.client).map(entry => entry.slug));
+    let slug = base;
+    for (let number = 2; taken.has(slug); number += 1) slug = `${base}-${number}`;
+    const project: ClientProject = { id: newId('cp'), tenant, slug, name, isDefault: false, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by, ...settings };
+    this.db.prepare('INSERT INTO client_projects(id,tenant,client,slug,is_default,created_at,body) VALUES(?,?,NULL,?,0,?,?)').run(project.id, tenant, slug, at, JSON.stringify(project));
+    return project;
+  }
+
+  /** Stores `project` over the one with its id. */
+  save(project: ClientProject): void { this.db.prepare('UPDATE client_projects SET body=? WHERE id=?').run(JSON.stringify(project), project.id); }
+
+  /** What still belongs to a Client Project and would be left without one: its saved task sources and its Repository Grants. */
+  holds(id: string): { sources: number; grants: number } {
+    const count = (table: string) => (this.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE client_project_id=?`).get(id) as { n: number }).n;
+    return { sources: count('tracker_connection_sources'), grants: count('repository_grants') };
+  }
+
+  /** Removes a Client Project with its files and its list of started work. The Work Items themselves stay in Ploeg. */
+  remove(id: string): void {
+    transaction(this.db, () => {
+      for (const table of ['client_project_files', 'client_project_work']) this.db.prepare(`DELETE FROM ${table} WHERE client_project_id=?`).run(id);
+      this.db.prepare('DELETE FROM client_projects WHERE id=?').run(id);
+    });
+  }
+
+  /** The files on a Client Project, by name. */
+  files(id: string): ProjectFile[] {
+    return this.db.prepare('SELECT id, name, bytes, sha256, added_at AS addedAt, added_by AS addedBy FROM client_project_files WHERE client_project_id=? ORDER BY name').all(id).map(row => ({ ...row }) as ProjectFile);
+  }
+
+  /** The content of one file on a Client Project, or undefined. */
+  content(id: string, fileId: string): Buffer | undefined {
+    const row = this.db.prepare('SELECT content FROM client_project_files WHERE client_project_id=? AND id=?').get(id, fileId) as { content: Uint8Array } | undefined;
+    return row ? Buffer.from(row.content) : undefined;
+  }
+
+  /** Puts a file on a Client Project, in place of the one with the same name. */
+  putFile(id: string, name: string, content: Uint8Array, by: string, at: string): ProjectFile {
+    const file: ProjectFile = { id: newId('pf'), name, bytes: content.byteLength, sha256: createHash('sha256').update(content).digest('hex'), addedAt: at, addedBy: by };
+    transaction(this.db, () => {
+      this.db.prepare('DELETE FROM client_project_files WHERE client_project_id=? AND name=?').run(id, name);
+      this.db.prepare('INSERT INTO client_project_files(id,client_project_id,name,bytes,sha256,content,added_at,added_by) VALUES(?,?,?,?,?,?,?,?)').run(file.id, id, name, file.bytes, file.sha256, content, at, by);
+    });
+    return file;
+  }
+
+  /** Takes a file off a Client Project; false when it has no such file. */
+  removeFile(id: string, fileId: string): boolean { return Number(this.db.prepare('DELETE FROM client_project_files WHERE client_project_id=? AND id=?').run(id, fileId).changes) > 0; }
+
+  /** Records that a Work Item was started from a Client Project. A replayed start and a project removed meanwhile change nothing. */
+  recordWork(id: string, workItemId: string, by: string, at: string): void {
+    this.db.prepare('INSERT OR IGNORE INTO client_project_work(work_item_id,client_project_id,started_at,started_by) SELECT ?,id,?,? FROM client_projects WHERE id=?').run(workItemId, at, by, id);
+  }
+
+  /** The newest `limit` Work Items started from a Client Project and how many there are. */
+  work(id: string, limit: number): { items: ProjectWork[]; total: number } {
+    const items = this.db.prepare('SELECT work_item_id AS workItemId, started_at AS startedAt, started_by AS startedBy FROM client_project_work WHERE client_project_id=? ORDER BY started_at DESC, work_item_id DESC LIMIT ?').all(id, limit).map(row => ({ ...row }) as ProjectWork);
+    return { items, total: (this.db.prepare('SELECT count(*) AS n FROM client_project_work WHERE client_project_id=?').get(id) as { n: number }).n };
   }
 
   /** The Clients `tenant` has: those its configured repositories and task sources, its saved sources and its Client Projects name. */
