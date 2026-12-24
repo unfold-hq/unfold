@@ -40,6 +40,7 @@ const startsWithVerb = text => { const lower = text.toLowerCase(); return stepVe
 let load = { id: null, error: null };
 let busyAction = null;
 let investigation = { id: null, busy: false, result: null, error: '' };
+let recovery = { key: null, id: null, status: null, result: null, settled: false };
 let renderedId = null;
 let opening = 0;
 const answers = new Map();
@@ -480,7 +481,7 @@ function panelMarkup(session, id) {
 }
 
 function composerMarkup(session) {
-  if (isFinished(session) || session.status === 'exporting' || !canOperate()) return '';
+  if (isFinished(session) || session.status === 'exporting' || !canOperate() || pathOf(session) === 'new_session') return '';
   const hint = session.status === 'queued' ? 'Saved instructions reach the first role when the team starts.' : session.status === 'paused' || session.status === 'interrupted' ? 'Saved instructions reach the role when you resume.' : 'Saved instructions reach the next role that starts. To give them to the role working now, pause and resume.';
   return `<form class="session-composer" data-form="message"><label class="field-label" for="operator-message">Steer the next execution</label><div class="session-composer-row"><textarea id="operator-message" name="text" rows="2" maxlength="16000" placeholder="Add a constraint, clarify the objective or leave a note for the next role…" aria-describedby="operator-message-hint" required>${escape(state.draft)}</textarea>${button({ label: 'Save instruction', icon: 'send', type: 'submit' })}</div><p class="field-hint" id="operator-message-hint">${escape(hint)}</p>${askPointer(session)}</form>`;
 }
@@ -547,18 +548,52 @@ export function retryHold(session, { sharedExecution = false } = {}) {
   return null;
 }
 
+/**
+ * How a paused or interrupted session goes on, by what `GET /api/sessions/:id/recovery` lists: `resume` when it can
+ * continue, `new_session` when Ploeg locked its key at the stop so that only a new session does the work, `checking`
+ * until the server answered, and null for a session that is not stopped. An answer that never came leaves Resume to the server.
+ * @param {{ status: string }} session
+ * @param {{ settled: boolean, result: { stranded?: boolean, actions?: { id: string, available: boolean }[] } | null }} answer
+ */
+export function stoppedPath(session, answer) {
+  if (!['paused', 'interrupted'].includes(session.status)) return null;
+  if (!answer.settled) return 'checking';
+  if (!answer.result) return 'resume';
+  const resume = (answer.result.actions || []).find(action => action.id === 'resume');
+  return resume?.available === false && answer.result.stranded ? 'new_session' : 'resume';
+}
+
+const recoveryOf = session => recovery.id === session.id && recovery.status === session.status ? recovery : { settled: false, result: null };
+const pathOf = session => canOperate() ? stoppedPath(session, recoveryOf(session)) : null;
+const cannotResume = 'It cannot resume: Ploeg locked its key when it stopped. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.';
+const duplicateButton = variant => button({ label: 'Duplicate as a new session', icon: 'copy', variant, action: 'duplicate' });
+
+async function loadRecovery(session) {
+  if (!canOperate() || !['paused', 'interrupted'].includes(session.status)) return;
+  const { id, status } = session;
+  const key = `${id}:${status}:${state.events.at(-1)?.id || 0}`;
+  if (recovery.key === key) return;
+  recovery = { ...recoveryOf(session), key, id, status };
+  const result = await api(`/api/sessions/${id}/recovery`).catch(() => null);
+  if (recovery.key !== key) return;
+  recovery = { key, id, status, result, settled: true };
+  if (shown() && state.session?.id === id) renderSession();
+}
+
 function failureMarkup(session) {
   const failure = session.failure;
   if (!failure && !session.blocker && session.status !== 'interrupted') return '';
+  if (session.status === 'paused' && failure?.category === 'cancelled') return '';
+  const path = pathOf(session);
   const sentBack = askedForChanges(session);
   const title = sentBack ? askedForChangesTitle(sentBack) : failure ? `${failureStage(failure)} failed` : session.status === 'interrupted' ? 'This session stopped' : 'This session is blocked';
-  const message = sentBack ? askedForChangesFate(session) : failure?.message || session.blocker || 'The runtime stopped before the role finished. Resume to continue; nothing restarts on its own.';
+  const message = sentBack ? askedForChangesFate(session) : failure?.message || session.blocker || `The runtime stopped before the role finished. ${path === 'resume' ? 'Resume to continue; nothing' : 'Nothing'} restarts on its own.`;
   const { steps, notes } = sentBack ? { steps: ['Read the findings.', 'To have them fixed, start a new session and put the findings in its brief.', ...(session.candidate?.status === 'ready' ? ['To use the change as it is, take it from Repository handoff.'] : [])], notes: [] } : remediationSteps(failure?.remediation);
   const hold = session.status === 'failed' && canOperate() ? retryHold(session, { sharedExecution: Boolean(state.bootstrap.sharedExecution) }) : null;
   const statusLink = statusCauses.has(failure?.category) ? button({ label: 'Open Status', icon: 'monitor', href: `#status?from=${encodeURIComponent(session.id)}` }) : '';
   const investigateButton = investigation.id === session.id && investigation.result ? '' : button({ id: 'session-investigate', label: 'Investigate', icon: 'search', action: 'investigate', disabled: investigation.busy, busy: investigation.busy });
-  const actions = (session.status === 'failed' && canOperate() ? `${hold === null ? button({ label: 'Try again', icon: 'refresh', variant: 'primary', action: 'retry' }) : hold === 'submission' ? button({ label: 'Read its Activity', icon: 'activity', variant: 'primary', action: 'tab', data: { id: 'stream' } }) : ''}${button({ label: 'Duplicate as a new session', icon: 'copy', variant: hold === 'ploeg' ? 'primary' : 'secondary', action: 'duplicate' })}${session.execution && !session.workItemClosedAt ? button({ label: 'Close its Work Item', icon: 'x-circle', action: 'close-work-item' }) : ''}${statusLink}` : statusLink) + investigateButton;
-  const facts = [sentBack ? '' : submissions[failure?.promptAcceptance], failure?.automaticRetry === false ? 'No automatic retry will be started.' : '', hold === 'submission' ? 'Try again is not offered: if the first prompt did reach the agent, trying again would do the same work and spend twice. Read its Activity to see what the agent did, and start a new session only if the work still needs doing.' : hold === 'ploeg' ? 'A session Ploeg ran cannot start again. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.' : hold === 'spend' ? 'Try again becomes available once spend is reconciled.' : ''].filter(Boolean);
+  const actions = (session.status === 'failed' && canOperate() ? `${hold === null ? button({ label: 'Try again', icon: 'refresh', variant: 'primary', action: 'retry' }) : hold === 'submission' ? button({ label: 'Read its Activity', icon: 'activity', variant: 'primary', action: 'tab', data: { id: 'stream' } }) : ''}${duplicateButton(hold === 'ploeg' ? 'primary' : 'secondary')}${session.execution && !session.workItemClosedAt ? button({ label: 'Close its Work Item', icon: 'x-circle', action: 'close-work-item' }) : ''}${statusLink}` : `${path === 'new_session' ? duplicateButton('primary') : ''}${statusLink}`) + investigateButton;
+  const facts = [sentBack ? '' : submissions[failure?.promptAcceptance], failure?.automaticRetry === false ? 'No automatic retry will be started.' : '', hold === 'submission' ? 'Try again is not offered: if the first prompt did reach the agent, trying again would do the same work and spend twice. Read its Activity to see what the agent did, and start a new session only if the work still needs doing.' : hold === 'ploeg' ? 'A session Ploeg ran cannot start again. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.' : hold === 'spend' ? 'Try again becomes available once spend is reconciled.' : '', path === 'new_session' ? cannotResume : ''].filter(Boolean);
   const body = [
     `<p class="session-failure-lead">${escape(message)}</p>`,
     sentBack?.summary ? disclosure({ id: 'session-findings', open: true, summary: 'Findings', body: `<div data-private class="prose session-prose">${markdown(sentBack.summary)}</div>` }) : '',
@@ -658,7 +693,7 @@ function reviewMarkup(session) {
   if (session.status !== 'completed' || deliveryGated(state)) return '';
   if (session.review) {
     const accepted = session.review.decision === 'accepted';
-    const actions = !accepted && canOperate() ? `<div class="callout-actions">${button({ label: 'Duplicate as a new session', icon: 'copy', action: 'duplicate' })}</div>` : '';
+    const actions = !accepted && canOperate() ? `<div class="callout-actions">${duplicateButton()}</div>` : '';
     return `<section class="callout session-callout" data-tone="${accepted ? 'success' : 'neutral'}" aria-labelledby="session-review-title"><span class="callout-icon" aria-hidden="true">${icon(accepted ? 'check-circle' : 'x-circle')}</span><div class="callout-content"><h2 class="callout-title" id="session-review-title" tabindex="-1">${accepted ? 'Accepted' : 'Rejected'} by ${escape(session.review.byName)} <span class="session-callout-time">${timeAgo(session.review.at)}</span></h2><div class="callout-body">${session.review.note ? `<p>“${escape(session.review.note)}”</p>` : '<p>No note was left.</p>'}<p class="subtle">Recorded in the session history. The workbench did not push or merge anything.</p></div></div>${actions}</section>`;
   }
   const actions = canOperate() ? `<div class="session-decision-actions session-review-actions">${button({ label: 'Accept', icon: 'check', variant: 'primary', action: 'review', data: { decision: 'accepted' } })}${button({ label: 'Reject…', icon: 'x', variant: 'danger-ghost', action: 'review', data: { decision: 'rejected' } })}${button({ label: 'Inspect changes', icon: 'arrow', variant: 'ghost', action: 'tab', data: { id: 'diff' } })}</div>` : '<p class="subtle">An operator records the review.</p>';
@@ -666,7 +701,13 @@ function reviewMarkup(session) {
 }
 
 function stateNoticeMarkup(session) {
-  if (session.status === 'paused') return `<section class="callout session-callout" data-tone="neutral" aria-labelledby="session-paused-title"><span class="callout-icon" aria-hidden="true">${icon('pause-circle')}</span><div class="callout-content"><h2 class="callout-title" id="session-paused-title">Paused</h2><div class="callout-body"><p>The context and budget stay attached. Resume continues the current role with the instructions you saved.</p></div></div></section>`;
+  if (session.status === 'paused') {
+    const stranded = pathOf(session) === 'new_session';
+    if (stranded && session.blocker && session.failure?.category !== 'cancelled') return '';
+    const text = stranded ? cannotResume : 'The context and budget stay attached. Resume continues the current role with the instructions you saved.';
+    const actions = stranded ? `<div class="callout-actions">${duplicateButton('primary')}</div>` : '';
+    return `<section class="callout session-callout" data-tone="neutral" aria-labelledby="session-paused-title"><span class="callout-icon" aria-hidden="true">${icon('pause-circle')}</span><div class="callout-content"><h2 class="callout-title" id="session-paused-title">Paused</h2><div class="callout-body"><p>${escape(text)}</p></div></div>${actions}</section>`;
+  }
   if (session.status === 'queued' && canOperate()) {
     const busy = state.busy && busyAction === 'start';
     const spend = session.costStatus === 'demo' ? 'This demonstration makes real Git changes and runs real checks without model calls or spend.' : `The team may spend up to ${money(session.budgetUsd)}; nothing is spent until you start it.`;
@@ -764,7 +805,7 @@ function headerActions(session) {
   if (canOperate()) {
     if (!finished) parts.push(button({ id: 'session-cancel', label: 'Cancel', icon: 'stop', variant: 'danger-ghost', action: 'cancel', disabled: state.busy, busy: busy('cancel') }));
     if (['running', 'waiting_input'].includes(session.status)) parts.push(button({ id: 'session-pause', label: 'Pause', icon: 'pause', action: 'pause', disabled: state.busy, busy: busy('pause') }));
-    if (['paused', 'interrupted'].includes(session.status)) parts.push(button({ id: 'session-resume', label: 'Resume', icon: 'play', variant: 'primary', action: 'resume', disabled: state.busy, busy: busy('resume') }));
+    if (pathOf(session) === 'resume') parts.push(button({ id: 'session-resume', label: 'Resume', icon: 'play', variant: 'primary', action: 'resume', disabled: state.busy, busy: busy('resume') }));
   }
   return parts.join('');
 }
@@ -821,6 +862,7 @@ function renderSessionPage() {
   renderedId = session.id;
   restoreFocus(target);
   void loadSnapshotPatch(session);
+  void loadRecovery(session);
 }
 
 async function loadDelivery(id) {
@@ -916,6 +958,7 @@ function handoffNoticeMarkup(session) {
 export function sessionParts(id) {
   const session = state.session;
   if (!session || session.id !== id) return null;
+  void loadRecovery(session);
   const decision = `${decisionMarkup(session, { review: false })}${handoffNoticeMarkup(session)}`;
   return {
     decision: decision ? `<div id="session-decision" tabindex="-1">${decision}</div>` : '',
