@@ -33,6 +33,12 @@ test('a colleague who is not an administrator sees who to ask and nothing to pre
   assert.doesNotMatch(lists, /<button|Connected as/);
 });
 
+test('a colleague is not asked to check a connection Unfold may not read for them', () => {
+  const unread = [connection({ ploeg: null, sources: [list('s1', 'Sprint 12')] })];
+  assert.doesNotMatch(show({ manage: false, connections: unread }), /could not check|<button/);
+  assert.match(show({ connections: unread }), /could not check the ClickUp connection/);
+});
+
 test('a refused token is named beside its field, and the field points at the reason', () => {
   const markup = show({}, { tokenError: 'That is not a <ClickUp> token.' });
   assert.match(markup, /aria-invalid="true"/);

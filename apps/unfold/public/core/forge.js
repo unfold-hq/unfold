@@ -165,8 +165,8 @@ function added(view) {
 
 function repositoryRow(view, entry) {
   const connection = connectionsOf(view.data).find(found => found.id === entry.connection);
-  const paused = !connection || !works(connection) ? badge({ tone: 'neutral', label: 'Paused', size: 'sm' }) : '';
-  const remove = view.data.manage ? `<div class="connect-list-actions">${iconButton({ icon: 'trash', label: `Remove ${entry.repository}`, size: 'sm', action: 'forge-remove', data: { repository: entry.id } })}</div>` : '';
+  const paused = connection && !works(connection) ? badge({ tone: 'neutral', label: 'Paused', size: 'sm' }) : '';
+  const remove = view.data.manage && view.data.served.connect === true ? `<div class="connect-list-actions">${iconButton({ icon: 'trash', label: `Remove ${entry.repository}`, size: 'sm', action: 'forge-remove', data: { repository: entry.id } })}</div>` : '';
   return `<li class="connect-list"><div class="connect-list-main"><h3 class="connect-list-name">${escape(entry.repository)}</h3></div>${paused}${remove}</li>`;
 }
 
@@ -256,13 +256,20 @@ function aftermath(view) {
 function blocked(view) {
   const { data } = view;
   const forge = forges[view.kind];
-  if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: `<p>The demo connects nothing. In your own Unfold, you connect ${forge.name} here.</p>` });
   if (data.refused) return connectionsRefused({ refused: data.refused, name: forge.name, action: 'forge-reload' });
-  if (data.served.connect !== true) return data.connections.length || data.manage ? connectNotServed({ name: forge.name, served: data.served.connect, action: 'forge-reload' }) : '';
+  if (data.served.connect !== true) return `${connectNotServed({ name: forge.name, served: data.served.connect, action: 'forge-reload' })}${repositoriesCard(view)}`;
   if (!data.secondForge || data.connections.length) return '';
   if (data.secondForge.unread) return connectNotServed({ name: forge.name, served: null, action: 'forge-reload' });
   const { release, record } = data.secondForge.waitsFor;
   return callout({ tone: 'neutral', title: `${forge.name} cannot be connected here yet`, body: `<p>This installation already works with ${escape(data.secondForge.forges.join(', '))}. ${forge.name} next to it needs a newer Ploeg (${escape(release || record)}). The person who installed Unfold upgrades it.</p>` });
+}
+
+function forColleagues(view) {
+  const { data } = view;
+  const { name } = forges[view.kind];
+  const known = data.accounts.length || data.connections.length;
+  const empty = known ? { title: `${name} has no repositories here yet`, body: '<p>Ask an administrator to add one.</p>' } : { title: `${name} is not connected yet`, body: '<p>Ask an administrator to connect it.</p>' };
+  return `${connectionsOf(data).map(connection => brokenConnection(view, connection)).join('')}${repositoriesCard(view) || `<div class="card">${emptyState({ icon: 'link', ...empty })}</div>`}`;
 }
 
 /** The Connect GitHub or Connect GitLab page for `view`: how to connect while nothing is connected, then the repositories, and only the one thing to repair when something broke. */
@@ -270,10 +277,11 @@ export function forgeMarkup(view) {
   const { data } = view;
   const forge = forges[view.kind];
   if (!data) return view.error ? callout({ tone: 'danger', title: 'Unfold could not open this page', body: `<p role="alert">${escape(view.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'forge-reload' }) }) : skeleton({ rows: 4 });
+  if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: `<p>The demo connects nothing. In your own Unfold, you connect ${forge.name} here.</p>` });
+  if (!data.manage) return forColleagues(view);
   const stop = blocked(view);
   if (stop) return stop;
   const connections = connectionsOf(data);
-  if (!connections.length && !data.manage) return `<div class="card">${emptyState({ icon: 'link', title: `${forge.name} is not connected yet`, body: '<p>Ask an administrator to connect it.</p>' })}</div>`;
   if (!connections.length) return `${aftermath(view)}${card('forge-connect-title', forge.connectTitle, forge.form(view))}`;
   const another = view.another ? `${card('forge-connect-title', forge.another, forge.form(view))}${button({ label: 'Cancel', action: 'forge-another' })}` : '';
   const more = data.manage && !view.another && usableOf(data).length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
