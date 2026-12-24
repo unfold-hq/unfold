@@ -2,8 +2,8 @@
 type: how-to
 audience: [owner, contributor, agent]
 owner: unfold
-last_verified: 2026-11-04
-verified_by: "Ran mise run agent-standards, scripts/agent-standards.test.py and a dry run of scripts/agent-standards-survey.py (with review dates set back to 2026-10-20) on 2026-11-04; renovate-config-validator --strict passed on renovate.json. The survey workflow has not run on GitHub yet, and no Renovate pull request for a standard has been opened yet."
+last_verified: 2026-12-24
+verified_by: "Renovate's render step was added on 2026-12-24: its commands rendered the page of a bumped entry in a fresh clone, with the bundle taken from a local copy, and renovate-config-validator --strict passed, but no Renovate run has used it yet. Ran mise run agent-standards, scripts/agent-standards.test.py and a dry run of scripts/agent-standards-survey.py (with review dates set back to 2026-10-20) on 2026-11-04; renovate-config-validator --strict passed on renovate.json. The survey workflow has not run on GitHub yet."
 ---
 
 # Keep the agent-standards catalogue current
@@ -42,7 +42,7 @@ A new release of a spec raises a question. It is not an upgrade.
 1. Read the release notes the pull request links.
 2. On the same branch, update the entry's `latest`, `status` and `reviewed`. If the release moves the ring, change `radar` and `radar_reason` too.
 3. Re-read every decision under the entry's `decisions`. A decision that no longer holds gets its own change, either an amendment or a new ADR, never an edit in this pull request.
-4. Run `mise run agent-standards` and commit the regenerated pages. Docs-check fails while they are stale.
+4. Run `mise run agent-standards` and commit the regenerated pages. Renovate renders them for its own bump, not for your edits, and docs-check fails while they are stale.
 5. If the bump is wrong, for example a tag that only looks newer under `loose` versioning, close the pull request and add an `allowedVersions` rule for that `depName`.
 
 ## Review a survey pull request
@@ -67,6 +67,7 @@ mise exec -- uv run --frozen python scripts/agent-standards.test.py
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | Docs-check: `Stale agent-standards pages` | `standards.yaml` changed and the pages were not regenerated | `mise run agent-standards` |
+| A Renovate pull request reports `has not been added to the allowed list` and its pages are stale | The Renovate that opened it does not list the commands of the `agent-standard` rule in its `allowedCommands`, as [`renovate-runner.json`](../../.github/renovate-runner.json) does | Add the commands there, or run `mise run agent-standards` on the branch |
 | Docs-check: `lines match the Renovate regex` | A `watch` entry was padded or wrapped | Put it back on one line in the shape above |
 | The survey workflow is skipped | `AGENT_STANDARDS_SURVEY_ENABLED` is not `true` | Set the variable |
 | The survey is green but opens no pull request | Nothing new since the entries' `reviewed` dates, or a pull request from this week's branch is already open | Check the job log's summary line |

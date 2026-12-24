@@ -140,6 +140,18 @@ test('Renovate runs on a schedule in GitHub Actions, on this repository alone, w
   assert.deepEqual([runner.platform, runner.repositories, runner.autodiscover, runner.onboarding, runner.requireConfig], ['github', ['unfold-hq/unfold'], false, false, 'required']);
 });
 
+test('the Renovate runner allows every command a rule runs after an update, and a watched agent standard renders its pages', () => {
+  const { allowedCommands } = JSON.parse(text('.github/renovate-runner.json'));
+  const { packageRules } = JSON.parse(text('renovate.json'));
+  const allows = command => allowedCommands.some(pattern => new RegExp(pattern).test(command.replaceAll('{{{newVersion}}}', '1.2.3')));
+  const commands = packageRules.flatMap(rule => rule.postUpgradeTasks?.commands ?? []);
+  assert.deepEqual(commands.filter(command => !allows(command)), [], 'Renovate skips a command the runner does not list and fails the update');
+  const standard = packageRules.find(rule => rule.matchDepTypes?.includes('agent-standard')).postUpgradeTasks;
+  const render = text('mise.toml').match(/^\[tasks\.agent-standards\]\nrun = "(.+)"$/m)[1];
+  assert.deepEqual(standard.commands.slice(-2), ['uv run --frozen python scripts/ploeg-contract.py fetch', render], 'Renovate renders with the command people run, after it unpacks the Ploeg bundle whose decisions the catalogue names');
+  assert.deepEqual(standard.fileFilters, ['apps/unfold/docs/research/agent-standards/*.md']);
+});
+
 test('a pull request runs the push\'s checks without write access or secrets, and builds and scans the image contexts from a fork too', () => {
   assert.deepEqual(Object.keys(pr.on).sort(), ['merge_group', 'pull_request', 'workflow_dispatch']);
   assert.deepEqual(Object.keys(pr.jobs).sort(), ['agent-trace', 'agents-check', 'build-contexts', 'checks', 'checks-unfold', 'gate', 'gitleaks', 'opencode-contract', 'ploeg-docs', 'ploeg-pin', 'release-notes', 'release-policy', 'typecheck', 'vscode-integration', 'warnings']);
