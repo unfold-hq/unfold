@@ -133,6 +133,22 @@
         "labs": true
       }
     },
+    "work.projects": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "off",
+      "targeting": { "$ref": "labs-choice" },
+      "metadata": {
+        "kind": "release",
+        "owner": "Ryan Grippeling",
+        "created": "2026-12-24",
+        "expires": "2027-03-01",
+        "title": "Projects",
+        "description": "Adds Projects to the navigation. Write a goal, a brief and files once, name the repositories, a default Team and the most one attempt may spend, and start work from there: every agent gets the brief and the files with your task, word for word as the page shows them. Work that starts from a tracker does not get them. It also turns on Start work.",
+        "client": true,
+        "labs": true
+      }
+    },
     "teams.builder": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },

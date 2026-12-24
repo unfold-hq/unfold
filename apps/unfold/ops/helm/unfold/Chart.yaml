@@ -11,4 +11,4 @@ dependencies:
   - name: ploeg
     version: 0.2.0-rc.163
     repository: oci://ghcr.io/ploeg-hq/charts
-    condition: ploeg.enabled
+    condition: install,ploeg.enabled

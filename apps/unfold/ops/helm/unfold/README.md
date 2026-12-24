@@ -19,6 +19,37 @@ The chart in this repository leaves `image.tag`, `image.digest`, `workspaceAgent
 helm install unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n unfold --create-namespace --set ploeg.enabled=false
 ```
 
+## Check the cluster first
+
+With `install: false` the chart installs neither Unfold nor Ploeg. It renders one check instead: a Helm test pod in the workbench image that compares your values with the cluster and says, per value, what it found and what to set.
+
+```sh
+helm upgrade --install unfold-preflight oci://ghcr.io/unfold-hq/charts/unfold --version <version> \
+  -n unfold --create-namespace -f values.live.local.yaml --set install=false
+helm test unfold-preflight -n unfold --logs
+helm uninstall unfold-preflight -n unfold
+```
+
+Without a values file yet, use `--set mode=live,install=false`: the check then lists what this cluster offers for each value. It works on incomplete values, which an installation refuses.
+
+| Subject | `FAIL` when |
+| --- | --- |
+| Kubernetes version | It is older than 1.30, or the API server does not answer from a pod |
+| `ingress.className`, `ingress.host` | Ingress is on, and the class does not exist, is empty without a default class, or the host is empty. Ingress off is a `WARN` |
+| `storage.className`, `workspaceStorageClass` | The StorageClass does not exist, or is empty without a default class |
+| `workspacePodRuntimeClassName` or `workspaceRuntimeClassName`, `delivery.verifier.runtimeClassName`, and every RuntimeClass under `ploeg.executor` and `ploeg.security.workerAdmission` | It does not exist, or no ready node matches its node selector. A handler the check does not know as Kata Containers or gVisor is a `WARN` |
+| `ploeg.executor.type`, `workspaceProvisioner`, `externalSecrets.enabled`, `ploeg.monitoring.*.enabled` | The value needs KEDA, agent-sandbox, External Secrets Operator or the Prometheus Operator, and the cluster does not serve its API |
+| `createWorkspaceNamespace`, `delivery.verifier.createNamespace` | The chart should create a namespace that already exists outside Helm, which stops the installation, or should not create one that is missing |
+| Every Secret the values name, Ploeg's defaults included | It does not exist, lacks a key a value or a `tokenEnv` or `clientSecretEnv` in `config` names, or holds a store key, operator token, worker signing key or bootstrap registry the program refuses at startup. A missing pull Secret or `ingress.tlsSecret`, a Secret in a namespace that does not exist yet, and a credential that ends in a line break are a `WARN` |
+| `ploeg.operator.consumers` | It is empty, or none of its Secrets holds the token Unfold sends |
+| `auth.localLogin` | `UNFOLD_ADMIN_PASSWORD` is shorter than 12 characters. No password and no `config.auth.oidc` is a `WARN`: nobody can sign in to a new installation |
+
+`helm test` exits with an error when a line says `FAIL`. A `WARN` never fails it. When a node cannot pull the image, `helm test` stops after three minutes with `trying and failing to pull image` instead of a report; that node cannot run Unfold either.
+
+The check reads the cluster through its own ServiceAccount, which may list ingress classes, storage classes, runtime classes and nodes, and get the namespaces above and the Secrets the values name, one by one. The chart passes it names and switches from your values, never a credential, and the report names Secrets and keys, never what they hold. Secrets the External Secrets Operator will create from `externalSecrets`, and those of Ploeg workers in a separate `ploeg.executor.namespace`, are not checked. Neither does the check prove that a node has the runtime a RuntimeClass names; the report ends with what else it did not check.
+
+`install` has no other meaning. Leave it out to install; the chart refuses `true`.
+
 ## Ploeg
 
 `Chart.yaml` depends on `ploeg` from `oci://ghcr.io/ploeg-hq/charts` at exactly the release [apps/unfold/ploeg-release.json](../../../ploeg-release.json) pins, and the published chart vendors that chart ([system ADR-0043](../../../../../docs/adr/adr-0043-an-unfold-release-is-one-chart-that-carries-the-ploeg-it-was-tested-with.md)). Ploeg's values go under `ploeg:`, unchanged from Ploeg's own chart; Ploeg needs at least `ploeg.database.existingSecret.name` and `ploeg.executor.litellm.adminUrl`, as the [live example](values.live.example.yaml) shows. `ploeg.enabled` (default `true`) turns the dependency off for the demo or a cluster that runs Ploeg elsewhere.

@@ -1,3 +1,4 @@
+{{- if include "unfold.installs" . }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -227,3 +228,4 @@ spec:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: http
+{{- end }}

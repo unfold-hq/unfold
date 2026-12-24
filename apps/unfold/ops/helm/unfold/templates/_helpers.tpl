@@ -129,3 +129,7 @@ app.kubernetes.io/component: test
 {{- if has $name (default (list) $.Values.workspaceAgentSecrets) -}}{{- fail (printf "workspaceAgentSecrets must not list %s: it holds the workbench credential %s" $name $env) -}}{{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "unfold.installs" -}}
+{{- if ne (toString .Values.install) "false" -}}true{{- end -}}
+{{- end -}}

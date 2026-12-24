@@ -1,0 +1,20 @@
+credentialRefs: {UNFOLD_VERIFIER_TOKEN: {name: unfold-verifier, key: token}}
+errorReports: {sentry: {existingSecret: unfold-sentry}}
+imagePullSecrets: [{name: registry-pull}]
+extraEnv: [{name: UNFOLD_EXTRA, valueFrom: {secretKeyRef: {name: unfold-extra, key: extra}}}]
+ingress: {enabled: true, className: traefik, host: unfold.example, tlsSecret: unfold-tls}
+ploeg:
+  operator: {consumers: [{name: unfold, execute: true, teams: [delivery], tokenSecret: {name: ploeg-operator-unfold, key: token}}]}
+  tracker: {clickup: {tokenSecret: {name: ploeg-clickup, key: CLICKUP_TOKEN}, webhookSecret: {name: ploeg-clickup-webhook, key: secret}}}
+  executor:
+    enabled: true
+    acknowledgeSharedNamespace: true
+    harness: {image: "ghcr.io/ploeg-hq/openhands@sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+    litellm: {baseUrl: http://litellm.ai.svc:4000/v1, adminUrl: http://litellm.ai.svc:4000}
+    forgejo: {url: http://forgejo.forge.svc:3000, readTokenSecret: {name: agent-reader-token, key: FORGEJO_TOKEN}, botPasswordSecret: {name: agent-builder-password, key: password}}
+    scaler: {host: ploeg-db-rw.unfold.svc}
+    teams:
+      - name: delivery
+        model: coding
+        budget: "5"
+        plan: [{roles: [{name: builder, writes: true}]}, {roles: [{name: reviewer}]}]
