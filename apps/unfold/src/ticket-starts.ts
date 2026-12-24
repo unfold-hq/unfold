@@ -9,8 +9,8 @@ export type TicketItem = { id: string; title: string };
 export type TeamStarts = { team: string; state: TicketStartState; reason: string; next: string; last: { event: 'started' | 'failed' | 'waited'; at: string } | null; items: TicketItem[] };
 /** Whether agents start on the Work Items of the reader's Teams, the worst Team first. */
 export type TicketStarts = { state: TicketStartState; teams: TeamStarts[] };
-/** A Work Item that waits for a worker, with how many seconds it has waited. */
-export type WaitingTicket = TicketItem & { seconds: number };
+/** A Work Item that waits for a worker, with how many seconds it has waited and, once Ploeg asks for one, the Role it waits for. */
+export type WaitingTicket = TicketItem & { seconds: number; role?: string };
 /** Work Items the Team's spend cap holds back, with why and what an administrator can do. */
 export type CappedTickets = { reason: string; next: string; items: TicketItem[] };
 
@@ -18,7 +18,7 @@ const dayMs = 86_400_000;
 const freshFailureMs = 2 * 3_600_000;
 const repeated = 2;
 const order: Record<TicketStartState, number> = { down: 0, degraded: 1, budget: 2, idle: 3, ok: 4 };
-const workersAdvice = 'An administrator checks the Team’s workers in the cluster. A missing Secret, an image that cannot be pulled, a full cluster, a suspended CronJob or a KEDA scaler that cannot read Ploeg’s database keeps them from starting. A worker pod from before the repair holds the Team’s place, so delete it.';
+const workersAdvice = 'An administrator checks the Team’s workers in the cluster. A missing Secret, an image that cannot be pulled, a full cluster, a suspended CronJob or a KEDA scaler that does not read Ploeg’s current database keeps them from starting. A worker pod from before the repair holds the Team’s place, so delete it.';
 
 const time = (value: string | null) => value === null ? 0 : Date.parse(value);
 
@@ -43,8 +43,8 @@ function itemsOf(runs: PloegRunRow[]): TicketItem[] {
 /**
  * Whether a Team's agents start on its Work Items. Two or more failures in a row on infrastructure stop the Team when
  * they hit more than one Work Item in the last two hours, and are a warning otherwise. Work that waits longer than
- * `slowStartSeconds` stops the Team only when none of its Runs ended in that time, because a busy Team makes work wait
- * too. `summary` is what the newest failed Run reported: Ploeg's Run list leaves it out, and it names the forge.
+ * `slowStartSeconds` counts only when no Run of the Role it waits for ran in that time, because a busy Role makes work
+ * wait too. That stops the Team, and is a warning while its other Roles work: each Role has workers of its own. `summary` is what the newest failed Run reported: Ploeg's Run list leaves it out, and it names the forge.
  */
 export function teamStarts(input: { team: string; running: PloegRunRow[]; finished: PloegRunRow[]; waiting: WaitingTicket[]; capped?: CappedTickets | null; summary?: string; now: Date }): TeamStarts {
   const { team, running, finished, waiting, capped, summary } = input;
@@ -59,11 +59,20 @@ export function teamStarts(input: { team: string; running: PloegRunRow[]; finish
     return { team, state: stopped ? 'down' : 'degraded', reason: `${meta.label}. The last ${failed.length} Runs failed, and none has worked since.`, next: meta.remedy ?? meta.next, last: { event: 'failed', at: failed[0].finishedAt! }, items };
   }
   if (capped && !running.length) return { team, state: 'budget', reason: capped.reason, next: capped.next, last: null, items: capped.items };
-  const quiet = running.length ? 0 : Math.min(...recent.map(run => (now - time(run.finishedAt)) / 1000), Infinity);
-  const stuck = quiet > slowStartSeconds ? waiting.filter(item => item.seconds > slowStartSeconds) : [];
+  const quietFor = (role?: string) => {
+    const counts = (run: PloegRunRow) => role === undefined || run.role === role;
+    return running.some(counts) ? 0 : Math.min(...recent.filter(counts).map(run => (now - time(run.finishedAt)) / 1000), Infinity);
+  };
+  const stuck = waiting.map(item => ({ ...item, seconds: Math.min(item.seconds, quietFor(item.role)) })).filter(item => item.seconds > slowStartSeconds);
   if (stuck.length) {
-    const longest = Math.min(quiet, Math.max(...stuck.map(item => item.seconds)));
-    return { team, state: 'down', reason: `${stuck.length > 1 ? 'Tickets wait' : 'A ticket waits'}, but no worker has started.`, next: workersAdvice, last: { event: 'waited', at: new Date(now - longest * 1000).toISOString() }, items: stuck.map(({ id, title }) => ({ id, title })) };
+    const othersWork = quietFor() <= slowStartSeconds;
+    const roles = [...new Set(stuck.map(item => item.role))].join(' and the ');
+    const subject = stuck.length > 1 ? 'Tickets wait' : 'A ticket waits';
+    return {
+      team, state: othersWork ? 'degraded' : 'down',
+      reason: othersWork ? `${subject} for the ${roles}, but no such worker has started. The Team’s other agents work.` : `${subject}, but no worker has started.`,
+      next: workersAdvice, last: { event: 'waited', at: new Date(now - Math.max(...stuck.map(item => item.seconds)) * 1000).toISOString() }, items: stuck.map(({ id, title }) => ({ id, title })),
+    };
   }
   const started = [...running, ...recent.filter(run => !failedToWork(run))].map(run => run.startedAt).filter(at => at !== null).sort().at(-1);
   if (started) return { team, state: 'ok', reason: 'Agents start on its tickets.', next: '', last: { event: 'started', at: started }, items: [] };

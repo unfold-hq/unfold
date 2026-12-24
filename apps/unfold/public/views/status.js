@@ -120,7 +120,7 @@ export function proofMarkup(value) {
 
 const ticketLooks = { ok: { tone: 'success', label: 'Working' }, degraded: { tone: 'attention', label: 'Unreliable' }, down: { tone: 'danger', label: 'Stopped' }, budget: { tone: 'attention', label: 'Waiting for budget' }, idle: { tone: 'neutral', label: 'Not proven recently' } };
 const ticketMoments = { started: 'The last one started', failed: 'The last one failed', waited: 'The wait began' };
-const ticketAnswers = { ok: 'Yes. Agents start on the tickets of your Teams.', degraded: 'Not always. Runs fail before the agent can do its work.', down: 'No. Ploeg cannot get the work of a Team started.', budget: 'Not for every Team. The tickets of a Team wait for its budget.', idle: 'Probably. No agent had a ticket in the last 24 hours.' };
+const ticketAnswers = { ok: 'Yes. Agents start on the tickets of your Teams.', degraded: 'Not always. Some Runs fail or wait before the agent can do its work.', down: 'No. Ploeg cannot get the work of a Team started.', budget: 'Not for every Team. The tickets of a Team wait for its budget.', idle: 'Probably. No agent had a ticket in the last 24 hours.' };
 
 /**
  * The "Do agents pick up tickets?" section: one row per Team with whether its agents start, why not, what an

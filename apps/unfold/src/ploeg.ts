@@ -1775,16 +1775,20 @@ export class PloegClient {
       const [running, finished] = await Promise.all((['running', 'finished'] as const).map(async state => (await this.runs(user, { team: id, state })).runs.filter(run => run.role !== sessionRole)));
       const [newest] = failuresInARow(running, finished);
       const summary = newest && (await this.detail(user, newest.workItemId)).runs.find(run => run.id === newest.id)?.summary;
-      return teamStarts({ team: id, running, finished, ...(running.length ? { waiting: [] } : await this.ticketsWithoutWorker(user, id, now)), summary, now });
+      return teamStarts({ team: id, running, finished, ...await this.ticketsWithoutWorker(user, id, now), summary, now });
     })));
   }
   private async ticketsWithoutWorker(user: User, team: string, now: Date): Promise<{ waiting: WaitingTicket[]; capped: CappedTickets | null }> {
-    const waiting = (await Promise.all((['leased', 'queued'] as const).map(state => this.stateItems(user, team, state, false)))).flatMap(read => read.items);
+    const [leased, queued] = (await Promise.all((['leased', 'queued'] as const).map(state => this.stateItems(user, team, state, false)))).map(read => read.items);
+    const waiting = [...leased, ...queued];
     await this.addBudgetWaits(user, waiting, false);
     const capped = waiting.filter(item => budgetSentence(item));
     if (capped.length) return { waiting: [], capped: { reason: budgetSentence(capped[0]), next: budgetAdvice(capped[0]), items: capped.map(({ id, title }) => ({ id, title })) } };
-    const oldest = waiting.filter(item => now.getTime() - Date.parse(item.updatedAt) > slowStartSeconds * 1000).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).slice(0, waitingRowsRead);
-    return { waiting: await Promise.all(oldest.map(async ({ id, title }) => ({ id, title, seconds: workerWait(await this.detail(user, id), now.getTime()) ?? 0 }))), capped: null };
+    const oldest = [leased, queued].flatMap(items => items.filter(item => now.getTime() - Date.parse(item.updatedAt) > slowStartSeconds * 1000).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).slice(0, waitingRowsRead));
+    return { waiting: await Promise.all(oldest.map(async ({ id, title }) => {
+      const detail = await this.detail(user, id);
+      return { id, title, seconds: workerWait(detail, now.getTime()) ?? 0, role: detail.runs.find(run => run.state === 'pending')?.role };
+    })), capped: null };
   }
   /**
    * How every board and repository Ploeg routes to is wired, read from Ploeg's connections (Ploeg ADR-0129) and

@@ -6,7 +6,7 @@ import { ploegDemo } from '../src/ploeg-demo.ts';
 import { PloegClient, validatePloeg, type PloegRunRow } from '../src/ploeg.ts';
 import { StatusBoard } from '../src/status.ts';
 import { Store } from '../src/store.ts';
-import { teamStarts, ticketStarts } from '../src/ticket-starts.ts';
+import { teamStarts, ticketStarts, type WaitingTicket } from '../src/ticket-starts.ts';
 import { workerWait } from '../public/core/slow-start.js';
 import { configuration } from './api-support.ts';
 
@@ -15,7 +15,7 @@ const now = new Date('2026-10-27T12:00:00.000Z');
 const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
 const forgeRefused = 'could not mint a push credential: the forge refused the account ploegd mints with (HTTP 401)';
 const run = (workItemId: string, minutes: number, failureReason = '', state = 'finished'): PloegRunRow => ({ ...structuredClone(ploegDemo.runs[0]), id: String(9000 - minutes), workItemId, workItemTitle: `Ticket ${workItemId}`, team: 'delivery', state, outcome: failureReason ? 'failed' : 'pr_opened', failureReason, startedAt: ago(minutes + 1), finishedAt: state === 'running' ? null : ago(minutes) });
-const starts = (input: { running?: PloegRunRow[]; finished?: PloegRunRow[]; waiting?: { id: string; title: string; seconds: number }[]; summary?: string }) => teamStarts({ team: 'delivery', running: [], finished: [], waiting: [], now, ...input });
+const starts = (input: { running?: PloegRunRow[]; finished?: PloegRunRow[]; waiting?: WaitingTicket[]; summary?: string }) => teamStarts({ team: 'delivery', running: [], finished: [], waiting: [], now, ...input });
 
 test('failures in a row on more than one ticket stop the Team and name the forge', () => {
   const found = starts({ finished: [run('2', 5, 'infra_node'), run('1', 8, 'infra_node'), run('1', 30)], summary: forgeRefused });
@@ -50,6 +50,20 @@ test('work that waits while nothing ran for ten minutes means that no worker sta
   assert.equal(starts({ waiting, running: [run('6', 60, '', 'running')] }).state, 'ok');
 });
 
+test('a Role without workers shows while the Team’s other Roles work', () => {
+  const as = (role: string, entry: PloegRunRow) => ({ ...entry, role });
+  const waiting = [{ id: '7', title: 'Fix the total', seconds: 1500, role: 'reviewer' }];
+  const building = [as('builder', run('6', 1, '', 'running'))];
+  for (const work of [{ running: building }, { finished: [as('builder', run('6', 2))] }, { finished: [as('builder', run('6', 2)), as('reviewer', run('5', 40))] }]) {
+    const found = starts({ waiting, ...work });
+    assert.deepEqual([found.state, found.reason], ['degraded', 'A ticket waits for the reviewer, but no such worker has started. The Team’s other agents work.']);
+    assert.deepEqual([found.last, found.items], [{ event: 'waited', at: ago(25) }, [{ id: '7', title: 'Fix the total' }]]);
+  }
+  assert.equal(starts({ waiting, finished: [as('builder', run('6', 15))] }).state, 'down', 'nobody works any more');
+  assert.equal(starts({ waiting, running: [as('reviewer', run('5', 40, '', 'running'))] }).state, 'ok', 'the reviewer reads another ticket');
+  assert.equal(starts({ waiting, running: building, finished: [as('reviewer', run('5', 3))] }).state, 'ok', 'a worker of the reviewer started a moment ago');
+});
+
 test('work that waits for the Team’s budget is not a fault, and a Run that works comes first', () => {
   const capped = { reason: 'The Team may spend 5 a day.', next: 'Raise it.', items: [{ id: '7', title: 'Fix the total' }] };
   const input = { team: 'delivery', running: [], finished: [run('1', 30)], waiting: [], capped, now };
@@ -79,9 +93,9 @@ test('work that a person starts from their own agent waits for no worker', () =>
   assert.equal(workerWait({ ...detail, item: { ...item, waitingForClient: { reason: 'start_from_claude_code' } }, runs: [], events: [] }, now.getTime()), null);
 });
 
-type Fixture = { paused?: boolean; capped?: boolean; item?: object; runs?: PloegRunRow[]; summary?: string };
+type Fixture = { paused?: boolean; capped?: boolean; item?: object; runs?: PloegRunRow[]; finished?: PloegRunRow[]; summary?: string };
 
-async function ploeg(t: TestContext, { paused = false, capped = false, item = {}, runs = [], summary = '' }: Fixture) {
+async function ploeg(t: TestContext, { paused = false, capped = false, item = {}, runs = [], finished = runs, summary = '' }: Fixture) {
   const demo = structuredClone(ploegDemo.details['103']);
   const detail = { ...demo, item: { ...demo.item, state: 'queued', nextEligibleAt: null, createdAt: ago(60), updatedAt: ago(60), ...item }, events: [], runs: runs.filter(entry => entry.workItemId === demo.item.id).map(entry => ({ ...structuredClone(ploegDemo.details['101'].runs[0]), ...entry, summary })) };
   const team = { ...ploegDemo.teams.find(entry => entry.id === detail.item.team)!, paused, ...(capped ? { spendCap: { usd: 5, period: 'day', periodEnd: '2126-10-28T00:00:00.000Z', remainingUsd: 0.13, settledUsd: 4.87, heldUsd: 0 } } : {}) };
@@ -94,7 +108,7 @@ async function ploeg(t: TestContext, { paused = false, capped = false, item = {}
       'work-items': { items: state === detail.item.state ? [detail.item] : [], nextCursor: null },
       'work-items/103': detail,
       events: { events: capped ? [refusal] : [], nextCursor: null },
-      runs: { runs: state === 'finished' ? runs : [], nextBefore: null },
+      runs: { runs: state === 'finished' ? finished : [], nextBefore: null },
     };
     const answer = answers[url.pathname.replace('/api/v1/operator/', '')];
     res.writeHead(answer ? 200 : 500, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...answer }));
@@ -116,6 +130,14 @@ test('Unfold reads from Ploeg that no worker starts, and leaves a paused Team ou
   assert.match(budget!.teams[0].reason, /It starts when the budget resets/);
   const later = await (await ploeg(t, { item: { nextEligibleAt: new Date(now.getTime() + 60_000).toISOString() } })).ticketStarts(admin, now);
   assert.equal(later?.state, 'idle', 'Ploeg retries it later on purpose');
+});
+
+test('Unfold reads from Ploeg which Role a waiting review needs', async t => {
+  const team = ploegDemo.details['103'].item.team;
+  const built = { ...run('90', 1), team, role: 'builder' };
+  const review = { ...run('103', 0), team, role: 'reviewer', state: 'pending', outcome: null, startedAt: null, finishedAt: null } as unknown as PloegRunRow;
+  const found = await (await ploeg(t, { item: { state: 'leased' }, runs: [built, review], finished: [built] })).ticketStarts(admin, now);
+  assert.match(found!.teams[0].reason, /^A ticket waits for the reviewer, but no such worker has started\./);
 });
 
 test('a session that a person started in Unfold does not prove that a worker starts', async t => {
