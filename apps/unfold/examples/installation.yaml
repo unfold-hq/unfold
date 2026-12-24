@@ -17,7 +17,6 @@ team:
   taskBudgetUsd: 5
   dailyCapUsd: 20
 agents:
-  image: ghcr.io/ploeg-hq/agent-runner:0.2.0-rc.163@sha256:7fb852778d711bc5bba9bb0d00125a1e00f917bc059135d386d41464bc74095c
   runtimeClass: kata
 connect:
   github: true

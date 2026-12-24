@@ -183,7 +183,7 @@
     "agents": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["image", "runtimeClass"],
+      "required": ["runtimeClass"],
       "description": "Where agent code runs.",
       "properties": {
         "image": {
@@ -191,7 +191,7 @@
           "maxLength": 512,
           "pattern": "^[^\\s@]+@sha256:[a-f0-9]{64}$",
           "x-expected": "an image with its digest, <image>@sha256:<64 hexadecimal digits>",
-          "description": "Agent image Ploeg's workers run. Each Ploeg release publishes ghcr.io/ploeg-hq/agent-runner and lists its digest in the release's signed-artifacts.txt."
+          "description": "Agent image Ploeg's workers run, when you built your own. When absent, ghcr.io/ploeg-hq/agent-runner of the Ploeg this Unfold release carries, by its digest."
         },
         "runtimeClass": {
           "type": "string",

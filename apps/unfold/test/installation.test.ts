@@ -53,6 +53,16 @@ test('the example is a valid settings file, and what it leaves out has a default
   assert.deepEqual(settings.database, { secret: 'ploeg-app' });
 });
 
+test('agents run the image of the Ploeg this Unfold carries, unless the file names one', () => {
+  const pinned = JSON.parse(readFileSync(path('ploeg-release.json'), 'utf8')) as { contract: string; agentImage: string };
+  const [, version] = /:([^:@]+)@sha256:[a-f0-9]{64}$/.exec(pinned.contract) ?? [];
+  assert.ok(version && pinned.agentImage.startsWith(`ghcr.io/ploeg-hq/agent-runner:${version}@sha256:`), pinned.agentImage);
+  assert.equal(readInstallation(example).agents.image, pinned.agentImage);
+  const own = `registry.example.com/agent:1.0@sha256:${'a'.repeat(64)}`;
+  const { ploeg } = installationValues(readInstallation(changed(['runtimeClass: kata', `runtimeClass: kata\n  image: ${own}`]))) as { ploeg: { executor: { harness: { image: string } } } };
+  assert.equal(ploeg.executor.harness.image, own);
+});
+
 test('the settings schema is a valid JSON Schema 2020-12 that ajv and the reader judge alike', () => {
   const schema = installationSchema();
   const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
@@ -88,14 +98,14 @@ const mistakes: { mistake: string; change: [string, string][]; says: RegExp[] }[
   { mistake: 'the discovery document for the issuer', change: [['issuer: https://auth.example.com/application/o/unfold/', 'issuer: https://auth.example.com/application/o/unfold/.well-known/openid-configuration']], says: [/^9: signIn\.issuer must be the issuer itself, without/] },
   { mistake: 'one issuer for two authentik providers', change: [['    issuer: https://auth.example.com/application/o/ploeg-for-unfold/\n', '']], says: [/^10: signIn\.tokenExchange\.issuer is required with authentik, .*name https:\/\/auth\.example\.com\/ when/] },
   { mistake: 'no token exchange', change: [['  tokenExchange:\n    url: https://auth.example.com/application/o/token/\n    issuer: https://auth.example.com/application/o/ploeg-for-unfold/\n', '']], says: [/^8: signIn\.tokenExchange is required/] },
-  { mistake: 'an image without its digest', change: [[/@sha256:[a-f0-9]{64}/.exec(example)?.[0] ?? '', '']], says: [/^20: agents\.image must be an image with its digest/] },
+  { mistake: 'an image without its digest', change: [['runtimeClass: kata', 'runtimeClass: kata\n  image: ghcr.io/example/agent:1.0']], says: [/^21: agents\.image must be an image with its digest/] },
   { mistake: 'a budget above the cap', change: [['taskBudgetUsd: 5', 'taskBudgetUsd: 50']], says: [/^17: team\.taskBudgetUsd must not be above team\.dailyCapUsd \(20\), or Ploeg would never start a task/] },
   { mistake: 'a budget as text', change: [['taskBudgetUsd: 5', 'taskBudgetUsd: "5"']], says: [/^17: team\.taskBudgetUsd must be a number/] },
   { mistake: 'an id written as a number', change: [['  tokenExchange:\n', '  clientId: 318294756102938471\n  tokenExchange:\n']], says: [/^10: signIn\.clientId must be text, so write it in quotes$/] },
-  { mistake: 'no forge', change: [['  github: true\n', '']], says: [/^22: connect must allow a forge/] },
-  { mistake: 'Forgejo', change: [['github: true', 'forgejo: https://forge.example.com']], says: [/^22: connect must allow a forge/, /^23: connect\.forgejo .*under ploeg\.executor\.forgejo/] },
-  { mistake: 'two connection stores', change: [['connect:\n', 'connectionStore: {kubernetesNamespace: a, openbao: {address: https://bao.example.com, role: ploeg}}\nconnect:\n']], says: [/^22: connectionStore must name one store/] },
-  { mistake: 'credentials beside agent code', change: [['connect:\n', 'connectionStore: {kubernetesNamespace: unfold-workspaces}\nconnect:\n']], says: [/^22: connectionStore\.kubernetesNamespace must not be unfold-workspaces: agent code runs there/] },
+  { mistake: 'no forge', change: [['  github: true\n', '']], says: [/^21: connect must allow a forge/] },
+  { mistake: 'Forgejo', change: [['github: true', 'forgejo: https://forge.example.com']], says: [/^21: connect must allow a forge/, /^22: connect\.forgejo .*under ploeg\.executor\.forgejo/] },
+  { mistake: 'two connection stores', change: [['connect:\n', 'connectionStore: {kubernetesNamespace: a, openbao: {address: https://bao.example.com, role: ploeg}}\nconnect:\n']], says: [/^21: connectionStore must name one store/] },
+  { mistake: 'credentials beside agent code', change: [['connect:\n', 'connectionStore: {kubernetesNamespace: unfold-workspaces}\nconnect:\n']], says: [/^21: connectionStore\.kubernetesNamespace must not be unfold-workspaces: agent code runs there/] },
   { mistake: 'a secret in the file', change: [['names: [coding]', 'names: [coding]\n  masterKey: something']], says: [/^16: models\.masterKey .*agent-litellm-master under LITELLM_MASTER_KEY/] },
   { mistake: 'a misspelt setting', change: [['webhookUrl:', 'webhookURL:']], says: [/^2: webhookUrl is required|^\d+: webhookUrl is required/, /^3: webhookURL unknown key \(did you mean webhookUrl\?\)/] },
 ];

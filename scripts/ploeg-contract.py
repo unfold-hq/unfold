@@ -23,10 +23,11 @@ CHART_REPOSITORY = 'oci://ghcr.io/ploeg-hq/charts'
 UNPACKED = 'apps/ploeg'
 STAMP = '.ploeg-contract-digest'
 REPOSITORY = 'ghcr.io/ploeg-hq/ploeg-contract'
+AGENT_REPOSITORY = 'ghcr.io/ploeg-hq/agent-runner'
 MODULE = 'github.com/ploeg-hq/ploeg'
 ARTIFACT_TYPE = 'application/vnd.ploeg.contract.v1+json'
 LAYER_TYPE = 'application/vnd.ploeg.contract.layer.v1.tar+gzip'
-MANIFEST_TYPES = 'application/vnd.oci.image.manifest.v1+json'
+MANIFEST_TYPES = 'application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json'
 VERSION = re.compile(r'^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.([1-9][0-9]*))?$')
 REFERENCE = re.compile(r'^(?P<repository>[^:@\s]+):(?P<version>[^@\s]+)@(?P<digest>sha256:[0-9a-f]{64})$')
 MAX_BUNDLE_BYTES = 64 * 1024 * 1024
@@ -51,6 +52,14 @@ def read_pin(root):
     match = REFERENCE.match(data.get('contract', '')) if isinstance(data, dict) else None
     if not match or match['repository'] != REPOSITORY or not VERSION.match(match['version']):
         raise ContractError(f'{PIN} must hold {{"contract": "{REPOSITORY}:<0.x.y or 0.x.y-rc.N>@sha256:<digest>"}}')
+    return match['version'], match['digest']
+
+
+def agent_image(root):
+    pinned = json.loads((root / PIN).read_text()).get('agentImage', '')
+    match = REFERENCE.match(pinned)
+    if not match or match['repository'] != AGENT_REPOSITORY:
+        raise ContractError(f'{PIN} must hold {{"agentImage": "{AGENT_REPOSITORY}:<version>@sha256:<digest>"}}, the agent image of the pinned Ploeg')
     return match['version'], match['digest']
 
 
@@ -137,6 +146,9 @@ class Registry:
         self.base = f'{"http" if local else "https"}://{host}/v2/{self.name}'
         self.reference = repository
         self.token = None
+
+    def sibling(self, repository):
+        return Registry(f'{self.reference.rsplit("/", 1)[0]}/{repository.rsplit("/", 1)[1]}', mirror='')
 
     def request(self, url, accept=None):
         request = urllib.request.Request(url, headers={'Accept': accept} if accept else {})
@@ -264,6 +276,13 @@ def problems(root, registry=None):
             found.append(f'{GO_MODULE}/go.mod requires {MODULE} {module}, but {PIN} pins the contract of {version}; move both to one release')
     except (ContractError, FileNotFoundError) as error:
         found.append(str(error))
+    agent = None
+    try:
+        agent = agent_image(root)
+        if agent[0] != version:
+            found.append(f'{PIN} pins the agent image of {agent[0]}, but the contract of {version}; move both with mise run ploeg-pin {version}')
+    except ContractError as error:
+        found.append(str(error))
     if installed(root) != (version, digest):
         found.append(f'{UNPACKED} does not hold the pinned contract bundle {version}; run mise run ploeg-contract')
     found.extend(chart_problems(root, version))
@@ -274,7 +293,17 @@ def problems(root, registry=None):
                 found.append(f'{registry.reference}:{version} is {published}, but {PIN} pins {digest}; pin the published bundle')
         except ContractError as error:
             found.append(f'could not resolve {registry.reference}:{version} ({error}); publish the Ploeg release first, then pin it')
+        if agent is not None and agent[0] == version:
+            found.extend(agent_image_problems(registry.sibling(AGENT_REPOSITORY), *agent))
     return found
+
+
+def agent_image_problems(images, version, digest):
+    try:
+        published = sha256(images.manifest(version))
+    except ContractError as error:
+        return [f'could not resolve {images.reference}:{version} ({error})']
+    return [] if published == digest else [f'{images.reference}:{version} is {published}, but {PIN} pins {digest}; pin the published agent image']
 
 
 def behind(root, registry):
@@ -292,7 +321,8 @@ def pin(root, registry, version):
     if not VERSION.match(version):
         raise ContractError(f'{version} is not a Ploeg release version such as 0.2.0 or 0.2.0-rc.1')
     digest = sha256(registry.manifest(version))
-    (root / PIN).write_text(json.dumps({'contract': f'{REPOSITORY}:{version}@{digest}'}, indent=2) + '\n')
+    agent = sha256(registry.sibling(AGENT_REPOSITORY).manifest(version))
+    (root / PIN).write_text(json.dumps({'contract': f'{REPOSITORY}:{version}@{digest}', 'agentImage': f'{AGENT_REPOSITORY}:{version}@{agent}'}, indent=2) + '\n')
     subprocess.run(['go', 'get', f'{MODULE}@v{version}'], cwd=root / GO_MODULE, check=True)
     subprocess.run(['go', 'mod', 'tidy'], cwd=root / GO_MODULE, check=True)
     move_chart_dependency(root, version)
@@ -306,7 +336,7 @@ def main(argv=None):
     commands.add_parser('fetch', help=f'unpack the pinned contract bundle into {UNPACKED}, verifying its digest')
     check = commands.add_parser('check', help='fail when the pin, the Go module, the chart dependency with its Chart.lock and the unpacked bundle disagree')
     check.add_argument('--published', action='store_true', help='also require the registry tag to still be the pinned digest')
-    moved = commands.add_parser('pin', help='pin a published release: the bundle digest, the Go module and the Unfold chart\'s ploeg dependency with its Chart.lock; needs go and helm')
+    moved = commands.add_parser('pin', help='pin a published release: the bundle and agent image digests, the Go module and the Unfold chart\'s ploeg dependency with its Chart.lock; needs go and helm')
     moved.add_argument('version')
     unpinned = commands.add_parser('fetch-unpinned', help='unpack a release by tag, or a locally built archive, without the pin; for the weekly ploeg-ahead check only')
     unpinned.add_argument('version', help='a release version, or "latest"')
@@ -325,7 +355,7 @@ def main(argv=None):
             if found:
                 sys.exit('Ploeg dependency check failed:\n' + '\n'.join(f'- {problem}' for problem in found))
             version, digest = read_pin(ROOT)
-            print(f'Ploeg {version}: contract {digest}, Go module v{version} and chart dependency {version}{", published" if args.published else ""}')
+            print(f'Ploeg {version}: contract {digest}, agent image {agent_image(ROOT)[1]}, Go module v{version} and chart dependency {version}{", published" if args.published else ""}')
         elif args.command == 'pin':
             digest = pin(ROOT, registry, args.version)
             fetch(ROOT, registry)

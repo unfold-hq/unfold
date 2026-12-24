@@ -33,7 +33,6 @@ team:
   taskBudgetUsd: 5
   dailyCapUsd: 20
 agents:
-  image: ghcr.io/ploeg-hq/agent-runner:0.2.0-rc.163@sha256:7fb852778d711bc5bba9bb0d00125a1e00f917bc059135d386d41464bc74095c
   runtimeClass: kata
 connect:
   github: true
@@ -109,7 +108,7 @@ Where agent code runs. Required.
 
 | Setting | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `agents.image` | string | required | Agent image Ploeg's workers run. Each Ploeg release publishes ghcr.io/ploeg-hq/agent-runner and lists its digest in the release's signed-artifacts.txt. |
+| `agents.image` | string |  | Agent image Ploeg's workers run, when you built your own. When absent, ghcr.io/ploeg-hq/agent-runner of the Ploeg this Unfold release carries, by its digest. |
 | `agents.runtimeClass` | string | required | RuntimeClass that puts agent code in a sandbox, such as kata or gvisor. none runs it on the node's own kernel, which only suits a trial. |
 | `agents.storageClass` | string |  | StorageClass of the workspace volumes, best one that encrypts them; the cluster's default when absent. |
 
