@@ -15,7 +15,19 @@ Unfold is an internal, pre-1.0 tool, self-hosted on Kubernetes.
 
 Unfold runs managed work only through Ploeg ([ADR-0002](docs/adr/adr-0002-ploeg-is-the-only-engine.md)). The two deploy separately. The [glossary](docs/reference/glossary.md) defines the terms: a *Run* is one Role executing against a Work Item, and a *Shift* is the whole attempt.
 
-## Quick start
+## Try the demo
+
+With Docker, and nothing else installed:
+
+```sh
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.219
+```
+
+Open <http://127.0.0.1:4080> and follow [the ten-minute walkthrough](apps/unfold/docs/operations/demo.md#walkthrough). The demo is deterministic: it changes a fixture and runs its real tests, with no login, no model calls and no spend. Any version on the [releases page](https://github.com/unfold-hq/unfold/releases) works; Unfold has no stable release yet, so there is no `latest` tag.
+
+Next: [evaluate Unfold](docs/get-started/evaluate.md), or [run your own installation](docs/get-started/self-host.md).
+
+## Work on Unfold
 
 You need [mise](https://mise.jdx.dev/). It installs every other tool at the pinned version.
 
@@ -50,7 +62,7 @@ Live-provider tests stay opt-in. The demos say they are deterministic and never 
 Unfold depends on one release of [ploeg-hq/ploeg](https://github.com/ploeg-hq/ploeg) ([ADR-0039](docs/adr/adr-0039-unfold-depends-on-a-released-ploeg-through-its-contract-bundle-and-go-module.md)). [apps/unfold/ploeg-release.json](apps/unfold/ploeg-release.json) pins Ploeg's contract bundle on GHCR by version and digest, and [apps/unfold/scripts/unified-demo/go.mod](apps/unfold/scripts/unified-demo/go.mod) pins its Go module at the same version. This repository holds no copy of Ploeg's source.
 
 - **Empty `apps/ploeg`?** Run `mise run ploeg-contract` (part of `mise run setup`). It unpacks the pinned bundle after checking its digests. Without it, `verify` and the docs build fail. A leftover checkout of the old submodule is refused; delete it with `rm -rf apps/ploeg`.
-- **Changing Ploeg:** land the change in `ploeg-hq/ploeg` and let it release. Ploeg's release then runs `scripts/consume-ploeg-release.sh` and opens one `fix(ploeg)` pull request that moves both pins; Forgejo merges it when the required checks are green, which cuts the next Unfold candidate. To move by hand, run `scripts/consume-ploeg-release.sh 0.x.y-rc.N`.
+- **Changing Ploeg:** land the change in `ploeg-hq/ploeg` and let it release. Ploeg's release then runs `scripts/consume-ploeg-release.sh` and opens one `fix(ploeg)` pull request that moves both pins; it merges when the required checks are green, which cuts the next Unfold candidate. To move by hand, run `scripts/consume-ploeg-release.sh 0.x.y-rc.N`.
 - **An Unfold change that needs the new Ploeg** goes in a separate commit with its own scope.
 - **The pin check:** [scripts/ploeg-contract.py](scripts/ploeg-contract.py) `check` runs in `verify` and fails when the bundle and the Go module name different releases or `apps/ploeg` holds another bundle. In CI it also requires the registry tag to still be the pinned digest.
 
