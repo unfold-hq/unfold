@@ -82,6 +82,8 @@ With `externalSecrets.storeKey` set, leave `storeKey.existingSecret` empty: the 
 
 ## 4. Write the values
 
+With code on GitHub or GitLab, [one settings file](install-from-one-settings-file.md) gives you these values, and the ones of steps 5 to 7, for both charts. Write them yourself for Forgejo, or to keep repositories and boards in Git.
+
 Start from the chart's [live example](../../apps/unfold/ops/helm/unfold/values.live.example.yaml) and keep the file private. A complete first set looks like this:
 
 ```yaml
@@ -130,7 +132,6 @@ config:
   execution:
     team: delivery
 ploeg:
-  fullnameOverride: ploeg
   operator:
     attribution: asserted
     consumers:
@@ -155,14 +156,14 @@ ploeg:
   networkPolicy:
     ploegd:
       ingressFrom:
-        - podSelector: {matchLabels: {app.kubernetes.io/name: unfold}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
 ```
 
 What each part does:
 
-* **`ploeg.fullnameOverride`.** Both charts name their Deployment, Service and ServiceAccount after the Helm release. Without the override, a release named `unfold` renders two of each called `unfold`, and the install fails. With it, Ploeg is reachable at `http://ploeg.<namespace>.svc:8080`, which `config.ploeg.url` names.
+* **Ploeg's name.** The chart names Ploeg's Deployment, Service and ServiceAccount `ploeg`, whatever the release is called, so Ploeg answers at `http://ploeg.<namespace>.svc:8080`, which `config.ploeg.url` names. Do not call the release `ploeg` ([chart README](../../apps/unfold/ops/helm/unfold/README.md#names)).
 * **Sandbox.** `workspacePodRuntimeClassName` puts each workspace and export pod under the RuntimeClass; it is empty by default, which runs them on the node's default runtime. `ploeg.executor.runtimeClassName` does the same for Ploeg's worker pods under every executor, and `security.workerAdmission.runtimeClassNames` makes Ploeg's admission policy refuse a worker pod without it. The delivery verifier's check pods, when you enable it, take `delivery.verifier.runtimeClassName`, `kata` by default ([chart README](../../apps/unfold/ops/helm/unfold/README.md#candidate-delivery)).
-* **Ploeg's inbound traffic.** `ploeg.networkPolicy.ploegd.ingressFrom` empty admits every pod in the cluster to Ploeg's port. Once you name callers, name the workbench too, as above, or Unfold cannot reach Ploeg; add your ingress controller's namespace for tracker and forge webhooks ([Network policies](../../apps/ploeg/docs/ops/network.md#ingress-to-ploegd)).
+* **Ploeg's inbound traffic.** `ploeg.networkPolicy.ploegd.ingressFrom` empty admits every pod in the cluster to Ploeg's port. Once you name your ingress controller's namespace, as above, only that namespace, Unfold and Ploeg's own pods get through; the chart admits the workbench itself ([chart README](../../apps/unfold/ops/helm/unfold/README.md#network-policy)).
 * **Workspace network.** `workspaceEgress` must allow the gateway and the forge, and nothing else is reachable. `workspaceGitRewrites` sends git to the forge's in-cluster Service, so no ingress gateway needs opening.
 
 [Running Unfold live](../../apps/unfold/docs/operations/live.md#kubernetes) explains every workspace setting, and the [chart README](../../apps/unfold/ops/helm/unfold/README.md#live-mode) lists what live mode needs. Ploeg's values go under `ploeg:` unchanged from its own chart ([configuration reference](../../apps/ploeg/docs/reference/configuration.md#helm-values)).

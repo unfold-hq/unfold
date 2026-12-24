@@ -28,6 +28,7 @@ No stable release exists yet. Until `0.4.0`, a candidate can change anything bel
 | --- | --- | --- |
 | Configuration file ([keys](../../apps/unfold/docs/operations/configuration.md)) | Unfold logs `config.deprecated` at startup, with the key and what to set instead | [config.v1.schema.json](../../apps/unfold/docs/contracts/config.v1.schema.json) |
 | Environment variables of the server and of agent workspaces | The [configuration reference](../../apps/unfold/docs/operations/configuration.md#environment-variables) and the release notes | [config.v1.environment.json](../../apps/unfold/docs/contracts/config.v1.environment.json), names |
+| Settings file of a fresh installation ([settings](../../apps/unfold/docs/operations/installation-file.md)) | The release notes | [installation.v1.schema.json](../../apps/unfold/docs/contracts/installation.v1.schema.json) |
 | Helm values | [values.yaml](../../apps/unfold/ops/helm/unfold/values.yaml), the release notes, and the startup log for everything under `config` | `values.schema.json`, and the names in `values.yaml` it does not list |
 | HTTP API under `/api/` ([contract](../../apps/unfold/docs/contracts/api.md)) | `deprecated: true` in [openapi.yaml](../../apps/unfold/docs/contracts/openapi.yaml) | Routes, parameters, request and response fields |
 | Webhook events ([guide](../../apps/unfold/docs/operations/outbound-events.md)) | The event's title starts with `Deprecated` in the file on the right | [events.asyncapi.yaml](../../apps/unfold/docs/contracts/events.asyncapi.yaml) |

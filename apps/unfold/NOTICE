@@ -32,6 +32,10 @@ both licensed under the MIT License. Their licence texts are
 node_modules/hyparquet-writer/LICENSE and node_modules/hyparquet/LICENSE and
 travel with the packages.
 
+The container image includes yaml 2.9.1 (node_modules/yaml/), Copyright Eemeli
+Aro, licensed under the ISC License. Its licence text is node_modules/yaml/LICENSE
+and travels with the package.
+
 The Claude Code plugin (extensions/claude-code/) bundles unchanged copies of
 the Agent Plugins 1.0.0 manifest and MCP configuration schemas
 (extensions/claude-code/schemas/agent-plugins/1.0.0/plugin.schema.json and

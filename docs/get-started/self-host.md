@@ -58,6 +58,8 @@ ClickUp has no bot accounts, so you invite a member of your own for Unfold and u
 
 ## Steps
 
+With code on GitHub or GitLab, start with [Install from one settings file](../how-to/install-from-one-settings-file.md): one file of about twenty lines takes the place of steps 3 to 6, and the forge and the tracker are connected on the screen afterwards. The steps below set every value yourself.
+
 1. **Prepare the nodes.** Encrypt disks and traffic, and install Kata Containers or gVisor ([step 1](../how-to/self-host-the-whole-stack.md#1-prepare-the-nodes)).
 2. **Keep inference where you allow it.** Define only the model aliases you accept in your gateway ([step 2](../how-to/self-host-the-whole-stack.md#2-keep-inference-in-eu-regions-at-the-gateway)).
 3. **Create the credentials above,** then the Secrets that hold them ([step 3](../how-to/self-host-the-whole-stack.md#3-create-the-secrets)).

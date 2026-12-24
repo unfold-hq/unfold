@@ -61,12 +61,14 @@ nav:
       - Follow hand-offs as tasks in a terminal: how-to/follow-hand-offs-as-tasks-in-a-terminal.md
       - Run agent code in a sandbox runtime: how-to/run-agent-code-in-a-sandbox-runtime.md
       - Protect data at rest and in transit: how-to/protect-data-at-rest-and-in-transit.md
+      - Install from one settings file: how-to/install-from-one-settings-file.md
       - Self-host the whole stack in the EU: how-to/self-host-the-whole-stack.md
       - Keep the agent-standards catalogue current: how-to/keep-the-agent-standards-catalogue-current.md
       - Operate Ploeg:
           - Overview: ploeg/index.md
           - Runbooks: ploeg/how-to/index.md
       - Operate Unfold: unfold/index.md
+      - Installation file reference: unfold/operations/installation-file.md
       - Configuration reference: unfold/operations/configuration.md
       - Feature flags: unfold/operations/feature-flags.md
       - Outbound webhooks: unfold/operations/outbound-events.md

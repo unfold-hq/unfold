@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.unfoldhq.dev/unfold/contracts/installation.v1.schema.json",
+  "title": "Unfold installation file, version 1",
+  "description": "The settings of one fresh self-hosted installation of Unfold with its Ploeg, from which scripts/install-values.ts writes the Helm values. The file names Secrets and never holds one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["url", "webhookUrl", "ingress", "signIn", "models", "agents", "connect"],
+  "properties": {
+    "url": {
+      "type": "string",
+      "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$",
+      "x-expected": "an https:// address without a path, such as https://unfold.example.com",
+      "description": "Address people open Unfold at."
+    },
+    "webhookUrl": {
+      "type": "string",
+      "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$",
+      "x-expected": "an https:// address without a path, such as https://ploeg.example.com",
+      "description": "Address at which the forge and the tracker deliver webhooks to Ploeg. GitHub and ClickUp must reach it from the internet; you route its /webhooks/ path to Ploeg's Service."
+    },
+    "ingress": {
+      "description": "The Ingress the chart makes for url, or false when you route url to Unfold yourself, for example with an HTTPRoute.",
+      "anyOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["className", "tlsSecret"],
+          "properties": {
+            "className": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+              "x-expected": "the name of an IngressClass, such as nginx",
+              "description": "IngressClass that serves the Ingress."
+            },
+            "tlsSecret": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+              "x-expected": "the name of a Secret, such as unfold-tls",
+              "description": "TLS Secret with the certificate for url, in the namespace you install into."
+            },
+            "namespace": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+              "x-expected": "the name of a namespace, such as ingress-nginx",
+              "description": "Namespace the ingress controller runs in. With it, only that namespace, Unfold and Ploeg's own pods may open a connection to Ploeg; without it, every pod in the cluster may."
+            }
+          }
+        }
+      ]
+    },
+    "signIn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issuer", "tokenExchange"],
+      "description": "The OpenID Connect provider people sign in with. Ploeg connects a forge or tracker only for a person this provider vouches for.",
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https://[^\\s?#]+$",
+          "x-expected": "an https:// address, such as https://auth.example.com/application/o/unfold/",
+          "description": "Issuer of the client people sign in to Unfold with, exactly as the provider writes it in its tokens."
+        },
+        "clientId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,200}$",
+          "x-expected": "a client id",
+          "default": "unfold",
+          "description": "Client id of that client: a public one that uses PKCE, or the client of signIn.tokenExchange when your provider lets one confidential client do both, as ZITADEL does."
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100, "default": "Single sign-on", "description": "Name on the sign-in button." },
+        "scopes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[!#-\\[\\]-~]{1,200}$", "x-expected": "a scope name" },
+          "default": ["openid", "email", "profile", "offline_access"],
+          "description": "Scopes Unfold asks for. offline_access gives it the refresh token that keeps a person proven to Ploeg after their access token expires. ZITADEL also needs urn:zitadel:iam:org:project:id:<project id>:aud, with the project of the exchanged token."
+        },
+        "groups": {
+          "type": "object",
+          "additionalProperties": false,
+          "default": {},
+          "description": "The groups that give people their role. The exchanged token must carry the same claim, or Ploeg refuses the person.",
+          "properties": {
+            "claim": { "type": "string", "pattern": "^[!-~]{1,100}$", "x-expected": "a claim name", "default": "groups", "description": "Claim that lists a person's groups." },
+            "admin": { "type": "string", "pattern": "^[A-Za-z0-9_.:@-]{1,100}$", "x-expected": "a group name", "default": "unfold-admins", "description": "Group whose members administer Unfold and connect forges, trackers and repositories." },
+            "operator": { "type": "string", "pattern": "^[A-Za-z0-9_.:@-]{1,100}$", "x-expected": "a group name", "default": "unfold-operators", "description": "Group whose members start and steer work." },
+            "viewer": { "type": "string", "pattern": "^[A-Za-z0-9_.:@-]{1,100}$", "x-expected": "a group name", "default": "unfold-viewers", "description": "Group whose members read." }
+          }
+        },
+        "tokenExchange": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url"],
+          "description": "How Unfold proves to Ploeg which person asked for a change (RFC 8693). Without it nobody can connect a forge or tracker. Ploeg refuses an exchanged token that lives longer than five minutes.",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https://[^\\s?#]+$",
+              "x-expected": "an https:// address, such as https://auth.example.com/application/o/token/",
+              "description": "Token endpoint of the provider."
+            },
+            "clientId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,200}$",
+              "x-expected": "a client id",
+              "default": "unfold-exchange",
+              "description": "Client id of the confidential client that may only exchange tokens. Its secret goes in the Secret unfold-credentials."
+            },
+            "audience": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/-]{1,200}$",
+              "x-expected": "an audience",
+              "default": "ploeg-for-unfold",
+              "description": "Audience of the exchanged token, which Ploeg accepts from Unfold alone."
+            },
+            "issuer": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https://[^\\s?#]+$",
+              "x-expected": "an https:// address",
+              "description": "Issuer of the exchanged token; signIn.issuer when absent. authentik gives each provider its own issuer, so name it there."
+            },
+            "keysUrl": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https://[^\\s?#]+$",
+              "x-expected": "an https:// address",
+              "description": "JWKS address of the keys that sign the exchanged token. When absent, Ploeg reads it from that issuer's discovery document."
+            },
+            "clientSecret": { "not": {}, "description": "This file never holds a secret; the client secret goes in the Secret unfold-credentials under UNFOLD_EXCHANGE_CLIENT_SECRET." }
+          }
+        },
+        "clientSecret": { "not": {}, "description": "This file never holds a secret. Sign-in uses a public client, which has none, or the client of signIn.tokenExchange, whose secret goes in the Secret unfold-credentials." }
+      }
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gateway", "names"],
+      "description": "The LiteLLM gateway agents call their models through.",
+      "properties": {
+        "gateway": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https?://[^\\s?#]+$",
+          "x-expected": "an http:// or https:// address, such as http://litellm.ai.svc.cluster.local:4000",
+          "description": "Address of the gateway, reached from inside the cluster. A Service is written as <name>.<namespace>.svc.cluster.local."
+        },
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$", "x-expected": "a model name of the gateway, such as coding" },
+          "description": "Model names the gateway serves and agents may use. The first is the default."
+        },
+        "masterKey": { "not": {}, "description": "This file never holds a secret; the gateway's master key goes in the Secret agent-litellm-master under LITELLM_MASTER_KEY." }
+      }
+    },
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "description": "The Ploeg Team that does the work, and what it may spend.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$",
+          "x-expected": "at most 32 lower-case letters, digits and inner hyphens, such as delivery",
+          "default": "delivery",
+          "description": "Name of the Team."
+        },
+        "taskBudgetUsd": { "type": "number", "minimum": 0.01, "maximum": 10000, "default": 5, "description": "Most one task may spend on models, in US dollars." },
+        "dailyCapUsd": { "type": "number", "minimum": 0.01, "maximum": 100000, "default": 20, "description": "Most the Team may spend per day (UTC), in US dollars. Ploeg starts nothing over it." }
+      }
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "runtimeClass"],
+      "description": "Where agent code runs.",
+      "properties": {
+        "image": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^[^\\s@]+@sha256:[a-f0-9]{64}$",
+          "x-expected": "an image with its digest, <image>@sha256:<64 hexadecimal digits>",
+          "description": "Agent image Ploeg's workers run. Each Ploeg release publishes ghcr.io/ploeg-hq/agent-runner and lists its digest in the release's signed-artifacts.txt."
+        },
+        "runtimeClass": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+          "x-expected": "the name of a RuntimeClass, such as kata or gvisor, or none",
+          "description": "RuntimeClass that puts agent code in a sandbox, such as kata or gvisor. none runs it on the node's own kernel, which only suits a trial."
+        },
+        "storageClass": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+          "x-expected": "the name of a StorageClass",
+          "description": "StorageClass of the workspace volumes, best one that encrypts them; the cluster's default when absent."
+        }
+      }
+    },
+    "connect": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What an administrator may connect on the screen once Unfold runs. At least one forge.",
+      "properties": {
+        "github": { "type": "boolean", "default": false, "description": "Whether GitHub can be connected, through a GitHub App Unfold helps you create." },
+        "gitlab": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$",
+          "x-expected": "an https:// address without a path, such as https://gitlab.com",
+          "description": "Address of the GitLab that can be connected."
+        },
+        "clickup": { "type": "boolean", "default": false, "description": "Whether ClickUp can be connected as the tracker." },
+        "forgejo": { "not": {}, "description": "Unfold cannot connect Forgejo on the screen yet. Configure it in your own Helm values, under ploeg.executor.forgejo." }
+      }
+    },
+    "connectionStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": { "kubernetesNamespace": "unfold-connections" },
+      "description": "Where Ploeg keeps the credentials of the connections people make: Kubernetes Secrets in a namespace of their own, or OpenBao.",
+      "properties": {
+        "kubernetesNamespace": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+          "x-expected": "the name of a namespace, such as unfold-connections",
+          "description": "Namespace that exists, holds nothing else and is not the one you install into."
+        },
+        "openbao": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["address", "role"],
+          "description": "An OpenBao or Vault with a KV v2 mount and Kubernetes auth.",
+          "properties": {
+            "address": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https://[^\\s?#]+$",
+              "x-expected": "an https:// address, such as https://openbao.example.com",
+              "description": "Address of the server."
+            },
+            "role": { "type": "string", "pattern": "^\\S{1,200}$", "x-expected": "a role name", "description": "Kubernetes auth role bound to Ploeg's ServiceAccount, ploeg." },
+            "authMount": { "type": "string", "pattern": "^\\S{1,200}$", "x-expected": "a mount path", "default": "kubernetes", "description": "Mount of the Kubernetes auth method." },
+            "kvMount": { "type": "string", "pattern": "^\\S{1,200}$", "x-expected": "a mount path", "default": "secret", "description": "KV v2 mount." },
+            "pathPrefix": { "type": "string", "pattern": "^\\S{1,200}$", "x-expected": "a path", "default": "ploeg", "description": "Path under the mount that Ploeg writes to, the only one its role needs." }
+          }
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "description": "Ploeg's PostgreSQL.",
+      "properties": {
+        "secret": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+          "x-expected": "the name of a Secret",
+          "default": "ploeg-app",
+          "description": "Secret with the connection URI under the key uri, in the namespace you install into."
+        },
+        "namespace": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+          "x-expected": "the name of a namespace",
+          "description": "Namespace PostgreSQL runs in, when that is not the one you install into."
+        }
+      }
+    }
+  }
+}
