@@ -33,6 +33,17 @@ test('configuration reads teams, still reads the retired crews, and refuses both
   await assert.rejects(load(t, { teams: [review], crews: [audit] }), /Set teams only/);
 });
 
+test('configuration warns about the retired crews at startup and says nothing about teams', async t => {
+  const warnings = t.mock.method(console, 'error', () => {});
+  await load(t, { teams: [review] });
+  assert.equal(warnings.mock.callCount(), 0);
+  await load(t, { crews: [review] });
+  assert.equal(warnings.mock.callCount(), 1);
+  const warning = JSON.parse(String(warnings.mock.calls[0].arguments[0]));
+  assert.deepEqual([warning.level, warning.event, warning.setting], ['warn', 'config.deprecated', '/crews']);
+  assert.match(warning.message, /Set teams instead/);
+});
+
 test('a session stored before the rename reads with teamId, and keeps crewId beside it for one release', () => {
   const store = new Store(':memory:');
   const now = new Date().toISOString();

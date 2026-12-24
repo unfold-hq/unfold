@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { assertConfigFile, closestKey, configSchema, schemaProblems, supportedKeywords, type Schema } from '../src/config-schema.ts';
+import { assertConfigFile, closestKey, configSchema, deprecatedSettings, schemaProblems, supportedKeywords, type Schema } from '../src/config-schema.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const environment = JSON.parse(read('docs/contracts/config.v1.environment.json')) as { variables: { name: string; type: string; description: string }[]; workspaceVariables: { names: string[] } };
@@ -78,6 +78,24 @@ test('a $ref resolves inside the schema and an unknown $ref is refused', () => {
   assert.deepEqual(schemaProblems(schema, { id: 'ok' }), []);
   assert.equal(schemaProblems(schema, { id: 'NO' })[0].path, '/id');
   assert.throws(() => schemaProblems({ $ref: 'https://elsewhere.example/schema' }, {}), /Unsupported or unknown \$ref/);
+});
+
+test('a deprecated setting is reported where it is used, with what to set instead, and a current one is not', () => {
+  const old = { type: 'string', deprecated: true, description: 'Set name instead.' };
+  const schema: Schema = {
+    $defs: { entry: { type: 'object', properties: { title: old, name: { type: 'string' } } } },
+    type: 'object',
+    properties: {
+      entry: { $ref: '#/$defs/entry' },
+      entries: { type: 'array', items: { $ref: '#/$defs/entry' } },
+      named: { type: 'object', additionalProperties: { $ref: '#/$defs/entry' } },
+      either: { anyOf: [{ type: 'string' }, { $ref: '#/$defs/entry' }, { $ref: '#/$defs/entry' }] },
+    },
+  };
+  const used = { title: 'x', name: 'y' };
+  assert.deepEqual(deprecatedSettings(schema, { entry: used, entries: [{ name: 'y' }, used], named: { one: used }, either: used }), ['/entry/title', '/entries/1/title', '/named/one/title', '/either/title'].map(path => ({ path, message: old.description })));
+  assert.deepEqual(deprecatedSettings(schema, { entry: { name: 'y' }, either: 'title' }), []);
+  assert.deepEqual(deprecatedSettings(configSchema(), { crews: [], teams: [] }).map(found => found.path), ['/crews']);
 });
 
 test('every environment variable src/ reads is in the environment reference, and the reference lists no variable src/ never reads', () => {

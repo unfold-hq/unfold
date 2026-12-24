@@ -1063,7 +1063,7 @@ paths:
             schema:
               type: object
               properties:
-                description: '{ type: string }'
+                description: { type: string }
                 audience: { type: object, description: 'Any of `roles`, `teams`, `users`, `tenants`.' }
       responses:
         '200': { $ref: '#/components/responses/AdminFlags' }
@@ -2426,7 +2426,7 @@ paths:
                   sessionId: { type: string }
                   status: { type: string }
                   stranded: { type: boolean }
-                  summary: '{ type: string }'
+                  summary: { type: string }
                   review: { type: [object, 'null'] }
                   execution: { type: [object, 'null'] }
                   actions:
@@ -2436,7 +2436,7 @@ paths:
                       properties:
                         id: { type: string, enum: [capture, deliver, resume, run_again, cancel, close_work_item] }
                         label: { type: string }
-                        description: '{ type: string }'
+                        description: { type: string }
                         method: { type: string }
                         path: { type: string }
                         available: { type: boolean }
@@ -3696,7 +3696,7 @@ paths:
               required: [tool]
               properties:
                 tool: { type: string }
-                summary: '{ type: string }'
+                summary: { type: string }
                 detail: { type: string }
                 waitSeconds: { type: integer }
       responses:

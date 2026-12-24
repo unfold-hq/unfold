@@ -83,6 +83,7 @@ nav:
       - Ploeg words and screen words: reference/ploeg-words.md
       - Decisions: reference/decisions.md
       - Ploeg configuration: ploeg/reference/configuration.md
+      - Compatibility: operations/compatibility.md
       - Capability matrix: reference/capability-matrix.md
       - Integration proof matrix: unfold/operations/proof-matrix.md
       - Sandbox runtimes: reference/sandbox-runtimes.md

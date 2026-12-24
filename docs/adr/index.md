@@ -80,3 +80,4 @@ Use MADR 4.0 for new system decisions. Application decisions remain in their exi
 | [ADR-0064](adr-0064-a-pull-request-is-held-to-the-cve-findings-it-adds-and-a-release-to-the-absolute-budget.md) | A pull request is held to the CVE findings it adds, and a release to the absolute budget | accepted | 2026-12-03 |
 | [ADR-0065](adr-0065-unfold-delivery-depends-on-github-ghcr-and-cloudflare-and-on-no-operator-cluster.md) | Unfold's delivery depends on GitHub, GHCR and Cloudflare, and on no cluster the operator runs | accepted | 2026-12-19 |
 | [ADR-0066](adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md) | A stable Unfold release is a candidate that ran for days, promoted by a workflow | accepted | 2026-12-24 |
+| [ADR-0067](adr-0067-unfold-warns-in-a-stable-release-before-something-people-build-on-disappears.md) | Unfold warns in a stable release before something people build on disappears | accepted | 2026-12-24 |
