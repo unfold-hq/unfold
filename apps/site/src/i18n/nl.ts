@@ -119,7 +119,10 @@ export const nl: Dictionary = {
     problemDescription: 'Het aanmeldformulier kon je gegevens niet opslaan.',
     notFoundTitle: 'Pagina niet gevonden',
     notFoundDescription: 'Deze pagina bestaat niet.',
-    ogImageAlt: 'Unfold',
+    shareTitle: 'Van taak naar pull request',
+    shareText:
+      'AI-agents doen het werk binnen een budget dat jij vooraf bepaalt. Jij beoordeelt de wijziging.',
+    ogImageAlt: 'Unfold: van taak naar pull request',
     featuresTitle: 'Alle functies, met hun status',
     featuresDescription:
       'De volledige lijst van wat Unfold en Ploeg nu doen en wat gepland is, met de labels Beschikbaar, In Labs, Experimenteel of Gepland, te filteren op publiek en categorie.',

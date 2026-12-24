@@ -192,6 +192,11 @@ dir = "apps/site"
 run = "node scripts/record-demo-video.ts"
 description = "Record the deterministic demo in Unfold for the site; needs a local Chromium, uses ffmpeg when it can"
 
+[tasks.site-share-images]
+dir = "apps/site"
+run = "node scripts/render-share-images.ts"
+description = "Render the image that a shared link to the site shows, per language; needs a local Chromium (CHROME_PATH)"
+
 [tasks.demo-unified]
 dir = "apps/unfold"
 run = "npm run demo:unified"
