@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, phaseLabel, proofMarkup, residencyMarkup, returnTo, startLine, ticketsMarkup } from '../public/views/status.js';
+import { answer, phaseLabel, proofMarkup, residencyMarkup, returnTo, startLine, ticketsMarkup, waitingMarkup } from '../public/views/status.js';
 import { contractBanner, contractFrom, signalFrom } from '../public/core/status-signal.js';
 
 const check = (id, state, summary = `${id} ${state}`) => ({ id, title: id, state, summary, checkedAt: '2026-10-05T06:29:14Z' });
@@ -162,4 +162,17 @@ test('the tickets section answers per Team, links the tickets held up and stays 
   assert.match(html, /The last one started <time/);
   assert.equal(ticketsMarkup({}), '');
   assert.equal(ticketsMarkup({ tickets: { state: 'idle', teams: [] } }), '');
+});
+
+test('a session that waits for a workspace is listed with what it waits for', () => {
+  const since = new Date(Date.now() - 60_000).toISOString();
+  const markup = waitingMarkup({ checks: [], waiting: [
+    { sessionId: 's1', title: 'Fix the header', phase: 'capacity', since, reason: '0/3 nodes are available' },
+    { phase: 'cloning', since },
+  ] });
+  assert.match(markup, /href="#session\/s1">Fix the header</);
+  assert.match(markup, /Waiting for a free machine/);
+  assert.match(markup, /0\/3 nodes are available/);
+  assert.match(markup, /1 other person’s session/);
+  assert.match(waitingMarkup({ checks: [], waiting: [] }), /Nothing is waiting/);
 });

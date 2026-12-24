@@ -208,18 +208,23 @@ function noteToolsMarkup() {
   return form || history ? `<section class="status-tools" aria-label="Notes">${form}${history}</section>` : '';
 }
 
-function waitingMarkup() {
-  const named = report.waiting.filter(wait => wait.sessionId);
-  const others = report.waiting.filter(wait => !wait.sessionId);
+/**
+ * The sessions that still wait for a workspace, the caller's own by name and other people's as a count.
+ * @param {{ waiting: any[], checks: { id: string, detail?: string }[] }} report
+ */
+export function waitingMarkup({ waiting, checks }) {
+  const schedulerDetail = checks.find(check => check.id === 'workspaces')?.detail;
+  const named = waiting.filter(wait => wait.sessionId);
+  const others = waiting.filter(wait => !wait.sessionId);
   const shown = named.slice(0, waitingShown);
   const row = (glyph, title, text, extra = '') => `<li class="settings-item"><span class="settings-item-icon" aria-hidden="true">${icon(glyph)}</span><div class="settings-item-main"><p class="settings-item-title">${title}</p><p class="settings-item-text">${text}</p>${extra}</div></li>`;
   const rows = [
-    ...shown.map(wait => row(workspacePhaseProblem(wait.phase) ? 'alert' : 'clock', `<a href="#session/${encodeURIComponent(wait.sessionId)}">${escape(wait.title || 'Untitled session')}</a>`, `${escape(phaseLabel(wait.phase))} · since ${timeAgo(wait.since)}`, wait.reason && wait.reason !== report.checks.find(check => check.id === 'workspaces')?.detail ? disclosure({ id: `status-wait-${wait.sessionId}`, plain: true, summary: 'Scheduler message', body: `<pre data-private class="session-pre">${escape(wait.reason)}</pre>` }) : '')),
+    ...shown.map(wait => row(workspacePhaseProblem(wait.phase) ? 'alert' : 'clock', `<a href="#session/${encodeURIComponent(wait.sessionId)}">${escape(wait.title || 'Untitled session')}</a>`, `${escape(workspacePhaseLabel(wait.phase))} · since ${timeAgo(wait.since)}`, wait.reason && wait.reason !== schedulerDetail ? disclosure({ id: `status-wait-${wait.sessionId}`, plain: true, summary: 'Scheduler message', body: `<pre data-private class="session-pre">${escape(wait.reason)}</pre>` }) : '')),
     named.length > shown.length ? row('more', escape(plural(named.length - shown.length, 'more session')), 'Open Sessions to see them all.') : '',
     others.length ? row('user', escape(plural(others.length, 'other person’s session', 'other people’s sessions')), `Waiting since ${timeAgo(others.map(wait => wait.since).sort()[0])}`) : '',
   ].join('');
   const list = rows ? `<ul class="settings-items">${rows}</ul>` : `<div class="card-body">${emptyState({ icon: 'check-circle', title: 'Nothing is waiting', body: 'Every session that asked for a workspace has one.', compact: true })}</div>`;
-  return panel({ id: 'status-waiting', title: 'Waiting for a workspace', total: report.waiting.length, subtitle: 'Sessions still getting a workspace. The wait is not charged.', list });
+  return panel({ id: 'status-waiting', title: 'Waiting for a workspace', total: waiting.length, subtitle: 'Sessions still getting a workspace. The wait is not charged.', list });
 }
 
 function failuresMarkup() {
@@ -237,7 +242,7 @@ function renderStatus() {
   if (!state.bootstrap) return;
   let content;
   if (!report) content = failure ? callout({ tone: 'danger', title: 'Could not read the status', body: `<p>${escape(failure)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'status-refresh' }) }) : `<div class="status-page" aria-busy="true"><section class="status-answer status-loading"><p class="status-question">Can a new session start?</p><p class="status-verdict status-checking">Checking…</p><ol class="status-line" aria-hidden="true">${steps.map((step, index) => `<li class="status-step" data-state="unreached"><span class="status-knot">${index + 1}</span><div class="status-step-text"><p class="status-step-name">${escape(step.name)}</p><span class="status-bone"></span></div></li>`).join('')}</ol></section></div>`;
-  else content = `<div class="status-page">${answerMarkup()}${proofMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup()}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
+  else content = `<div class="status-page">${answerMarkup()}${proofMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
   renderHtml(shell(content, { title: 'Status', subtitle: 'Whether new work can start right now, and what got in the way recently.' }));
 }
 
