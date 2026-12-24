@@ -15,7 +15,7 @@ export async function run({ app, page, assert, screenshot }) {
   await page.goto(`${origin}/#work/102?lane=leased`);
   const flight = page.locator('.work-live figure.lv-fp');
   await flight.waitFor();
-  assert.equal(await page.locator('.work-stages').count(), 0, 'the stage strip still shows with the flag on');
+  assert.equal(await page.locator('.step-row').count(), 0, 'the row of steps still shows with the flag on');
   assert.equal(await page.locator('.work-live .lv-folds [aria-current="step"]').count(), 1, 'the fold strip has no single current stage');
   const hop = flight.locator('button.lv-fp-hit[data-action="work-run"]').first();
   const runId = await hop.getAttribute('data-id');
@@ -35,7 +35,7 @@ export async function run({ app, page, assert, screenshot }) {
   await liveRow.getByRole('button', { name: 'Default' }).click();
   await liveRow.getByText(/Off for you · The default/).waitFor();
   await page.goto(`${origin}/#work/102?lane=leased`);
-  await page.locator('.work-stages').waitFor();
+  await page.locator('.step-row').waitFor();
   assert.equal(await page.locator('.work-live').count(), 0, 'the live view still shows after choosing Default');
 
   await page.goto(`${origin}/#settings/labs`);

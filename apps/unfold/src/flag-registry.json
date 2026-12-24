@@ -46,7 +46,7 @@
         "created": "2026-10-17",
         "expires": "2027-03-01",
         "title": "Live Work Item view",
-        "description": "Puts the live view at the top of a Work Item page: the stages as folds, one sentence on what the agent is doing, and the flight path where every Run is a hop whose height follows its tool calls, machine failures bounce back, a stalled Run holds and tripwires and a judge's verdicts are marked. Below it, questions answered from the record. Takes the place of the four-stage strip and the flight profile. It cannot be on together with Unified Work Item page, which replaces the whole page: turning one on turns the other off.",
+        "description": "Puts the live view at the top of a Work Item page: the stages as folds, one sentence on what the agent is doing, and the flight path where every Run is a hop whose height follows its tool calls, machine failures bounce back, a stalled Run holds and tripwires and a judge's verdicts are marked. Below it, questions answered from the record. Takes the place of the row of steps and the flight profile. It cannot be on together with Unified Work Item page, which replaces the whole page: turning one on turns the other off.",
         "client": true,
         "labs": true,
         "excludes": ["work.unified"]

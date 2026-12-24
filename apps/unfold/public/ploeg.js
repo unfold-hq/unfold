@@ -13,7 +13,8 @@ import { grafanaTeam, runExplorer } from './core/observability.js';
 import { checkoutTarget, checkoutCommand, checkoutLink } from './core/checkout.js';
 import { agentsWindowButton } from './agents-window.js';
 import { traceMarkup } from './core/attribution.js';
-import { workStages } from './core/stages.js';
+import { workSteps } from './core/work-steps.js';
+import { stepsMarkup, totalTime } from './core/work-steps-view.js';
 import { cardView } from './cards/card-model.js';
 import { deliveryStages, stageTime } from './core/delivery-track.js';
 import { streamChart, streamLanes } from './core/value-stream.js';
@@ -949,6 +950,11 @@ function budgetBox(detail, model) {
   return ui.card({ id: 'work-decision', region: true, title: 'Waiting for budget', icon: 'clock', tone: 'attention', level: 3, body });
 }
 
+function workingAgents(detail) {
+  const agents = detail.runs.filter(run => run.state === 'running').map(run => `The ${run.role || 'coding'} agent works${run.round ? ` in Round ${run.round}` : ''}.`);
+  return agents.join(' ') || 'An agent is working on it.';
+}
+
 function statusBox(detail, model) {
   const item = detail.item;
   const unfunded = budgetBox(detail, model);
@@ -957,13 +963,16 @@ function statusBox(detail, model) {
   const shift = latestShift(detail);
   const running = detail.runs.filter(run => run.state !== 'finished');
   if (item.state === 'leased') {
-    const lines = running.length ? running.map(run => `<li class="work-evidence" data-tone="${run.state === 'running' ? 'live' : 'neutral'}"><span class="work-evidence-icon" aria-hidden="true">${run.state === 'running' ? '<span class="live-dot"></span>' : icon('clock')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${run.state === 'running' ? `running${run.startedAt ? ` for ${elapsedTag(run.startedAt, model.now)}` : ''}` : 'waiting for a worker'}</p></div>${runJump(run)}</li>`).join('') : '';
     const waiting = waitingRuns(detail).length > 0;
     const between = betweenRuns(detail);
     const starts = failedStarts(detail);
     const alarming = Boolean(slow) || starts.count >= repeatedFailures;
+    const settled = !waiting && !between && !alarming;
+    const state = waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : between ? 'No Run works on this right now. Ploeg opens the next one by itself.' : `${workingAgents(detail)}${settled ? ' Nothing is needed from you now.' : ''}`;
     const lease = item.lease?.renewedAt ? `<p class="meta">The worker last checked in ${ui.timeAgo(item.lease.renewedAt)}.</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : between ? 'No Run works on this right now. Ploeg opens the next one by itself.' : shift ? `Round ${shift.round} is running.` : 'An agent is working on it.')}</p>${lines ? `<ul class="work-evidence-list">${lines}</ul>` : ''}${starts.note ? `<p>${escape(starts.note)}</p>` : ''}${lease}</div>${whatYouCanDo(`<p>${escape(slow || `${alarming ? '' : 'Nothing is needed now. '}This page refreshes itself while live updates are on.`)}${model.canCancel ? ` ${escape('Cancel the Work Item to stop its Runs.')}` : ''}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
+    const steps = [slow || (alarming ? '' : 'Nothing is needed now.'), 'This page refreshes itself while live updates are on.', model.canCancel ? 'Cancel the Work Item to stop its Runs.' : ''].filter(Boolean);
+    const advice = settled ? '' : whatYouCanDo(`<p>${escape(steps.join(' '))}</p>`);
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(state)}</p>${starts.note ? `<p>${escape(starts.note)}</p>` : ''}${lease}</div>${advice}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
     return ui.card({ id: 'work-decision', region: true, title: waiting ? 'Waiting for a worker' : between ? 'Between Runs' : 'Running now', icon: waiting || between ? 'clock' : 'activity', tone: alarming ? 'attention' : waiting || between ? '' : 'live', level: 3, body });
   }
   if (item.state === 'queued' || item.state === 'ingested') {
@@ -1409,48 +1418,6 @@ function technicalMarkup(detail) {
   return ui.disclosure({ summary: 'Execution details', id: `work-tech-${item.id}`, body: ui.dl(pairs, { rows: true }) });
 }
 
-const stageWords = { done: 'done', current: 'current stage', stopped: 'stopped', ahead: 'not reached', skipped: 'nothing to deliver' };
-
-function stageFact(id, status, detail, card) {
-  const item = detail.item;
-  const totals = card?.totals || {};
-  const play = Array.isArray(card?.plays) ? card.plays.at(-1) : null;
-  if (id === 'define') return workItemRef(item);
-  if (id === 'execute') {
-    const attempts = amount(totals.shifts) ? totals.shifts : detail.shifts?.length || (latestShift(detail) ? 1 : 0);
-    const runs = amount(totals.runs) ? totals.runs : detail.runs.length;
-    if (!runs && status !== 'done') return status === 'current' ? 'Waiting for a Run' : '';
-    return [attempts ? `Attempt ${attempts}` : '', runs ? plural(runs, 'Run') : '', amount(totals.costUsd) ? money(totals.costUsd) : ''].filter(Boolean).join(' · ');
-  }
-  if (id === 'review') return play ? `PR #${play.number}${play.ci?.state ? ` · ${(stateMetaShort(play.ci.state))}` : ''}` : status === 'done' ? 'No pull request' : '';
-  if (status === 'skipped') return 'No change to deliver';
-  if (card?.release?.source === 'deploy') return `Live in ${card.release.environment}`;
-  const deployed = (play?.deployments || card?.deployments || []).filter(entry => entry?.environment).at(-1);
-  if (deployed) return `In ${deployed.environment}`;
-  return play?.state === 'merged' ? 'Merged · no deploy reported' : '';
-}
-
-function stateMetaShort(ci) {
-  return ({ success: 'checks passed', failure: 'checks failed', error: 'checks errored', pending: 'checks running' })[ci] || 'checks not reported';
-}
-
-/**
- * The head of a Work Item page: its four stages, Define, Execute, Review and Deliver, as one ordered list. The stage
- * the work is in carries `aria-current="step"`; a stopped stage says why. Facts come from Ploeg's records and the Run
- * card only; a stage without one shows none.
- */
-export function stagesMarkup(detail, model) {
-  const card = model.card && String(model.card.workItemId) === detail.item.id ? model.card : null;
-  const result = workStages(detail.item, card);
-  const why = result.stopped ? workItemState(result.stopped).label : '';
-  const items = result.stages.map(stage => {
-    const fact = stageFact(stage.id, stage.status, detail, card);
-    const word = stage.status === 'stopped' && why ? `stopped: ${why}` : stageWords[stage.status];
-    return `<li class="work-stage" data-status="${stage.status}"${stage.status === 'current' || stage.status === 'stopped' ? ' aria-current="step"' : ''}><span class="work-stage-label">${escape(stage.label)}<span class="sr-only">, ${escape(word)}</span></span>${stage.status === 'stopped' && why ? `<span class="work-stage-why">${escape(why)}</span>` : ''}${fact ? `<span class="work-stage-fact">${escape(fact)}</span>` : ''}</li>`;
-  }).join('');
-  return `<ol class="work-stages" aria-label="Where this Work Item stands">${items}</ol>`;
-}
-
 /**
  * The delivery track below the decision: the pull request, its checks, a person's approval, the merge and every
  * environment the change reached, from the Run card. Empty until there is a pull request. When Ploeg sends no
@@ -1651,6 +1618,33 @@ function statusHeadline(detail, reason, plan) {
   return state.heading || state.label;
 }
 
+function spentSoFar(detail) {
+  const shift = latestShift(detail);
+  if (!shift) return null;
+  const runs = detail.runs.filter(run => run.shiftId === shift.id && run.startedAt);
+  const reported = runs.reduce((total, run) => total + (run.costStatus !== 'unknown' && amount(run.usage?.costUsd) ? run.usage.costUsd : 0), 0);
+  return { usd: Math.max(amount(shift.spentUsd) ? shift.spentUsd : 0, reported), growing: runs.some(run => run.state !== 'finished' || run.costStatus === 'unknown'), budgetUsd: shift.budgetUsd };
+}
+
+function spentText(detail) {
+  if (detail.demo) return 'Demo · no model calls';
+  const spent = spentSoFar(detail);
+  if (!spent || (spent.usd === 0 && detail.item.state !== 'done')) return '';
+  return `${money(spent.usd)}${spent.growing ? ' so far' : ''}${amount(spent.budgetUsd) && spent.budgetUsd > 0 ? ` of ${money(spent.budgetUsd)}` : ''}`;
+}
+
+function keyFacts(detail, card, now) {
+  const view = card && String(card.workItemId) === detail.item.id ? cardView(card, { now }) : null;
+  const ci = view?.pr?.ci;
+  const facts = [
+    escape(spentText(detail)),
+    ci ? `<span class="work-fact-checks" data-tone="${escape(ci.tone)}">${icon(ci.glyph)}${escape(ci.label)}</span>` : '',
+    view?.pr && view.diff.known ? escape(`${view.diff.addText} ${view.diff.delText} in ${view.diff.filesText}`) : '',
+    view?.steward.signed ? escape(`${view.steward.name}, ${view.steward.detail}`) : '',
+  ].filter(Boolean);
+  return facts.length ? `<p class="work-known">${facts.join(' · ')}</p>` : '';
+}
+
 const quiet = (label, value, detail = '') => ({ label, value, detail, quiet: true, text: true });
 
 function spendFact(detail, card, now) {
@@ -1728,13 +1722,15 @@ export function statusFacts(detail, card, { now = Date.now() } = {}) {
 
 /**
  * The status panel that heads the Work Item detail, across the full content width: one headline with the state and
- * what the review shows, the primary action, and every figure that says where the work stands, grouped by
- * `statusFacts`.
+ * what the review shows, the time the agents took, the primary action, one line of facts that are known, and the row of
+ * steps. Every figure, grouped by `statusFacts`, is one click away under All figures.
  */
 export function statusMarkup(detail, model, { reason = null, plan = null } = {}) {
   const primary = plan?.primary || '';
   const groups = statusFacts(detail, model.card, { now: model.now }).map(group => `<div class="work-status-group" role="group" aria-labelledby="work-status-${group.id}"><h4 class="work-status-label overline" id="work-status-${group.id}">${escape(group.label)}</h4><div class="stat-row work-status-stats">${group.facts.map(fact => ui.stat(fact)).join('')}</div></div>`).join('');
-  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${groups}</section>`;
+  const steps = workSteps(detail, model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, model.now);
+  const row = model.flags?.['work.live-view'] === true ? '' : stepsMarkup(steps, model.now);
+  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${ui.disclosure({ summary: 'All figures', id: `work-figures-${detail.item.id}`, plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
 }
 
 /**
@@ -1780,7 +1776,7 @@ export function onePageMarkup(detail, model, { primary = '', decision, account }
   return workPage(view, extras, text => markdown(text, { baseLevel: 3 }));
 }
 
-/** The Work Item detail: header, stages, the status panel with every figure and the primary action, the writer's problem and solution, the decision box (with the question it waits on, if any), the Reviewers disagree card when a shadow reviewer disagreed, the Reviewer findings card with the writer's answers, the Trace this bug panel when Ploeg traced anything, the brief, Rounds and Runs, who did what, activity, technical details and, on phones, the action bar. */
+/** The Work Item detail: header, the status panel with the primary action, the steps and every figure, the writer's problem and solution, the decision box (with the question it waits on, if any), the Reviewers disagree card when a shadow reviewer disagreed, the Reviewer findings card with the writer's answers, the Trace this bug panel when Ploeg traced anything, the brief, Rounds and Runs, who did what, activity, technical details and, on phones, the action bar. */
 export function detailMarkup(recordedDetail, model) {
   const detail = reconcileDetail(recordedDetail, model.sessions);
   const reason = detailReason(detail);
@@ -1803,7 +1799,7 @@ export function detailMarkup(recordedDetail, model) {
   else decision = statusBox(detail, model);
   const parts = [
     headerMarkup(detail, model, reason),
-    model.flags?.['work.live-view'] === true ? liveViewMarkup(detail, model) : stagesMarkup(detail, model),
+    model.flags?.['work.live-view'] === true ? liveViewMarkup(detail, model) : '',
     model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : '',
     cancelResultMarkup(model),
     status,
