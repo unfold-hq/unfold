@@ -55,7 +55,7 @@ When Unfold links a List, it looks in it for four statuses by name and says whic
 | When | To the first of these the List has |
 | --- | --- |
 | Agents start on it | In progress, Doing |
-| Its pull request waits for a person | In review, Review |
+| Its pull request waits for a person | In review, Review, For review |
 | Agents need a person | Blocked, On hold |
 | Its pull request is merged | Complete, Done |
 

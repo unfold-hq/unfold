@@ -4,7 +4,7 @@ import { PloegOperatorRefusal } from './ploeg.ts';
 /** The states Ploeg tells a tracker, each with the names a List usually gives that status, the most usual first. */
 const usualNames = Object.freeze({
   active: ['in progress', 'doing'],
-  awaiting_review: ['in review', 'review'],
+  awaiting_review: ['in review', 'review', 'for review'],
   needs_human: ['blocked', 'on hold'],
   done: ['complete', 'done'],
 });

@@ -31,6 +31,11 @@ test('a status the List lacks is looked for under its next name and then left ou
   assert.equal(list.asked.length, 3);
 });
 
+test('a List that names its review status For review gets its tasks moved there', async () => {
+  const { statuses } = await matchListStatuses(ploeg(['backlog', 'doing', 'for review', 'done']).dryRun);
+  assert.deepEqual(statuses, { active: 'doing', awaiting_review: 'for review', done: 'done' });
+});
+
 test('a List without any of the names, and a refusal Unfold cannot read, end without statuses', async () => {
   assert.deepEqual((await matchListStatuses(ploeg(['open', 'closed']).dryRun)).statuses, {});
   const rounds: ListStatuses[] = [];
