@@ -1,5 +1,5 @@
 import type { FactsPullRequest, WorkItemFacts } from './cards/facts.ts';
-import { economicsPageBound, economicsWindows, handedOverAt, readWindowFacts, runSpend, type EconomicsWindow, type FactsReach, type FactsSource } from './delivery-economics.ts';
+import { economicsPageBound, economicsWindows, handedOverAt, neverStarted, readWindowFacts, runSpend, type EconomicsWindow, type FactsReach, type FactsSource } from './delivery-economics.ts';
 
 /** How a Work Item stands against ADR-0006's Acceptance: accepted by merge, by approval or by silence, closed without it, or still open. */
 export type AcceptanceKind = 'merged' | 'approved' | 'silent' | 'closed_without_acceptance' | 'open';
@@ -131,7 +131,7 @@ export function deliveryRow(facts: WorkItemFacts, { until, calendar = defaultAcc
   }
   let settled = 0, unsettledRuns = 0, unsettledUsd = 0, unknownRuns = 0;
   for (const run of facts.runs) {
-    if (run.shiftId === null) continue;
+    if (run.shiftId === null || neverStarted(run)) continue;
     const spend = runSpend(run, facts);
     if (spend.status === 'settled') settled += spend.usd!;
     else if (spend.status === 'unsettled') { unsettledRuns++; unsettledUsd += spend.usd ?? 0; }

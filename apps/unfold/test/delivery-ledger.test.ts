@@ -101,6 +101,13 @@ test('the Token Charge base adds settled spend of every Shift, failed Runs inclu
   assert.equal(result.unknownRuns, 1);
 });
 
+test('a Run cancelled before it started does not read as a cost that is missing', () => {
+  const withdrawn = row(item('15', { state: 'withdrawn', pullRequests: [], runs: [run('a', { usage: { costUsd: 0.4 } }), run('b', { startedAt: null, usage: null })] }));
+  assert.deepEqual([withdrawn.tokenChargeBaseUsd, withdrawn.unknownRuns, withdrawn.unsettled.runs], [0.4, 0, 0]);
+  const started = row(item('16', { state: 'withdrawn', pullRequests: [], runs: [run('a', { usage: null })] }));
+  assert.equal(started.unknownRuns, 1, 'a Run that worked and reported no cost still counts as missing');
+});
+
 test('the ledger lists attempted Work Items newest Acceptance first, open ones last, with totals per kind', () => {
   const ledger = deliveryLedger([
     item('20'),

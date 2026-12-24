@@ -1,6 +1,6 @@
 import { parquetWriteBuffer, type ColumnSource, type SchemaElement } from 'hyparquet-writer';
 import type { FactsRun, WorkItemFacts } from './cards/facts.ts';
-import { readWindowFacts, runSpend, type FactsReach, type FactsSource } from './delivery-economics.ts';
+import { neverStarted, readWindowFacts, runSpend, type FactsReach, type FactsSource } from './delivery-economics.ts';
 import type { Ownership } from './tenancy.ts';
 import { costBasis, fromMicros, markedUp, markupPercent, type CostSource, type LinkedCharge } from './linked-usage.ts';
 
@@ -166,7 +166,7 @@ export function focusExport(facts: WorkItemFacts[], query: FocusExportQuery, { o
     const inside: Charge[] = [];
     let unreported = 0;
     for (const run of item.runs) {
-      if (run.shiftId === null) continue;
+      if (run.shiftId === null || neverStarted(run)) continue;
       const charge = chargeOf(run, item, now);
       if (charge === 'unreported') { const ms = at(run.finishedAt) ?? at(run.startedAt); if (ms !== null && ms >= query.from && ms < query.to) unreported++; continue; }
       if (charge.at === null || charge.at < query.from || charge.at >= query.to) continue;
