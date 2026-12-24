@@ -3,18 +3,19 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseAllDocuments } from 'yaml';
-import { checkCluster, type PreflightValues } from '../src/preflight.ts';
+import type { PreflightValues } from '../src/preflight.ts';
 
-type Manifest = { kind: string; metadata: { name: string; annotations?: Record<string, string> }; rules?: { resources: string[]; verbs: string[]; resourceNames?: string[] }[]; spec: Record<string, any> };
+type Manifest = { kind: string; metadata: { name: string; namespace?: string; annotations?: Record<string, string> }; rules?: { resources: string[]; verbs: string[]; resourceNames?: string[] }[]; spec: Record<string, any> };
 
 const chart = fileURLToPath(new URL('../ops/helm/unfold', import.meta.url));
 const live = ['-f', `${chart}/values.live.example.yaml`];
+const complete = ['-f', `${chart}/values.live.example.yaml`, '-f', fileURLToPath(new URL('fixtures/preflight-complete-values.yaml', import.meta.url))];
 const helm = (args: string[]) => spawnSync('helm', ['template', 'check', chart, '--namespace', 'unfold', ...args], { encoding: 'utf8' });
 const skip = spawnSync('helm', ['version'], { stdio: 'ignore' }).status !== 0 && 'helm is unavailable';
 const preflight = (args: string[]) => {
   const rendered = helm([...args, '--set', 'install=false']);
   assert.equal(rendered.status, 0, rendered.stderr);
-  const manifests = parseAllDocuments(rendered.stdout).map(document => document.toJS() as Manifest | null).filter((manifest): manifest is Manifest => Boolean(manifest?.kind));
+  const manifests = documents(rendered.stdout);
   const pod = manifests.find(({ kind }) => kind === 'Pod');
   assert.ok(pod);
   return { manifests, pod, passed: JSON.parse(pod.spec.containers[0].env[0].value) as PreflightValues };
@@ -22,7 +23,7 @@ const preflight = (args: string[]) => {
 
 test('install=false renders the check alone, without Unfold or Ploeg', { skip }, () => {
   const { manifests, pod } = preflight(live);
-  assert.deepEqual(manifests.map(({ kind, metadata }) => `${kind}/${metadata.name}`).sort(), ['ClusterRole/unfold-check-check', 'ClusterRoleBinding/unfold-check-check', 'Pod/check-check', 'ServiceAccount/check-check']);
+  assert.deepEqual(manifests.map(({ kind, metadata }) => `${kind}/${metadata.name}`).sort(), ['ClusterRole/unfold-check-check', 'ClusterRoleBinding/unfold-check-check', 'Pod/check-check', 'Role/unfold-check-check', 'RoleBinding/unfold-check-check', 'ServiceAccount/check-check']);
   assert.equal(pod.metadata.annotations?.['helm.sh/hook'], 'test');
   assert.deepEqual(pod.spec.containers[0].command, ['node', 'scripts/preflight.ts']);
 });
@@ -44,15 +45,67 @@ test('the check works before the values are complete, which the installation ref
 });
 
 test('the pod gets the values a person set at the paths the check reads, and no other', { skip }, () => {
-  const { passed } = preflight([...live, '--set-json', 'extraEnv=[{"name":"OTHER","value":"not-for-the-check"}]', '--set-json', 'ploeg.executor={"enabled":true,"type":"cronjob","runtimeClassName":"kata","litellm":{"adminUrl":"http://not-for-the-check"},"teams":[{"name":"delivery","runtimeClassName":"gvisor","model":"not-for-the-check","roles":[{"name":"reviewer","sandbox":{"runtimeClassName":"kata"},"cap":"not-for-the-check"}]}]}', '--set-json', 'ploeg.security.workerAdmission.runtimeClassNames=["kata","gvisor"]', '--set', 'ploeg.monitoring.serviceMonitor.enabled=true']);
+  const { passed } = preflight([...complete, '--set-json', 'extraEnv=[{"name":"OTHER","value":"not-for-the-check"}]', '--set', 'ploeg.executor.type=sandbox', '--set', 'ploeg.executor.runtimeClassName=kata', '--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"not-for-the-check","executorType":"keda","runtimeClassName":"gvisor","plan":[{"roles":[{"name":"builder","writes":true}]},{"roles":[{"name":"reviewer","sandbox":{"runtimeClassName":"kata"},"cap":"1"}]}]},{"name":"research"}]', '--set-json', 'ploeg.security.workerAdmission={"enabled":true,"runtimeClassNames":["kata","gvisor"]}', '--set', 'ploeg.monitoring.serviceMonitor.enabled=true']);
   assert.deepEqual(passed.ploeg, {
     enabled: true,
-    executor: { enabled: true, type: 'cronjob', runtimeClassName: 'kata', teams: [{ name: 'delivery', runtimeClassName: 'gvisor', roles: [{ name: 'reviewer', sandbox: { runtimeClassName: 'kata' } }] }] },
-    admittedRuntimeClasses: ['kata', 'gvisor'],
+    namesConsumers: true,
+    executorTypes: ['keda', 'sandbox'],
+    runtimeClasses: [
+      { value: 'ploeg.executor.runtimeClassName', name: 'kata' },
+      { value: 'ploeg.executor.teams[0].plan[1].roles[0].sandbox.runtimeClassName', name: 'kata' },
+      { value: 'ploeg.executor.teams[0].runtimeClassName', name: 'gvisor' },
+      { value: 'ploeg.security.workerAdmission.runtimeClassNames[0]', name: 'kata' },
+      { value: 'ploeg.security.workerAdmission.runtimeClassNames[1]', name: 'gvisor' },
+    ],
     monitoring: { serviceMonitor: true, prometheusRule: false },
   });
   assert.doesNotMatch(JSON.stringify(passed), /not-for-the-check/);
-  assert.equal(checkCluster(passed, { version: 'v1.33.5', apis: null, ingressClasses: null, storageClasses: null, runtimeClasses: null, nodes: null, namespaces: {} }).filter(({ subject }) => /runtimeClassName/i.test(subject)).length, 6, 'one line for each RuntimeClass the values name');
+});
+
+const secretKeys = (node: unknown): string[] => {
+  if (Array.isArray(node)) return node.flatMap(secretKeys);
+  if (typeof node !== 'object' || node === null) return [];
+  return Object.entries(node).flatMap(([field, child]) => {
+    if (field === 'secretKeyRef') return [`${child.name}/${child.key}`];
+    if (field === 'secretTargetRef') return child.map((ref: { name: string; key: string }) => `${ref.name}/${ref.key}`);
+    if (field === 'secretRef' || field === 'imagePullSecrets') return [child].flat().map((ref: { name: string }) => `${ref.name}/`);
+    return field === 'secretName' ? [`${child}/`] : secretKeys(child);
+  });
+};
+const documents = (yaml: string) => parseAllDocuments(yaml).map(document => document.toJS() as Manifest | null).filter((manifest): manifest is Manifest => Boolean(manifest?.kind));
+
+test('the check knows every Secret key the installed pods read, Ploeg\'s defaults included', { skip }, () => {
+  for (const extra of [[], ['--set', 'ploeg.executor.enabled=false'], ['--set', 'ploeg.executor.type=cronjob'], ['--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"coding","budget":"5"}]', '--set-json', 'ploeg.executor.forgejo.readTokenSecret=null'], ['--set', 'ploeg.executor.gitlab.url=https://gitlab.example', '--set-json', 'ploeg.executor.forgejo=null', '--set', 'ploeg.executor.forge=gitlab', '--set-json', 'ploeg.executor.gitlab.readTokenSecret={"name":"agent-reader-token","key":"GITLAB_TOKEN"}']]) {
+    const installed = helm([...complete, ...extra]);
+    assert.equal(installed.status, 0, installed.stderr);
+    const read = new Set(documents(installed.stdout).filter(({ metadata }) => !metadata.annotations?.['helm.sh/hook']).flatMap(secretKeys));
+    const known = preflight([...complete, ...extra]).passed.secrets.filter(({ namespace }) => namespace === 'unfold');
+    const covers = (place: string) => known.some(({ name, key }) => place === `${name}/${key ?? ''}` || place === `${name}/`);
+    assert.deepEqual([...read].filter(place => !covers(place)), [], `read by a pod and not checked with ${extra.join(' ') || 'the complete values'}`);
+    const unread = known.filter(({ name, key, env }) => key && !env && !read.has(`${name}/${key}`) && !read.has(`${name}/`)).map(({ value }) => value);
+    assert.deepEqual(unread, [], `checked and read by no pod with ${extra.join(' ') || 'the complete values'}`);
+  }
+});
+
+test('credentials the configuration names come from the Secret that holds them', { skip }, () => {
+  const { passed } = preflight([...complete, '--set-json', 'config.auth={"oidc":{"clientSecretEnv":"UNFOLD_OIDC_SECRET"}}', '--set', 'config.ploeg.personTokens.clientSecretEnv=UNFOLD_EXCHANGE', '--set-json', 'credentialRefs={"UNFOLD_EXCHANGE":{"name":"unfold-exchange","key":"client-secret"}}', '--set', 'workspaceAgentSecrets={package-registry}']);
+  const at = (value: string) => passed.secrets.filter(reference => reference.value === value).map(({ namespace, name, key }) => [namespace, name, key].filter(Boolean).join('/'));
+  assert.deepEqual(at('config.auth.oidc.clientSecretEnv'), ['unfold/unfold-credentials/UNFOLD_OIDC_SECRET']);
+  assert.deepEqual(at('config.ploeg.personTokens.clientSecretEnv'), [], 'its own Secret replaces credentialsSecret');
+  assert.deepEqual(at('credentialRefs.UNFOLD_EXCHANGE'), ['unfold/unfold-exchange/client-secret']);
+  assert.deepEqual(at('workspaceGitSecretName'), ['unfold-workspaces/repository-readonly/username', 'unfold-workspaces/repository-readonly/password']);
+  assert.deepEqual(at('workspaceAgentSecrets'), ['unfold-workspaces/package-registry']);
+  assert.equal(passed.passwordSignIn, false);
+});
+
+test('the check may read the Secrets the values name, one by one, and no other', { skip }, () => {
+  const { manifests, passed } = preflight(complete);
+  const roles = manifests.filter(({ kind }) => kind === 'Role');
+  assert.deepEqual(roles.map(({ metadata }) => metadata.namespace), ['unfold'], 'without a cluster the chart cannot see that the workspace namespace exists');
+  assert.deepEqual(roles[0].rules, [{ apiGroups: [''], resources: ['secrets'], resourceNames: [...new Set(passed.secrets.filter(({ namespace }) => namespace === 'unfold').map(({ name }) => name))], verbs: ['get'] }]);
+  const none = preflight(['--set', 'ploeg.enabled=false']);
+  assert.deepEqual(none.passed.secrets, []);
+  assert.deepEqual(none.manifests.filter(({ kind }) => kind === 'Role'), [], 'an empty resourceNames list would grant every Secret');
 });
 
 test('install has one meaning, so a value other than false is refused', { skip }, () => {

@@ -1,6 +1,5 @@
+import { checkSecrets, secretFact, type SecretFact, type SecretReference } from './preflight-secrets.ts';
 import type { KubernetesClient } from './runtime/kubernetes.ts';
-
-type RuntimeClassed = { name?: string; runtimeClassName?: string; sandbox?: { runtimeClassName?: string } };
 
 /** The chart values the preflight reads, at the paths a person sets them. The chart passes names and switches only, never a credential. */
 export type PreflightValues = {
@@ -16,10 +15,14 @@ export type PreflightValues = {
   workspaceAllowUnsandboxed: boolean;
   delivery: { enabled: boolean; runtimeClassName: string; namespace: string; createNamespace: boolean };
   externalSecrets: { enabled: boolean };
+  secrets: SecretReference[];
+  operatorTokenEnv?: string;
+  passwordSignIn: boolean;
   ploeg: {
     enabled: boolean;
-    executor: RuntimeClassed & { enabled?: boolean; type?: string; teams?: (RuntimeClassed & { roles?: RuntimeClassed[] })[] };
-    admittedRuntimeClasses: string[];
+    namesConsumers: boolean;
+    executorTypes: string[];
+    runtimeClasses: { value: string; name: string }[];
     monitoring: { serviceMonitor?: boolean; prometheusRule?: boolean };
   };
 };
@@ -38,6 +41,7 @@ export type ClusterFacts = {
   runtimeClasses: RuntimeClassFact[] | null;
   nodes: NodeFact[] | null;
   namespaces: Record<string, NamespaceFact | null>;
+  secrets: Record<string, SecretFact | null>;
 };
 
 /** One line of the report: the value or cluster property it is about, what the cluster has, and what to do when that does not fit. */
@@ -108,27 +112,18 @@ function workspaceRuntime(values: PreflightValues, facts: ClusterFacts): Finding
 }
 
 function runtimes(values: PreflightValues, facts: ClusterFacts): Finding[] {
-  const { executor, admittedRuntimeClasses, enabled } = values.ploeg;
-  const uses: [string, string | undefined][] = [];
-  const collect = (path: string, holder: RuntimeClassed) => uses.push([`${path}.runtimeClassName`, holder.runtimeClassName], [`${path}.sandbox.runtimeClassName`, holder.sandbox?.runtimeClassName]);
-  if (values.delivery.enabled) uses.push(['delivery.verifier.runtimeClassName', values.delivery.runtimeClassName]);
-  if (enabled) {
-    collect('ploeg.executor', executor);
-    for (const team of executor.teams ?? []) {
-      collect(`ploeg.executor.teams[${team.name}]`, team);
-      for (const role of team.roles ?? []) collect(`ploeg.executor.teams[${team.name}].roles[${role.name}]`, role);
-    }
-    admittedRuntimeClasses.forEach((name, index) => uses.push([`ploeg.security.workerAdmission.runtimeClassNames[${index}]`, name]));
-  }
-  return [workspaceRuntime(values, facts), ...uses.filter(([, name]) => name).map(([path, name]) => sandboxRuntime(path, name!, facts))];
+  return [
+    workspaceRuntime(values, facts),
+    ...(values.delivery.enabled ? [sandboxRuntime('delivery.verifier.runtimeClassName', values.delivery.runtimeClassName, facts)] : []),
+    ...(values.ploeg.enabled ? values.ploeg.runtimeClasses.map(({ value, name }) => sandboxRuntime(value, name, facts)) : []),
+  ];
 }
 
 function components(values: PreflightValues, facts: ClusterFacts): Finding[] {
   const { ploeg } = values;
-  const executorType = ploeg.executor.type || 'keda';
   const needs = [
-    { needed: ploeg.enabled && ploeg.executor.enabled && executorType !== 'cronjob', value: 'ploeg.executor.type', name: 'KEDA', api: 'keda.sh/v1alpha1', fix: 'Install KEDA 2.13 or later (https://keda.sh), or set ploeg.executor.type: cronjob' },
-    { needed: ploeg.enabled && ploeg.executor.enabled && executorType === 'sandbox', value: 'ploeg.executor.type', name: 'agent-sandbox with its extensions', api: 'extensions.agents.x-k8s.io/v1beta1', fix: 'Install kubernetes-sigs/agent-sandbox v1.0 with extensions, or set ploeg.executor.type: keda' },
+    { needed: ploeg.enabled && ploeg.executorTypes.some(type => type !== 'cronjob'), value: 'ploeg.executor.type', name: 'KEDA', api: 'keda.sh/v1alpha1', fix: 'Install KEDA 2.13 or later (https://keda.sh), or set ploeg.executor.type: cronjob' },
+    { needed: ploeg.enabled && ploeg.executorTypes.includes('sandbox'), value: 'ploeg.executor.type', name: 'agent-sandbox with its extensions', api: 'extensions.agents.x-k8s.io/v1beta1', fix: 'Install kubernetes-sigs/agent-sandbox v1.0 with extensions, or set ploeg.executor.type: keda' },
     { needed: values.mode === 'live' && values.workspaceProvisioner === 'sandbox', value: 'workspaceProvisioner', name: 'agent-sandbox', api: 'agents.x-k8s.io/v1beta1', fix: 'Install kubernetes-sigs/agent-sandbox v1.0 with extensions, or set workspaceProvisioner: pod' },
     { needed: values.externalSecrets.enabled, value: 'externalSecrets.enabled', name: 'External Secrets Operator', api: 'external-secrets.io/v1', fix: 'Install External Secrets Operator 0.17 or later, or set externalSecrets.enabled: false and create the Secrets yourself' },
     { needed: ploeg.enabled && ploeg.monitoring.serviceMonitor, value: 'ploeg.monitoring.serviceMonitor.enabled', name: 'Prometheus Operator', api: 'monitoring.coreos.com/v1', fix: 'Install the Prometheus Operator, or set ploeg.monitoring.serviceMonitor.enabled: false' },
@@ -160,6 +155,7 @@ export function checkCluster(values: PreflightValues, facts: ClusterFacts): Find
     ...components(values, facts),
     namespace('createWorkspaceNamespace', values.workspaceNamespace, values.createWorkspaceNamespace, facts.namespaces[values.workspaceNamespace]),
     ...(values.delivery.enabled ? [namespace('delivery.verifier.createNamespace', values.delivery.namespace, values.delivery.createNamespace, facts.namespaces[values.delivery.namespace])] : []),
+    ...checkSecrets(values, facts.secrets, facts.namespaces),
   ];
 }
 
@@ -170,16 +166,19 @@ export async function readCluster(client: Pick<KubernetesClient, 'request'>, val
   };
   const classes = (annotation: string) => (body: any): ClassFact[] => body.items.map((item: any) => ({ name: item.metadata.name, isDefault: item.metadata.annotations?.[annotation] === 'true' }));
   const owned = [values.workspaceNamespace, ...(values.delivery.enabled ? [values.delivery.namespace] : [])];
-  const [version, apis, ingressClasses, storageClasses, runtimeClasses, nodes, ...namespaces] = await Promise.all([
+  const secrets = [...new Set(values.secrets.map(({ namespace, name }) => `${namespace}/${name}`))];
+  const eachOf = async <T>(names: string[], one: (name: string) => Promise<T>) => Object.fromEntries(await Promise.all(names.map(async name => [name, await one(name)] as const)));
+  const [version, apis, ingressClasses, storageClasses, runtimeClasses, nodes, namespaceFacts, secretFacts] = await Promise.all([
     read('/version', body => String(body.gitVersion)),
     read('/apis', body => body.groups.flatMap((group: any) => group.versions.map((served: any) => String(served.groupVersion))) as string[]),
     read('/apis/networking.k8s.io/v1/ingressclasses', classes('ingressclass.kubernetes.io/is-default-class')),
     read('/apis/storage.k8s.io/v1/storageclasses', classes('storageclass.kubernetes.io/is-default-class')),
     read('/apis/node.k8s.io/v1/runtimeclasses', body => body.items.map((item: any) => ({ name: item.metadata.name, handler: item.handler, nodeSelector: item.scheduling?.nodeSelector ?? {} })) as RuntimeClassFact[]),
     read('/api/v1/nodes', body => body.items.map((item: any) => ({ name: item.metadata.name, labels: item.metadata.labels ?? {}, ready: item.status?.conditions?.some((condition: any) => condition.type === 'Ready' && condition.status === 'True') ?? false })) as NodeFact[]),
-    ...owned.map(name => read(`/api/v1/namespaces/${name}`, body => ({ exists: Boolean(body), helmRelease: body?.metadata?.annotations?.['meta.helm.sh/release-name'] }) as NamespaceFact, true)),
+    eachOf(owned, name => read(`/api/v1/namespaces/${name}`, body => ({ exists: Boolean(body), helmRelease: body?.metadata?.annotations?.['meta.helm.sh/release-name'] }) as NamespaceFact, true)),
+    eachOf(secrets, place => read(`/api/v1/namespaces/${place.replace('/', '/secrets/')}`, secretFact, true)),
   ]);
-  return { version, apis, ingressClasses, storageClasses, runtimeClasses, nodes, namespaces: Object.fromEntries(owned.map((name, index) => [name, namespaces[index]])) };
+  return { version, apis, ingressClasses, storageClasses, runtimeClasses, nodes, namespaces: namespaceFacts, secrets: secretFacts };
 }
 
 /** The report as the Job prints it: every finding, then what to do next. */
@@ -192,7 +191,7 @@ export function preflightReport(findings: Finding[], mode: PreflightValues['mode
     ...findings.flatMap(({ status, subject, found, fix }) => [`${status} ${subject}`, `     found: ${found}`, ...(fix ? [`     fix:   ${fix}`] : [])]),
     '',
     `${count('PASS')} passed, ${warned} to look at, ${failed} to fix.`,
-    'Not checked: whether the Secrets exist, whether the model gateway, forge and identity provider answer, and whether the network plugin enforces NetworkPolicy.',
+    'Not checked: whether a credential is accepted, whether the model gateway, forge and identity provider answer, and whether the network plugin enforces NetworkPolicy.',
     failed ? 'Correct the values or the cluster, then run this check again.' : warned ? 'Nothing here stops the installation. Read the WARN lines before you install.' : 'The cluster has what these values name.',
   ].join('\n');
 }
