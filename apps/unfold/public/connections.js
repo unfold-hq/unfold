@@ -27,7 +27,8 @@ const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).
 function readinessCheck(repository) {
   if (repository.readiness === 'ready') return { id: 'ready', title: 'Ready for agents', status: 'ok', text: `Not archived, not a mirror, and ${repoName(repository)} has an AGENTS.md on ${branchName(repository)}.` };
   if (repository.readiness === 'not_ready') return { id: 'ready', title: 'Ready for agents', status: 'problem', text: `Ploeg refuses every task routed here: ${repository.reason || 'it gave no reason'}.`, fix: `Add an AGENTS.md at the root of ${branchName(repository)}, or unarchive the repository. Ploeg checks again on the next task, so no restart is needed.` };
-  return { id: 'ready', title: 'Ready for agents', status: 'unknown', text: `Ploeg could not ask the forge: ${repository.reason || 'no reason given'}.`, fix: 'Check that Ploeg’s bot can read the repository. Ploeg asks again within the hour.' };
+  if (!repository.reason) return { id: 'ready', title: 'Ready for agents', status: 'unknown', text: 'Ploeg has not asked the forge yet.' };
+  return { id: 'ready', title: 'Ready for agents', status: 'problem', text: `Ploeg cannot read ${repoName(repository)}, so no agent starts on it: ${repository.reason}.`, fix: 'Check that the forge is up, that its certificate is valid and that Ploeg’s bot can read the repository. Ploeg asks again each time you open this page.' };
 }
 
 function reviewsCheck(repository, windowDays, now) {
