@@ -273,6 +273,16 @@ test('the detail counts the killed writer Runs when the Work Item does not', () 
   assert.match(reason.sentence, /stopped the writer 4 times/);
 });
 
+test('a writer the forge kept out ten times points at the forge, not at the cluster', () => {
+  const read = summary => detailReason({ item: item('writing_run_killed_repeatedly'), shifts: [shift('writing_run_killed_repeatedly')], runs: Array.from({ length: 10 }, (_, index) => ({ id: String(index + 1), shiftId: '9', role: 'implementer', round: 1, writes: true, state: 'finished', outcome: 'failed', failureReason: 'infra_node', stuckReason: '', summary })), events: [{ id: '1', action: 'work_item.needs_human', at: '2026-09-20T10:00:00Z', detail: { reason: 'look at the cluster (evictions, node pressure, image pulls), not the ticket' } }] });
+  const refused = read('could not mint a push credential');
+  assert.equal(refused.sentence, 'Not the Work Item’s fault: Ploeg could not get into the forge 10 times, so the work was never really tried.');
+  assert.match(refused.action, /^Check that the forge is up and still accepts the password, token or App Ploeg uses there\./);
+  assert.equal(refused.headline, null, 'Ploeg’s own sentence sends people to the cluster');
+  assert.match(read('could not clone the repository, because the forge did not answer: fatal').sentence, /: the forge did not answer 10 times, /);
+  assert.match(read('exec run was terminated mid-run (pod shutdown)').sentence, /the cluster stopped the writer 10 times/);
+});
+
 test('a Shift close reason reads in a few plain words, never as a raw code', () => {
   assert.equal(closeReasonLabel('plan_exhausted'), 'Every planned Round ran');
   assert.equal(closeReasonLabel('review_approved'), 'An agent reviewer approved');
