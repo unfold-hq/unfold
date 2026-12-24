@@ -3,7 +3,7 @@ type: how-to
 audience: [operator]
 owner: unfold
 last_verified: 2026-12-24
-verified_by: "Followed on a throwaway k3s 1.34 cluster with NetworkPolicy enforcement, from the image to a signed-in administrator who connected ClickUp and started the GitHub App flow, with the chart of this checkout, Ploeg 0.2.0-rc.163, and stand-ins for the identity provider and ClickUp. Not done with a real identity provider, GitHub or ClickUp, not with a sandbox runtime, and no agent reached a model. The authentik settings were read in Ploeg's and Unfold's code and pages, not clicked through."
+verified_by: "Followed on a throwaway k3s 1.34 cluster with NetworkPolicy enforcement, from an image built from this checkout through the commands of steps 2 to 4, the cluster check included, to a signed-in administrator who connected ClickUp and started the GitHub App flow, with Ploeg 0.2.0-rc.163 and stand-ins for the identity provider and ClickUp. Not done with a real identity provider, GitHub or ClickUp, not with a sandbox runtime, and no agent reached a model. The authentik settings were read in Ploeg's and Unfold's code and pages, not clicked through."
 ---
 
 # Install from one settings file
@@ -30,9 +30,10 @@ docker run --rm ghcr.io/unfold-hq/unfold:<version> node scripts/install-values.t
 
 Change every address and name to yours. The [installation file reference](../../apps/unfold/docs/operations/installation-file.md) explains each setting; what the example leaves out has a default. The file names Secrets and never holds one, so it can go in Git.
 
-Two settings are easy to get wrong:
+Three things are easy to get wrong:
 
 * **`signIn.tokenExchange.issuer`** is the issuer in the *exchanged* token. authentik gives each provider its own, so name it. Leave it out for a provider with one issuer for everything, such as a Keycloak realm.
+* **An id of digits only,** such as a ZITADEL client id, goes in quotes.
 * **`agents.image`** needs its digest. Copy the `agent-runner` line from `signed-artifacts.txt` on the [Ploeg release](https://github.com/ploeg-hq/ploeg/releases) that your Unfold release carries.
 
 ## 2. Write the Helm values
@@ -73,13 +74,24 @@ Keep a copy of `unfold-store-key` in your vault: without it, what Unfold stored 
 
 **The route for webhooks.** Send `/webhooks/` on the host of `webhookUrl` to the Service `ploeg`, port 8080. The chart makes no Ingress for it.
 
-**Identity provider.** In authentik that is an application with a public provider for sign-in, a second provider for the exchanged token, and a confidential client that may only exchange tokens ([Proving people to Ploeg](../../apps/unfold/docs/operations/live.md#proving-people-to-ploeg)). Three things about the exchanged token decide whether Ploeg accepts a person:
+**Identity provider.** In authentik that is an application with a public provider for sign-in, a second provider for the exchanged token, and a confidential client that may only exchange tokens ([Proving people to Ploeg](../../apps/unfold/docs/operations/live.md#proving-people-to-ploeg)). Where one confidential client does both, give `signIn.clientId` and `signIn.tokenExchange.clientId` the same id. Three things about the exchanged token decide whether Ploeg accepts a person:
 
 * it carries the groups claim, as the sign-in does;
 * it names the person by the same `sub` as the sign-in;
 * it lives at most five minutes.
 
-## 4. Install
+## 4. Check the cluster, then install
+
+Compare the values with your cluster, before anything is installed. The report names each class, namespace, Secret and key that is missing or wrong:
+
+```sh
+helm upgrade --install unfold-preflight oci://ghcr.io/unfold-hq/charts/unfold --version <version> \
+  -n unfold -f values.yaml --set install=false
+helm test unfold-preflight -n unfold --logs
+helm uninstall unfold-preflight -n unfold
+```
+
+Correct every `FAIL` and run it again ([what it compares](../../apps/unfold/ops/helm/unfold/README.md#check-the-cluster-first)). Then install:
 
 ```sh
 helm install unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n unfold -f values.yaml

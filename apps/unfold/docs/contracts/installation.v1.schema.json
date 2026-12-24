@@ -68,7 +68,7 @@
           "pattern": "^[A-Za-z0-9_.:-]{1,200}$",
           "x-expected": "a client id",
           "default": "unfold",
-          "description": "Client id of that public client, which uses PKCE."
+          "description": "Client id of that client: a public one that uses PKCE, or the client of signIn.tokenExchange when your provider lets one confidential client do both, as ZITADEL does."
         },
         "name": { "type": "string", "minLength": 1, "maxLength": 100, "default": "Single sign-on", "description": "Name on the sign-in button." },
         "scopes": {
@@ -78,7 +78,7 @@
           "uniqueItems": true,
           "items": { "type": "string", "pattern": "^[!#-\\[\\]-~]{1,200}$", "x-expected": "a scope name" },
           "default": ["openid", "email", "profile", "offline_access"],
-          "description": "Scopes Unfold asks for. offline_access gives it the refresh token that keeps a person proven to Ploeg after their access token expires."
+          "description": "Scopes Unfold asks for. offline_access gives it the refresh token that keeps a person proven to Ploeg after their access token expires. ZITADEL also needs urn:zitadel:iam:org:project:id:<project id>:aud, with the project of the exchanged token."
         },
         "groups": {
           "type": "object",
@@ -96,7 +96,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["url"],
-          "description": "How Unfold proves to Ploeg which person asked for a change (RFC 8693). Without it nobody can connect a forge or tracker.",
+          "description": "How Unfold proves to Ploeg which person asked for a change (RFC 8693). Without it nobody can connect a forge or tracker. Ploeg refuses an exchanged token that lives longer than five minutes.",
           "properties": {
             "url": {
               "type": "string",
@@ -136,7 +136,7 @@
             "clientSecret": { "not": {}, "description": "This file never holds a secret; the client secret goes in the Secret unfold-credentials under UNFOLD_EXCHANGE_CLIENT_SECRET." }
           }
         },
-        "clientSecret": { "not": {}, "description": "This file never holds a secret, and Unfold signs people in through a public client with PKCE, which has none." }
+        "clientSecret": { "not": {}, "description": "This file never holds a secret. Sign-in uses a public client, which has none, or the client of signIn.tokenExchange, whose secret goes in the Secret unfold-credentials." }
       }
     },
     "models": {

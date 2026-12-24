@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { stringify } from 'yaml';
 import { InstallationError, readInstallation, type Installation } from '../src/installation.ts';
-import { installationSecrets, installationValues } from '../src/installation-values.ts';
+import { installationSecrets, installationValues, oneClientSignsInAndExchanges } from '../src/installation-values.ts';
 
 const usage = `Writes the Helm values of a fresh installation of Unfold with its Ploeg from one settings file.
 
@@ -28,8 +28,9 @@ function nextSteps(settings: Installation): string {
     ...(settings.ingress ? [] : [`Send ${url} to the Service of Unfold, named after the Helm release, port 4080.`]),
     '',
     'At your identity provider:',
-    `  ${clientId}: a public client with PKCE that returns people to ${url}/api/auth/oidc/callback`,
-    `  ${tokenExchange.clientId}: a confidential client that may only exchange tokens`,
+    ...(oneClientSignsInAndExchanges(settings)
+      ? [`  ${clientId}: a confidential client that returns people to ${url}/api/auth/oidc/callback and may exchange tokens`]
+      : [`  ${clientId}: a public client with PKCE that returns people to ${url}/api/auth/oidc/callback`, `  ${tokenExchange.clientId}: a confidential client that may only exchange tokens`]),
     `  tokens for ${tokenExchange.audience}: name the person by the same sub as the sign-in, carry the claim ${groups.claim}, live at most 5 minutes`,
     `  groups: ${groups.admin}, ${groups.operator} and ${groups.viewer}`,
     '',

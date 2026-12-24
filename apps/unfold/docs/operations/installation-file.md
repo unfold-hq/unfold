@@ -66,22 +66,22 @@ The OpenID Connect provider people sign in with. Ploeg connects a forge or track
 | Setting | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `signIn.issuer` | string | required | Issuer of the client people sign in to Unfold with, exactly as the provider writes it in its tokens. |
-| `signIn.clientId` | string | `unfold` | Client id of that public client, which uses PKCE. |
+| `signIn.clientId` | string | `unfold` | Client id of that client: a public one that uses PKCE, or the client of signIn.tokenExchange when your provider lets one confidential client do both, as ZITADEL does. |
 | `signIn.name` | string | `Single sign-on` | Name on the sign-in button. |
-| `signIn.scopes` | list of string (1–20 entries) | `["openid","email","profile","offline_access"]` | Scopes Unfold asks for. offline_access gives it the refresh token that keeps a person proven to Ploeg after their access token expires. |
+| `signIn.scopes` | list of string (1–20 entries) | `["openid","email","profile","offline_access"]` | Scopes Unfold asks for. offline_access gives it the refresh token that keeps a person proven to Ploeg after their access token expires. ZITADEL also needs urn:zitadel:iam:org:project:id:<project id>:aud, with the project of the exchanged token. |
 | `signIn.groups` | object |  | The groups that give people their role. The exchanged token must carry the same claim, or Ploeg refuses the person. |
 | `signIn.groups.claim` | string | `groups` | Claim that lists a person's groups. |
 | `signIn.groups.admin` | string | `unfold-admins` | Group whose members administer Unfold and connect forges, trackers and repositories. |
 | `signIn.groups.operator` | string | `unfold-operators` | Group whose members start and steer work. |
 | `signIn.groups.viewer` | string | `unfold-viewers` | Group whose members read. |
-| `signIn.tokenExchange` | object | required | How Unfold proves to Ploeg which person asked for a change (RFC 8693). Without it nobody can connect a forge or tracker. |
+| `signIn.tokenExchange` | object | required | How Unfold proves to Ploeg which person asked for a change (RFC 8693). Without it nobody can connect a forge or tracker. Ploeg refuses an exchanged token that lives longer than five minutes. |
 | `signIn.tokenExchange.url` | string | required | Token endpoint of the provider. |
 | `signIn.tokenExchange.clientId` | string | `unfold-exchange` | Client id of the confidential client that may only exchange tokens. Its secret goes in the Secret unfold-credentials. |
 | `signIn.tokenExchange.audience` | string | `ploeg-for-unfold` | Audience of the exchanged token, which Ploeg accepts from Unfold alone. |
 | `signIn.tokenExchange.issuer` | string |  | Issuer of the exchanged token; signIn.issuer when absent. authentik gives each provider its own issuer, so name it there. |
 | `signIn.tokenExchange.keysUrl` | string |  | JWKS address of the keys that sign the exchanged token. When absent, Ploeg reads it from that issuer's discovery document. |
 | `signIn.tokenExchange.clientSecret` | refused |  | This file never holds a secret; the client secret goes in the Secret unfold-credentials under UNFOLD_EXCHANGE_CLIENT_SECRET. |
-| `signIn.clientSecret` | refused |  | This file never holds a secret, and Unfold signs people in through a public client with PKCE, which has none. |
+| `signIn.clientSecret` | refused |  | This file never holds a secret. Sign-in uses a public client, which has none, or the client of signIn.tokenExchange, whose secret goes in the Secret unfold-credentials. |
 
 ### `models`
 

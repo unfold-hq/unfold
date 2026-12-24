@@ -36,7 +36,7 @@ Chosen option: "A command in the workbench image that turns one settings file in
 1. **The file.** [`installation.v1.schema.json`](../contracts/installation.v1.schema.json) defines it. Everything with a sensible default is optional. A setting that would hold a secret is refused, with the Secret that takes it.
 2. **The command.** `scripts/install-values.ts` reads the file on standard input and writes values for the Unfold chart, Ploeg's under `ploeg:`, on standard output. It contacts nothing. What is wrong, or the Secrets, namespaces, routes and identity provider settings the values expect, goes to standard error.
 3. **What it decides.** Changes are proven, only the administrators' group connects and registers, agents run under the named RuntimeClass, and a credential people connect goes to a namespace of its own or to OpenBao. An installer changes one of these in a second values file.
-4. **Two kinds of identity provider.** RFC 8693 does not say which client a token exchange writes in `azp`: authentik writes the audience's own client, others, such as Keycloak, the client that asked. The values accept both.
+4. **Two kinds of identity provider.** RFC 8693 does not say which client a token exchange writes in `azp`: authentik writes the audience's own client, others, such as Keycloak, the client that asked. The values accept both. ZITADEL lets one confidential client sign people in and exchange their tokens; the same id for both clients says so.
 5. **The dependency.** `yaml` moves from `devDependencies` to `dependencies`, pinned exactly. It is ISC-licensed JavaScript without dependencies or install scripts, 686 kB unpacked, and already read the OpenAPI document in the tests. Only `src/installation.ts` and `scripts/install-values.ts` import it; the server does not.
 6. **The promise.** The settings file is covered by [the compatibility rule](../../../../docs/operations/compatibility.md).
 
@@ -48,13 +48,13 @@ GitLab, OpenBao and an installation without a sandbox are settings. Forgejo is r
 * Good, because the values stay ordinary Helm values: GitOps, `helm diff` and a second values file work as before.
 * Bad, because a new prerequisite in either chart also has to reach `src/installation-values.ts`. The tests render the chart with the generated values, so a value the chart refuses fails there; one that is only missing at runtime does not.
 * Bad, because the image carries one more npm package.
-* Neutral, because the command checks the file and not the cluster. Whether an IngressClass or a Secret exists is a question for the cluster.
+* Neutral, because the command checks the file and not the cluster. Whether an IngressClass or a Secret exists is for [the chart's own check](../../ops/helm/unfold/README.md#check-the-cluster-first), which reads the values this command writes.
 
 ### Confirmation
 
 * [`test/installation.test.ts`](../../test/installation.test.ts) names every mistake below with its line, renders the chart for GitHub, GitLab, OpenBao and no sandbox, and requires the Secrets the command lists to be exactly the ones the rendered objects refer to.
 * `npm run config:check` fails when the [reference page](../operations/installation-file.md) drifts from the schema.
-* On 2026-12-24 the generated values were installed on a throwaway k3s cluster with NetworkPolicy enforcement, a stand-in identity provider and a stand-in ClickUp. An administrator signed in, started the GitHub App flow and connected ClickUp, and Ploeg wrote the token to the separate namespace. Registering a repository got as far as asking for a GitHub connection. A member of the operators' group was refused. This was not done with a real identity provider, GitHub or ClickUp, and no Run reached a model.
+* On 2026-12-24 the generated values passed the chart's cluster check and were installed on a throwaway k3s cluster with NetworkPolicy enforcement, a stand-in identity provider and a stand-in ClickUp. An administrator signed in, started the GitHub App flow and connected ClickUp, and Ploeg wrote the token to the separate namespace. Registering a repository got as far as asking for a GitHub connection. A member of the operators' group was refused. This was not done with a real identity provider, GitHub or ClickUp, and no Run reached a model.
 
 ## Pros and Cons of the Options
 

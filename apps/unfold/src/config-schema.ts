@@ -102,7 +102,7 @@ function check(schema: Schema, value: unknown, path: string, root: Schema, out: 
   if (schema.type !== undefined) {
     const types = Array.isArray(schema.type) ? schema.type as string[] : [schema.type as string];
     if (!types.some(type => hasType(value, type))) {
-      out.push({ path, keyword: 'type', message: `must be ${types.map(type => typeWords[type] ?? type).join(' or ')}` });
+      out.push({ path, keyword: 'type', message: `must be ${types.map(type => typeWords[type] ?? type).join(' or ')}${types.includes('string') && (typeof value === 'number' || typeof value === 'boolean') ? ', so write it in quotes' : ''}` });
       return;
     }
   }

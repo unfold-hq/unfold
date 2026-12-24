@@ -91,6 +91,7 @@ const mistakes: { mistake: string; change: [string, string][]; says: RegExp[] }[
   { mistake: 'an image without its digest', change: [[/@sha256:[a-f0-9]{64}/.exec(example)?.[0] ?? '', '']], says: [/^20: agents\.image must be an image with its digest/] },
   { mistake: 'a budget above the cap', change: [['taskBudgetUsd: 5', 'taskBudgetUsd: 50']], says: [/^17: team\.taskBudgetUsd must not be above team\.dailyCapUsd \(20\), or Ploeg would never start a task/] },
   { mistake: 'a budget as text', change: [['taskBudgetUsd: 5', 'taskBudgetUsd: "5"']], says: [/^17: team\.taskBudgetUsd must be a number/] },
+  { mistake: 'an id written as a number', change: [['  tokenExchange:\n', '  clientId: 318294756102938471\n  tokenExchange:\n']], says: [/^10: signIn\.clientId must be text, so write it in quotes$/] },
   { mistake: 'no forge', change: [['  github: true\n', '']], says: [/^22: connect must allow a forge/] },
   { mistake: 'Forgejo', change: [['github: true', 'forgejo: https://forge.example.com']], says: [/^22: connect must allow a forge/, /^23: connect\.forgejo .*under ploeg\.executor\.forgejo/] },
   { mistake: 'two connection stores', change: [['connect:\n', 'connectionStore: {kubernetesNamespace: a, openbao: {address: https://bao.example.com, role: ploeg}}\nconnect:\n']], says: [/^22: connectionStore must name one store/] },
@@ -150,6 +151,18 @@ test('Ploeg accepts the person whichever client the provider writes in the excha
   const same = operatorOf(changed(['    issuer: https://auth.example.com/application/o/ploeg-for-unfold/\n', '    issuer: https://auth.example.com/application/o/ploeg-for-unfold/\n    clientId: ploeg-for-unfold\n']));
   assert.equal(same.consumers[0].clientIds, undefined, 'Ploeg refuses a client id that is also an audience');
   assert.equal(same.personTokens.audience, undefined);
+});
+
+test('one client may sign people in and exchange their tokens, with one secret and ids that stay text', () => {
+  const source = changed(...oneIssuer, ['  tokenExchange:\n', '  clientId: "318294756102938471"\n  scopes: [openid, email, profile, offline_access, "urn:zitadel:iam:org:project:id:318294756102938000:aud"]\n  tokenExchange:\n    clientId: "318294756102938471"\n    audience: "318294756102938000"\n']);
+  const written = run(source);
+  assert.equal(written.status, 0, written.stderr);
+  const { config, ploeg } = parse(written.stdout, { version: '1.1' });
+  assert.deepEqual([config.auth.oidc.clientId, config.auth.oidc.clientSecretEnv], ['318294756102938471', 'UNFOLD_EXCHANGE_CLIENT_SECRET']);
+  assert.equal(config.ploeg.personTokens.clientSecretEnv, 'UNFOLD_EXCHANGE_CLIENT_SECRET');
+  assert.deepEqual([ploeg.operator.consumers[0].audiences, ploeg.operator.consumers[0].clientIds], [['318294756102938000'], ['318294756102938471']]);
+  assert.match(written.stderr, /318294756102938471: a confidential client that returns people to .* and may exchange tokens/);
+  assert.equal((installationValues(readInstallation(example)) as typeof config).config.auth.oidc.clientSecretEnv, undefined, 'a public client has no secret');
 });
 
 /** Every Secret and key the rendered objects refer to, as `name/key`; a Secret read whole has no key. */

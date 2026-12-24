@@ -42,6 +42,9 @@ function egressTo(address: string): EgressRule {
 
 const distinct = <T>(items: T[]): T[] => [...new Map(items.map(item => [JSON.stringify(item), item])).values()];
 
+/** Whether one confidential client does both, as ZITADEL asks for; its secret then also belongs to the sign-in. */
+export const oneClientSignsInAndExchanges = ({ signIn }: Installation): boolean => signIn.clientId === signIn.tokenExchange.clientId;
+
 /** The Helm values of the Unfold chart, Ploeg's under `ploeg`, for one fresh installation. */
 export function installationValues(settings: Installation): Record<string, unknown> {
   const { signIn, models, team, agents, connect, connectionStore, database, ingress } = settings;
@@ -75,7 +78,7 @@ export function installationValues(settings: Installation): Record<string, unkno
       repositories: [],
       models: models.names.map(name => ({ id: name, name, providerId: 'gateway', modelId: name })),
       litellm: { baseUrl: inference },
-      auth: { oidc: { issuer: signIn.issuer, clientId: signIn.clientId, scopes: signIn.scopes, displayName: signIn.name, groupsClaim: claim, roles: { admin: [admin], operator: [operator], viewer: [viewer] } } },
+      auth: { oidc: { issuer: signIn.issuer, clientId: signIn.clientId, ...(oneClientSignsInAndExchanges(settings) ? { clientSecretEnv: exchangeSecretEnv } : {}), scopes: signIn.scopes, displayName: signIn.name, groupsClaim: claim, roles: { admin: [admin], operator: [operator], viewer: [viewer] } } },
       ploeg: {
         url: `http://${ploegService}:${ploegPort}`,
         tokenEnv: operatorTokenEnv,
