@@ -118,6 +118,30 @@ export function proofMarkup(value) {
   return callout({ tone: 'attention', title: 'Ploeg cannot check that your actions are yours', body: `<p>${escape(proof.summary)}</p>` });
 }
 
+const ticketLooks = { ok: { tone: 'success', label: 'Working' }, degraded: { tone: 'attention', label: 'Unreliable' }, down: { tone: 'danger', label: 'Stopped' }, budget: { tone: 'attention', label: 'Waiting for budget' }, idle: { tone: 'neutral', label: 'Not proven recently' } };
+const ticketMoments = { started: 'The last one started', failed: 'The last one failed', waited: 'The wait began' };
+const ticketAnswers = { ok: 'Yes. Agents start on the tickets of your Teams.', degraded: 'Not always. Runs fail before the agent can do its work.', down: 'No. Ploeg cannot get the work of a Team started.', budget: 'Not for every Team. The tickets of a Team wait for its budget.', idle: 'Probably. No agent had a ticket in the last 24 hours.' };
+
+/**
+ * The "Do agents pick up tickets?" section: one row per Team with whether its agents start, why not, what an
+ * administrator checks and the Work Items it holds up. '' when the report says nothing about tickets.
+ * @param {{ tickets?: { state: string, teams: { team: string, state: string, reason: string, next: string, last: { event: string, at: string }|null, items: { id: string, title: string }[] }[] } }} value
+ * @returns {string}
+ */
+export function ticketsMarkup(value) {
+  const tickets = value?.tickets;
+  if (!tickets?.teams.length) return '';
+  const row = entry => {
+    const look = ticketLooks[entry.state] ?? ticketLooks.idle;
+    const trouble = ['down', 'degraded', 'budget'].includes(entry.state);
+    const when = entry.last ? ` ${ticketMoments[entry.last.event] ?? ''} ${timeAgo(entry.last.at)}.` : '';
+    const more = entry.items.length - linksShown;
+    const items = entry.items.length ? `<ul class="status-sessions">${entry.items.slice(0, linksShown).map(item => `<li><a href="#work/${encodeURIComponent(item.id)}">${escape(item.title || `Work Item #${item.id}`)}</a></li>`).join('')}${more > 0 ? `<li class="subtle">and ${more} more</li>` : ''}</ul>` : '';
+    return `<li class="settings-item" data-state="${escape(entry.state)}"><span class="settings-item-icon" aria-hidden="true">${icon(trouble ? 'alert' : entry.state === 'ok' ? 'check-circle' : 'clock')}</span><div class="settings-item-main"><p class="settings-item-title">${escape(entry.team)} ${badge({ tone: look.tone, label: look.label, size: 'sm' })}</p><p class="settings-item-text">${escape(entry.reason)}${when}</p>${entry.next ? `<p class="settings-item-text">${escape(entry.next)}</p>` : ''}${items}</div></li>`;
+  };
+  return panel({ id: 'status-tickets', title: 'Do agents pick up tickets?', subtitle: ticketAnswers[tickets.state] ?? ticketAnswers.idle, list: `<ul class="settings-items">${tickets.teams.map(row).join('')}</ul>` });
+}
+
 const residencyLooks = { ok: { tone: 'success', label: 'Within the policy' }, degraded: { tone: 'danger', label: 'Outside the policy' }, idle: { tone: 'neutral', label: 'Nothing to check' }, unchecked: { tone: 'neutral', label: 'No policy set' }, unknown: { tone: 'neutral', label: 'Unknown' }, not_used: { tone: 'neutral', label: 'Demo' } };
 const windowNames = { '24h': 'Last 24 hours', '7d': 'Last 7 days' };
 
@@ -213,7 +237,7 @@ function renderStatus() {
   if (!state.bootstrap) return;
   let content;
   if (!report) content = failure ? callout({ tone: 'danger', title: 'Could not read the status', body: `<p>${escape(failure)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'status-refresh' }) }) : `<div class="status-page" aria-busy="true"><section class="status-answer status-loading"><p class="status-question">Can a new session start?</p><p class="status-verdict status-checking">Checking…</p><ol class="status-line" aria-hidden="true">${steps.map((step, index) => `<li class="status-step" data-state="unreached"><span class="status-knot">${index + 1}</span><div class="status-step-text"><p class="status-step-name">${escape(step.name)}</p><span class="status-bone"></span></div></li>`).join('')}</ol></section></div>`;
-  else content = `<div class="status-page">${answerMarkup()}${proofMarkup(report)}<div class="status-lists">${waitingMarkup()}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
+  else content = `<div class="status-page">${answerMarkup()}${proofMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup()}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
   renderHtml(shell(content, { title: 'Status', subtitle: 'Whether new work can start right now, and what got in the way recently.' }));
 }
 
@@ -276,7 +300,7 @@ async function resolveNote(control) {
   finally { control.disabled = false; }
 }
 
-/** The Status page (`#status`): whether a new session can start and where it stops, administrators' notes, what waits for a workspace, recent failures by cause and where model requests went. */
+/** The Status page (`#status`): whether a new session can start and where it stops, administrators' notes, whether agents pick up tickets, what waits for a workspace, recent failures by cause and where model requests went. */
 export default {
   id: 'status',
   match: hash => hash === 'status' ? {} : null,

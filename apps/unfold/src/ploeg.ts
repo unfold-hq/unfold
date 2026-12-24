@@ -18,6 +18,9 @@ import type { CardService, CommentRequest, CommentResult, FactsQuery } from './c
 import { readRunLogs, RunLogsError, type RunLogs } from './run-logs.ts';
 import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptError, unavailableTranscript, type RunTranscript } from './run-transcript.ts';
 import { budgetWait, hasSpend, type BudgetWait } from './budget-wait.ts';
+import { failuresInARow, teamStarts, ticketStarts, type CappedTickets, type TicketStarts, type WaitingTicket } from './ticket-starts.ts';
+import { slowStartSeconds, workerWait } from '../public/core/slow-start.js';
+import { budgetAdvice, budgetSentence } from '../public/core/budget-wait.js';
 import { teamSpendCap, type TeamSpendCap } from './hand-off-spend.ts';
 import type { RunCardFlow, RunCardPipeline, RunCardShape, PloegPlayCITiming, PloegPlayShape, PloegPlayTimeline } from './card-kpis.ts';
 
@@ -123,6 +126,7 @@ export const nowStateCap = 200;
 export const reviewRowsRead = 10;
 const questionRowsRead = 10;
 const budgetEventsRead = 100;
+const waitingRowsRead = 5;
 const questionTextLimit = 1000;
 type Blackboard = {
   waitingQuestion(detail: unknown, reason: unknown): { id: string; text: string; typed: boolean; runId: string; role: string; round: number | null } | null;
@@ -282,6 +286,7 @@ export type PloegCostStatus = 'observed' | 'provisional' | 'settled' | 'unknown'
 export type PloegAskSpend = { state: 'open' | 'finished' | 'expired'; costStatus: PloegCostStatus; usd: number | null };
 
 const askRole = 'ask';
+const sessionRole = 'operator';
 const states: PloegState[] = ['ingested', 'queued', 'leased', 'done', 'needs_human', 'awaiting_review', 'stale', 'withdrawn', 'proposed'];
 /** The Hold a Ploeg record reports: `heldUsd` since system ADR-0036, `reservedUsd` from an older Ploeg. */
 export function heldUsd(data: Record<string, unknown>): unknown { return data.heldUsd ?? data.reservedUsd; }
@@ -1754,6 +1759,29 @@ export class PloegClient {
       if (disagreement && !row.disagreement) row.disagreement = disagreement;
     }
     return { demo: this.demo, teams: teams.map(entry => entry.id), waiting: waiting.rows, active: active.rows, refused, running: running.runs, recent: recent.runs, runningTruncated: running.more, recentTruncated: recent.more, truncatedStates: [...waiting.truncated, ...active.truncated], errors, fetchedAt: new Date().toISOString() };
+  }
+  /**
+   * Whether agents start on the Work Items of the caller's Teams, for the Status page: what Ploeg's newest Runs ended on
+   * and which Work Items wait without a worker. Runs of Unfold's own sessions prove nothing here, because no worker of
+   * the Team starts them. A paused Team is left out, because its work waits on purpose. Null without a live Ploeg.
+   */
+  async ticketStarts(user: User, now = new Date()): Promise<TicketStarts | null> {
+    if (this.demo || !this.config) return null;
+    const teams = (await this.teams(user)).filter(entry => entry.paused !== true);
+    return ticketStarts(await Promise.all(teams.map(async ({ id }) => {
+      const [running, finished] = await Promise.all((['running', 'finished'] as const).map(async state => (await this.runs(user, { team: id, state })).runs.filter(run => run.role !== sessionRole)));
+      const [newest] = failuresInARow(running, finished);
+      const summary = newest && (await this.detail(user, newest.workItemId)).runs.find(run => run.id === newest.id)?.summary;
+      return teamStarts({ team: id, running, finished, ...(running.length ? { waiting: [] } : await this.ticketsWithoutWorker(user, id, now)), summary, now });
+    })));
+  }
+  private async ticketsWithoutWorker(user: User, team: string, now: Date): Promise<{ waiting: WaitingTicket[]; capped: CappedTickets | null }> {
+    const waiting = (await Promise.all((['leased', 'queued'] as const).map(state => this.stateItems(user, team, state, false)))).flatMap(read => read.items);
+    await this.addBudgetWaits(user, waiting, false);
+    const capped = waiting.filter(item => budgetSentence(item));
+    if (capped.length) return { waiting: [], capped: { reason: budgetSentence(capped[0]), next: budgetAdvice(capped[0]), items: capped.map(({ id, title }) => ({ id, title })) } };
+    const oldest = waiting.filter(item => now.getTime() - Date.parse(item.updatedAt) > slowStartSeconds * 1000).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).slice(0, waitingRowsRead);
+    return { waiting: await Promise.all(oldest.map(async ({ id, title }) => ({ id, title, seconds: workerWait(await this.detail(user, id), now.getTime()) ?? 0 }))), capped: null };
   }
   /**
    * How every board and repository Ploeg routes to is wired, read from Ploeg's connections (Ploeg ADR-0129) and

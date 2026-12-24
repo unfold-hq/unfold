@@ -1,0 +1,80 @@
+import { runFailure } from '../public/core/states.js';
+import { slowStartSeconds } from '../public/core/slow-start.js';
+import type { PloegRunRow } from './ploeg.ts';
+
+/** `budget` is work Ploeg holds back on purpose, because the next Run would take the Team over its spend cap. */
+export type TicketStartState = 'ok' | 'degraded' | 'down' | 'budget' | 'idle';
+export type TicketItem = { id: string; title: string };
+/** Whether one Team's agents start on its Work Items: `reason` says what Ploeg's Runs show, `next` what an administrator checks, and `last` when the newest Run started or failed or since when work waits. */
+export type TeamStarts = { team: string; state: TicketStartState; reason: string; next: string; last: { event: 'started' | 'failed' | 'waited'; at: string } | null; items: TicketItem[] };
+/** Whether agents start on the Work Items of the reader's Teams, the worst Team first. */
+export type TicketStarts = { state: TicketStartState; teams: TeamStarts[] };
+/** A Work Item that waits for a worker, with how many seconds it has waited. */
+export type WaitingTicket = TicketItem & { seconds: number };
+/** Work Items the Team's spend cap holds back, with why and what an administrator can do. */
+export type CappedTickets = { reason: string; next: string; items: TicketItem[] };
+
+const dayMs = 86_400_000;
+const freshFailureMs = 2 * 3_600_000;
+const repeated = 2;
+const order: Record<TicketStartState, number> = { down: 0, degraded: 1, budget: 2, idle: 3, ok: 4 };
+const workersAdvice = 'An administrator checks the Team’s workers in the cluster. A missing Secret, an image that cannot be pulled, a full cluster or a suspended CronJob keeps them from starting.';
+
+const time = (value: string | null) => value === null ? 0 : Date.parse(value);
+
+/** Whether a finished Run failed on the machine, the forge or the model gateway instead of on the agent's work. */
+export function failedToWork(run: { failureReason?: string | null }): boolean {
+  const failure = runFailure({ failureReason: run.failureReason }) as { infra?: boolean } | null;
+  return failure?.infra === true;
+}
+
+/** The newest finished Runs of a Team that failed in a row on infrastructure, newest first; empty once a Run worked after them or works now. */
+export function failuresInARow(running: PloegRunRow[], finished: PloegRunRow[]): PloegRunRow[] {
+  const newest = finished.slice().sort((a, b) => time(b.finishedAt) - time(a.finishedAt));
+  const worked = newest.findIndex(run => !failedToWork(run));
+  const failed = worked < 0 ? newest : newest.slice(0, worked);
+  return failed.length && running.some(run => time(run.startedAt) > time(failed[0].finishedAt)) ? [] : failed;
+}
+
+function itemsOf(runs: PloegRunRow[]): TicketItem[] {
+  return [...new Map(runs.map(run => [run.workItemId, { id: run.workItemId, title: run.workItemTitle }])).values()];
+}
+
+/**
+ * Whether a Team's agents start on its Work Items. Two or more failures in a row on infrastructure stop the Team when
+ * they hit more than one Work Item in the last two hours, and are a warning otherwise. Work that waits longer than
+ * `slowStartSeconds` stops the Team only when none of its Runs ended in that time, because a busy Team makes work wait
+ * too. `summary` is what the newest failed Run reported: Ploeg's Run list leaves it out, and it names the forge.
+ */
+export function teamStarts(input: { team: string; running: PloegRunRow[]; finished: PloegRunRow[]; waiting: WaitingTicket[]; capped?: CappedTickets | null; summary?: string; now: Date }): TeamStarts {
+  const { team, running, finished, waiting, capped, summary } = input;
+  const now = input.now.getTime();
+  const recent = finished.filter(run => now - time(run.finishedAt) < dayMs);
+  const failed = failuresInARow(running, recent);
+  const cause = (run: PloegRunRow) => runFailure({ failureReason: run.failureReason, summary }) as { label: string; next: string; remedy?: string };
+  if (failed.length >= repeated) {
+    const items = itemsOf(failed);
+    const meta = cause(failed[0]);
+    const stopped = items.length > 1 && now - time(failed[0].finishedAt) < freshFailureMs;
+    return { team, state: stopped ? 'down' : 'degraded', reason: `${meta.label}. The last ${failed.length} Runs failed, and none has worked since.`, next: meta.remedy ?? meta.next, last: { event: 'failed', at: failed[0].finishedAt! }, items };
+  }
+  if (capped && !running.length) return { team, state: 'budget', reason: capped.reason, next: capped.next, last: null, items: capped.items };
+  const quiet = running.length ? 0 : Math.min(...recent.map(run => (now - time(run.finishedAt)) / 1000), Infinity);
+  const stuck = quiet > slowStartSeconds ? waiting.filter(item => item.seconds > slowStartSeconds) : [];
+  if (stuck.length) {
+    const longest = Math.min(quiet, Math.max(...stuck.map(item => item.seconds)));
+    return { team, state: 'down', reason: `${stuck.length > 1 ? 'Tickets wait' : 'A ticket waits'}, but no worker has started.`, next: workersAdvice, last: { event: 'waited', at: new Date(now - longest * 1000).toISOString() }, items: stuck.map(({ id, title }) => ({ id, title })) };
+  }
+  const started = [...running, ...recent.filter(run => !failedToWork(run))].map(run => run.startedAt).filter(at => at !== null).sort().at(-1);
+  if (started) return { team, state: 'ok', reason: 'Agents start on its tickets.', next: '', last: { event: 'started', at: started }, items: [] };
+  return failed.length
+    ? { team, state: 'idle', reason: `${cause(failed[0]).label}. No Run has worked in the last 24 hours.`, next: '', last: { event: 'failed', at: failed[0].finishedAt! }, items: itemsOf(failed) }
+    : { team, state: 'idle', reason: 'No Run in the last 24 hours, so there is nothing recent to go on.', next: '', last: null, items: [] };
+}
+
+/** Orders Teams with the worst first. The whole is as bad as its worst Team, and proven as soon as one Team's agents start. */
+export function ticketStarts(teams: TeamStarts[]): TicketStarts {
+  const sorted = teams.slice().sort((a, b) => order[a.state] - order[b.state] || a.team.localeCompare(b.team));
+  const worst = sorted[0]?.state ?? 'idle';
+  return { state: worst === 'idle' && sorted.some(team => team.state === 'ok') ? 'ok' : worst, teams: sorted };
+}

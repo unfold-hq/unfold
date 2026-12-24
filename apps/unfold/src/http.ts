@@ -341,6 +341,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       try { await ploeg.teams(user, true); return 'ok'; }
       catch (error) { return ploegProbeFailure(error); }
     },
+    tickets: user => ploeg.ticketStarts(user),
     ...(cards ? { cards: () => importStatusLine(cards.status().import) } : {}),
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
   });
