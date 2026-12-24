@@ -1,0 +1,273 @@
+model {
+  recover = process 'Recover when something breaks' {
+    description 'Every claim on work ends by itself, so work that was left behind is picked up again.'
+    metadata {
+      begins 'A worker dies, a provider is down, or a service restarts'
+      ends 'The work goes on, or it waits for a person with the reason'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['ploeg:docs/how-to/recover-a-stuck-lease-or-run.md', 'unfold:apps/unfold/docs/operations/background-jobs.md', 'unfold:apps/unfold/docs/operations/live.md']
+    }
+
+    worker-gone = part 'A worker disappears' {
+
+      miss-heartbeat = step 'Notice that a Run is silent' {
+        description 'A Run has a deadline that its worker keeps moving. When it passes, the Run has failed.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/shift.go#ExpireRuns'
+          test 'ploeg:pkg/store/shift_test.go#TestSweptRunCannotReport'
+        }
+      }
+
+      take-keys = step 'Take away its keys' {
+        description 'The model key and the push token stop, so a worker that comes back cannot push any more.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:cmd/ploegd/sweep.go#expiryPass'
+        }
+      }
+
+      retry-run = step 'Try the Run again' {
+        description 'Failures of the cluster count apart from failures of the agent.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/failedwriter.go#retryFailedWriter'
+          test 'ploeg:pkg/shiftengine/failedwriter_test.go#TestFailedWriter_InfraKillsDoNotSpendTheAgentBudget'
+        }
+      }
+
+      give-up = step 'Stop and ask a person' {
+        description 'After three failed tries, or ten failures of the cluster, the Work Item waits with the reason.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/failedwriter.go#reasonInfraFailed'
+          test 'ploeg:pkg/shiftengine/failedwriter_test.go#TestFailedWriter_ParksAtTheInfraCapAndSaysSo'
+        }
+      }
+
+      sweep-orphans = step 'Clean up keys that stayed behind' {
+        description 'Ploeg looks for keys of Runs that have ended and withdraws them.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:cmd/ploegd/sweep.go#orphanSweep'
+        }
+      }
+    }
+
+    missed-message = part 'A message never arrived' {
+
+      repeat-webhook = step 'Ignore a message that comes twice' {
+        description 'Each delivery has a number that Ploeg remembers.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/store/deliveries.go'
+        }
+      }
+
+      catch-up = step 'Look for missed tickets' {
+        description 'Ploeg reads the tracker again on a timer, so a lost message only delays the work.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:cmd/ploegd/sweep.go#assignmentCatchUpLoop'
+          test 'ploeg:pkg/httpapi/assignment_catchup_test.go#TestAnAssignmentWhoseWebhookWasLostIsHandedOverOnTheNextRead'
+        }
+      }
+
+      check-merges = step 'Look for missed merges' {
+        description 'It asks the forge about each pull request that waits for review.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:cmd/ploegd/sweep.go#reviewLoop'
+        }
+      }
+    }
+
+    unfold-restart = part 'Unfold starts again' {
+
+      reconnect = step 'Find the Sessions that still run' {
+        description 'A Session goes on when its workspace answers within five minutes and Ploeg still allows it.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/engine.ts#continueAfterRestart'
+        }
+      }
+
+      interrupt = step 'Stop the rest and say so' {
+        description 'A person decides whether such a Session goes on.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/engine.ts#interruptAfterRestart'
+        }
+      }
+
+      redo-jobs = step 'Go on with waiting messages' {
+        description '''
+          Webhooks, notices and reports are sent again. A billing line that was on its way waits for a person, who looks first whether it arrived.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/jobs/queue.ts#JobQueue'
+          test 'unfold:apps/unfold/test/job-queue.test.ts#"the worker retries with backoff, then dead-letters after the last attempt; an operator can send it again"'
+        }
+      }
+
+      check-store = step 'Check the database' {
+        description 'Once a day Unfold checks its own file and shows the result to administrators.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/store-upkeep.ts#StoreUpkeep'
+          test 'unfold:apps/unfold/test/store-upkeep.test.ts#"upkeep runs quick_check once a day, on the first tick when no check is recorded, and survives a restart"'
+        }
+      }
+    }
+
+    outage = part 'Something around it is down' {
+
+      status-page = step 'See what is wrong' {
+        description 'Status shows workspaces, the model gateway, Ploeg and why Sessions failed in the last day.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/status.ts#report'
+        }
+      }
+
+      say-known = step 'Say that it is known' {
+        description 'The note is shown to everyone until it is resolved.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/status.ts#addNote'
+          test 'unfold:apps/unfold/test/status.test.ts#"an open outage note sets the overall state and a resolved note stays visible for a week"'
+        }
+      }
+
+      restore-db = step "Bring Ploeg's database back" {
+        description '''
+          Workers stop by themselves when they cannot reach it. After a restore, the guide says how to find work and spend the backup did not have.
+        '''
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/how-to/restore-after-a-database-outage.md'
+        }
+      }
+
+      alerts = step 'Get an alert' {
+        description 'Ploeg brings rules for Prometheus. Where the alert goes is up to the installation.'
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/ops/alerts.md'
+        }
+      }
+
+      free-lease = step 'Free work that is stuck' {
+        description 'The guide says how to look first and when to step in.'
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/how-to/recover-a-stuck-lease-or-run.md'
+        }
+      }
+    }
+  }
+
+  product.ploeg -[does]-> recover.worker-gone.miss-heartbeat
+  product.ploeg -[does]-> recover.worker-gone.take-keys
+  recover.worker-gone.take-keys -[uses]-> gateway
+  product.ploeg -[does]-> recover.worker-gone.retry-run
+  product.ploeg -[does]-> recover.worker-gone.give-up
+  recover.worker-gone.give-up -[uses]-> tracker
+  product.ploeg -[does]-> recover.worker-gone.sweep-orphans
+  recover.worker-gone.sweep-orphans -[uses]-> gateway
+  product.ploeg -[does]-> recover.missed-message.repeat-webhook
+  product.ploeg -[does]-> recover.missed-message.catch-up
+  recover.missed-message.catch-up -[uses]-> tracker
+  product.ploeg -[does]-> recover.missed-message.check-merges
+  recover.missed-message.check-merges -[uses]-> forge
+  product.unfold -[does]-> recover.unfold-restart.reconnect
+  recover.unfold-restart.reconnect -[uses]-> cluster
+  product.unfold -[does]-> recover.unfold-restart.interrupt
+  product.unfold -[does]-> recover.unfold-restart.redo-jobs
+  product.unfold -[does]-> recover.unfold-restart.check-store
+  developer -[does]-> recover.outage.status-page
+  recover.outage.status-page -[uses]-> product.unfold
+  administrator -[does]-> recover.outage.say-known
+  recover.outage.say-known -[uses]-> product.unfold
+  administrator -[does]-> recover.outage.restore-db
+  recover.outage.restore-db -[uses]-> product.ploeg
+  administrator -[does]-> recover.outage.alerts
+  recover.outage.alerts -[uses]-> logs
+  administrator -[does]-> recover.outage.free-lease
+  recover.outage.free-lease -[uses]-> product.ploeg
+}
+
+views {
+  dynamic view recover_worker-gone {
+    title 'A worker disappears'
+    variant sequence
+    product.ploeg -> product.ploeg 'Notice that a Run is silent' {
+      notes '[[recover.worker-gone.miss-heartbeat]]'
+    }
+    product.ploeg -> gateway 'Take away its keys' {
+      notes '[[recover.worker-gone.take-keys]]'
+    }
+    product.ploeg -> product.ploeg 'Try the Run again' {
+      notes '[[recover.worker-gone.retry-run]]'
+    }
+    product.ploeg -> tracker 'Stop and ask a person' {
+      notes '[[recover.worker-gone.give-up]]'
+    }
+    product.ploeg -> gateway 'Clean up keys that stayed behind' {
+      notes '[[recover.worker-gone.sweep-orphans]]'
+    }
+  }
+
+  dynamic view recover_missed-message {
+    title 'A message never arrived'
+    variant sequence
+    product.ploeg -> product.ploeg 'Ignore a message that comes twice' {
+      notes '[[recover.missed-message.repeat-webhook]]'
+    }
+    product.ploeg -> tracker 'Look for missed tickets' {
+      notes '[[recover.missed-message.catch-up]]'
+    }
+    product.ploeg -> forge 'Look for missed merges' {
+      notes '[[recover.missed-message.check-merges]]'
+    }
+  }
+
+  dynamic view recover_unfold-restart {
+    title 'Unfold starts again'
+    variant sequence
+    product.unfold -> cluster 'Find the Sessions that still run' {
+      notes '[[recover.unfold-restart.reconnect]]'
+    }
+    product.unfold -> product.unfold 'Stop the rest and say so' {
+      notes '[[recover.unfold-restart.interrupt]]'
+    }
+    product.unfold -> product.unfold 'Go on with waiting messages' {
+      notes '[[recover.unfold-restart.redo-jobs]]'
+    }
+    product.unfold -> product.unfold 'Check the database' {
+      notes '[[recover.unfold-restart.check-store]]'
+    }
+  }
+
+  dynamic view recover_outage {
+    title 'Something around it is down'
+    variant sequence
+    developer -> product.unfold 'See what is wrong' {
+      notes '[[recover.outage.status-page]]'
+    }
+    administrator -> product.unfold 'Say that it is known' {
+      notes '[[recover.outage.say-known]]'
+    }
+    administrator -> product.ploeg "Bring Ploeg's database back" {
+      notes '[[recover.outage.restore-db]]'
+    }
+    administrator -> logs 'Get an alert' {
+      notes '[[recover.outage.alerts]]'
+    }
+    administrator -> product.ploeg 'Free work that is stuck' {
+      notes '[[recover.outage.free-lease]]'
+    }
+  }
+}

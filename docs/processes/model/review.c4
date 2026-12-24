@@ -1,0 +1,233 @@
+model {
+  review = process 'Agents review the pull request' {
+    description 'Reviewers read, writers fix, and the checks must pass before anyone is asked to look.'
+    metadata {
+      begins 'A writer opened or updated a pull request'
+      ends 'The pull request is ready for a person, or the Work Item says what it needs'
+      flow 'in sequence'
+      checked '2026-12-24'
+      guide ['unfold:docs/concepts/how-work-flows.md', 'unfold:docs/how-to/review-an-agent-pr.md']
+    }
+
+    read = part 'Read the change' {
+
+      check-out = step 'Get the branch without push rights' {
+        description 'A reviewer reads exactly the commit it was asked about and cannot change it.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/worker.go#checkoutBranchUnderReview'
+          test 'ploeg:pkg/worker/review_test.go#TestReaderStandsOnTheBranchUnderReviewAndRecordsItsCommit'
+        }
+      }
+
+      judge = step 'Approve or ask for changes' {
+        description 'A reviewer lists each finding. A Shadow Role also reads along, and its verdict changes nothing.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/store.go#WithVerdict'
+          test 'ploeg:pkg/store/shadow_test.go#TestShadowVerdictIsNeverThePullRequestsAgentVerdict'
+        }
+      }
+
+      post = step 'Post the findings' {
+        description 'Every Role gets its own comment on the pull request as soon as the Round ends.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/publish.go#publishRound'
+          test 'ploeg:pkg/shiftengine/publish_test.go#TestPublish_FindingsReachThePullRequestWhenTheRoundCompletes'
+        }
+      }
+
+      cost-comment = step 'Keep the cost up to date' {
+        description 'One comment shows what every Run cost and which checks ran.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/publish.go#publishUsageReport'
+        }
+      }
+    }
+
+    fix = part 'Fix what the review found' {
+
+      fix-round = step 'Give the findings to the writer' {
+        description 'This repeats until the reviewer approves, the number of fix rounds is reached or the budget is gone.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/reviewloop.go#nextFixRound'
+          test 'ploeg:pkg/shiftengine/reviewloop_test.go#TestLoop_ApprovalOnTheLastAllowedFixRoundIsAnApproval'
+        }
+      }
+
+      answer = step 'Answer every finding' {
+        description 'The writer says per finding what changed, or why it did not.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/publish.go#writeFindingAnswers'
+          test 'ploeg:pkg/worker/findings_prompt_test.go#TestPrompt_WriterAnswersFindingsByID'
+        }
+      }
+
+      stop-budget = step 'Stop when the budget is gone' {
+        description 'The pull request gets a comment with what was spent. A person decides if it gets more.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/publish.go#publishBudgetExhausted'
+        }
+      }
+    }
+
+    checks = part 'Wait for the checks' {
+
+      read-checks = step 'Read the checks of the last commit' {
+        description "Ploeg asks GitHub, GitLab or Forgejo itself and does not take the agent's word for it."
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/forge_ci_gate.go#readForgeCI'
+        }
+      }
+
+      same-base = step 'Compare with the main branch' {
+        description 'A check that also fails without this change does not count against it.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/forge_ci_gate.go#baseFailures'
+        }
+      }
+
+      re-run = step 'Run cancelled checks once more' {
+        description 'Where the checks cannot be started again from outside, Ploeg asks for it on the pull request.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/forge_ci_gate.go#reRunOnce'
+          test 'ploeg:pkg/shiftengine/forge_ci_gate_test.go#TestCancelledForgeCIReRunsOnceThenNeedsAPerson'
+        }
+      }
+
+      fix-checks = step 'Let the writer fix a red check' {
+        description 'It counts as a fix round, also when a reviewer had approved.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/forge_ci_gate.go#forgeCIFixRound'
+          test 'ploeg:pkg/shiftengine/checks_gate_test.go#TestFailedChecksSendTheWriterBackEvenWhenTheReviewerApproves'
+        }
+      }
+    }
+
+    close = part 'Close the Shift' {
+
+      settle = step 'Decide what the Work Item needs' {
+        description 'It becomes ready for review, or it needs a person and keeps the reason.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/engine.go#close'
+        }
+      }
+
+      tell = step 'Tell the ticket' {
+        description 'The comment has the pull request and what the person has to do.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/publish.go#notifyTracker'
+        }
+      }
+
+      repair = step 'Pick up what a crash left' {
+        description 'A sweep opens Rounds that were missed, so a restart does not lose work.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/engine.go#EvaluateAll'
+          test 'ploeg:pkg/shiftengine/engine_test.go#TestSweepRepairsUnadvancedRound'
+        }
+      }
+    }
+  }
+
+  product.worker -[does]-> review.read.check-out
+  review.read.check-out -[uses]-> forge
+  agent -[does]-> review.read.judge
+  review.read.judge -[uses]-> product.ploeg
+  product.ploeg -[does]-> review.read.post
+  review.read.post -[uses]-> forge
+  product.ploeg -[does]-> review.read.cost-comment
+  review.read.cost-comment -[uses]-> forge
+  product.ploeg -[does]-> review.fix.fix-round
+  agent -[does]-> review.fix.answer
+  review.fix.answer -[uses]-> product.ploeg
+  product.ploeg -[does]-> review.fix.stop-budget
+  review.fix.stop-budget -[uses]-> forge
+  product.ploeg -[does]-> review.checks.read-checks
+  review.checks.read-checks -[uses]-> forge
+  product.ploeg -[does]-> review.checks.same-base
+  review.checks.same-base -[uses]-> forge
+  product.ploeg -[does]-> review.checks.re-run
+  review.checks.re-run -[uses]-> ci
+  product.ploeg -[does]-> review.checks.fix-checks
+  product.ploeg -[does]-> review.close.settle
+  product.ploeg -[does]-> review.close.tell
+  review.close.tell -[uses]-> tracker
+  product.ploeg -[does]-> review.close.repair
+}
+
+views {
+  dynamic view review_read {
+    title 'Read the change'
+    variant sequence
+    product.worker -> forge 'Get the branch without push rights' {
+      notes '[[review.read.check-out]]'
+    }
+    agent -> product.ploeg 'Approve or ask for changes' {
+      notes '[[review.read.judge]]'
+    }
+    product.ploeg -> forge 'Post the findings' {
+      notes '[[review.read.post]]'
+    }
+    product.ploeg -> forge 'Keep the cost up to date' {
+      notes '[[review.read.cost-comment]]'
+    }
+  }
+
+  dynamic view review_fix {
+    title 'Fix what the review found'
+    variant sequence
+    product.ploeg -> product.ploeg 'Give the findings to the writer' {
+      notes '[[review.fix.fix-round]]'
+    }
+    agent -> product.ploeg 'Answer every finding' {
+      notes '[[review.fix.answer]]'
+    }
+    product.ploeg -> forge 'Stop when the budget is gone' {
+      notes '[[review.fix.stop-budget]]'
+    }
+  }
+
+  dynamic view review_checks {
+    title 'Wait for the checks'
+    variant sequence
+    product.ploeg -> forge 'Read the checks of the last commit' {
+      notes '[[review.checks.read-checks]]'
+    }
+    product.ploeg -> forge 'Compare with the main branch' {
+      notes '[[review.checks.same-base]]'
+    }
+    product.ploeg -> ci 'Run cancelled checks once more' {
+      notes '[[review.checks.re-run]]'
+    }
+    product.ploeg -> product.ploeg 'Let the writer fix a red check' {
+      notes '[[review.checks.fix-checks]]'
+    }
+  }
+
+  dynamic view review_close {
+    title 'Close the Shift'
+    variant sequence
+    product.ploeg -> product.ploeg 'Decide what the Work Item needs' {
+      notes '[[review.close.settle]]'
+    }
+    product.ploeg -> tracker 'Tell the ticket' {
+      notes '[[review.close.tell]]'
+    }
+    product.ploeg -> product.ploeg 'Pick up what a crash left' {
+      notes '[[review.close.repair]]'
+    }
+  }
+}

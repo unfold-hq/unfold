@@ -1,0 +1,224 @@
+model {
+  access = process 'Decide who can get in' {
+    description 'People sign in with your own login. Other tools get a key that ends.'
+    metadata {
+      begins 'A person joins, starts using another tool, or leaves'
+      ends 'Everyone can do what they should, and nobody else can'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:docs/how-to/set-up-sign-in-with-zitadel.md', 'unfold:apps/unfold/docs/operations/provision-and-deprovision-people.md', 'ploeg:docs/how-to/configure-a-connection-secret-store.md']
+    }
+
+    sign-in = part 'Sign in' {
+
+      start-sign-in = step 'Go to your own login' {
+        description 'Unfold sends the browser to the login of the organisation. A local password is possible too.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/oidc.ts#begin'
+        }
+      }
+
+      check-person = step 'Check who came back' {
+        description 'Unfold checks the signature and that the attempt started in this browser.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/oidc.ts#complete'
+        }
+      }
+
+      role = step 'Give the role that fits' {
+        description "The person's groups decide whether they read, work or administer."
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/oidc.ts#entitledRole'
+          test 'unfold:apps/unfold/test/api-oidc.test.ts#"a person signs in through the identity provider, gets the role their groups grant, and returns as the same user"'
+        }
+      }
+
+      prove = step 'Prove it to Ploeg as well' {
+        description 'For a change, Ploeg wants proof of the person, so Unfold asks the login for a short one.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/person-proof.ts#exchange'
+          test 'unfold:apps/unfold/test/person-proof.test.ts#"the token goes only with a change made by the person it proves, never for someone acting for another or a delegated credential without proof"'
+        }
+      }
+    }
+
+    tools = part 'Sign in an editor or an agent' {
+
+      ask-code = step 'Ask for a code' {
+        description 'The editor, the plugin or an AI client shows a code and opens the browser.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/auth.ts#beginEditor'
+          test 'unfold:apps/unfold/extensions/vscode/test/browser-login.test.ts#"a browser sign-in shows the code before it opens the workbench, polls until approval and stores the editor credential"'
+        }
+      }
+
+      confirm-code = step 'Confirm it in the browser' {
+        description 'The page shows which tool on which machine is asking.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/auth.ts#decideEditor'
+          test 'unfold:apps/unfold/test/editor-sign-in.test.ts#"a sign-in started by unfold-mcp is named after its host on the approval page and on its credential"'
+        }
+      }
+
+      keep-key = step 'Keep a key that ends' {
+        description 'It lasts 30 days, or 14 without use. Settings lists them all and can stop each one.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/auth.ts#editorCredentialDays'
+          test 'unfold:apps/unfold/test/editor-sign-in.test.ts#"an editor credential expires after its lifetime, is listed without its token and ends its sign-in when revoked"'
+        }
+      }
+    }
+
+    accounts = part 'Link your own accounts' {
+
+      link-account = step 'Link your forge or tracker' {
+        description 'Unfold then acts with your rights instead of those of a shared user.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/links.ts#begin'
+        }
+      }
+
+      store-link = step 'Keep the token encrypted' {
+        description 'It is stored with the key of the installation and never shown again.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/links.ts#complete'
+        }
+      }
+
+      unlink = step 'Unlink it' {
+        description 'Where the provider allows it, Unfold also ends the token there.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/links.ts#revoke'
+          test 'unfold:apps/unfold/test/links.test.ts#"an expiring link is refreshed before the clone and revocation forgets and revokes both tokens"'
+        }
+      }
+    }
+
+    leave = part 'Someone leaves' {
+
+      turn-off = step 'Turn the person off' {
+        description 'This happens in the login of the organisation, not in Unfold.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:apps/unfold/docs/operations/provision-and-deprovision-people.md'
+        }
+      }
+
+      tell-unfold = step 'Tell Unfold' {
+        description '''
+          The login can send this at once with SCIM or Shared Signals.
+
+          **Watch out:** Without this, access ends at the next sign-in.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/identity/lifecycle.ts#receive'
+          behind ['identity.scim', 'identity.shared-signals']
+        }
+      }
+
+      end-access = step 'End every session and key' {
+        description 'Browser, editor, plugin and stored sign-ins all stop in one go.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/identity/lifecycle.ts#revoke'
+        }
+      }
+    }
+  }
+
+  developer -[does]-> access.sign-in.start-sign-in
+  access.sign-in.start-sign-in -[uses]-> idp
+  product.unfold -[does]-> access.sign-in.check-person
+  access.sign-in.check-person -[uses]-> idp
+  product.unfold -[does]-> access.sign-in.role
+  product.unfold -[does]-> access.sign-in.prove
+  access.sign-in.prove -[uses]-> idp
+  developer -[does]-> access.tools.ask-code
+  access.tools.ask-code -[uses]-> product.unfold
+  developer -[does]-> access.tools.confirm-code
+  access.tools.confirm-code -[uses]-> product.unfold
+  product.plugin -[does]-> access.tools.keep-key
+  access.tools.keep-key -[uses]-> product.unfold
+  developer -[does]-> access.accounts.link-account
+  access.accounts.link-account -[uses]-> forge
+  product.unfold -[does]-> access.accounts.store-link
+  developer -[does]-> access.accounts.unlink
+  access.accounts.unlink -[uses]-> product.unfold
+  administrator -[does]-> access.leave.turn-off
+  access.leave.turn-off -[uses]-> idp
+  idp -[does]-> access.leave.tell-unfold
+  access.leave.tell-unfold -[uses]-> product.unfold
+  product.unfold -[does]-> access.leave.end-access
+}
+
+views {
+  dynamic view access_sign-in {
+    title 'Sign in'
+    variant sequence
+    developer -> idp 'Go to your own login' {
+      notes '[[access.sign-in.start-sign-in]]'
+    }
+    product.unfold -> idp 'Check who came back' {
+      notes '[[access.sign-in.check-person]]'
+    }
+    product.unfold -> product.unfold 'Give the role that fits' {
+      notes '[[access.sign-in.role]]'
+    }
+    product.unfold -> idp 'Prove it to Ploeg as well' {
+      notes '[[access.sign-in.prove]]'
+    }
+  }
+
+  dynamic view access_tools {
+    title 'Sign in an editor or an agent'
+    variant sequence
+    developer -> product.unfold 'Ask for a code' {
+      notes '[[access.tools.ask-code]]'
+    }
+    developer -> product.unfold 'Confirm it in the browser' {
+      notes '[[access.tools.confirm-code]]'
+    }
+    product.plugin -> product.unfold 'Keep a key that ends' {
+      notes '[[access.tools.keep-key]]'
+    }
+  }
+
+  dynamic view access_accounts {
+    title 'Link your own accounts'
+    variant sequence
+    developer -> forge 'Link your forge or tracker' {
+      notes '[[access.accounts.link-account]]'
+    }
+    product.unfold -> product.unfold 'Keep the token encrypted' {
+      notes '[[access.accounts.store-link]]'
+    }
+    developer -> product.unfold 'Unlink it' {
+      notes '[[access.accounts.unlink]]'
+    }
+  }
+
+  dynamic view access_leave {
+    title 'Someone leaves'
+    variant sequence
+    administrator -> idp 'Turn the person off' {
+      notes '[[access.leave.turn-off]]'
+    }
+    idp -> product.unfold 'Tell Unfold' {
+      notes '[[access.leave.tell-unfold]]'
+    }
+    product.unfold -> product.unfold 'End every session and key' {
+      notes '[[access.leave.end-access]]'
+    }
+  }
+}

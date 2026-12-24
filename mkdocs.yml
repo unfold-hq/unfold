@@ -35,6 +35,7 @@ nav:
       - Unfold without Ploeg (demo): unfold/operations/demo.md
   - Understand:
       - How work flows: concepts/how-work-flows.md
+      - Every process, step by step: processes/index.md
       - Architecture: concepts/architecture.md
       - Inside a Run: concepts/inside-a-run.md
       - How agent code is contained: concepts/how-agent-code-is-contained.md
@@ -102,6 +103,7 @@ nav:
       - Review guide: contributing/review.md
       - Agent instructions: contributing/agent-instructions.md
       - Documentation policy: documentation.md
+      - Change the process map: processes/change-the-map.md
       - Documentation publishing: operations/docs-publishing.md
       - CI and releases: operations/ci.md
       - Promote a candidate to a stable release: operations/stable-releases.md

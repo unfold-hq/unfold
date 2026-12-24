@@ -1,0 +1,258 @@
+model {
+  operate = process 'Install and run Unfold' {
+    description 'One settings file, one chart. A check says beforehand what the cluster misses.'
+    metadata {
+      begins 'An organisation wants its own Unfold, or a new version is out'
+      ends 'The installation runs the version it should, with a backup'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:docs/how-to/self-host-the-whole-stack.md', 'unfold:docs/how-to/install-from-one-settings-file.md', 'unfold:docs/operations/compatibility.md', 'ploeg:docs/how-to/recover-from-a-failed-upgrade.md']
+    }
+
+    prepare = part 'Prepare the installation' {
+
+      check-release = step 'Check that the release is real' {
+        description 'Anyone can check the signature, the list of parts and the commit, without an account.'
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/ops/verify-a-release.md'
+        }
+      }
+
+      settings = step 'Fill in one settings file' {
+        description 'It names the address, the login, the model gateway, the budget and where agent code runs.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/installation.ts#readInstallation'
+          test 'unfold:apps/unfold/test/installation.test.ts#"the command writes values only for a complete file, and names every problem of any other at once"'
+        }
+      }
+
+      values = step 'Turn it into Helm values' {
+        description 'The command also lists which secrets to make. It never asks for one.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/installation-values.ts#installationValues'
+        }
+      }
+
+      make-secrets = step 'Make the secrets' {
+        description 'They go into the cluster, not into the file.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/installation-values.ts#installationSecrets'
+          test 'unfold:apps/unfold/test/installation.test.ts#"the command names every Secret with its keys, the namespace, the route and what the identity provider needs"'
+        }
+      }
+
+      preflight = step 'Check the cluster' {
+        description 'The report says for each setting what the cluster has and what to change.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/preflight.ts#checkCluster'
+          test 'unfold:apps/unfold/test/preflight.test.ts#"a class the cluster lacks names the ones it has and the value to set"'
+        }
+      }
+    }
+
+    install = part 'Install it' {
+
+      helm-install = step 'Install the chart' {
+        description 'One chart brings Unfold and the Ploeg it was tested with.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/how-to/self-host-the-whole-stack.md'
+        }
+      }
+
+      migrate = step 'Set up the database' {
+        description 'Ploeg updates its own database when it starts.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/store.go#Migrate'
+          test 'ploeg:pkg/store/migrate_test.go#TestConcurrentMigratorsApplyEachMigrationOnce'
+        }
+      }
+
+      check-status = step 'Check the Status page' {
+        description 'Workspaces, gateway and Ploeg should be fine before the first ticket.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/status.ts#StatusBoard'
+        }
+      }
+    }
+
+    upgrade = part 'Move to a new version' {
+
+      read-notes = step 'Read what changed' {
+        description 'A stable release opens with everything that breaks.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/operations/compatibility.md'
+        }
+      }
+
+      back-up = step 'Make a backup first' {
+        description "This covers Ploeg's database, Unfold's folder and, apart from those, Unfold's key."
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/how-to/self-host-the-whole-stack.md'
+        }
+      }
+
+      move-chart = step 'Move the chart version' {
+        description 'Unfold is away for a few seconds. Agents that are working go on.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/how-to/self-host-the-whole-stack.md'
+        }
+      }
+
+      check-pair = step 'Check that both versions fit' {
+        description 'When Ploeg does not offer what Unfold needs, Unfold pauses all work and says so.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/ploeg-compatibility.ts#PloegCompatibilityMonitor'
+          test 'unfold:apps/unfold/test/ploeg-compatibility.test.ts#"a Ploeg that no longer serves a required major is incompatible, names both versions and logs it once"'
+        }
+      }
+
+      go-back = step 'Go back when it fails' {
+        description 'The choice is one release back, or the backup from before.'
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/how-to/recover-from-a-failed-upgrade.md'
+        }
+      }
+    }
+
+    settings = part 'Change a running installation' {
+
+      flags = step 'Turn a feature on or off' {
+        description 'This can be for one person, a part of the people, a Tenant or everyone.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/flags.ts#setOverride'
+          test 'unfold:apps/unfold/test/flags.test.ts#"an administrator override beats every rule and every provider, persists through its store and is counted per variant"'
+        }
+      }
+
+      rotate = step 'Replace a key' {
+        description 'The guide gives the order, so nothing stops working in between.'
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/how-to/rotate-credentials.md'
+        }
+      }
+
+      drain = step 'Let the workers finish' {
+        description 'New work waits while nodes are updated.'
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/how-to/drain-workers.md'
+        }
+      }
+    }
+  }
+
+  administrator -[does]-> operate.prepare.check-release
+  operate.prepare.check-release -[uses]-> registry
+  administrator -[does]-> operate.prepare.settings
+  administrator -[does]-> operate.prepare.values
+  operate.prepare.values -[uses]-> product.unfold
+  administrator -[does]-> operate.prepare.make-secrets
+  operate.prepare.make-secrets -[uses]-> cluster
+  administrator -[does]-> operate.prepare.preflight
+  operate.prepare.preflight -[uses]-> cluster
+  administrator -[does]-> operate.install.helm-install
+  operate.install.helm-install -[uses]-> cluster
+  product.ploeg -[does]-> operate.install.migrate
+  administrator -[does]-> operate.install.check-status
+  operate.install.check-status -[uses]-> product.unfold
+  administrator -[does]-> operate.upgrade.read-notes
+  operate.upgrade.read-notes -[uses]-> forge
+  administrator -[does]-> operate.upgrade.back-up
+  administrator -[does]-> operate.upgrade.move-chart
+  operate.upgrade.move-chart -[uses]-> cluster
+  product.unfold -[does]-> operate.upgrade.check-pair
+  operate.upgrade.check-pair -[uses]-> product.ploeg
+  administrator -[does]-> operate.upgrade.go-back
+  operate.upgrade.go-back -[uses]-> cluster
+  administrator -[does]-> operate.settings.flags
+  operate.settings.flags -[uses]-> product.unfold
+  administrator -[does]-> operate.settings.rotate
+  operate.settings.rotate -[uses]-> secrets
+  administrator -[does]-> operate.settings.drain
+  operate.settings.drain -[uses]-> product.ploeg
+}
+
+views {
+  dynamic view operate_prepare {
+    title 'Prepare the installation'
+    variant sequence
+    administrator -> registry 'Check that the release is real' {
+      notes '[[operate.prepare.check-release]]'
+    }
+    administrator -> administrator 'Fill in one settings file' {
+      notes '[[operate.prepare.settings]]'
+    }
+    administrator -> product.unfold 'Turn it into Helm values' {
+      notes '[[operate.prepare.values]]'
+    }
+    administrator -> cluster 'Make the secrets' {
+      notes '[[operate.prepare.make-secrets]]'
+    }
+    administrator -> cluster 'Check the cluster' {
+      notes '[[operate.prepare.preflight]]'
+    }
+  }
+
+  dynamic view operate_install {
+    title 'Install it'
+    variant sequence
+    administrator -> cluster 'Install the chart' {
+      notes '[[operate.install.helm-install]]'
+    }
+    product.ploeg -> product.ploeg 'Set up the database' {
+      notes '[[operate.install.migrate]]'
+    }
+    administrator -> product.unfold 'Check the Status page' {
+      notes '[[operate.install.check-status]]'
+    }
+  }
+
+  dynamic view operate_upgrade {
+    title 'Move to a new version'
+    variant sequence
+    administrator -> forge 'Read what changed' {
+      notes '[[operate.upgrade.read-notes]]'
+    }
+    administrator -> administrator 'Make a backup first' {
+      notes '[[operate.upgrade.back-up]]'
+    }
+    administrator -> cluster 'Move the chart version' {
+      notes '[[operate.upgrade.move-chart]]'
+    }
+    product.unfold -> product.ploeg 'Check that both versions fit' {
+      notes '[[operate.upgrade.check-pair]]'
+    }
+    administrator -> cluster 'Go back when it fails' {
+      notes '[[operate.upgrade.go-back]]'
+    }
+  }
+
+  dynamic view operate_settings {
+    title 'Change a running installation'
+    variant sequence
+    administrator -> product.unfold 'Turn a feature on or off' {
+      notes '[[operate.settings.flags]]'
+    }
+    administrator -> secrets 'Replace a key' {
+      notes '[[operate.settings.rotate]]'
+    }
+    administrator -> product.ploeg 'Let the workers finish' {
+      notes '[[operate.settings.drain]]'
+    }
+  }
+}

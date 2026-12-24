@@ -1,0 +1,284 @@
+model {
+  money = process 'Keep the money under control' {
+    description 'Every Run gets a limit before it starts. What it really cost is settled afterwards and can be billed.'
+    metadata {
+      begins 'A Run wants to start, or accepted work can be billed'
+      ends 'Every euro is reserved, settled and, when an agency wants that, billed once'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['ploeg:docs/how-to/investigate-a-runs-spend.md', 'unfold:apps/unfold/docs/operations/billing-simplicate.md', 'unfold:apps/unfold/docs/operations/focus-cost-export.md', 'unfold:docs/adr/adr-0006-the-ticket-is-the-billing-unit.md']
+    }
+
+    reserve = part 'Reserve and settle a Run' {
+
+      check-cap = step "Check the Team's limit" {
+        description 'Spent plus held plus this Run has to fit under the limit for the day, week or month.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/team_spend_cap.go#checkTeamSpendCap'
+          test 'ploeg:pkg/store/team_spend_cap_test.go#TestTeamSpendCapHoldsUnderConcurrentClaims'
+        }
+      }
+
+      hold = step 'Hold the budget of the Run' {
+        description 'The amount is held before the agent starts, so two Runs cannot spend the same money.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/llm_control.go#Reserve'
+        }
+      }
+
+      key = step 'Make a key with that limit' {
+        description 'The key works for one Run, a few models and a fixed amount.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/llm_control.go#issue'
+        }
+      }
+
+      block = step 'Withdraw the key when it ends' {
+        description 'Ploeg does this at the end of each Run, also when the worker died.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/llm_control.go#Block'
+        }
+      }
+
+      settle = step 'Write down what it cost' {
+        description "Ploeg reads the gateway's own records, after they have been quiet for a while."
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/llm_control.go#Settle'
+          test 'ploeg:pkg/httpapi/llm_settlement_usage_test.go#TestControllerSettlementRecordsGatewayUsageOnTheRun'
+        }
+      }
+
+      correct = step 'Correct it when more comes in' {
+        description 'A higher total is charged as an adjustment. The first amount stays visible.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/llm_control.go#Correct'
+          test 'ploeg:pkg/httpapi/llm_settlement_correction_test.go#TestCorrectionSweepChargesASpendLogThatArrivesAfterSettlementAsAnAdjustment'
+        }
+      }
+    }
+
+    unresolved = part 'Solve a Run whose cost is unknown' {
+
+      unknown = step 'Mark the cost as unknown' {
+        description 'The held amount stays held, so the Team cannot spend it twice.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/llm_control.go#markUnknown'
+          test 'ploeg:pkg/httpapi/llm_settlement_correction_test.go#TestSettlementWithoutAnySpendLogShowsCostAsUnknownUntilALogArrives'
+        }
+      }
+
+      look-up = step 'Look it up at the gateway' {
+        description "The gateway's log shows which calls belong to this Run."
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/how-to/investigate-a-runs-spend.md'
+        }
+      }
+
+      settle-hand = step 'Settle it by hand' {
+        description 'The person enters the amount and where they read it. Both are kept.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/operator_settlement.go#handleOperatorSettleFromEvidence'
+          test 'ploeg:pkg/store/llm_operator_settlement_test.go#TestOperatorSettlementRefusesAnAmountOrEvidenceItCannotRecord'
+        }
+      }
+    }
+
+    see-costs = part 'See and export the costs' {
+
+      my-usage = step 'See your own use' {
+        description "It adds up Sessions, questions, chats and the developer's own Claude Code."
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/my-usage.ts#read'
+          test 'unfold:apps/unfold/test/my-usage.test.ts#"Your usage answers only the signed-in person’s own Asks, sessions and Linked Sessions, an administrator included"'
+        }
+      }
+
+      economics = step 'See the cost per pull request' {
+        description 'Insights shows what a merged pull request cost, and how many Runs miss an amount.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/delivery-economics.ts#readDeliveryEconomics'
+          test 'unfold:apps/unfold/test/delivery-economics.test.ts#"a Work Item counts when its pull request merged at either edge of the window, and not a millisecond outside it"'
+        }
+      }
+
+      export-costs = step 'Export the costs' {
+        description 'The file follows the FOCUS standard, so other cost tools can read it.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/focus-export.ts#readFocusExport'
+        }
+      }
+    }
+
+    bill = part 'Bill accepted work' {
+
+      accept-work = step 'Count a Work Item as accepted' {
+        description 'It counts when it is merged, approved, or left alone for ten working days.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/delivery-ledger.ts#deliveryRow'
+          test 'unfold:apps/unfold/test/delivery-ledger.test.ts#"ten working days with no decision after the last writing Run is silent Acceptance; before that it is open with its due date"'
+        }
+      }
+
+      make-line = step 'Make one line for it' {
+        description '''
+          The line has the agency's own price and never the cost of the models.
+
+          **Watch out:** Only for Clients that are linked to a project in the billing tool.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/billing.ts#consider'
+          behind 'billing.export'
+        }
+      }
+
+      send-line = step 'Send it to the billing tool' {
+        description '''
+          Today that is Simplicate. When it is unclear whether the line arrived, a person looks first.
+
+          **Question:** Has this been done against a real Simplicate account? The page says it was not when it was written.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/billing.ts#attempt'
+          test 'unfold:apps/unfold/test/billing.test.ts#"a send whose lease runs out is never repeated: the job is dead-lettered and a restart marks the line uncertain"'
+          behind 'billing.export'
+        }
+      }
+
+      reverse-line = step 'Take it back after a defect' {
+        description 'This is possible for 14 days and makes a credit line.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/billing.ts#reverse'
+          test 'unfold:apps/unfold/test/billing.test.ts#"a Reversal within 14 days writes one credit line; a line never sent is cancelled; late or repeated Reversals are refused"'
+          behind 'billing.export'
+        }
+      }
+
+      invoice = step 'Send the invoice' {
+        description 'Unfold never makes or sends an invoice.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:apps/unfold/docs/operations/billing-simplicate.md'
+        }
+      }
+    }
+  }
+
+  product.ploeg -[does]-> money.reserve.check-cap
+  product.ploeg -[does]-> money.reserve.hold
+  product.ploeg -[does]-> money.reserve.key
+  money.reserve.key -[uses]-> gateway
+  product.ploeg -[does]-> money.reserve.block
+  money.reserve.block -[uses]-> gateway
+  product.ploeg -[does]-> money.reserve.settle
+  money.reserve.settle -[uses]-> gateway
+  product.ploeg -[does]-> money.reserve.correct
+  money.reserve.correct -[uses]-> gateway
+  product.ploeg -[does]-> money.unresolved.unknown
+  administrator -[does]-> money.unresolved.look-up
+  money.unresolved.look-up -[uses]-> gateway
+  administrator -[does]-> money.unresolved.settle-hand
+  money.unresolved.settle-hand -[uses]-> product.ploeg
+  developer -[does]-> money.see-costs.my-usage
+  money.see-costs.my-usage -[uses]-> product.unfold
+  product-owner -[does]-> money.see-costs.economics
+  money.see-costs.economics -[uses]-> product.unfold
+  administrator -[does]-> money.see-costs.export-costs
+  money.see-costs.export-costs -[uses]-> product.unfold
+  product.unfold -[does]-> money.bill.accept-work
+  product.unfold -[does]-> money.bill.make-line
+  product.unfold -[does]-> money.bill.send-line
+  money.bill.send-line -[uses]-> billing-tool
+  administrator -[does]-> money.bill.reverse-line
+  money.bill.reverse-line -[uses]-> product.unfold
+  administrator -[does]-> money.bill.invoice
+  money.bill.invoice -[uses]-> billing-tool
+}
+
+views {
+  dynamic view money_reserve {
+    title 'Reserve and settle a Run'
+    variant sequence
+    product.ploeg -> product.ploeg "Check the Team's limit" {
+      notes '[[money.reserve.check-cap]]'
+    }
+    product.ploeg -> product.ploeg 'Hold the budget of the Run' {
+      notes '[[money.reserve.hold]]'
+    }
+    product.ploeg -> gateway 'Make a key with that limit' {
+      notes '[[money.reserve.key]]'
+    }
+    product.ploeg -> gateway 'Withdraw the key when it ends' {
+      notes '[[money.reserve.block]]'
+    }
+    product.ploeg -> gateway 'Write down what it cost' {
+      notes '[[money.reserve.settle]]'
+    }
+    product.ploeg -> gateway 'Correct it when more comes in' {
+      notes '[[money.reserve.correct]]'
+    }
+  }
+
+  dynamic view money_unresolved {
+    title 'Solve a Run whose cost is unknown'
+    variant sequence
+    product.ploeg -> product.ploeg 'Mark the cost as unknown' {
+      notes '[[money.unresolved.unknown]]'
+    }
+    administrator -> gateway 'Look it up at the gateway' {
+      notes '[[money.unresolved.look-up]]'
+    }
+    administrator -> product.ploeg 'Settle it by hand' {
+      notes '[[money.unresolved.settle-hand]]'
+    }
+  }
+
+  dynamic view money_see-costs {
+    title 'See and export the costs'
+    variant sequence
+    developer -> product.unfold 'See your own use' {
+      notes '[[money.see-costs.my-usage]]'
+    }
+    product-owner -> product.unfold 'See the cost per pull request' {
+      notes '[[money.see-costs.economics]]'
+    }
+    administrator -> product.unfold 'Export the costs' {
+      notes '[[money.see-costs.export-costs]]'
+    }
+  }
+
+  dynamic view money_bill {
+    title 'Bill accepted work'
+    variant sequence
+    product.unfold -> product.unfold 'Count a Work Item as accepted' {
+      notes '[[money.bill.accept-work]]'
+    }
+    product.unfold -> product.unfold 'Make one line for it' {
+      notes '[[money.bill.make-line]]'
+    }
+    product.unfold -> billing-tool 'Send it to the billing tool' {
+      notes '[[money.bill.send-line]]'
+    }
+    administrator -> product.unfold 'Take it back after a defect' {
+      notes '[[money.bill.reverse-line]]'
+    }
+    administrator -> billing-tool 'Send the invoice' {
+      notes '[[money.bill.invoice]]'
+    }
+  }
+}

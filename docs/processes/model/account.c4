@@ -1,0 +1,213 @@
+model {
+  account = process 'Show what happened' {
+    description 'Every action is recorded. Records, events and data can leave Unfold.'
+    metadata {
+      begins 'Someone outside the team asks what happened, or another system wants to know'
+      ends 'They have the record, and can check that nobody changed it'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:apps/unfold/docs/operations/audit-siem.md', 'unfold:apps/unfold/docs/operations/outbound-events.md', 'unfold:apps/unfold/docs/operations/leaving-unfold.md', 'unfold:docs/how-to/protect-data-at-rest-and-in-transit.md']
+    }
+
+    audit = part 'Keep a record of every action' {
+
+      record-action = step 'Record each action' {
+        description 'It holds who did it, what, when, and whether it was allowed.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/audit/service.ts#record'
+          test 'unfold:apps/unfold/test/api-audit.test.ts#"sign-ins, sign-outs, flag changes and Actions reach the audit as OCSF, read back as paged NDJSON that verifies"'
+        }
+      }
+
+      chain = step 'Chain the records' {
+        description 'Each record carries the fingerprint of the one before, so a removed line shows.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/audit/chain.ts#AuditChain'
+          test 'unfold:apps/unfold/test/audit.test.ts#"records chain per Tenant and verify; an edited record breaks the chain at its sequence"'
+        }
+      }
+
+      checkpoint = step 'Sign it and store it elsewhere' {
+        description 'This needs a signing key in OpenBao and a bucket that cannot be overwritten.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/audit/checkpoints.ts#checkpoint'
+          test 'unfold:apps/unfold/test/audit-checkpoints.test.ts#"a sealed OpenBao skips the checkpoint and an unreachable bucket keeps it until the next run; verification reports both"'
+        }
+      }
+
+      check-audit = step 'Check the record' {
+        description 'The result says where the chain breaks, if it does.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/audit/checkpoints.ts#verify'
+          test 'unfold:apps/unfold/test/audit-checkpoints.test.ts#"a chain rolled back or rewritten behind the triggers no longer matches its checkpoint, and an edited checkpoint fails its signature"'
+        }
+      }
+
+      to-siem = step 'Send it to your own log system' {
+        description 'Unfold sends new records and tries again when the receiver is away.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/audit/export.ts#AuditOtlpExporter'
+          behind 'audit.export'
+        }
+      }
+    }
+
+    webhooks = part 'Tell another system' {
+
+      subscribe = step 'Add a webhook' {
+        description 'The person chooses the events. Unfold shows the signing key once.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/outbound/service.ts#route'
+          test 'unfold:apps/unfold/test/outbound-events.test.ts#"the admin API checks the target, the types and the Tenant, shows the secret once, and never lists it"'
+          behind 'events.webhooks'
+        }
+      }
+
+      send-event = step 'Send each event' {
+        description 'Each message is signed and has a number, so the receiver can see a repeat.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/outbound/service.ts#deliver'
+          test 'unfold:apps/unfold/test/outbound-events.test.ts#"through the workbench, an administrator subscribes a local receiver the allowlist permits and gets a signed test event"'
+          behind 'events.webhooks'
+        }
+      }
+
+      give-up-event = step 'Try again, and stop in the end' {
+        description '''
+          After ten tries it stops. An administrator can send it again. A receiver that says it is gone is switched off.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/outbound/service.ts#attempt'
+          test 'unfold:apps/unfold/test/outbound-events.test.ts#"a failing receiver is retried on the schedule until the delivery is dead, and an administrator can send it again"'
+          behind 'events.webhooks'
+        }
+      }
+    }
+
+    take-data = part 'Take data out or decide what stays' {
+
+      ask-export = step 'Ask for an export' {
+        description 'It covers one Tenant. The person types its name to confirm.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/tenant-export-jobs.ts#start'
+          test 'unfold:apps/unfold/test/tenant-export.test.ts#"administrators export a Tenant through the API once the flag is on, and every step is audited"'
+          behind 'tenant.export'
+        }
+      }
+
+      build-export = step 'Collect everything' {
+        description 'Keys and tokens are left out. The page lists what else is.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/tenant-export-jobs.ts#run'
+          behind 'tenant.export'
+        }
+      }
+
+      download = step 'Download it' {
+        description 'The file is removed after a while.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/tenant-export-jobs.ts#sweep'
+          behind 'tenant.export'
+        }
+      }
+
+      retention = step 'Decide how long things stay' {
+        description '''
+          You choose whether transcripts are kept at all. Logs and backups follow your own rules.
+
+          **Watch out:** Ploeg has no timer that deletes old Runs. They stay as long as the database.
+        '''
+        metadata {
+          certainty 'documented'
+          source 'ploeg:docs/ops/data-retention.md'
+        }
+      }
+    }
+  }
+
+  product.unfold -[does]-> account.audit.record-action
+  product.unfold -[does]-> account.audit.chain
+  product.unfold -[does]-> account.audit.checkpoint
+  account.audit.checkpoint -[uses]-> secrets
+  administrator -[does]-> account.audit.check-audit
+  account.audit.check-audit -[uses]-> product.unfold
+  product.unfold -[does]-> account.audit.to-siem
+  account.audit.to-siem -[uses]-> receiver
+  administrator -[does]-> account.webhooks.subscribe
+  account.webhooks.subscribe -[uses]-> product.unfold
+  product.unfold -[does]-> account.webhooks.send-event
+  account.webhooks.send-event -[uses]-> receiver
+  product.unfold -[does]-> account.webhooks.give-up-event
+  account.webhooks.give-up-event -[uses]-> receiver
+  administrator -[does]-> account.take-data.ask-export
+  account.take-data.ask-export -[uses]-> product.unfold
+  product.unfold -[does]-> account.take-data.build-export
+  account.take-data.build-export -[uses]-> product.ploeg
+  administrator -[does]-> account.take-data.download
+  account.take-data.download -[uses]-> product.unfold
+  administrator -[does]-> account.take-data.retention
+}
+
+views {
+  dynamic view account_audit {
+    title 'Keep a record of every action'
+    variant sequence
+    product.unfold -> product.unfold 'Record each action' {
+      notes '[[account.audit.record-action]]'
+    }
+    product.unfold -> product.unfold 'Chain the records' {
+      notes '[[account.audit.chain]]'
+    }
+    product.unfold -> secrets 'Sign it and store it elsewhere' {
+      notes '[[account.audit.checkpoint]]'
+    }
+    administrator -> product.unfold 'Check the record' {
+      notes '[[account.audit.check-audit]]'
+    }
+    product.unfold -> receiver 'Send it to your own log system' {
+      notes '[[account.audit.to-siem]]'
+    }
+  }
+
+  dynamic view account_webhooks {
+    title 'Tell another system'
+    variant sequence
+    administrator -> product.unfold 'Add a webhook' {
+      notes '[[account.webhooks.subscribe]]'
+    }
+    product.unfold -> receiver 'Send each event' {
+      notes '[[account.webhooks.send-event]]'
+    }
+    product.unfold -> receiver 'Try again, and stop in the end' {
+      notes '[[account.webhooks.give-up-event]]'
+    }
+  }
+
+  dynamic view account_take-data {
+    title 'Take data out or decide what stays'
+    variant sequence
+    administrator -> product.unfold 'Ask for an export' {
+      notes '[[account.take-data.ask-export]]'
+    }
+    product.unfold -> product.ploeg 'Collect everything' {
+      notes '[[account.take-data.build-export]]'
+    }
+    administrator -> product.unfold 'Download it' {
+      notes '[[account.take-data.download]]'
+    }
+    administrator -> administrator 'Decide how long things stay' {
+      notes '[[account.take-data.retention]]'
+    }
+  }
+}

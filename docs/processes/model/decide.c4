@@ -1,0 +1,294 @@
+model {
+  decide = process 'A person decides and merges' {
+    description 'Agents never merge. A person merges in GitHub, GitLab or Forgejo, and Unfold and Ploeg follow.'
+    metadata {
+      begins 'A pull request is ready for a person'
+      ends 'The change is merged and the ticket is done, or the work goes back with a reason'
+      flow 'in sequence'
+      checked '2026-12-24'
+      guide ['unfold:docs/how-to/review-an-agent-pr.md', 'unfold:docs/concepts/users-and-journeys.md', 'unfold:docs/concepts/journeys.md']
+    }
+
+    judge = part 'Look and decide' {
+
+      open-now = step 'See what is ready' {
+        description "Now lists pull requests that are ready, with the checks and the reviewer's verdict."
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/ploeg.ts#now'
+          test 'unfold:apps/unfold/test/ploeg-merge-state.test.ts#"the Now projection carries the CI on a review row’s pull request head from its delivery facts, one read per row and no detail read"'
+        }
+      }
+
+      evidence = step 'Read what was checked' {
+        description 'One page shows the ticket, findings and answers, checks, cost and the account of the writer.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/ploeg.ts#detail'
+          changes-with 'work.unified'
+        }
+      }
+
+      merge = step 'Merge the pull request' {
+        description 'Only a person does this. There is no merge button in Unfold.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/review.go#HandleForgeEvent'
+          test 'ploeg:pkg/shiftengine/review_ci_parked_test.go#TestACIParkedItemWhosePullRequestIsMergedIsDone'
+        }
+      }
+
+      ask-changes = step 'Ask for changes' {
+        description '''
+          A review that asks for changes sends the work back to the writer, up to a limit per Work Item.
+
+          **Watch out:** Only for Teams with this setting on, and only for people who may send work back. Others get no answer.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/forge_followup.go#reworkOnChangesRequested'
+          test 'ploeg:pkg/config/forge_followups_test.go#TestReworkNamesItsReviewersAndIsCappedByDefault'
+        }
+      }
+
+      send-back = step 'Send it back from Unfold' {
+        description 'The person writes what is not right yet and chooses which Round starts again.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/ploeg.ts#requeue'
+        }
+      }
+    }
+
+    watch = part 'Keep the pull request healthy' {
+
+      poll = step 'Look at every open pull request' {
+        description 'This catches a merge or close whose message got lost.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/review.go#Reconcile'
+        }
+      }
+
+      ci-red = step 'Take it back when checks turn red' {
+        description 'The Work Item needs a person then. Ploeg does not start a new attempt by itself.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/review.go#gateOnForgeCI'
+          test 'ploeg:pkg/shiftengine/review_follow_up_test.go#TestARedCheckNeedsAPersonOnceNoFollowUpWorksOnTheBranch'
+        }
+      }
+
+      ci-green = step 'Return it when checks pass again' {
+        description 'This works only for the commit that was delivered. A newer commit was never reviewed.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/review.go#returnAfterCI'
+        }
+      }
+
+      rebase = step 'Solve a merge conflict' {
+        description '''
+          Ploeg gives the conflict to the Team as new work on the same branch.
+
+          **Watch out:** Only for Teams with this setting on.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/forge_followup.go#RebaseConflicted'
+          test 'ploeg:pkg/httpapi/rebase_conflict_test.go#TestAConfirmedConflictQueuesARebaseFollowUpOnTheSameBranch'
+        }
+      }
+    }
+
+    sign-off = part 'Record what the client thinks' {
+
+      choose-paths = step 'Choose which files need the client' {
+        description 'Files that the client does not need to see are left out.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/client-sign-off.ts#setExclusions'
+          behind 'client.sign-off'
+        }
+      }
+
+      record = step 'Record "looks good" or "needs changes"' {
+        description 'Someone at the agency does this for the client. It belongs to one commit.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/client-sign-off.ts#record'
+          test 'unfold:apps/unfold/test/client-sign-off.test.ts#"a Sign-off binds to the head the person saw, records the Work Item, pull request, person, time and scope, and changes nothing else"'
+          behind 'client.sign-off'
+        }
+      }
+
+      expire = step 'Drop it after a new push' {
+        description 'The answer was about a commit that is no longer the last one.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/client-sign-off.ts#reconcile'
+          test 'unfold:apps/unfold/test/client-sign-off.test.ts#"a new head dismisses the Sign-off for good, a reset to the signed commit does not revive it, and a later Sign-off supersedes the earlier"'
+          behind 'client.sign-off'
+        }
+      }
+
+      comment = step 'Show it on the pull request' {
+        description '''
+          It never merges or approves anything.
+
+          **Question:** There is no portal for clients yet. When do they answer themselves?
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/client-sign-off.ts#publish'
+          test 'unfold:apps/unfold/test/client-sign-off.test.ts#"the comment is written once per window under key client-sign-off, names no person, note or money, and is skipped when unchanged"'
+          behind ['client.sign-off', 'client.sign-off-comment']
+        }
+      }
+    }
+
+    after = part 'After the merge' {
+
+      done = step 'Close the ticket' {
+        description 'A merge makes the Work Item done. A closed pull request without a merge asks for a person.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/review.go#settle'
+        }
+      }
+
+      reported-deploy = step 'Report a deployment' {
+        description '''
+          The tool that deploys sends the repository, the environment and the commit to Ploeg.
+
+          **Watch out:** Nobody sends this by itself. Without it, Unfold cannot say if a change is live.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/deploys.go#handleDeploy'
+        }
+      }
+
+      match-deploy = step 'Find the changes in it' {
+        description 'Ploeg compares commits, so one deployment can cover several pull requests.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/deploys.go#SweepDeployChecks'
+          test 'ploeg:pkg/httpapi/deploys_test.go#TestDeploys_MarkMergedPullRequestsWhoseMergeCommitIsAnAncestor'
+        }
+      }
+
+      track = step 'Show how far the change is' {
+        description 'The page shows when it was opened, checked, approved, merged and first deployed.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/value-stream.ts#valueStream'
+        }
+      }
+    }
+  }
+
+  developer -[does]-> decide.judge.open-now
+  decide.judge.open-now -[uses]-> product.unfold
+  developer -[does]-> decide.judge.evidence
+  decide.judge.evidence -[uses]-> product.unfold
+  developer -[does]-> decide.judge.merge
+  decide.judge.merge -[uses]-> forge
+  developer -[does]-> decide.judge.ask-changes
+  decide.judge.ask-changes -[uses]-> forge
+  developer -[does]-> decide.judge.send-back
+  decide.judge.send-back -[uses]-> product.unfold
+  product.ploeg -[does]-> decide.watch.poll
+  decide.watch.poll -[uses]-> forge
+  product.ploeg -[does]-> decide.watch.ci-red
+  product.ploeg -[does]-> decide.watch.ci-green
+  product.ploeg -[does]-> decide.watch.rebase
+  administrator -[does]-> decide.sign-off.choose-paths
+  decide.sign-off.choose-paths -[uses]-> product.unfold
+  product-owner -[does]-> decide.sign-off.record
+  decide.sign-off.record -[uses]-> product.unfold
+  product.unfold -[does]-> decide.sign-off.expire
+  product.unfold -[does]-> decide.sign-off.comment
+  decide.sign-off.comment -[uses]-> forge
+  product.ploeg -[does]-> decide.after.done
+  decide.after.done -[uses]-> tracker
+  deployer -[does]-> decide.after.reported-deploy
+  decide.after.reported-deploy -[uses]-> product.ploeg
+  product.ploeg -[does]-> decide.after.match-deploy
+  decide.after.match-deploy -[uses]-> forge
+  product.unfold -[does]-> decide.after.track
+  decide.after.track -[uses]-> product.ploeg
+}
+
+views {
+  dynamic view decide_judge {
+    title 'Look and decide'
+    variant sequence
+    developer -> product.unfold 'See what is ready' {
+      notes '[[decide.judge.open-now]]'
+    }
+    developer -> product.unfold 'Read what was checked' {
+      notes '[[decide.judge.evidence]]'
+    }
+    developer -> forge 'Merge the pull request' {
+      notes '[[decide.judge.merge]]'
+    }
+    developer -> forge 'Ask for changes' {
+      notes '[[decide.judge.ask-changes]]'
+    }
+    developer -> product.unfold 'Send it back from Unfold' {
+      notes '[[decide.judge.send-back]]'
+    }
+  }
+
+  dynamic view decide_watch {
+    title 'Keep the pull request healthy'
+    variant sequence
+    product.ploeg -> forge 'Look at every open pull request' {
+      notes '[[decide.watch.poll]]'
+    }
+    product.ploeg -> product.ploeg 'Take it back when checks turn red' {
+      notes '[[decide.watch.ci-red]]'
+    }
+    product.ploeg -> product.ploeg 'Return it when checks pass again' {
+      notes '[[decide.watch.ci-green]]'
+    }
+    product.ploeg -> product.ploeg 'Solve a merge conflict' {
+      notes '[[decide.watch.rebase]]'
+    }
+  }
+
+  dynamic view decide_sign-off {
+    title 'Record what the client thinks'
+    variant sequence
+    administrator -> product.unfold 'Choose which files need the client' {
+      notes '[[decide.sign-off.choose-paths]]'
+    }
+    product-owner -> product.unfold 'Record "looks good" or "needs changes"' {
+      notes '[[decide.sign-off.record]]'
+    }
+    product.unfold -> product.unfold 'Drop it after a new push' {
+      notes '[[decide.sign-off.expire]]'
+    }
+    product.unfold -> forge 'Show it on the pull request' {
+      notes '[[decide.sign-off.comment]]'
+    }
+  }
+
+  dynamic view decide_after {
+    title 'After the merge'
+    variant sequence
+    product.ploeg -> tracker 'Close the ticket' {
+      notes '[[decide.after.done]]'
+    }
+    deployer -> product.ploeg 'Report a deployment' {
+      notes '[[decide.after.reported-deploy]]'
+    }
+    product.ploeg -> forge 'Find the changes in it' {
+      notes '[[decide.after.match-deploy]]'
+    }
+    product.unfold -> product.ploeg 'Show how far the change is' {
+      notes '[[decide.after.track]]'
+    }
+  }
+}
