@@ -182,7 +182,7 @@ function reference() {
     '',
     '## In the Helm chart',
     '',
-    `The chart renders \`config:\` from its values into the file, and its [values.schema.json](../../ops/helm/unfold/values.schema.json) holds the same keys, types and limits, so \`helm lint\` and \`helm template\` stop on a misspelt key or a wrong value; a missing required key is reported by Unfold at startup. It writes ${Object.keys(chartOwned).map(key => code(key)).join(', ')} and ${Object.entries(chartOwnedNested).flatMap(([block, keys]) => Object.keys(keys).map(key => code(`${block}.${key}`))).join(', ')} itself and refuses them under \`config:\`. It also sets \`baseUrl\` when the chart value \`baseUrl\` is set, and \`delivery\` and \`decider\` from their own chart values when those are enabled.`,
+    `The chart renders \`config:\` from its values into the file, and its [values.schema.json](../../ops/helm/unfold/values.schema.json) holds the same keys, types and limits, so \`helm lint\` and \`helm template\` stop on a misspelt key or a wrong value; the same goes for every other value of the chart. A missing required key is reported by Unfold at startup. It writes ${Object.keys(chartOwned).map(key => code(key)).join(', ')} and ${Object.entries(chartOwnedNested).flatMap(([block, keys]) => Object.keys(keys).map(key => code(`${block}.${key}`))).join(', ')} itself and refuses them under \`config:\`. It also sets \`baseUrl\` when the chart value \`baseUrl\` is set, and \`delivery\` and \`decider\` from their own chart values when those are enabled.`,
     '',
     '## Environment variables',
     '',

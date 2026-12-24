@@ -1,1 +1,13 @@
-breaks: []
+breaks:
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/additionalProperties
+    adr: apps/unfold/docs/adrs/0079-the-chart-refuses-a-value-it-does-not-have.md
+    without_warning: No stable release exists yet, and a value the chart does not have never did anything.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/image/additionalProperties
+    adr: apps/unfold/docs/adrs/0079-the-chart-refuses-a-value-it-does-not-have.md
+    without_warning: No stable release exists yet, and a value the chart does not have never did anything.
+  - surface: apps/unfold/ops/helm/unfold
+    pointer: /schema/properties/ingress/additionalProperties
+    adr: apps/unfold/docs/adrs/0079-the-chart-refuses-a-value-it-does-not-have.md
+    without_warning: No stable release exists yet, and a value the chart does not have never did anything.
