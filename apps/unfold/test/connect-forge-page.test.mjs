@@ -107,13 +107,28 @@ test('a broken connection shows its repair first and pauses its repositories', (
   const broken = { connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })], accounts: [account({ group: 'acme/web' })], repositories: [added('r1', 'acme/web/shop')] };
   const gitlab = show('gitlab', broken);
   assert.match(gitlab, /GitLab no longer accepts Unfold’s token/);
-  assert.match(gitlab, /data-connection="c1"/);
-  assert.match(gitlab, /value="acme\/web"/);
   assert.match(gitlab, />Paused</);
+  assert.equal(buttons(gitlab)[0], 'Reconnect');
+  const form = show('gitlab', broken, { replacing: 'c1' });
+  assert.match(form, /data-form="forge-token"[^>]*data-connection="c1"/);
+  assert.match(form, /value="acme\/web"/);
   assert.ok(!buttons(gitlab).includes('Add a repository'));
+  const ownAccount = show('gitlab', { connections: [connection({ state: 'invalid', invalidReason: 'credential_refused', method: 'token' })] }, { replacing: 'c1' });
+  assert.match(ownAccount, /Make a new token for the GitLab account <strong>acme<\/strong>/);
   const github = show('github', { ...broken, apps: [{ id: 'app-1' }] });
   assert.match(github, /data-action="forge-install" data-app="app-1" data-connection="c1"/);
   assert.match(show('gitlab', { ...broken, manage: false }), /Ask an administrator to connect GitLab again/);
+});
+
+test('while the only connection is broken, another group or organisation can still be connected, and no form is open that would repair the wrong one', () => {
+  const broken = { connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })], accounts: [account({ group: 'acme/web' })] };
+  assert.doesNotMatch(show('gitlab', broken), /data-form/);
+  assert.ok(buttons(show('gitlab', broken)).includes('Connect another group'));
+  const another = show('gitlab', broken, { another: true });
+  assert.equal(another.match(/data-form/g).length, 1);
+  assert.doesNotMatch(another, /<form[^>]*data-connection/, 'the token would go to the broken connection');
+  assert.doesNotMatch(another, /value="acme\/web"/, 'the group of the broken connection is filled in for the new one');
+  assert.ok(buttons(show('github', { ...broken, apps: [{ id: 'app-1' }] })).includes('Connect another organisation'));
 });
 
 test('beside a working connection a broken one asks before it opens its form, and only one form is open', () => {

@@ -491,7 +491,7 @@ export class Onboarding {
     const uncapped = (teams ?? []).filter(team => team.spendCap === null);
     const unreported = (teams ?? []).filter(team => team.spendCap === undefined);
     if (!teams?.length) lines.push({ id: 'install-spend-cap', stage: 1, title: 'The Team has a spend cap', status: teams === null ? 'unknown' : 'pending', text: 'Needs a Team first.' });
-    else if (uncapped.length) lines.push({ id: 'install-spend-cap', stage: 1, title: 'The Team has a spend cap', status: 'problem', text: `${list(uncapped.map(team => team.id))} ${uncapped.length === 1 ? 'has' : 'have'} no spend cap, so Unfold starts no onboarding work for ${uncapped.length === 1 ? 'it' : 'them'}.`, install: installValues[1].value, fix: manage ? 'Ask your installer to set the Team’s spend cap.' : askAdmin });
+    else if (uncapped.length) lines.push({ id: 'install-spend-cap', stage: 1, title: 'The Team has a spend cap', status: uncapped.length === teams.length ? 'problem' : 'warning', text: `${list(uncapped.map(team => team.id))} ${uncapped.length === 1 ? 'has' : 'have'} no spend cap, so Unfold starts no onboarding work for ${uncapped.length === 1 ? 'it' : 'them'}.`, install: installValues[1].value, fix: manage ? 'Ask your installer to set the Team’s spend cap.' : askAdmin });
     else if (unreported.length) lines.push({ id: 'install-spend-cap', stage: 1, title: 'The Team has a spend cap', status: 'unknown', text: 'This Ploeg does not report Team spend caps.', install: installValues[1].value });
     else lines.push({ id: 'install-spend-cap', stage: 1, title: 'The Team has a spend cap', status: 'ok', text: `${list(teams.map(cap))}.` });
 

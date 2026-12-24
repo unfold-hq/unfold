@@ -205,7 +205,7 @@ export default {
     'forge-reload': reload,
     'forge-way': control => { Object.assign(view, { way: control.dataset.way, formError: '' }); render(); focus('forge-way'); },
     'forge-install': control => toGitHub(`install-${control.dataset.app}`, { method: 'install', app: control.dataset.app, ...(control.dataset.connection ? { connection: control.dataset.connection } : {}) }),
-    'forge-another': () => { Object.assign(view, { another: !view.another, picking: false, replacing: '', formError: '', way: view.another ? '' : 'new' }); render(); focus(view.another ? 'forge-connect-title' : 'forge-another'); },
+    'forge-another': () => { Object.assign(view, { another: !view.another, picking: false, replacing: '', formError: '', group: '', way: view.another ? '' : 'new' }); render(); focus(view.another ? 'forge-connect-title' : 'forge-another'); },
     'forge-replace': control => { Object.assign(view, { replacing: view.replacing === control.dataset.connection ? '' : control.dataset.connection, another: false, formError: '', way: '', group: '' }); render(); focus('forge-token'); },
     'forge-open': openPicker,
     'forge-close': () => { view.picking = false; render(); focus('forge-open'); },

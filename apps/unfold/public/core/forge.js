@@ -66,7 +66,7 @@ function gitlabForm(view, { submit, repairing = null }) {
   const open = button({ label: 'Make a token in GitLab', href: data.tokenPage, external: true, size: 'sm' });
   const how = own
     ? `${steps([`<p>Make a token as an Owner of your GitLab group. The name and the permission are filled in; let it expire tomorrow.</p>${open}`, 'Paste it here.'])}`
-    : `<p>Use a GitLab account that only Unfold signs in with. Make it Maintainer of the projects agents may work in, and give its token the scope <code>api</code>. <a href="${escape(data.serviceAccountDocs)}" target="_blank" rel="noopener noreferrer">GitLab’s page about service accounts</a></p>`;
+    : `<p>${repairing ? `Make a new token for the GitLab account <strong>${escape(accountOf(repairing))}</strong>, with the scope <code>api</code>.` : 'Use a GitLab account that only Unfold signs in with. Make it Maintainer of the projects agents may work in, and give its token the scope <code>api</code>.'} <a href="${escape(data.serviceAccountDocs)}" target="_blank" rel="noopener noreferrer">GitLab’s page about service accounts</a></p>`;
   const why = own ? disclosure({ summary: 'What does Unfold do with my token?', plain: true, body: '<p>With it, Unfold makes a GitLab account of its own that is Maintainer of your group. Then it revokes your token. Agents work as that account and never as you.</p>' }) : '';
   const swap = other ? button({ id: 'forge-way', label: own ? 'I already have a service account' : 'Let Unfold make the account', size: 'sm', variant: 'ghost', action: 'forge-way', data: { way: other.method } }) : '';
   return `${notAllowed(way)}${how}<form data-form="forge-token" data-way="${escape(way.method)}" class="connect-form"${repairing ? ` data-connection="${escape(repairing.id)}"` : ''}>${group}${token}${button({ type: 'submit', label: submit, variant: 'primary', busy: view.busy === 'connect' })}</form>${why}${swap}`;
@@ -118,7 +118,7 @@ const forges = {
     another: 'Connect another group',
     connected: 'Connected as',
     waiting: connection => ({ title: `GitLab still has to approve ${accountOf(connection)}`, text: 'After that, you choose the repositories here.' }),
-    repair: (view, connection) => ({ title: connection.state === 'token_missing' ? 'Unfold’s GitLab token is missing' : gitlabBroken[connection.invalidReason] ?? `The GitLab connection stopped working${connection.invalidReason ? ` (${connection.invalidReason})` : ''}`, text: 'Connect it again. Your repositories stay as they are.', reconnects: true }),
+    repair: (view, connection) => ({ title: connection.state === 'token_missing' ? 'Unfold’s GitLab token is missing' : gitlabBroken[connection.invalidReason] ?? `The GitLab connection stopped working${connection.invalidReason ? ` (${connection.invalidReason})` : ''}`, text: `Connect ${accountOf(connection)} again. Its repositories stay as they are.`, reconnects: true }),
     limited: 'Agents need Unfold’s account to be Maintainer of a project, with a token that has the scope api. If adding a repository fails, check those two.',
     missing: (view, connection) => ({ text: `Not in the list? Make ${accountOf(connection)} a Maintainer of it in GitLab, then look again.`, actions: '' }),
     change: (view, connection) => connection.method === 'token' ? button({ label: 'Replace the token', size: 'sm', variant: 'ghost', action: 'forge-replace', data: { connection: connection.id } }) : '',
@@ -128,12 +128,6 @@ const forges = {
 
 /** What a Connect page says about its forge: its name, its subtitle, and what disconnecting leaves behind. */
 export const forgeWords = kind => forges[kind];
-
-function reconnecting(view) {
-  const connections = connectionsOf(view.data);
-  if (view.replacing) return connections.find(entry => entry.id === view.replacing);
-  return connections.some(works) || view.another ? undefined : connections.find(entry => entry.source === 'runtime' && !['removed', 'awaiting_consent'].includes(entry.state));
-}
 
 function brokenConnection(view, connection) {
   const { data } = view;
@@ -148,8 +142,8 @@ function brokenConnection(view, connection) {
   if (!data.manage) return callout({ tone: 'danger', title, body: `<p>Ask an administrator to connect ${forge.name} again.</p>` });
   if (connection.source === 'static') return callout({ tone: 'danger', title, body: '<p>The installation’s configuration makes this connection. Ask the person who installed Unfold to repair it.</p>' });
   if (!reconnects) return callout({ tone: 'danger', title, body: `<p>${escape(text)}</p>${formError(view)}`, actions });
-  const open = reconnecting(view) === connection;
-  const reconnect = open ? '' : button({ label: 'Reconnect', size: 'sm', action: 'forge-replace', data: { connection: connection.id } });
+  const open = view.replacing === connection.id;
+  const reconnect = open ? '' : button({ label: 'Reconnect', ariaLabel: `Reconnect ${accountOf(connection)}`, size: 'sm', variant: 'primary', action: 'forge-replace', data: { connection: connection.id } });
   return `${callout({ tone: 'danger', title, body: `<p>${escape(text)}</p>`, actions: reconnect })}${open ? card('forge-reconnect-title', `Reconnect ${accountOf(connection)}`, gitlabForm(view, { submit: 'Reconnect', repairing: connection })) : ''}`;
 }
 
@@ -283,8 +277,8 @@ export function forgeMarkup(view) {
   if (stop) return stop;
   const connections = connectionsOf(data);
   if (!connections.length) return `${aftermath(view)}${card('forge-connect-title', forge.connectTitle, forge.form(view))}`;
-  const another = view.another ? `${card('forge-connect-title', forge.another, forge.form(view))}${button({ label: 'Cancel', action: 'forge-another' })}` : '';
-  const more = data.manage && !view.another && usableOf(data).length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
+  const another = view.another ? `${card('forge-connect-title', forge.another, forge.form(view))}<div class="connect-actions">${button({ label: 'Cancel', action: 'forge-another' })}</div>` : '';
+  const more = !view.another && data.connections.length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
   return `${aftermath(view)}${connections.map(connection => brokenConnection(view, connection)).join('')}${added(view)}${repositoriesCard(view)}${pickerCard(view)}${another}${connections.map(connection => accountLine(view, connection)).join('')}${more}`;
 }
 
