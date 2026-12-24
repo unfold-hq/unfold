@@ -152,6 +152,27 @@ export function schemaProblems(schema: Schema, value: unknown, root: Schema = sc
   return found.map(({ path, message }) => ({ path, message }));
 }
 
+function collectDeprecated(schema: Schema, value: unknown, path: string, root: Schema, out: SchemaProblem[]): void {
+  const forms = [...(schema.$ref === undefined ? [] : [resolve(root, schema.$ref)]), ...((schema.anyOf ?? []) as Schema[])];
+  for (const form of forms) collectDeprecated(form, value, path, root, out);
+  if (Array.isArray(value) && plainObject(schema.items)) value.forEach((item, index) => collectDeprecated(schema.items as Schema, item, pointer(path, index), root, out));
+  if (!plainObject(value)) return;
+  const properties = (schema.properties ?? {}) as Record<string, Schema>;
+  for (const [key, item] of Object.entries(value)) {
+    const at = pointer(path, key);
+    const property = Object.hasOwn(properties, key) ? properties[key] : plainObject(schema.additionalProperties) ? schema.additionalProperties : {};
+    if (property.deprecated === true && !out.some(found => found.path === at)) out.push({ path: at, message: String(property.description ?? 'This setting is deprecated.') });
+    collectDeprecated(property, item, at, root, out);
+  }
+}
+
+/** Every deprecated setting `value` still uses, in document order, with what the schema says about it. */
+export function deprecatedSettings(schema: Schema, value: unknown): SchemaProblem[] {
+  const found: SchemaProblem[] = [];
+  collectDeprecated(schema, value, '', schema, found);
+  return found;
+}
+
 let cached: Schema | undefined;
 
 /** The parsed configuration schema, read once. */
