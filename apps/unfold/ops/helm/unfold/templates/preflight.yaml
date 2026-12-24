@@ -3,6 +3,10 @@
 {{- $clusterName := printf "%s-%s" .Release.Namespace $name }}
 {{- $namespaces := list .Values.workspaceNamespace }}
 {{- if .Values.delivery.enabled }}{{- $namespaces = append $namespaces .Values.delivery.verifier.namespace }}{{- end }}
+{{- $secretNames := dict .Release.Namespace (list) .Values.workspaceNamespace (list) }}
+{{- range (fromJsonArray (include "unfold.preflightSecrets" .)) }}
+{{- $_ := set $secretNames .namespace (append (get $secretNames .namespace) .name | uniq) }}
+{{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -43,6 +47,35 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: {{ $clusterName }}
+{{- range $namespace, $names := $secretNames }}
+{{- if and $names (or (eq $namespace $.Release.Namespace) (lookup "v1" "Namespace" "" $namespace)) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $clusterName }}
+  namespace: {{ $namespace }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: {{- toYaml $names | nindent 6 }}
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $clusterName }}
+  namespace: {{ $namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $clusterName }}
+{{- end }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Pod

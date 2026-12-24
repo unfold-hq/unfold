@@ -133,33 +133,3 @@ app.kubernetes.io/component: test
 {{- define "unfold.installs" -}}
 {{- if ne (toString .Values.install) "false" -}}true{{- end -}}
 {{- end -}}
-
-{{- define "unfold.runtimeClassed" -}}
-{{- $picked := pick . "name" "runtimeClassName" -}}
-{{- with get . "sandbox" -}}{{- $_ := set $picked "sandbox" (pick . "runtimeClassName") -}}{{- end -}}
-{{- toJson $picked -}}
-{{- end -}}
-
-{{- define "unfold.preflightExecutor" -}}
-{{- $executor := . -}}
-{{- $teams := list -}}
-{{- range $team := (default (list) (get $executor "teams")) -}}
-{{- $roles := list -}}
-{{- range (default (list) (get $team "roles")) -}}{{- $roles = append $roles (fromJson (include "unfold.runtimeClassed" .)) -}}{{- end -}}
-{{- $teams = append $teams (set (fromJson (include "unfold.runtimeClassed" $team)) "roles" $roles) -}}
-{{- end -}}
-{{- toJson (merge (dict "teams" $teams) (pick $executor "enabled" "type") (fromJson (include "unfold.runtimeClassed" $executor))) -}}
-{{- end -}}
-
-{{- define "unfold.preflightValues" -}}
-{{- $picked := pick .Values "mode" "storage" "workspaceNamespace" "createWorkspaceNamespace" "workspaceStorageClass" "workspaceProvisioner" "workspacePodRuntimeClassName" "workspaceRuntimeClassName" "workspaceAllowUnsandboxed" -}}
-{{- $verifier := .Values.delivery.verifier -}}
-{{- $ploeg := default (dict) .Values.ploeg -}}
-{{- $monitoring := default (dict) (get $ploeg "monitoring") -}}
-{{- $admission := default (dict) (get (default (dict) (get $ploeg "security")) "workerAdmission") -}}
-{{- $_ := set $picked "ingress" (pick .Values.ingress "enabled" "className" "host") -}}
-{{- $_ := set $picked "delivery" (dict "enabled" .Values.delivery.enabled "runtimeClassName" $verifier.runtimeClassName "namespace" $verifier.namespace "createNamespace" $verifier.createNamespace) -}}
-{{- $_ := set $picked "externalSecrets" (dict "enabled" .Values.externalSecrets.enabled) -}}
-{{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "executor" (fromJson (include "unfold.preflightExecutor" (default (dict) (get $ploeg "executor")))) "admittedRuntimeClasses" (default (list) (get $admission "runtimeClassNames")) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
-{{- toJson $picked -}}
-{{- end -}}

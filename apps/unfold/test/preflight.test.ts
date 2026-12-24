@@ -15,7 +15,9 @@ const values = (overrides: Partial<PreflightValues> = {}): PreflightValues => ({
   workspaceAllowUnsandboxed: false,
   delivery: { enabled: false, runtimeClassName: 'kata', namespace: 'unfold-verifier', createNamespace: true },
   externalSecrets: { enabled: false },
-  ploeg: { enabled: true, executor: { teams: [] }, admittedRuntimeClasses: [], monitoring: {} },
+  secrets: [],
+  passwordSignIn: false,
+  ploeg: { enabled: true, namesConsumers: true, executorTypes: [], runtimeClasses: [], monitoring: {} },
   ...overrides,
 });
 const facts = (overrides: Partial<ClusterFacts> = {}): ClusterFacts => ({
@@ -26,6 +28,7 @@ const facts = (overrides: Partial<ClusterFacts> = {}): ClusterFacts => ({
   runtimeClasses: [{ name: 'crun', handler: 'crun', nodeSelector: {} }, { name: 'kata', handler: 'kata-qemu', nodeSelector: {} }],
   nodes: [{ name: 'one', labels: { sandbox: 'yes' }, ready: true }, { name: 'two', labels: {}, ready: true }],
   namespaces: { 'unfold-workspaces': { exists: false } },
+  secrets: {},
   ...overrides,
 });
 const about = (findings: Finding[], subject: string) => {
@@ -85,25 +88,23 @@ test('the sandbox provisioner reads its own RuntimeClass value and needs agent-s
 test('every RuntimeClass Ploeg and the verifier name is checked at its own path', () => {
   const findings = checkCluster(values({
     delivery: { enabled: true, runtimeClassName: 'gone', namespace: 'unfold-verifier', createNamespace: true },
-    ploeg: { enabled: true, monitoring: {}, admittedRuntimeClasses: ['kata', 'gone'], executor: { runtimeClassName: 'kata', teams: [{ name: 'delivery', sandbox: { runtimeClassName: 'gone' }, roles: [{ name: 'reviewer', runtimeClassName: 'gone' }] }] } },
+    ploeg: { enabled: true, namesConsumers: true, monitoring: {}, executorTypes: [], runtimeClasses: [{ value: 'ploeg.executor.runtimeClassName', name: 'kata' }, { value: 'ploeg.executor.teams[0].plan[1].roles[0].runtimeClassName', name: 'gone' }] },
   }), facts({ namespaces: { 'unfold-workspaces': { exists: false }, 'unfold-verifier': { exists: false } } }));
   assert.deepEqual(findings.filter(({ status }) => status === 'FAIL').map(({ subject }) => subject), [
     'delivery.verifier.runtimeClassName',
-    'ploeg.executor.teams[delivery].sandbox.runtimeClassName',
-    'ploeg.executor.teams[delivery].roles[reviewer].runtimeClassName',
-    'ploeg.security.workerAdmission.runtimeClassNames[1]',
+    'ploeg.executor.teams[0].plan[1].roles[0].runtimeClassName',
   ]);
   assert.equal(about(findings, 'ploeg.executor.runtimeClassName').status, 'PASS');
 });
 
 test('a component is asked for only when a value turns it on', () => {
-  const executor = (type?: string) => values({ ploeg: { enabled: true, executor: { enabled: true, type }, admittedRuntimeClasses: [], monitoring: { serviceMonitor: true } }, externalSecrets: { enabled: true } });
-  const findings = checkCluster(executor(), facts({ apis: ['external-secrets.io/v1beta1'] }));
+  const executor = (...executorTypes: string[]) => values({ ploeg: { enabled: true, namesConsumers: true, executorTypes, runtimeClasses: [], monitoring: { serviceMonitor: true } }, externalSecrets: { enabled: true } });
+  const findings = checkCluster(executor('keda'), facts({ apis: ['external-secrets.io/v1beta1'] }));
   says(about(findings, 'ploeg.executor.type'), 'FAIL', /keda\.sh\/v1alpha1/, /ploeg\.executor\.type: cronjob/);
   says(about(findings, 'externalSecrets.enabled'), 'FAIL', /external-secrets\.io\/v1, .*too old/, /0\.17 or later/);
   says(about(findings, 'ploeg.monitoring.serviceMonitor.enabled'), 'FAIL', /Prometheus Operator/);
   assert.deepEqual(checkCluster(executor('cronjob'), facts()).filter(({ subject }) => subject === 'ploeg.executor.type'), []);
-  assert.deepEqual(checkCluster({ ...executor(), ploeg: { ...executor().ploeg, enabled: false } }, facts()).filter(({ subject }) => subject.startsWith('ploeg.')), [], 'a Ploeg these values do not install needs nothing here');
+  assert.deepEqual(checkCluster({ ...executor('keda'), ploeg: { ...executor('keda').ploeg, enabled: false } }, facts()).filter(({ subject }) => subject.startsWith('ploeg.')), [], 'a Ploeg these values do not install needs nothing here');
 });
 
 test('the workspace namespace must not exist already unless Helm owns it or the chart leaves it alone', () => {
@@ -136,10 +137,15 @@ test('the reader keeps what the API server answers and turns a refused read into
     '/api/v1/nodes': { items: [{ metadata: { name: 'one', labels: { sandbox: 'yes' } }, status: { conditions: [{ type: 'Ready', status: 'True' }] } }] },
     '/api/v1/namespaces/unfold-workspaces': { metadata: { annotations: { 'meta.helm.sh/release-name': 'unfold' } } },
     '/api/v1/namespaces/unfold-verifier': undefined,
+    '/api/v1/namespaces/unfold/secrets/ploeg-app': { data: { uri: Buffer.from('postgresql://ploeg:not-in-a-fact@db/app').toString('base64') } },
+    '/api/v1/namespaces/unfold/secrets/gone': undefined,
   };
   const client = { request: async (path: string) => { if (!(path in answers)) throw new Error('forbidden'); return answers[path]; } };
-  const read = await readCluster(client, values({ delivery: { enabled: true, runtimeClassName: 'kata', namespace: 'unfold-verifier', createNamespace: true } }));
-  assert.deepEqual(read, {
+  const read = await readCluster(client, values({ delivery: { enabled: true, runtimeClassName: 'kata', namespace: 'unfold-verifier', createNamespace: true }, secrets: ['ploeg-app', 'ploeg-app', 'gone', 'refused'].map(name => ({ value: 'any', namespace: 'unfold', name })) }));
+  assert.doesNotMatch(JSON.stringify(read), /not-in-a-fact/);
+  const { secrets, ...cluster } = read;
+  assert.deepEqual([secrets['unfold/ploeg-app']?.keys.uri.bytes, secrets['unfold/gone']?.exists, secrets['unfold/refused']], [39, false, null]);
+  assert.deepEqual(cluster, {
     version: 'v1.33.5',
     apis: ['keda.sh/v1alpha1'],
     ingressClasses: [{ name: 'traefik', isDefault: true }],
