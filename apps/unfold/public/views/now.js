@@ -8,6 +8,7 @@ import { plural } from '../core/format.js';
 import { shell } from '../shell.js';
 import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
 import { live } from '../core/live.js';
+import { nowPace, restingPace } from '../core/pace.js';
 import { prefs } from '../core/prefs.js';
 import { applyNowCounts } from '../core/counts.js';
 import { loadSnoozes, snooze, snoozeKey, unsnooze } from '../core/snoozes.js';
@@ -25,7 +26,7 @@ import { startWorkButton } from './start-work.js';
 import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
 
 const baselineKey = 'unfold.nowSince';
-const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
+const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
 
 onForget(() => Object.assign(view, { handed: null, snoozeOpen: null, showSnoozed: false, showOlder: false }));
 
@@ -259,6 +260,16 @@ async function loadHanded(fresh) {
 
 if (globalThis.window) window.addEventListener(permissionsChangedEvent, () => { if (onNow()) void loadLinked(); });
 
+function loadParts(fresh) {
+  view.partsAt = Date.now();
+  loadSummary(fresh);
+  loadAsks();
+  loadLinked();
+  loadHanded(fresh);
+}
+
+const signature = ({ data, error }) => JSON.stringify([data, error], (key, value) => key === 'fetchedAt' ? undefined : value);
+
 async function loadNow(mode = 'open') {
   const request = ++view.request;
   const fresh = mode === 'manual';
@@ -266,10 +277,9 @@ async function loadNow(mode = 'open') {
   view.refreshing = mode !== 'live' && Boolean(view.data);
   if (mode !== 'live' && onNow()) renderNow();
   const heldBefore = visibleNow(view.data, view.shown).held;
-  loadSummary(fresh);
-  loadAsks();
-  loadLinked();
-  loadHanded(fresh);
+  const before = signature(view);
+  const parts = mode !== 'live' || Date.now() - view.partsAt >= restingPace;
+  if (parts) loadParts(fresh);
   try {
     const [data] = await Promise.all([api(`/api/ploeg/now${fresh ? '?refresh=1' : ''}`), loadSnoozes()]);
     if (request !== view.request) return;
@@ -289,7 +299,7 @@ async function loadNow(mode = 'open') {
     if (request === view.request) {
       view.loading = false;
       view.refreshing = false;
-      if (onNow()) renderNow();
+      if (onNow() && (parts || signature(view) !== before)) renderNow();
       view.keepFocus = false;
     }
   }
@@ -662,7 +672,7 @@ function startKeys(event) {
   return true;
 }
 
-live.register('now', { interval: 30000, refresh: () => loadNow('live') });
+live.register('now', { interval: () => nowPace(view.data), refresh: () => loadNow('live') });
 
 /** The Now page: the "Since you were away" digest, what waits on you, what runs now and what finished recently, across every Team you can read. `j`/`k` move between rows, Enter opens one and `o` opens its pull request or task. Refreshes every 30 seconds and holds new rows behind an "N new" button. */
 export default {

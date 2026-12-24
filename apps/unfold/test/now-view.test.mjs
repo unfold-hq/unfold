@@ -172,7 +172,7 @@ test('what waits on you lists the most recently updated Work Item first, proposa
 
 test('every moment is a time element, and a running Run shows its elapsed time as a duration', () => {
   const html = nowMarkup(view(), options, nowAt);
-  assert.match(html, /<time class="num" datetime="PT30M" title="Started [\d-]+ [\d:]+">30 min<\/time>/);
+  assert.match(html, /<time class="num" datetime="PT30M" data-elapsed-since="\d+" title="Started [\d-]+ [\d:]+">30 min 00 s<\/time>/);
   assert.match(html, /<h2 class="now-digest-title" id="now-digest-title">Since <time class="num" datetime="2026-09-20T09:10:00\.000Z" title="[^"]+">\d\d:\d\d<\/time><span class="now-digest-ago"> · <time[^>]*>50 min ago<\/time><\/span><\/h2>/);
   assert.match(html, /<span class="now-when-label">Updated <\/span><time class="num" datetime="2026-09-20T09:00:00\.000Z"/);
 });

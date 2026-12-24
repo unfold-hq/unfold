@@ -335,7 +335,7 @@ test('a Run row shows state and outcome, verdict, failure, Work Item, Role, timi
   assert.deepEqual([...html.matchAll(/<li class="runs-card" data-run-id="(\d+)"/g)].map(match => match[1]), ['64', '63', '62', '61']);
   assert.match(html, /<span class="live-dot" aria-hidden="true"><\/span>Running/);
   assert.match(html, /<thead><tr><th scope="col">Status<\/th><th scope="col">Work Item<\/th><th scope="col">Started<\/th><th scope="col">Spend<\/th><th scope="col">Model<\/th><\/tr><\/thead>/);
-  assert.match(html, /<td class="runs-started"><time class="num" datetime="2026-09-10T08:54:00\.000Z" title="Started [^"]+">Running for 6 min<\/time><\/td>/);
+  assert.match(html, /<td class="runs-started"><span class="num">Running for <time class="num" datetime="PT6M" data-elapsed-since="\d+" title="Started [^"]+">6 min 00 s<\/time><\/span><\/td>/);
   assert.doesNotMatch(html, /6 min ago/);
   assert.match(html, /Observed, not settled/);
   assert.match(html, /aria-valuetext="US\$\s0,42 observed so far of US\$\s1,50 authorized"/);

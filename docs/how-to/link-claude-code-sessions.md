@@ -257,7 +257,7 @@ Your terminal keeps working while the hook waits. We checked this on Claude Code
 
 So the first answer applies, wherever it comes from. In sessions that cannot show a prompt, such as `claude -p` runs, Claude Code denies the tool when no hook decides, so an answer from Unfold is the only way to allow it there. When a deny rule in your settings matches the tool, it still applies, even when you allow from Unfold. Claude Code runs no `PermissionRequest` hook for a sandboxed command's network request, so those prompts can only be answered in the terminal. A prompt from a subagent may not be in the session's transcript; if you answer it in the terminal, Unfold keeps showing it until the wait ends, and answering it there then changes nothing.
 
-Now and the fleet board refresh every 30 seconds, so a prompt can take that long to appear. A session's page shows the prompts when it opens.
+Now and the fleet board look for prompts every 30 seconds, so a prompt can take that long to appear. A session's page shows the prompts when it opens.
 
 ### What the summary contains
 

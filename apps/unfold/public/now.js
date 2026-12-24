@@ -2,6 +2,7 @@ import { ploegStatusFrom } from './core/counts.js';
 import { escape, safeUrl } from './core/dom.js';
 import { icon } from './core/icons.js';
 import * as format from './core/format.js';
+import { elapsedTag } from './core/elapsed.js';
 import { outcomeOf, verdict as verdictMeta, runFailure, runFailureText, workItemState, tileDetail, unreportedOutcome, stoppedWorkIds } from './core/states.js';
 import { listReason, reasonGlyph, routingWarning, needsYouBlocks, waitingGroup, sessionDriven, sessionReason, failedRunsFault, infraFault, retryCaution } from './core/reasons.js';
 import { workItemRef, reasonBand, mergeStateView } from './ploeg.js';
@@ -79,15 +80,6 @@ function timeTag(value, text) {
   const at = moment(value);
   if (at === null) return escape(text);
   return `<time class="num" datetime="${escape(new Date(at).toISOString())}" title="${escape(format.dateTime(at))}">${escape(text)}</time>`;
-}
-
-function elapsedTag(started, now) {
-  const seconds = Math.max(0, Math.round((now - started) / 1000));
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds % 3600 / 60);
-  const rest = seconds % 60;
-  const iso = `PT${hours ? `${hours}H` : ''}${minutes ? `${minutes}M` : ''}${rest || (!hours && !minutes) ? `${rest}S` : ''}`;
-  return `<time class="num" datetime="${iso}" title="${escape(`Started ${format.dateTime(started)}`)}">${escape(format.duration(seconds))}</time>`;
 }
 
 export { reasonGlyph };

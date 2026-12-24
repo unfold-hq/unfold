@@ -97,6 +97,7 @@ test('relative time is compact English and turns absolute after seven days', () 
 test('durations read as seconds, minutes, hours and days with a padded minor unit', () => {
   assert.equal(duration(45), '45 s');
   assert.equal(duration(44.6), '45 s');
+  assert.equal(duration(63), '1 min 03 s');
   assert.equal(duration(720), '12 min');
   assert.equal(duration(3900), '1 h 05 min');
   assert.equal(duration(7200), '2 h 00 min');

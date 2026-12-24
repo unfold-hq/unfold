@@ -4,6 +4,7 @@ import { api, unauthorized } from '../core/api.js';
 import { $, renderHtml, notify, announce, safeUrl, download } from '../core/dom.js';
 import { buildHash } from '../core/route.js';
 import { live } from '../core/live.js';
+import { itemPace, restingPace } from '../core/pace.js';
 import { prefs } from '../core/prefs.js';
 import { money, plural } from '../core/format.js';
 import { singleKeyAllowed, isTyping } from '../core/keys.js';
@@ -30,7 +31,6 @@ import { tracksRangeEvent } from '../core/time-cursor.js';
 const lanes = ploegLanes.map(lane => lane.id);
 const itemPath = /^work\/([1-9][0-9]{0,19})$/;
 const runPath = /^[1-9][0-9]{0,19}$/;
-const liveInterval = 30000;
 const reviewFactLimit = 12;
 const logInterval = 5000;
 const logLineCap = 2000;
@@ -39,9 +39,9 @@ const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
 const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
-const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, pendingRun: null, pendingAnswer: false, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, pendingRun: null, pendingAnswer: false, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, pendingRun: null, pendingAnswer: false, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
+onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, pendingRun: null, pendingAnswer: false, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -636,7 +636,8 @@ function exportActions(button) {
   announce(`Downloaded ${plural(rows.length, 'action')}`);
 }
 
-async function loadDetail(id, { fresh = false, quiet = false } = {}) {
+function loadDetailParts(id, { fresh = false } = {}) {
+  work.partsAt = Date.now();
   void loadCard(id, { fresh });
   void loadStream(id, { fresh });
   void loadContext(id, { fresh });
@@ -644,15 +645,23 @@ async function loadDetail(id, { fresh = false, quiet = false } = {}) {
   void loadActions(id);
   void loadTrace(id, { fresh });
   void loadLinked(id);
+}
+
+const partsDue = () => Date.now() - work.partsAt >= restingPace;
+
+async function loadDetail(id, { fresh = false, quiet = false } = {}) {
+  const parts = !quiet || fresh || partsDue();
+  if (parts) loadDetailParts(id, { fresh });
   const request = ++work.detailRequest;
   let changed = !quiet;
   if (!quiet) { state.ploegDetailLoading = true; state.ploegDetailError = ''; if (state.ploegDetail?.item.id !== id) state.ploegDetail = null; renderWork(); }
   try {
     const detail = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}${fresh ? '?refresh=1' : ''}`);
     if (request !== work.detailRequest || !visible() || work.detailId !== id) return;
-    if (signature(detail) !== signature(state.ploegDetail)) changed = true;
+    if (signature(detail) !== signature(state.ploegDetail)) { changed = true; if (!parts) loadDetailParts(id); }
     state.ploegDetail = detail;
     state.ploegDetailError = '';
+    live.touch('work');
     if (detail.item.waitingForClient && String(detail.item.waitingForClient.actsFor) === String(state.bootstrap?.user?.id) && work.routines === undefined) void loadRoutines();
     if (work.pickLane === id) { work.pickLane = null; state.ploegLane = laneFor(detail.item); keepFiltersInHash(); changed = true; void loadReviewFacts(); }
     if (detail.item.state === 'awaiting_review') work.reviewFacts.set(id, reviewFacts(detail));
@@ -1010,13 +1019,18 @@ async function tripwireVerdict(button) {
 
 async function refreshQuietly() {
   if (!visible() || work.cancelBusy) return;
-  await Promise.all([loadOverview({ quiet: true }), work.detailId ? loadDetail(work.detailId, { quiet: true }) : null]);
+  const id = work.detailId;
+  await Promise.all([!id || partsDue() ? loadOverview({ quiet: true }) : null, id ? loadDetail(id, { quiet: true }) : null]);
+}
+
+function pace() {
+  return work.detailId ? itemPace(state.ploegDetail?.item) : restingPace;
 }
 
 function registerLive() {
   if (work.registered) return;
   work.registered = true;
-  live.register('work', { interval: liveInterval, refresh: refreshQuietly });
+  live.register('work', { interval: pace, refresh: refreshQuietly });
   live.register('work-logs', { interval: logInterval, refresh: pollRunLogs, scope: 'global' });
   document.addEventListener('toggle', loadOpenedLogs, true);
   live.register('work-transcripts', { interval: transcriptInterval, refresh: pollRunTranscripts, scope: 'global' });
