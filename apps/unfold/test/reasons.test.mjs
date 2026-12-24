@@ -509,6 +509,18 @@ test('a repository Ploeg refuses is no question to a person: the page says what 
   assert.match(waitingQuestion(quoted, detailReason(quoted)).text, /should I wait/);
 });
 
+test('a Run after which Ploeg could not read the forge is no question to a person, with and without a failure reason', () => {
+  for (const failureReason of [null, 'infra_node']) {
+    const detail = brokenAgent('Ploeg could not confirm what the writer delivered', 'Ploeg could not read the forge, so whether this Run pushed or opened a pull request is unknown: no such host', { failureReason });
+    const reason = detailReason(detail);
+    assert.deepEqual([reason.code, reason.variant, reason.headline], ['run_stuck', 'agent_failed', null]);
+    assert.equal(reason.sentence, 'The builder’s Run stopped in Round 1: Ploeg could not read the forge after the Run. It asks you nothing, and an answer cannot fix it.');
+    assert.match(reason.fix, /at the address Ploeg uses\. Then look there for a pull request/);
+    assert.match(reason.caution, /until Ploeg can read the forge/);
+    assert.equal(waitingQuestion(detail, reason), null);
+  }
+});
+
 test('a stuck Run whose clone failed says the Work Item is not at fault, names the cause and keeps the list’s chip', () => {
   const unreachable = detailReason(cloneDetail(cloneOutput));
   assert.deepEqual([unreachable.code, unreachable.chip, unreachable.variant], ['run_stuck', 'Agent is stuck', 'clone_failed']);

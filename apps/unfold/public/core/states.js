@@ -123,6 +123,8 @@ const stderrPart = /(?:^| \| )stderr: /;
 const forgeFault = (label, owner, cause, check) => Object.freeze({ ...failureReasons.infra_node, label, owner, cause, action: `It retries automatically. If it keeps happening, ${check}`, next: `If it keeps happening, ${check}`, remedy: `${check[0].toUpperCase()}${check.slice(1)}` });
 const forgeSilent = forgeFault('The forge did not answer', 'the forge', 'The forge did not answer', 'check that the forge is up and that the cluster can reach it.');
 const forgeClosed = forgeFault('Ploeg could not get into the forge', 'whoever manages Ploeg’s forge account', 'No access to the forge', 'check that the forge is up and still accepts the password, token or App Ploeg uses there. Ploeg’s log holds the forge’s answer.');
+const forgeUnread = Object.freeze({ ...failureReasons.infra_node, label: 'Ploeg could not read the forge after the Run', owner: 'the forge', action: 'Check that the forge is up and that the cluster can reach it at the address Ploeg uses.', cause: 'The forge did not answer, so nobody knows whether the Run delivered', retries: false, next: 'Check that the forge is up and that the cluster can reach it at the address Ploeg uses. Then look there for a pull request of this Run.', retryCaution: 'A new attempt ends the same way until Ploeg can read the forge.' });
+const forgeUnreadSummary = /^Ploeg could not confirm what the writer delivered$/;
 const forgeSilentSummary = /^could not clone the repository, because the forge did not answer\b/;
 const forgeClosedSummary = /^could not (?:(?:mint|record) a (?:push|read) credential|check target readiness)\b/;
 const harnessOutput = 'What the agent printed';
@@ -142,13 +144,14 @@ const sharedSpent = Object.freeze({ ...failureReasons.shared_budget_spent, outpu
 /**
  * The failure meta of a Run, or null when it did not fail. A Run whose summary says an ACP watchdog stopped it reads
  * as an agent that stopped responding, and one whose summary says the system killed it as a killed agent. An `infra_node` Run whose summary names the forge reads as the forge's fault, not
- * the machine's. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
+ * the machine's. So does a Run after which Ploeg could not read the forge, also from a Ploeg that gave it no failure reason. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
  * answer reads as a Run that spent its own allowance (its key's budget) or as a spent shared budget, with `foldOutput`
  * set so the raw harness output stays folded. Every other Run reads as its `failureReason`, whose key it keeps.
  * @param {{ failureReason?: string | null, summary?: string | null }} run
  * @returns {object | null}
  */
 export function runFailure(run) {
+  if (forgeUnreadSummary.test(run?.summary || '')) return forgeUnread;
   if (!run?.failureReason) return null;
   if (run.failureReason === 'agent_error' && watchdogSummary.test(run.summary || '')) return stoppedResponding;
   if (run.failureReason === 'agent_error' && killedSummary.test(run.summary || '')) return killedAgent;
