@@ -32,7 +32,7 @@ RUN install -d -o node -g node -m 0700 /data && install -d /app/.node-cache && c
 FROM ${WOLFI_BASE_IMAGE} AS rootfs
 RUN printf 'https://packages.wolfi.dev/os\n' > /etc/apk/repositories \
  && apk add --no-cache --no-scripts --root /rootfs --initdb --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories \
-      wolfi-baselayout ca-certificates-bundle nodejs-26 git \
+      wolfi-baselayout ca-certificates-bundle nodejs-26 git libcurl-minimal \
  && rm -rf /rootfs/var/cache/apk /rootfs/etc/apk/repositories /rootfs/usr/libexec/git-core/git-http-push \
  && printf 'node:x:1000:1000:node:/home/node:/sbin/nologin\n' >> /rootfs/etc/passwd \
  && printf 'node:x:1000:\n' >> /rootfs/etc/group \
@@ -50,6 +50,7 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 COPY --from=stage --chown=1000:1000 /app /app
 COPY --from=stage --chown=1000:1000 /data /data
 RUN ["git", "--version"]
+RUN ["node", "-e", "const { stderr } = require('node:child_process').spawnSync('git', ['ls-remote', 'https://127.0.0.1:1/'], { encoding: 'utf8' }); if (!/Failed to connect/.test(stderr)) throw new Error('git cannot open an HTTPS connection: ' + stderr);"]
 WORKDIR /app
 ENV UNFOLD_HOST=0.0.0.0 UNFOLD_PORT=4080 UNFOLD_DATA_DIR=/data UNFOLD_RELEASED_AT=${IMAGE_CREATED}
 EXPOSE 4080
