@@ -18,7 +18,7 @@ You need, on or next to the cluster:
 
 | Component | Requirement | Why |
 | --- | --- | --- |
-| Kubernetes | 1.30 or later | Ploeg's worker admission policy and the sandbox admission policies need it ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md#kubernetes)) |
+| Kubernetes | 1.30 or later, with at least one amd64 node | Ploeg's images are built for amd64 only. Its worker admission policy and the sandbox admission policies need 1.30 ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md#kubernetes)) |
 | Network plugin | One that enforces NetworkPolicy, such as Cilium | Every egress limit in both charts is a NetworkPolicy; a plugin that ignores them leaves them void |
 | Storage | A default StorageClass with ReadWriteOnce volumes | Unfold's application volume and each workspace's volume |
 | PostgreSQL | 17 or 18, with a Secret holding the connection URI under `uri` (CloudNativePG creates `<cluster>-app` that way) | Ploeg's state |

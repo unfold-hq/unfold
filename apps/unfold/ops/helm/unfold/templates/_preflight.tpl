@@ -17,6 +17,14 @@
 {{- toJson ($types | uniq) -}}
 {{- end -}}
 
+{{- define "unfold.ploegNodeArchitectures" -}}
+{{- $ploeg := default (dict) .Values.ploeg -}}
+{{- $executor := default (dict) (get $ploeg "executor") -}}
+{{- $placements := list (dict "value" "ploeg.nodeSelector" "architecture" (default "" (get (default (dict) (get $ploeg "nodeSelector")) "kubernetes.io/arch"))) -}}
+{{- if get $executor "enabled" -}}{{- $placements = append $placements (dict "value" "ploeg.executor.nodeSelector" "architecture" (default "" (get (default (dict) (get $executor "nodeSelector")) "kubernetes.io/arch"))) -}}{{- end -}}
+{{- toJson $placements -}}
+{{- end -}}
+
 {{- define "unfold.preflightValues" -}}
 {{- $picked := pick .Values "mode" "storage" "workspaceNamespace" "createWorkspaceNamespace" "workspaceStorageClass" "workspaceProvisioner" "workspacePodRuntimeClassName" "workspaceRuntimeClassName" "workspaceAllowUnsandboxed" -}}
 {{- $verifier := .Values.delivery.verifier -}}
@@ -25,7 +33,7 @@
 {{- $_ := set $picked "ingress" (pick .Values.ingress "enabled" "className" "host") -}}
 {{- $_ := set $picked "delivery" (dict "enabled" .Values.delivery.enabled "runtimeClassName" $verifier.runtimeClassName "namespace" $verifier.namespace "createNamespace" $verifier.createNamespace) -}}
 {{- $_ := set $picked "externalSecrets" (dict "enabled" .Values.externalSecrets.enabled) -}}
-{{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "namesConsumers" (or (not (empty (get (default (dict) (get $ploeg "operator")) "consumers"))) (hasKey (default (dict) (get $ploeg "env")) "PLOEG_OPERATOR_CONSUMERS")) "executorTypes" (fromJsonArray (include "unfold.ploegExecutorTypes" .)) "runtimeClasses" (fromJsonArray (include "unfold.ploegRuntimeClasses" .)) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
+{{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "namesConsumers" (or (not (empty (get (default (dict) (get $ploeg "operator")) "consumers"))) (hasKey (default (dict) (get $ploeg "env")) "PLOEG_OPERATOR_CONSUMERS")) "executorTypes" (fromJsonArray (include "unfold.ploegExecutorTypes" .)) "runtimeClasses" (fromJsonArray (include "unfold.ploegRuntimeClasses" .)) "nodeArchitectures" (fromJsonArray (include "unfold.ploegNodeArchitectures" .)) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
 {{- $_ := set $picked "secrets" (fromJsonArray (include "unfold.preflightSecrets" .)) -}}
 {{- $_ := set $picked "reach" (fromJson (include "unfold.preflightReach" .)) -}}
 {{- if eq .Values.mode "live" -}}{{- $_ := set $picked "standIn" (fromJson (include "unfold.preflightStandIn" .)) -}}{{- end -}}

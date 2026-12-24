@@ -27,6 +27,7 @@ export type PreflightValues = {
     namesConsumers: boolean;
     executorTypes: string[];
     runtimeClasses: { value: string; name: string }[];
+    nodeArchitectures: { value: string; architecture: string }[];
     monitoring: { serviceMonitor?: boolean; prometheusRule?: boolean };
   };
 };
@@ -53,6 +54,8 @@ export type Finding = { status: 'PASS' | 'FAIL' | 'WARN'; subject: string; found
 
 const minimumKubernetes = { major: 1, minor: 30 };
 const sandboxHandler = /kata|runsc|gvisor/i;
+const architectureLabel = 'kubernetes.io/arch';
+const ploegArchitecture = 'amd64';
 const docs = 'https://github.com/unfold-hq/unfold/blob/development/docs/how-to';
 const sandboxGuide = `${docs}/run-agent-code-in-a-sandbox-runtime.md`;
 
@@ -115,6 +118,22 @@ function workspaceRuntime(values: PreflightValues, facts: ClusterFacts): Finding
   return sandboxRuntime(value, values[value], facts);
 }
 
+function ploegNodes(values: PreflightValues, facts: ClusterFacts): Finding[] {
+  const { ploeg } = values;
+  if (!ploeg.enabled) return [];
+  const subject = 'Node architecture';
+  const ready = facts.nodes?.filter(node => node.ready);
+  if (!ready) return [unread(subject, 'the nodes')];
+  const others = ready.filter(({ labels }) => labels[architectureLabel] !== ploegArchitecture);
+  const listed = [...new Set(others.map(({ labels }) => labels[architectureLabel] ?? 'unlabelled'))].join(', ');
+  const needed = `Ploeg's released images, the agent's included, run on ${ploegArchitecture} only`;
+  if (others.length === ready.length) return [fail(subject, `${ready.length ? `The ready nodes are ${listed}` : 'No node is ready'}, and ${needed}.`, `Add an ${ploegArchitecture} node to the cluster.`)];
+  if (!others.length) return [pass(subject, `Every ready node is ${ploegArchitecture}.`)];
+  const free = ploeg.nodeArchitectures.filter(({ architecture }) => architecture !== ploegArchitecture).map(({ value }) => value);
+  if (!free.length) return [pass(subject, `${others.length} of ${ready.length} ready nodes are ${listed}, and ${ploeg.nodeArchitectures.map(({ value }) => value).join(' and ')} keep Ploeg on ${ploegArchitecture}.`)];
+  return [warn(subject, `${others.length} of ${ready.length} ready nodes are ${listed}, and ${needed}, so a pod placed there does not start.`, `Set ${architectureLabel}: ${ploegArchitecture} in ${free.join(' and ')}, unless a taint already keeps pods off those nodes.`)];
+}
+
 function runtimes(values: PreflightValues, facts: ClusterFacts): Finding[] {
   return [
     workspaceRuntime(values, facts),
@@ -153,6 +172,7 @@ export function checkCluster(values: PreflightValues, facts: ClusterFacts): Find
   const noStorage = 'Install a storage provisioner whose StorageClass gives ReadWriteOnce volumes.';
   return [
     kubernetesVersion(facts.version),
+    ...(live ? ploegNodes(values, facts) : []),
     ...(live || values.ingress.enabled ? ingress(values, facts) : []),
     classChoice('storage.className', 'StorageClass', values.storage.className, facts.storageClasses, noStorage),
     ...(live ? [classChoice('workspaceStorageClass', 'StorageClass', values.workspaceStorageClass, facts.storageClasses, noStorage), ...runtimes(values, facts)] : []),

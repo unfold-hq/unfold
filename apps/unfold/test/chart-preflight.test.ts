@@ -46,7 +46,7 @@ test('the check works before the values are complete, which the installation ref
 });
 
 test('the pod gets the values a person set at the paths the check reads, and no other', { skip }, () => {
-  const { passed } = preflight([...complete, '--set-json', 'extraEnv=[{"name":"OTHER","value":"not-for-the-check"}]', '--set', 'ploeg.executor.type=sandbox', '--set', 'ploeg.executor.runtimeClassName=kata', '--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"coding","executorType":"keda","runtimeClassName":"gvisor","plan":[{"roles":[{"name":"builder","writes":true}]},{"roles":[{"name":"reviewer","sandbox":{"runtimeClassName":"kata"},"cap":"1"}]}]},{"name":"research"}]', '--set-json', 'ploeg.security.workerAdmission={"enabled":true,"runtimeClassNames":["kata","gvisor"]}', '--set', 'ploeg.monitoring.serviceMonitor.enabled=true']);
+  const { passed } = preflight([...complete, '--set-json', 'extraEnv=[{"name":"OTHER","value":"not-for-the-check"}]', '--set', 'ploeg.executor.type=sandbox', '--set', 'ploeg.executor.runtimeClassName=kata', '--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"coding","executorType":"keda","runtimeClassName":"gvisor","plan":[{"roles":[{"name":"builder","writes":true}]},{"roles":[{"name":"reviewer","sandbox":{"runtimeClassName":"kata"},"cap":"1"}]}]},{"name":"research"}]', '--set-json', 'ploeg.security.workerAdmission={"enabled":true,"runtimeClassNames":["kata","gvisor"]}', '--set', 'ploeg.monitoring.serviceMonitor.enabled=true', '--set-json', 'ploeg.executor.nodeSelector={"kubernetes.io/arch":"amd64"}']);
   assert.deepEqual(passed.ploeg, {
     enabled: true,
     namesConsumers: true,
@@ -58,6 +58,7 @@ test('the pod gets the values a person set at the paths the check reads, and no 
       { value: 'ploeg.security.workerAdmission.runtimeClassNames[0]', name: 'kata' },
       { value: 'ploeg.security.workerAdmission.runtimeClassNames[1]', name: 'gvisor' },
     ],
+    nodeArchitectures: [{ value: 'ploeg.nodeSelector', architecture: '' }, { value: 'ploeg.executor.nodeSelector', architecture: 'amd64' }],
     monitoring: { serviceMonitor: true, prometheusRule: false },
   });
   assert.doesNotMatch(JSON.stringify(passed), /not-for-the-check/);
