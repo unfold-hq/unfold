@@ -67,7 +67,7 @@ async function enterProjects({ id = '' } = {}) {
   disconnect(); state.session = null; state.view = 'projects';
   if (id !== view.id) Object.assign(view, { id, detail: null, links: null, error: '', busy: '' });
   renderProjects();
-  if (!id && !view.repositories) void loadRepositories();
+  if (!id) void loadRepositories();
   await (id ? loadDetail(id) : loadList());
 }
 

@@ -34,6 +34,8 @@ test('the list explains itself while it is empty, and offers a new project only 
   assert.match(projectList({ tenants: null, error: 'Unfold did not answer.' }), /Unfold did not answer\.[\s\S]*projects-reload/);
   const two = projectList({ tenants: [{ tenant: 'north', mayEdit: true, projects: [project()] }, { tenant: 'south', mayEdit: true, projects: [project({ name: 'Shop' })] }] });
   assert.match(two, /north[\s\S]*Payments[\s\S]*south[\s\S]*Shop/);
+  const own = projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [project({ name: 'Own work', goal: '', isDefault: true }), project()] }] });
+  assert.match(own, /Payments[\s\S]*Own work[\s\S]*Work that belongs to no other project\./, 'the projects people made come first');
 });
 
 test('the page shows the exact text agents read, and asks for a brief while there is none', () => {

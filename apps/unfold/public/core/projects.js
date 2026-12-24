@@ -30,7 +30,7 @@ export function projectFacts(project, repositories) {
 }
 
 function projectRow(project, repositories) {
-  const goal = project.goal || (project.isDefault ? 'Work without a Client.' : '');
+  const goal = project.goal || (project.isDefault ? 'Work that belongs to no other project.' : '');
   const facts = projectFacts(project, repositories).map(fact => `<li>${escape(fact)}</li>`).join('');
   return `<li><a class="card project-row" href="#projects/${escape(project.id)}"><span class="project-row-name">${escape(project.name)}</span>${goal ? `<span class="project-row-goal">${escape(goal)}</span>` : ''}<ul class="project-row-facts">${facts}</ul></a></li>`;
 }
@@ -39,13 +39,15 @@ const newProjectLink = label => button({ label, icon: 'plus', variant: 'primary'
 
 const emptyProjects = mayEdit => emptyState({ icon: 'folder', title: mayEdit ? 'Make your first project' : 'There is no project yet', body: `<p>A project brings your code, your tasks and your agents together. What you write in it, every agent reads.</p>${mayEdit ? '' : '<p>An operator or administrator makes the first one.</p>'}`, actions: mayEdit ? newProjectLink('New project') : '' });
 
-/** The project list: a row per project with its goal and what it sets, grouped by Tenant when the person reaches more than one. */
+const ownWorkLast = projects => projects.toSorted((one, other) => Number(one.isDefault) - Number(other.isDefault));
+
+/** The project list: a row per project with its goal and what it sets, Own work last, grouped by Tenant when the person reaches more than one. */
 export function projectList({ tenants, repositories = null, error = '' }) {
   if (error) return callout({ tone: 'danger', title: 'Could not read the projects', body: `<p>${escape(error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'projects-reload' }) });
   if (!tenants) return skeleton({ rows: 3 });
   const held = tenants.filter(tenant => tenant.projects.length);
   if (!held.length) return emptyProjects(tenants.some(tenant => tenant.mayEdit));
-  const rows = tenant => `<ul class="project-list">${tenant.projects.map(project => projectRow(project, repositories)).join('')}</ul>`;
+  const rows = tenant => `<ul class="project-list">${ownWorkLast(tenant.projects).map(project => projectRow(project, repositories)).join('')}</ul>`;
   return held.length === 1 ? rows(held[0]) : held.map(tenant => section({ id: `projects-${tenant.tenant}`, title: tenant.tenant, count: tenant.projects.length, body: rows(tenant) })).join('');
 }
 
