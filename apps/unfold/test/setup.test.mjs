@@ -71,6 +71,12 @@ test('a connection that breaks during setup comes first, and a colleague reads n
   assert.doesNotMatch(front(setupMarkup({ ...unread, manage: false })), /Not checked/);
 });
 
+test('one broken account of two is named, and the page says that the rest goes on', () => {
+  const html = front(setupMarkup(page(finished, { tools: [tool('GitLab', 'code', { state: 'broken', lost: ['unfold-old'], reaches: ['acme/shop', 'acme/docs'] }), clickup] })));
+  assert.match(html, /To fix[\s\S]*Unfold can no longer reach GitLab as unfold-old\. The repositories of that account wait until you repair the connection\. Your other repositories go on\.[\s\S]*Repair GitLab[\s\S]*Partly works/);
+  assert.doesNotMatch(html, /Needs repair|so its repositories wait/);
+});
+
 test('a broken board is listed with its fix, three at most, and the consequence of a broken repository is not a second problem', () => {
   const board = name => ({ tracker: 'vikunja', name, projectId: '1', team: null, repository: 'docs', default: null, allow: [], webhook: 'missing', teams: [], sources: [] });
   const connections = { supported: true, checkedAt: null, unrouted: [], boards: ['A', 'B', 'C'].map(board), repositories: [{ key: 'docs', owner: 'acme', repo: 'docs', forge: 'github', baseBranch: 'main', readiness: 'not_ready', reason: 'no AGENTS.md', lastForgeEventAt: null, boards: [] }] };

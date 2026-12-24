@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { PloegError, PloegOperatorRefusal, type PloegConnections } from './ploeg.ts';
 import { compareReleases, optInRefusals, shownRefusal, type ChecklistLine, type OptInRefusal, type PloegSteps, type ShownRefusal, type StepId } from './onboarding.ts';
-import { toolState, type ScreenTool } from './connected-tools.ts';
+import { lostAccounts, toolState, type ScreenTool } from './connected-tools.ts';
 import type { PloegRegistration, PublicRepository } from './stored-repositories.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
 import type { User } from './types.ts';
@@ -368,10 +368,10 @@ export class ForgeConnections {
   async tool(user: User): Promise<ScreenTool> {
     const accounts = this.accounts();
     const held = accounts.length ? await this.held(user) : null;
-    const states = held && 'connections' in held ? this.liveAccounts(held.connections).map(entry => entry.state) : accounts.map(() => 'unknown');
+    const live = held && 'connections' in held ? this.liveAccounts(held.connections).map(entry => ({ account: entry.account || entry.connection, state: entry.state })) : accounts.map(entry => ({ account: entry.account || entry.connection, state: 'unknown' }));
     const ids = new Set(accounts.map(entry => entry.connection));
     const reaches = this.added().filter(entry => ids.has(entry.connection)).map(entry => entry.repository);
-    return { kind: this.forge.kind, role: 'code', state: toolState(states), reaches };
+    return { kind: this.forge.kind, role: 'code', state: toolState(live.map(entry => entry.state)), reaches, lost: lostAccounts(live) };
   }
 
   /** The repositories of this forge people added from the screen, oldest first. */

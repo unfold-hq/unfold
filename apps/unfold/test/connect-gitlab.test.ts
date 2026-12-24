@@ -17,11 +17,12 @@ import { application, login, request } from './api-support.ts';
 
 const serviceToken = `glpat-${randomBytes(16).toString('hex')}`;
 const ownerToken = `glpat-${randomBytes(16).toString('hex')}`;
+const otherToken = `glpat-${randomBytes(16).toString('hex')}`;
 const flowState = `st${randomBytes(16).toString('hex')}`;
-const secrets = [serviceToken, ownerToken, flowState];
+const secrets = [serviceToken, ownerToken, otherToken, flowState];
 
 type Call = { method: string; url: string; body: Record<string, unknown> };
-type FakeOptions = { served?: boolean; refuseMethod?: string; refuseComplete?: string; mints?: boolean; refuseTarget?: string; inUse?: boolean; alreadyHeld?: boolean };
+type FakeOptions = { served?: boolean; refuseMethod?: string; refuseComplete?: string; mints?: boolean; refuseTarget?: string; inUse?: boolean; alreadyHeld?: boolean; states?: Record<string, string> };
 
 async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
   const calls: Call[] = [];
@@ -39,7 +40,8 @@ async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
     if (req.method === 'GET' && path === 'connections') return send(200, { checkedAt: null, eventWindowDays: 30, boards: [], repositories: [] });
     if (options.served === false && (path === 'forge-connections' || path === 'targets')) return res.writeHead(404).end();
     const connection = { id: 'gitlab-acme', port: 'forge', kind: 'gitlab', instance: 'gitlab', method: 'token', account: { id: '77', login: 'unfold-bot' }, source: 'runtime', state: 'active', invalidReason: null, canMint: options.mints === true, label: 'Unfold service account', revision: 1, secrets: { token: { store: 'kv', path: 'forge/gitlab-acme', version: 1 } }, lastProbe: null, usedBy: [], createdBy: 'oidc-admin', createdAt: '2026-11-19T10:00:00Z', updatedBy: 'oidc-admin', updatedAt: '2026-11-19T10:00:00Z' };
-    if (req.method === 'GET' && path === 'forge-connections') return send(200, { connections: calls.some(call => call.url.endsWith('/complete') && call.body.token === serviceToken) ? [connection] : [], nextCursor: null });
+    const otherGroup = { ...connection, id: 'gitlab-other', account: { id: '78', login: 'unfold-other' } };
+    if (req.method === 'GET' && path === 'forge-connections') return send(200, { connections: [connection, otherGroup].filter((_, index) => calls.some(call => call.url.endsWith('/complete') && call.body.token === [serviceToken, otherToken][index])).map(entry => ({ ...entry, state: options.states?.[entry.id] ?? entry.state })), nextCursor: null });
     if (req.method === 'GET' && path === 'targets') return send(200, { targets: [] });
     if (req.method === 'POST' && path === 'connection-flows') {
       if (options.refuseMethod === body.method) return refuse(422, 'method_not_allowed');
@@ -49,6 +51,7 @@ async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
       if (options.refuseComplete) return refuse(422, options.refuseComplete, `GitLab refused ${String(body.token)}`);
       if (options.alreadyHeld && !calls.findLast(call => call.url.endsWith('/connection-flows'))?.body.connection) return refuse(409, 'already_connected', 'That account is already a live connection.', { connection: { id: 'gitlab-acme' } });
       if (body.state === flowState && body.token === serviceToken) return send(200, { connection, replayed: false });
+      if (body.state === flowState && body.token === otherToken) return send(200, { connection: otherGroup, replayed: false });
       return refuse(404, 'unknown_flow');
     }
     if (req.method === 'GET' && path === 'forge-connections/gitlab-acme/repositories') return send(200, { repositories: [{ id: '5', fullName: 'acme/web/shop', private: true, canWrite: true, registered: false, key: null }, { id: '6', fullName: 'acme/docs', private: false, canWrite: false, registered: false, key: null }], nextCursor: null });
@@ -340,6 +343,16 @@ test('a token pasted to repair a connection names that connection from the first
   assert.equal(done.status, 201, done.text);
   assert.deepEqual(ploeg.writes().map(call => call.body.connection ?? null), ['gitlab-acme', null]);
   assert.equal((await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token: serviceToken, connection: '../x' } })).status, 400);
+});
+
+test('one broken GitLab account of two is named on Connections and in New project, where the other one still offers repositories', async t => {
+  const { api, cookie } = await live(t, { states: { 'gitlab-acme': 'invalid' } });
+  for (const token of [serviceToken, otherToken]) assert.equal((await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token } })).status, 201);
+  const gitlab = (tools: { kind: string }[]) => tools.find(tool => tool.kind === 'gitlab') as unknown as { state: string; lost: string[]; accounts?: { account: string }[] };
+  const connections = gitlab((await request(api.url, '/api/onboarding', { cookie })).body.tools);
+  assert.deepEqual([connections.state, connections.lost], ['broken', ['unfold-bot']]);
+  const setup = gitlab((await request(api.url, '/api/client-projects/options', { cookie })).body.forges);
+  assert.deepEqual([setup.lost, setup.accounts?.map(entry => entry.account)], [['unfold-bot'], ['unfold-other']]);
 });
 
 test('a GitLab project refused for its webhook or the account’s role is shown with the fix', async t => {

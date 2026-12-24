@@ -5,7 +5,8 @@ import { checklistMarkup, connectionsMarkup, connectionsModel } from '../connect
 const lineOf = (data, id) => data.stages.find(line => line.id === id);
 const toolsOf = data => Array.isArray(data.tools) ? data.tools : [];
 const isConnected = tool => tool.state !== 'absent';
-const andList = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+/** Names in one phrase, with “and” before the last. */
+export const andList = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 const unread = data => Boolean(data.reads?.connections && data.reads?.teams);
 const workArrived = data => ['ok', 'problem'].includes(lineOf(data, 'first-pull-request')?.status) || lineOf(data, 'first-task')?.status === 'ok';
 const settingUp = data => !data.demo && !unread(data) && !workArrived(data);
@@ -58,13 +59,14 @@ const looks = {
   works: { tone: 'success', label: 'Works' },
   waiting: { tone: 'attention', label: 'Waiting for approval' },
   broken: { tone: 'danger', label: 'Needs repair' },
+  partly: { tone: 'attention', label: 'Partly works' },
   unknown: { tone: 'neutral', label: 'Not checked' },
 };
 const rank = tool => ['broken', 'waiting'].indexOf(tool.state) + 1 || 3;
 const shown = 3;
 
 function toolRow(tool, manage) {
-  const look = tool.state !== 'unknown' ? looks[tool.state] : tool.configured ? { tone: 'neutral', label: 'Set by the installation' } : manage ? looks.unknown : null;
+  const look = tool.state !== 'unknown' ? looks[tool.lost?.length ? 'partly' : tool.state] : tool.configured ? { tone: 'neutral', label: 'Set by the installation' } : manage ? looks.unknown : null;
   const rest = tool.reaches.length - shown;
   const reaches = tool.reaches.length ? `<p class="connect-list-route">${escape(rest > 0 ? `${tool.reaches.slice(0, shown).join(', ')} and ${rest} more` : andList(tool.reaches))}</p>` : '';
   const open = manage && tool.href ? button({ ...link('Open', tool), size: 'sm' }) : '';
@@ -78,8 +80,15 @@ function toolsCard(data) {
 
 const brokenTools = data => toolsOf(data).filter(tool => tool.state === 'broken');
 
+function whatWaits({ name, role, lost = [] }) {
+  const work = role === 'code' ? 'repositories' : 'tasks';
+  return lost.length
+    ? `Unfold can no longer reach ${name} as ${andList(lost)}. The ${work} of ${lost.length === 1 ? 'that account' : 'those accounts'} wait until you repair the connection. Your other ${work} go on.`
+    : `Unfold can no longer reach ${name}, so its ${work} wait until you repair the connection.`;
+}
+
 function toFix(data, model) {
-  const unreachable = brokenTools(data).map(tool => ({ title: tool.name, text: `Unfold can no longer reach ${tool.name}, so its ${tool.role === 'code' ? 'repositories' : 'tasks'} wait until you repair the connection.`, action: tool.href && link('Repair', tool) }));
+  const unreachable = brokenTools(data).map(tool => ({ title: tool.name, text: whatWaits(tool), action: tool.href && link('Repair', tool) }));
   const lists = lineOf(data, 'bind-lists');
   const stopped = lists && !lists.configured && !listsWait(data) && ['problem', 'warning'].includes(lists.status) ? [{ title: 'Your Lists', text: lists.text, action: lists.action }] : [];
   const wiring = [...model?.boards ?? [], ...model?.repositories ?? []].flatMap(entry => entry.checks.filter(check => check.status === 'problem' && check.id !== 'route' && !(check.id === 'ready' && settingUp(data))).map(check => ({ title: entry.title, text: check.text, fix: check.fix })));

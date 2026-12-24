@@ -12,8 +12,8 @@ import type { User } from './types.ts';
 
 /** An account a project can take repositories or Lists from: its id and the name it goes by. */
 export type SetupAccount = { id: string; account: string };
-/** A forge or tracker the New project page offers, with the page that connects it and the accounts that work now. */
-export type SetupTool = { kind: string; name: string; href: string | null; state: ToolState; accounts: SetupAccount[] };
+/** A forge or tracker the New project page offers, with the page that connects it, the accounts that work now and those that need a repair next to them. */
+export type SetupTool = { kind: string; name: string; href: string | null; state: ToolState; accounts: SetupAccount[]; lost: string[] };
 /** A repository Ploeg already knows: `ready` when agents can work in it, and the projects that name it. */
 export type SetupRepository = { key: string; name: string; forge: string; ready: boolean; projects: string[] };
 /** A Team a project can name, with its spend cap; null when it has none, left out when Ploeg does not say. */
@@ -121,7 +121,7 @@ export class ProjectSetup {
   private async tools(user: User, manage: boolean, tools: (SetupForge | SetupTracker)[]): Promise<SetupTool[]> {
     const screens = await Promise.all(tools.map(tool => tool.tool(user)));
     const accounts = await Promise.all(tools.map(tool => manage ? tool.usableConnections(user) : []));
-    return connectedTools(screens, null).map((tool, index) => ({ kind: tool.kind, name: tool.name, href: manage ? tool.href : null, state: tool.state, accounts: accounts[index] }));
+    return connectedTools(screens, null).map((tool, index) => ({ kind: tool.kind, name: tool.name, href: manage ? tool.href : null, state: tool.state, accounts: accounts[index], lost: tool.lost }));
   }
 
   /** Everything the New project page can offer `user` before a forge or tracker is asked for its repositories or Lists. */

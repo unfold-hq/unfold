@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectedTools, toolState, type ScreenTool } from '../src/connected-tools.ts';
+import { connectedTools, lostAccounts, toolState, type ScreenTool } from '../src/connected-tools.ts';
 import type { PloegConnections } from '../src/ploeg.ts';
 
 const screen = (extra: Partial<ScreenTool>[] = []): ScreenTool[] => [
-  { kind: 'github', role: 'code', state: 'absent', reaches: [], ...extra[0] },
-  { kind: 'gitlab', role: 'code', state: 'absent', reaches: [], ...extra[1] },
-  { kind: 'clickup', role: 'tasks', state: 'absent', reaches: [], ...extra[2] },
+  { kind: 'github', role: 'code', state: 'absent', reaches: [], lost: [], ...extra[0] },
+  { kind: 'gitlab', role: 'code', state: 'absent', reaches: [], lost: [], ...extra[1] },
+  { kind: 'clickup', role: 'tasks', state: 'absent', reaches: [], lost: [], ...extra[2] },
 ];
 const configured = (repositories: [string, string][], boards: [string, string][]) => ({
   repositories: repositories.map(([forge, repo]) => ({ forge, owner: 'acme', repo })),
@@ -19,6 +19,14 @@ test('a tool needs a repair as soon as one of its connections does, and waits on
   assert.equal(toolState(['awaiting_consent']), 'waiting');
   for (const state of ['invalid', 'token_missing', 'removed']) assert.equal(toolState(['active', state]), 'broken', state);
   assert.equal(toolState(['unknown']), 'unknown', 'Ploeg did not answer, so Unfold does not call it working');
+});
+
+test('a broken account is named only while another account of the tool works', () => {
+  const old = { account: 'unfold-old', state: 'invalid' };
+  assert.deepEqual(lostAccounts([old, { account: 'unfold-acme', state: 'active' }]), ['unfold-old']);
+  assert.deepEqual(lostAccounts([old]), []);
+  assert.deepEqual(lostAccounts([old, { account: 'unfold-acme', state: 'awaiting_consent' }]), []);
+  assert.deepEqual(lostAccounts([{ account: 'unfold-acme', state: 'active' }]), []);
 });
 
 test('a tool only the installation configures is listed without a state Unfold did not check', () => {
