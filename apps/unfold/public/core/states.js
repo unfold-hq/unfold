@@ -477,13 +477,13 @@ export function withdrawnReason(code) {
 
 /**
  * Who acted on a Ploeg audit event, in the one form every page uses: `team:<t>` is an agent ("Agent · <t>"),
- * `ploegd:*` is "Ploeg", `webhook:<tracker>` the tracker, and `operator:<consumer>:<user>` is "You" for `userId`
- * and "An operator" otherwise. `kind` (agent, system, tracker or person) keeps agents from reading as people.
+ * `ploegd:*` is "Ploeg", `webhook:<tracker>` the tracker, and `operator:<consumer>:<user>` is "You" for `userId`,
+ * `personName` when the account is known and "An operator" otherwise. `kind` (agent, system, tracker or person) keeps agents from reading as people.
  * @param {string} actor
- * @param {{ userId?: string }} [options]
+ * @param {{ userId?: string, personName?: string }} [options]
  * @returns {{ name: string, kind: 'agent' | 'system' | 'tracker' | 'person', glyph: string, title: string, team: string }}
  */
-export function auditActor(actor, { userId } = {}) {
+export function auditActor(actor, { userId, personName } = {}) {
   const text = String(actor ?? '').trim();
   const [kind, ...rest] = text.split(':');
   const tail = rest.join(':');
@@ -495,6 +495,7 @@ export function auditActor(actor, { userId } = {}) {
     const id = rest.length > 1 ? rest.slice(1).join(':') : rest[0];
     const through = rest.length > 1 ? rest[0] : 'Unfold';
     if (userId && id === String(userId)) return { name: 'You', kind: 'person', glyph: 'user', title: `You, through ${through}`, team: '' };
+    if (personName) return { name: personName, kind: 'person', glyph: 'user', title: `${personName}, through ${through}`, team: '' };
     return { name: 'An operator', kind: 'person', glyph: 'user', title: `Operator ${id}, through ${through}`, team: '' };
   }
   if (text === 'demo-fixture') return { name: 'Demo', kind: 'system', glyph: 'circle', title: 'Illustrative demo record', team: '' };
