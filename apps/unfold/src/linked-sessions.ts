@@ -3,7 +3,7 @@ import type { AppConfig, User } from './types.ts';
 import { foreignTool, parseAgentTrace, traceLines, traceLinesByAgent, type AgentTraceRecord } from './agent-trace.ts';
 import { readSessionTelemetry, type SessionTelemetry } from './linked-telemetry.ts';
 import { linkedCharges, workItemUsage, type LinkedUsage, type RecordedUsage, type WorkItemUsage } from './linked-usage.ts';
-import type { Ownership } from './tenancy.ts';
+import { repositoryKey, type Ownership } from './tenancy.ts';
 import { aiCommitTrailers, aiMarkingBlock } from './ai-marking.ts';
 import { referencePrefixes, trackerReference, type TaskCandidate } from './task-providers/index.ts';
 import { branchCandidates, referenceLimits, taskCandidates, type ResolveTasks } from './linked-references.ts';
@@ -156,16 +156,32 @@ export function repositoryPath(address: string): string {
   return parts.length >= 2 ? `${parts.at(-2)}/${parts.at(-1)}`.toLowerCase() : '';
 }
 
+function reportedRepositoryKey(address: string): string {
+  if (/^https?:\/\//.test(address)) return repositoryKey(address);
+  return repositoryKey(/^[^/:]+:(?!\d+\/)/.test(address) ? `git@${address}` : `ssh://${address}`);
+}
+
+/**
+ * Whether commits and pull requests on the repository a session reported may carry the address of its Unfold page:
+ * only when the configuration registers that repository, on that forge host, with `sessionLinks`. A repository Unfold
+ * does not know gets no address.
+ */
+export function carriesSessionLinks(repositories: AppConfig['repositories'] | undefined, reported: string): boolean {
+  if (!reported) return false;
+  const key = reportedRepositoryKey(reported);
+  return Boolean(repositories?.some(entry => entry.sessionLinks === true && repositoryKey(entry.url) === key));
+}
+
 const plainBranches = new Set(['main', 'master', 'development', 'develop', 'trunk', 'head']);
 const branchKinds = /^(?:feat|feature|fix|bugfix|hotfix|docs|chore|ci|refactor|test|tests|perf|build|style|agent|wip|spike)\//i;
 
 /**
  * The name a Linked Session shows: its own title, else the subject of the first commit it made (one carrying the
- * `Unfold-Session` trailer), else its branch in words, else its harness and repository.
+ * `Unfold-Session` trailer or lines the session wrote), else its branch in words, else its harness and repository.
  */
 export function displayTitle(session: Pick<LinkedSession, 'title' | 'branch' | 'repository' | 'harness' | 'commits'>): string {
   if (session.title) return session.title;
-  const own = session.commits.find(entry => entry.trailer && entry.subject && !/^Merge /.test(entry.subject));
+  const own = session.commits.find(entry => (entry.trailer || entry.aiLines) && entry.subject && !/^Merge /.test(entry.subject));
   if (own) return own.subject.slice(0, 120);
   if (session.branch && !plainBranches.has(session.branch.toLowerCase())) {
     const words = session.branch.replace(branchKinds, '').split('/').at(-1)!.replace(/[-_]+/g, ' ').replace(/\b([a-z]{2,10}) ([1-9][0-9]{0,18})\b/gi, (whole, prefix: string, id: string) => trackerPrefixes()[prefix.toLowerCase()] ? `${prefix.toUpperCase()}-${id}` : whole).trim();
@@ -420,11 +436,13 @@ export class LinkedSessions {
       try { const { item } = await this.ploeg.detail(user, entry.id); return `Work Item ${item.id} (${item.title.replace(/[\0-\x1f]/g, ' ').slice(0, 120)})`; }
       catch { return `Work Item ${entry.id}`; }
     }));
+    const page = carriesSessionLinks(this.config.repositories, session.repository) ? { session: session.link } : {};
     const linked = items.length ? `It is linked to ${items.join(', ')}.` : 'It is not linked to a Work Item yet.';
     return [
       `Unfold records this ${harnessLabels[session.harness] ?? 'agent'} session as ${session.link} (session id ${session.id}). ${linked}`,
-      `When you commit, end the message with the trailer lines ${aiCommitTrailers({ agent: session.harness, ...(session.model ? { model: session.model } : {}), session: session.link }).map(line => `"${line}"`).join(' and ')}.`,
-      `When you open a pull request, start its description with these two lines: ${aiMarkingBlock({ subject: 'pull-request', review: { state: 'pending' }, session: session.link }).split('\n').map(line => `"${line}"`).join(' and ')}.`,
+      `When you commit, end the message with the trailer ${page.session ? 'lines' : 'line'} ${aiCommitTrailers({ agent: session.harness, ...(session.model ? { model: session.model } : {}), ...page }).map(line => `"${line}"`).join(' and ')}.`,
+      `When you open a pull request, start its description with these two lines: ${aiMarkingBlock({ subject: 'pull-request', review: { state: 'pending' }, ...page }).split('\n').map(line => `"${line}"`).join(' and ')}.`,
+      ...(page.session ? [] : [`Keep the address of that session page out of commits, pull requests and comments on this repository.`]),
       `To link this session to a Work Item, call the unfold_link_session tool with session_id ${session.id} and the Work Item id.`,
       ...(credential?.expiresSoon ? [`The Unfold credential this session reports with expires ${credential.expiresAt.slice(0, 10)}. ${renewalHint(session.harness)}`] : []),
     ].join(' ');

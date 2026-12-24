@@ -123,6 +123,7 @@ The repositories sessions may work on. Demo mode replaces them with the bundled 
 | `repositories[].verify` | list of string |  | Verification command as argv, run in the workspace, such as ["npm", "test"]. |
 | `repositories[].trackerUrl` | string |  | Link to the repository's issue tracker. |
 | `repositories[].executionOwner` | one of `interactive`, `ploeg` |  | Who runs work on this repository: people from the workbench (interactive) or Ploeg. |
+| `repositories[].sessionLinks` | boolean | `false` | Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository. |
 | `repositories[].access` | object |  | Basic credentials the workspace clones with. Prefer kubernetes.gitSecretName, which keeps the password out of this file. |
 | `repositories[].access.username` | string |  | Git user name. |
 | `repositories[].access.password` | string |  | Git password or token. |
