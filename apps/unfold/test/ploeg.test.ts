@@ -235,6 +235,18 @@ test('projection strips unknown fields, credential-bearing links and audit data,
   assert.deepEqual(result.events[0].detail, { reason: 'Echo [redacted]', role: 'reviewer' });
 });
 
+test('the tasks a queued Work Item waits for reach its page and Now', async t => {
+  const upstreamApi = await upstream(t);
+  const dependency = { provider: 'vikunja', externalId: '41', title: 'Collect the contact details', kind: 'blocked_by', workItemId: '101', firstSeenAt: '2026-09-20T10:00:00Z', checkedAt: '2026-09-20T10:05:00Z' };
+  Object.assign(upstreamApi.details['103'].item, { waitingFor: [dependency, { ...dependency, externalId: '42', workItemId: null }] });
+  const expected = [{ provider: 'vikunja', externalId: '41', title: 'Collect the contact details', workItemId: '101' }, { provider: 'vikunja', externalId: '42', title: 'Collect the contact details', workItemId: null }];
+  const ploeg = client(upstreamApi.config);
+  assert.deepEqual((await ploeg.detail(admin, '103')).item.waitingFor, expected);
+  const { active } = await ploeg.now(admin);
+  assert.deepEqual(active.find(row => row.id === '103')?.waitingFor, expected);
+  assert.equal(active.some(row => row.id !== '103' && 'waitingFor' in row), false);
+});
+
 test('unsupported versions, redirects, oversized payloads and observed costs without usage remain unavailable', async t => {
   const upstreamApi = await upstream(t);
   const ploeg = client(upstreamApi.config);

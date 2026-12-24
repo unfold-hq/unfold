@@ -6,6 +6,7 @@ import { outcomeOf, verdict as verdictMeta, runFailure, runFailureText, workItem
 import { listReason, reasonGlyph, routingWarning, needsYouBlocks, waitingGroup, sessionDriven, sessionReason, failedRunsFault, infraFault, retryCaution } from './core/reasons.js';
 import { workItemRef, reasonBand, mergeStateView } from './ploeg.js';
 import { taskChip, trackerName } from './core/trackers.js';
+import { blockerNames } from './core/blockers.js';
 import { trackerReference } from './core/terms.js';
 import { grafanaTeam } from './core/observability.js';
 import { badge, button, callout, count, disclosure, emptyState, iconButton, kbd, listRow, meter, skeleton, stat, demoNote, ploegUnconfigured } from './core/ui.js';
@@ -633,7 +634,8 @@ function leftoverLine(entry, context) {
 
 function queuedRow(entry, context) {
   const leased = entry.state === 'leased';
-  const what = leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : 'Waiting for a worker';
+  const blockedBy = blockerNames(entry);
+  const what = leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : blockedBy ? `Waiting for ${blockedBy}` : 'Waiting for a worker';
   const facts = joinDots([`<span class="now-flight-state">${escape(what)}</span>`, escape(entry.team), reference(entry), repository(entry.target)]);
   const since = leased ? null : moment(entry.updatedAt) ?? moment(entry.createdAt);
   const trail = since === null ? '' : `<span class="now-when"><span class="now-when-label">Queued </span>${format.timeHtml(since, { now: context.now })}</span>`;
