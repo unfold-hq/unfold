@@ -326,7 +326,7 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   const { kinds } = ledger.totals;
   const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), `Token Charge base ${money(ledger.totals.tokenChargeBaseUsd)}`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} unsettled` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
   const none = '<span class="subtle">—</span>';
-  const when = entry => entry.acceptance.kind === 'open' ? entry.silentDueAt ? escape(`Silent on ${calendarDate(entry.silentDueAt)}`) : none : entry.acceptance.at ? escape(calendarDate(entry.acceptance.at)) : none;
+  const when = entry => entry.acceptance.kind === 'open' ? entry.silentDueAt ? escape(`${calendarDate(entry.silentDueAt)} if nobody decides`) : none : entry.acceptance.at ? escape(calendarDate(entry.acceptance.at)) : none;
   const open = entry => {
     if (!entry.unsettled.runs && !entry.unknownRuns) return none;
     return escape(parts(entry.unsettled.runs ? `${money(entry.unsettled.usd)} · ${plural(entry.unsettled.runs, 'Run')}` : '', entry.unknownRuns ? `${plural(entry.unknownRuns, 'Run')} not reported` : ''));
