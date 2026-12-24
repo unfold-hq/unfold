@@ -14,6 +14,7 @@ On 2026-10-05 a session failed after three minutes with "The operation exceeded 
 | When I am about to start work, I want to see at a glance whether starting will work | The owner's request for a status page; the hosted agency direction in [who Unfold is for](../../../../docs/concepts/who-unfold-is-for.md) |
 | As an administrator, when something is broken, I want to tell everyone what is happening and when it will be fixed, so people stop retrying | The owner chose incident notes |
 | As an administrator, when starts fail, I want the raw cause without a terminal | The 2026-10-05 diagnosis needed `kubectl` |
+| As an administrator, when tickets are not picked up, I want to see that and why, although nobody starts a session | A test installation of 2026-12-24: the forge refused Ploeg's account, and later no worker could start for want of a Secret, while the page said "Probably." and "No failures" |
 | When failures happened while I was away, I want to see which causes recur | The owner chose recent failures |
 
 The ranking is a proxy from those sources, not measured use: the first two are frequent and cheap to get wrong once; posting a note is rare, and a wrong severity turns the answer red for everyone.
@@ -29,6 +30,9 @@ The ranking is a proxy from those sources, not measured use: the first two are f
 | The wait is not charged | No model call happens while a workspace is prepared | "The wait is not charged"; not "nothing was charged", because the brief check and credential come earlier |
 | The team step | It has no check of its own | "Ready" or "Not reached", never "Working" |
 | No recent workspace start | No `workspace.ready` in 24 hours | "Probably." and "step 3 is not proven yet"; the team step reads "Not proven" |
+| Agents do not pick up a Team's tickets | Two or more of the Team's newest Runs in a row ended on `infra_node`, `infra_llm` or `lease_lost`, or a Work Item waits more than ten minutes for a worker while no Run of the Team runs or ended in that time | "Stopped" or "Unreliable" with the cause Ploeg recorded; for a missing worker only what usually keeps one from starting, because Unfold does not read the cluster |
+| A Team's tickets wait for its budget | Ploeg refused the Team's next Run over its spend cap in this period and the cap still leaves too little | "Waiting for budget" with what is left and when it resets; not a fault, so the navigation dot stays off |
+| Agents pick up a Team's tickets | A Run that runs now, or one of the last 24 hours that did not end on infrastructure | "Working" with the time it started |
 | The demo | Every check reads not in use | "This is a demo." |
 | Whose problem it is | A stopped step is a workbench service or capacity | "This is a problem on the workbench; there is nothing to change in your session" |
 | A failed refresh | The last report is kept | "Unknown." with the time of the failed check and what the last check said; the line is greyed |

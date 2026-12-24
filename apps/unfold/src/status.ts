@@ -7,6 +7,7 @@ import { PloegError } from './ploeg.ts';
 import type { PloegCompatibility } from './ploeg-compatibility.ts';
 import type { PersonProofStatus } from './person-proof.ts';
 import { residencyReport, type Residency } from './residency.ts';
+import type { TicketStarts, TicketStartState } from './ticket-starts.ts';
 
 export type CheckState = 'ok' | 'degraded' | 'down' | 'idle' | 'not_used';
 export type StatusCheck = { id: 'workspaces' | 'gateway' | 'ploeg'; title: string; state: CheckState; summary: string; checkedAt: string; detail?: string };
@@ -17,6 +18,8 @@ export type StatusReport = {
   generatedAt: string;
   overall: 'operational' | 'degraded' | 'down';
   checks: StatusCheck[];
+  /** Whether agents start on the Work Items of the reader's Teams; absent without a Ploeg that answers. */
+  tickets?: TicketStarts;
   startLimitSeconds?: number;
   waiting: WaitingSession[];
   failures: { since: string; total: number; causes: FailureCause[] };
@@ -36,7 +39,7 @@ export function ploegProbeFailure(error: unknown): PloegProbe {
   if (error.code === 'ploeg_credential' || error.code === 'ploeg_credential_refused') return 'credential';
   return error.status === 403 ? 'ok' : 'down';
 }
-export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; cards?(): string | null; contract?(): PloegCompatibility };
+export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; cards?(): string | null; contract?(): PloegCompatibility };
 
 const hour = 3_600_000;
 export const failureWindowMs = 24 * hour;
@@ -47,7 +50,7 @@ const noteSeverities = new Set<StatusNote['severity']>(['info', 'degraded', 'out
 const notPlatformFailures = new Set<FailureCategory>(['cancelled', 'review_incomplete']);
 /** Causes that describe the workbench rather than one session's work, counted for everyone on the Status page. */
 export const workbenchCauses: ReadonlySet<FailureCategory> = new Set<FailureCategory>(['capacity', 'timeout', 'connectivity', 'missing_executable', 'gateway_rejected', 'workspace_setup']);
-const rank: Record<CheckState, number> = { not_used: 0, idle: 0, ok: 0, degraded: 1, down: 2 };
+const rank: Record<CheckState | TicketStartState, number> = { not_used: 0, idle: 0, ok: 0, budget: 0, degraded: 1, down: 2 };
 
 function ago(from: string, now: Date): string {
   const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(from)) / 60_000));
@@ -90,12 +93,13 @@ export class StatusBoard {
     const failed = sessions.filter(session => session.status === 'failed' && session.failure && !notPlatformFailures.has(session.failure.category) && session.updatedAt >= since && (visible(session.id) || workbenchCauses.has(session.failure.category)));
     const contract = this.probes.contract?.();
     const [gateway, ploeg] = await Promise.all([this.gatewayCheck(admin), contract?.state === 'incompatible' ? this.mismatchCheck(contract) : this.ploegCheck(user)]);
+    const tickets = ploeg.state === 'ok' ? await this.probes.tickets?.(user).catch(() => null) ?? null : null;
     const checks = [ploeg, gateway, this.workspaceCheck(waits, failed, admin, now)];
     const backend = this.config.runtime.backend;
     const startLimitMs = backend === 'kubernetes' ? this.config.kubernetes?.provisionTimeoutMs ?? 180_000 : backend === 'docker' ? this.config.docker?.provisionTimeoutMs ?? 180_000 : undefined;
     const notes = this.store.statusNotes(new Date(now.getTime() - resolvedNoteWindowMs).toISOString());
     const noted = notes.filter(note => !note.resolvedAt).reduce((worst, note) => Math.max(worst, note.severity === 'outage' ? 2 : note.severity === 'degraded' ? 1 : 0), 0);
-    const worst = Math.max(noted, ...checks.map(check => rank[check.state]));
+    const worst = Math.max(noted, tickets ? rank[tickets.state] : 0, ...checks.map(check => rank[check.state]));
     const causes = new Map<FailureCategory, FailureCause>();
     for (const session of failed) {
       const category = session.failure!.category;
@@ -109,6 +113,7 @@ export class StatusBoard {
       generatedAt: now.toISOString(),
       overall: worst === 2 ? 'down' : worst === 1 ? 'degraded' : 'operational',
       checks,
+      ...(tickets ? { tickets } : {}),
       ...(this.config.mode !== 'demo' && startLimitMs ? { startLimitSeconds: Math.round(startLimitMs / 1000) } : {}),
       waiting: waits.map(wait => visible(wait.sessionId)
         ? { sessionId: wait.sessionId, title: titles.get(wait.sessionId)?.title, own: titles.get(wait.sessionId)?.owner === user.id, phase: wait.phase, since: wait.since, ...(admin && wait.reason ? { reason: wait.reason } : {}) }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, phaseLabel, proofMarkup, residencyMarkup, returnTo, startLine } from '../public/views/status.js';
+import { answer, phaseLabel, proofMarkup, residencyMarkup, returnTo, startLine, ticketsMarkup } from '../public/views/status.js';
 import { contractBanner, contractFrom, signalFrom } from '../public/core/status-signal.js';
 
 const check = (id, state, summary = `${id} ${state}`) => ({ id, title: id, state, summary, checkedAt: '2026-10-05T06:29:14Z' });
@@ -148,4 +148,18 @@ test('Where your data goes says when the gateway owns the policy and Unfold cann
   assert.doesNotMatch(demo, /Providers and regions that answered/);
   assert.doesNotMatch(demo, /answered by/);
   assert.equal(residencyMarkup({}), '');
+});
+
+test('the tickets section answers per Team, links the tickets held up and stays away without Ploeg', () => {
+  const team = { team: 'builder <b>', state: 'down', reason: 'Tickets wait, but no worker has started.', next: 'An administrator checks the Team’s workers.', last: { event: 'waited', at: '2026-10-05T06:00:00Z' }, items: ['1', '2', '3', '4'].map(id => ({ id, title: id === '1' ? '' : `Ticket ${id}` })) };
+  const html = ticketsMarkup({ tickets: { state: 'down', teams: [team, { team: 'docs', state: 'ok', reason: 'Agents start on its tickets.', next: '', last: { event: 'started', at: '2026-10-05T06:00:00Z' }, items: [] }] } });
+  assert.match(html, /Do agents pick up tickets\?/);
+  assert.match(html, /No\. Ploeg cannot get the work of a Team started\./);
+  assert.match(html, /builder &lt;b&gt;/);
+  assert.match(html, /The wait began <time/);
+  assert.match(html, /<a href="#work\/1">Work Item #1<\/a>/);
+  assert.match(html, /and 1 more/);
+  assert.match(html, /The last one started <time/);
+  assert.equal(ticketsMarkup({}), '');
+  assert.equal(ticketsMarkup({ tickets: { state: 'idle', teams: [] } }), '');
 });
