@@ -2,7 +2,9 @@
 
 GitHub Actions in [unfold-hq/unfold](https://github.com/unfold-hq/unfold) coordinates one version for the workbench image, workspace image, Helm chart and editor extension. Source checks run before a release tag is created; publication jobs consume that tag. A tag or green source job alone does not prove that every artifact was published.
 
-The application's version is the Unfold version, with an `unfold-v<version>` tag ([system ADR-0019](../../../../docs/adr/adr-0019-unfold-pins-ploeg-from-its-own-repository-and-releases-only-its-application.md)). Ploeg releases on its own from [github.com/ploeg-hq/ploeg](https://github.com/ploeg-hq/ploeg); until `unfold-v0.4.0-rc.35` it released together with the application ([system ADR-0004](../../../../docs/adr/adr-0004-unfold-releases-one-version.md)). Publication remains disabled until the [distribution cutover](../../../../docs/m## Follow the release
+The application's version is the Unfold version, with an `unfold-v<version>` tag ([system ADR-0019](../../../../docs/adr/adr-0019-unfold-pins-ploeg-from-its-own-repository-and-releases-only-its-application.md)). Ploeg releases on its own from [github.com/ploeg-hq/ploeg](https://github.com/ploeg-hq/ploeg); until `unfold-v0.4.0-rc.35` it released together with the application ([system ADR-0004](../../../../docs/adr/adr-0004-unfold-releases-one-version.md)). A stable release `unfold-v0.Y.Z` is a published candidate that a maintainer promotes, with the candidate's images ([Promote a candidate to a stable release](../../../../docs/operations/stable-releases.md), [ADR-0066](../../../../docs/adr/adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md)).
+
+## Follow the release
 
 | Stage | Source | Expected result |
 | --- | --- | --- |
@@ -14,8 +16,6 @@ The application's version is the Unfold version, with an `unfold-v<version>` tag
 Unfold checks pushes to `development` and pull requests, and the hourly release train versions the development head it checked. The repository's own semantic-release configuration in [`scripts/release-config`](../../../../scripts/release-config/) determines release eligibility from conventional commits and fails a release whose range holds a commit that is neither conventional nor a merge. A release is the tag alone: it commits no version, changelog or image reference. Every publish job runs the [stamp script](../../scripts/stamp-version.mjs) on its checkout of the tag, so a publication carries the tag's version while the committed chart and manifests keep an older one; do not hand-bump them to repair a failed publication. Renovate moves the `unfold-agent` image the warm pool and the live local example name.
 
 Inspect the matching run in [GitHub Actions](https://github.com/unfold-hq/unfold/actions) and its [release assets](https://github.com/unfold-hq/unfold/releases). Record missing artifacts and the failing job. The publication workflow supports a manual dispatch at the existing tag (`gh workflow run on_release_published.yml --ref <tag> -f tag=<tag>`); examine which stages completed before rerunning it. Several stages skip an existing artifact, so a retry is not a blanket rebuild or replacement.
-
-ng artifact, so a retry is not a blanket rebuild or replacement.
 
 ## Images and chart
 
@@ -70,7 +70,7 @@ Neither registry takes this signature. Open VSX signs every published version wi
 
 Open VSX publishes through Trusted Publishing, configured on open-vsx.org for `unfold-hq/unfold` and `on_release_published.yml`, so no Open VSX token exists. Trusted Publishing cannot create an extension, so `unfold-hq.unfold-workbench` must exist on Open VSX before the first publication from GitHub, created once with a token as described below. If Open VSX keeps Trusted Publishing per extension rather than per namespace, add the same configuration to the new extension.
 
-The Visual Studio Marketplace publishes through Trusted Publishing as well: the `unfold-hq` publisher needs a policy under **Trusted Publishing** for owner `unfold-hq`, repository `unfold` and workflow `on_release_published.yml`, without an environment, and the job's `id-token: write` lets `vsce publish --oidc` trade its OIDC token for a publish credential that lasts 15 minutes. No `VSCE_PAT` or Azure credential exists. The release preview fails when the Marketplace has no `unfold-hq` publisher. A person who wants release candidates in VS Code chooses **Switch to Pre-Release Version** on the extension's page; everyone else gets stable versions only.
+The Visual Studio Marketplace publishes through Trusted Publishing as well: the `unfold-hq` publisher needs a policy under **Trusted Publishing** for owner `unfold-hq`, repository `unfold` and workflow `on_release_published.yml`, without an environment, and the job's `id-token: write` lets `vsce publish --oidc` trade its OIDC token for a publish credential that lasts 15 minutes. No `VSCE_PAT` or Azure credential exists. The release preview fails when the Marketplace has no `unfold-hq` publisher. A person who wants release candidates in VS Code chooses **Switch to Pre-Release Version** on the extension's page; everyone else gets stable versions only, and none until the first stable release.
 
 The extension is `unfold-hq.unfold-workbench` on both registries ([ADR 0076](../adrs/0076-the-extension-is-unfold-hq-unfold-workbench-on-every-registry.md)): the Marketplace refused `unfold`, which another publisher holds. `PAUSED` in `scripts/extension_version.py` remains the switch that skips the Marketplace, with its reason in the job summary, should publication there have to stop again.
 

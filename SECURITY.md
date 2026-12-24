@@ -1,6 +1,13 @@
 # Security
 
-Unfold is pre-1.0. The latest release candidate on `development` is the only supported version.
+Unfold is pre-1.0 and has no stable release yet. Until the first one, the latest release candidate on `development` is the only supported version. From then on ([ADR-0066](docs/adr/adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md)):
+
+| Version | What it gets |
+| --- | --- |
+| The newest stable minor, such as `0.5.x` | Bug and security fixes |
+| The minor before it | Security fixes, until the newer minor is four weeks old |
+| The latest release candidate | Fixes, in the next candidate |
+| Anything older | Nothing |
 
 ## Report a vulnerability
 

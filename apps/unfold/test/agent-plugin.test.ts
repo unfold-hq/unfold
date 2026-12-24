@@ -171,14 +171,22 @@ test('every client finds the same marketplace, and each entry points at a plugin
   for (const shadowing of ['marketplace.json', '.plugin/marketplace.json', '.github/plugin/marketplace.json']) assert.equal(existsSync(join(repository, shadowing)), false, `${shadowing} is read before .claude-plugin/marketplace.json by Copilot CLI and VS Code`);
   const marketplace = readJson(join(repository, '.claude-plugin/marketplace.json'));
   assert.ok(marketplace.owner?.name);
+  const pins = new Set<string>();
   for (const entry of marketplace.plugins) {
-    assert.equal(typeof entry.source, 'string', `${entry.name} is a relative path inside this repository`);
-    assert.match(entry.source, /^\.\//);
-    const directory = join(repository, entry.source);
-    assert.ok(statSync(directory).isDirectory(), `${entry.source} exists`);
+    if (typeof entry.source === 'string') assert.match(entry.source, /^\.\//);
+    else {
+      const { path, ref, sha, ...from } = entry.source;
+      assert.deepEqual(from, { source: 'git-subdir', url: 'https://github.com/unfold-hq/unfold.git' }, `${entry.name} comes from this repository`);
+      assert.match(ref, /^unfold-v0\.\d+\.\d+$/, `${entry.name} is pinned to a stable release`);
+      assert.match(sha, /^[0-9a-f]{40}$/);
+    }
+    pins.add(typeof entry.source === 'string' ? 'this checkout' : `${entry.source.ref} ${entry.source.sha}`);
+    const directory = join(repository, entry.source.path ?? entry.source);
+    assert.ok(statSync(directory).isDirectory(), `${directory} exists`);
     assert.equal(readJson(join(directory, 'plugin.json')).name, entry.name);
     assert.equal(readJson(join(directory, '.claude-plugin/plugin.json')).name, entry.name);
   }
+  assert.equal(pins.size, 1, 'both plugins come from one release');
 });
 
 test('the vendored mcp.json schema is the Agent Plugins 1.0.0 one, and the test validator enforces its closed server variants', () => {

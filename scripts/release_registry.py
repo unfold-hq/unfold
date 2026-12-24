@@ -144,13 +144,17 @@ class Registry:
             require_same(headers.get('Docker-Content-Digest', digest(data)), digest(data), 'registry content digest')
         return data
 
+    def tag(self, repository, reference, manifest):
+        headers = {**self.headers(repository, 'pull,push'), 'Content-Type': json.loads(manifest)['mediaType']}
+        request(f'https://{self.host}/v2/{repository}/manifests/{reference}', method='PUT', data=manifest, headers=headers)
+
     def blob(self, repository, reference):
         data, _ = request(f'https://{self.host}/v2/{repository}/blobs/{reference}', headers=self.headers(repository))
         require_same(digest(data), reference, 'blob digest')
         return data
 
 
-def verify_image(registry, repository, version, revision, source=GITHUB_SOURCE):
+def verify_image(registry, repository, version, revision, source=GITHUB_SOURCE, built=None):
     raw = registry.manifest(repository, version)
     index = json.loads(raw)
     require_same(index.get('annotations', {}).get('org.opencontainers.image.source'), source, 'index source')
@@ -163,10 +167,14 @@ def verify_image(registry, repository, version, revision, source=GITHUB_SOURCE):
         manifest = json.loads(registry.manifest(repository, descriptor['digest']))
         config = json.loads(registry.blob(repository, manifest['config']['digest']))
         labels = config['config'].get('Labels', {})
-        for key, expected in [('version', version), ('revision', revision), ('source', source)]:
+        for key, expected in [('version', built or version), ('revision', revision), ('source', source)]:
             require_same(labels.get('org.opencontainers.image.' + key), expected, f'{platform} {key}')
     require_same(platforms, {'amd64', 'arm64'}, 'image platforms')
     return digest(raw)
+
+
+def verify_signed_at_tag(reference, tag):
+    command('cosign', 'verify', '--certificate-identity', f'{GITHUB_SOURCE}/.github/workflows/on_release_published.yml@refs/tags/{tag}', '--certificate-oidc-issuer', GITHUB_ISSUER, reference)
 
 
 def verify_keyless(reference):

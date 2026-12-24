@@ -6,7 +6,7 @@ import { assemble, changelogMarkdown, FragmentError, fragmentId, parseFragment, 
 
 const appDirectory = fileURLToPath(new URL('..', import.meta.url));
 const changesDirectory = join(appDirectory, 'changes');
-const releaseTag = /^unfold-v(\d+\.\d+\.\d+(?:-rc\.\d+)?)$/;
+const candidateTag = /^unfold-v(\d+\.\d+\.\d+-rc\.\d+)$/;
 const exemptScopes = new Set(['deps', 'ploeg', 'ci', 'test', 'tests', 'docs', 'release', 'site']);
 const optOut = /^Release-Note:\s*none\s*$/im;
 
@@ -21,17 +21,17 @@ function addedFragments(from: string | null, to: string): string[] {
   return listing.split('\n').map(path => fragmentId(path.split('/').pop() ?? '')).filter((id): id is string => Boolean(id)).sort();
 }
 
-/** The Unfold release tags reachable from `head`, oldest first. */
-export function releaseTags(head = 'HEAD'): { tag: string; version: string; date: string | null }[] {
+/** The Unfold candidate tags reachable from `head`, oldest first. A stable tag names a candidate's commit and adds nothing of its own. */
+export function candidateTags(head = 'HEAD'): { tag: string; version: string; date: string | null }[] {
   return git('for-each-ref', '--merged', head, '--sort=creatordate', '--format=%(refname:short)%09%(creatordate:iso-strict)', 'refs/tags/unfold-v*')
     .split('\n').filter(Boolean).map(line => line.split('\t'))
-    .filter(([tag]) => releaseTag.test(tag))
-    .map(([tag, date]) => ({ tag, version: releaseTag.exec(tag)![1], date: date || null }));
+    .filter(([tag]) => candidateTag.test(tag))
+    .map(([tag, date]) => ({ tag, version: candidateTag.exec(tag)![1], date: date || null }));
 }
 
 /** Which fragments each release tag added, newest release first: the index the release build ships beside the fragments. */
 export function resolveReleases(head = 'HEAD'): ReleasedIndex {
-  const tags = releaseTags(head);
+  const tags = candidateTags(head);
   const releases = tags.map((current, position) => ({ version: current.version, date: current.date, changes: addedFragments(tags[position - 1]?.tag ?? null, current.tag) }));
   return { releases: releases.reverse() };
 }

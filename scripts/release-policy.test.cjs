@@ -252,22 +252,76 @@ test('effective configuration uses unfold-v tags and CI tests it before invoking
 });
 
 
-test('the actual artifact-publisher shell rejects application, major and stable tags before emitting outputs', () => {
+test('after a promotion the next candidate opens a new version, a patch or a minor, and never returns to the promoted one', async () => {
+  const { default: getTags } = await loadCore('branches/get-tags.js');
+  const { default: getLastRelease } = await loadCore('get-last-release.js');
+  const { default: getCommits } = await loadCore('get-commits.js');
+  const { default: getNextVersion } = await loadCore('get-next-version.js');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'unfold-release-promoted-'));
+  const env = gitIdentity(directory);
+  const git = (...args) => execFileSync('git', args, { cwd: directory, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const commit = message => {
+    fs.appendFileSync(path.join(directory, 'apps/unfold/change.txt'), `${message}\n`);
+    git('add', 'apps/unfold/change.txt');
+    git('commit', '--quiet', '-m', message);
+  };
+  const candidate = version => {
+    git('tag', `unfold-v${version}`);
+    git('notes', '--ref', `semantic-release-unfold-v${version}`, 'add', '-m', JSON.stringify({ channels: ['development'] }), `unfold-v${version}`);
+  };
+  const next = async () => {
+    const input = { cwd: path.join(directory, 'apps'), env, logger, options: config };
+    const [current] = await getTags(input, [{ ...branch, tags: [] }]);
+    const lastRelease = getLastRelease({ ...input, branch: current });
+    const commits = await getCommits({ ...input, lastRelease });
+    const type = await require(COMMIT_ANALYZER_PLUGIN).analyzeCommits(pluginOptions(config, COMMIT_ANALYZER_PLUGIN), { ...input, commits, lastRelease });
+    const version = getNextVersion({ branch: current, lastRelease, nextRelease: { type, channel: current.channel }, logger });
+    policy.verifyRelease({}, { ...context(version), cwd: directory, env });
+    return version;
+  };
+  try {
+    git('-c', 'init.defaultBranch=development', 'init', '--quiet');
+    fs.mkdirSync(path.join(directory, 'apps/unfold'), { recursive: true });
+    commit('feat: the promoted work');
+    candidate('0.4.0-rc.213');
+    commit('fix: work that landed during the soak');
+    candidate('0.4.0-rc.214');
+    commit('fix: work after the promotion');
+    assert.equal(await next(), '0.4.0-rc.215', 'without a promotion the train stays on its version');
+    git('tag', 'unfold-v0.4.0', 'unfold-v0.4.0-rc.213');
+    assert.equal(await next(), '0.4.1-rc.1');
+    commit('feat: something new');
+    assert.equal(await next(), '0.5.0-rc.1');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('semantic-release never cuts a stable release itself', () => {
+  assert.throws(() => policy.verifyRelease({}, context('0.4.0'), { tags: [] }), /A stable release is a promoted candidate \(ADR-0066\)/);
+});
+
+test('the actual artifact-publisher shell rejects application and major tags before emitting outputs', () => {
   const parseStep = publisher().jobs['parse-release-tag'].steps.find(step => step.id === 'parse');
   const shell = parseStep.run;
   assert.match(parseStep.env.RELEASE_TAG, /\$\{\{/);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'unfold-release-policy-'));
   const output = path.join(directory, 'output');
   try {
-    for (const tag of ['unfold-v1.0.0-rc.1', 'unfold-v0.4.0', 'unfold-v1.0.0', 'unfold-v0.4.0-beta.1', 'vloer-v0.4.0-rc.1', 'ploeg-v0.4.0-rc.1', 'unfold-v0.04.0-rc.1', "unfold-v0.4.0-rc.1'\nexit 0\n'", '']) {
+    for (const tag of ['unfold-v1.0.0-rc.1', 'unfold-v1.0.0', 'unfold-v0.4', 'unfold-v0.4.0-beta.1', 'vloer-v0.4.0-rc.1', 'ploeg-v0.4.0-rc.1', 'unfold-v0.04.0-rc.1', "unfold-v0.4.0-rc.1'\nexit 0\n'", '']) {
       fs.writeFileSync(output, '');
       const result = spawnSync('bash', ['-c', shell], { env: { ...process.env, RELEASE_TAG: tag, GITHUB_OUTPUT: output }, encoding: 'utf8' });
       assert.equal(result.status, 1, `${tag}: ${result.stderr}`);
       assert.equal(fs.readFileSync(output, 'utf8'), '');
     }
-    const result = spawnSync('bash', ['-c', shell], { env: { ...process.env, RELEASE_TAG: 'unfold-v0.4.0-rc.1', GITHUB_OUTPUT: output }, encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(fs.readFileSync(output, 'utf8'), /^version=0\.4\.0-rc\.1\ncreated=\d{4}-/);
+    for (const version of ['0.4.0-rc.1', '0.4.0']) {
+      fs.writeFileSync(output, '');
+      const result = spawnSync('bash', ['-c', shell], { env: { ...process.env, RELEASE_TAG: `unfold-v${version}`, GITHUB_OUTPUT: output }, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      const [published, created] = fs.readFileSync(output, 'utf8').split('\n');
+      assert.equal(published, `version=${version}`);
+      assert.match(created, /^created=\d{4}-/);
+    }
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

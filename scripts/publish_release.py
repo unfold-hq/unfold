@@ -43,9 +43,23 @@ def git(*args, env=None, input=None):
 def release_tag(application, version):
     if application in RETIRED_PUBLISHERS:
         raise ValueError(RETIRED_PUBLISHERS[application])
-    if application != 'unfold' or not re.fullmatch(r'0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.([1-9][0-9]*)', version):
-        raise ValueError('Unfold publishes only Unfold, as 0.x.y-rc.N releases')
+    if application != 'unfold' or not re.fullmatch(r'0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.([1-9][0-9]*))?', version):
+        raise ValueError('Unfold publishes only Unfold, as 0.x.y-rc.N candidates and the 0.x.y releases promoted from them')
     return f'unfold-v{version}'
+
+
+def is_stable(version):
+    return '-' not in version
+
+
+def promoted_candidate(version):
+    tag = release_tag('unfold', version)
+    if not is_stable(version):
+        raise ValueError(f'{version} is a candidate, not a stable release')
+    candidates = git('tag', '--points-at', f'{tag}^{{commit}}', '--list', f'{tag}-rc.*').split()
+    if len(candidates) != 1:
+        raise RuntimeError(f'{tag} must name the commit of exactly one of its candidates, and that commit has {candidates or "none"}; a stable release is a promoted candidate')
+    return candidates[0].removeprefix('unfold-v')
 
 
 def publishable_tag(application, version):
@@ -163,10 +177,13 @@ def publish(application, version):
     if release is None:
         raise RuntimeError(f'{HOME_REPOSITORY} has no release for {tag}; the release train files it as a draft')
     anonymous = Registry(HOME_REGISTRY)
+    built = promoted_candidate(version) if is_stable(version) else version
     evidence = {'schema_version': 2, 'tag': tag, 'source': GITHUB_SOURCE, 'revision': revision, 'images': [], 'charts': []}
+    if is_stable(version):
+        evidence['candidate'] = f'unfold-v{built}'
     for name in ['unfold', 'unfold-agent']:
         repository = f'{HOME_NAMESPACE}/{name}'
-        reference = verify_image(anonymous, repository, version, revision, GITHUB_SOURCE)
+        reference = verify_image(anonymous, repository, version, revision, GITHUB_SOURCE, built)
         verify_keyless_signature(f'{HOME_REGISTRY}/{repository}@{reference}')
         evidence['images'].append({'name': name, 'reference': f'{HOME_REGISTRY}/{repository}@{reference}'})
     chart = f'{HOME_NAMESPACE}/charts/unfold'
@@ -185,7 +202,7 @@ def publish(application, version):
         verify_marketplace(version, vsix, release, token, evidence)
     attach_github(release, f'release-artifacts-{application}.json', (json.dumps(evidence, indent=2) + '\n').encode(), token, HOME)
     if release['draft']:
-        release = api(f'{HOME}/releases/{release["id"]}', token, 'PATCH', {'draft': False, 'make_latest': 'false'})
+        release = api(f'{HOME}/releases/{release["id"]}', token, 'PATCH', {'draft': False, 'make_latest': 'true' if is_stable(version) else 'false'})
     print(release['html_url'])
     print(json.dumps(evidence, indent=2))
 

@@ -30,7 +30,7 @@ test('the plugin manifest, hooks and marketplace entry are what Claude Code load
     else assert.ok(command.timeout > 0 && command.timeout <= 20, 'a hook never holds a session up for long');
   }
   const marketplace = JSON.parse(await readFile(new URL('../../../.claude-plugin/marketplace.json', import.meta.url), 'utf8'));
-  assert.deepEqual(marketplace.plugins.map((entry: { name: string; source: string; defaultEnabled?: boolean }) => [entry.name, entry.source, entry.defaultEnabled]), [['unfold', './apps/unfold/extensions/claude-code', undefined], ['unfold-channel', './apps/unfold/extensions/claude-code-channel', false]]);
+  assert.deepEqual(marketplace.plugins.map((entry: { name: string; source: string | { path: string }; defaultEnabled?: boolean }) => [entry.name, typeof entry.source === 'string' ? entry.source.replace('./', '') : entry.source.path, entry.defaultEnabled]), [['unfold', 'apps/unfold/extensions/claude-code', undefined], ['unfold-channel', 'apps/unfold/extensions/claude-code-channel', false]]);
 });
 
 test('lines the agent wrote are matched by fingerprint in the commit, short lines follow their neighbours, and lines it did not write stay out', () => {
