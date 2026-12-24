@@ -457,7 +457,7 @@
         {
           "value": "withdrawn_closed",
           "ploegSource": "pkg/store/withdraw.go",
-          "label": "The task was closed before any Run started",
+          "label": "The task was closed in the tracker",
           "chip": null,
           "mcp": "withdrawn_closed"
         },
@@ -846,6 +846,12 @@
           "value": "work_item.refreshed",
           "label": "The tracker task changed",
           "mcp": "not exposed"
+        },
+        {
+          "value": "work_item.task_closed",
+          "label": "The tracker task was closed",
+          "mcp": "not exposed",
+          "acceptedAhead": "Ploeg writes it from the first release that records a task a person closed while a Run worked; the pinned Ploeg does not yet. Unfold already words it."
         },
         {
           "value": "work_item.proposed",
