@@ -8,6 +8,7 @@ export const RENOVATE_STALE_DAYS = 7;
 export const EXPIRY_WINDOW_DAYS = 30;
 export const CVE_BUDGETS = 'apps/unfold/ops/security/cve-budgets.yaml';
 export const VEX_STATEMENTS = 'apps/unfold/ops/vex/statements';
+export const FLAG_REGISTRY = 'apps/unfold/src/flag-registry.json';
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 100;
@@ -113,11 +114,16 @@ export function vexExpiries(text, file) {
   return [...byDate].map(([date, names]) => ({ file, date, what: `${names.size} OpenVEX statement${names.size === 1 ? '' : 's'} need${names.size === 1 ? 's' : ''} a re-review (${[...names].sort().join(', ')})` }));
 }
 
+export function flagExpiries(text, file = FLAG_REGISTRY) {
+  return Object.entries(JSON.parse(text).flags ?? {}).flatMap(([key, { metadata }]) => (metadata?.expires ? [{ file, date: metadata.expires, what: `the feature flag \`${key}\` reaches its removal date, and from the day after \`npm run check\` fails and nothing merges` }] : []));
+}
+
 export function repositoryExpiries(root) {
   const vexDirectory = join(root, VEX_STATEMENTS);
   return [
     ...budgetExpiries(readFileSync(join(root, CVE_BUDGETS), 'utf8')),
     ...readdirSync(vexDirectory).filter(file => file.endsWith('.json')).sort().flatMap(file => vexExpiries(readFileSync(join(vexDirectory, file), 'utf8'), relative(root, join(vexDirectory, file)))),
+    ...flagExpiries(readFileSync(join(root, FLAG_REGISTRY), 'utf8')),
     ...credentialExpiries(readFileSync(join(root, CREDENTIALS), 'utf8')),
   ];
 }
