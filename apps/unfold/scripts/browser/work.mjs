@@ -1,4 +1,5 @@
 import { navigate } from './navigate.mjs';
+import { openSection } from './sections.mjs';
 
 const pageTwo = {
   id: '999', team: 'delivery', state: 'needs_human', title: 'Loaded from the second page', provider: 'demo', externalId: 'DEMO-99', url: '', description: '', descriptionMarkdown: '',
@@ -110,12 +111,14 @@ export async function run({ page, app, assert, screenshot }) {
     assert.equal(await dialog.getByRole('button', { name: 'Cancel Work Item' }).isDisabled(), true, 'the demo cannot cancel anything');
     await dialog.getByRole('button', { name: 'Keep it' }).click();
     await dialog.waitFor({ state: 'hidden' });
+    await openSection(page, 'work-rounds');
     await page.locator('#work-run-51 > summary').click();
     const transcript = page.locator('#work-run-transcript-51');
     assert.equal(await transcript.evaluate(element => element.open), true, 'what the agent did is open while the Run runs');
     await transcript.getByText('No agent in the demo').waitFor();
     assert.equal(await transcript.getByText('The demo runs no agents, so it has no transcript to show.').isVisible(), true, 'the demo invents no transcript');
     assert.ok(await page.evaluate(() => document.querySelector('#work-run-transcript-51').compareDocumentPosition(document.querySelector('#work-run-logs-51')) & Node.DOCUMENT_POSITION_FOLLOWING), 'above the Pod logs');
+    assert.equal(await page.locator('#work-activity').evaluate(element => element.open), false, 'the audit log stays one row until someone opens it');
     await page.goto(`http://127.0.0.1:${app.server.address().port}/#work/115?lane=closed`);
     await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');
     assert.equal(await page.locator('.work-list-pane').isVisible(), false, 'a deep link opens the Work Item without the list');
@@ -161,6 +164,14 @@ export async function run({ page, app, assert, screenshot }) {
     await page.getByRole('button', { name: 'Close work item details' }).click();
     await page.locator('#ploeg-item-title').waitFor({ state: 'detached' });
     assert(sessionReads.length <= 1, `Work reads the sessions at most once, read ${sessionReads.length} times`);
+
+    await page.goto(`http://127.0.0.1:${app.server.address().port}/#work/109?lane=needs_human`);
+    await page.locator('#ploeg-item-title', { hasText: 'Reject negative quantities in the cart API' }).waitFor();
+    assert.equal(await page.locator('#work-rounds').evaluate(element => element.open), true, 'a section a person opened is open on the next Work Item');
+    await page.reload();
+    await page.locator('#work-rounds[open]').waitFor();
+    await page.locator('#work-rounds > summary').click();
+    await page.waitForFunction(() => !document.getElementById('work-rounds').open);
 
     await page.goto(`http://127.0.0.1:${app.server.address().port}/#work/112`);
     await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');

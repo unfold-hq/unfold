@@ -1474,6 +1474,49 @@ a.stat:hover {
   background: var(--neutral-bg);
 }
 
+.fold-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--control-lg);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.fold-summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold-summary:hover {
+  background: var(--bg-hover);
+}
+
+.fold-note {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.fold-summary > svg.icon {
+  margin-inline-start: auto;
+  color: var(--text-subtle);
+  transition: rotate var(--duration-base) var(--ease-standard);
+}
+
+.fold[open] > .fold-summary {
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.fold[open] > .fold-summary > svg.icon {
+  rotate: 180deg;
+}
+
 .disclosure {
   min-width: 0;
   border: 1px solid var(--border);

@@ -192,6 +192,10 @@ function secretReferences(rendered: string): string[] {
   return [...found];
 }
 
+const workerSchedules = (rendered: string): string[] => parseAllDocuments(rendered)
+  .map(document => document.toJS() as { kind?: string; spec?: { schedule?: string } } | null)
+  .flatMap(object => object?.kind === 'CronJob' && object.spec?.schedule ? [object.spec.schedule] : []);
+
 for (const [name, changes] of Object.entries(installations)) test(`the chart renders the values of ${name}, and refers to exactly the Secrets the command lists`, { skip }, t => {
   const directory = mkdtempSync(join(tmpdir(), 'unfold-installation-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -201,6 +205,7 @@ for (const [name, changes] of Object.entries(installations)) test(`the chart ren
   writeFileSync(join(directory, 'values.yaml'), written.stdout);
   const rendered = spawnSync('helm', ['template', 'unfold', chart, '--namespace', 'unfold', '-f', join(directory, 'values.yaml')], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   assert.equal(rendered.status, 0, rendered.stderr);
+  assert.deepEqual(workerSchedules(rendered.stdout), ['* * * * *'], 'an agent waits at most a minute for its turn');
   const listed = installationSecrets(readInstallation(source));
   const references = secretReferences(rendered.stdout);
   assert.deepEqual([...new Set(references.map(reference => reference.split('/')[0]))].sort(), listed.map(secret => secret.name).sort());

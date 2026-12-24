@@ -85,6 +85,7 @@ function model() {
     cancelBusy: work.cancelBusy,
     cancelResult: work.cancelResult?.id === work.detailId ? work.cancelResult : null,
     briefOpen: work.briefOpen.has(work.detailId),
+    openSections: openSections(),
     sessions: state.sessions,
     linkedSessions: work.linked?.id === work.detailId ? work.linked.data : null,
     userId: state.bootstrap?.user?.id,
@@ -1581,9 +1582,19 @@ function jumpToRun(button) {
   run.querySelector('summary')?.focus({ preventScroll: true });
 }
 
+const openSections = () => new Set((prefs.get('openSections') ?? '').split(' ').filter(Boolean));
+
+function rememberFold(summary) {
+  const sections = openSections();
+  if (summary.parentElement.open) sections.delete(summary.dataset.id);
+  else sections.add(summary.dataset.id);
+  prefs.set('openSections', [...sections].join(' ') || null);
+}
+
 function jumpToSection(button) {
   const section = document.getElementById(button.dataset.id);
   if (!section) return;
+  if (section.tagName === 'DETAILS') section.open = true;
   section.setAttribute('tabindex', '-1');
   section.scrollIntoView({ block: 'start', behavior: motion() });
   section.focus({ preventScroll: true });
@@ -1675,6 +1686,7 @@ export default {
     'work-run-judge-wrong': judgeWrong,
     'work-tripwire-verdict': tripwireVerdict,
     'work-section': jumpToSection,
+    fold: rememberFold,
     'work-context-add': () => openContext(),
     'work-ask-open': () => openAsk(),
     'work-answer-open': () => openAnswer(),

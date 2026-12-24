@@ -1327,8 +1327,8 @@ export function streamMarkup(detail, model) {
   return streamChart({ lanes, stream, now: model.now, zoom: model.streamZoom, label: `Value stream of ${detail.item.title}` });
 }
 
-function storyCard(subtitle, body) {
-  return `<section class="card flush" id="work-rounds"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-rounds-title">Value stream</h3><p class="card-subtitle">${subtitle}</p></div></header><div class="card-body">${body}</div></section>`;
+function storyCard(note, body, model) {
+  return ui.foldCard({ id: 'work-rounds', title: 'Value stream', note, body, flush: true, open: Boolean(model.openSections?.has('work-rounds')) });
 }
 
 function storyMarkup(detail, model) {
@@ -1336,7 +1336,7 @@ function storyMarkup(detail, model) {
   const runs = detail.runs || [];
   const state = detail.item.state;
   const chart = streamMarkup(detail, model);
-  const early = text => chart && model.stream?.lanes?.length ? storyCard(text, `<div class="work-story-overview">${chart}</div>`) : `<p class="work-note" id="work-rounds">${icon('circle-dashed')}<span>${text}</span></p>`;
+  const early = text => chart && model.stream?.lanes?.length ? storyCard(text, `<div class="work-story-overview">${chart}</div>`, model) : `<p class="work-note" id="work-rounds">${icon('circle-dashed')}<span>${text}</span></p>`;
   if (!shifts.length && !runs.length) {
     const text = state === 'proposed' ? 'No attempt yet. One starts after a person approves the proposal.' : ['done', 'withdrawn', 'stale', 'needs_human'].includes(state) ? 'No attempt or Run ran for this Work Item.' : 'No attempt has started yet. One starts when a worker of the Team takes the Work Item.';
     return early(escape(text));
@@ -1351,7 +1351,7 @@ function storyMarkup(detail, model) {
   const runsNote = `${plural(runs.length, 'Run')}${failures ? `, ${failures === runs.length && failures > 1 ? 'all' : failures} failed or stuck` : ''}`;
   if (!shifts.length) {
     const subtitle = `${runsNote}. These Runs ran before attempts were recorded, so there is no attempt budget.`;
-    return storyCard(escape(subtitle), `${chart ? `<div class="work-story-overview">${chart}</div>` : ''}${runsMarkup(detail, model)}`);
+    return storyCard(escape(subtitle), `${chart ? `<div class="work-story-overview">${chart}</div>` : ''}${runsMarkup(detail, model)}`, model);
   }
   const [current, ...earlier] = shifts;
   const older = earlier.length ? `<div class="work-shifts"><h4 class="overline">Earlier attempts</h4><ul class="work-shift-list">${earlier.map(shift => `<li class="work-shift"><p class="work-shift-line">${shiftLine(shift)}</p>${shiftMeter(shift, demo, '')}${ui.disclosure({ summary: 'Show its Rounds', plain: true, id: `work-shift-${shift.id}`, body: ladderMarkup(runs.filter(run => run.shiftId === shift.id), { demo, now: model.now, label: `Rounds of the attempt started ${dateTime(shift.openedAt)}` }) || '<p class="subtle">No Runs.</p>' })}</li>`).join('')}</ul></div>` : '';
@@ -1359,7 +1359,7 @@ function storyMarkup(detail, model) {
   const overview = `<div class="work-story-overview">${chart}<div class="work-shift-budget">${shiftMeter(current, demo)}</div></div>`;
   const list = `<div class="work-story-runs"><p class="work-story-heading"><span class="overline">Runs</span><span class="meta">${escape(runsNote)}</span></p>${runsMarkup(detail, model)}</div>`;
   const tail = older || truncated ? `<div class="work-story-tail">${older}${truncated}</div>` : '';
-  return storyCard(shiftLine(current), `${overview}${list}${tail}`);
+  return storyCard(shiftLine(current), `${overview}${list}${tail}`, model);
 }
 
 function checkpointFor(entry, checkpoints) {
@@ -1391,10 +1391,10 @@ function eventsMarkup(detail, model) {
   const rest = events.length > visibleEvents ? ui.disclosure({ summary: `Show ${events.length - visibleEvents} earlier events`, plain: true, id: `work-events-more-${detail.item.id}`, body: `<ol class="timeline">${events.slice(visibleEvents).map(entry => eventItem(entry, detail, model.userId)).join('')}</ol>` }) : '';
   const raw = ui.disclosure({ summary: 'Show the raw events (JSON)', plain: true, id: `work-events-raw-${detail.item.id}`, body: `<pre data-private class="work-raw mono">${escape(JSON.stringify(events, null, 2))}</pre>` });
   const truncated = detail.truncated?.events ? `<p class="meta">${escape('Ploeg capped the audit history. Earlier events may be missing.')}</p>` : '';
-  return `<section class="card" id="work-activity"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-activity-title">Activity${ui.count(events.length)}</h3><p class="card-subtitle">${escape('Ploeg’s audit log for this Work Item, newest first')}</p></div></header><div class="card-body work-activity-body"><ol class="timeline">${first}</ol>${rest}${raw}${truncated}</div></section>`;
+  return ui.foldCard({ id: 'work-activity', title: 'Activity', total: events.length, note: 'Everything Ploeg recorded, newest first', body: `<div class="work-activity-body"><ol class="timeline">${first}</ol>${rest}${raw}${truncated}</div>`, open: Boolean(model.openSections?.has('work-activity')) });
 }
 
-function technicalMarkup(detail) {
+function technicalMarkup(detail, model) {
   const item = detail.item;
   const shift = latestShift(detail);
   const branches = [...new Set((detail.checkpoints || []).map(entry => entry.branch).filter(Boolean))];
@@ -1415,7 +1415,7 @@ function technicalMarkup(detail) {
     ['Updated', ui.timeAt(item.updatedAt)],
     ['Read from Ploeg', detail.fetchedAt ? ui.timeAt(detail.fetchedAt) : null],
   ];
-  return ui.disclosure({ summary: 'Execution details', id: `work-tech-${item.id}`, body: ui.dl(pairs, { rows: true }) });
+  return ui.foldCard({ id: 'work-tech', title: 'Execution details', note: 'Ids, branch, attempts and times', body: ui.dl(pairs, { rows: true }), open: Boolean(model.openSections?.has('work-tech')) });
 }
 
 /**
@@ -1447,6 +1447,18 @@ export function contextSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${decimal(bytes / 1024, 1)} KiB`;
   return `${decimal(bytes / 1024 / 1024, 1)} MiB`;
+}
+
+function emptyContextNote({ loading, closed, canAdd, reach }) {
+  if (loading) return 'Files people attach for the agents.';
+  if (closed) return 'No files. This Work Item is closed, so it takes no more context.';
+  if (!canAdd) return 'No files yet.';
+  return `No files yet. What you add goes to ${reach.open ? 'the next Run, not the one running now' : 'every Run from now on'}.`;
+}
+
+/** A section with nothing in it yet: its title, one line of HTML and its action on a single row. */
+function emptySection({ id, icon: glyph, title, note, action }) {
+  return `<section class="card work-empty-section" id="${id}" aria-labelledby="${id}-title"><h3 class="card-title" id="${id}-title">${icon(glyph)}${escape(title)}</h3><p class="fold-note">${note}</p>${action}</section>`;
 }
 
 /** What context reaches: the next Run while a Shift is open, every Run before the first Shift, later Runs otherwise. */
@@ -1486,6 +1498,8 @@ export function contextMarkup(detail, model) {
   if (closed) parts.push(`<p class="work-note">${icon('info')}<span>${escape('This Work Item is closed, so it takes no more context.')}</span></p>`);
   const canAdd = !closed && model.canAddContext && !demo;
   const actions = canAdd ? ui.button({ label: 'Add context', icon: 'plus', size: 'sm', action: 'work-context-add', busy: model.contextBusy }) : '';
+  const nothingToShow = !demo && !result && !context?.error && !context?.items.length;
+  if (nothingToShow) return emptySection({ id: 'work-context', icon: 'folder', title: 'Context', note: escape(emptyContextNote({ loading: !context, closed, canAdd, reach })), action: actions });
   return `<section class="card work-context" id="work-context" aria-labelledby="work-context-title"${model.contextBusy ? ' aria-busy="true"' : ''}><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-context-title">${icon('folder')}Context</h3><p class="card-subtitle">${escape('Files people attached for the agents. Ploeg keeps them; Unfold only forwards them.')}</p></div>${actions ? `<div class="card-actions">${actions}</div>` : ''}</header><div class="card-body work-context-body">${parts.join('')}</div></section>`;
 }
 
@@ -1535,8 +1549,11 @@ export function askMarkup(detail, model) {
   else if (!asks.items.length && !pending) list = `<p class="work-ask-empty">${escape('Nobody has asked about this Work Item yet.')}</p>`;
   else list = `<ol class="work-ask-list" id="work-ask-list" tabindex="-1" aria-label="Asks about this Work Item">${pending}${asks.items.map(ask => askItem(ask, { modelOffered: !demo && !usedUp && !recordOnly && !model.askBusy })).join('')}</ol>`;
   const resets = allowance ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(allowance.resetAt)) : '';
-  const left = recordOnly ? `<p class="work-ask-allowance" role="status">${icon('info')}<span>${escape('Your Team has no model for other questions, so those get no answer. An administrator can add an inference policy for the ask Role in Ploeg.')}</span></p>` : allowance ? `<p class="work-ask-allowance" role="${usedUp ? 'alert' : 'status'}">${icon(usedUp ? 'alert' : 'coins')}<span>${usedUp ? escape(`Your Team's Ask Allowance is used up. It resets on ${resets}.`) : `${moneyHtml(Math.max(0, allowance.remainingUsd))} ${escape(`of ${money(allowance.limitUsd)} left this month · resets on ${resets}`)}`}</span></p>` : '';
+  const allowanceLeft = allowance && !recordOnly ? `${moneyHtml(Math.max(0, allowance.remainingUsd))} ${escape(`of ${money(allowance.limitUsd)} left this month · resets on ${resets}`)}` : '';
+  const left = recordOnly ? `<p class="work-ask-allowance" role="status">${icon('info')}<span>${escape('Your Team has no model for other questions, so those get no answer. An administrator can add an inference policy for the ask Role in Ploeg.')}</span></p>` : allowance ? `<p class="work-ask-allowance" role="${usedUp ? 'alert' : 'status'}">${icon(usedUp ? 'alert' : 'coins')}<span>${usedUp ? escape(`Your Team's Ask Allowance is used up. It resets on ${resets}.`) : allowanceLeft}</span></p>` : '';
   const action = ui.button({ label: 'Ask a question', icon: 'help-circle', size: 'sm', action: 'work-ask-open', busy: model.askBusy, disabled: usedUp });
+  const nothingToShow = !demo && !usedUp && !pending && !asks?.error && !asks?.items.length;
+  if (nothingToShow) return emptySection({ id: 'work-ask', icon: 'help-circle', title: 'Ask about this work', note: allowanceLeft ? `The agents do not see your question. ${allowanceLeft}` : 'Why it stopped, what changed or what it cost. The agents do not see your question.', action });
   return `<section class="card work-ask" id="work-ask" aria-labelledby="work-ask-title"${model.askBusy ? ' aria-busy="true"' : ''}><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-ask-title">${icon('help-circle')}Ask about this work</h3><p class="card-subtitle">${escape(intro)}</p></div><div class="card-actions">${action}</div></header><div class="card-body work-ask-body">${left}${list}</div></section>`;
 }
 
@@ -1738,7 +1755,7 @@ export function statusMarkup(detail, model, { reason = null, plan = null } = {})
   const groups = statusFacts(detail, model.card, { now: model.now }).map(group => `<div class="work-status-group" role="group" aria-labelledby="work-status-${group.id}"><h4 class="work-status-label overline" id="work-status-${group.id}">${escape(group.label)}</h4><div class="stat-row work-status-stats">${group.facts.map(fact => ui.stat(fact)).join('')}</div></div>`).join('');
   const steps = workSteps(detail, model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, model.now);
   const row = model.flags?.['work.live-view'] === true ? '' : stepsMarkup(steps, model.now);
-  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${row ? doingMarkup(detail.runs, model.runHealth, model.now) : ''}${ui.disclosure({ summary: 'All figures', id: `work-figures-${detail.item.id}`, plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
+  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${row ? doingMarkup(detail.runs, model.runHealth, model.now) : ''}${ui.disclosure({ summary: 'All figures', id: 'work-figures', remembered: true, open: Boolean(model.openSections?.has('work-figures')), plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
 }
 
 /**
@@ -1815,18 +1832,18 @@ export function detailMarkup(recordedDetail, model) {
     decision,
     disagreementsMarkup(detail),
     findingsMarkup(detail),
-    model.asksEnabled === false ? '' : askMarkup(detail, model),
     deliveryMarkup(detail, model),
     model.trace && model.trace.workItemId === item.id ? traceMarkup(model.trace, { now: model.now, busy: model.traceBusy, result: model.traceResult }) : '',
     sessionsMarkup(detail, model.sessions),
     linkedSessionsMarkup(detail, model.linkedSessions, { now: model.now, canChange: model.userRole !== undefined }),
-    linkedWorkMarkup(detail, model),
     briefMarkup(detail, model),
+    model.asksEnabled === false ? '' : askMarkup(detail, model),
     contextMarkup(detail, model),
+    linkedWorkMarkup(detail, model),
     storyMarkup(detail, model),
     workActionsMarkup(detail, model),
     eventsMarkup(detail, model),
-    technicalMarkup(detail),
+    technicalMarkup(detail, model),
     primary ? `<div class="work-sticky-actions" role="group" aria-label="Next step">${primary}</div>` : '',
   ];
   return `<article class="work-detail" aria-labelledby="ploeg-item-title">${parts.filter(Boolean).join('')}</article>`;

@@ -22,6 +22,8 @@ const operatorTokenSecret = { name: 'ploeg-operator-unfold', key: 'token' };
  */
 const unusedSharedAudience = 'urn:unfold:no-shared-audience';
 const github = 'https://github.com';
+/** The shortest a CronJob can wait; every agent waits for the next tick. */
+const everyMinute = '* * * * *';
 /** Private and node-local ranges, which a rule for an address outside the cluster never opens; Ploeg's chart leaves out the same. */
 const notPublic = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '169.254.0.0/16', '127.0.0.0/8'];
 
@@ -138,6 +140,7 @@ export function installationValues(settings: Installation): Record<string, unkno
       executor: {
         enabled: true,
         type: 'cronjob',
+        cronjob: { schedule: everyMinute },
         forge: connect.github ? pair.forge : gitlab.forge,
         runtimeClassName: sandbox,
         harness: { image: agents.image },

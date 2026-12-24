@@ -1,5 +1,5 @@
 import { escape } from './dom.js';
-import { button, callout, card, stat } from './ui.js';
+import { button, callout, card, foldCard, stat } from './ui.js';
 import { compactCount, money, plural } from './format.js';
 import { icon } from './icons.js';
 import { briefFacts } from '../start.js';
@@ -139,9 +139,16 @@ function takeOverMarkup(detail, model) {
   return `<div class="linked-take-over"><p class="field-label">Continue in my Claude Code</p><p>${escape(lead)}</p><pre class="mono" data-private><code>${escape(command)}</code></pre><p>${button({ label: 'Copy command', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: command } })} <span class="meta">${escape('Your session links itself to this Work Item and spends on your own Claude seat, not the Team’s budget.')}</span></p></div>`;
 }
 
-/** The Work Item page's "Your Claude Code" card: the total cost with linked sessions, Start in my Claude, and Continue in my Claude Code. */
+/**
+ * The Work Item page's "Your Claude Code" card: the total cost with linked sessions, Start in my Claude, and Continue
+ * in my Claude Code. With `openSections` it folds to one line, unless a linked session costs something or a Run waits
+ * for the person.
+ */
 export function linkedWorkMarkup(detail, model = {}) {
-  const body = [costMarkup(detail, model.linkedSessions), startInClaudeMarkup(detail, model), takeOverMarkup(detail, model)].filter(Boolean).join('');
+  const news = [costMarkup(detail, model.linkedSessions), startInClaudeMarkup(detail, model)].filter(Boolean).join('');
+  const takeOver = takeOverMarkup(detail, model);
+  const body = `${news}${takeOver}`;
+  if (body && !news && model.openSections) return foldCard({ id: 'work-linked-handoff', title: 'Your Claude Code', icon: 'terminal', note: 'Continue this work yourself', body, open: model.openSections.has('work-linked-handoff') });
   return body ? card({ id: 'work-linked-handoff', title: 'Your Claude Code', subtitle: 'Cost and work between your own agent sessions and Ploeg.', icon: 'terminal', body, region: true }) : '';
 }
 

@@ -313,8 +313,8 @@ test('the status panel shows the row of steps and what is known, and keeps every
   const panel = html.slice(html.indexOf('id="work-status"'), html.indexOf('</section>', html.indexOf('id="work-status"')));
   assert.match(panel, /<span class="work-status-total"/);
   assert.match(panel, /<p class="work-known">US\$[^<]*1,23[^<]* of US\$[^<]*2,50<\/p>/, 'no checks, diff or approval are known, so none is named');
-  assert(panel.indexOf('class="step-row"') < panel.indexOf('id="work-figures-50"'));
-  assert.match(panel, /<details class="disclosure plain" id="work-figures-50"><summary>/);
+  assert(panel.indexOf('class="step-row"') < panel.indexOf('id="work-figures"'));
+  assert.match(panel, /<details class="disclosure plain" id="work-figures"><summary data-action="fold" data-id="work-figures">/);
   assert.match(panel, /data-action="work-run" data-id="14"/);
   assert.doesNotMatch(panel, /data-id="12"/, 'a Run of an earlier attempt is no step of this one');
   const flying = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review', flags: { 'work.live-view': true } }));
@@ -439,7 +439,7 @@ test('a failed driving session sends the person to that session, never to a trac
   assert.equal(plan.entries.length, 1, 'one step: open the session');
   assert.match(plan.primary, /class="button primary" href="#session\/new-run"[^]*Open the session/, 'the newest driving session');
   const html = detailMarkup(failed, model({ detailId: '108', sessions }));
-  assert.doesNotMatch(html.slice(0, html.indexOf('id="work-ask"')), /tracker|forge\.test/i,'a manual Work Item has no task to open and no tracker to re-assign in');
+  assert.doesNotMatch(html.slice(0, html.indexOf('id="work-brief"')), /tracker|forge\.test/i,'a manual Work Item has no task to open and no tracker to re-assign in');
   assert.match(decisionPlan(failed, model(), detailReason(failed)).primary, /href="#sessions"[^]*Open Sessions/, 'without the session at hand it opens Sessions');
 });
 
@@ -482,6 +482,30 @@ test('a budget stop shows its meter in the decision box and never zero money in 
   assert.match(box, /<div class="work-decision-meter"><div class="meter" data-demo>[^]*Demo · no model calls/);
   assert.doesNotMatch(html, new RegExp(`US\\$${space}0,00`));
   assert.match(box, /Then assign the task to the Team again in its tracker\.<\/p><div class="work-step-actions"><span class="work-find">Find <strong class="mono">DEMO-10<\/strong> in the demo tracker<\/span><button type="button" class="button secondary" data-action="work-copy-ref" data-value="DEMO-10">/, 'the tracker is the next step, named and copyable');
+});
+
+test('what a person rarely needs is one row with its title and a line, and stays open for who opens it', () => {
+  const sections = ['work-linked-handoff', 'work-rounds', 'work-actions', 'work-activity', 'work-tech'];
+  const recorded = { ...detail(), events: [{ action: 'shift.closed', at, actor: 'ploegd', detail: {} }] };
+  const page = openSections => detailMarkup(recorded, model({ detailId: '50', lane: 'awaiting_review', userRole: 'admin', actions: { records: [], nextBefore: null }, openSections: new Set(openSections) }));
+  const row = (html, id) => new RegExp(`<details class="card fold[^"]*" id="${id}"( open)?><summary class="fold-summary" data-action="fold" data-id="${id}"><h3 class="card-title" id="${id}-title">[^]*?</h3><span class="fold-note">[^<]`).exec(html);
+  const folded = page([]);
+  for (const id of sections) assert.equal(row(folded, id)?.[1], undefined, `${id} is folded`);
+  for (const id of sections) assert(row(folded, id), `${id} says what is in it`);
+  const positions = sections.map(id => folded.indexOf(`id="${id}"`));
+  assert.deepEqual(positions, positions.toSorted((a, b) => a - b), 'the rows keep one order');
+  assert(folded.indexOf('id="work-brief"') < positions[0], 'the decision, the delivery and the brief come before them');
+  const remembered = page(['work-rounds']);
+  assert.equal(row(remembered, 'work-rounds')[1], ' open');
+  assert.equal(row(remembered, 'work-activity')[1], undefined);
+});
+
+test('Your Claude Code is open when a Run waits for the person', () => {
+  const waiting = detail();
+  waiting.item.waitingForClient = { actsFor: 'u1', role: 'builder', round: 1, provider: 'claude' };
+  const html = detailMarkup(waiting, model({ detailId: '50', openSections: new Set() }));
+  assert.match(html, /<section class="card" id="work-linked-handoff"/);
+  assert.match(html, /Start in my Claude/);
 });
 
 test('the page says each thing once: checkpoints fold into Activity, an empty story is one line and failures read as a cause', () => {
@@ -924,8 +948,10 @@ test('the Context card lists attached files, flags steering uploads and says whi
   fresh.item.latestShift = null;
   fresh.item.state = 'queued';
   const before = contextMarkup(fresh, model({ detailId: '50', canAddContext: true, context: { items: [], demo: false, error: '' } }));
-  assert.match(before, /Every Run on this Work Item gets these files\./);
-  assert.match(before, /No context files yet\./);
+  assert.match(before, /No files yet\. What you add goes to every Run from now on\./);
+  assert.match(before, /data-action="work-context-add"/, 'one row still offers the upload');
+  assert.doesNotMatch(contextMarkup(fresh, model({ detailId: '50', canAddContext: true, context: null })), /No files/, 'nothing is claimed before the files are read');
+  assert.match(contextMarkup({ ...open }, model({ detailId: '50', canAddContext: true, context: { items: [], demo: false, error: '' } })), /What you add goes to the next Run, not the one running now\./);
   assert.doesNotMatch(contextMarkup(fresh, model({ detailId: '50', canAddContext: false, context: { items: [], demo: false, error: '' } })), /work-context-add/, 'a viewer reads the list without the upload control');
   assert.equal(contextReach(detail()).text, 'Every Run claimed from now on gets these files.');
 
