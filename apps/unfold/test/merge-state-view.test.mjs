@@ -65,7 +65,7 @@ test('the Now row carries a Merge conflict chip only for a conflicted pull reque
 test('the Before you merge checklist leads with the merge state and never shows an unknown one as clean', () => {
   const conflicted = checklist(detailMarkup(detail(states.conflicted), model({ detailId: '50' })));
   assert.deepEqual(conflicted[0], ['attention', 'Conflicts with development'], 'a conflict is the first row');
-  assert.match(detailMarkup(detail(states.conflicted), model({ detailId: '50' })), /Merge development into the pull request&#39;s branch and resolve the conflicts before you review it\./);
+  assert.match(detailMarkup(detail(states.conflicted), model({ detailId: '50' })), /Merge development into the pull request&#39;s branch and resolve the conflicts before you review it, or send the work back and ask the agents to resolve them\./);
   const clean = detailMarkup(detail(states.clean), model({ detailId: '50' }));
   assert(checklist(clean).some(([tone, title]) => tone === 'success' && title === 'No conflicts with development'));
   assert.match(clean, /No conflicts with development<\/p><p class="meta">Ploeg checked [^<]+\.<\/p>/, 'clean says when Ploeg checked');
