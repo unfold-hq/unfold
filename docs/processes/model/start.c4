@@ -1,0 +1,336 @@
+model {
+  start = process 'Get work started' {
+    description "Work can start from a ticket, in Unfold or in someone's own Claude Code. All of them end in the same queue."
+    metadata {
+      begins "Someone has work for agents: a ticket, an idea or a client's message"
+      ends 'A Work Item is queued for a Team, or the ticket says why not'
+      flow 'in sequence'
+      checked '2026-12-24'
+      guide ['unfold:docs/how-to/assign-work-to-an-agent.md', 'unfold:docs/concepts/how-work-flows.md', 'unfold:apps/unfold/docs/contracts/ploeg-tracker-binding.md', 'unfold:apps/unfold/docs/operations/request-intake.md']
+    }
+
+    ticket = part 'Hand a ticket to a Team' {
+
+      pick = step 'Choose the ticket and the Team' {
+        description 'Unfold lists the open tickets of each connected board. It offers only Teams this person may use.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/task-handoff.ts#offered'
+          test 'unfold:apps/unfold/test/task-handoff.test.ts#"a board pinned to one Ploeg team offers only that team, because every assignment on it runs there"'
+        }
+      }
+
+      free = step 'Check that nobody else has it' {
+        description 'When Ploeg does not answer, nothing is handed over.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/task-handoff.ts#everyItem'
+        }
+      }
+
+      assign = step 'Assign the ticket to the Team' {
+        description '''
+          Unfold also leaves a comment with who handed it over. Assigning the ticket in the tracker itself does the same.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/tasks.ts#setTrackerAssignee'
+          test 'unfold:apps/unfold/test/task-handoff.test.ts#"hand-off assigns the team’s tracker user as the workbench, comments once and is idempotent"'
+        }
+      }
+
+      report = step 'Report the assignment' {
+        description 'Ploeg checks the signature and handles every message once.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/server.go#handleTrackerWebhook'
+        }
+      }
+
+      catch-up = step 'Look for assignments that got lost' {
+        description '''
+          Ploeg compares each board with the last list it read, so a lost message does not lose the work.
+
+          **Watch out:** The first time, Ploeg only notes what is assigned. A ticket assigned before that must be assigned again.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/assignment_catchup.go#CatchUpAssignments'
+          test 'ploeg:pkg/httpapi/assignment_catchup_test.go#TestAnAssignmentWhoseWebhookWasLostIsHandedOverOnTheNextRead'
+        }
+      }
+    }
+
+    intake = part 'Take the ticket in or refuse it' {
+
+      copy = step 'Copy the ticket' {
+        description 'Ploeg keeps the title, text, labels and priority.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/server.go#mirror'
+        }
+      }
+
+      route = step 'Find the repository' {
+        description 'The board, the Team and a repo/ label decide which repository the work is for. It must be ready for agents.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/server.go#resolveTarget'
+        }
+      }
+
+      refuse = step 'Say on the ticket why not' {
+        description 'Nothing is queued and nothing is spent. Unfold also lists the refusal under Now for 14 days.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/server.go#refuseRoute'
+          test 'ploeg:pkg/httpapi/routing_test.go#TestIngestRefusalQueuesNothingAndTellsTheTicket'
+        }
+      }
+
+      queue = step 'Queue the Work Item' {
+        description 'Assigning a ticket that agents already work on updates its text. It does not start twice.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/store/store.go#IngestAssigned'
+        }
+      }
+
+      follow-edits = step 'Follow later edits' {
+        description 'Edits and comments by people reach the next Run. A Run that is busy reads that its task changed.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/tracker_changes.go#followEdit'
+          test 'ploeg:pkg/httpapi/tracker_changes_test.go#TestAnAnswerWrittenOnTheClickUpTaskReachesTheNextRun'
+        }
+      }
+    }
+
+    without-ticket = part 'Start without a ticket' {
+
+      project = step 'Write the context in a project' {
+        description '''
+          A project holds a goal, a brief, files, repositories and a budget for one attempt. Everything started from it gets them.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/client-projects.ts#create'
+          test 'unfold:apps/unfold/test/client-projects.test.ts#"work started from a project carries its text, budget and files, shows on its page, and is refused when the project changed"'
+          behind 'work.projects'
+        }
+      }
+
+      describe = step 'Describe the work' {
+        description 'Unfold offers only Teams this person may use and repositories that are ready.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/start-work.ts#options'
+          test 'unfold:apps/unfold/test/start-work.test.ts#"the options name each Team with its Roles and spend cap, and only ready repositories the person reaches"'
+          behind 'work.start'
+        }
+      }
+
+      press-start = step 'Press Start' {
+        description 'This works only in a browser, because an agent or editor has no person who confirms.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/start-work.ts#start'
+          test 'unfold:apps/unfold/test/start-work.test.ts#"work never starts in a repository outside what the person reaches, for a viewer, or from an editor or an agent"'
+          behind 'work.start'
+        }
+      }
+
+      admit = step 'Check the Team, repository and budget' {
+        description 'The same request sent twice gives one Work Item. From here the work follows the same path as a ticket.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/operator_work_admission.go#handleAdmitWorkItem'
+        }
+      }
+
+      attach = step "Send the project's files" {
+        description '''
+          The page lists every file Ploeg did not accept. The work has started by then.
+
+          **Question:** This was checked against a stand-in for Ploeg. Does it also work on a real installation?
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/client-projects.ts#started'
+          test 'unfold:apps/unfold/test/client-projects.test.ts#"work started from a project carries its text, budget and files, shows on its page, and is refused when the project changed"'
+          behind 'work.projects'
+        }
+      }
+    }
+
+    request = part "Receive a client's message" {
+
+      add-source = step 'Set up a source' {
+        description 'A source is one feedback tool, form or mailbox. It belongs to a client and gets its own address and secret.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/intake/service.ts#create'
+          behind 'intake.requests'
+        }
+      }
+
+      send = step 'Send the message' {
+        description 'The client uses the tool they already have. The tool passes it on.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/intake/routes.ts#intakeRoute'
+          behind 'intake.requests'
+        }
+      }
+
+      verify = step 'Check who sent it' {
+        description 'Unfold checks the signature and limits how many messages a source may send.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/intake/signatures.ts#intakeVerifier'
+          test 'unfold:apps/unfold/test/intake.test.ts#"the token, X-Hub-Signature-256 and Zendesk verifiers accept their sender and refuse anything else"'
+          behind 'intake.requests'
+        }
+      }
+
+      keep = step 'Keep it as a request' {
+        description 'A template per tool finds the title, text and sender. People read requests under Settings.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/intake/mapping.ts#applyMapping'
+          behind 'intake.requests'
+        }
+      }
+
+      write-ticket = step 'Write a ticket from the request' {
+        description '''
+          A person does this by hand. A request never starts an agent.
+
+          **Question:** Unfold should turn a request into tickets. That is not built. Who checks the requests until then?
+        '''
+        metadata {
+          certainty 'documented'
+          source 'unfold:apps/unfold/docs/operations/request-intake.md'
+        }
+      }
+    }
+  }
+
+  developer -[does]-> start.ticket.pick
+  start.ticket.pick -[uses]-> product.unfold
+  product.unfold -[does]-> start.ticket.free
+  start.ticket.free -[uses]-> product.ploeg
+  product.unfold -[does]-> start.ticket.assign
+  start.ticket.assign -[uses]-> tracker
+  tracker -[does]-> start.ticket.report
+  start.ticket.report -[uses]-> product.ploeg
+  product.ploeg -[does]-> start.ticket.catch-up
+  start.ticket.catch-up -[uses]-> tracker
+  product.ploeg -[does]-> start.intake.copy
+  start.intake.copy -[uses]-> tracker
+  product.ploeg -[does]-> start.intake.route
+  product.ploeg -[does]-> start.intake.refuse
+  start.intake.refuse -[uses]-> tracker
+  product.ploeg -[does]-> start.intake.queue
+  product.ploeg -[does]-> start.intake.follow-edits
+  start.intake.follow-edits -[uses]-> tracker
+  product-owner -[does]-> start.without-ticket.project
+  start.without-ticket.project -[uses]-> product.unfold
+  developer -[does]-> start.without-ticket.describe
+  start.without-ticket.describe -[uses]-> product.unfold
+  developer -[does]-> start.without-ticket.press-start
+  start.without-ticket.press-start -[uses]-> product.unfold
+  product.ploeg -[does]-> start.without-ticket.admit
+  product.unfold -[does]-> start.without-ticket.attach
+  start.without-ticket.attach -[uses]-> product.ploeg
+  administrator -[does]-> start.request.add-source
+  start.request.add-source -[uses]-> product.unfold
+  client -[does]-> start.request.send
+  start.request.send -[uses]-> product.unfold
+  product.unfold -[does]-> start.request.verify
+  product.unfold -[does]-> start.request.keep
+  product-owner -[does]-> start.request.write-ticket
+  start.request.write-ticket -[uses]-> tracker
+}
+
+views {
+  dynamic view start_ticket {
+    title 'Hand a ticket to a Team'
+    variant sequence
+    developer -> product.unfold 'Choose the ticket and the Team' {
+      notes '[[start.ticket.pick]]'
+    }
+    product.unfold -> product.ploeg 'Check that nobody else has it' {
+      notes '[[start.ticket.free]]'
+    }
+    product.unfold -> tracker 'Assign the ticket to the Team' {
+      notes '[[start.ticket.assign]]'
+    }
+    tracker -> product.ploeg 'Report the assignment' {
+      notes '[[start.ticket.report]]'
+    }
+    product.ploeg -> tracker 'Look for assignments that got lost' {
+      notes '[[start.ticket.catch-up]]'
+    }
+  }
+
+  dynamic view start_intake {
+    title 'Take the ticket in or refuse it'
+    variant sequence
+    product.ploeg -> tracker 'Copy the ticket' {
+      notes '[[start.intake.copy]]'
+    }
+    product.ploeg -> product.ploeg 'Find the repository' {
+      notes '[[start.intake.route]]'
+    }
+    product.ploeg -> tracker 'Say on the ticket why not' {
+      notes '[[start.intake.refuse]]'
+    }
+    product.ploeg -> product.ploeg 'Queue the Work Item' {
+      notes '[[start.intake.queue]]'
+    }
+    product.ploeg -> tracker 'Follow later edits' {
+      notes '[[start.intake.follow-edits]]'
+    }
+  }
+
+  dynamic view start_without-ticket {
+    title 'Start without a ticket'
+    variant sequence
+    product-owner -> product.unfold 'Write the context in a project' {
+      notes '[[start.without-ticket.project]]'
+    }
+    developer -> product.unfold 'Describe the work' {
+      notes '[[start.without-ticket.describe]]'
+    }
+    developer -> product.unfold 'Press Start' {
+      notes '[[start.without-ticket.press-start]]'
+    }
+    product.ploeg -> product.ploeg 'Check the Team, repository and budget' {
+      notes '[[start.without-ticket.admit]]'
+    }
+    product.unfold -> product.ploeg "Send the project's files" {
+      notes '[[start.without-ticket.attach]]'
+    }
+  }
+
+  dynamic view start_request {
+    title "Receive a client's message"
+    variant sequence
+    administrator -> product.unfold 'Set up a source' {
+      notes '[[start.request.add-source]]'
+    }
+    client -> product.unfold 'Send the message' {
+      notes '[[start.request.send]]'
+    }
+    product.unfold -> product.unfold 'Check who sent it' {
+      notes '[[start.request.verify]]'
+    }
+    product.unfold -> product.unfold 'Keep it as a request' {
+      notes '[[start.request.keep]]'
+    }
+    product-owner -> tracker 'Write a ticket from the request' {
+      notes '[[start.request.write-ticket]]'
+    }
+  }
+}

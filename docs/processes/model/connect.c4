@@ -1,0 +1,315 @@
+model {
+  connect = process 'Connect your code and tickets' {
+    description 'One time per repository and board. Settings shows which step is next.'
+    metadata {
+      begins 'An administrator wants agents to work on a repository'
+      ends 'A ticket on a connected board can start work in that repository'
+      flow 'in sequence'
+      checked '2026-12-24'
+      guide ['unfold:docs/onboarding/gitlab.md', 'unfold:docs/onboarding/clickup.md', 'unfold:docs/concepts/connect-a-repository.md', 'unfold:docs/concepts/how-unfold-connects.md']
+    }
+
+    code = part 'Connect GitHub or GitLab' {
+
+      check-ready = step 'See which step is next' {
+        description '''
+          Settings lists every step with its state. A step Ploeg cannot do yet names the install setting that is missing.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/onboarding.ts#checklist'
+        }
+      }
+
+      github-app = step 'Create or install the GitHub App' {
+        description 'Ploeg prepares the App and GitHub sends the administrator back. Nobody copies a key by hand.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/forge-connections.ts#start'
+          test 'unfold:apps/unfold/test/connect-github.test.ts#"an Admin creates the App, installs it and registers a repository; Ploeg gets every code and Unfold keeps none"'
+        }
+      }
+
+      gitlab-token = step 'Give Ploeg a GitLab token' {
+        description '''
+          The token passes through Unfold to Ploeg, once. Ploeg makes its own service account with it when GitLab allows that.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/gitlab-connections.ts#connect'
+          test 'unfold:apps/unfold/test/connect-gitlab.test.ts#"an Admin pastes a service account’s token; Ploeg gets it once and Unfold keeps none of it"'
+        }
+      }
+
+      keep-key = step 'Store the key' {
+        description 'The key goes to the secret store. The database only holds the place where it is.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/connection/complete.go#writeConnection'
+        }
+      }
+
+      probe = step 'Check the connection every hour' {
+        description '''
+          Ploeg renews keys that expire and marks a connection that stopped working.
+
+          **Watch out:** A connection that stops working also stops the repositories behind it.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/connection/background.go#Reconcile'
+        }
+      }
+    }
+
+    repository = part 'Make a repository ready' {
+
+      register = step 'Register the repository' {
+        description 'Unfold shows what Ploeg checked before anything is saved.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/forge-connections.ts#register'
+          test 'unfold:apps/unfold/test/connect-github.test.ts#"an Admin creates the App, installs it and registers a repository; Ploeg gets every code and Unfold keeps none"'
+          changes-with 'repositories.stored'
+        }
+      }
+
+      access = step 'Check access and set up reports' {
+        description 'Ploeg makes sure the connection reaches this repository and adds the webhook that reports pull requests.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/worktarget/hooks.go#ensureHook'
+        }
+      }
+
+      inspect = step 'Look for agent instructions' {
+        description '''
+          A repository is ready when agents can find out how to build and test it. Work for a repository that is not ready is refused.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/worktarget/register.go#inspect'
+        }
+      }
+
+      ask-prepare = step 'Ask an agent to prepare it' {
+        description '''
+          A Team can write the missing instructions. It works in one Round, without fix rounds, and has its own cost limit.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/readiness-prepare.ts#start'
+          test 'unfold:apps/unfold/test/readiness-prepare.test.ts#"a confirmed prepare admits one prepare_repository Work Item with the cap as budgetUsd, once per repository"'
+        }
+      }
+
+      merge-prepare = step 'Merge the instructions' {
+        description 'Ploeg looks again as soon as the pull request is merged.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/shiftengine/review.go#recheckPrepared'
+        }
+      }
+    }
+
+    board = part 'Connect a board' {
+
+      member = step 'Give Ploeg a ClickUp member' {
+        description 'Agents show up in ClickUp as this member. It needs access to the lists that will hold work.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/clickup-onboarding.ts#connectWithToken'
+          test 'unfold:apps/unfold/test/clickup-onboarding.test.ts#"the member token goes to Ploeg’s token flow once, and Unfold keeps the connection id and never the token"'
+        }
+      }
+
+      bind = step 'Choose a list, a Team and repositories' {
+        description 'One list belongs to one Team. The list can hold work for several repositories.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/clickup-onboarding.ts#bind'
+          test 'unfold:apps/unfold/test/clickup-onboarding.test.ts#"binding a List runs the dry run first, offers only ready repositories, and a retried create leaves one binding"'
+        }
+      }
+
+      board-hook = step 'Ask ClickUp to report assignments' {
+        description 'Ploeg checks later on that the webhook is still there and adds it again when it is gone.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:cmd/ploegd/tracker_webhooks.go#registerWebhook'
+          test 'ploeg:cmd/ploegd/tracker_webhooks_test.go#TestTrackerWebhookCheckRegistersOneWebhookWhenOptedInWithASecretStore'
+        }
+      }
+
+      other-boards = step 'Connect other boards in the configuration' {
+        description '''
+          Vikunja and GitHub Issues are set in the configuration of the installation instead of on a screen.
+
+          **Watch out:** Unfold can also read Jira, GitLab and Forgejo issues. Assigning one of those does not start work.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:cmd/ploegd/github.go#githubTracker'
+          test 'ploeg:cmd/ploegd/github_test.go#TestGitHubTrackerWiresRepositoriesTeamsAndTheApp'
+        }
+      }
+    }
+
+    team = part 'Set up a Team' {
+
+      roles = step 'Choose the Roles and models' {
+        description '''
+          A Team has a plan: which Roles write, which review, and which model each one uses. Teams also live in the configuration file.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/operator_runtime_teams.go#handleCreateTeam'
+          changes-with 'teams.builder'
+        }
+      }
+
+      cap = step 'Set how much it may spend' {
+        description 'The checklist stays open until an administrator confirms the limit.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/onboarding.ts#confirmCap'
+          test 'unfold:apps/unfold/test/onboarding.test.ts#"an Admin confirms the cap Ploeg reports now, never another one, and only an Admin may"'
+        }
+      }
+
+      tools = step 'Give the Team tools' {
+        description '''
+          Tools and skills from a registry reach the Runs of this Team only.
+
+          **Question:** Unfold has no screen for this yet. The Teams page behind teams.builder is a demo that starts nothing. When does the real one come?
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/operator_tools.go#handleReplaceTeamTools'
+        }
+      }
+
+      first-task = step 'Hand over the first ticket' {
+        description 'The checklist follows the first ticket until it has a pull request, and keeps the time that took.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/first-task.ts#FirstTask'
+          test 'unfold:apps/unfold/test/first-task.test.ts#"the task pull request that opened first stops the clock, whichever task came first"'
+        }
+      }
+    }
+  }
+
+  administrator -[does]-> connect.code.check-ready
+  connect.code.check-ready -[uses]-> product.unfold
+  administrator -[does]-> connect.code.github-app
+  connect.code.github-app -[uses]-> forge
+  administrator -[does]-> connect.code.gitlab-token
+  connect.code.gitlab-token -[uses]-> product.unfold
+  product.ploeg -[does]-> connect.code.keep-key
+  connect.code.keep-key -[uses]-> secrets
+  product.ploeg -[does]-> connect.code.probe
+  connect.code.probe -[uses]-> forge
+  administrator -[does]-> connect.repository.register
+  connect.repository.register -[uses]-> product.unfold
+  product.ploeg -[does]-> connect.repository.access
+  connect.repository.access -[uses]-> forge
+  product.ploeg -[does]-> connect.repository.inspect
+  connect.repository.inspect -[uses]-> forge
+  administrator -[does]-> connect.repository.ask-prepare
+  connect.repository.ask-prepare -[uses]-> product.unfold
+  developer -[does]-> connect.repository.merge-prepare
+  connect.repository.merge-prepare -[uses]-> forge
+  administrator -[does]-> connect.board.member
+  connect.board.member -[uses]-> product.unfold
+  administrator -[does]-> connect.board.bind
+  connect.board.bind -[uses]-> product.unfold
+  product.ploeg -[does]-> connect.board.board-hook
+  connect.board.board-hook -[uses]-> tracker
+  administrator -[does]-> connect.board.other-boards
+  connect.board.other-boards -[uses]-> product.ploeg
+  administrator -[does]-> connect.team.roles
+  connect.team.roles -[uses]-> product.ploeg
+  administrator -[does]-> connect.team.cap
+  connect.team.cap -[uses]-> product.unfold
+  administrator -[does]-> connect.team.tools
+  connect.team.tools -[uses]-> product.ploeg
+  administrator -[does]-> connect.team.first-task
+  connect.team.first-task -[uses]-> tracker
+}
+
+views {
+  dynamic view connect_code {
+    title 'Connect GitHub or GitLab'
+    variant sequence
+    administrator -> product.unfold 'See which step is next' {
+      notes '[[connect.code.check-ready]]'
+    }
+    administrator -> forge 'Create or install the GitHub App' {
+      notes '[[connect.code.github-app]]'
+    }
+    administrator -> product.unfold 'Give Ploeg a GitLab token' {
+      notes '[[connect.code.gitlab-token]]'
+    }
+    product.ploeg -> secrets 'Store the key' {
+      notes '[[connect.code.keep-key]]'
+    }
+    product.ploeg -> forge 'Check the connection every hour' {
+      notes '[[connect.code.probe]]'
+    }
+  }
+
+  dynamic view connect_repository {
+    title 'Make a repository ready'
+    variant sequence
+    administrator -> product.unfold 'Register the repository' {
+      notes '[[connect.repository.register]]'
+    }
+    product.ploeg -> forge 'Check access and set up reports' {
+      notes '[[connect.repository.access]]'
+    }
+    product.ploeg -> forge 'Look for agent instructions' {
+      notes '[[connect.repository.inspect]]'
+    }
+    administrator -> product.unfold 'Ask an agent to prepare it' {
+      notes '[[connect.repository.ask-prepare]]'
+    }
+    developer -> forge 'Merge the instructions' {
+      notes '[[connect.repository.merge-prepare]]'
+    }
+  }
+
+  dynamic view connect_board {
+    title 'Connect a board'
+    variant sequence
+    administrator -> product.unfold 'Give Ploeg a ClickUp member' {
+      notes '[[connect.board.member]]'
+    }
+    administrator -> product.unfold 'Choose a list, a Team and repositories' {
+      notes '[[connect.board.bind]]'
+    }
+    product.ploeg -> tracker 'Ask ClickUp to report assignments' {
+      notes '[[connect.board.board-hook]]'
+    }
+    administrator -> product.ploeg 'Connect other boards in the configuration' {
+      notes '[[connect.board.other-boards]]'
+    }
+  }
+
+  dynamic view connect_team {
+    title 'Set up a Team'
+    variant sequence
+    administrator -> product.ploeg 'Choose the Roles and models' {
+      notes '[[connect.team.roles]]'
+    }
+    administrator -> product.unfold 'Set how much it may spend' {
+      notes '[[connect.team.cap]]'
+    }
+    administrator -> product.ploeg 'Give the Team tools' {
+      notes '[[connect.team.tools]]'
+    }
+    administrator -> tracker 'Hand over the first ticket' {
+      notes '[[connect.team.first-task]]'
+    }
+  }
+}

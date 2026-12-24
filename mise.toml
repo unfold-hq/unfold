@@ -137,6 +137,21 @@ description = "Check the domain pages, the combined glossary, the decision regis
 run = "node apps/unfold/scripts/build-landscape.mjs"
 description = "Rebuild the landscape explorer, which embeds the glossary, the domain rules and the landscape pages; needs Unfold's npm packages and Playwright's Chromium"
 
+[tasks.process-map]
+run = [
+  "npm ci --prefix scripts/process-map --ignore-scripts --no-audit --no-fund",
+  "node scripts/process-map/build.mjs",
+]
+description = "Check docs/processes against the code of Unfold and Ploeg and build the process map into .build/process-map/site; --output <directory> writes it elsewhere"
+
+[tasks.process-map-check]
+run = [
+  "npm ci --prefix scripts/process-map --ignore-scripts --no-audit --no-fund",
+  "npm --prefix scripts/process-map test",
+  "npm --prefix scripts/process-map run check",
+]
+description = "Fail when a step in docs/processes points at code, a test or a guide that is gone, or when a screen, API call, job, workflow, flag or guide belongs to no step"
+
 [tasks.docs-decisions]
 run = "uv run --frozen python scripts/docs-decisions.py"
 description = "Regenerate the decision register from the three ADR ledgers"

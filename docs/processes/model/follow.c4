@@ -1,0 +1,249 @@
+model {
+  follow = process 'See what agents are doing' {
+    description 'Unfold shows what needs a person, sends a notice, and answers questions about the work.'
+    metadata {
+      begins 'Someone wants to know what needs them or how the work is going'
+      ends 'They know what to do, or that they can leave it'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:docs/how-to/follow-handed-off-work.md', 'unfold:apps/unfold/docs/operations/notifications.md', 'unfold:docs/concepts/users-and-journeys.md']
+    }
+
+    now = part 'Open Now' {
+
+      needs-you = step 'See what needs you' {
+        description 'Each stopped Work Item shows why it stopped and which buttons fix it.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/ploeg.ts#waitingItems'
+          changes-with ['now.fleet', 'now.loop']
+        }
+      }
+
+      own-hand-offs = step 'See your own hand-offs' {
+        description '''
+          Work handed over from the browser, the editor or Claude Code is in one list. PhpStorm and Zed can show it too.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/handoffs.ts#listHandOffs'
+          test 'unfold:apps/unfold/test/handoffs.test.ts#"a task hand-off shows the newest Work Item of the Team it went to, with its pull request link and spend"'
+          changes-with 'mcp.tasks'
+        }
+      }
+
+      snooze = step 'Put something off' {
+        description 'It comes back after a day, a week, or when something changes.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/now-snoozes.ts#parseSnooze'
+        }
+      }
+    }
+
+    notice = part 'Get a notification' {
+
+      choose-channel = step 'Choose how and when' {
+        description 'The choices are ntfy, the browser, Slack and Teams, with quiet hours. Nobody gets anything until they choose.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/notify/preferences.ts#parsePreferences'
+          test 'unfold:apps/unfold/test/notifications.test.ts#"quiet hours hold a notice until they end, in the person\"'
+          behind 'notifications.push'
+          changes-with ['notifications.slack', 'notifications.teams']
+        }
+      }
+
+      follow-events = step 'Follow what happens in Ploeg' {
+        description 'Unfold reads new events and works out who should hear about each one.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/notify/service.ts#followPloeg'
+        }
+      }
+
+      send-notice = step 'Send it once' {
+        description 'A message that fails is tried again. One that has become too old is dropped.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/notify/service.ts#attempt'
+          behind 'notifications.push'
+          changes-with 'mcp.events'
+        }
+      }
+    }
+
+    question = part 'Ask how something works or stands' {
+
+      look-up = step 'Look up how to do something' {
+        description 'Under "How do I…", Unfold goes to the page of each step and rings what to press.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/public/core/guides.js#guideGroups'
+          test 'unfold:apps/unfold/test/guides.test.mjs#"every guide has its own address, and every step names a page that exists"'
+        }
+      }
+
+      ask = step 'Ask a question' {
+        description 'Unfold answers common questions from its own records, for free.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/ask/service.ts#ask'
+          test 'unfold:apps/unfold/test/ask-record.test.ts#"a standing question is answered from the record with no admission, no model call and no spend"'
+        }
+      }
+
+      allowance = step 'Pay from the monthly amount' {
+        description 'Other questions go to a model. Each Team has a monthly amount for that.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/operator_ask.go#handleAdmitAsk'
+          test 'ploeg:pkg/store/allowance_test.go#TestAdmitAskRefusesOnceTheAllowanceCannotCoverTheBudget'
+        }
+      }
+
+      chat = step 'Or talk with Unfold' {
+        description 'In the editor, Unfold can also look things up and propose actions. A person confirms each action.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/chat/service.ts#respond'
+        }
+      }
+    }
+
+    inside = part 'Look inside a Run' {
+
+      read-transcript = step 'Read along with the agent' {
+        description 'Messages, commands and edits appear while the Run works.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/ploeg.ts#runTranscript'
+          changes-with 'work.live-view'
+        }
+      }
+
+      pod-logs = step 'Read the log' {
+        description 'Unfold reads it from the log system, or links to Grafana.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/run-logs.ts#readRunLogs'
+        }
+      }
+
+      health = step 'See if it is on track' {
+        description 'Unfold compares time, cost and activity of the Run with what is normal.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/run-health/service.ts#health'
+          changes-with 'cards.health.judge'
+        }
+      }
+
+      tripwire = step 'Watch for risky commands' {
+        description '''
+          A small model scores the commands of a Run and keeps the risky ones for a person.
+
+          **Watch out:** It never stops a Run. A person has to look.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/tripwire/reader.ts#screen'
+          behind 'runs.tripwire'
+          changes-with 'runs.progress-checks'
+        }
+      }
+    }
+  }
+
+  developer -[does]-> follow.now.needs-you
+  follow.now.needs-you -[uses]-> product.unfold
+  developer -[does]-> follow.now.own-hand-offs
+  follow.now.own-hand-offs -[uses]-> product.unfold
+  developer -[does]-> follow.now.snooze
+  follow.now.snooze -[uses]-> product.unfold
+  developer -[does]-> follow.notice.choose-channel
+  follow.notice.choose-channel -[uses]-> product.unfold
+  product.unfold -[does]-> follow.notice.follow-events
+  follow.notice.follow-events -[uses]-> product.ploeg
+  product.unfold -[does]-> follow.notice.send-notice
+  follow.notice.send-notice -[uses]-> notifier
+  developer -[does]-> follow.question.look-up
+  follow.question.look-up -[uses]-> product.unfold
+  developer -[does]-> follow.question.ask
+  follow.question.ask -[uses]-> product.unfold
+  product.unfold -[does]-> follow.question.allowance
+  follow.question.allowance -[uses]-> product.ploeg
+  developer -[does]-> follow.question.chat
+  follow.question.chat -[uses]-> product.unfold
+  developer -[does]-> follow.inside.read-transcript
+  follow.inside.read-transcript -[uses]-> product.unfold
+  developer -[does]-> follow.inside.pod-logs
+  follow.inside.pod-logs -[uses]-> logs
+  product.unfold -[does]-> follow.inside.health
+  product.unfold -[does]-> follow.inside.tripwire
+  follow.inside.tripwire -[uses]-> gateway
+}
+
+views {
+  dynamic view follow_now {
+    title 'Open Now'
+    variant sequence
+    developer -> product.unfold 'See what needs you' {
+      notes '[[follow.now.needs-you]]'
+    }
+    developer -> product.unfold 'See your own hand-offs' {
+      notes '[[follow.now.own-hand-offs]]'
+    }
+    developer -> product.unfold 'Put something off' {
+      notes '[[follow.now.snooze]]'
+    }
+  }
+
+  dynamic view follow_notice {
+    title 'Get a notification'
+    variant sequence
+    developer -> product.unfold 'Choose how and when' {
+      notes '[[follow.notice.choose-channel]]'
+    }
+    product.unfold -> product.ploeg 'Follow what happens in Ploeg' {
+      notes '[[follow.notice.follow-events]]'
+    }
+    product.unfold -> notifier 'Send it once' {
+      notes '[[follow.notice.send-notice]]'
+    }
+  }
+
+  dynamic view follow_question {
+    title 'Ask how something works or stands'
+    variant sequence
+    developer -> product.unfold 'Look up how to do something' {
+      notes '[[follow.question.look-up]]'
+    }
+    developer -> product.unfold 'Ask a question' {
+      notes '[[follow.question.ask]]'
+    }
+    product.unfold -> product.ploeg 'Pay from the monthly amount' {
+      notes '[[follow.question.allowance]]'
+    }
+    developer -> product.unfold 'Or talk with Unfold' {
+      notes '[[follow.question.chat]]'
+    }
+  }
+
+  dynamic view follow_inside {
+    title 'Look inside a Run'
+    variant sequence
+    developer -> product.unfold 'Read along with the agent' {
+      notes '[[follow.inside.read-transcript]]'
+    }
+    developer -> logs 'Read the log' {
+      notes '[[follow.inside.pod-logs]]'
+    }
+    product.unfold -> product.unfold 'See if it is on track' {
+      notes '[[follow.inside.health]]'
+    }
+    product.unfold -> gateway 'Watch for risky commands' {
+      notes '[[follow.inside.tripwire]]'
+    }
+  }
+}

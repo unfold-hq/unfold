@@ -110,4 +110,4 @@ Every decision across the three ledgers is listed in the [decision register](../
 | Releases have not moved to Unfold yet | See [first cutover](../operations/first-cutover.md) |
 | Agent quality is unmeasured beyond single fixtures | A comparison on real Work Items is an open option. [Proposed KPIs](../reference/kpis.md) define what to measure |
 
-Related: [Ploeg architecture](../../apps/ploeg/docs/architecture.md), [Unfold architecture](../../apps/unfold/docs/architecture.md), [historical C4 views](../landscape/c4.md).
+Related: [every process, step by step](../processes/index.md), [Ploeg architecture](../../apps/ploeg/docs/architecture.md), [Unfold architecture](../../apps/unfold/docs/architecture.md), [historical C4 views](../landscape/c4.md).

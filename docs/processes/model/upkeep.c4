@@ -1,0 +1,342 @@
+model {
+  upkeep = process 'Keep Unfold healthy' {
+    description 'Timers look for new versions, security holes and broken routes, and open an issue when something fails.'
+    metadata {
+      begins 'A timer runs, someone reports a problem, or a decision gets old'
+      ends 'The problem is fixed, or it is in an issue where someone sees it'
+      flow 'on a schedule'
+      checked '2026-12-24'
+      guide ['unfold:docs/operations/ci.md', 'unfold:docs/operations/credentials.md', 'unfold:docs/operations/docs-publishing.md', 'unfold:docs/contributing/agent-instructions.md']
+    }
+
+    updates = part 'Keep parts up to date' {
+
+      find-update = step 'Look for new versions' {
+        description '''
+          A bot opens a pull request for each new version.
+
+          **Watch out:** On 24 December 2026 the last 20 runs had failed in both repositories. An owner still has to set the key of the bot.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_renovate.yml#"Mint a token of the unfold-hq Renovate App"'
+        }
+      }
+
+      judge = step 'Judge the update' {
+        description 'The usual checks run. A Team can explain the update first.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/contributing/review.md'
+        }
+      }
+
+      scan-holes = step 'Look for known security holes' {
+        description 'Ploeg scans its images every day.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/image-security.yml#"The image is within its CVE budget"'
+        }
+      }
+
+      explain-hole = step 'Say why a security hole is harmless' {
+        description 'Each explanation has an end date. A weekly check says when it has passed.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/vex-review.yml#issue'
+        }
+      }
+    }
+
+    drills = part 'Test what you hope never to need' {
+
+      attack = step 'Attack a Run' {
+        description 'Every week a hostile repository tries to get at keys and the network.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/attack-drill.yml#"No repository-supplied code starts"'
+        }
+      }
+
+      restore = step 'Put a backup back' {
+        description "Ploeg's database is destroyed and restored."
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/restore-drill.yml#"A restored database reconciles"'
+        }
+      }
+
+      upgrade-old = step 'Upgrade an old version' {
+        description 'The upgrade is cut off halfway and has to survive that.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/upgrade-drill.yml#"survives an interrupted migration"'
+        }
+      }
+
+      first-run = step 'Follow the quickstart' {
+        description 'Each night every command on the page runs in order.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:.github/workflows/quickstart.yml#"Every command on docs/quickstart.md"'
+        }
+      }
+
+      browser-suite = step 'Click through Unfold' {
+        description 'A browser walks through the screens every night.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_nightly.yml#browser-suite'
+        }
+      }
+
+      open-issue = step 'Open an issue when one fails' {
+        description 'There is one issue per timer. It closes itself when the next run passes.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:scripts/scheduled-ci.mjs#issue'
+        }
+      }
+    }
+
+    publish-pages = part 'Publish docs and website' {
+
+      check-docs = step 'Check the pages' {
+        description 'Links, terms and rules for the text are checked.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_docs_change.yml#"Check the sources"'
+        }
+      }
+
+      put-online = step 'Put them online' {
+        description 'First on a test address, then on the real one, and both are read back.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_docs_change.yml#"Verify the production pages"'
+        }
+      }
+
+      put-site = step 'Put the website online' {
+        description 'A candidate goes to the test address. A stable version goes to the real one.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_release_published.yml#"Verify the live edge"'
+        }
+      }
+
+      dns = step 'Watch the domain names' {
+        description 'Every day the settings are compared with what is in the repository.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_dns_change.yml#Preview'
+        }
+      }
+
+      renew-keys = step 'Replace keys before they end' {
+        description '''
+          The weekly overview names each key 30 days before its end.
+
+          **Watch out:** For most of these keys there is one person who can do this.
+        '''
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/operations/credentials.md'
+        }
+      }
+    }
+
+    report = part 'Handle a reported problem' {
+
+      report-problem = step 'Report a problem' {
+        description 'The person sees what goes along, such as the page and the last errors.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/reports.ts#submit'
+        }
+      }
+
+      file-report = step 'Put it on the board' {
+        description 'Unfold looks for the same problem first, and keeps trying for a day when the tracker is away.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/reports.ts#file'
+        }
+      }
+
+      follow-report = step 'Tell the person what happened' {
+        description 'The person can answer from Unfold.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/reports.ts#follow'
+        }
+      }
+    }
+
+    decisions = part 'Keep decisions and rules current' {
+
+      write-decision = step 'Write a decision down' {
+        description 'A decision that outlives the change gets its own page, with a date to look at it again.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/adr/index.md'
+        }
+      }
+
+      keep-decision = step 'Check it is still followed' {
+        description 'A test fails when a record lacks what it should have.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:internal/ledger/adr_test.go#TestADRFrontMatter'
+        }
+      }
+
+      agent-rules = step 'Update the rules for agents' {
+        description 'The rules have one source. The files the agents read are made from it.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:scripts/agents-files.py'
+        }
+      }
+
+      outside-rules = step 'See if the standards changed' {
+        description 'Every week a check opens a pull request when something changed.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:.github/workflows/on_agent_standards.yml#"Survey the agent-standards sources"'
+        }
+      }
+    }
+  }
+
+  renovate -[does]-> upkeep.updates.find-update
+  upkeep.updates.find-update -[uses]-> forge
+  maintainer -[does]-> upkeep.updates.judge
+  upkeep.updates.judge -[uses]-> forge
+  ci -[does]-> upkeep.updates.scan-holes
+  upkeep.updates.scan-holes -[uses]-> registry
+  maintainer -[does]-> upkeep.updates.explain-hole
+  upkeep.updates.explain-hole -[uses]-> forge
+  ci -[does]-> upkeep.drills.attack
+  ci -[does]-> upkeep.drills.restore
+  ci -[does]-> upkeep.drills.upgrade-old
+  ci -[does]-> upkeep.drills.first-run
+  ci -[does]-> upkeep.drills.browser-suite
+  ci -[does]-> upkeep.drills.open-issue
+  upkeep.drills.open-issue -[uses]-> forge
+  ci -[does]-> upkeep.publish-pages.check-docs
+  ci -[does]-> upkeep.publish-pages.put-online
+  upkeep.publish-pages.put-online -[uses]-> docs-host
+  ci -[does]-> upkeep.publish-pages.put-site
+  upkeep.publish-pages.put-site -[uses]-> docs-host
+  ci -[does]-> upkeep.publish-pages.dns
+  upkeep.publish-pages.dns -[uses]-> docs-host
+  maintainer -[does]-> upkeep.publish-pages.renew-keys
+  upkeep.publish-pages.renew-keys -[uses]-> forge
+  developer -[does]-> upkeep.report.report-problem
+  upkeep.report.report-problem -[uses]-> product.unfold
+  product.unfold -[does]-> upkeep.report.file-report
+  upkeep.report.file-report -[uses]-> tracker
+  product.unfold -[does]-> upkeep.report.follow-report
+  upkeep.report.follow-report -[uses]-> tracker
+  contributor -[does]-> upkeep.decisions.write-decision
+  upkeep.decisions.write-decision -[uses]-> forge
+  ci -[does]-> upkeep.decisions.keep-decision
+  contributor -[does]-> upkeep.decisions.agent-rules
+  upkeep.decisions.agent-rules -[uses]-> forge
+  ci -[does]-> upkeep.decisions.outside-rules
+  upkeep.decisions.outside-rules -[uses]-> forge
+}
+
+views {
+  dynamic view upkeep_updates {
+    title 'Keep parts up to date'
+    variant sequence
+    renovate -> forge 'Look for new versions' {
+      notes '[[upkeep.updates.find-update]]'
+    }
+    maintainer -> forge 'Judge the update' {
+      notes '[[upkeep.updates.judge]]'
+    }
+    ci -> registry 'Look for known security holes' {
+      notes '[[upkeep.updates.scan-holes]]'
+    }
+    maintainer -> forge 'Say why a security hole is harmless' {
+      notes '[[upkeep.updates.explain-hole]]'
+    }
+  }
+
+  dynamic view upkeep_drills {
+    title 'Test what you hope never to need'
+    variant sequence
+    ci -> ci 'Attack a Run' {
+      notes '[[upkeep.drills.attack]]'
+    }
+    ci -> ci 'Put a backup back' {
+      notes '[[upkeep.drills.restore]]'
+    }
+    ci -> ci 'Upgrade an old version' {
+      notes '[[upkeep.drills.upgrade-old]]'
+    }
+    ci -> ci 'Follow the quickstart' {
+      notes '[[upkeep.drills.first-run]]'
+    }
+    ci -> ci 'Click through Unfold' {
+      notes '[[upkeep.drills.browser-suite]]'
+    }
+    ci -> forge 'Open an issue when one fails' {
+      notes '[[upkeep.drills.open-issue]]'
+    }
+  }
+
+  dynamic view upkeep_publish-pages {
+    title 'Publish docs and website'
+    variant sequence
+    ci -> ci 'Check the pages' {
+      notes '[[upkeep.publish-pages.check-docs]]'
+    }
+    ci -> docs-host 'Put them online' {
+      notes '[[upkeep.publish-pages.put-online]]'
+    }
+    ci -> docs-host 'Put the website online' {
+      notes '[[upkeep.publish-pages.put-site]]'
+    }
+    ci -> docs-host 'Watch the domain names' {
+      notes '[[upkeep.publish-pages.dns]]'
+    }
+    maintainer -> forge 'Replace keys before they end' {
+      notes '[[upkeep.publish-pages.renew-keys]]'
+    }
+  }
+
+  dynamic view upkeep_report {
+    title 'Handle a reported problem'
+    variant sequence
+    developer -> product.unfold 'Report a problem' {
+      notes '[[upkeep.report.report-problem]]'
+    }
+    product.unfold -> tracker 'Put it on the board' {
+      notes '[[upkeep.report.file-report]]'
+    }
+    product.unfold -> tracker 'Tell the person what happened' {
+      notes '[[upkeep.report.follow-report]]'
+    }
+  }
+
+  dynamic view upkeep_decisions {
+    title 'Keep decisions and rules current'
+    variant sequence
+    contributor -> forge 'Write a decision down' {
+      notes '[[upkeep.decisions.write-decision]]'
+    }
+    ci -> ci 'Check it is still followed' {
+      notes '[[upkeep.decisions.keep-decision]]'
+    }
+    contributor -> forge 'Update the rules for agents' {
+      notes '[[upkeep.decisions.agent-rules]]'
+    }
+    ci -> forge 'See if the standards changed' {
+      notes '[[upkeep.decisions.outside-rules]]'
+    }
+  }
+}

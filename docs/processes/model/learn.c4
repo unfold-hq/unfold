@@ -1,0 +1,199 @@
+model {
+  learn = process 'Learn from finished work' {
+    description 'Agents write down what the next one should know. People look back at what went well and what broke.'
+    metadata {
+      begins 'A Run finds something that the next Run should know, or a period ends'
+      ends 'The next Run starts with what was learned, and people see how the work goes'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:docs/concepts/inside-a-run.md', 'unfold:apps/unfold/docs/features.md']
+    }
+
+    write-down = part 'Keep what a Run learned' {
+
+      write-note = step 'Write a finding down' {
+        description '''
+          The worker sends each finding at once, so a Run that is stopped keeps what it found.
+
+          **Watch out:** Off by default. It needs a knowledge graph next to Ploeg.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/live_notes.go#startLiveNotes'
+          test 'ploeg:pkg/worker/live_notes_test.go#TestLiveNotes_SendEachLineAsTheAgentWritesIt'
+        }
+      }
+
+      stop-note = step 'Say where the work stopped' {
+        description 'The worker writes this from what it saw. No model is involved.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/live_notes.go#stopNote'
+          test 'ploeg:pkg/worker/live_notes_test.go#TestStopNote_SaysWhereTheStoppedRunGot'
+        }
+      }
+
+      store-note = step 'Store it in the graph' {
+        description 'A newer note replaces an older one on the same subject. Two that disagree wait for a person.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/knowledge.go#SweepNoteWrites'
+          test 'ploeg:pkg/httpapi/knowledge_quality_test.go#TestNoteWrite_SupersedesWhenInformedAndFlagsADisagreement'
+        }
+      }
+
+      brief = step 'Give it to the next Run' {
+        description 'A Run gets only the notes of its own Work Item and repository, and approved knowledge of its Client.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/knowledge.go#handleRunKnowledge'
+          test 'ploeg:pkg/notes/notes_test.go#TestForRun_ServesOnlyTheRunsClientScopeAndCurrentNotes'
+        }
+      }
+    }
+
+    review-notes = part 'Decide what stays' {
+
+      see-notes = step 'Read what waits for a decision' {
+        description '''
+          These are notes that disagree, and notes an agent wants to share more widely.
+
+          **Watch out:** Unfold has no screen for this yet. It goes through Ploeg's own address for operators.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/operator_knowledge.go#handleNoteReviews'
+        }
+      }
+
+      decide-note = step 'Keep, reject or share it' {
+        description 'A rejection needs a reason.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/operator_knowledge.go#handleNoteReviewDecision'
+        }
+      }
+
+      share-note = step 'Share it with the whole Client' {
+        description 'From then on every Run for that Client can read it.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/knowledge.go#SweepConceptPromotions'
+        }
+      }
+    }
+
+    look-back = part 'Look back at a period' {
+
+      insights = step 'Read the figures' {
+        description 'Insights shows what was merged, sent back and reverted, with time and cost.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/delivery-ledger.ts#readDeliveryLedger'
+        }
+      }
+
+      pilot = step 'Judge a batch of ten tickets' {
+        description '''
+          One Team does ten real tickets. For each, write down the outcome, the cost, your review time and whether it was merged.
+        '''
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/how-to/run-a-pilot-batch.md'
+        }
+      }
+
+      run-card = step 'See the card of a pull request' {
+        description '''
+          A Run Card shows cost, reviews and checks of one piece of work. The page works without a setting. Showing the card on the pull request itself is a choice in the configuration.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/cards/service.ts#card'
+          changes-with 'cards.rarity'
+        }
+      }
+
+      link-bug = step 'Link a bug to its cause' {
+        description 'A colleague confirms the link before the card changes.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/cards/service.ts#propose'
+        }
+      }
+    }
+  }
+
+  agent -[does]-> learn.write-down.write-note
+  learn.write-down.write-note -[uses]-> product.ploeg
+  product.worker -[does]-> learn.write-down.stop-note
+  learn.write-down.stop-note -[uses]-> product.ploeg
+  product.ploeg -[does]-> learn.write-down.store-note
+  learn.write-down.store-note -[uses]-> knowledge
+  product.ploeg -[does]-> learn.write-down.brief
+  learn.write-down.brief -[uses]-> knowledge
+  administrator -[does]-> learn.review-notes.see-notes
+  learn.review-notes.see-notes -[uses]-> product.ploeg
+  administrator -[does]-> learn.review-notes.decide-note
+  learn.review-notes.decide-note -[uses]-> product.ploeg
+  product.ploeg -[does]-> learn.review-notes.share-note
+  learn.review-notes.share-note -[uses]-> knowledge
+  product-owner -[does]-> learn.look-back.insights
+  learn.look-back.insights -[uses]-> product.unfold
+  product-owner -[does]-> learn.look-back.pilot
+  learn.look-back.pilot -[uses]-> product.unfold
+  developer -[does]-> learn.look-back.run-card
+  learn.look-back.run-card -[uses]-> product.unfold
+  developer -[does]-> learn.look-back.link-bug
+  learn.look-back.link-bug -[uses]-> product.unfold
+}
+
+views {
+  dynamic view learn_write-down {
+    title 'Keep what a Run learned'
+    variant sequence
+    agent -> product.ploeg 'Write a finding down' {
+      notes '[[learn.write-down.write-note]]'
+    }
+    product.worker -> product.ploeg 'Say where the work stopped' {
+      notes '[[learn.write-down.stop-note]]'
+    }
+    product.ploeg -> knowledge 'Store it in the graph' {
+      notes '[[learn.write-down.store-note]]'
+    }
+    product.ploeg -> knowledge 'Give it to the next Run' {
+      notes '[[learn.write-down.brief]]'
+    }
+  }
+
+  dynamic view learn_review-notes {
+    title 'Decide what stays'
+    variant sequence
+    administrator -> product.ploeg 'Read what waits for a decision' {
+      notes '[[learn.review-notes.see-notes]]'
+    }
+    administrator -> product.ploeg 'Keep, reject or share it' {
+      notes '[[learn.review-notes.decide-note]]'
+    }
+    product.ploeg -> knowledge 'Share it with the whole Client' {
+      notes '[[learn.review-notes.share-note]]'
+    }
+  }
+
+  dynamic view learn_look-back {
+    title 'Look back at a period'
+    variant sequence
+    product-owner -> product.unfold 'Read the figures' {
+      notes '[[learn.look-back.insights]]'
+    }
+    product-owner -> product.unfold 'Judge a batch of ten tickets' {
+      notes '[[learn.look-back.pilot]]'
+    }
+    developer -> product.unfold 'See the card of a pull request' {
+      notes '[[learn.look-back.run-card]]'
+    }
+    developer -> product.unfold 'Link a bug to its cause' {
+      notes '[[learn.look-back.link-bug]]'
+    }
+  }
+}

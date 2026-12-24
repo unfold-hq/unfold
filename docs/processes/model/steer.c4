@@ -1,0 +1,254 @@
+model {
+  steer = process 'Steer work that is under way' {
+    description 'A person can answer, add something, take over or stop, without starting again.'
+    metadata {
+      begins 'A Run asks something, stops, or goes the wrong way'
+      ends 'The work goes on with what the person said, or it stops'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:docs/how-to/assign-work-to-an-agent.md', 'unfold:docs/workflows/managed-execution.md']
+    }
+
+    answer = part 'Answer a question' {
+
+      ask-person = step 'Ask a person' {
+        description 'An agent that cannot decide something asks it instead of guessing.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/store/findings.go#QuestionsForPerson'
+          test 'ploeg:pkg/shiftengine/findings_test.go#TestQuestions_PersonQuestionParksAndTheAnswerBriefsTheNextRun'
+        }
+      }
+
+      park = step 'Stop until there is an answer' {
+        description 'The Shift closes and the question goes on the ticket, so waiting costs nothing.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/questions.go#parkForQuestions'
+          test 'ploeg:pkg/shiftengine/findings_test.go#TestQuestions_PersonQuestionParksAndTheAnswerBriefsTheNextRun'
+        }
+      }
+
+      give-answer = step 'Answer in Unfold or on the ticket' {
+        description 'A comment counts as the answer when the ticket is assigned again.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/operator_questions.go#handleOperatorQuestionAnswer'
+          test 'ploeg:pkg/httpapi/tracker_changes_test.go#TestAnAnswerOnTheOperatorAPIOutranksALaterComment'
+        }
+      }
+
+      resume = step 'Go on where it stopped' {
+        description 'Unfold shows what going on costs and what starting over costs.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/questions.go#ResumePlan'
+          test 'ploeg:pkg/shiftengine/findings_test.go#TestQuestions_AResumeReopensTheRoundThatAsked'
+        }
+      }
+    }
+
+    add = part 'Give the agent something extra' {
+
+      note = step 'Leave a note' {
+        description 'One later Run reads it. It does not reach a Run that is already busy.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/operator_notes.go#handleOperatorNote'
+        }
+      }
+
+      file = step 'Add a file' {
+        description 'Every Role reads it from its next Run on.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/context.go#handleAddWorkItemContext'
+        }
+      }
+
+      unpack = step 'Check and unpack it' {
+        description 'The worker compares the file with what Ploeg stored. When they differ, the Run does not start.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/worker/context.go#PrepareContext'
+          test 'ploeg:pkg/worker/context_test.go#TestPrepareContext_RefusesWhatDoesNotVerify'
+        }
+      }
+    }
+
+    take-over = part 'Take over and hand back' {
+
+      take-control = step 'Take control' {
+        description 'Only the person the work is for can do this.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/take-over.ts#takeControl'
+          test 'unfold:apps/unfold/test/take-over.test.ts#"Take control is refused before Ploeg is asked when nothing runs, a harness cannot yield, it is already held, or it acts for someone else; an administrator acts for that person"'
+        }
+      }
+
+      yield = step 'Stop at a safe point' {
+        description '''
+          The worker pushes what the agent has so far and says where it is.
+
+          **Watch out:** Not every agent can stop halfway. For those, taking over is refused.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/store/take_over.go#RecordYield'
+        }
+      }
+
+      work-self = step 'Work on the branch' {
+        description 'The plugin gets the branch in its own folder and says what the agent left.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/extensions/claude-code/scripts/unfold-takeover.mjs#takeover'
+          test 'unfold:apps/unfold/test/claude-code-takeover.test.ts#"/unfold:takeover checks the yielded branch out in a worktree and starts claude there with the Work Item and the brief"'
+        }
+      }
+
+      hand-back = step 'Hand it back' {
+        description "The agent goes on with the developer's commits. Money that was not spent stays with the work."
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/take-over.ts#handBack'
+          test 'unfold:apps/unfold/test/take-over.test.ts#"Hand back is a resume with the person\"'
+        }
+      }
+    }
+
+    stop = part 'Stop or start again' {
+
+      cancel = step 'Stop a Work Item' {
+        description 'Unfold shows what has been spent and what stops. The keys stop working.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/withdraw.go#handleOperatorCancel'
+        }
+      }
+
+      unassign = step 'Or take it off the ticket' {
+        description 'Closing the ticket stops new Runs too, but lets a busy one finish.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/withdraw.go#trackerUnassigned'
+        }
+      }
+
+      say-stopped = step 'Say on the ticket that it stopped' {
+        description 'The comment names who stopped it.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/withdraw.go#notifyWithdrawn'
+        }
+      }
+
+      try-again = step 'Start it again' {
+        description 'The person chooses the Round and the budget and can say what should go differently.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/shiftengine/requeue.go#Requeue'
+          test 'ploeg:pkg/httpapi/requeue_test.go#TestOperatorRequeueWithoutABodyStartsAgainFromRoundOne'
+        }
+      }
+    }
+  }
+
+  agent -[does]-> steer.answer.ask-person
+  steer.answer.ask-person -[uses]-> product.ploeg
+  product.ploeg -[does]-> steer.answer.park
+  steer.answer.park -[uses]-> tracker
+  developer -[does]-> steer.answer.give-answer
+  steer.answer.give-answer -[uses]-> product.unfold
+  product.ploeg -[does]-> steer.answer.resume
+  developer -[does]-> steer.add.note
+  steer.add.note -[uses]-> product.unfold
+  developer -[does]-> steer.add.file
+  steer.add.file -[uses]-> product.unfold
+  product.worker -[does]-> steer.add.unpack
+  steer.add.unpack -[uses]-> product.ploeg
+  developer -[does]-> steer.take-over.take-control
+  steer.take-over.take-control -[uses]-> product.unfold
+  product.worker -[does]-> steer.take-over.yield
+  steer.take-over.yield -[uses]-> product.ploeg
+  developer -[does]-> steer.take-over.work-self
+  steer.take-over.work-self -[uses]-> forge
+  developer -[does]-> steer.take-over.hand-back
+  steer.take-over.hand-back -[uses]-> product.unfold
+  developer -[does]-> steer.stop.cancel
+  steer.stop.cancel -[uses]-> product.unfold
+  developer -[does]-> steer.stop.unassign
+  steer.stop.unassign -[uses]-> tracker
+  product.ploeg -[does]-> steer.stop.say-stopped
+  steer.stop.say-stopped -[uses]-> tracker
+  developer -[does]-> steer.stop.try-again
+  steer.stop.try-again -[uses]-> product.unfold
+}
+
+views {
+  dynamic view steer_answer {
+    title 'Answer a question'
+    variant sequence
+    agent -> product.ploeg 'Ask a person' {
+      notes '[[steer.answer.ask-person]]'
+    }
+    product.ploeg -> tracker 'Stop until there is an answer' {
+      notes '[[steer.answer.park]]'
+    }
+    developer -> product.unfold 'Answer in Unfold or on the ticket' {
+      notes '[[steer.answer.give-answer]]'
+    }
+    product.ploeg -> product.ploeg 'Go on where it stopped' {
+      notes '[[steer.answer.resume]]'
+    }
+  }
+
+  dynamic view steer_add {
+    title 'Give the agent something extra'
+    variant sequence
+    developer -> product.unfold 'Leave a note' {
+      notes '[[steer.add.note]]'
+    }
+    developer -> product.unfold 'Add a file' {
+      notes '[[steer.add.file]]'
+    }
+    product.worker -> product.ploeg 'Check and unpack it' {
+      notes '[[steer.add.unpack]]'
+    }
+  }
+
+  dynamic view steer_take-over {
+    title 'Take over and hand back'
+    variant sequence
+    developer -> product.unfold 'Take control' {
+      notes '[[steer.take-over.take-control]]'
+    }
+    product.worker -> product.ploeg 'Stop at a safe point' {
+      notes '[[steer.take-over.yield]]'
+    }
+    developer -> forge 'Work on the branch' {
+      notes '[[steer.take-over.work-self]]'
+    }
+    developer -> product.unfold 'Hand it back' {
+      notes '[[steer.take-over.hand-back]]'
+    }
+  }
+
+  dynamic view steer_stop {
+    title 'Stop or start again'
+    variant sequence
+    developer -> product.unfold 'Stop a Work Item' {
+      notes '[[steer.stop.cancel]]'
+    }
+    developer -> tracker 'Or take it off the ticket' {
+      notes '[[steer.stop.unassign]]'
+    }
+    product.ploeg -> tracker 'Say on the ticket that it stopped' {
+      notes '[[steer.stop.say-stopped]]'
+    }
+    developer -> product.unfold 'Start it again' {
+      notes '[[steer.stop.try-again]]'
+    }
+  }
+}

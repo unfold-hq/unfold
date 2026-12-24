@@ -1,0 +1,249 @@
+model {
+  session = process 'Work with an agent in a Session' {
+    description 'Here the developer sits next to the agent. Ploeg still decides about the budget and the keys.'
+    metadata {
+      begins 'A developer starts a Session in Unfold or in the editor'
+      ends 'The change is a pull request, or it is dropped'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:apps/unfold/docs/features.md', 'unfold:docs/workflows/managed-execution.md', 'unfold:apps/unfold/docs/contracts/candidate-delivery.md']
+    }
+
+    open = part 'Open the Session' {
+
+      create = step 'Say what should be done' {
+        description 'The developer chooses a repository, a Team, a budget and where the agent runs.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/engine.ts#create'
+        }
+      }
+
+      admit-session = step 'Ask Ploeg for permission' {
+        description 'Without a yes from Ploeg nothing runs and nothing is spent.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/execution-authority.ts#admit'
+        }
+      }
+
+      workspace = step 'Prepare a workspace' {
+        description 'This is a pod, a container or a folder. The page shows how far it is.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/engine.ts#prepareWorkspace'
+        }
+      }
+
+      heartbeat = step 'Keep the permission alive' {
+        description 'When Ploeg takes it back or cannot be reached, Unfold stops the work.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/engine.ts#heartbeatAuthority'
+        }
+      }
+    }
+
+    talk = part 'Work together' {
+
+      instruct = step 'Give an instruction' {
+        description 'The agent gets it at its next step.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/engine.ts#message'
+        }
+      }
+
+      permission = step 'Answer a question or a request' {
+        description 'The developer allows a command once, always, or not at all.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/engine.ts#respond'
+          test 'unfold:apps/unfold/test/core.test.ts#"permission requests survive durable reads, require owner response and cannot be replayed"'
+        }
+      }
+
+      pause = step 'Pause or stop' {
+        description 'Going on later is possible only when Ploeg is willing to pay again.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/engine.ts#stop'
+          test 'unfold:apps/unfold/test/execution.test.ts#"pause then explicit resume can complete without carrying the previous pause intent forward"'
+        }
+      }
+
+      run-again = step 'Try again with the same text' {
+        description 'This makes a new Session and keeps the old one to look back at.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/engine.ts#runAgain'
+          test 'unfold:apps/unfold/test/execution.test.ts#"run again creates a queued session with the same brief and never starts it"'
+        }
+      }
+    }
+
+    take-out = part 'Take the change out' {
+
+      capture = step 'Keep the change' {
+        description 'Unfold saves the change as a file with a signature, so it stays the same after this.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/engine.ts#capture'
+          test 'unfold:apps/unfold/test/execution.test.ts#"capturing the change before delivery keeps the session stopped, and delivery reuses that candidate"'
+        }
+      }
+
+      rebuild = step 'Build it again outside the workspace' {
+        description 'The agent cannot reach this copy.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/trusted-candidate.ts#canonicalizeCandidate'
+        }
+      }
+
+      verify-change = step 'Run the checks in a clean pod' {
+        description '''
+          The pod has no network. The checks are fixed per repository.
+
+          **Watch out:** Only for repositories with a delivery policy. For others a developer uses the change by hand.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/delivery-kubernetes-verifier.ts#verifyCandidateInKubernetes'
+          test 'unfold:apps/unfold/test/delivery-kubernetes-verifier.test.ts#"a check pod that can reach the network fails verification without running the check"'
+        }
+      }
+    }
+
+    publish = part 'Make it a pull request' {
+
+      accept = step 'Approve this commit' {
+        description 'The approval is for one commit and one result of the checks.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/operator_delivery.go#handleApproveDeliveryCandidate'
+        }
+      }
+
+      reserve-publish = step 'Reserve one publication' {
+        description 'This keeps two people from publishing the same change twice.'
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/httpapi/operator_delivery.go#handleReservePublication'
+        }
+      }
+
+      push-change = step 'Push and open the pull request' {
+        description 'When the answer gets lost, Unfold first looks whether the pull request is already there.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/delivery.ts#propose'
+          test 'unfold:apps/unfold/test/delivery-publisher.test.ts#"a lost pull request response is found through the paged lookup after the forge answers 409"'
+        }
+      }
+
+      finish = step 'Follow the usual path' {
+        description 'From here it is a pull request like any other.'
+        metadata {
+          certainty 'documented'
+          source 'unfold:docs/how-to/review-an-agent-pr.md'
+        }
+      }
+    }
+  }
+
+  developer -[does]-> session.open.create
+  session.open.create -[uses]-> product.unfold
+  product.unfold -[does]-> session.open.admit-session
+  session.open.admit-session -[uses]-> product.ploeg
+  product.unfold -[does]-> session.open.workspace
+  session.open.workspace -[uses]-> cluster
+  product.unfold -[does]-> session.open.heartbeat
+  session.open.heartbeat -[uses]-> product.ploeg
+  developer -[does]-> session.talk.instruct
+  session.talk.instruct -[uses]-> product.unfold
+  developer -[does]-> session.talk.permission
+  session.talk.permission -[uses]-> product.unfold
+  developer -[does]-> session.talk.pause
+  session.talk.pause -[uses]-> product.unfold
+  developer -[does]-> session.talk.run-again
+  session.talk.run-again -[uses]-> product.unfold
+  product.unfold -[does]-> session.take-out.capture
+  product.unfold -[does]-> session.take-out.rebuild
+  product.unfold -[does]-> session.take-out.verify-change
+  session.take-out.verify-change -[uses]-> cluster
+  developer -[does]-> session.publish.accept
+  session.publish.accept -[uses]-> product.unfold
+  product.ploeg -[does]-> session.publish.reserve-publish
+  product.unfold -[does]-> session.publish.push-change
+  session.publish.push-change -[uses]-> forge
+  developer -[does]-> session.publish.finish
+  session.publish.finish -[uses]-> forge
+}
+
+views {
+  dynamic view session_open {
+    title 'Open the Session'
+    variant sequence
+    developer -> product.unfold 'Say what should be done' {
+      notes '[[session.open.create]]'
+    }
+    product.unfold -> product.ploeg 'Ask Ploeg for permission' {
+      notes '[[session.open.admit-session]]'
+    }
+    product.unfold -> cluster 'Prepare a workspace' {
+      notes '[[session.open.workspace]]'
+    }
+    product.unfold -> product.ploeg 'Keep the permission alive' {
+      notes '[[session.open.heartbeat]]'
+    }
+  }
+
+  dynamic view session_talk {
+    title 'Work together'
+    variant sequence
+    developer -> product.unfold 'Give an instruction' {
+      notes '[[session.talk.instruct]]'
+    }
+    developer -> product.unfold 'Answer a question or a request' {
+      notes '[[session.talk.permission]]'
+    }
+    developer -> product.unfold 'Pause or stop' {
+      notes '[[session.talk.pause]]'
+    }
+    developer -> product.unfold 'Try again with the same text' {
+      notes '[[session.talk.run-again]]'
+    }
+  }
+
+  dynamic view session_take-out {
+    title 'Take the change out'
+    variant sequence
+    product.unfold -> product.unfold 'Keep the change' {
+      notes '[[session.take-out.capture]]'
+    }
+    product.unfold -> product.unfold 'Build it again outside the workspace' {
+      notes '[[session.take-out.rebuild]]'
+    }
+    product.unfold -> cluster 'Run the checks in a clean pod' {
+      notes '[[session.take-out.verify-change]]'
+    }
+  }
+
+  dynamic view session_publish {
+    title 'Make it a pull request'
+    variant sequence
+    developer -> product.unfold 'Approve this commit' {
+      notes '[[session.publish.accept]]'
+    }
+    product.ploeg -> product.ploeg 'Reserve one publication' {
+      notes '[[session.publish.reserve-publish]]'
+    }
+    product.unfold -> forge 'Push and open the pull request' {
+      notes '[[session.publish.push-change]]'
+    }
+    developer -> forge 'Follow the usual path' {
+      notes '[[session.publish.finish]]'
+    }
+  }
+}

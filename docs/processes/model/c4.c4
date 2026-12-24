@@ -1,0 +1,52 @@
+views {
+  view context {
+    title 'Who and what is around Unfold'
+    include
+      developer, product-owner, administrator, client, visitor,
+      product, website, agent, claude,
+      tracker, forge, ci, gateway, idp, secrets, cluster, knowledge, logs, notifier, receiver, billing-tool, deployer
+    exclude
+      developer -> forge, developer -> tracker, developer -> idp, developer -> logs,
+      product-owner -> tracker,
+      administrator -> tracker, administrator -> forge, administrator -> cluster, administrator -> idp,
+      administrator -> secrets, administrator -> gateway, administrator -> logs, administrator -> billing-tool,
+      forge -> ci, ci -> forge, agent -> forge, agent -> gateway,
+      tracker -> product, forge -> product, agent -> product, claude -> product, idp -> product, cluster -> product
+    include
+      product -> tracker with { title 'reads tickets and reports back' },
+      product -> forge with { title 'opens and follows pull requests' },
+      product -> agent with { title 'starts, guards and stops' },
+      product -> claude with { title 'links and starts sessions' },
+      product -> idp with { title 'checks who signs in' },
+      product -> cluster with { title 'runs a pod per Run' },
+      product -> gateway with { title 'makes a key per Run' },
+      product -> secrets with { title 'keeps keys and signs records' },
+      administrator -> product with { title 'connects, limits and checks' }
+    autoLayout LeftRight 240 34
+  }
+
+  view programs of product {
+    title 'The programs inside Unfold'
+    include
+      developer, administrator,
+      product, product.unfold, product.unfold-store, product.workspace, product.editor, product.plugin,
+      product.ploeg, product.ploeg-store, product.worker, product.credential-gateway, product.ploeg-tools,
+      agent, tracker, forge, gateway
+    exclude
+      developer -> forge, developer -> tracker,
+      administrator -> forge, administrator -> tracker, administrator -> gateway
+    autoLayout LeftRight 160 40
+  }
+
+  view inside_unfold of product.unfold {
+    title 'Inside the Unfold app'
+    include product.unfold, product.unfold.*
+    autoLayout LeftRight
+  }
+
+  view inside_ploeg of product.ploeg {
+    title 'Inside Ploeg'
+    include product.ploeg, product.ploeg.*
+    autoLayout LeftRight
+  }
+}

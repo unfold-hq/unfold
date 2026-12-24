@@ -1,0 +1,289 @@
+model {
+  own-claude = process 'Work in your own Claude Code' {
+    description "The agent runs on the developer's machine and subscription. Unfold follows along and connects it to the work."
+    metadata {
+      begins 'A developer starts Claude Code with the Unfold plugin'
+      ends 'The session, its commits and its cost show up at the Work Item, and a Team can take over'
+      flow 'alongside'
+      checked '2026-12-24'
+      guide ['unfold:docs/how-to/link-claude-code-sessions.md', 'unfold:docs/onboarding/claude-code.md', 'unfold:docs/how-to/connect-your-claude-routine.md']
+    }
+
+    join = part 'Follow a session' {
+
+      sign-in-plugin = step 'Sign in the plugin' {
+        description 'The browser shows a code to compare. The plugin gets a key that can be withdrawn.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/extensions/claude-code/scripts/unfold-login.mjs#login'
+        }
+      }
+
+      report-session = step 'Report what happens' {
+        description '''
+          The plugin reports start, waiting, commits and stop. It leaves out the text of the prompt. OpenCode and Codex can report as well.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/extensions/claude-code/scripts/unfold-hook.mjs#report'
+        }
+      }
+
+      connect-item = step 'Connect it to a Work Item' {
+        description 'A ticket number in a branch, a commit or a prompt is enough. The developer can change it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/linked-sessions.ts#attachAutomatic'
+          test 'unfold:apps/unfold/test/linked-session-linking.test.ts#"a commit message and a prompt that name a task or a Work Item link it, and an unreadable or unlinked one stays out"'
+          changes-with 'mcp.skills'
+        }
+      }
+
+      trace-lines = step 'Mark lines an agent wrote' {
+        description '''
+          The marks are kept as notes with the commit, so a reviewer can see which lines came from an agent. A comment on the pull request can count them.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/extensions/claude-code/scripts/push-agent-trace.mjs#pushAgentTrace'
+          test 'unfold:apps/unfold/test/agent-trace-push.test.ts#"notes are pushed after a branch push, merged with the remote’s when another clone pushed first, and never forced"'
+          changes-with 'linked.trace-comment'
+        }
+      }
+
+      session-cost = step 'Read what it cost' {
+        description "Unfold reads Claude Code's own estimate from the metrics system and shows it next to what Ploeg spent."
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/linked-usage.ts#capture'
+        }
+      }
+    }
+
+    remote = part 'Steer it from somewhere else' {
+
+      waiting = step 'See that it waits' {
+        description "Now shows which of the developer's sessions wait, for how long and why."
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/linked-sessions.ts#linkedState'
+          test 'unfold:apps/unfold/test/linked-sessions.test.ts#"states follow the hooks, a silent working session reads as stale, and a commit after the end reopens it as idle"'
+        }
+      }
+
+      read-along = step 'Read the conversation' {
+        description 'The text comes from the machine at that moment and is not stored in Unfold.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/linked-conversation.ts#read'
+          test 'unfold:apps/unfold/test/linked-conversation.test.ts#"through the API the owner reads what their plugin relays, nobody else does, and nothing of it is stored"'
+          changes-with 'linked.split-page'
+        }
+      }
+
+      message = step 'Send a message' {
+        description 'The session picks it up at its next prompt or stop.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/linked-inbox.ts#send'
+          test 'unfold:apps/unfold/test/claude-code-inbox.test.ts#"a stop continues the session with a person’s message, and leaves notices for the next prompt"'
+        }
+      }
+
+      allow = step 'Allow or deny a tool' {
+        description 'It works only when the session was set up for it, and only for one request at a time.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/linked-permissions.ts#answer'
+          test 'unfold:apps/unfold/test/linked-permissions.test.ts#"an answer is allow or deny, single use, bound to its request, and reaches the plugin exactly once"'
+        }
+      }
+    }
+
+    hand-over = part 'Hand the work to a Team' {
+
+      preview = step 'Show what goes along' {
+        description 'The changes that are not committed yet, the findings and the Team are shown first.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/extensions/claude-code/scripts/unfold-handoff.mjs#preview'
+          test 'unfold:apps/unfold/test/claude-code-handoff.test.ts#"the preview names the Team and the spend cap, and the facts Unfold binds name them too"'
+        }
+      }
+
+      secrets-check = step 'Look for keys in the changes' {
+        description 'Anything that looks like a key stops the hand-over.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/extensions/claude-code/scripts/unfold-handoff.mjs#scanForSecrets'
+        }
+      }
+
+      confirm-handover = step 'Confirm it' {
+        description 'The confirmation works once and only for exactly what was shown.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/linked-handoff.ts#issueConfirmation'
+          test 'unfold:apps/unfold/test/linked-handoff.test.ts#"a hand-off confirmation acts once, expires after 15 minutes, belongs to one person and one session, and is limited per person"'
+        }
+      }
+
+      start-team = step 'Start the Team on that branch' {
+        description 'A Work Item that exists already goes on where the developer stopped.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/linked-handoff.ts#startWorkItem'
+          test 'unfold:apps/unfold/test/linked-handoff.test.ts#"the owner starts a Work Item from their session: Ploeg admits it as them, the session links to it, and the action is recorded"'
+        }
+      }
+    }
+
+    carry = part "Run a Team's work on your own Claude" {
+
+      wait-person = step 'Wait for the developer' {
+        description "A Role can be set up to run on a person's own subscription. Its Run waits for that person."
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/store/client_carried.go#HoldClientCarriedRun'
+        }
+      }
+
+      start-mine = step 'Start it from Claude Code' {
+        description 'Only the person the ticket is for can claim it.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/client_carried.go#handleClientClaim'
+          test 'ploeg:pkg/httpapi/client_carried_test.go#TestOnlyThePersonAClientCarriedRunActsForCanClaimIt'
+        }
+      }
+
+      fire-routine = step 'Or start their Claude routine' {
+        description '''
+          The routine runs in Claude's cloud. When it cannot start, the Run stops with the reason.
+
+          **Watch out:** This needs Ploeg's credential gateway, so the session never holds a key itself.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/claude_routines.go#handleFireRoutine'
+          test 'ploeg:pkg/httpapi/claude_routines_test.go#TestFiringARoutineStartsTheRunForItsProvenPersonAndRecordsTheSession'
+        }
+      }
+
+      report-result = step 'Report how it ended' {
+        description "The pull request and Claude's last message become the outcome. After that the work goes on as usual."
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/claude_session.go#handleClaudeSessionReport'
+          test 'ploeg:pkg/httpapi/claude_session_test.go#TestClaudeSessionReport_ReachesTheWorkerOnceAndFirstReportWins'
+        }
+      }
+    }
+  }
+
+  developer -[does]-> own-claude.join.sign-in-plugin
+  own-claude.join.sign-in-plugin -[uses]-> product.unfold
+  product.plugin -[does]-> own-claude.join.report-session
+  own-claude.join.report-session -[uses]-> product.unfold
+  product.unfold -[does]-> own-claude.join.connect-item
+  product.plugin -[does]-> own-claude.join.trace-lines
+  own-claude.join.trace-lines -[uses]-> forge
+  product.unfold -[does]-> own-claude.join.session-cost
+  own-claude.join.session-cost -[uses]-> logs
+  developer -[does]-> own-claude.remote.waiting
+  own-claude.remote.waiting -[uses]-> product.unfold
+  developer -[does]-> own-claude.remote.read-along
+  own-claude.remote.read-along -[uses]-> product.unfold
+  developer -[does]-> own-claude.remote.message
+  own-claude.remote.message -[uses]-> product.unfold
+  developer -[does]-> own-claude.remote.allow
+  own-claude.remote.allow -[uses]-> product.unfold
+  product.plugin -[does]-> own-claude.hand-over.preview
+  own-claude.hand-over.preview -[uses]-> claude
+  product.plugin -[does]-> own-claude.hand-over.secrets-check
+  own-claude.hand-over.secrets-check -[uses]-> claude
+  developer -[does]-> own-claude.hand-over.confirm-handover
+  own-claude.hand-over.confirm-handover -[uses]-> product.unfold
+  product.unfold -[does]-> own-claude.hand-over.start-team
+  own-claude.hand-over.start-team -[uses]-> product.ploeg
+  product.ploeg -[does]-> own-claude.carry.wait-person
+  developer -[does]-> own-claude.carry.start-mine
+  own-claude.carry.start-mine -[uses]-> product.unfold
+  developer -[does]-> own-claude.carry.fire-routine
+  own-claude.carry.fire-routine -[uses]-> product.unfold
+  claude -[does]-> own-claude.carry.report-result
+  own-claude.carry.report-result -[uses]-> product.ploeg
+}
+
+views {
+  dynamic view own-claude_join {
+    title 'Follow a session'
+    variant sequence
+    developer -> product.unfold 'Sign in the plugin' {
+      notes '[[own-claude.join.sign-in-plugin]]'
+    }
+    product.plugin -> product.unfold 'Report what happens' {
+      notes '[[own-claude.join.report-session]]'
+    }
+    product.unfold -> product.unfold 'Connect it to a Work Item' {
+      notes '[[own-claude.join.connect-item]]'
+    }
+    product.plugin -> forge 'Mark lines an agent wrote' {
+      notes '[[own-claude.join.trace-lines]]'
+    }
+    product.unfold -> logs 'Read what it cost' {
+      notes '[[own-claude.join.session-cost]]'
+    }
+  }
+
+  dynamic view own-claude_remote {
+    title 'Steer it from somewhere else'
+    variant sequence
+    developer -> product.unfold 'See that it waits' {
+      notes '[[own-claude.remote.waiting]]'
+    }
+    developer -> product.unfold 'Read the conversation' {
+      notes '[[own-claude.remote.read-along]]'
+    }
+    developer -> product.unfold 'Send a message' {
+      notes '[[own-claude.remote.message]]'
+    }
+    developer -> product.unfold 'Allow or deny a tool' {
+      notes '[[own-claude.remote.allow]]'
+    }
+  }
+
+  dynamic view own-claude_hand-over {
+    title 'Hand the work to a Team'
+    variant sequence
+    product.plugin -> claude 'Show what goes along' {
+      notes '[[own-claude.hand-over.preview]]'
+    }
+    product.plugin -> claude 'Look for keys in the changes' {
+      notes '[[own-claude.hand-over.secrets-check]]'
+    }
+    developer -> product.unfold 'Confirm it' {
+      notes '[[own-claude.hand-over.confirm-handover]]'
+    }
+    product.unfold -> product.ploeg 'Start the Team on that branch' {
+      notes '[[own-claude.hand-over.start-team]]'
+    }
+  }
+
+  dynamic view own-claude_carry {
+    title "Run a Team's work on your own Claude"
+    variant sequence
+    product.ploeg -> product.ploeg 'Wait for the developer' {
+      notes '[[own-claude.carry.wait-person]]'
+    }
+    developer -> product.unfold 'Start it from Claude Code' {
+      notes '[[own-claude.carry.start-mine]]'
+    }
+    developer -> product.unfold 'Or start their Claude routine' {
+      notes '[[own-claude.carry.fire-routine]]'
+    }
+    claude -> product.ploeg 'Report how it ended' {
+      notes '[[own-claude.carry.report-result]]'
+    }
+  }
+}

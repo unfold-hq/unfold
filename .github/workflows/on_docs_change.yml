@@ -17,6 +17,7 @@ on:
       - 'mise.toml'
       - 'ops/docs/**'
       - 'scripts/docs*'
+      - 'scripts/process-map/**'
       - 'scripts/tutorial-smoke.*'
       - 'scripts/generate-domain.py'
       - 'scripts/validate_adr_consistency.py'
@@ -43,12 +44,16 @@ jobs:
       - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: 2026.10.25
-          install_args: uv
+          install_args: uv node
           cache: false
       - name: Unpack the pinned Ploeg contract bundle, verifying its digest
         run: python3 scripts/ploeg-contract.py fetch
       - name: Check the sources, then build with Zensical, validate the output and index it with Pagefind
         run: uv run --frozen python scripts/docs.py --check
+      - name: Install the process map's packages from their lockfile
+        run: npm ci --prefix scripts/process-map --ignore-scripts --no-audit --no-fund
+      - name: Build the process map into the site
+        run: node scripts/process-map/build.mjs --output .build/site/processes/map
       - name: Scan the built site for secrets
         run: >-
           docker run --rm --network none
