@@ -28,11 +28,12 @@ function fakeClient(fields: { teams?: PloegTeam[]; repositories?: PloegConnectio
 }
 
 const everything = { reachesWorkItem: () => true };
+const noProjects = { startable: () => [], started: async () => ({ stored: [], failed: [] }) };
 const refusal = (code: string, status: number) => (error: unknown) => { assert.equal((error as PloegError).code, code); assert.equal((error as PloegError).status, status); return true; };
 
 test('the options name each Team with its Roles and spend cap, and only ready repositories the person reaches', async () => {
   const { client } = fakeClient({ teams: [team('delivery', { spendCap: cap }), team('research', { spendCap: null }), team('older')], repositories: [repository('order-service'), repository('market-research', { readiness: 'not_ready' }), repository('other-client')] });
-  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' });
+  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' }, noProjects);
   const options = await service.options(operator);
   assert.deepEqual(options.teams, [{ id: 'delivery', roles: ['implementer', 'reviewer'], spendCap: cap }, { id: 'research', roles: ['implementer', 'reviewer'], spendCap: null }, { id: 'older', roles: ['implementer', 'reviewer'] }], 'a cap Ploeg does not report stays apart from no cap');
   assert.deepEqual(options.targets, [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }]);
@@ -40,7 +41,7 @@ test('the options name each Team with its Roles and spend cap, and only ready re
 });
 
 test('the options say why there is nothing to choose', async () => {
-  const message = async (fields: Parameters<typeof fakeClient>[0]) => (await new StartWork(fakeClient(fields).client, everything).options(operator)).message;
+  const message = async (fields: Parameters<typeof fakeClient>[0]) => (await new StartWork(fakeClient(fields).client, everything, noProjects).options(operator)).message;
   assert.match(await message({ teams: [] }), /no Team/);
   assert.match(await message({ supported: false, repositories: [] }), /cannot list its repositories/);
   assert.match(await message({ repositories: [repository('market-research', { readiness: 'not_ready' })] }), /no ready repository/);
@@ -48,7 +49,7 @@ test('the options say why there is nothing to choose', async () => {
 
 test('work never starts in a repository outside what the person reaches, for a viewer, or from an editor or an agent', async () => {
   const { client, admitted } = fakeClient({ repositories: [repository('order-service'), repository('other-client')] });
-  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' });
+  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' }, noProjects);
   await assert.rejects(service.start(operator, { ...written, target: 'other-client' }), refusal('unknown_target', 404));
   await assert.rejects(service.start(operator, { ...written, target: 'never-registered' }), refusal('unknown_target', 404));
   await assert.rejects(service.start({ ...operator, role: 'viewer' }, written), refusal('forbidden', 403));

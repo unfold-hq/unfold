@@ -84,6 +84,11 @@ const entityRules: readonly EntityRule[] = [
   { method: 'POST', pattern: /^\/api\/repositories$/, entity: 'Repository', action: 'create', change: 'added_from_screen', tenant: 'body', uid: 'location' },
   { method: 'PATCH', pattern: /^\/api\/repositories\/([^/]+)$/, entity: 'Repository', action: 'update', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/repositories\/([^/]+)$/, entity: 'Repository', action: 'delete', tenant: 'owner' },
+  { method: 'POST', pattern: /^\/api\/client-projects$/, entity: 'Client Project', action: 'create', tenant: 'body', uid: 'location' },
+  { method: 'PATCH', pattern: /^\/api\/client-projects\/([^/]+)$/, entity: 'Client Project', action: 'update', tenant: 'owner' },
+  { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)$/, entity: 'Client Project', action: 'delete', tenant: 'owner' },
+  { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/files$/, entity: 'Client Project', action: 'update', change: 'file_added', tenant: 'owner' },
+  { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)\/files\/[^/]+$/, entity: 'Client Project', action: 'update', change: 'file_removed', tenant: 'owner' },
 ];
 
 function createdId(request: TapRequest): string | undefined {

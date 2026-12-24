@@ -97,10 +97,12 @@ export class TrackerConnections {
   }
   private credential(id: string): Credential | undefined { return this.store.getSecret<Credential>(secretId(id)); }
 
-  /** The Tenant of the connection or stored repository a `/api/tracker-connections/{id}…` or `/api/repositories/{id}` path names, read before a request changes it, for the audit chain. */
+  /** The Tenant of the connection, stored repository or Client Project a `/api/tracker-connections/{id}…`, `/api/repositories/{id}` or `/api/client-projects/{id}…` path names, read before a request changes it, for the audit chain. */
   ownerOf(path: string): string | undefined {
     const connection = /^\/api\/tracker-connections\/([^/]+)/.exec(path);
     if (connection) return this.connection(connection[1])?.tenant;
+    const project = /^\/api\/client-projects\/([^/]+)/.exec(path);
+    if (project) return this.projects.project(project[1])?.tenant;
     const repository = /^\/api\/repositories\/([^/]+)$/.exec(path);
     return repository ? this.repositories.repository(repository[1])?.tenant : undefined;
   }

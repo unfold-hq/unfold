@@ -7,6 +7,11 @@ import * as ui from './core/ui.js';
 const id = '[^/]+';
 const phrases = [
   ['POST', 'ploeg/work-items', 'started work'],
+  ['POST', 'client-projects', 'made a project'],
+  ['PATCH', `client-projects/${id}`, 'changed a project'],
+  ['DELETE', `client-projects/${id}`, 'removed a project'],
+  ['POST', `client-projects/${id}/files`, 'added a file to a project'],
+  ['DELETE', `client-projects/${id}/files/${id}`, 'took a file off a project'],
   ['POST', `ploeg/work-items/${id}/approve`, 'approved'],
   ['POST', `ploeg/work-items/${id}/reject`, 'rejected'],
   ['POST', `ploeg/work-items/${id}/cancel`, 'stopped'],

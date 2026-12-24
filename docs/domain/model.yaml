@@ -420,7 +420,9 @@ terms:
       default Team and its budget: a share of the Client Budget, or of the
       Agency Budget for the Agency's own work. A Work Item takes its Client and
       Client Project from its origin. Decided in system ADR-0048. Unfold keeps
-      them per Tenant; Own work is the only one it makes so far.
+      them per Tenant. People make one without a Client on the Projects page,
+      with a goal, a brief and files besides; the work they start from it gets
+      all of that. Clients, sources and Routing Rules are not wired to it yet.
     not_to_be_confused_with:
       - term: Scope
         note: A tracker's own container, such as a Vikunja or Jira project.
@@ -432,8 +434,8 @@ terms:
       The Client Project without a Client that each Tenant has for the
       Agency's own work. Unfold makes it the first time a repository or a
       source without a Client is added from the screen, grants every such
-      repository to it and puts every such source in it. The screens show
-      Client Projects only once the Tenant has a Client.
+      repository to it and puts every such source in it. The repository
+      screens show Client Projects only once the Tenant has a Client.
     synonyms: [default Client Project]
     see_also: [Client Project, Repository Grant, Tenant]
   - name: Repository Grant

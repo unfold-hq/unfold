@@ -1731,7 +1731,7 @@ paths:
       tags: [Tasks]
       operationId: listClientProjects
       summary: 'The Client Projects of the Tenants the person reaches'
-      description: 'Per Tenant, its Client Projects with Own work first, and `visible`: whether the screens show Client Projects, which they do only once the Tenant has a Client.'
+      description: 'Per Tenant, its Client Projects with Own work first; `visible`: whether the Tenant has a Client, so the repository screens show Client Projects; and `mayEdit`: whether the person may add and change projects there.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -1746,13 +1746,197 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [tenant, visible, projects]
+                      required: [tenant, visible, mayEdit, projects]
                       properties:
                         tenant: { type: string }
                         visible: { type: boolean }
+                        mayEdit: { type: boolean }
                         projects: { type: array, items: { $ref: '#/components/schemas/ClientProject' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Tasks]
+      operationId: createClientProject
+      summary: 'Add a Client Project without a Client'
+      description: 'A browser session only (403 `browser_only`), because agents follow the brief. Viewers get 403, and while `tenancy.enforce` is on so does anyone who is not a Developer or Admin of the Tenant. 409 `project_name_taken` when the Tenant has a project with that name.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/ClientProjectInput' }
+                - { type: object, required: [name], properties: { tenant: { type: string, description: 'The default Tenant when left out.' } } }
+      responses:
+        '201':
+          description: '`{project}`, with its address in `Location`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientProjectAnswer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: getClientProject
+      summary: 'One Client Project with the work started from it'
+      description: '`gives` is the text every Work Item started from the project gets after the person''s own, word for word, or empty. `work` holds the newest Work Items started from it that the person''s Teams let them see; `started` counts all of them, and `workError` says that Ploeg could not be read.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{project, mayEdit, gives, work, started, workError}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [project, mayEdit, gives, work, started, workError]
+                properties:
+                  project: { $ref: '#/components/schemas/ClientProject' }
+                  mayEdit: { type: boolean }
+                  gives: { type: string }
+                  work:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, state, team, pullRequestUrl, startedAt, startedBy]
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        state: { type: string }
+                        team: { type: string }
+                        pullRequestUrl: { type: string, description: 'Empty while there is no pull request.' }
+                        startedAt: { type: string, format: date-time }
+                        startedBy: { type: string }
+                  started: { type: integer, minimum: 0 }
+                  workError: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Tasks]
+      operationId: updateClientProject
+      summary: 'Change a Client Project'
+      description: 'Changes the fields the body names; an empty text, an empty list or null clears one. A browser session only (403 `browser_only`). `updatedAt`, when sent, must be the one the person read: 409 `project_changed` otherwise. Own work keeps its name (409 `project_own_work`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/ClientProjectInput' }
+                - { type: object, properties: { updatedAt: { type: string, format: date-time } } }
+      responses:
+        '200':
+          description: '`{project}`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientProjectAnswer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Tasks]
+      operationId: removeClientProject
+      summary: 'Remove a Client Project with its files'
+      description: 'Work already started from it keeps running in Ploeg. A browser session only (403 `browser_only`). 409 `project_own_work` for Own work; 409 `project_in_use` while saved task sources or Repository Grants belong to it.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{removed}`'
+          content:
+            application/json:
+              schema: { type: object, required: [removed], properties: { removed: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/files:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    post:
+      tags: [Tasks]
+      operationId: addClientProjectFile
+      summary: 'Put a file on a Client Project'
+      description: 'A raw upload, in place of the file with the same name. A project holds at most 10 files of at most 5 MiB (413 `project_file_too_large`), 20 MiB together (`project_files_full`). A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, contentEncoding: binary }
+      responses:
+        '201':
+          description: '`{project}` with its files'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientProjectAnswer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/files/{projectFileId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+      - { name: projectFileId, in: path, required: true, example: pf-0123456789ab, schema: { type: string, pattern: '^pf-[0-9a-f]{12}$' } }
+    get:
+      tags: [Tasks]
+      operationId: downloadClientProjectFile
+      summary: 'Download a file of a Client Project'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The file as an attachment.'
+          content:
+            application/octet-stream:
+              schema: { type: string, contentEncoding: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Tasks]
+      operationId: removeClientProjectFile
+      summary: 'Take a file off a Client Project'
+      description: 'Work that already has the file keeps it. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{project}` with the files that are left'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientProjectAnswer' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/tracker-connections:
     get:
       tags: [Tasks]
@@ -5155,17 +5339,17 @@ paths:
     get:
       tags: [Ploeg]
       operationId: getStartOptions
-      summary: 'Teams and Work Targets a person can start work with'
-      description: 'The person''s Teams with their Roles and spend cap, and Ploeg''s ready Work Targets they reach.'
+      summary: 'Teams, Work Targets and Client Projects a person can start work with'
+      description: 'The person''s Teams with their Roles and spend cap, Ploeg''s ready Work Targets they reach, and the Client Projects work can start from.'
       x-unfold-role: operator
       responses:
         '200':
-          description: '`{demo, teams, targets, message}`'
+          description: '`{demo, teams, targets, message, projects}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, teams, targets, message]
+                required: [demo, teams, targets, message, projects]
                 properties:
                   demo: { type: boolean }
                   teams:
@@ -5184,6 +5368,20 @@ paths:
                       required: [key, repository, baseBranch]
                       properties: { key: { type: string }, repository: { type: string }, baseBranch: { type: string } }
                   message: { type: string, description: 'Why there is nothing to choose, or empty.' }
+                  projects:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, gives, team, targets, budgetUsd, files, revision]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        gives: { type: string, description: 'The text the work gets after the person''s own, word for word.' }
+                        team: { type: string, description: 'The project''s default Team, or empty.' }
+                        targets: { type: array, items: { type: string }, description: 'The keys of the ready Work Targets the project leaves to choose from.' }
+                        budgetUsd: { type: [number, 'null'], description: 'The most one attempt may spend, or null.' }
+                        files: { type: array, items: { type: object, required: [name, bytes], properties: { name: { type: string }, bytes: { type: integer } } } }
+                        revision: { type: string, description: 'Changes with anything an agent would get; send it back as `projectRevision`.' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '502': { $ref: '#/components/responses/BadGateway' }
@@ -5219,7 +5417,7 @@ paths:
       tags: [Ploeg]
       operationId: startWorkItem
       summary: 'Admit a Work Item without a tracker task'
-      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. A browser session only (403 `browser_only`). The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`.'
+      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. A browser session only (403 `browser_only`). The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -5236,6 +5434,8 @@ paths:
                 title: { type: string, minLength: 1, maxLength: 200 }
                 brief: { type: string, minLength: 1, maxLength: 20000 }
                 requestId: { type: string, minLength: 1, maxLength: 128 }
+                project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
+                projectRevision: { type: string, description: 'The `revision` the person saw; required with `project`.' }
       responses:
         '200':
           description: 'Ploeg''s first answer to this `requestId`, with `replayed: true`'
@@ -9028,6 +9228,12 @@ components:
       required: true
       schema: { type: string, pattern: '^[a-zA-Z0-9_-]+$' }
       example: 6b1f0c2e-5d4a-4c3b-9a8e-7f6d5c4b3a21
+    ClientProjectId:
+      name: clientProjectId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^cp-[0-9a-f]{12}$' }
+      example: cp-0123456789ab
     WorkItemId:
       name: workItemId
       in: path
@@ -9340,10 +9546,17 @@ components:
             poolUsd: { type: [number, 'null'] }
             created: { type: boolean }
             replayed: { type: boolean }
+        projectFiles:
+          type: object
+          description: 'For work started from a Client Project: which of its files Ploeg stored, and which it did not with the reason.'
+          required: [stored, failed]
+          properties:
+            stored: { type: array, items: { type: object, required: [name, addedAt], properties: { name: { type: string }, addedAt: { type: string, format: date-time } } } }
+            failed: { type: array, items: { type: object, required: [name, message], properties: { name: { type: string }, message: { type: string } } } }
     ClientProject:
       type: object
-      description: 'A grouping inside one Client, or the Tenant''s Own work when it has no Client (system ADR-0048).'
-      required: [id, tenant, slug, name, isDefault, createdAt, createdBy]
+      description: 'A grouping inside one Client, or inside the Tenant''s own work when it has no Client (system ADR-0048), with what the work started from it gets.'
+      required: [id, tenant, slug, name, isDefault, goal, brief, targets, team, budgetUsd, files, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string }
         tenant: { type: string }
@@ -9351,8 +9564,40 @@ components:
         slug: { type: string }
         name: { type: string, example: Own work }
         isDefault: { type: boolean, description: 'True for Own work.' }
+        goal: { type: string }
+        brief: { type: string }
+        targets: { type: array, items: { type: string }, description: 'The keys of the Work Targets the project is meant for; empty means any. They grant nothing.' }
+        team: { type: string, description: 'The Team the Start work form suggests, or empty.' }
+        budgetUsd: { type: [number, 'null'], description: 'The most one attempt may spend, or null. It only lowers what Ploeg allows.' }
+        files:
+          type: array
+          items:
+            type: object
+            required: [id, name, bytes, sha256, addedAt, addedBy]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              bytes: { type: integer }
+              sha256: { type: string }
+              addedAt: { type: string, format: date-time }
+              addedBy: { type: string }
         createdAt: { type: string, format: date-time }
         createdBy: { type: string }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+    ClientProjectInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        goal: { type: [string, 'null'], maxLength: 500 }
+        brief: { type: [string, 'null'], maxLength: 10000 }
+        targets: { type: [array, 'null'], maxItems: 20, items: { type: string } }
+        team: { type: [string, 'null'], maxLength: 128 }
+        budgetUsd: { type: [number, 'null'], minimum: 0.01, maximum: 10000 }
+    ClientProjectAnswer:
+      type: object
+      required: [project]
+      properties: { project: { $ref: '#/components/schemas/ClientProject' } }
     ConnectionSource:
       type: object
       description: 'A task source saved under a tracker connection.'

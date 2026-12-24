@@ -135,7 +135,7 @@ A Client's Definition of Ready, Definition of Done and extra instructions for ag
 ## Client Project
 *Context: Offering · Owner: Unfold*
 
-A named grouping inside one Client, or inside the Agency's own work, that bundles its tracker sources, its Repository Grants, its Routing Rules, its default Team and its budget: a share of the Client Budget, or of the Agency Budget for the Agency's own work. A Work Item takes its Client and Client Project from its origin. Decided in system ADR-0048. Unfold keeps them per Tenant; Own work is the only one it makes so far.
+A named grouping inside one Client, or inside the Agency's own work, that bundles its tracker sources, its Repository Grants, its Routing Rules, its default Team and its budget: a share of the Client Budget, or of the Agency Budget for the Agency's own work. A Work Item takes its Client and Client Project from its origin. Decided in system ADR-0048. Unfold keeps them per Tenant. People make one without a Client on the Projects page, with a goal, a brief and files besides; the work they start from it gets all of that. Clients, sources and Routing Rules are not wired to it yet.
 
 **Not to be confused with** [Scope](../reference/glossary.md#scope): A tracker's own container, such as a Vikunja or Jira project.  
 **See also:** [Client](../reference/glossary.md#client), [Integration Account](#integration-account), [Repository Grant](#repository-grant), [Work Item](../reference/glossary.md#work-item), [Own work](#own-work)  
@@ -307,7 +307,7 @@ A spec-driven change workflow and CLI. Ploeg keeps its change proposals and spec
 ## Own work
 *Context: Offering · Owner: Unfold*
 
-The Client Project without a Client that each Tenant has for the Agency's own work. Unfold makes it the first time a repository or a source without a Client is added from the screen, grants every such repository to it and puts every such source in it. The screens show Client Projects only once the Tenant has a Client.
+The Client Project without a Client that each Tenant has for the Agency's own work. Unfold makes it the first time a repository or a source without a Client is added from the screen, grants every such repository to it and puts every such source in it. The repository screens show Client Projects only once the Tenant has a Client.
 
 **Also known as:** default Client Project  
 **See also:** [Client Project](#client-project), [Repository Grant](#repository-grant), [Tenant](../reference/glossary.md#tenant)  
