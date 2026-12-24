@@ -15,6 +15,12 @@ test('the last output is the command an agent runs, the file it touched or the l
   assert.deepEqual(latestOutput([said(5, 'Done reading.\n\n## Now I write the check\n```')]), { at: at(5), what: 'Now I write the check' });
 });
 
+test('a call the agent is still writing reads in words instead of as the name of its tool', () => {
+  const pending = (title, toolKind) => { const entry = call(3, { title, toolKind, input: toolKind === 'execute' ? '{"cwd":"/work/shop"}' : '{}' }); return latestOutput([entry], byId(entry)).what; };
+  assert.deepEqual([pending('read', 'read'), pending('write', 'edit'), pending('bash', 'execute')], ['Reading a file', 'Writing a file', 'Running a command']);
+  assert.deepEqual([pending('src/cart.js', 'read'), pending('Makefile', 'read')], ['src/cart.js', 'Makefile']);
+});
+
 test('output of a call counts as output and keeps the name of that call', () => {
   const command = call(3, { toolKind: 'execute', input: 'npm test' });
   assert.deepEqual(latestOutput([command, { seq: 9, at: at(9), kind: 'tool_output', toolCallId: 'call-3', text: 'ok 1' }], byId(command)), { at: at(9), what: 'npm test' });
