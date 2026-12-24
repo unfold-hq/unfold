@@ -16,6 +16,7 @@ import { unavailableCandidate, type Candidate } from './candidates.ts';
 import { reportedVerdict, withoutVerdictBlock } from './runtime/opencode.ts';
 import { SigningKey, attestCandidate, candidatePredicateType, tracePredicateType } from './attestations.ts';
 import { readFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { outsidePolicy } from './residency.ts';
 import type { AgentRuntime, AppConfig, Credential, Repository, RepositoryMcp, Run, RuntimeKind, Session, Workspace, SessionStatus, User, PermissionRequest, ExecutionResult, RuntimeEvent, WorkspaceBackend, ModelUsage, GatewayRequest, Team, SessionOutcome, WorkspaceWait } from './types.ts';
 
@@ -63,6 +64,7 @@ const waitMessages: Record<Provisioning['phase'], string> = {
   reconnecting: 'The workbench restarted. The team kept working in its workspace; waiting for the workspace to reconnect.',
 };
 
+const askAgainMs = 1000;
 const leftWorking = 'The workbench is restarting. The team keeps working in its workspace and reconnects when the workbench is back.';
 
 const reviewOutcomes = { approve: 'approved', request_changes: 'changes_requested', inconclusive: 'inconclusive' } as const;
@@ -911,8 +913,10 @@ export class Engine {
 
   private reconnect(session: Session): void {
     const graceMs = this.config.runtime.reconnectGraceMs ?? 300_000;
+    const leaseLeftMs = Date.parse(this.authority!.current(session.id)!.expiresAt) - Date.now();
+    const minutes = Math.max(1, Math.round(Math.min(graceMs, leaseLeftMs) / 60_000));
     this.reconnecting.set(session.id, new Date().toISOString());
-    this.store.appendEvent(session.id, 'workspace.waiting', 'system', { phase: 'reconnecting', message: `${waitMessages.reconnecting} It has ${Math.round(graceMs / 60_000) || 1} minute${graceMs > 60_000 ? 's' : ''} to come back before the session is interrupted.` });
+    this.store.appendEvent(session.id, 'workspace.waiting', 'system', { phase: 'reconnecting', message: `${waitMessages.reconnecting} It has about ${minutes} minute${minutes > 1 ? 's' : ''} to come back before the session is interrupted.` });
     const controller = new AbortController();
     const task = new Promise<void>(resolve => setImmediate(resolve)).then(() => this.continueAfterRestart(session.id, controller.signal, graceMs)).finally(() => this.active.delete(session.id));
     this.active.set(session.id, { controller, task });
@@ -920,14 +924,14 @@ export class Engine {
 
   /**
    * Reattaches a session that kept running while the workbench restarted and observes its running Run to the end. When
-   * Ploeg no longer holds it running, its lease ran out, or its worker does not reconnect in time, it is interrupted as
-   * any restart interrupts work.
+   * Ploeg no longer holds it running or does not answer in time, its lease ran out, or its worker does not reconnect in
+   * time, it is interrupted as any restart interrupts work.
    */
   private async continueAfterRestart(id: string, signal: AbortSignal, graceMs: number): Promise<void> {
     const session = this.store.getSession(id)!;
     let attached = false;
     try {
-      await this.authority!.verify(session);
+      await this.onceReachable(id, signal, () => this.authority!.verify(session));
       const leaseLeftMs = Date.parse(this.authority!.current(id)!.expiresAt) - Date.now() - (this.config.execution?.heartbeatMs ?? 15000) - authorityRequestTimeoutMs;
       attached = leaseLeftMs > 0 && await this.runtimes.get(session.runtime)!.reattach!(session.workspace!, signal, Math.min(graceMs, leaseLeftMs));
     } catch { attached = false; }
@@ -935,13 +939,32 @@ export class Engine {
     if (signal.aborted) return;
     const current = this.store.getSession(id)!;
     if (!attached) {
-      this.interruptAfterRestart(current, 'The workbench restarted and the workspace did not reconnect while Ploeg still held the execution. Review the workspace and explicitly resume.');
+      this.interruptAfterRestart(current, 'The workbench restarted and could not take the work back: the workspace did not reconnect, or Ploeg no longer held the execution or did not answer.');
       if (current.runs.some(run => ['running', 'waiting_input'].includes(run.status))) this.haltRuns(current);
       await this.stopRecoveredSession(current);
       return;
     }
     this.save(current, 'workspace.reconnected', 'system', { message: 'The workspace reconnected after the workbench restarted. The team continues where it was.' });
     await this.execute(id, signal, true);
+  }
+
+  /**
+   * Asks Ploeg, and asks again every second while Ploeg cannot be reached, as when it restarts, for as long as the lease
+   * this workbench knows of and the reconnect window last. A Ploeg that answers with an error of its own counts as
+   * unreachable unless `serverErrors` is false. A refusal ends the asking at once.
+   */
+  private async onceReachable<T>(id: string, signal: AbortSignal, ask: () => Promise<T>, serverErrors = true): Promise<T> {
+    const windowEndsAt = Date.now() + (this.config.runtime.reconnectGraceMs ?? 300_000);
+    while (true) {
+      try { return await ask(); }
+      catch (error) {
+        const { cause, status = 0 } = authorityFailure(error);
+        const unreachable = cause === 'network' || cause === 'timeout' || (serverErrors && cause === 'http' && status >= 500);
+        const leaseEndsAt = Date.parse(this.authority!.current(id)!.expiresAt) - authorityRequestTimeoutMs;
+        if (!unreachable || Date.now() + askAgainMs >= Math.min(windowEndsAt, leaseEndsAt)) throw error;
+      }
+      await delay(askAgainMs, undefined, { signal });
+    }
   }
 
   private async stopRecoveredSession(session: Session): Promise<void> {
@@ -1193,8 +1216,9 @@ export class Engine {
     try {
       signal.throwIfAborted();
       if (this.authority?.current(id)) {
-        await this.authority.verify(first);
-        credential = await this.authority.credential(first);
+        const authority = this.authority;
+        await this.onceReachable(id, signal, () => authority.verify(first));
+        credential = await this.onceReachable(id, signal, () => authority.credential(first), Boolean(this.store.getSecret(`inference:${id}`)));
         if (credential) this.keys.add(credential.key);
       } else if (first.runtime !== 'demo') {
         credential = await this.broker!.mint({ ...first, budgetUsd: first.budgetUsd - first.spentUsd }, this.config.repositories.find(item => item.id === first.repositoryId)?.mcp);
@@ -1204,7 +1228,7 @@ export class Engine {
       }
       if (credential && !continuing) {
         signal.throwIfAborted();
-        if (this.authority?.current(id)) await this.authority.verify(first);
+        if (this.authority?.current(id)) await this.onceReachable(id, signal, () => this.authority!.verify(first));
         signal.throwIfAborted();
         await this.checkBrief(id, credential, signal);
       }
@@ -1242,7 +1266,7 @@ export class Engine {
           this.save(session, 'run.started', role.id, { role: role.name, mode: role.mode, reviewer, model: model ? { id: model.id, modelId: model.modelId, providerId: model.providerId } : null, prompt: { objective: session.objective, instruction: role.instruction, notes: notes || null, earlier: earlier || null, evidence: evidence ? evidence.slice(0, 20000) + (evidence.length > 20000 ? '…' : '') : null, guidance: prompt.split('\n\n').at(-1) ?? '' }, promptSha: run.promptSha }, run.id);
         }
         stage = 'execution';
-        if (!resumed && this.authority?.current(id)) await this.authority.verify(session, first.execution!.generation);
+        if (!resumed && this.authority?.current(id)) await this.onceReachable(id, signal, () => this.authority!.verify(session, first.execution!.generation));
         signal.throwIfAborted();
         const stream = this.runtimeStream(id, run.id, role.id, workspace);
         let result: ExecutionResult;
