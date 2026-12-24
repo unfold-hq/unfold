@@ -10,6 +10,7 @@ import { workspaceName } from '../src/runtime/kubernetes.ts';
 import { RuntimeFailure } from '../src/failures.ts';
 import type { AppConfig, Repository, Session } from '../src/types.ts';
 import { scaledTimeout, settle, testTimeout } from './timeframes.ts';
+import { minimalLive } from './chart-support.ts';
 
 const repository = { id: 'repo', name: 'Repo', description: '', url: 'https://forge.example/project.git', baseBranch: 'main', verify: ['npm', 'test'] } as Repository;
 const session = { id: 'sandbox-session', branch: 'unfold/sandbox-session', ownerId: 'alice', placement: 'kubernetes', runs: [] } as unknown as Session;
@@ -218,7 +219,7 @@ test('a TokenReview proves a warm pod only for the relay audience, the workspace
 
 test('the chart lets the workbench review pod tokens only when it runs a warm pool', { skip: spawnSync('helm', ['version'], { stdio: 'ignore' }).status !== 0 && 'helm is unavailable' }, () => {
   const chart = fileURLToPath(new URL('../ops/helm/unfold', import.meta.url));
-  const render = (...sets: string[]) => spawnSync('helm', ['template', 'unfold', chart, '--set', 'ploeg.enabled=false', '--set', 'mode=live', '--set', 'workspacePodRuntimeClassName=kata', ...sets.flatMap(set => ['--set', set])], { encoding: 'utf8' });
+  const render = (...sets: string[]) => spawnSync('helm', ['template', 'unfold', chart, ...minimalLive, ...sets.flatMap(set => ['--set', set])], { encoding: 'utf8' });
   const warm = render('workspaceProvisioner=sandbox', 'workspaceWarmPool=unfold-warm');
   assert.equal(warm.status, 0, warm.stderr);
   assert.match(warm.stdout, /resources: \[tokenreviews\]\n\s+verbs: \[create\]/);

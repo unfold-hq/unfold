@@ -36,6 +36,7 @@ Without a values file yet, use `--set mode=live,install=false`: the check then l
 | --- | --- |
 | Kubernetes version | It is older than 1.30, or the API server does not answer from a pod |
 | Node architecture | No ready node is amd64: Ploeg's released images run on amd64 only, Unfold's on arm64 too. A cluster with other nodes as well is a `WARN` until `ploeg.nodeSelector` and `ploeg.executor.nodeSelector` hold `kubernetes.io/arch: amd64` |
+| `config.ploeg.url`, `config.ploeg.tokenEnv`, `config.execution.team` | One is empty in mode live. Unfold does not start without them, so `helm install` and `helm upgrade` refuse the values too, before they change anything |
 | `ingress.className`, `ingress.host` | Ingress is on, and the class does not exist, is empty without a default class, or the host is empty. Ingress off is a `WARN` |
 | `storage.className`, `workspaceStorageClass` | The StorageClass does not exist, or is empty without a default class |
 | `workspacePodRuntimeClassName` or `workspaceRuntimeClassName`, `delivery.verifier.runtimeClassName`, and every RuntimeClass under `ploeg.executor` and `ploeg.security.workerAdmission` | It does not exist, or no ready node matches its node selector. A handler the check does not know as Kata Containers or gVisor is a `WARN` |

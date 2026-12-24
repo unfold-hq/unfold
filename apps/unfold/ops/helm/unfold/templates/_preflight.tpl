@@ -37,6 +37,7 @@
 {{- $_ := set $picked "secrets" (fromJsonArray (include "unfold.preflightSecrets" .)) -}}
 {{- $_ := set $picked "reach" (fromJson (include "unfold.preflightReach" .)) -}}
 {{- if eq .Values.mode "live" -}}{{- $_ := set $picked "standIn" (fromJson (include "unfold.preflightStandIn" .)) -}}{{- end -}}
+{{- $_ := set $picked "missingLiveSettings" (fromJsonArray (include "unfold.missingLiveSettings" .)) -}}
 {{- $_ := set $picked "operatorTokenEnv" (get (default (dict) .Values.config.ploeg) "tokenEnv") -}}
 {{- $_ := set $picked "passwordSignIn" (and .Values.auth.localLogin (not (hasKey (default (dict) .Values.config.auth) "oidc")) (not (has "UNFOLD_ADMIN_PASSWORD" (fromJsonArray (include "unfold.extraEnvNames" .))))) -}}
 {{- toJson $picked -}}

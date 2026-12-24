@@ -20,6 +20,7 @@ export type PreflightValues = {
   secrets: SecretReference[];
   reach: ReachValues;
   standIn?: StandIn;
+  missingLiveSettings: string[];
   operatorTokenEnv?: string;
   passwordSignIn: boolean;
   ploeg: {
@@ -166,6 +167,8 @@ function namespace(value: string, name: string, create: boolean, fact: Namespace
   return fail(value, `true, but the namespace ${name} already exists and no Helm release owns it, so Helm refuses the installation.`, `Set ${value}: false, and label the namespace: kubectl label namespace ${name} pod-security.kubernetes.io/enforce=restricted`);
 }
 
+const liveSetting = (setting: string): Finding => fail(setting, 'Empty. Mode live runs agent work only under Ploeg, so Unfold does not start without it and Helm refuses the installation.', `Set ${setting}; values.live.example.yaml shows how`);
+
 /** Compares the values with the cluster and says for each what was found and, when it does not fit, what to fill in. */
 export function checkCluster(values: PreflightValues, facts: ClusterFacts): Finding[] {
   const live = values.mode === 'live';
@@ -173,6 +176,7 @@ export function checkCluster(values: PreflightValues, facts: ClusterFacts): Find
   return [
     kubernetesVersion(facts.version),
     ...(live ? ploegNodes(values, facts) : []),
+    ...values.missingLiveSettings.map(liveSetting),
     ...(live || values.ingress.enabled ? ingress(values, facts) : []),
     classChoice('storage.className', 'StorageClass', values.storage.className, facts.storageClasses, noStorage),
     ...(live ? [classChoice('workspaceStorageClass', 'StorageClass', values.workspaceStorageClass, facts.storageClasses, noStorage), ...runtimes(values, facts)] : []),

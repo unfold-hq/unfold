@@ -60,6 +60,18 @@ app.kubernetes.io/component: test
 {{- if and (eq .Values.mode "live") (not (get .Values (include "unfold.workspaceRuntimeClassValue" .))) -}}true{{- end -}}
 {{- end -}}
 
+{{- define "unfold.missingLiveSettings" -}}
+{{- $config := default (dict) .Values.config -}}
+{{- $ploeg := default (dict) $config.ploeg -}}
+{{- $missing := list -}}
+{{- if eq .Values.mode "live" -}}
+{{- if or (get $ploeg "demo") (not (get $ploeg "url")) -}}{{- $missing = append $missing "config.ploeg.url" -}}{{- end -}}
+{{- if not (get $ploeg "tokenEnv") -}}{{- $missing = append $missing "config.ploeg.tokenEnv" -}}{{- end -}}
+{{- if not (get (default (dict) $config.execution) "team") -}}{{- $missing = append $missing "config.execution.team" -}}{{- end -}}
+{{- end -}}
+{{- toJson $missing -}}
+{{- end -}}
+
 {{- define "unfold.externalSecretName" -}}
 {{- $ctx := index . 0 -}}
 {{- printf "%s-%s" (include "unfold.name" $ctx) (index . 1 | trimPrefix "UNFOLD_" | lower | replace "_" "-") | trunc 253 | trimSuffix "-" -}}
