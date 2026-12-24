@@ -145,3 +145,80 @@ app.kubernetes.io/component: test
 {{- define "unfold.installs" -}}
 {{- if ne (toString .Values.install) "false" -}}true{{- end -}}
 {{- end -}}
+
+{{- define "unfold.workbenchEnv" -}}
+- name: UNFOLD_HOST
+  value: 0.0.0.0
+- name: UNFOLD_MODE
+  value: {{ .Values.mode | quote }}
+- name: UNFOLD_CONFIG
+  value: /etc/unfold/config.json
+- name: UNFOLD_DATA_DIR
+  value: /data/workbench
+- name: UNFOLD_INSIGHT_EVENTS
+  value: {{ ternary "on" "off" .Values.insight.events | quote }}
+{{- if ne .Values.insight.export "off" }}
+- name: UNFOLD_INSIGHT_EXPORT
+  value: {{ .Values.insight.export | quote }}
+- name: UNFOLD_INSIGHT_EXPORT_URL
+  value: {{ required "insight.url is required when insight.export is faro or otlp" .Values.insight.url | quote }}
+- name: UNFOLD_INSIGHT_EXPORT_LEVEL
+  value: {{ .Values.insight.level | quote }}
+{{- end }}
+{{- if .Values.errorReports.sentry.existingSecret }}
+- name: UNFOLD_SENTRY_DSN
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.errorReports.sentry.existingSecret }}
+      key: {{ .Values.errorReports.sentry.secretKey }}
+{{- end }}
+{{- if .Values.errorReports.otlpUrl }}
+- name: UNFOLD_ERROR_OTLP_URL
+  value: {{ .Values.errorReports.otlpUrl | quote }}
+{{- end }}
+{{- if or .Values.ploegMcp.url .Values.ploegMcp.clientId }}
+- name: UNFOLD_PLOEG_MCP_URL
+  value: {{ required "ploegMcp.url is required when ploegMcp.clientId is set" .Values.ploegMcp.url | quote }}
+- name: UNFOLD_PLOEG_MCP_CLIENT_ID
+  value: {{ required "ploegMcp.clientId is required when ploegMcp.url is set" .Values.ploegMcp.clientId | quote }}
+{{- end }}
+{{- if .Values.errorReports.environment }}
+- name: UNFOLD_ERROR_ENVIRONMENT
+  value: {{ .Values.errorReports.environment | quote }}
+{{- end }}
+{{- if and .Values.delivery.enabled .Values.delivery.publisher.enabled .Values.delivery.publisher.existingSecret }}
+- name: {{ .Values.delivery.publisher.tokenEnv }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.delivery.publisher.existingSecret }}
+      key: {{ .Values.delivery.publisher.secretKey }}
+{{- end }}
+{{- if and .Values.decider.enabled .Values.decider.existingSecret }}
+- name: {{ .Values.decider.keyEnv }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.decider.existingSecret }}
+      key: {{ .Values.decider.secretKey }}
+{{- end }}
+{{- with fromJson (include "unfold.storeKeyRef" .) }}
+- name: UNFOLD_STORE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .name }}
+      key: {{ .key }}
+{{- end }}
+{{- range $env, $ref := fromJson (include "unfold.credentialRefs" .) }}
+- name: {{ $env }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $ref.name }}
+      key: {{ $ref.key }}
+{{- end }}
+{{- if .Values.featureFlags }}
+- name: UNFOLD_FLAGS_FILE
+  value: /etc/unfold-flags/flags.json
+{{- end }}
+{{- with .Values.extraEnv }}
+{{- toYaml . | nindent 0 }}
+{{- end }}
+{{- end -}}

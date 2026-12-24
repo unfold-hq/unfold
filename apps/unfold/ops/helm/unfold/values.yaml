@@ -260,6 +260,18 @@ tests:
     limits:
       cpu: 500m
       memory: 128Mi
+# Before `helm upgrade` changes anything, one pod of the new version starts Unfold with the new settings on an
+# empty data directory; the running version stops only after that worked (README.md#start-check-on-upgrade).
+startCheck:
+  enabled: true
+  timeoutSeconds: 240
+  resources:
+    requests:
+      cpu: 10m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
 ploeg:
   enabled: true
   # Ploeg's object names. Empty would be the release name, which Unfold's own

@@ -109,6 +109,15 @@ model {
         }
       }
 
+      try-start = step 'Try the new version first' {
+        description 'The new Unfold starts once beside the old one. If it cannot, the old one stays.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/start-check.ts#checkStart'
+          test 'unfold:apps/unfold/test/start-check.test.ts#"settings this version refuses fail with the reason the server gives, and no credential"'
+        }
+      }
+
       check-pair = step 'Check that both versions fit' {
         description 'When Ploeg does not offer what Unfold needs, Unfold pauses all work and says so.'
         metadata {
@@ -175,6 +184,8 @@ model {
   administrator -[does]-> operate.upgrade.back-up
   administrator -[does]-> operate.upgrade.move-chart
   operate.upgrade.move-chart -[uses]-> cluster
+  product.unfold -[does]-> operate.upgrade.try-start
+  operate.upgrade.try-start -[uses]-> cluster
   product.unfold -[does]-> operate.upgrade.check-pair
   operate.upgrade.check-pair -[uses]-> product.ploeg
   administrator -[does]-> operate.upgrade.go-back
@@ -233,6 +244,9 @@ views {
     }
     administrator -> cluster 'Move the chart version' {
       notes '[[operate.upgrade.move-chart]]'
+    }
+    product.unfold -> cluster 'Try the new version first' {
+      notes '[[operate.upgrade.try-start]]'
     }
     product.unfold -> product.ploeg 'Check that both versions fit' {
       notes '[[operate.upgrade.check-pair]]'
