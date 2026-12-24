@@ -2,10 +2,11 @@ import { findTaskProvider, taskProviders } from './task-providers/index.ts';
 
 /**
  * What a screen needs to name a tracker and its tasks, read from the tracker registry: the provider key, the product
- * name, the mark before a non-numeric native id, its priority words, and whether a task is handed to a Team by
- * assigning the Team's tracker user. Screens use these facts and never name a tracker themselves.
+ * name, the mark before a non-numeric native id, its priority words, whether a task is handed to a Team by assigning
+ * the Team's tracker user, and whether Ploeg reads comments on a task as the answer to an agent's question. Screens use
+ * these facts and never name a tracker themselves.
  */
-export type TrackerDisplay = { name: string; label: string; idMark?: string; priorities?: { names: string[]; oneIsHighest: boolean }; handsOffByAssignment: boolean; fixture?: true };
+export type TrackerDisplay = { name: string; label: string; idMark?: string; priorities?: { names: string[]; oneIsHighest: boolean }; handsOffByAssignment: boolean; commentsAnswerQuestions?: true; fixture?: true };
 
 /** The display facts of every registered tracker, in registry order. */
 export function trackerDisplay(): TrackerDisplay[] {
@@ -15,6 +16,7 @@ export function trackerDisplay(): TrackerDisplay[] {
     ...(adapter.idMark ? { idMark: adapter.idMark } : {}),
     ...(adapter.priorities ? { priorities: { names: [...adapter.priorities.names], oneIsHighest: adapter.priorities.oneIsHighest } } : {}),
     handsOffByAssignment: Boolean(adapter.handoff),
+    ...(adapter.commentsAnswerQuestions ? { commentsAnswerQuestions: true as const } : {}),
     ...(adapter.fixture ? { fixture: true as const } : {}),
   }));
 }

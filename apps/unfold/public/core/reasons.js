@@ -1,4 +1,5 @@
 import { trackerOr } from './tracker-registry.js';
+import { heldByTracker } from './terms.js';
 import { money, plural } from './format.js';
 import { ciState, failureReason, runFailure, parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason } from './states.js';
 import { detailQuestions } from './blackboard.js';
@@ -329,7 +330,7 @@ function build(code, item, text = '', demo = false) {
     sentence: sentenceFor(code, text, item, demo),
     fix: entry.fix,
     requeue,
-    action: requeue ? `${entry.fix} ${requeue}` : entry.fix,
+    action: requeue && heldByTracker(item) ? `${entry.fix} ${requeue}` : entry.fix,
     trackerUrl: typeof item.url === 'string' ? item.url : '',
     tone: code.startsWith('stale_') ? 'severe' : 'attention',
     glyph: reasonGlyphs[code] || 'alert',

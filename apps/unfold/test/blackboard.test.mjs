@@ -6,8 +6,10 @@ import { closeReasonLabel } from '../public/core/states.js';
 import { detailMarkup, ploegReview } from '../public/ploeg.js';
 import { answerDialogMarkup, disagreementsMarkup, findingsMarkup, noteAction, noteDialogMarkup, resumeDialogMarkup } from '../public/blackboard-view.js';
 import { nowMarkup } from '../public/now.js';
+import { setTrackers } from '../public/core/trackers.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { detail as parseDetail } from '../src/ploeg.ts';
+import { trackerDisplay } from '../src/tracker-display.ts';
 
 const at = '2026-10-18T10:00:00Z';
 const demoDetail = id => ({ ...structuredClone(ploegDemo.details[id]), demo: true, fetchedAt: at });
@@ -35,6 +37,21 @@ test('a question_for_person Shift reads “Question for you”, and the waiting 
   const toReviewer = asking({ to: 'reviewer' });
   assert.notEqual(waitingQuestion(toReviewer, detailReason(toReviewer))?.id, 'q43-1', 'a question to the reviewer is answered inside the Shift');
   assert.equal(waitingQuestion({ ...detail, item: { ...detail.item, state: 'queued' } }, reason), null, 'only a needs_human item waits on a question');
+});
+
+test('the page points at tracker comments only where Ploeg reads them as the answer', () => {
+  setTrackers(trackerDisplay());
+  const page = (provider, canWrite) => detailMarkup({ ...asking(), item: { ...asking().item, provider } }, model({ detailId: '109', canWrite }));
+  assert.match(page('clickup', true), /Or answer in a comment in ClickUp and assign the task to the Team again there\./);
+  assert.match(page('clickup', false), /You can still answer in a comment in ClickUp\./);
+  for (const provider of ['vikunja', 'ploeg', 'manual']) for (const canWrite of [true, false]) assert.doesNotMatch(page(provider, canWrite), /Or answer in|You can still answer/, provider);
+  setTrackers([]);
+});
+
+test('work that only Ploeg holds is never sent to a tracker', () => {
+  const page = (provider, canWrite) => detailMarkup({ ...demoDetail('109'), item: { ...demoDetail('109').item, provider, externalId: 'run-9-3', url: '' } }, model({ detailId: '109', canWrite }));
+  assert.match(page('vikunja', true), /also starts it again/);
+  for (const provider of ['ploeg', 'manual']) for (const canWrite of [true, false]) assert.doesNotMatch(page(provider, canWrite), /its tracker|assign the task to the Team again|class="work-find"/, provider);
 });
 
 test('without Ploeg’s questions list the close message, and on an older ploegd the stuck reason, stand in for the question', () => {

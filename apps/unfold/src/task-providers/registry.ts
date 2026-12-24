@@ -137,6 +137,8 @@ export interface TaskProviderAdapter {
   readonly idMark?: string;
   /** The tracker's priority words by the number it stores (index 0 unused), and whether 1 is the highest. Absent when the tracker has no named priorities. */
   readonly priorities?: { readonly names: readonly string[]; readonly oneIsHighest: boolean };
+  /** Present when Ploeg reads people's comments on a task as the answer to an agent's question, once the task is assigned to the Team again. */
+  readonly commentsAnswerQuestions?: true;
   /** The link provider whose personal token a source without its own token reads with. */
   readonly linkedAccount?: string;
   readonly handoff?: TaskHandoff;

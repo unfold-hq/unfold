@@ -23,13 +23,14 @@ export function canNote(item) {
 /**
  * The question a stopped Work Item waits on, at the top of its decision box: who asked it and in which Round, the
  * question as the agent wrote it, and, for a person who may restart work, the Answer action. A typed question says
- * it is one; a stuck reason standing in for it says what the agent needs.
+ * it is one; a stuck reason standing in for it says what the agent needs. `commentsIn` names the tracker whose
+ * comments Ploeg reads as an answer, or is empty.
  */
-export function questionMarkup(question, { canAnswer = false, demo = false, others = [], resume = null } = {}) {
+export function questionMarkup(question, { canAnswer = false, demo = false, others = [], resume = null, commentsIn = '' } = {}) {
   if (!question) return '';
   const lead = question.typed ? `${asker(question)} asks you${question.round ? ` in Round ${question.round}` : ''}` : `What ${asker(question).toLowerCase()} needs from you${question.round ? ` in Round ${question.round}` : ''}`;
   const answer = canAnswer ? ui.button({ label: others.length ? 'Answer all' : 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) : '';
-  const viewer = canAnswer ? '' : `<p class="meta">${escape('Only a member who may restart work can answer here. You can still answer in the tracker.')}</p>`;
+  const viewer = canAnswer ? '' : `<p class="meta">${escape(`Only a member who may restart work can answer here.${commentsIn ? ` You can still answer in a comment in ${commentsIn}.` : ''}`)}</p>`;
   const continues = resume ? `Ploeg records your answer under your name, then can resume Round ${resume.fromRound} on the same branch: this Round up to ${money(resume.roundCapUsd)}, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : 'Ploeg records your answer under your name, then restarts the Work Item so its Runs read it. Restarting spends from the Team’s budget, and Unfold asks you first.';
   const reach = canAnswer ? `<p class="meta">${escape(demo ? 'In the demo nothing is stored, nothing restarts and nothing is spent.' : continues)}</p>` : '';
   const more = others.length ? `<p class="overline">${escape(`${others.length === 1 ? 'One more question' : `${others.length} more questions`} from the same Round`)}</p>${others.map((other, index) => `<blockquote class="work-quote work-question-text"><p data-private>${escape(`Question ${index + 2}: “${other.text}”`)}</p><footer class="meta">${escape(`${asker(other)}${other.round ? ` · Round ${other.round}` : ''}`)}</footer></blockquote>`).join('')}` : '';
