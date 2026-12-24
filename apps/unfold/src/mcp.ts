@@ -543,7 +543,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
           if (!['queued', 'leased', 'active'].includes(item.state)) throw new UnfoldAnswer(409, 'mcp_work_item_state', `Work Item ${id} is ${plain(item.state)}; a note reaches only queued or running work. Nothing was changed.`);
           const text = boundedText(args, 'text', true);
           const open = ((detail.shifts ?? []) as Json[]).find(shift => !shift.closedAt);
-          return { message: `${demoSays(demo)}Leave this note on ${quoted(item)} for its next Run? The running Run does not see it, and the note costs nothing by itself. Note: ${clip(text, 300)}`, async perform(confirmation, nonce) {
+          return { message: `${demoSays(demo)}Leave this note on ${quoted(item)} for its next Run? The Run working now can read it before it finishes, and the note costs nothing by itself. Note: ${clip(text, 300)}`, async perform(confirmation, nonce) {
             const result = await get(`/api/ploeg/work-items/${id}/notes`, { commandId: `mcp-${nonce}`, text, ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, confirmation);
             return settle(id, Boolean(result.demo) || demo, result.demo ? 'The note was not stored.' : `Saved the note for Work Item ${id}'s next Run.`, { noteId: result.noteId ?? null, shiftId: result.shiftId ?? null });
           } };

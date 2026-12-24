@@ -98,14 +98,14 @@ export function answerDialogMarkup(detail, questions, { demo = false, budget = '
 /** The Leave a note action for queued or running work, or '' when the person may not write or Ploeg would refuse. */
 export function noteAction(item, { canWrite = false } = {}) {
   if (!canWrite || !canNote(item)) return '';
-  return `<div class="work-decision-part work-note-action"><p>${escape('Know something the next Run should? Leave it a note. The Run working now does not see it.')}</p><div class="work-decision-actions">${ui.button({ label: 'Leave a note', icon: 'send', variant: 'secondary', action: 'work-note-open' })}</div></div>`;
+  return `<div class="work-decision-part work-note-action"><p>${escape('Know something the agents should? Leave them a note. The next Run is briefed with it, and the Run working now can read it before it finishes.')}</p><div class="work-decision-actions">${ui.button({ label: 'Leave a note', icon: 'send', variant: 'secondary', action: 'work-note-open' })}</div></div>`;
 }
 
-/** The Leave a note dialog. A note costs nothing by itself and reaches exactly one later Run. */
+/** The Leave a note dialog. A note costs nothing by itself. */
 export function noteDialogMarkup(detail, { demo = false } = {}) {
   const field = `<div class="field"><label class="field-label" for="work-note-text">Note</label><textarea id="work-note-text" name="text" rows="5" maxlength="${noteLimit}" required aria-describedby="work-note-hint"></textarea><p class="field-hint" id="work-note-hint">${escape(`A decision, a fact or a correction. At most ${noteLimit} characters.`)}</p><p class="field-error" data-error-for="text" hidden></p></div>`;
-  const effect = `<p>${escape(demo ? 'The demo stores no notes; Unfold says so when you send one.' : 'Ploeg briefs the next Run of this Work Item with it and records you as the author. The running Run does not see it, and the note costs nothing by itself.')}</p>`;
-  return `<form data-form="work-note" data-id="${escape(detail.item.id)}" class="work-note-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape('Leave a note for the next Run')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body">${effect}${field}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${ui.button({ label: 'Leave note', variant: 'primary', type: 'submit' })}</footer></form>`;
+  const effect = `<p>${escape(demo ? 'The demo stores no notes; Unfold says so when you send one.' : 'Ploeg briefs the next Run of this Work Item with it and records you as the author. The Run working now can read it before it finishes. The note costs nothing by itself.')}</p>`;
+  return `<form data-form="work-note" data-id="${escape(detail.item.id)}" class="work-note-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape('Leave a note for the agents')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body">${effect}${field}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${ui.button({ label: 'Leave note', variant: 'primary', type: 'submit' })}</footer></form>`;
 }
 
 function side(runs, { shadow }) {

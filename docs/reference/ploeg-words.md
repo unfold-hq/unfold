@@ -281,6 +281,8 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `operator.work_item.admitted` | [Work Item](glossary.md#work-item) | Handed to the Team | not exposed |  |
 | `operator.admission_expired` | [Operator Execution](glossary.md#operator-execution) | The Unfold session never started | not exposed |  |
 | `operator.attribution_refused` | [Work Item](glossary.md#work-item) | Ploeg refused a change that did not prove who made it | not exposed |  |
+| `operator.note.added` | [Work Item](glossary.md#work-item) | Left a note for the agents | not exposed |  |
+| `operator.note.consumed` | [Work Item](glossary.md#work-item) | A Run was briefed with the note | not exposed |  |
 | `delivery.candidate_admitted` | [Delivery Candidate](glossary.md#delivery-candidate) | Delivery candidate admitted | not exposed |  |
 | `delivery.verification_recorded` | [Verification Receipt](glossary.md#verification-receipt) | Verification recorded | not exposed |  |
 | `delivery.approved` | [Delivery Candidate](glossary.md#delivery-candidate) | Delivery approved | not exposed |  |

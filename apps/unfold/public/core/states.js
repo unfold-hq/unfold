@@ -566,6 +566,8 @@ export function auditEvent(entry) {
     case 'operator.work_item.admitted': return event('Handed to the Team', 'neutral', 'inbox', said);
     case 'operator.admission_expired': return event('The Unfold session never started', 'neutral', 'clock', said);
     case 'operator.attribution_refused': return event('Ploeg refused a change that did not prove who made it', 'attention', 'lock', '');
+    case 'operator.note.added': return event('Left a note for the agents', 'neutral', 'send', '');
+    case 'operator.note.consumed': return event('A Run was briefed with the note', 'neutral', 'check', '');
     case 'delivery.candidate_admitted': return event('Delivery candidate admitted', 'neutral', 'inbox', said);
     case 'delivery.verification_recorded': return event('Verification recorded', 'neutral', 'check', said);
     case 'delivery.approved': return event('Delivery approved', 'success', 'check-circle', said);
