@@ -285,6 +285,13 @@ test('with delivery facts, the status panel reads tokens, the diff, checks, appr
   assert.doesNotMatch(box, /CI checks: not reported/, 'the review box does not contradict the reported CI state');
 });
 
+test('a duration that also counts working hours says so, and never reads as if nobody worked', () => {
+  const span = { from: '2026-12-24T20:15:00Z', to: '2026-12-24T21:40:00Z', seconds: 5100, workingSeconds: 0, running: true, start: 'tracker_created', end: 'now' };
+  const groups = statusFacts(detail(), { workItemId: '50', state: 'leased', totals: { runs: 1 }, roles: [], plays: [], flow: { statuses: [], leadTime: span, cycleTime: span } }, { now: Date.parse('2026-12-24T21:40:00Z') });
+  const cycle = groups.find(group => group.id === 'flow').facts.find(fact => fact.label === 'Cycle time');
+  assert.deepEqual([cycle.value, cycle.detail], ['1 h 25 min', '0 h in working hours · so far']);
+});
+
 test('a ready-for-review item whose CI did not pass says it is not ready, lists the checks and leads with them, not the review', () => {
   const play = ci => ({ number: 9, state: 'open', url: 'https://forge.test/acme/shop/pulls/9', branch: 'agent/50', ci, reviews: [] });
   const cancelled = { state: 'failure', checks: [{ context: 'e2e / flux-local', state: 'failure' }, { context: 'e2e / kubeconform', state: 'failure' }], headSha: 'abc', capturedAt: '2026-10-11T12:00:00Z' };

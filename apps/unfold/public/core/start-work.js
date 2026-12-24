@@ -63,7 +63,7 @@ export function startedNotice({ id, team, failed = [], late = [] }) {
 function whereMarkup(options, chosen, team, project) {
   const teams = options.teams.map(team => `<option value="${escape(team.id)}"${team.id === chosen.team ? ' selected' : ''}>${escape(team.id)}</option>`).join('');
   const targets = offeredTargets(options, project).map(target => `<option value="${escape(target.key)}"${target.key === chosen.target ? ' selected' : ''}>${escape(target.repository)}</option>`).join('');
-  return `<div class="linked-start-where"><div class="field"><label class="field-label" for="start-work-team">Team</label><select id="start-work-team" name="team" required aria-describedby="start-work-team-facts">${teams}</select></div><div class="field"><label class="field-label" for="start-work-target">Repository</label><select id="start-work-target" name="target" required>${targets}</select></div></div><p class="field-hint" id="start-work-team-facts">${escape(`${team.roles.length ? `${team.id}: ${team.roles.join(' → ')}. ` : ''}${spendCapLine(team.spendCap, { demo: options.demo })}.`)}</p>`;
+  return `<div class="linked-start-where"><div class="field"><label class="field-label" for="start-work-team">Team</label><select id="start-work-team" name="team" required aria-describedby="start-work-team-facts">${teams}</select></div><div class="field"><label class="field-label" for="start-work-target">Repository</label><select id="start-work-target" name="target" required>${targets}</select></div></div><p class="field-hint" id="start-work-team-facts">${escape(`${team.roles.length ? `${team.id}: ${team.roles.join(', ')}. ` : ''}${spendCapLine(team.spendCap, { demo: options.demo })}.`)}</p>`;
 }
 
 function given(brief, target, files, project) {

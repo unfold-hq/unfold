@@ -11,7 +11,7 @@ import type { User } from './types.ts';
 
 /** The Ploeg calls starting work without a tracker task needs. */
 export type StartPloeg = Pick<PloegClient, 'teams' | 'connections' | 'admitWorkItem' | 'isDemo'>;
-/** A Team a person can start work with: its Roles in Ploeg's order and its `spendCap` as Ploeg reports it, left out when Ploeg reports none of that. */
+/** A Team a person can start work with: its Roles by name, which is not the order they work in, and its `spendCap` as Ploeg reports it, left out when Ploeg reports none of that. */
 export type StartTeam = { id: string; roles: string[]; spendCap?: TeamSpendCap | null };
 /** What the Start work form offers. `message` says in plain words why there is nothing to choose, or is empty; `projects` are the Client Projects the work can start from. */
 export type StartOptions = { demo: boolean; teams: StartTeam[]; targets: { key: string; repository: string; baseBranch: string }[]; message: string; projects: StartProject[] };
