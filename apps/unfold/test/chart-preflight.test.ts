@@ -4,8 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseAllDocuments } from 'yaml';
 import type { PreflightValues } from '../src/preflight.ts';
+import { standInPorts } from '../src/preflight-stand-in.ts';
 
-type Manifest = { kind: string; metadata: { name: string; namespace?: string; annotations?: Record<string, string> }; rules?: { resources: string[]; verbs: string[]; resourceNames?: string[] }[]; spec: Record<string, any> };
+type Manifest = { kind: string; metadata: { name: string; namespace?: string; labels?: Record<string, string>; annotations?: Record<string, string> }; rules?: { resources: string[]; verbs: string[]; resourceNames?: string[] }[]; spec: Record<string, any> };
 
 const chart = fileURLToPath(new URL('../ops/helm/unfold', import.meta.url));
 const live = ['-f', `${chart}/values.live.example.yaml`];
@@ -16,14 +17,14 @@ const preflight = (args: string[]) => {
   const rendered = helm([...args, '--set', 'install=false']);
   assert.equal(rendered.status, 0, rendered.stderr);
   const manifests = documents(rendered.stdout);
-  const pod = manifests.find(({ kind }) => kind === 'Pod');
+  const pod = manifests.find(({ kind, metadata }) => kind === 'Pod' && metadata.annotations?.['helm.sh/hook'] === 'test');
   assert.ok(pod);
   return { manifests, pod, passed: JSON.parse(pod.spec.containers[0].env[0].value) as PreflightValues };
 };
 
 test('install=false renders the check alone, without Unfold or Ploeg', { skip }, () => {
   const { manifests, pod } = preflight(live);
-  assert.deepEqual(manifests.map(({ kind, metadata }) => `${kind}/${metadata.name}`).sort(), ['ClusterRole/unfold-check-check', 'ClusterRoleBinding/unfold-check-check', 'Pod/check-check', 'Role/unfold-check-check', 'RoleBinding/unfold-check-check', 'ServiceAccount/check-check']);
+  assert.deepEqual(manifests.map(({ kind, metadata }) => `${kind}/${metadata.name}`).sort(), ['ClusterRole/unfold-check-check', 'ClusterRoleBinding/unfold-check-check', 'NetworkPolicy/check-check-workspace', 'Pod/check-check', 'Pod/check-check-workspace-1', 'Role/check-check-workspace-1', 'Role/unfold-check-check', 'RoleBinding/check-check-workspace-1', 'RoleBinding/unfold-check-check', 'ServiceAccount/check-check']);
   assert.equal(pod.metadata.annotations?.['helm.sh/hook'], 'test');
   assert.deepEqual(pod.spec.containers[0].command, ['node', 'scripts/preflight.ts']);
 });
@@ -121,12 +122,27 @@ test('the check calls the addresses the values name with the credentials that be
 
 test('the check may read the Secrets the values name, one by one, and no other', { skip }, () => {
   const { manifests, passed } = preflight(complete);
-  const roles = manifests.filter(({ kind }) => kind === 'Role');
+  const roles = manifests.filter(({ kind, rules }) => kind === 'Role' && rules?.some(({ resources }) => resources.includes('secrets')));
   assert.deepEqual(roles.map(({ metadata }) => metadata.namespace), ['unfold'], 'without a cluster the chart cannot see that the workspace namespace exists');
   assert.deepEqual(roles[0].rules, [{ apiGroups: [''], resources: ['secrets'], resourceNames: [...new Set(passed.secrets.filter(({ namespace }) => namespace === 'unfold').map(({ name }) => name))], verbs: ['get'] }]);
   const none = preflight(['--set', 'ploeg.enabled=false']);
   assert.deepEqual(none.passed.secrets, []);
   assert.deepEqual(none.manifests.filter(({ kind }) => kind === 'Role'), [], 'an empty resourceNames list would grant every Secret');
+});
+
+test('the stand-in for an agent workspace holds nothing and may be called on one port', { skip }, () => {
+  const { manifests, passed, pod } = preflight(complete);
+  const standIn = manifests.find(({ kind, metadata }) => kind === 'Pod' && metadata.name === passed.standIn?.name)!;
+  assert.deepEqual(passed.standIn, { namespace: 'unfold', name: 'check-check-workspace-1' }, 'without a cluster the chart cannot see that the RuntimeClass exists');
+  assert.equal(standIn.spec.automountServiceAccountToken, false);
+  assert.equal(standIn.spec.containers[0].env, undefined);
+  for (const { spec } of [standIn, pod]) assert.deepEqual([spec.securityContext.runAsNonRoot, spec.containers[0].securityContext.readOnlyRootFilesystem, spec.containers[0].securityContext.capabilities.drop, spec.containers[0].image, spec.imagePullSecrets], [true, true, ['ALL'], pod.spec.containers[0].image, [{ name: 'registry-pull' }]]);
+  const policy = manifests.find(({ kind }) => kind === 'NetworkPolicy')!.spec;
+  assert.deepEqual(policy.podSelector.matchLabels, standIn.metadata.labels);
+  assert.deepEqual([policy.policyTypes, policy.egress, policy.ingress.length], [['Ingress', 'Egress'], undefined, 1]);
+  assert.deepEqual([policy.ingress[0].from[0].podSelector.matchLabels, policy.ingress[0].ports], [pod.metadata.labels, [{ protocol: 'TCP', port: standInPorts.open }]]);
+  assert.deepEqual(manifests.find(({ kind, metadata }) => kind === 'Role' && metadata.name === passed.standIn?.name)?.rules, [{ apiGroups: [''], resources: ['pods'], resourceNames: [passed.standIn?.name], verbs: ['get'] }]);
+  assert.equal(preflight(['--set', 'ploeg.enabled=false']).passed.standIn, undefined, 'the demo runs no agent in the cluster');
 });
 
 test('install has one meaning, so a value other than false is refused', { skip }, () => {

@@ -1,10 +1,11 @@
 {{- if not (include "unfold.installs" .) }}
-{{- $name := printf "%s-check" (include "unfold.name" .) }}
+{{- $name := include "unfold.preflightName" . }}
+{{- $values := fromJson (include "unfold.preflightValues" .) }}
 {{- $clusterName := printf "%s-%s" .Release.Namespace $name }}
 {{- $namespaces := list .Values.workspaceNamespace }}
 {{- if .Values.delivery.enabled }}{{- $namespaces = append $namespaces .Values.delivery.verifier.namespace }}{{- end }}
 {{- $secretNames := dict .Release.Namespace (list) .Values.workspaceNamespace (list) }}
-{{- range (fromJsonArray (include "unfold.preflightSecrets" .)) }}
+{{- range $values.secrets }}
 {{- $_ := set $secretNames .namespace (append (get $secretNames .namespace) .name | uniq) }}
 {{- end }}
 apiVersion: v1
@@ -76,6 +77,69 @@ roleRef:
   name: {{ $clusterName }}
 {{- end }}
 {{- end }}
+{{- with $values.standIn }}
+{{- $standInLabels := dict "app.kubernetes.io/name" "unfold-preflight-workspace" "app.kubernetes.io/instance" $.Release.Name }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .name }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    resourceNames: [{{ .name }}]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .name }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-workspace
+spec:
+  podSelector:
+    matchLabels: {{- toYaml $standInLabels | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: unfold-preflight
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+      ports:
+        - protocol: TCP
+          port: 8081
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .name }}
+  labels: {{- toYaml $standInLabels | nindent 4 }}
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 3600
+  terminationGracePeriodSeconds: 1
+  automountServiceAccountToken: false
+  {{- with .runtimeClassName }}
+  runtimeClassName: {{ . }}
+  {{- end }}
+  {{- include "unfold.preflightPod" $ | nindent 2 }}
+  containers:
+    - name: stand-in
+      command: [node, scripts/preflight-stand-in.ts]
+      {{- include "unfold.preflightContainer" $ | nindent 6 }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Pod
@@ -92,34 +156,16 @@ spec:
   activeDeadlineSeconds: 180
   serviceAccountName: {{ $name }}
   automountServiceAccountToken: true
-  enableServiceLinks: false
-  {{- with .Values.imagePullSecrets }}
-  imagePullSecrets: {{- toYaml . | nindent 4 }}
-  {{- end }}
-  {{- with .Values.nodeSelector }}
-  nodeSelector: {{- toYaml . | nindent 4 }}
-  {{- end }}
-  {{- with .Values.tolerations }}
-  tolerations: {{- toYaml . | nindent 4 }}
-  {{- end }}
-  securityContext:
-    runAsNonRoot: true
-    runAsUser: 1000
-    runAsGroup: 1000
-    seccompProfile:
-      type: RuntimeDefault
+  {{- include "unfold.preflightPod" . | nindent 2 }}
   containers:
     - name: preflight
-      image: {{ include "unfold.image" . | quote }}
-      imagePullPolicy: {{ .Values.image.pullPolicy }}
       command: [node, scripts/preflight.ts]
       env:
         - name: UNFOLD_PREFLIGHT_VALUES
-          value: {{ include "unfold.preflightValues" . | quote }}
-      securityContext:
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities:
-          drop: [ALL]
-      resources: {{- toYaml .Values.tests.resources | nindent 8 }}
+          value: {{ toJson $values | quote }}
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+      {{- include "unfold.preflightContainer" . | nindent 6 }}
 {{- end }}
