@@ -300,6 +300,40 @@ test('a token for another subject is never sent, and a person token Ploeg refuse
   assert.equal(proof.status('oidc-person', signIn).gap, 'rejected');
 });
 
+test('a provider that answers a plain exchange with an opaque token is asked for a JWT, and from then on at once', async t => {
+  const store = scratchStore(t);
+  const seen: Exchange[] = [];
+  const url = await listen(t, (_method, _path, _headers, body) => {
+    const params = Object.fromEntries(new URLSearchParams(body));
+    seen.push(params);
+    const now = Math.floor(Date.now() / 1000);
+    const asJwt = params.requested_token_type === 'urn:ietf:params:oauth:token-type:jwt';
+    return { status: 200, body: { access_token: asJwt ? jwt({ sub: 'person-sub', aud: ['ploeg'], iat: now, exp: now + 300 }) : randomBytes(48).toString('base64url'), expires_in: 300 } };
+  });
+  const proof = new PersonProof({ tokenUrl: `${url}/oauth/v2/token`, clientId: 'unfold', clientSecretEnv: secretEnv(t), audience: 'ploeg' }, store);
+  const headers: Record<string, string>[] = [];
+  for (const round of [1, 2]) {
+    const signIn = login(store);
+    proof.remember(signIn, 'oidc-person', 'person-sub', { accessToken: `access-${round}` });
+    await actionContext.run({ scope: 'browser', signIn } as never, () => proof.send('oidc-person', 'oidc-person', async sent => { headers.push(sent); return new Response('{}'); }));
+    assert.equal(proof.status('oidc-person', signIn).state, 'proven');
+  }
+  assert.ok(headers.every(sent => sent[personTokenHeader]?.split('.').length === 3), 'both changes carry a JWT');
+  assert.deepEqual(seen.map(params => params.requested_token_type), [undefined, 'urn:ietf:params:oauth:token-type:jwt', 'urn:ietf:params:oauth:token-type:jwt']);
+});
+
+test('a provider that has only opaque tokens to give sends no proof and points an administrator at the settings', async t => {
+  const store = scratchStore(t);
+  const url = await listen(t, () => ({ status: 200, body: { access_token: 'opaque-token', expires_in: 300 } }));
+  const proof = new PersonProof({ tokenUrl: `${url}/token`, clientId: 'unfold', clientSecretEnv: secretEnv(t), audience: 'ploeg' }, store);
+  const signIn = login(store);
+  proof.remember(signIn, 'oidc-person', 'person-sub', { accessToken: 'access' });
+  const sent: Record<string, string>[] = [];
+  await captured(() => proof.send('oidc-person', 'oidc-person', async headers => { sent.push(headers); return new Response('{}'); }));
+  assert.deepEqual(sent, [{}]);
+  assert.equal(proof.status('oidc-person', signIn).gap, 'unconfigured');
+});
+
 test('an unreachable provider or a missing exchange secret degrades to asserted headers without throwing', async t => {
   const store = scratchStore(t);
   const env = secretEnv(t);
