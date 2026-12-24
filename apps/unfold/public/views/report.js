@@ -5,7 +5,7 @@ import { icon } from '../core/icons.js';
 import { isMac, isTyping, keyLabel, singleKeyAllowed } from '../core/keys.js';
 import { browserName, buffers, captureScreen, privateRegions, rememberRequest } from '../core/report-capture.js';
 import { applyReports, following, markReportsSeen } from '../core/report-follow.js';
-import { api } from '../core/api.js';
+import { api, uploadRefusal } from '../core/api.js';
 import { createAnnotation, markAround, markFrom, targetAt } from '../core/annotate.js';
 import { screenFields } from '../core/insight.js';
 import { parseHash } from '../core/route.js';
@@ -499,7 +499,7 @@ async function submitReport(_data, form) {
     const outcome = await response.json().catch(() => ({}));
     if (!response.ok) {
       rememberRequest({ method: 'POST', url: '/api/reports', status: response.status, durationMs: performance.now() - started });
-      throw new Error(outcome.error?.message || 'Unfold could not save the report. Your text is kept; try again.');
+      throw new Error(uploadRefusal(response.status, outcome, 'Unfold could not save the report. Your text is kept; try again.'));
     }
     dropDraft();
     current = null;

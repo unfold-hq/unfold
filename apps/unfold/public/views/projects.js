@@ -1,5 +1,5 @@
 import { state, onForget, disconnect } from '../core/state.js';
-import { api, unauthorized } from '../core/api.js';
+import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, renderHtml, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
 import { live } from '../core/live.js';
@@ -172,7 +172,7 @@ async function putFile(id, file) {
   const response = await fetch(address(id, `/files?${new URLSearchParams({ name: file.name })}`), { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-Unfold-Request': '1' }, credentials: 'same-origin' });
   const result = await response.json().catch(() => ({}));
   if (response.status === 401) unauthorized();
-  if (!response.ok) throw new Error(result.error?.message || 'Unfold did not store the file.');
+  if (!response.ok) throw new Error(uploadRefusal(response.status, result, 'Unfold did not store the file.'));
 }
 
 async function addFiles(input) {

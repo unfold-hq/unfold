@@ -1,5 +1,5 @@
 import { state } from '../core/state.js';
-import { api, unauthorized } from '../core/api.js';
+import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { escape, renderHtml, notify, announce } from '../core/dom.js';
 import { dateTime, plural } from '../core/format.js';
 import { button, callout, segmented, skeleton } from '../core/ui.js';
@@ -93,7 +93,7 @@ async function uploadAsset(purpose, file) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) unauthorized();
-    throw new Error(data.error?.message || 'The file could not be uploaded.');
+    throw new Error(uploadRefusal(response.status, data, 'The file could not be uploaded.'));
   }
   designer.assets[data.id] = { purpose: data.purpose, mediaType: data.mediaType, bytes: data.bytes };
   return data;
