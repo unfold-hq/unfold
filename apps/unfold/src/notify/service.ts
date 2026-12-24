@@ -63,6 +63,8 @@ export type NotificationsOptions = {
 
 type Recipient = { user: User; preferences: Preferences; channels: Set<string> };
 const reasonOf = (facts: WorkItemFacts | undefined) => facts?.shifts.at(-1)?.closeReason ?? '';
+/** An agent asked a person (Ploeg ADR-0121), or Ploeg asked before the first Run (Ploeg ADR-0123). */
+const asksAQuestion = (event: PloegEvent, facts: WorkItemFacts | undefined) => reasonOf(facts).startsWith('question_for_person') || String(event.detail.reason ?? '').startsWith('premise check: ');
 
 /**
  * Tells people that something waits for them, over the channels they chose. It reads Ploeg's audit events, the
@@ -234,7 +236,7 @@ export class Notifications {
       const message = workItemMessage('budget', item, this.options.baseUrl, crossed.share);
       return this.queue(await this.recipients('budget', readers), `budget:${crossed.shiftId}:${crossed.share}`, message);
     }
-    const trigger = review ? 'review' : event.action === 'work_item.needs_human' && reasonOf(facts).startsWith('question_for_person') ? 'question' : 'needs_you';
+    const trigger = review ? 'review' : event.action === 'work_item.needs_human' && asksAQuestion(event, facts) ? 'question' : 'needs_you';
     let queued = 0;
     const covered = new Set<string>();
     if (handed) {

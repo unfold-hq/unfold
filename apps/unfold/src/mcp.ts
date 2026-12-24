@@ -54,7 +54,7 @@ type Reasons = { listReason(item: unknown, options?: { demo?: boolean }): Reason
 type Json = Record<string, any>;
 type Call = { modern: boolean; capabilities: Json; client?: string; inputResponses?: Json; requestState?: unknown; task?: true };
 type Tool = { name: string; title: string; description: string; inputSchema: Json; outputSchema: Json; readOnly?: false; destructive?: true; confirms?: true; run(args: Json, call: Call): Promise<Json | InputRequired | TaskCreated> };
-type WaitingQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string };
+type WaitingQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string; beforeStart?: 'ask' | 'too_big' };
 type Followed = { task: Json; answers: Map<string, { message: string; perform(text: string, confirmation: string, nonce: string): Promise<Json> }>; pickedUp?: { id: string; state: string; demo: boolean } };
 type Planned = { message: string; perform(confirmation: string, nonce: string): Promise<Json> };
 /** Sends one request from the server to the client and resolves with the client's result. */
@@ -78,7 +78,7 @@ class TaskCreated {
 }
 
 const reasons = await import(new URL('../public/core/reasons.js', import.meta.url).href) as Reasons;
-const board = await import(new URL('../public/core/blackboard.js', import.meta.url).href) as { waitingQuestion(detail: Json, reason: unknown): { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string } | null; disagreementSummary(runs: unknown, reported?: unknown): { round: number; acting: string; shadow: string } | null; answerNote(question: unknown, answer: string): string; waitingQuestions(detail: Json): { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string }[]; resumeOffer(detail: Json): { fromRound: number; roundCapUsd: number; poolUsd: number; readyAfter(ids: string[]): boolean } | null };
+const board = await import(new URL('../public/core/blackboard.js', import.meta.url).href) as { waitingQuestion(detail: Json, reason: unknown): WaitingQuestion | null; disagreementSummary(runs: unknown, reported?: unknown): { round: number; acting: string; shadow: string } | null; answerNote(question: unknown, answer: string): string; waitingQuestions(detail: Json): { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string }[]; resumeOffer(detail: Json): { fromRound: number; roundCapUsd: number; poolUsd: number; readyAfter(ids: string[]): boolean } | null };
 const takeOverCore = await import(new URL('../public/core/take-over.js', import.meta.url).href) as { runningRuns(detail: Json): Json[]; harnessRefusal(harnesses: unknown[]): string; takeOverOf(detail: Json): Json | null; takeOverRefusal(code: string, message?: string): string };
 const nowPage = await import(new URL('../public/now.js', import.meta.url).href) as { digestCounts(data: unknown, since: string | null): { review: number | null; needsYou: number | null; proposed: number | null; finished: number | null; finishedCapped: boolean } };
 
@@ -186,6 +186,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     const budget = item.latestShift?.budgetUsd ?? ((detail.shifts ?? []) as Json[]).at(-1)?.budgetUsd;
     const next = remaining.length ? `${remaining.length} more ${remaining.length === 1 ? 'question waits' : 'questions wait'} after this one, so nothing restarts yet and nothing is spent.`
       : resume ? `Then Ploeg resumes Round ${resume.fromRound} on the same branch: this Round up to ${usd(cents(resume.roundCapUsd))}, in total up to ${usd(cents(resume.poolUsd))}, from Team ${item.team}'s budget.`
+      : question.beforeStart ? `Then Ploeg starts it, spending from Team ${item.team}'s budget.`
       : `Then Ploeg starts it over, spending from Team ${item.team}'s budget${typeof budget === 'number' ? `, up to ${usd(cents(budget))} like the last attempt` : ''}.`;
     return { next, async perform(text: string, confirmation: string, nonce: string): Promise<Json> {
       if (question.id) {

@@ -58,10 +58,25 @@ export function answeredNotResumed(detail) {
   return asked.length && asked.every(entry => !entry.waitingForPerson && entry.answer) ? asked : [];
 }
 
+/**
+ * What the check Ploeg makes before the first Run (Ploeg ADR-0123) asks a person: its question, or the split it
+ * suggests when it finds the task too big. Null once the Work Item has a Shift or left `needs_human`, because a person
+ * then sent it on and Ploeg does not check it again.
+ * @param {{ state?: string, latestShift?: object | null, premiseCheck?: { verdict: string | null, question: string, reason: string, checkedAt: string | null } | null } | null | undefined} item
+ * @returns {{ text: string, tooBig: boolean, at: string | null } | null}
+ */
+export function startCheck(item) {
+  const check = item?.premiseCheck;
+  if (item?.state !== 'needs_human' || item.latestShift || !['ask', 'too_big'].includes(check?.verdict)) return null;
+  const asked = text(check.question, 4096) || text(check.reason, 4096);
+  return asked ? { text: asked, tooBig: check.verdict === 'too_big', at: check.checkedAt ?? null } : null;
+}
+
 const asksNothing = new Set(['clone_failed', 'agent_failed', 'repository_refused']);
 
 /**
- * The question a stopped Work Item waits on a person for, or null. In order: the oldest question to a person that
+ * The question a stopped Work Item waits on a person for, or null. In order: what Ploeg asked before the first Run
+ * (`startCheck`, marked `beforeStart`); the oldest question to a person that
  * Ploeg marks `waitingForPerson` (it has an `id` to answer); the close message of a `question_for_person` Shift when
  * the detail lists no questions; and, for an older ploegd, the stuck reason of the Run that stopped the item, because
  * there an agent that needs a person says so. A stuck Run whose clone failed (`variant` `clone_failed`) asks nothing,
@@ -69,11 +84,13 @@ const asksNothing = new Set(['clone_failed', 'agent_failed', 'repository_refused
  * request merged. `reason` is the detail's `detailReason`.
  * @param {object | null | undefined} detail
  * @param {{ code?: string, variant?: string | null, headline?: string | null, run?: { id: string, role?: string, round?: number | null, text?: string } | null } | null} reason
- * @returns {{ id: string, text: string, typed: boolean, runId: string, role: string, round: number | null, at: string | null } | null}
+ * @returns {{ id: string, text: string, typed: boolean, runId: string, role: string, round: number | null, at: string | null, beforeStart?: 'ask' | 'too_big' } | null}
  */
 export function waitingQuestion(detail, reason) {
   const item = detail?.item;
   if (item?.state !== 'needs_human' || reason?.code === 'merged_untracked') return null;
+  const check = startCheck(item);
+  if (check) return { id: '', text: check.text, typed: true, runId: '', role: '', round: null, at: check.at, beforeStart: check.tooBig ? 'too_big' : 'ask' };
   const runs = detail.runs || [];
   const when = runId => { const run = runs.find(entry => String(entry.id) === String(runId)); return run?.finishedAt || run?.startedAt || null; };
   const waiting = detailQuestions(detail).find(entry => entry.to === 'person' && entry.waitingForPerson);
@@ -90,12 +107,13 @@ export function waitingQuestion(detail, reason) {
 /**
  * The note Unfold sends with a restart when the question has no id Ploeg can store an answer under: the question
  * quoted, then the answer. Ploeg records the person who sends it as its author, so the text does not name them.
- * @param {{ text: string, role?: string, round?: number | null }} question
+ * @param {{ text: string, role?: string, round?: number | null, beforeStart?: 'ask' | 'too_big' }} question
  * @param {string} answer
  * @returns {string}
  */
 export function answerNote(question, answer) {
   const asked = String(question.text).length > questionQuoteLimit ? `${String(question.text).slice(0, questionQuoteLimit - 1)}…` : String(question.text);
+  if (question.beforeStart) return `${question.beforeStart === 'too_big' ? 'Before the work started, Ploeg found it too big for one pull request and suggested a split' : 'Before the work started, Ploeg asked a question'}, and a person answered.\n\n${question.beforeStart === 'too_big' ? 'Suggested split' : 'Question'}: “${asked}”\n\nAnswer: ${String(answer).trim()}`;
   const who = question.role ? `the ${question.role}` : 'an agent';
   return `A person answered the question ${who} asked${question.round ? ` in Round ${question.round}` : ''}.\n\nQuestion: “${asked}”\n\nAnswer: ${String(answer).trim()}`;
 }

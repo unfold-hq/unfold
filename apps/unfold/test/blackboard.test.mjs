@@ -54,6 +54,43 @@ test('work that only Ploeg holds is never sent to a tracker', () => {
   for (const provider of ['ploeg', 'manual']) for (const canWrite of [true, false]) assert.doesNotMatch(page(provider, canWrite), /its tracker|assign the task to the Team again|class="work-find"/, provider);
 });
 
+const checked = (verdict, asked, extra = {}) => {
+  const detail = { ...demoDetail('109'), demo: false, shifts: [], runs: [], events: [{ id: '1', at, actor: 'ploegd', action: 'work_item.needs_human', workItemId: '109', team: 'delivery', detail: { reason: `premise check: ${verdict}: ${asked}` } }] };
+  detail.item = { ...detail.item, latestShift: null, pullRequest: null, premiseCheck: { verdict, question: asked, reason: 'the task names no day', checkedAt: at }, ...extra };
+  return detail;
+};
+
+test('what Ploeg asks before the first Run is a question in Unfold too, and the answer carries it', () => {
+  const detail = checked('ask', 'Which day do we close early?');
+  const reason = detailReason(detail);
+  assert.deepEqual([reason.code, reason.chip, reason.headline, reason.requeue], ['start_question', 'Question for you', null, '']);
+  const asked = waitingQuestion(detail, reason);
+  assert.deepEqual([asked.id, asked.text, asked.typed, asked.beforeStart], ['', 'Which day do we close early?', true, 'ask']);
+  assert.match(answerNote(asked, 'Friday.'), /^Before the work started, Ploeg asked a question, and a person answered\.\n\nQuestion: “Which day do we close early\?”\n\nAnswer: Friday\.$/);
+  const page = detailMarkup(detail, model({ detailId: '109', canWrite: true }));
+  assert.match(page, /Ploeg asks you/);
+  assert.match(page, /No agent has run and nothing was spent\./);
+  assert.match(page, /data-action="work-answer-open"/);
+  assert.doesNotMatch(page.split('Show the raw events')[0], /the agent raised|restarts the Work Item|premise check:/);
+  const dialog = answerDialogMarkup(detail, [asked]);
+  assert.match(dialog, /Answer Ploeg[^]*This starts the work[^]*Answer and start/);
+});
+
+test('a task Ploeg finds too big shows the suggested split, and a person says how to go on', () => {
+  const detail = checked('too_big', 'First the export, then the import.');
+  const reason = detailReason(detail);
+  assert.deepEqual([reason.code, reason.chip], ['start_too_big', 'Too big for one go']);
+  assert.match(detailMarkup(detail, model({ detailId: '109', canWrite: true })), /Ploeg suggests a split[^]*“First the export, then the import\.”/);
+  assert.match(answerNote(waitingQuestion(detail, reason), 'Only the export.'), /suggested a split, and a person answered\.\n\nSuggested split: “First the export/);
+});
+
+test('the question before the start is over once an attempt started or the work waits for nobody', () => {
+  const started = checked('ask', 'Which day?', { latestShift: { closeReason: 'pool_exhausted', closedAt: at } });
+  assert.notEqual(listReason(started.item).code, 'start_question');
+  assert.equal(waitingQuestion(checked('ask', 'Which day?', { state: 'queued' }), null), null);
+  assert.notEqual(listReason(checked('proceed', '').item).code, 'start_question');
+});
+
 test('without Ploeg’s questions list the close message, and on an older ploegd the stuck reason, stand in for the question', () => {
   const message = demoDetail('109');
   message.shifts[0].closeReason = 'question_for_person';

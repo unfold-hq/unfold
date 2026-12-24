@@ -2,7 +2,7 @@ import { trackerOr } from './tracker-registry.js';
 import { heldByTracker } from './terms.js';
 import { money, plural } from './format.js';
 import { ciState, failureReason, runFailure, parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason } from './states.js';
-import { detailQuestions } from './blackboard.js';
+import { detailQuestions, startCheck } from './blackboard.js';
 
 export { parseBudgetReason, parseStuckReason, closeReasonLabel, withdrawnReason };
 
@@ -113,6 +113,16 @@ const copy = {
     chip: 'Question for you',
     sentence: 'An agent asked a question only a person can answer, instead of guessing.',
     fix: 'Answer it here. Unfold restarts the Work Item with your answer, so its next Runs read it.',
+  },
+  start_question: {
+    chip: 'Question for you',
+    sentence: 'Ploeg read the task before starting it and has a question first. No agent has run and nothing was spent.',
+    fix: 'Answer it here. The work then starts, and every agent reads the question with your answer.',
+  },
+  start_too_big: {
+    chip: 'Too big for one go',
+    sentence: 'Ploeg read the task before starting it and thinks it is too big for one pull request. No agent has run and nothing was spent.',
+    fix: 'Say here how to go on, for example which part to do first. The work then starts, and every agent reads your answer.',
   },
   taken_over: {
     chip: 'Taken over by a person',
@@ -234,7 +244,12 @@ export function sessionDriven(item) {
   return String(item?.latestShift?.branch ?? '').startsWith('operator/');
 }
 
-const answeredHere = new Set(['person_question', 'taken_over', 'approved_to_merge', 'merged_untracked']);
+const answeredHere = new Set(['person_question', 'start_question', 'start_too_big', 'taken_over', 'approved_to_merge', 'merged_untracked']);
+
+/** Whether a question to a person is why the work waits, so the next step is an answer in Unfold. */
+export function asksAPerson(reason) {
+  return ['person_question', 'start_question', 'start_too_big'].includes(reason?.code);
+}
 
 /** Whether the reason is about the Unfold session that drives the Work Item, so the next step happens on that session's page. */
 export function sessionReason(reason) {
@@ -298,6 +313,8 @@ const reasonGlyphs = Object.freeze({
   writing_run_failed_repeatedly: 'x-circle',
   writing_run_killed_repeatedly: 'zap',
   person_question: 'help-circle',
+  start_question: 'help-circle',
+  start_too_big: 'help-circle',
   taken_over: 'pause-circle',
   run_stuck: 'pause-circle',
   plan_removed: 'settings',
@@ -346,7 +363,7 @@ function build(code, item, text = '', demo = false) {
  * sentence names the budget but no spend, because the demo spends nothing. An `awaiting_review` Work Item gets
  * its `reviewHold`, so a pull request whose CI did not pass or still runs says so. A `needs_human` item whose `question`
  * is a typed question to a person (Now attaches it), or whose Shift closed `question_for_person` (Ploeg ADR-0121), reads
- * "Question for you". One whose pull request merged after its last Shift closed reads "Merged" whatever stopped it, except
+ * "Question for you". So does one Ploeg asked about before its first Run (see `startCheck`), with its own sentence. One whose pull request merged after its last Shift closed reads "Merged" whatever stopped it, except
  * a leaked credential, because starting it again would spend on work that is already in.
  * @param {object | null | undefined} item
  * @param {{ demo?: boolean }} [options]
@@ -358,6 +375,8 @@ export function listReason(item, { demo = false } = {}) {
   if (item.state === 'stale') return build(number(item.infraFailures) && item.infraFailures >= 10 ? 'stale_infrastructure' : 'stale_attempts', item);
   const closeReason = item.latestShift?.closeReason ?? item.closeReason ?? '';
   if (mergedAfterItStopped(item) && !sessionDriven(item) && closeReason !== 'credential_leak') return build('merged_untracked', item);
+  const check = startCheck(item);
+  if (check) return build(check.tooBig ? 'start_too_big' : 'start_question', item);
   if (item.question?.typed === true) return build('person_question', item);
   const { code, text } = item.latestShift && !item.latestShift.closedAt && !item.closeReason ? { code: 'unknown', text: '' } : classify(closeReason);
   if (sessionDriven(item) && !sessionCodes.has(code)) return build('operator_stopped', item);
@@ -685,7 +704,7 @@ export function detailReason(detail) {
     reason = build('approved_to_merge', item, closeReason, Boolean(detail.demo));
     headline = null;
   }
-  if (budgetCodes.has(reason.code) || reason.code === 'merged_untracked') headline = null;
+  if (budgetCodes.has(reason.code) || reason.code === 'merged_untracked' || startCheck(item)) headline = null;
   if (reason.code === 'writing_run_failed_repeatedly') {
     headline = null;
     const sentence = `${run?.role ? `The ${run.role}` : 'The writer'} failed three times ${run?.round ? `in Round ${run.round}` : 'in one Round'} without writing the branch, so Ploeg stopped trying.`;

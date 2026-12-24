@@ -19,7 +19,7 @@ The page shows the three moments that ask something of a person already ticked f
 | Trigger | When | Who is told |
 | --- | --- | --- |
 | A Work Item needs you | Ploeg records `work_item.needs_human` or `work_item.stale` | Everyone who can read the Team and reaches the Work Item's owner |
-| A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`; or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
+| A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`, or with a question Ploeg asks before the first Run (its reason starts with `premise check:`); or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
 | A pull request is ready for review | `work_item.awaiting_review` | Readers of the Work Item |
 | A Client Sign-off was recorded | A current Client Sign-off is stored | Readers of the Work Item |
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |

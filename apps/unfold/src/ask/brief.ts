@@ -76,6 +76,8 @@ const reasonText: Record<string, string> = {
   budget_exhausted: 'its budget could not pay for the next round',
   budget_held: 'its budget is held for work whose cost is not settled yet',
   person_question: 'an agent asked a question that only a person can answer',
+  start_question: 'Ploeg asked a question about the task before starting it',
+  start_too_big: 'Ploeg found the task too big for one pull request before starting it',
   run_stuck: 'an agent could not finish without a person',
   pull_request_closed: 'its pull request was closed without merging',
   approved_to_merge: 'the agents are done and a person has to merge the pull request',

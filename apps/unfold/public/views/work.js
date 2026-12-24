@@ -1288,6 +1288,8 @@ async function sendWrite(id, path, body, settled, refused = message => message) 
 
 const continued = result => result.demo ? 'This is the demo: nothing was stored, nothing restarted and nothing was spent.' : result.resumed ? `Answered. Ploeg resumed Round ${result.fromRound} with your answer.` : `Answered. Ploeg started the Work Item over from Round ${result.fromRound ?? 1} with your answer.`;
 
+const started = result => result.demo ? continued(result) : 'Answered. The work starts with your answer.';
+
 async function submitAnswer(data, form, event) {
   const id = form.dataset.id;
   const detail = currentDetail();
@@ -1299,7 +1301,7 @@ async function submitAnswer(data, form, event) {
   const commandId = crypto.randomUUID();
   const untyped = questions.find(question => !question.id);
   if (untyped) {
-    await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', note: answerNote(untyped, String(data[answerField(untyped)]).trim()) }, continued);
+    await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', note: answerNote(untyped, String(data[answerField(untyped)]).trim()) }, untyped.beforeStart ? started : continued);
     return;
   }
   work.writeBusy = true;

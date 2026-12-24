@@ -12,7 +12,7 @@ const noteStates = new Set(['queued', 'leased', 'active']);
 const findingsClip = 1200;
 
 const jump = (id, label) => `<button type="button" class="button ghost xs work-jump" data-action="work-run" data-id="${escape(id)}">${escape(label)}${icon('arrow')}</button>`;
-const asker = question => question.role ? `The ${question.role}` : 'An agent';
+const asker = question => question.beforeStart ? 'Ploeg' : question.role ? `The ${question.role}` : 'An agent';
 const clip = (value, max) => { const body = String(value ?? '').trim(); return body.length > max ? `${body.slice(0, max - 1)}…` : body; };
 
 /** Whether a person may leave a note on this Work Item now: Ploeg's note route takes only queued and running work. */
@@ -28,14 +28,14 @@ export function canNote(item) {
  */
 export function questionMarkup(question, { canAnswer = false, demo = false, others = [], resume = null, commentsIn = '' } = {}) {
   if (!question) return '';
-  const lead = question.typed ? `${asker(question)} asks you${question.round ? ` in Round ${question.round}` : ''}` : `What ${asker(question).toLowerCase()} needs from you${question.round ? ` in Round ${question.round}` : ''}`;
+  const lead = question.beforeStart === 'too_big' ? 'Ploeg suggests a split' : question.typed ? `${asker(question)} asks you${question.round ? ` in Round ${question.round}` : ''}` : `What ${asker(question).toLowerCase()} needs from you${question.round ? ` in Round ${question.round}` : ''}`;
   const answer = canAnswer ? ui.button({ label: others.length ? 'Answer all' : 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) : '';
   const viewer = canAnswer ? '' : `<p class="meta">${escape(`Only a member who may restart work can answer here.${commentsIn ? ` You can still answer in a comment in ${commentsIn}.` : ''}`)}</p>`;
-  const continues = resume ? `Ploeg records your answer under your name, then can resume Round ${resume.fromRound} on the same branch: this Round up to ${money(resume.roundCapUsd)}, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : 'Ploeg records your answer under your name, then restarts the Work Item so its Runs read it. Restarting spends from the Team’s budget, and Unfold asks you first.';
+  const continues = resume ? `Ploeg records your answer under your name, then can resume Round ${resume.fromRound} on the same branch: this Round up to ${money(resume.roundCapUsd)}, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : question.beforeStart ? 'Ploeg records your answer under your name and then starts the work. That spends from the Team’s budget, and Unfold asks you first.' : 'Ploeg records your answer under your name, then restarts the Work Item so its Runs read it. Restarting spends from the Team’s budget, and Unfold asks you first.';
   const reach = canAnswer ? `<p class="meta">${escape(demo ? 'In the demo nothing is stored, nothing restarts and nothing is spent.' : continues)}</p>` : '';
   const more = others.length ? `<p class="overline">${escape(`${others.length === 1 ? 'One more question' : `${others.length} more questions`} from the same Round`)}</p>${others.map((other, index) => `<blockquote class="work-quote work-question-text"><p data-private>${escape(`Question ${index + 2}: “${other.text}”`)}</p><footer class="meta">${escape(`${asker(other)}${other.round ? ` · Round ${other.round}` : ''}`)}</footer></blockquote>`).join('')}` : '';
   const show = question.runId ? jump(question.runId, 'Show this Run') : '';
-  return `<div class="work-question" data-tone="attention"><p class="overline work-question-lead">${icon('help-circle')}<span>${escape(lead)}</span></p><blockquote class="work-quote work-question-text"><p data-private>${escape(`${others.length ? 'Question 1: ' : ''}“${question.text}”`)}</p><footer class="meta">${escape(question.typed ? 'A question the agent raised instead of guessing' : 'The reason the agent gave for stopping')}</footer></blockquote>${more}<div class="work-decision-actions">${answer}${show}</div>${reach}${viewer}</div>`;
+  return `<div class="work-question" data-tone="attention"><p class="overline work-question-lead">${icon('help-circle')}<span>${escape(lead)}</span></p><blockquote class="work-quote work-question-text"><p data-private>${escape(`${others.length ? 'Question 1: ' : ''}“${question.text}”`)}</p><footer class="meta">${escape(question.beforeStart ? 'Asked before the start, from the text of the task alone' : question.typed ? 'A question the agent raised instead of guessing' : 'The reason the agent gave for stopping')}</footer></blockquote>${more}<div class="work-decision-actions">${answer}${show}</div>${reach}${viewer}</div>`;
 }
 
 /**
@@ -71,6 +71,7 @@ export function answerField(question) {
 export function answerDialogMarkup(detail, questions, { demo = false, budget = '', resume = null } = {}) {
   const list = (Array.isArray(questions) ? questions : [questions]).filter(Boolean);
   const several = list.length > 1;
+  const starts = list.some(question => question.beforeStart);
   const fields = list.map((question, index) => {
     const id = `work-answer-text-${index}`;
     const quote = `<blockquote class="work-quote"><p data-private>${escape(`${several ? `Question ${index + 1}: ` : ''}“${clip(question.text, 600)}”`)}</p><footer class="meta">${escape(`${asker(question)}${question.round ? ` · Round ${question.round}` : ''}`)}</footer></blockquote>`;
@@ -89,11 +90,14 @@ export function answerDialogMarkup(detail, questions, { demo = false, budget = '
   } else if (canResume) {
     effect = ui.callout({ tone: 'attention', title: `Resume Round ${resume.fromRound}`, body: `<p>${escape(`${stored} Ploeg then reopens Round ${resume.fromRound} on the same branch and keeps the Rounds before it. This Round: up to ${money(resume.roundCapUsd)}, in total up to ${money(resume.poolUsd)}.`)}</p><p class="meta">${escape(`Or start over: a new attempt from the start of the plan. ${restartCost}`)}</p>` });
     actions = `${ui.button({ label: 'Answer and start over', type: 'submit', value: 'restart' })}${ui.button({ label: `Answer and resume Round ${resume.fromRound}`, variant: 'primary', type: 'submit', value: 'resume' })}`;
+  } else if (starts) {
+    effect = ui.callout({ tone: 'attention', title: 'This starts the work', body: `<p>${escape('Every agent reads the question and your answer. Starting spends from the Team’s budget. Ploeg records you as the author.')}</p>` });
+    actions = ui.button({ label: 'Answer and start', variant: 'primary', type: 'submit', value: 'restart' });
   } else {
     effect = ui.callout({ tone: 'attention', title: 'This restarts the Work Item', body: `<p>${escape(`${ids.length ? 'Ploeg stores your answer with the question, then' : 'Ploeg'} opens a new attempt whose Runs read the question and your answer. Ploeg says which Round it starts from. ${restartCost} Ploeg records you as the author.`)}</p>` });
     actions = ui.button({ label: 'Answer and restart', variant: 'primary', type: 'submit', value: 'restart' });
   }
-  return `<form data-form="work-answer" data-id="${escape(detail.item.id)}" class="work-answer-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape(several ? `Answer the agent’s ${list.length} questions` : 'Answer the agent')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body">${fields}${hint}${effect}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${actions}</footer></form>`;
+  return `<form data-form="work-answer" data-id="${escape(detail.item.id)}" class="work-answer-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape(several ? `Answer the agent’s ${list.length} questions` : starts ? 'Answer Ploeg' : 'Answer the agent')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body">${fields}${hint}${effect}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${actions}</footer></form>`;
 }
 
 /** The Leave a note action for queued or running work, or '' when the person may not write or Ploeg would refuse. */
