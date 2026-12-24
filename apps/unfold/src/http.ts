@@ -81,6 +81,7 @@ import { LinkedUsage, linkedWorkCharges, ploegRunUsage } from './linked-usage.ts
 import { ploegTrackerReference } from './task-providers/index.ts';
 import { LinkedHandoff, handoffRoute as serveLinkedHandoff, isHandoffRoute } from './linked-handoff.ts';
 import { StartWork, isStartWorkRoute, startWorkRoute } from './start-work.ts';
+import { ProjectDesk, clientProjectRoute, isClientProjectRoute } from './client-projects.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
 import { LinkedInbox } from './linked-inbox.ts';
@@ -211,6 +212,11 @@ async function upload(req: IncomingMessage, limit: number, tooLarge = 'asset_too
   return Buffer.concat(chunks);
 }
 
+function sendDownload(res: ServerResponse, file: { name: string; content: Buffer }): void {
+  res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': file.content.length, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)}`, 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+  res.end(file.content);
+}
+
 function sendAsset(req: IncomingMessage, res: ServerResponse, asset: { mediaType: string; content: Buffer }): void {
   const type = asset.mediaType === 'text/x-glsl' ? 'text/plain; charset=utf-8' : asset.mediaType;
   const headers: Record<string, string | number> = { 'Content-Type': type, 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline', 'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-origin' };
@@ -320,7 +326,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const linkedUsage = new LinkedUsage(store.db, config, { jobs });
   const linked = new LinkedSessions(store.db, config, ploeg, { resolveTasks: references.resolve, usage: linkedUsage });
   const linkedHandoff = new LinkedHandoff(linked, ploeg, store, config);
-  const startWork = new StartWork(ploeg, tenants);
+  const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg });
+  const startWork = new StartWork(ploeg, tenants, projectDesk);
   const chatStore = new ChatStore(store.db);
   const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
   const takeOver = new TakeOver(ploeg);
@@ -1022,9 +1029,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (method === 'DELETE') { await storedRepositoryWrites(); trackerConnections.repositories.remove(user, repositoryId, id => trackerConnections.sources().filter(source => source.repositoryId === id).map(source => source.name)); trackerConnections.sync(); return json(res, 200, { removed: repositoryId }); }
           fault(405, 'method', 'Change a stored repository with PATCH or remove it with DELETE.');
         }
-        if (method === 'GET' && path === '/api/client-projects') {
-          const tenants = trackerConnections.reachedTenants(user);
-          return json(res, 200, sanitize({ tenants: tenants.map(tenant => ({ tenant, visible: trackerConnections.projects.visible(tenant), projects: trackerConnections.projects.list(tenant) })) }));
+        if (isClientProjectRoute(path)) {
+          const answer = await clientProjectRoute(projectDesk, { method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
+          if ('file' in answer) return sendDownload(res, answer.file);
+          if (answer.location) res.setHeader('Location', answer.location);
+          return json(res, answer.status, sanitize(answer.body));
         }
         const checkRoute = path.match(/^\/api\/task-sources\/([a-z0-9-]+)\/check$/);
         if (method === 'GET' && checkRoute) {

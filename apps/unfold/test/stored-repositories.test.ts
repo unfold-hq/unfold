@@ -110,7 +110,7 @@ test('an administrator adds a repository from the screen: Own work is made on fi
   const { cookie } = await login(app.url);
 
   const empty = await request(app.url, '/api/client-projects', { cookie });
-  assert.deepEqual(empty.body, { tenants: [{ tenant: 'default', visible: false, projects: [] }] });
+  assert.deepEqual(empty.body, { tenants: [{ tenant: 'default', visible: false, mayEdit: true, projects: [] }] });
 
   const withCredentials = `https://${['someone', 'hunter2'].join(':')}@forge.example.test/acme/shop`;
   for (const url of ['http://forge.example.test/acme/shop', withCredentials, 'https://forge.example.test/shop', 'not a url']) {

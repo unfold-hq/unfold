@@ -1,0 +1,251 @@
+import test, { type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createHash, randomBytes } from 'node:crypto';
+import { Auth, hashPassword } from '../src/auth.ts';
+import { ploegDemo } from '../src/ploeg-demo.ts';
+import { projectText } from '../src/client-projects.ts';
+import type { Membership } from '../src/tenancy.ts';
+import type { AppConfig, User } from '../src/types.ts';
+import { application, login, request } from './api-support.ts';
+
+type App = Awaited<ReturnType<typeof application>>;
+const repository = (key: string) => ({ key, label: key, forge: 'forgejo', owner: 'example', repo: key, baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [] });
+
+async function person(app: App, id: string, role: User['role'], memberships?: Membership[]): Promise<string> {
+  if (memberships) {
+    app.app.store.addUser({ id, name: id, role, passwordHash: '', memberships });
+    return new Auth(app.app.store, app.config).issue({ id, name: id, role }).cookie.split(';')[0];
+  }
+  const password = randomBytes(24).toString('hex');
+  app.app.store.addUser({ id, name: id, role, passwordHash: await hashPassword(password) });
+  return (await login(app.url, id, password)).cookie;
+}
+
+const call = (app: App, cookie: string) => (method: string, path: string, body?: object) => request(app.url, `/api/client-projects${path}`, { method, cookie, ...(body ? { body } : {}) });
+
+async function putFile(app: App, cookie: string, id: string, name: string, content: string | Uint8Array<ArrayBuffer>) {
+  const response = await fetch(`${app.url}/api/client-projects/${id}/files?${new URLSearchParams({ name })}`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1', 'content-type': 'application/octet-stream' }, body: content });
+  return { status: response.status, body: await response.json() as any };
+}
+
+async function fakePloeg(t: TestContext, options: { budgetLimit?: number; refuseFile?: string } = {}) {
+  const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
+  process.env[env] = randomBytes(24).toString('hex');
+  const admissions: Record<string, unknown>[] = [];
+  const files: { item: string; name: string; note: string; content: string }[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const raw = Buffer.concat(chunks);
+    const send = (status: number, data: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data }));
+    const url = new URL(req.url!, 'http://fixture.invalid');
+    const path = url.pathname.replace('/api/v1/operator/', '');
+    if (path === 'teams') return send(200, { teams: ploegDemo.teams });
+    if (path === 'connections') return send(200, { generatedAt: '2026-12-24T10:00:00Z', checkedAt: null, eventWindowDays: 30, repositories: [repository('order-service'), repository('checkout')], boards: [] });
+    const item = /^work-items\/(\d+)$/.exec(path);
+    if (item && ploegDemo.details[item[1]]) { const { demo: _demo, fetchedAt: _fetchedAt, ...found } = ploegDemo.details[item[1]] as any; return send(200, { ...found, item: ploegDemo.items.find(entry => entry.id === item[1]) }); }
+    const upload = /^work-items\/(\d+)\/context$/.exec(path);
+    if (upload && req.method === 'POST') {
+      const name = url.searchParams.get('name')!;
+      if (name === options.refuseFile) return send(409, { error: { code: 'context_limit', message: 'full' } });
+      files.push({ item: upload[1], name, note: url.searchParams.get('note') ?? '', content: raw.toString('utf8') });
+      return send(201, { context: { id: `ctx_${files.length}`, workItemId: upload[1], name, mediaType: 'text/plain', sha256: createHash('sha256').update(raw).digest('hex'), bytes: raw.length, files: 1, note: url.searchParams.get('note'), addedBy: 'op', addedAt: '2026-12-24T10:00:01Z', phase: 'before_start' }, created: true });
+    }
+    if (path !== 'work-items' || req.method !== 'POST') return res.writeHead(404).end();
+    const body = JSON.parse(raw.toString('utf8'));
+    if (options.budgetLimit && body.budgetUsd > options.budgetLimit) return send(400, { error: { code: 'budget_above_limit', message: 'too much' } });
+    admissions.push(body);
+    return send(201, { workItem: { id: '109', team: body.team, state: 'queued', shiftId: null, budgetUsd: body.budgetUsd ?? 5, poolUsd: null }, created: true, replayed: false });
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); delete process.env[env]; });
+  const address = server.address(); assert(address && typeof address !== 'string');
+  return { admissions, files, connect: (config: AppConfig, userTeams: Record<string, string[]>) => { config.ploeg = { url: `http://127.0.0.1:${address.port}`, tokenEnv: env, userTeams }; } };
+}
+
+test('a project text names its source and says the task wins; a project without goal and brief adds nothing', () => {
+  assert.equal(projectText({ name: 'Checkout' }), '');
+  assert.equal(projectText({ name: 'Checkout', goal: 'Fewer abandoned carts', brief: 'Amounts are cents.' }), '## Project: Checkout\n\nGoal: Fewer abandoned carts\n\nAmounts are cents.\n\nThis section comes from the project in Unfold and goes with all work started there. Where it and the task above disagree, follow the task.');
+});
+
+test('an operator writes a project once, changes and clears its fields, and never overwrites a colleague unseen', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const colleague = call(app, await person(app, 'colleague', 'operator'));
+
+  const created = await op('POST', '', { name: '  Checkout   service ', goal: 'Fewer abandoned carts', brief: 'Amounts are cents.\r\nNo floats.', targets: ['order-service', 'order-service'], team: 'delivery', budgetUsd: 4.999 });
+  assert.equal(created.status, 201, created.text);
+  const { project } = created.body;
+  assert.match(created.response.headers.get('location') ?? '', new RegExp(`/api/client-projects/${project.id}$`));
+  assert.deepEqual({ name: project.name, slug: project.slug, goal: project.goal, brief: project.brief, targets: project.targets, team: project.team, budgetUsd: project.budgetUsd, files: project.files, by: project.createdBy },
+    { name: 'Checkout service', slug: 'checkout-service', goal: 'Fewer abandoned carts', brief: 'Amounts are cents.\nNo floats.', targets: ['order-service'], team: 'delivery', budgetUsd: 5, files: [], by: 'op' });
+  assert.deepEqual((await op('POST', '', { name: 'checkout SERVICE' })).body.error.code, 'project_name_taken');
+  assert.equal((await op('POST', '', { name: 'Checkout: service' })).body.project.slug, 'checkout-service-2', 'a slug is never shared');
+
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const theirs = await colleague('PATCH', `/${project.id}`, { goal: '', budgetUsd: null, updatedAt: project.updatedAt });
+  assert.equal(theirs.status, 200, theirs.text);
+  assert.deepEqual([theirs.body.project.goal, theirs.body.project.budgetUsd, theirs.body.project.brief, theirs.body.project.updatedBy], ['', null, 'Amounts are cents.\nNo floats.', 'colleague'], 'only the named fields change');
+  const mine = await op('PATCH', `/${project.id}`, { brief: 'Mine', updatedAt: project.updatedAt });
+  assert.deepEqual([mine.status, mine.body.error.code], [409, 'project_changed']);
+  assert.match(mine.body.error.message, /colleague/);
+
+  for (const [field, value] of [['name', ' '], ['name', 'x'.repeat(81)], ['goal', 'x'.repeat(501)], ['brief', 'x'.repeat(10_001)], ['brief', 7], ['targets', ['no spaces allowed']], ['targets', 'order-service'], ['targets', Array.from({ length: 21 }, (_, index) => `r${index}`)], ['team', 'two words'], ['budgetUsd', 0], ['budgetUsd', '5']] as const) {
+    const refused = await op('PATCH', `/${project.id}`, { [field]: value });
+    assert.deepEqual([field, refused.status, refused.body.error.code], [field, 400, 'project_invalid']);
+  }
+
+  const listed = (await op('GET', '')).body.tenants[0];
+  assert.deepEqual([listed.tenant, listed.mayEdit, listed.projects.map((entry: any) => entry.name)], ['default', true, ['Checkout service', 'Checkout: service']]);
+  assert.equal((await op('DELETE', `/${project.id}`)).status, 200);
+  assert.equal((await op('GET', `/${project.id}`)).status, 404);
+
+  const audited = (app.app.store.db.prepare('SELECT tenant_id, event FROM audit_records ORDER BY seq').all() as { tenant_id: string; event: string }[]).map(row => ({ tenant: row.tenant_id, event: JSON.parse(row.event) })).filter(entry => entry.event.entity?.type === 'Client Project' && entry.event.entity.uid === project.id && entry.event.status === 'Success');
+  assert.deepEqual(audited.map(entry => [entry.tenant, entry.event.activity_name, entry.event.actor.user.name]), [['default', 'Create', 'op'], ['default', 'Update', 'colleague'], ['default', 'Delete', 'op']]);
+});
+
+test('viewers read projects and change nothing; agents and editors cannot write what other agents follow', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const op = await person(app, 'op', 'operator');
+  const viewer = await person(app, 'watcher', 'viewer');
+  const { project } = (await call(app, op)('POST', '', { name: 'Checkout' })).body;
+  const file = (await putFile(app, op, project.id, 'terms.md', 'Cart: a basket.')).body.project.files[0];
+  const read = call(app, viewer);
+  assert.equal((await read('GET', '')).body.tenants[0].mayEdit, false);
+  assert.equal((await read('GET', `/${project.id}`)).body.mayEdit, false);
+  for (const [method, path, body] of [['POST', '', { name: 'Mine' }], ['PATCH', `/${project.id}`, { goal: 'x' }], ['DELETE', `/${project.id}`], ['DELETE', `/${project.id}/files/${file.id}`]] as const) assert.equal((await read(method, path, body)).status, 403, `${method} ${path}`);
+  assert.equal((await putFile(app, viewer, project.id, 'x.md', 'x')).status, 403);
+  assert.equal((await fetch(`${app.url}/api/client-projects`)).status, 401);
+  for (const [method, path] of [['PUT', ''], ['PUT', `/${project.id}`], ['GET', `/${project.id}/files`], ['PATCH', `/${project.id}/files/${file.id}`]] as const) assert.equal((await fetch(`${app.url}/api/client-projects${path}`, { method, headers: { cookie: op, 'x-unfold-request': '1' } })).status, 405, `${method} ${path}`);
+  assert.equal((await fetch(`${app.url}/api/client-projects/not-an-id`, { headers: { cookie: op } })).status, 404);
+});
+
+test('files go on a project within its limits, replace one another by name, and download as an attachment', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const cookie = await person(app, 'op', 'operator');
+  const { project } = (await call(app, cookie)('POST', '', { name: 'Checkout' })).body;
+  const put = (name: string, content: string | Uint8Array<ArrayBuffer>) => putFile(app, cookie, project.id, name, content);
+
+  assert.equal((await put('terms (1).md', 'Cart')).status, 201);
+  const replaced = await put('terms (1).md', '<script>alert(1)</script>');
+  assert.deepEqual(replaced.body.project.files.map((file: any) => [file.name, file.bytes, file.addedBy]), [['terms (1).md', 25, 'op']]);
+  const download = await fetch(`${app.url}/api/client-projects/${project.id}/files/${replaced.body.project.files[0].id}`, { headers: { cookie } });
+  assert.deepEqual([download.status, download.headers.get('content-type'), download.headers.get('content-disposition'), await download.text()], [200, 'application/octet-stream', "attachment; filename*=UTF-8''terms%20%281%29.md", '<script>alert(1)</script>']);
+  assert.match(download.headers.get('content-security-policy') ?? '', /sandbox/);
+
+  assert.equal((await put('empty.md', new Uint8Array(0))).body.error.code, 'project_file_empty');
+  assert.equal((await put('../up.md', 'x')).body.error.code, 'context_name');
+  assert.deepEqual([(await put('big.bin', new Uint8Array(5 * 1024 * 1024 + 1))).body.error.code], ['project_file_too_large']);
+  for (const index of [1, 2, 3]) assert.equal((await put(`large-${index}.bin`, new Uint8Array(5 * 1024 * 1024).fill(index))).status, 201);
+  assert.equal((await put('large-4.bin', new Uint8Array(5 * 1024 * 1024).fill(4))).body.error.code, 'project_files_full', 'the files are at most 20 MiB together');
+  for (let index = 0; index < 6; index += 1) assert.equal((await put(`note-${index}.md`, 'x')).status, 201);
+  const eleventh = await put('note-6.md', 'x');
+  assert.deepEqual([eleventh.status, eleventh.body.error.code], [409, 'project_files_full']);
+
+  const gone = await call(app, cookie)('DELETE', `/${project.id}/files/${replaced.body.project.files[0].id}`);
+  assert.equal(gone.body.project.files.length, 9);
+  assert.equal((await call(app, cookie)('DELETE', `/${project.id}/files/${replaced.body.project.files[0].id}`)).body.error.code, 'project_file_not_found');
+  assert.equal((await call(app, cookie)('DELETE', `/${project.id}`)).status, 200);
+  assert.equal((app.app.store.db.prepare('SELECT count(*) AS n FROM client_project_files').get() as { n: number }).n, 0, 'removing a project removes its files');
+});
+
+test('Own work keeps its name and place, and a project with task sources or repositories is not removed', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const { project } = (await op('POST', '', { name: 'Checkout' })).body;
+  const db = app.app.store.db;
+  const at = '2026-12-24T10:00:00.000Z';
+  db.prepare("INSERT INTO client_projects(id,tenant,client,slug,is_default,created_at,body) VALUES('cp-000000000001','default',NULL,'own-work',1,?,?)").run(at, JSON.stringify({ id: 'cp-000000000001', tenant: 'default', slug: 'own-work', name: 'Own work', isDefault: true, createdAt: at, createdBy: 'migration' }));
+  const own = await op('PATCH', '/cp-000000000001', { goal: 'Keep the lights on', updatedAt: at });
+  assert.deepEqual([own.status, own.body.project.goal, own.body.project.updatedBy], [200, 'Keep the lights on', 'op'], 'a project from before this change can be edited');
+  assert.equal((await op('PATCH', '/cp-000000000001', { name: 'Ours' })).body.error.code, 'project_own_work');
+  assert.equal((await op('DELETE', '/cp-000000000001')).body.error.code, 'project_own_work');
+  db.prepare("INSERT INTO repositories(id,tenant,key,created_at,body) VALUES('r-shop','default','forge.example.test/shop',?,'{}')").run(at);
+  db.prepare("INSERT INTO repository_grants(client_project_id,repository_id,granted_at,granted_by) VALUES(?,'r-shop',?,'op')").run(project.id, at);
+  assert.equal((await op('DELETE', `/${project.id}`)).body.error.code, 'project_in_use');
+});
+
+test('while tenancy is enforced another Tenant cannot tell a project exists, and only its Developers and Admins change it', async t => {
+  const app = await application('live', config => { config.tenancy = { enforce: true }; });
+  t.after(() => app.close());
+  const developer = call(app, await person(app, 'dev', 'operator', [{ kind: 'tenant', tenant: 'agency', role: 'developer' }]));
+  const reader = call(app, await person(app, 'reader', 'operator', [{ kind: 'tenant', tenant: 'agency', role: 'viewer' }]));
+  const outsider = call(app, await person(app, 'otto', 'admin', [{ kind: 'tenant', tenant: 'other', role: 'admin' }]));
+  assert.equal((await developer('POST', '', { name: 'Site' })).status, 400, 'the default Tenant is not theirs');
+  const { project } = (await developer('POST', '', { tenant: 'agency', name: 'Site' })).body;
+  assert.equal((await outsider('POST', '', { tenant: 'agency', name: 'Mine' })).status, 400);
+  for (const method of ['GET', 'PATCH', 'DELETE']) assert.equal((await outsider(method, `/${project.id}`, method === 'PATCH' ? { goal: 'x' } : undefined)).status, 404, method);
+  assert.equal((await reader('GET', `/${project.id}`)).status, 200);
+  assert.equal((await reader('PATCH', `/${project.id}`, { goal: 'x' })).status, 403);
+  assert.deepEqual((await outsider('GET', '')).body.tenants.map((entry: any) => [entry.tenant, entry.projects.length]), [['other', 0]]);
+});
+
+test('work started from a project carries its text, budget and files, shows on its page, and is refused when the project changed', async t => {
+  const ploeg = await fakePloeg(t, { refuseFile: 'refused.pdf' });
+  const app = await application('live', config => ploeg.connect(config, { op: ['delivery'], other: ['research'] }));
+  t.after(() => app.close());
+  const cookie = await person(app, 'op', 'operator');
+  const op = call(app, cookie);
+  const { project } = (await op('POST', '', { name: 'Checkout', brief: 'Amounts are cents.', targets: ['order-service', 'not-registered'], team: 'delivery', budgetUsd: 3 })).body;
+  await putFile(app, cookie, project.id, 'terms.md', 'Cart: a basket.');
+  await putFile(app, cookie, project.id, 'refused.pdf', 'x');
+  const offered = async () => (await request(app.url, '/api/ploeg/start-options', { cookie })).body.projects;
+  const [offer] = await offered();
+  assert.deepEqual({ ...offer, revision: undefined }, { id: project.id, name: 'Checkout', gives: projectText({ name: 'Checkout', brief: 'Amounts are cents.' }), team: 'delivery', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'refused.pdf', bytes: 1 }, { name: 'terms.md', bytes: 15 }], revision: undefined });
+  const start = (fields: object) => request(app.url, '/api/ploeg/work-items', { method: 'POST', cookie, body: { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.', requestId: 'unfold-start-test-1', project: project.id, projectRevision: offer.revision, ...fields } });
+
+  assert.deepEqual([(await start({ target: 'checkout' })).body.error.code, (await start({ project: 'cp-ffffffffffff' })).body.error.code, (await start({ projectRevision: 'older' })).body.error.code, (await start({ projectRevision: undefined })).body.error.code], ['project_target', 'project_not_found', 'project_changed', 'project_changed']);
+  assert.equal(ploeg.admissions.length, 0, 'a refused start reaches Ploeg');
+
+  const started = await start({});
+  assert.equal(started.status, 201, started.text);
+  assert.deepEqual(ploeg.admissions, [{ requestId: 'unfold-start-test-1', team: 'delivery', target: 'order-service', title: 'Round half up', description: `Make totals round half up.\n\n${offer.gives}`, budgetUsd: 3 }]);
+  assert.deepEqual(ploeg.files, [{ item: '109', name: 'terms.md', note: 'From the project Checkout in Unfold.', content: 'Cart: a basket.' }]);
+  assert.deepEqual(started.body.projectFiles.stored, [{ name: 'terms.md', addedAt: '2026-12-24T10:00:01Z' }]);
+  assert.deepEqual(started.body.projectFiles.failed.map((file: any) => file.name), ['refused.pdf'], 'a file Ploeg refuses never undoes the start');
+  assert.ok(started.body.projectFiles.failed[0].message);
+
+  const shown = (await op('GET', `/${project.id}`)).body;
+  assert.deepEqual([shown.started, shown.work.map((entry: any) => [entry.id, entry.team, entry.startedBy]), shown.workError], [1, [['109', 'delivery', 'op']], '']);
+  assert.equal(shown.gives, offer.gives);
+  const other = (await call(app, await person(app, 'other', 'operator'))('GET', `/${project.id}`)).body;
+  assert.deepEqual([other.started, other.work], [1, []], 'work of a Team they are not in is left out');
+
+  await op('PATCH', `/${project.id}`, { brief: 'Amounts are whole cents.' });
+  assert.equal((await start({ requestId: 'unfold-start-test-2' })).body.error.code, 'project_changed');
+  assert.notEqual((await offered())[0].revision, offer.revision);
+});
+
+test('a project budget above what Ploeg allows names the project, and work without a project still goes as before', async t => {
+  const ploeg = await fakePloeg(t, { budgetLimit: 10 });
+  const app = await application('live', config => ploeg.connect(config, { op: ['delivery'] }));
+  t.after(() => app.close());
+  const cookie = await person(app, 'op', 'operator');
+  const { project } = (await call(app, cookie)('POST', '', { name: 'Checkout', budgetUsd: 50 })).body;
+  const [offer] = (await request(app.url, '/api/ploeg/start-options', { cookie })).body.projects;
+  assert.deepEqual([offer.gives, offer.targets], ['', ['order-service', 'checkout']], 'a project that names no repository leaves them all');
+  const body = { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.' };
+  const refused = await request(app.url, '/api/ploeg/work-items', { method: 'POST', cookie, body: { ...body, project: project.id, projectRevision: offer.revision } });
+  assert.deepEqual([refused.status, refused.body.error.code], [400, 'budget_above_limit']);
+  assert.match(refused.body.error.message, /Checkout, \$50/);
+  assert.equal((await call(app, cookie)('GET', `/${project.id}`)).body.started, 0);
+  const plain = await request(app.url, '/api/ploeg/work-items', { method: 'POST', cookie, body });
+  assert.deepEqual([plain.status, plain.body.projectFiles, ploeg.admissions[0].description, ploeg.admissions[0].budgetUsd], [201, undefined, 'Make totals round half up.', undefined]);
+});
+
+test('the demo comes with one labelled example project and keeps what a person changes in it', async t => {
+  const app = await application('demo');
+  t.after(() => app.close());
+  const projects = async () => (await request(app.url, '/api/client-projects')).body.tenants[0].projects;
+  const [example, ...rest] = await projects();
+  assert.deepEqual([example.name, example.createdBy, example.files.map((file: any) => file.name), rest.length], ['Order service (example)', 'Unfold demo', ['terms.md'], 0]);
+  assert.match(example.brief, /illustrative/);
+  await request(app.url, `/api/client-projects/${example.id}`, { method: 'PATCH', body: { name: 'Mine' } });
+  await app.restart();
+  assert.deepEqual((await projects()).map((entry: any) => entry.name), ['Mine']);
+});
