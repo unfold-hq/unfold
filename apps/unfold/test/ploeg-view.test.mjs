@@ -937,6 +937,27 @@ test('Cancel shows only when Ploeg would stop something', () => {
   assert.doesNotMatch(detailMarkup(open, unified({ canCancel: false })), /work-cancel/, 'viewers get no Cancel button on the unified page');
 });
 
+test('work no tracker holds can be cancelled while it waits on a person', () => {
+  const parked = detail();
+  parked.runs.forEach(run => { run.state = 'finished'; });
+  parked.shifts[0].closedAt = '2026-09-28T10:10:00Z';
+  for (const provider of ['manual', 'ploeg']) {
+    for (const state of ['needs_human', 'awaiting_review', 'stale']) {
+      Object.assign(parked.item, { provider, state });
+      assert.equal(canStop(parked), true, `${provider} ${state}`);
+      assert.match(detailMarkup(parked, model({ detailId: '50' })), /data-action="work-cancel" data-id="50"/);
+    }
+    for (const state of ['proposed', 'done', 'withdrawn']) {
+      Object.assign(parked.item, { provider, state });
+      assert.equal(canStop(parked), false, `${provider} ${state}`);
+    }
+  }
+  Object.assign(parked.item, { provider: 'manual', state: 'needs_human' });
+  const dialog = cancelDialogMarkup(parked);
+  assert.doesNotMatch(dialog, /Comments on the task|its tracker/, 'there is no task to comment on');
+  assert.match(dialog, /To try again later, start it as new work\./);
+});
+
 test('the Context card lists attached files, flags steering uploads and says which Run a new file reaches', () => {
   const entry = { id: 'ctx_1', workItemId: '50', name: 'api-v2 <notes>.zip', mediaType: 'application/zip', sha256: 'a'.repeat(64), bytes: 1536, files: 7, note: 'The API moved to v2.', addedBy: 'op', addedAt: at, phase: 'before_start' };
   const steering = { ...entry, id: 'ctx_2', name: 'decision.md', bytes: 300, files: 1, note: '', phase: 'while_steering' };
