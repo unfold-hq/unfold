@@ -35,7 +35,7 @@
     "unfold": { "web": "https://github.com/unfold-hq/unfold/blob/{ref}/{path}" },
     "ploeg": {
       "clone": "https://github.com/ploeg-hq/ploeg.git",
-      "ref": "v0.2.0-rc.181",
+      "ref": "v0.2.0-rc.185",
       "web": "https://github.com/ploeg-hq/ploeg/blob/{ref}/{path}"
     }
   }
