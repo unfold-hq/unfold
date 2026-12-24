@@ -257,7 +257,7 @@ test('a Team that does not accept bindings turns its installation line red, and 
   assert.equal(install?.status, 'problem');
 });
 
-test('removing a binding twice succeeds twice with one delete record, the source loses its target, and a connection in use is not removed', async t => {
+test('removing a List takes its binding and its saved source with it, succeeds twice with one delete record, and frees the connection', async t => {
   const { clickup, fake, connections, config, changes } = await setup(t);
   const kept = await clickup.connectWithToken(admin, { token: memberToken });
   const made = await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
@@ -265,11 +265,63 @@ test('removing a binding twice succeeds twice with one delete record, the source
   assert.deepEqual(await clickup.unbind(admin, made.source!.id), { removed: 'b-1' });
   assert.deepEqual(await clickup.unbind(admin, made.source!.id), { removed: null });
   assert.equal(changes.filter(change => change.entity === 'Tracker binding' && change.action === 'delete').length, 1);
-  assert.equal(config.taskSources?.find(source => source.id === made.source?.id)?.ploeg, undefined);
+  assert.equal(config.taskSources?.find(source => source.id === made.source?.id), undefined);
+  assert.deepEqual(connections.sources(), [], 'no List without a repository is left behind');
   assert.equal(fake.bindings.length, 0);
+  assert.deepEqual(await clickup.removeConnection(admin, kept.id), { removed: kept.id });
 });
 
-test('a binding Ploeg no longer holds turns the List red with Bind again on the next check', async t => {
+test('a List whose binding was removed earlier is removed without asking Ploeg, and a source of another tracker is not touched', async t => {
+  const { clickup, fake, connections } = await setup(t);
+  const kept = await clickup.connectWithToken(admin, { token: memberToken });
+  const made = await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
+  connections.setBinding(made.source!.id, null);
+  assert.equal(sourceLine(connections.sources()[0], true).status, 'pending');
+  const sent = writes(fake).length;
+  assert.deepEqual(await clickup.unbind(admin, made.source!.id), { removed: null });
+  assert.equal(writes(fake).length, sent);
+  assert.deepEqual(connections.sources(), []);
+});
+
+test('a connection Ploeg no longer holds shows as removed, and one that could not be read shows as unknown', async t => {
+  const { clickup, fake } = await setup(t);
+  await clickup.connectWithToken(admin, { token: memberToken });
+  assert.equal((await clickup.view(admin)).connections[0]?.ploeg?.state, 'active');
+  fake.answers.set('GET tracker-connections?limit=200', { status: 200, body: { connections: [] } });
+  assert.deepEqual((await clickup.view(admin)).connections[0]?.ploeg, { id: 'clickup-unfold', state: 'removed', invalidReason: null });
+  fake.answers.set('GET tracker-connections?limit=200', { status: 503, body: { error: { code: 'unavailable', message: 'Try again.' } } });
+  assert.equal((await clickup.view(admin)).connections[0]?.ploeg, null);
+});
+
+test('an installation that signs in to ClickUp is remembered, so its guide ends in signing in until it refuses that too', async t => {
+  const { clickup, fake } = await setup(t);
+  assert.equal((await clickup.view(admin)).method, 'token');
+  fake.answers.set('POST connection-flows', { status: 409, body: { error: { code: 'oauth_required', message: 'This instance has an OAuth application.' } } });
+  await assert.rejects(clickup.connectWithToken(admin, { token: memberToken }), rejects('oauth_required', 409));
+  const signIn = await clickup.view(admin);
+  assert.equal(signIn.method, 'oauth');
+  assert.equal(signIn.guide?.steps.length, 3);
+  assert.doesNotMatch(signIn.guide!.steps.join(' '), /token/i, 'nobody makes a token that is then refused');
+  fake.answers.set('POST connection-flows', { status: 409, body: { error: { code: 'method_not_allowed', message: 'Not allowed.' } } });
+  await assert.rejects(clickup.startOAuth(admin, 'sign-in-1'), rejects('method_not_allowed', 409));
+  assert.equal((await clickup.view(admin)).method, 'token');
+});
+
+test('a List whose repository Ploeg cannot reach points at that forge’s connection, because repairing it is enough', async t => {
+  const { clickup, connections } = await setup(t);
+  const kept = await clickup.connectWithToken(admin, { token: memberToken });
+  await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
+  const [source] = connections.sources();
+  const stopped = { ...source, binding: { ...source.binding!, state: 'invalid' as const, reason: 'target_unavailable' } };
+  const line = sourceLine(stopped, true);
+  assert.equal(line.status, 'problem');
+  assert.equal(line.text, 'Unfold cannot reach acme/shop, so nothing starts from this List.');
+  assert.deepEqual(line.action, { label: 'Open the GitHub connection', href: '#settings/connections/github', kind: 'link' });
+  assert.equal(sourceLine(stopped, false).action, undefined, 'a colleague is told to ask an administrator');
+  assert.equal(sourceLine({ ...stopped, binding: { ...stopped.binding, reason: 'team_removed' } }, true).action?.href, '#settings/connect-clickup');
+});
+
+test('a binding Ploeg no longer holds turns the List red on the next check, and Connect ClickUp adds it again', async t => {
   const { clickup, fake, config, connections } = await setup(t);
   const kept = await clickup.connectWithToken(admin, { token: memberToken });
   const made = await clickup.bind(admin, { connection: kept.id, list: { id: '777' }, team: 'delivery', default: 'shop' });
@@ -277,7 +329,7 @@ test('a binding Ploeg no longer holds turns the List red with Bind again on the 
   await clickup.check(admin, made.source!.id);
   const line = clickup.lines(true)['bind-lists']!;
   assert.equal(line.status, 'problem');
-  assert.equal(sourceLine(connections.sources()[0], true).action?.label, 'Bind again');
+  assert.equal(sourceLine(connections.sources()[0], true).fix, 'Add the List again.');
   assert.equal(config.taskSources?.find(source => source.id === made.source?.id)?.ploeg, undefined, 'the next sync drops the target');
 });
 
@@ -292,8 +344,8 @@ test('the member guide comes from the ClickUp adapter in plain words', async t =
   const { clickup } = await setup(t);
   const guide = clickup.guide();
   assert.match(guide!.why, /ClickUp has no bot accounts/);
-  assert.equal(guide!.steps.length, 4);
-  assert.match(guide!.steps.at(-1)!, /keeps no copy/);
+  assert.equal(guide!.steps.length, 3);
+  assert.match(guide!.steps.at(-1)!, /copy the token/);
 });
 
 test('the List picker drills down ClickUp’s hierarchy through Ploeg ADR-0196, passing each Scope’s ref back as parent', async t => {

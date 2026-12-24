@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { PloegError, PloegOperatorRefusal, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
-import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText, type Availability, type ChecklistLine, type OptInRefusal, type ShownRefusal, type StepId } from './onboarding.ts';
+import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText, type Availability, type ChecklistAction, type ChecklistLine, type OptInRefusal, type ShownRefusal, type StepId } from './onboarding.ts';
+import { findDeliveryPublisher } from './delivery-publishers/index.ts';
 import type { HandOverList } from './first-task.ts';
 import { findTaskProvider, type ServiceAccountGuide } from './task-providers/index.ts';
 import { apiRoot, type TaskTarget } from './tasks.ts';
@@ -29,15 +30,18 @@ export type BindableRepository = { key: string; repositoryId: string; name: stri
 export type BindableTeam = { id: string; bindable: boolean };
 /** A check of the map step as the page shows it. */
 export type ShownCheck = PloegBindingCheck;
-/** What Connect ClickUp shows: the member guide, which steps this Ploeg serves, the connections Ploeg holds and the Lists bound through them. */
+/** How an administrator connects the member: by pasting its token, or by signing in where Ploeg takes no pasted token. */
+export type ClickUpMethod = 'token' | 'oauth';
+/** What Connect ClickUp shows: the member guide for the method this installation takes, which steps this Ploeg serves, the connections Ploeg holds and the Lists bound through them. A connection's `ploeg` is null when Ploeg could not be asked, and its state `removed` when Ploeg no longer has it. */
 export type ClickUpView = {
-  manage: boolean; demo: boolean; guide: { why: string; steps: string[]; docs: string; tokenLabel: string; tokenShape: string } | null;
+  manage: boolean; demo: boolean; method: ClickUpMethod; guide: { why: string; steps: string[]; docs: string; tokenLabel: string; tokenShape: string } | null;
   steps: { connect: boolean | null; lists: boolean | null; bind: boolean | null }; refused: ShownRefusal | null;
   connections: { id: string; account: string; method: string; setAt: string | null; ploeg: { id: string; state: string; invalidReason: string | null } | null; sources: (ConnectionSource & { line: ChecklistLine })[] }[];
   unrecorded: { id: string; account: string; state: string }[];
 };
 
 const provider = 'clickup';
+const methodId = 'onboarding:clickup-method';
 const pendingId = (state: string) => `clickup-flow:${createHash('sha256').update(state).digest('hex')}`;
 const pendingMinutes = 10;
 const listId = /^[A-Za-z0-9_-]{1,64}$/;
@@ -59,14 +63,18 @@ export class ClickUpOnboarding {
 
   private get connections(): TrackerConnections { return this.options.connections; }
   private now(): Date { return this.options.now?.() ?? new Date(); }
-  private manage(user: User): void { if (!this.options.steps.manages(user)) throw fail(403, 'forbidden', 'Only an administrator connects ClickUp and binds Lists.'); }
+  private manage(user: User): void { if (!this.options.steps.manages(user)) throw fail(403, 'forbidden', 'Only an administrator connects ClickUp and adds Lists.'); }
 
-  /** The member guide of the ClickUp adapter's setup capability, in plain words. */
+  /** The member guide of the ClickUp adapter's setup capability, in plain words, ending in the step this installation's method takes. */
   guide(): ClickUpView['guide'] {
     const guide: ServiceAccountGuide | undefined = findTaskProvider(provider)?.setup?.serviceAccount;
     if (!guide?.member) return null;
-    return { why: guide.member.why, steps: [...guide.member.steps], docs: guide.docs, tokenLabel: guide.tokenLabel, tokenShape: guide.tokenShape };
+    const steps = this.method() === 'oauth' ? [...guide.member.steps.slice(0, -1), guide.member.signInStep] : [...guide.member.steps];
+    return { why: guide.member.why, steps, docs: guide.docs, tokenLabel: guide.tokenLabel, tokenShape: guide.tokenShape };
   }
+
+  /** The method Ploeg last asked for: pasting a token until Ploeg refuses it with `oauth_required`, and again once it refuses signing in with `method_not_allowed`. */
+  private method(): ClickUpMethod { return this.options.store.getSecret<ClickUpMethod>(methodId) === 'oauth' ? 'oauth' : 'token'; }
 
   /** What Connect ClickUp shows to `user`, with each bound List's state read from Ploeg again when Ploeg serves the binding read. */
   async view(user: User): Promise<ClickUpView> {
@@ -78,10 +86,10 @@ export class ClickUpOnboarding {
     const recorded = new Set(this.held().map(connection => connection.ploeg.connection));
     const sources = this.connections.sources();
     return {
-      manage, demo: this.options.demo === true, guide: this.guide(), steps: { connect, lists, bind }, refused: refused ? shownRefusal(refused) : null,
+      manage, demo: this.options.demo === true, method: this.method(), guide: this.guide(), steps: { connect, lists, bind }, refused: refused ? shownRefusal(refused) : null,
       connections: this.held().map(connection => {
         const found = held?.find(entry => entry.id === connection.ploeg!.connection);
-        return { id: connection.id, account: connection.account ?? '', method: connection.ploeg!.method, setAt: connection.tokenSetAt ?? null, ploeg: found ? { id: found.id, state: found.state, invalidReason: found.invalidReason } : null, sources: sources.filter(source => source.connection === connection.id).map(source => ({ ...source, line: sourceLine(source, manage) })) };
+        return { id: connection.id, account: connection.account ?? '', method: connection.ploeg!.method, setAt: connection.tokenSetAt ?? null, ploeg: found ? { id: found.id, state: found.state, invalidReason: found.invalidReason } : held ? { id: connection.ploeg.connection, state: 'removed', invalidReason: null } : null, sources: sources.filter(source => source.connection === connection.id).map(source => ({ ...source, line: sourceLine(source, manage) })) };
       }),
       unrecorded: manage ? (held ?? []).filter(entry => entry.kind === provider && entry.source === 'runtime' && !recorded.has(entry.id)).map(entry => ({ id: entry.id, account: entry.account?.login || entry.account?.email || '', state: entry.state })) : [],
     };
@@ -92,12 +100,12 @@ export class ClickUpOnboarding {
     const held = this.held();
     const action = (label: string) => manage ? { action: { label, href: '#settings/connect-clickup', kind: 'link' as const } } : { fix: 'Ask an administrator to connect this.' };
     const connect: ChecklistLine = held.length
-      ? { id: 'connect-clickup', stage: 4, title: 'Connect ClickUp', status: 'ok', text: `Ploeg holds the ClickUp connection of ${held.map(connection => connection.account || connection.ploeg!.connection).join(' and ')}; Unfold keeps no token.`, ...(manage ? { action: { label: 'Open Connect ClickUp', href: '#settings/connect-clickup', kind: 'link' as const } } : {}) }
-      : { id: 'connect-clickup', stage: 4, title: 'Connect ClickUp', status: 'pending', text: 'Create the ClickUp member Unfold works as, then hand its token to Ploeg once.', ...action('Connect ClickUp') };
+      ? { id: 'connect-clickup', stage: 4, title: 'Connect ClickUp', status: 'ok', text: `Unfold works in ClickUp as ${held.map(connection => connection.account || connection.ploeg!.connection).join(' and ')}.`, ...(manage ? { action: { label: 'Open Connect ClickUp', href: '#settings/connect-clickup', kind: 'link' as const } } : {}) }
+      : { id: 'connect-clickup', stage: 4, title: 'Connect ClickUp', status: 'pending', text: 'Give Unfold its own member in ClickUp, so your team can assign tasks to it.', ...action('Connect ClickUp') };
     const bound = this.connections.sources().filter(source => held.some(connection => connection.id === source.connection));
     const lines = bound.map(source => sourceLine(source, manage));
     const status = !lines.length ? 'pending' : lines.some(line => line.status === 'problem') ? 'problem' : lines.some(line => line.status !== 'ok') ? 'warning' : 'ok';
-    const bind: ChecklistLine = { id: 'bind-lists', stage: 9, title: 'Bind Lists', status, text: lines.length ? `${lines.filter(line => line.status === 'ok').length} of ${lines.length} Lists are bound and active.` : 'No List is bound to a Team yet.', ...(status === 'ok' ? {} : action(lines.length ? 'Check the Lists' : 'Bind a List')) };
+    const bind: ChecklistLine = { id: 'bind-lists', stage: 9, title: 'Bind Lists', status, text: lines.length ? `Unfold takes tasks from ${lines.filter(line => line.status === 'ok').length} of ${lines.length} ${lines.length === 1 ? 'List' : 'Lists'}.` : 'Unfold takes tasks from no List yet.', ...(status === 'ok' ? {} : action(lines.length ? 'Check the Lists' : 'Add a List')) };
     return { 'connect-clickup': connect, 'bind-lists': bind };
   }
 
@@ -170,7 +178,7 @@ export class ClickUpOnboarding {
     const id = /^[\x21-\x7e]{16,512}$/.test(state) ? pendingId(state) : '';
     const pending = id ? this.options.store.getSecret<Pending>(id) : undefined;
     const fresh = pending && Date.parse(pending.at) > this.now().getTime() - pendingMinutes * 60_000;
-    if (!pending || !fresh || pending.user !== user.id || !signIn || pending.signIn !== signIn) throw fail(400, 'onboarding_state_invalid', 'This ClickUp sign-in was not started by you in this browser in the last ten minutes, so Unfold relayed nothing. Start it again.');
+    if (!pending || !fresh || pending.user !== user.id || !signIn || pending.signIn !== signIn) throw fail(400, 'onboarding_state_invalid', 'This sign-in was not started by you in this browser in the last ten minutes, so nothing was connected. Start it again.');
     if (!/^[\x21-\x7e]{1,1024}$/.test(code)) { this.options.store.deleteSecret(id); throw fail(400, 'onboarding_code_invalid', 'ClickUp sent back no usable code. Start the sign-in again.'); }
     let done: PloegTrackerConnection;
     try { done = await this.exchange(user, state, code); }
@@ -202,7 +210,7 @@ export class ClickUpOnboarding {
     this.manage(user);
     await this.options.steps.admit(user, 'connect-clickup');
     const found = (await this.ploeg(user, 'connect-clickup', () => this.options.api.trackerConnections(user))).find(entry => entry.id === ploegId && entry.kind === provider && entry.source === 'runtime');
-    if (!found) throw fail(404, 'connection_not_found', 'Ploeg reports no ClickUp connection by this id. Reload Connect ClickUp to see the ones there are.');
+    if (!found) throw fail(404, 'connection_not_found', 'This ClickUp connection no longer exists. Reload the page to see the ones there are.');
     return this.keep(user, found, found.method || 'token');
   }
 
@@ -224,7 +232,7 @@ export class ClickUpOnboarding {
     const sameId = Boolean(connection.account?.id) && personal.ids.includes(connection.account!.id);
     if (sameId || names.some(name => own.has(name))) {
       await this.options.api.removeConnection(user, connection.id).catch(error => { if (!(error instanceof PloegOperatorRefusal && error.status === 404)) throw error; });
-      throw fail(400, 'connection_token_personal', 'That token belongs to your own ClickUp account, so Ploeg removed the connection again. Unfold needs a separate member: a token acts as the person who made it, so Unfold’s comments would look like yours, and ClickUp stops its webhooks when you leave. Create the member called Unfold and paste its token.');
+      throw fail(400, 'connection_token_personal', 'That is your own ClickUp account, so nothing was connected. Unfold’s comments would look like yours. Sign in to ClickUp as the new member first, in a private browser window, and use that account.');
     }
     const kept = this.connections.recordPloegConnection(user, { provider, baseUrl: this.root(), tenant: defaultTenant, account: connection.account?.login || connection.account?.email || connection.id, ploeg: { connection: connection.id, method, accountId: connection.account?.id ?? '' } });
     this.options.audit?.({ user, tenant: kept.tenant, entity: 'Tracker connection', action: 'create', uid: kept.id, name: kept.account ?? kept.id, data: { change: 'connected_through_ploeg', ploeg_connection: connection.id, method } });
@@ -303,7 +311,7 @@ export class ClickUpOnboarding {
     const [connections, registered] = await Promise.all([this.options.reads.connections(user, true), this.registeredTargets(user)]);
     const { ready, waiting } = this.bindable(connections, registered);
     const chosen = [defaultKey, ...allow].map(key => ready.find(repository => repository.key === key));
-    if (chosen.some(found => !found)) throw fail(409, 'repository_not_ready', `Unfold binds a List only to repositories Ploeg reports ready${waiting.length ? `; ${waiting.join(', ')} ${waiting.length === 1 ? 'waits' : 'wait'} for its readiness pull request to be merged` : ''}. Nothing was sent to Ploeg.`);
+    if (chosen.some(found => !found)) throw fail(409, 'repository_not_ready', `That repository is not ready for agents yet, so the List was not added${waiting.length ? `. ${waiting.join(', ')} ${waiting.length === 1 ? 'waits' : 'wait'} until someone merges the pull request that prepares it` : ''}.`);
     const name = typeof list.name === 'string' && list.name.trim() ? list.name.trim().slice(0, 100) : '';
     const body = { connection: connection.ploeg.connection, scope: { id: scope }, default: defaultKey, allow: allow.filter(key => key !== defaultKey), ...(name ? { label: name } : {}) };
     const dry = await this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, body, true));
@@ -313,7 +321,7 @@ export class ClickUpOnboarding {
     try { made = await this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, body, false)); }
     catch (error) {
       if (!(error instanceof PloegOperatorRefusal && error.code === 'binding_exists')) throw error;
-      throw new PloegOperatorRefusal(409, 'binding_exists', 'Ploeg already holds a different binding for this List and Team. Remove it first, or bind with the same repositories.', error.detail);
+      throw new PloegOperatorRefusal(409, 'binding_exists', 'This List is already added for this Team with another repository. Remove it first, then add it again.', error.detail);
     }
     if (!made.binding?.id) throw fail(502, 'ploeg_response', 'Ploeg answered the binding without its id.');
     const repository = chosen[0]!;
@@ -354,16 +362,21 @@ export class ClickUpOnboarding {
     return (await this.ploeg(user, 'bind-lists', () => this.refresh(user))).find(entry => entry.id === source.id) ?? source;
   }
 
-  /** Removes a List's binding in Ploeg and drops it from the saved source. Ploeg answers an already removed binding with success, so a retry succeeds and records nothing twice. */
+  /** Removes a List: its binding in Ploeg and the saved source. Ploeg answers an already removed binding with success, and a List that is already gone answers null, so a retry succeeds and records nothing twice. */
   async unbind(user: User, sourceId: string): Promise<{ removed: string | null }> {
     this.manage(user);
     const source = this.heldSource(sourceId);
-    if (!source) throw fail(404, 'source_not_found', 'There is no such List. Reload Connect ClickUp to see the ones there are.');
-    if (!source.binding) return { removed: null };
+    if (!source && !this.connections.sources().some(entry => entry.id === sourceId)) return { removed: null };
+    if (!source) throw fail(404, 'source_not_found', 'This List no longer exists here. Reload the page to see the ones there are.');
+    if (!source.binding) {
+      this.connections.removeSource(user, source.connection, source.id);
+      return { removed: null };
+    }
     const { id, team } = source.binding;
     await this.serving(user, 'bind-lists');
     await this.ploeg(user, 'bind-lists', () => this.options.api.unbind(user, team, id)).catch(error => { if (!(error instanceof PloegOperatorRefusal && error.status === 404)) throw error; });
     this.connections.setBinding(source.id, null);
+    this.connections.removeSource(user, source.connection, source.id);
     this.options.audit?.({ user, tenant: source.tenant, entity: 'Tracker binding', action: 'delete', uid: id, name: source.name, data: { team, list: source.project } });
     return { removed: id };
   }
@@ -397,13 +410,13 @@ export class ClickUpOnboarding {
 
   private boundSource(sourceId: string): ConnectionSource {
     const source = this.heldSource(sourceId);
-    if (!source?.binding) throw fail(404, 'binding_not_found', 'This List is not bound. Bind it first.');
+    if (!source?.binding) throw fail(404, 'binding_not_found', 'No repository is linked to this List. Add the List again and choose one.');
     return source;
   }
 
   private connection(id: string): TrackerConnection & { ploeg: NonNullable<TrackerConnection['ploeg']> } {
     const found = this.held().find(entry => entry.id === id);
-    if (!found) throw fail(404, 'connection_not_found', 'There is no such ClickUp connection held by Ploeg. Reload Connect ClickUp to see the ones there are.');
+    if (!found) throw fail(404, 'connection_not_found', 'This ClickUp connection no longer exists. Reload the page to see the ones there are.');
     return found;
   }
 
@@ -413,10 +426,17 @@ export class ClickUpOnboarding {
     catch (error) {
       if (error instanceof PloegOperatorRefusal && Object.hasOwn(optInRefusals, error.code)) {
         this.options.steps.notOptedIn(user, step, error.code as OptInRefusal);
-        throw new PloegOperatorRefusal(error.status, error.code, `Ploeg serves this step, but the installation has not opted in (${error.code}). The person who installed Ploeg sets: ${optInRefusals[error.code as OptInRefusal].value}.`, error.detail);
+        const notYet = error.code === 'bindings_not_accepted' ? 'This Team does not take Lists from the screen yet.' : 'This installation does not allow this from the screen yet.';
+        throw new PloegOperatorRefusal(error.status, error.code, `${notYet} The person who installed Unfold turns it on with this setting: ${optInRefusals[error.code as OptInRefusal].value}.`, error.detail);
       }
-      if (error instanceof PloegOperatorRefusal && error.code === 'oauth_required') throw new PloegOperatorRefusal(409, 'oauth_required', 'This installation has a ClickUp OAuth application, so Ploeg takes no pasted token. Use Sign in to ClickUp as the Unfold member instead.', {});
-      if (error instanceof PloegOperatorRefusal && error.code === 'method_not_allowed') throw new PloegOperatorRefusal(409, 'method_not_allowed', 'This installation does not allow this way of connecting ClickUp. Paste the member’s token instead, or ask the person who installed Ploeg which method it allows.', {});
+      if (error instanceof PloegOperatorRefusal && error.code === 'oauth_required') {
+        this.options.store.setSecret(methodId, 'oauth' satisfies ClickUpMethod);
+        throw new PloegOperatorRefusal(409, 'oauth_required', 'This installation signs in to ClickUp instead of taking a token. Choose Sign in to ClickUp.', {});
+      }
+      if (error instanceof PloegOperatorRefusal && error.code === 'method_not_allowed') {
+        this.options.store.deleteSecret(methodId);
+        throw new PloegOperatorRefusal(409, 'method_not_allowed', 'This installation does not allow this way of connecting ClickUp. Paste the member’s token instead. If that is refused too, ask the person who installed Unfold which way it allows.', {});
+      }
       throw error;
     }
   }
@@ -425,15 +445,26 @@ export class ClickUpOnboarding {
 const existingId = (value: unknown): string => typeof value === 'string' ? value : value && typeof value === 'object' && typeof (value as { id?: unknown }).id === 'string' ? (value as { id: string }).id : '';
 const alreadyConnected = (error: unknown): string => error instanceof PloegOperatorRefusal && error.code === 'already_connected' ? existingId(error.detail.connection) : '';
 
-/** A bound List's line: green only when Ploeg reports the binding `active`; `awaiting_webhook` amber with **Check again**; removed or invalid red with **Bind again**. */
+/** A List's line in plain words, each state with the one thing that repairs it: green only when Ploeg reports the binding `active`, amber while ClickUp sends nothing yet, red when nothing can start from it. */
 export function sourceLine(source: ConnectionSource, manage: boolean): ChecklistLine {
   const base = { id: `bind-${source.id}`, stage: 9, title: source.name };
-  const fix = (text: string, label: string, kind: 'refresh' | 'link') => manage ? { fix: text, action: kind === 'refresh' ? { label, kind } : { label, href: '#settings/connect-clickup', kind } } : { fix: 'Ask an administrator to connect this.' };
+  const fix = (text: string, action: ChecklistAction) => manage ? { fix: text, action } : { fix: 'Ask an administrator to connect this.' };
+  const checkAgain: ChecklistAction = { label: 'Check again', kind: 'refresh' };
+  const open: ChecklistAction = { label: 'Open Connect ClickUp', href: '#settings/connect-clickup', kind: 'link' };
   const binding = source.binding;
-  if (!binding) return { ...base, status: 'pending', text: 'Not bound to a Team yet.', ...fix('Map it to a Team and a ready repository.', 'Bind this List', 'link') };
-  if (binding.state === 'active') return { ...base, status: 'ok', text: `Bound to Team ${binding.team}; Ploeg takes in tasks assigned to the Unfold member.` };
-  if (binding.state === 'awaiting_webhook') return { ...base, status: 'warning', reason: 'awaiting_webhook', text: `Ploeg holds the binding but ClickUp sends it nothing yet${binding.reason ? `: ${binding.reason}` : ''}. Ploeg does not poll ClickUp, so no task arrives until a webhook delivers.`, ...fix('Check again once the webhook is in place.', 'Check again', 'refresh') };
-  if (binding.state === 'shadowed') return { ...base, status: 'ok', configured: true, text: `Configured by the installation${binding.reason ? `: ${binding.reason}` : ''}. The configuration routes this List, so Unfold’s binding is not used.` };
-  if (binding.state === 'removed') return { ...base, status: 'problem', reason: 'binding_removed', text: 'Ploeg no longer holds this binding, so tasks in this List reach nobody.', ...fix('Bind it again.', 'Bind again', 'link') };
-  return { ...base, status: 'problem', reason: binding.reason ?? binding.state, text: `Ploeg reports the binding ${binding.state}${binding.reason ? ` (${binding.reason})` : ''}.`, ...fix('Bind it again, or remove it.', 'Bind again', 'link') };
+  if (!binding) return { ...base, status: 'pending', text: 'No repository is linked to this List, so nothing starts from it.', ...fix('Add the List again and choose its repository.', open) };
+  const repository = `${binding.target.owner}/${binding.target.repo}`;
+  if (binding.state === 'active') return { ...base, status: 'ok', text: `Assign a task in this List to the Unfold member, and Team ${binding.team} starts on it in ${repository}.` };
+  if (binding.state === 'awaiting_webhook') return { ...base, status: 'warning', reason: 'awaiting_webhook', text: `ClickUp does not tell Unfold about tasks in this List yet${binding.reason ? ` (${binding.reason})` : ''}. Nothing starts from it until it does.`, ...fix('Check again in a few minutes. If this stays, ask the person who installed Unfold whether ClickUp can reach it.', checkAgain) };
+  if (binding.state === 'shadowed') return { ...base, status: 'ok', configured: true, text: `The installation’s own configuration decides where tasks in this List go${binding.reason ? ` (${binding.reason})` : ''}, so what you chose here is not used.` };
+  if (binding.state === 'removed') return { ...base, status: 'problem', reason: 'binding_removed', text: 'The link between this List and its repository is gone, so nothing starts from it.', ...fix('Add the List again.', open) };
+  if (binding.state === 'unknown') return { ...base, status: 'unknown', reason: binding.reason ?? 'unknown', text: 'Unfold could not read how this List is doing.', ...fix('Check again in a minute.', checkAgain) };
+  if (binding.reason === 'target_unavailable') return { ...base, status: 'problem', reason: binding.reason, text: `Unfold cannot reach ${repository}, so nothing starts from this List.`, ...fix('Repair the connection to the repository. The List then starts working again by itself.', repositoryAction(binding.target.forge)) };
+  if (binding.reason === 'team_removed') return { ...base, status: 'problem', reason: binding.reason, text: `Team ${binding.team} no longer exists, so nothing starts from this List.`, ...fix('Remove the List and add it again.', open) };
+  return { ...base, status: 'problem', reason: binding.reason ?? binding.state, text: `This List stopped working${binding.reason ? ` (${binding.reason})` : ''}, so nothing starts from it.`, ...fix('Remove the List and add it again.', open) };
+}
+
+function repositoryAction(forge: string): ChecklistAction {
+  const adapter = findDeliveryPublisher(forge);
+  return adapter?.connectPage ? { label: `Open the ${adapter.label} connection`, href: adapter.connectPage, kind: 'link' } : { label: 'Open Connections', href: '#settings/connections', kind: 'link' };
 }

@@ -116,7 +116,7 @@ does not fail with `task_binding_unconfigured`.
 
 - **WHEN** the binding is removed in Ploeg
 - **THEN** the next sync drops the source's `ploeg` target and the List's line
-  is red with **Bind again**
+  is red and says to add the List again
 
 ### Requirement: Removing a binding or connection is complete and safe to retry
 

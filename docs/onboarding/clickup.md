@@ -22,11 +22,11 @@ Before you start:
 
 1. Create the ClickUp member Unfold works as: invite an address your agency controls, such as `unfold@your-agency.example`, as a **Member** (not a guest or an admin), and give it the Spaces or Lists Unfold should work in. ClickUp has no bot accounts, and a token always acts as the person who made it, so never use your own account.
 2. Open the invitation in a private browser window, finish signing up as that member, then open the avatar menu, **Settings › Apps**, choose **Generate** under **API Token** and copy the token. It starts with `pk_`.
-3. Open **Settings › Connect ClickUp**, paste the token into **API token of that ClickUp user** and choose **Hand the token to Ploeg**. If your installation has a ClickUp OAuth application, choose **Sign in to ClickUp as the Unfold member** instead of pasting. Unfold keeps no copy of the token.
-4. If the page says Ploeg does not connect ClickUp from the screen, give the token to Ploeg's operator for Ploeg's own configuration instead: `trackers.clickup` with the token from the environment and the hand-over users in `trackers.clickup.agents` (chart: `tracker.clickup`, token in `tracker.clickup.tokenSecret`), as [Assign work to an agent](../how-to/assign-work-to-an-agent.md#configure-the-board-and-team) shows.
-5. On the same page, choose **Choose a List to bind**, pick the **List**, the **Team** and the **Default repository**, and choose **Dry run** first. When the checks pass, choose **Bind**.
+3. Open **Settings › Connect ClickUp**, paste the token into **API token of the new member** and choose **Connect**. If the page shows **Sign in to ClickUp** instead, sign in as the new member. Unfold keeps no copy of the token.
+4. If the page says ClickUp cannot be connected from this screen yet, give the token to Ploeg's operator for Ploeg's own configuration instead: `trackers.clickup` with the token from the environment and the hand-over users in `trackers.clickup.agents` (chart: `tracker.clickup`, token in `tracker.clickup.tokenSecret`), as [Assign work to an agent](../how-to/assign-work-to-an-agent.md#configure-the-board-and-team) shows.
+5. The page then asks for your first List: choose the **List** and the **Repository**, and the **Team** when there is more than one, and choose **Add List**.
 
-Done when: each bound List's line says "Bound to Team … ; Ploeg takes in tasks assigned to the Unfold member." (step 5). A List that stays amber waits for its webhook: Ploeg does not poll ClickUp.
+Done when: each List says **Works** (step 5). A List that stays on **Waiting for ClickUp** waits for its webhook: Ploeg does not poll ClickUp.
 
 Full detail: [Connect ClickUp](../how-to/connect-clickup.md) and [Connect ClickUp and bind Lists](../../apps/unfold/docs/operations/task-connections.md#connect-clickup-and-bind-lists).
 
@@ -60,12 +60,12 @@ More: [Working with Unfold from ClickUp](../../apps/unfold/docs/operations/worki
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "Ploeg cannot list this tracker’s containers." | Unfold shows this for any `capability_missing` from Ploeg | Connect ClickUp in Ploeg's configuration ([how-to](../how-to/connect-clickup.md#configure-clickup-in-ploeg-instead)) |
-| "This Ploeg does not connect ClickUp from the screen yet" | The pinned Ploeg does not serve the step | Same: use Ploeg's configuration |
+| "ClickUp cannot be connected from this screen yet" | The installation runs a Ploeg without this step, or has not allowed it | Allow it as the message says, or connect ClickUp in Ploeg's configuration ([how-to](../how-to/connect-clickup.md#configure-clickup-in-ploeg-instead)) |
 | "That is not a ClickUp personal API token, which starts with pk_. Copy the whole token again from ClickUp." | The pasted value has the wrong shape | Copy the whole token again |
-| "That token belongs to your own ClickUp account, so Ploeg removed the connection again." | You pasted your own token, not the Unfold member's | Create the member called Unfold and paste its token |
-| "This installation has a ClickUp OAuth application, so Ploeg takes no pasted token." | Ploeg expects a sign-in | Choose **Sign in to ClickUp as the Unfold member** |
-| A bound List stays amber: "Ploeg holds the binding but ClickUp sends it nothing yet" | The ClickUp webhook has not delivered; Ploeg does not poll | Check the webhook, then **Check again** |
-| "Ploeg no longer holds this binding, so tasks in this List reach nobody." | The binding was removed in Ploeg | **Bind again** |
+| "That is your own ClickUp account, so nothing was connected." | You pasted your own token, or signed in as yourself | Sign in to ClickUp as the new member first, in a private browser window |
+| "This installation signs in to ClickUp instead of taking a token." | The installation has a ClickUp OAuth application | Choose **Sign in to ClickUp**, which the page shows from then on |
+| A List stays on **Waiting for ClickUp** | The ClickUp webhook has not delivered; Ploeg does not poll | Check the webhook, then **Check again** |
+| "Lists stopped, because Unfold cannot reach their repository" | The connection to GitHub or GitLab broke | Open that connection from the message and repair it; the Lists start again by themselves |
+| "The link between this List and its repository is gone" | The List was removed in Ploeg | Remove the List and add it again |
 | `task_write_forbidden` on **Hand to** | The connection's ClickUp user may not edit or comment on the task | An administrator gives that user edit and comment access to the List |
 | A task you assigned never shows up in Unfold | The assignee routes to no Team, or the webhook is missing | Ask the administrator to check [If it fails](../how-to/assign-work-to-an-agent.md#if-it-fails) |

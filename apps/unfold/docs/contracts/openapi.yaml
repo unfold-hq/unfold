@@ -4429,19 +4429,20 @@ paths:
       tags: [Ploeg]
       operationId: getConnectClickUp
       summary: 'Connect ClickUp: the member guide, which steps this Ploeg serves, and the connections and bound Lists'
-      description: 'The member guide comes from the ClickUp adapter''s setup capability. `steps` says whether this Ploeg serves connecting (its `tracker-connections` read), the List read (gated on the pinned Ploeg release) and binding (its `tracker-bindings` read): true, false, or null when Ploeg could not be asked. `refused` is set when Ploeg serves connecting but the installation has not opted in. Each connection is one Ploeg holds (system ADR-0060, Ploeg ADR-0195), with Ploeg''s own state of it, and each saved List with its binding and checklist line. When Ploeg serves binding, every bound List''s state is read again first. Never a token.'
+      description: 'The member guide comes from the ClickUp adapter''s setup capability. `steps` says whether this Ploeg serves connecting (its `tracker-connections` read), the List read (gated on the pinned Ploeg release) and binding (its `tracker-bindings` read): true, false, or null when Ploeg could not be asked. `refused` is set when Ploeg serves connecting but the installation has not opted in. `method` says how this installation connects: `oauth` once Ploeg refused a pasted token with `oauth_required`, else `token`; the last step of the guide follows it. Each connection is one Ploeg holds (system ADR-0060, Ploeg ADR-0195), with Ploeg''s own state of it, `removed` when Ploeg no longer has it and null when it could not be read, and each saved List with its binding and checklist line. When Ploeg serves binding, every bound List''s state is read again first. Never a token.'
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{manage, demo, guide, steps, refused, connections, unrecorded}`'
+          description: '`{manage, demo, method, guide, steps, refused, connections, unrecorded}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [manage, demo, guide, steps, refused, connections, unrecorded]
+                required: [manage, demo, method, guide, steps, refused, connections, unrecorded]
                 properties:
                   manage: { type: boolean }
                   demo: { type: boolean }
+                  method: { type: string, enum: [token, oauth] }
                   guide: { type: [object, 'null'], properties: { why: { type: string }, steps: { type: array, items: { type: string } }, docs: { type: string }, tokenLabel: { type: string }, tokenShape: { type: string } } }
                   steps: { type: object, properties: { connect: { type: [boolean, 'null'] }, lists: { type: [boolean, 'null'] }, bind: { type: [boolean, 'null'] } } }
                   refused: { type: [object, 'null'], description: 'Ploeg refused the tracker connections read because the installation has not opted in; `install` names the install value.', properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
@@ -4698,8 +4699,8 @@ paths:
     delete:
       tags: [Ploeg]
       operationId: unbindClickUpList
-      summary: 'Remove a List''s binding in Ploeg'
-      description: 'Asks Ploeg to remove the binding (`DELETE /api/v1/operator/teams/{team}/tracker-bindings/{id}`), drops it from the saved List, which loses its Ploeg target, and writes one OCSF delete record. A List without a binding answers `{removed: null}`, so a retry succeeds and records nothing twice.'
+      summary: 'Remove a List: its binding in Ploeg and the saved source'
+      description: 'Asks Ploeg to remove the binding (`DELETE /api/v1/operator/teams/{team}/tracker-bindings/{id}`), removes the saved List and writes one OCSF delete record. A List without a binding is removed without asking Ploeg, and it and a List already gone answer `{removed: null}`, so a retry succeeds and records nothing twice.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }

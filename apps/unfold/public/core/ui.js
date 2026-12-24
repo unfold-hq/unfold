@@ -555,9 +555,9 @@ export function ploegUnconfigured() {
  */
 export function connectionsRefused({ refused, name, action }) {
   const body = refused.install
-    ? `<p>${escape(refused.message)}</p><p>The person who installed Ploeg sets: <code>${escape(refused.install)}</code></p>`
+    ? `<p>The person who installed Unfold turns this on with one setting. Send them the setting below, then check again.</p>${disclosure({ summary: 'The setting', plain: true, body: `<p><code>${escape(refused.install)}</code></p><p>${escape(refused.message)}</p>` })}`
     : `<p>${escape(refused.message)} (${escape(refused.code)})</p>`;
-  return callout({ tone: 'danger', title: refused.install ? 'Not opted in' : `Ploeg refused to list the ${name} connections`, body, actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action }) });
+  return callout({ tone: refused.install ? 'attention' : 'danger', title: refused.install ? `${name} cannot be connected from this screen yet` : `Unfold could not read the ${name} connections`, body, actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action }) });
 }
 
 /** The one demo disclaimer for Ploeg's illustrative records, on every Ploeg page and Environment. */

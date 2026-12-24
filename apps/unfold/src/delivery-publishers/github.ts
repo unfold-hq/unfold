@@ -86,6 +86,7 @@ const gheComApi = /^api\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ghe\.com$/;
 export const githubPublishing: DeliveryPublisherAdapter = {
   kind: 'github',
   label: 'GitHub',
+  connectPage: '#settings/connections/github',
   acceptsApiUrl(url) {
     const path = url.pathname.replace(/\/+$/, '');
     if (url.hostname === 'api.github.com' || gheComApi.test(url.hostname)) return path === '' && !url.port;

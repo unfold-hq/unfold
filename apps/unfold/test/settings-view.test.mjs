@@ -17,21 +17,33 @@ test('a failed read keeps its message and its catalogued code, and its notice of
   assert.match(plain, /No reason &lt;given&gt;/);
 });
 
-test('Settings groups a person’s own pages apart from the workbench’s and shows administrators’ pages only to them', () => {
-  const viewer = settingsNavMarkup('preferences', { admin: false, intake: false });
-  assert.match(viewer, /<nav class="app-subnav" aria-label="Settings">/);
-  assert.match(viewer, /id="subnav-yours">Yours<\/p><ul aria-labelledby="subnav-yours">/);
-  assert.match(viewer, /id="subnav-workbench">Workbench<\/p>/);
-  assert.match(viewer, /href="#settings\/preferences" aria-current="page"/);
-  for (const page of ['Webhooks', 'Billing', 'Request intake', 'Administration']) assert.doesNotMatch(viewer, new RegExp(`>${page}<`), `${page} shows to someone who is not an administrator`);
-  for (const page of ['Notifications', 'Labs', 'Linked accounts', 'Signed-in editors', 'Agent sessions', 'Card logins', 'Environment', 'Connections', 'Connect a tracker', 'Card designer']) assert.match(viewer, new RegExp(`>${page}<`));
-  const yours = viewer.slice(0, viewer.indexOf('subnav-workbench'));
-  assert.ok(yours.includes('>Linked accounts<') && !yours.includes('>Environment<'), 'a person’s own pages and the workbench’s are mixed');
-  const admin = settingsNavMarkup('admin', { admin: true, intake: false });
-  assert.match(admin, /href="#settings\/admin" aria-current="page">Administration</);
-  assert.match(admin, />Webhooks</);
-  assert.doesNotMatch(admin, />Request intake</, 'Request intake needs its flag');
-  assert.match(settingsNavMarkup('system', { admin: true, intake: true }), />Request intake</);
+test('Settings shows three sections, and the pages of the section a person is in', () => {
+  const nav = (view, viewer) => {
+    const markup = settingsNavMarkup(view, viewer);
+    const links = part => [...(markup.match(new RegExp(`<ul class="app-subnav-${part}".*?</ul>`))?.[0] ?? '').matchAll(/<a href="#([^"]+)"[^>]*>([^<]+)</g)].map(([, href, label]) => [label, href]);
+    return { markup, sections: links('sections'), pages: links('pages').map(([label]) => label) };
+  };
+  const colleague = { admin: false, intake: false };
+  const administrator = { admin: true, intake: false };
+  const own = nav('preferences', colleague);
+  assert.match(own.markup, /<nav class="app-subnav" aria-label="Settings">/);
+  assert.deepEqual(own.sections, [['You', 'settings/preferences'], ['Connections', 'settings/connections'], ['Environment', 'settings/environment']], 'a section with one page carries that page’s name');
+  assert.deepEqual(own.pages, ['Preferences', 'Notifications', 'Linked accounts', 'Signed-in editors', 'Agent sessions', 'Your usage', 'Labs']);
+  assert.match(own.markup, /href="#settings\/preferences" aria-current="true">You</);
+  assert.match(own.markup, /href="#settings\/preferences" aria-current="page">Preferences</);
+  assert.deepEqual(nav('system', colleague).pages, [], 'one page needs no second row');
+  assert.match(nav('system', colleague).markup, /href="#settings\/environment" aria-current="page">Environment</);
+  const workbench = nav('admin', administrator);
+  assert.deepEqual(workbench.sections.map(([label]) => label), ['You', 'Connections', 'Workbench']);
+  assert.deepEqual(workbench.pages, ['Environment', 'Administration', 'Billing', 'Webhooks', 'SCIM provisioning'], 'Request intake needs its flag');
+  assert.match(workbench.markup, /href="#settings\/admin" aria-current="page">Administration</);
+  assert.ok(nav('system', { admin: true, intake: true }).pages.includes('Request intake'));
+});
+
+test('a page that opens from another page keeps that section marked', () => {
+  const current = view => settingsNavMarkup(view, { admin: true, intake: false }).match(/aria-current="true">([^<]+)</)?.[1];
+  assert.deepEqual(['connect-clickup', 'connect-github', 'connect-gitlab', 'task-setup'].map(current), Array(4).fill('Connections'));
+  assert.deepEqual(['card-identity', 'designer'].map(current), Array(2).fill('You'));
 });
 
 test('the audit trail check reads in words, with the break and the checkpoint problems named', () => {

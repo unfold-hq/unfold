@@ -408,7 +408,7 @@ export class TrackerConnections {
   removeSource(user: User, id: string, sourceId: string): void {
     const connection = this.owned(user, id);
     const source = this.savedSource(connection, sourceId);
-    if (source.binding && source.binding.state !== 'removed') throw new TaskError(409, 'source_bound', `Ploeg still routes ${source.name} to Team ${source.binding.team}. Remove the binding on Connect ClickUp first.`);
+    if (source.binding && source.binding.state !== 'removed') throw new TaskError(409, 'source_bound', `Ploeg still routes ${source.name} to Team ${source.binding.team}. Remove the List on Connect ClickUp instead; that removes this source too.`);
     this.db.prepare('DELETE FROM tracker_connection_sources WHERE id=?').run(source.id);
     this.sync();
   }
