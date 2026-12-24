@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish, selected as the workflow ref too, e.g. unfold-v0.4.0-rc.1 or unfold-site-v1.0.0-rc.1'
+        description: 'Release tag to publish, selected as the workflow ref too, e.g. unfold-v0.4.0-rc.1, unfold-v0.4.0 or unfold-site-v1.0.0-rc.1'
         required: true
         type: string
 
@@ -40,7 +40,7 @@ jobs:
           if [[ "${WORKFLOW_EVENT:-}" == workflow_dispatch ]]; then
             [[ "${SELECTED_REF:-}" == "refs/tags/$tag" ]] || { echo "Select the same tag as the workflow ref before publishing." >&2; exit 1; }
           fi
-          [[ "$tag" =~ ^unfold-v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$ ]] || { echo "Unfold publishes only unfold-v0.x.y-rc.N tags; stable and 1.x releases require an explicit policy change." >&2; exit 1; }
+          [[ "$tag" =~ ^unfold-v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]] || { echo "Unfold publishes only unfold-v0.x.y-rc.N candidates and the unfold-v0.x.y releases promoted from them; a 1.x release requires an explicit policy change." >&2; exit 1; }
           plausible() { local v="${1:-}"; [[ -n "$v" ]] || return 1; [[ "$v" =~ ^([0-9]{4})-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2} ]] || return 1; (( BASH_REMATCH[1] >= 2020 )); }
           created=""
           for cand in "${RELEASE_PUBLISHED_AT:-}" "${RELEASE_CREATED_AT:-}"; do
@@ -100,6 +100,18 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        if: ${{ !contains(needs.parse-release-tag.outputs.version, '-rc.') }}
+        with:
+          version: 2026.10.25
+          install: false
+          cache: false
+      - name: Give a stable release the image of the candidate it promotes
+        if: ${{ !contains(needs.parse-release-tag.outputs.version, '-rc.') }}
+        env:
+          NAME: ${{ matrix.name }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mise exec cosign@2.6.5 -- python3 scripts/stable_release.py copy-image "$NAME" "$VERSION"
       - id: probe
         uses: ./.github/actions/ghcr-probe
         with:
@@ -137,6 +149,7 @@ jobs:
           SOURCE: https://github.com/unfold-hq/unfold
         run: |
           set -euo pipefail
+          [[ "$VERSION" == *-rc.* ]] || { echo "A stable release takes its candidate's image and never builds one; GHCR does not show the copied tag yet, so run this job again." >&2; exit 1; }
           [ "$(docker version --format '{{ .Server.Arch }}')" = "$ARCH" ] || { echo "The runner does not build $ARCH natively." >&2; exit 1; }
           docker buildx build --builder default --progress=plain \
             --platform "linux/$ARCH" \
@@ -494,10 +507,15 @@ jobs:
           if [[ "${WORKFLOW_EVENT:-}" == workflow_dispatch ]]; then
             [[ "${SELECTED_REF:-}" == "refs/tags/$tag" ]] || { echo "Select the same tag as the workflow ref before deploying." >&2; exit 1; }
           fi
+          if [[ "$tag" =~ ^unfold-v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "channel=none" >> "$GITHUB_OUTPUT"
+            echo "${tag} is a promoted candidate, and that candidate already redeployed staging; the site is not deployed."
+            exit 0
+          fi
           if [[ "$tag" == unfold-site-v* ]]; then
             [[ "$tag" =~ ^unfold-site-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]] || { echo "The site deploys only unfold-site-vX.Y.Z or unfold-site-vX.Y.Z-rc.N tags." >&2; exit 1; }
           else
-            [[ "$tag" =~ ^unfold-v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$ ]] || { echo "An Unfold release redeploys staging only from unfold-v0.x.y-rc.N tags." >&2; exit 1; }
+            [[ "$tag" =~ ^unfold-v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$ ]] || { echo "An Unfold candidate redeploys staging only from unfold-v0.x.y-rc.N tags." >&2; exit 1; }
           fi
           [[ -n "${CLOUDFLARE_API_TOKEN:-}" && -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]] || { echo "The Cloudflare deploy credential is missing: set the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID." >&2; exit 1; }
           if [[ "$tag" == *-rc.* ]]; then

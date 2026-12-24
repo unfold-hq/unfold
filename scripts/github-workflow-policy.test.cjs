@@ -35,8 +35,8 @@ const runShell = (script, env) => {
 };
 const KEYLESS_SIGNER = '^https://github\\.com/unfold-hq/unfold/\\.github/workflows/on_release_published\\.yml@refs/tags/unfold-v0\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$';
 
-test('the repository runs CI only on GitHub Actions, through the thirteen entry points this test knows', () => {
-  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_source_change.yml', 'on_weekly_overview.yml']);
+test('the repository runs CI only on GitHub Actions, through the fourteen entry points this test knows', () => {
+  assert.deepEqual(Object.keys(workflows).sort(), ['on_agent_standards.yml', 'on_dns_change.yml', 'on_docs_change.yml', 'on_nightly.yml', 'on_ploeg_pin.yml', 'on_pull_request.yml', 'on_release_preview.yml', 'on_release_published.yml', 'on_release_train.yml', 'on_renovate.yml', 'on_schedule.yml', 'on_source_change.yml', 'on_stable_promotion.yml', 'on_weekly_overview.yml']);
   assert.ok(!fs.existsSync(path.join(root, '.forgejo')), 'no second CI system runs from .forgejo');
 });
 
@@ -422,6 +422,49 @@ test('publication signs keyless only in on_release_published.yml at a release ta
   assert.match(signing, /for arch in amd64 arm64; do[\s\S]+cosign attest --yes --type cyclonedx --predicate "\$\{RUNNER_TEMP\}\/sbom-\$arch\.cdx\.json" "\$IMAGE@\$platform"/, 'each platform image carries its own signed SBOM');
 });
 
+test('a stable release takes the images its candidate signed and never builds one', () => {
+  const steps = publisher.jobs['unfold-release-build'].steps;
+  const at = predicate => steps.findIndex(predicate);
+  const copy = at(step => step.run === 'mise exec cosign@2.6.5 -- python3 scripts/stable_release.py copy-image "$NAME" "$VERSION"');
+  const probe = at(step => step.id === 'probe');
+  const build = at(step => step.id === 'build');
+  assert.ok(copy > at(step => step.name === 'Sign in to GHCR') && copy < probe && probe < build, 'the probe finds the copied image, so nothing builds');
+  const contains = (value, part) => value.includes(part);
+  for (const [version, copies] of [['0.4.0', true], ['0.4.0-rc.213', false]]) {
+    for (const step of [copy - 1, copy]) assert.equal(evaluate(steps[step].if, { contains, needs: { 'parse-release-tag': { outputs: { version } } } }), copies, version);
+  }
+  const refusal = steps[build].run.split('\n').slice(0, 2).join('\n');
+  assert.equal(runShell(refusal, { VERSION: '0.4.0' }).status, 1);
+  assert.match(runShell(refusal, { VERSION: '0.4.0' }).stderr, /never builds one/);
+  assert.equal(runShell(refusal, { VERSION: '0.4.0-rc.213' }).status, 0);
+  assert.equal(steps[0].with['fetch-depth'], 0, 'the candidate is found by its tag on the same commit');
+  assert.equal(publisher.jobs['unfold-release-distribute'].steps[0].with['fetch-depth'], 0);
+});
+
+test('only a person starts a promotion, on development, and it tags nothing before the release issue and the stable environment let it', () => {
+  const promotion = workflows['on_stable_promotion.yml'];
+  assert.deepEqual(Object.keys(promotion.on), ['workflow_dispatch']);
+  assert.deepEqual(Object.entries(promotion.on.workflow_dispatch.inputs).map(([name, input]) => [name, input.required]), [['candidate', true], ['issue', true]]);
+  assert.deepEqual(promotion.permissions, { contents: 'read' });
+  const { check, 'cve-budget': budget, promote } = promotion.jobs;
+  assert.deepEqual(Object.keys(promotion.jobs), ['check', 'cve-budget', 'promote']);
+  assert.deepEqual(check.permissions, { contents: 'read', issues: 'read' });
+  assert.deepEqual([promote.needs, promote.environment, promote.permissions], [['check', 'cve-budget'], 'stable', { contents: 'write', actions: 'write', issues: 'read' }]);
+  assert.deepEqual([budget.needs, budget.permissions], [['check'], { contents: 'read', packages: 'read' }]);
+  for (const job of [check, budget, promote]) {
+    for (const ref_name of ['development', 'main']) for (const enabled of ['true', '']) assert.equal(evaluate(job.if, { github: { ref_name }, vars: { UNFOLD_RELEASES_ENABLED: enabled } }), ref_name === 'development' && enabled === 'true');
+  }
+  for (const job of [check, promote]) assert.equal(job.steps[0].with['fetch-depth'], 0);
+  const gate = job => job.steps.find(step => step.uses === './.github/actions/cve-gate').with;
+  const published = publisher.jobs['unfold-release-images'];
+  assert.equal(budget.steps[0].with.ref, '${{ inputs.candidate }}', 'the budgets and OpenVEX statements are the ones the publication reads at that commit');
+  assert.deepEqual(budget.strategy.matrix, published.strategy.matrix);
+  assert.deepEqual({ ...gate(budget), 'image-ref': '' }, { ...gate(published), 'image-ref': '' }, 'a finding that would stop the publication stops the promotion before a tag exists');
+  assert.equal(check.steps.at(-1).run, 'python3 scripts/stable_release.py check "$CANDIDATE" "$ISSUE"');
+  assert.deepEqual(promote.steps.slice(1).map(step => step.run), ['python3 scripts/stable_release.py promote "$CANDIDATE" "$ISSUE"', train.jobs.release.steps.at(-1).run]);
+  for (const { file, name, job } of allJobs()) if (file !== 'on_stable_promotion.yml') assert.doesNotMatch(JSON.stringify(job), /stable_release\.py promote|git tag|git\/refs/, `${file}: ${name} creates no release tag`);
+});
+
 test('the chart follows every image, the extension verifies before Open VSX and the Marketplace publish it keylessly, and the distributor publishes the release last', () => {
   const chart = publisher.jobs['unfold-release-publish-chart'];
   assert.deepEqual(chart.needs, ['parse-release-tag', 'unfold-release-images']);
@@ -487,7 +530,8 @@ test('a site or Unfold release candidate deploys to staging and a stable site re
   for (const tag of ['unfold-site-v0.1.0-rc.1', 'unfold-v0.4.0-rc.34']) assert.deepEqual(run(tag).outputs, { channel: 'prerelease' }, tag);
   assert.deepEqual(run('unfold-site-v1.2.3').outputs, { channel: 'stable' });
   assert.deepEqual(run('unfold-site-v1.2.3', { RELEASES_ENABLED: '' }).outputs, { channel: 'none' });
-  for (const tag of ['unfold-v0.4.0', 'unfold-site-v0.1.0-rc.0']) assert.notEqual(run(tag).status, 0, tag);
+  assert.deepEqual(run('unfold-v0.4.0').outputs, { channel: 'none' }, 'the candidate behind a stable release already redeployed staging');
+  for (const tag of ['unfold-v1.0.0', 'unfold-v0.4', 'unfold-site-v0.1.0-rc.0']) assert.notEqual(run(tag).status, 0, tag);
   assert.notEqual(run('unfold-site-v0.1.0', { CLOUDFLARE_API_TOKEN: '' }).status, 0);
   assert.notEqual(run('unfold-site-v0.1.0', { WORKFLOW_EVENT: 'workflow_dispatch', SELECTED_REF: 'refs/heads/development' }).status, 0);
   for (const [name, channel, origin, flag] of [['site-deploy-staging', 'prerelease', 'https://staging.unfoldhq.dev', ' --env staging'], ['site-deploy-production', 'stable', 'https://unfoldhq.dev', '']]) {
@@ -591,7 +635,7 @@ test('every scheduled workflow reports its scheduled run in one issue, and only 
   assert.deepEqual(reportStep.env, { GITHUB_TOKEN: '${{ github.token }}', FAILED: '${{ inputs.failed }}' });
   for (const { file, name, job } of allJobs()) {
     if (name === 'report' || (file === 'on_weekly_overview.yml' && name === 'overview')) continue;
-    assert.equal(job.permissions?.issues, undefined, `${file}: ${name} cannot write issues`);
+    assert.notEqual(job.permissions?.issues, 'write', `${file}: ${name} cannot write issues`);
   }
 });
 

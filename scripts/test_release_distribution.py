@@ -46,9 +46,10 @@ def fixture():
 
 
 class DistributionTests(unittest.TestCase):
-    def test_accepts_only_supported_application_prereleases(self):
+    def test_accepts_only_zero_major_candidates_and_the_releases_promoted_from_them(self):
         self.assertEqual(publish_release.release_tag('unfold', '0.3.0-rc.8'), 'unfold-v0.3.0-rc.8')
-        for application, version in [('other', '0.3.0-rc.8'), ('ploeg', '0.3.0-rc.8'), ('ploeg', '1.0.0-rc.1'), ('unfold', '0.3.0'), ('unfold', '0.3.0-beta.1'), ('unfold', '0.3.0-rc.0'), ('unfold', '0.03.0-rc.8'), ('unfold', '0.3.0-rc.8;echo bad')]:
+        self.assertEqual(publish_release.release_tag('unfold', '0.3.0'), 'unfold-v0.3.0')
+        for application, version in [('other', '0.3.0-rc.8'), ('ploeg', '0.3.0-rc.8'), ('ploeg', '1.0.0-rc.1'), ('ploeg', '0.3.0'), ('unfold', '1.0.0'), ('unfold', '0.3'), ('unfold', '0.3.0-beta.1'), ('unfold', '0.3.0-rc.0'), ('unfold', '0.03.0-rc.8'), ('unfold', '0.3.0-rc.8;echo bad')]:
             with self.assertRaises(ValueError):
                 publish_release.release_tag(application, version)
 
@@ -67,6 +68,14 @@ class DistributionTests(unittest.TestCase):
             changed.manifests['unfold-hq/unfold', '0.3.0-rc.8'] = json.dumps(index).encode()
             with self.assertRaises(RuntimeError):
                 verify_image(changed, 'unfold-hq/unfold', '0.3.0-rc.8', 'selected-sha')
+
+    def test_a_promoted_image_names_the_candidate_it_was_built_as(self):
+        promoted = fixture()
+        promoted.manifests['unfold-hq/unfold', '0.3.0'] = promoted.manifests['unfold-hq/unfold', '0.3.0-rc.8']
+        verify_image(promoted, 'unfold-hq/unfold', '0.3.0', 'selected-sha', GITHUB_SOURCE, '0.3.0-rc.8')
+        for built in [None, '0.3.0-rc.7']:
+            with self.subTest(built=built), self.assertRaisesRegex(RuntimeError, 'version'):
+                verify_image(promoted, 'unfold-hq/unfold', '0.3.0', 'selected-sha', GITHUB_SOURCE, built)
 
     def test_the_publication_workflow_publishes_only_unfold(self):
         workflow = (Path(__file__).resolve().parent.parent / '.github/workflows/on_release_published.yml').read_text()
@@ -234,9 +243,10 @@ class GitHubHomeTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'immutable'):
             publish_release.attach_github(release, 'release-artifacts-unfold.json', b'{}', 'token', publish_release.HOME)
 
-    def run_publication(self, paused):
-        draft = {'id': 11, 'tag_name': 'unfold-v0.4.0-rc.9', 'draft': True, 'html_url': 'draft', 'upload_url': 'https://uploads.github.com/repos/unfold-hq/unfold/releases/11/assets{?name,label}',
-                 'assets': [{'name': 'unfold-0.4.0-rc.9.vsix', 'url': publish_release.HOME + '/releases/assets/1'}]}
+    def run_publication(self, paused, version='0.4.0-rc.9'):
+        extension = extension_version.extension_version(version)
+        draft = {'id': 11, 'tag_name': f'unfold-v{version}', 'draft': True, 'html_url': 'draft', 'upload_url': 'https://uploads.github.com/repos/unfold-hq/unfold/releases/11/assets{?name,label}',
+                 'assets': [{'name': f'unfold-{version}.vsix', 'url': publish_release.HOME + '/releases/assets/1'}]}
         calls, attached = [], []
 
         def api(url, token, method='GET', data=None, missing=False):
@@ -247,22 +257,22 @@ class GitHubHomeTests(unittest.TestCase):
 
         signed = []
         with patch.dict('os.environ', {'GITHUB_TOKEN': 'token'}), \
-                patch.object(publish_release, 'git', lambda *a, **k: 'sha'), \
+                patch.object(publish_release, 'git', lambda *a, **k: 'unfold-v0.4.0-rc.9' if a[0] == 'tag' else 'sha'), \
                 patch.object(publish_release, 'refuse_occupied'), \
                 patch.object(publish_release, 'api', api), \
                 patch.object(publish_release, 'Registry', lambda host: MemoryRegistry(host)), \
-                patch.object(publish_release, 'verify_image', lambda registry, repository, version, revision, source: (self.assertEqual(source, 'https://github.com/unfold-hq/unfold'), 'sha256:' + 'c' * 64)[1]), \
+                patch.object(publish_release, 'verify_image', lambda registry, repository, version, revision, source, built: (self.assertEqual((source, built), ('https://github.com/unfold-hq/unfold', '0.4.0-rc.9')), 'sha256:' + 'c' * 64)[1]), \
                 patch.object(publish_release, 'verify_keyless_signature', signed.append), \
                 patch.object(publish_release, 'verify_keyless', signed.append), \
                 patch.object(publish_release, 'digest', lambda data: 'sha256:' + 'd' * 64), \
                 patch.object(MemoryRegistry, 'manifest', lambda self, repository, reference, missing=False: b'chart'), \
                 patch.object(publish_release, 'open_vsx_extension', lambda version: {'version': extension_version.extension_version(version), 'files': {'download': 'https://open-vsx.org/vsix'}}), \
                 patch.object(publish_release, 'MARKETPLACE_PAUSED', paused), \
-                patch.object(publish_release, 'marketplace_extension', lambda version: self.fail('a paused Marketplace was asked') if paused else marketplace_listing('0.4.10009', prerelease=True)), \
+                patch.object(publish_release, 'marketplace_extension', lambda version: self.fail('a paused Marketplace was asked') if paused else marketplace_listing(extension, prerelease='-' in version)), \
                 patch.object(publish_release, 'request', lambda url, **k: (b'vsix', {})), \
                 patch.object(publish_release, 'fetch_github_asset', lambda asset, token, draft, repository: b'vsix'), \
                 patch.object(publish_release, 'attach_github', lambda release, name, content, token, repository: attached.append((name, json.loads(content)))):
-            publish_release.publish('unfold', '0.4.0-rc.9')
+            publish_release.publish('unfold', version)
         return signed, attached, calls
 
     def test_publication_attaches_the_evidence_to_the_draft_and_then_publishes_it_without_moving_latest(self):
@@ -273,6 +283,14 @@ class GitHubHomeTests(unittest.TestCase):
         self.assertEqual((evidence['source'], evidence['extension']['id']), ('https://github.com/unfold-hq/unfold', 'unfold-hq.unfold-workbench'))
         self.assertEqual({k: evidence['marketplace'][k] for k in ('id', 'version', 'pre_release', 'url')}, {'id': 'unfold-hq.unfold-workbench', 'version': '0.4.10009', 'pre_release': True, 'url': 'https://unfold-hq.gallerycdn.vsassets.io/vsix'})
         self.assertEqual(calls[-1], ('PATCH', '/releases/11', {'draft': False, 'make_latest': 'false'}))
+
+    def test_a_stable_release_names_its_candidate_and_becomes_the_latest_release(self):
+        _, attached, calls = self.run_publication('', '0.4.0')
+        evidence = attached[0][1]
+        self.assertEqual((evidence['tag'], evidence['candidate']), ('unfold-v0.4.0', 'unfold-v0.4.0-rc.9'))
+        self.assertEqual((evidence['marketplace']['version'], evidence['marketplace']['pre_release']), ('0.4.0', False))
+        self.assertEqual(calls[-1], ('PATCH', '/releases/11', {'draft': False, 'make_latest': 'true'}))
+        self.assertNotIn('candidate', self.run_publication('')[1][0][1])
 
     def test_a_paused_marketplace_is_neither_awaited_nor_recorded(self):
         _, attached, calls = self.run_publication('the name is taken')
