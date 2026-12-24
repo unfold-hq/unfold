@@ -1,3 +1,4 @@
+import { ploegStatusFrom } from './core/counts.js';
 import { escape, safeUrl } from './core/dom.js';
 import { icon } from './core/icons.js';
 import * as format from './core/format.js';
@@ -804,7 +805,7 @@ function failureMarkup(error) {
   if (code === 'ploeg_unconfigured') return ploegUnconfigured();
   if (code === 'ploeg_scope') return emptyState({ icon: 'lock', title: 'Your account has no Ploeg Teams', body: 'Ask an administrator to give your account access to a Team. Its work shows up here as soon as they do.' });
   const actions = `${retryButton('page')}${button({ id: 'now-environment', label: 'Check Environment', size: 'sm', variant: 'ghost', href: '#settings/environment' })}`;
-  return emptyState({ icon: 'x-circle', tone: 'danger', title: 'Could not reach Ploeg', body: `${escape(error?.message || 'Ploeg did not answer.')} Nothing was started or changed.`, actions });
+  return emptyState({ icon: 'x-circle', tone: 'danger', title: ploegStatusFrom(null, error) === 'credential' ? 'Ploeg refuses Unfold' : 'Could not reach Ploeg', body: `${escape(error?.message || 'Ploeg did not answer.')} Nothing was started or changed.`, actions });
 }
 
 function loadingMarkup() {

@@ -140,6 +140,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `ploeg_unconfigured` | 503 | This workbench is not connected to Ploeg. | Ask an administrator of this workbench to fix its configuration. |
 | `ploeg_unavailable` | 503 | Ploeg could not be reached or sent incomplete data, so nothing was changed. | Try again in a minute. |
 | `ploeg_credential` | 503 | Unfold's credential for Ploeg is missing. | Ask an administrator of this workbench to fix its configuration. |
+| `ploeg_credential_refused` | 503 | Ploeg answered, but refuses Unfold's operator credential, so nothing was changed. | An administrator must give Unfold and Ploeg the same token, then restart both. |
 | `ploeg_credential_changed` | 503 | Unfold's credential for Ploeg changed while it read the data. | Reload to read it with the current credential. |
 | `ploeg_scope` | 403 | Your account has access to no Team in Ploeg. | Ask an administrator to give you access to a Team. |
 | `ploeg_actor` | 400, 403 | Ploeg cannot record your account as the person who did this. | Ask an administrator to check your account's identity in Ploeg. |

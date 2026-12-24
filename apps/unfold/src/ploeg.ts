@@ -308,6 +308,9 @@ function logUnreachable(path: string, method: string, error: unknown, elapsedMs:
   const cause = errorCode(error instanceof Error ? error.cause : undefined) ?? errorCode(error);
   console.error(JSON.stringify({ level: 'warn', event: 'ploeg.unreachable', method, route: path.split('?')[0].slice(0, 200), error: name, ...(cause ? { cause } : {}), elapsedMs }));
 }
+function logCredentialRefused(path: string, method: string): void {
+  console.error(JSON.stringify({ level: 'warn', event: 'ploeg.credential_refused', method, route: path.split('?')[0].slice(0, 200) }));
+}
 const forgeLogin = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const identifier = (value: unknown): string => { if (typeof value !== 'string' || !/^[1-9][0-9]{0,19}$/.test(value)) throw invalid(); return value; };
 function record(value: unknown): Record<string, unknown> { if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid(); return value as Record<string, unknown>; }
@@ -1355,6 +1358,12 @@ export class PloegClient {
       logPloegWarning(response, path.split('?')[0]);
       const unproven = post ? await unprovenAnswer(response, options.actingUser ?? options.actor!, this.attribution, this.proof?.rejection?.(response)) : undefined;
       if (unproven) { await response.body?.cancel().catch(() => undefined); throw new PloegError(403, personUnprovenCode, unprovenMessage(unproven)); }
+      if (response.status === 401) {
+        if (options.answer) options.answer.status = response.status;
+        await response.body?.cancel().catch(() => undefined);
+        logCredentialRefused(path, options.method ?? (post ? 'POST' : 'GET'));
+        throw new PloegError(503, 'ploeg_credential_refused', 'Ploeg answered, but refuses Unfold’s operator credential. An administrator must give Unfold and Ploeg the same token.');
+      }
       if (options.operator) return await operatorAnswer(response, token);
       if (!response.ok) {
         const refusal = options.context ? await contextRefusal(response, token) : options.comment ? await commentRefusal(response, token) : options.ask ? await askRefusal(response) : options.chat ? await chatRefusal(response) : options.requeue ? await requeueRefusal(response) : options.takeOver ? await takeOverRefusalOf(response) : options.admission ? await admissionRefusal(response) : options.claim ? await claimRefusal(response) : options.note !== undefined ? await noteRefusal(response, options.note) : options.questionAnswer !== undefined ? await answerRefusal(response, options.questionAnswer) : options.cancel !== undefined ? await cancelRefusal(response, options.cancel) : null;
