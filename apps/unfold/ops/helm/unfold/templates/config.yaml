@@ -1,3 +1,4 @@
+{{- if include "unfold.installs" . }}
 {{- $cfg := deepCopy .Values.config -}}
 {{- $_ := set $cfg "mode" .Values.mode -}}
 {{- $_ := set $cfg "dataDir" "/data/workbench" -}}
@@ -79,3 +80,4 @@ metadata:
   name: {{ include "unfold.name" . }}-config
 data:
   config.json: {{ toJson $cfg | quote }}
+{{- end }}

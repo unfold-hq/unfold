@@ -1,3 +1,9 @@
+{{- if not (include "unfold.installs" .) -}}
+install is false: this release checks the cluster and installs nothing. Run the check:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }} --logs
+Remove it afterwards:
+  helm uninstall {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- else -}}
 Unfold {{ .Chart.AppVersion }} runs in {{ .Values.mode }} mode as {{ include "unfold.name" . }} in namespace {{ .Release.Namespace }}.
 {{- if eq .Values.mode "demo" }}
 This is the deterministic demo: it makes no model calls and spends nothing.
@@ -20,4 +26,5 @@ storeKey.allowFileOnDataVolume is true and no store key Secret is set, so the ke
 links, sign-in grants and relay credentials sits in unfold.sqlite.key beside the database: one copy of
 the volume or of a backup opens them. Set storeKey.existingSecret or externalSecrets.storeKey:
 https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/operations/storage.md#the-store-key
+{{- end }}
 {{- end }}
