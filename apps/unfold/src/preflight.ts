@@ -1,7 +1,8 @@
+import type { ReachValues } from './preflight-reach.ts';
 import { checkSecrets, secretFact, type SecretFact, type SecretReference } from './preflight-secrets.ts';
 import type { KubernetesClient } from './runtime/kubernetes.ts';
 
-/** The chart values the preflight reads, at the paths a person sets them. The chart passes names and switches only, never a credential. */
+/** The chart values the preflight reads, at the paths a person sets them. The chart passes names, switches and addresses, never a credential. */
 export type PreflightValues = {
   mode: 'demo' | 'live';
   ingress: { enabled: boolean; className: string; host: string };
@@ -16,6 +17,7 @@ export type PreflightValues = {
   delivery: { enabled: boolean; runtimeClassName: string; namespace: string; createNamespace: boolean };
   externalSecrets: { enabled: boolean };
   secrets: SecretReference[];
+  reach: ReachValues;
   operatorTokenEnv?: string;
   passwordSignIn: boolean;
   ploeg: {
@@ -191,7 +193,7 @@ export function preflightReport(findings: Finding[], mode: PreflightValues['mode
     ...findings.flatMap(({ status, subject, found, fix }) => [`${status} ${subject}`, `     found: ${found}`, ...(fix ? [`     fix:   ${fix}`] : [])]),
     '',
     `${count('PASS')} passed, ${warned} to look at, ${failed} to fix.`,
-    'Not checked: whether a credential is accepted, whether the model gateway, forge and identity provider answer, and whether the network plugin enforces NetworkPolicy.',
+    'Not checked: the tracker, whether agent workspaces and workers reach the same addresses from their own namespaces, and whether the network plugin enforces NetworkPolicy.',
     failed ? 'Correct the values or the cluster, then run this check again.' : warned ? 'Nothing here stops the installation. Read the WARN lines before you install.' : 'The cluster has what these values name.',
   ].join('\n');
 }

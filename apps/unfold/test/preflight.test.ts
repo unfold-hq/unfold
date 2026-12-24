@@ -16,6 +16,7 @@ const values = (overrides: Partial<PreflightValues> = {}): PreflightValues => ({
   delivery: { enabled: false, runtimeClassName: 'kata', namespace: 'unfold-verifier', createNamespace: true },
   externalSecrets: { enabled: false },
   secrets: [],
+  reach: { models: [], issuers: [], forges: [], repositories: [], gitRewrites: [] },
   passwordSignIn: false,
   ploeg: { enabled: true, namesConsumers: true, executorTypes: [], runtimeClasses: [], monitoring: {} },
   ...overrides,

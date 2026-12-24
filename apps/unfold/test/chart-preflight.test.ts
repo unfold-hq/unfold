@@ -45,7 +45,7 @@ test('the check works before the values are complete, which the installation ref
 });
 
 test('the pod gets the values a person set at the paths the check reads, and no other', { skip }, () => {
-  const { passed } = preflight([...complete, '--set-json', 'extraEnv=[{"name":"OTHER","value":"not-for-the-check"}]', '--set', 'ploeg.executor.type=sandbox', '--set', 'ploeg.executor.runtimeClassName=kata', '--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"not-for-the-check","executorType":"keda","runtimeClassName":"gvisor","plan":[{"roles":[{"name":"builder","writes":true}]},{"roles":[{"name":"reviewer","sandbox":{"runtimeClassName":"kata"},"cap":"1"}]}]},{"name":"research"}]', '--set-json', 'ploeg.security.workerAdmission={"enabled":true,"runtimeClassNames":["kata","gvisor"]}', '--set', 'ploeg.monitoring.serviceMonitor.enabled=true']);
+  const { passed } = preflight([...complete, '--set-json', 'extraEnv=[{"name":"OTHER","value":"not-for-the-check"}]', '--set', 'ploeg.executor.type=sandbox', '--set', 'ploeg.executor.runtimeClassName=kata', '--set-json', 'ploeg.executor.teams=[{"name":"delivery","model":"coding","executorType":"keda","runtimeClassName":"gvisor","plan":[{"roles":[{"name":"builder","writes":true}]},{"roles":[{"name":"reviewer","sandbox":{"runtimeClassName":"kata"},"cap":"1"}]}]},{"name":"research"}]', '--set-json', 'ploeg.security.workerAdmission={"enabled":true,"runtimeClassNames":["kata","gvisor"]}', '--set', 'ploeg.monitoring.serviceMonitor.enabled=true']);
   assert.deepEqual(passed.ploeg, {
     enabled: true,
     namesConsumers: true,
@@ -96,6 +96,27 @@ test('credentials the configuration names come from the Secret that holds them',
   assert.deepEqual(at('workspaceGitSecretName'), ['unfold-workspaces/repository-readonly/username', 'unfold-workspaces/repository-readonly/password']);
   assert.deepEqual(at('workspaceAgentSecrets'), ['unfold-workspaces/package-registry']);
   assert.equal(passed.passwordSignIn, false);
+});
+
+test('the check calls the addresses the values name with the credentials that belong to them', { skip }, () => {
+  const { reach } = preflight([...complete, '--set', 'config.auth.oidc.issuer=https://idp.example/o/unfold/', '--set', 'ploeg.operator.personTokens.issuer=https://idp.example/o/ploeg/', '--set', 'ploeg.executor.forgejo.publicUrl=https://forge.example', '--set-json', 'ploeg.executor.workerAuth.additionalLLMPolicies=[{"team":"delivery","role":"operator","budgetUsd":5,"models":["openai/review"],"ttl":"4h"}]']).passed;
+  const here = (name: string, key: string) => ({ namespace: 'unfold', name, key });
+  assert.deepEqual(reach, {
+    gateway: { url: 'http://litellm.ai.svc:4000', key: here('agent-litellm-master', 'LITELLM_MASTER_KEY') },
+    inferenceUrl: 'https://gateway.internal.example/v1',
+    models: [
+      { value: 'config.models[0].modelId', alias: 'replace-with-your-litellm-model-alias' },
+      { value: 'ploeg.executor.teams[0].model', alias: 'coding' },
+      { value: 'ploeg.executor.workerAuth.additionalLLMPolicies[0].models[0]', alias: 'review' },
+    ],
+    issuers: [{ value: 'config.auth.oidc.issuer', url: 'https://idp.example/o/unfold/' }, { value: 'ploeg.operator.personTokens.issuer', url: 'https://idp.example/o/ploeg/' }],
+    forges: [{ value: 'ploeg.executor.forgejo.publicUrl', kind: 'forgejo', url: 'https://forge.example', token: here('agent-builder-token', 'FORGEJO_TOKEN') }],
+    repositories: [{ id: 'application', url: 'https://forge.example/organization/application.git', baseBranch: 'main' }],
+    repositoryCredential: { namespace: 'unfold-workspaces', name: 'repository-readonly' },
+    gitRewrites: [{ url: 'http://forgejo-http.forge.svc.cluster.local:3000/', insteadOf: 'https://forge.example/' }],
+    database: here('ploeg-app', 'uri'),
+  });
+  assert.deepEqual(preflight(['--set', 'ploeg.enabled=false']).passed.reach, { models: [], issuers: [], forges: [], repositories: [], gitRewrites: [] }, 'the demo reaches nothing');
 });
 
 test('the check may read the Secrets the values name, one by one, and no other', { skip }, () => {
