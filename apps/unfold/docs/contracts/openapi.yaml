@@ -5421,7 +5421,7 @@ paths:
                         name: { type: string }
                         projectId: { type: [string, 'null'] }
                         team: { type: [string, 'null'] }
-                        webhook: { type: string, enum: [present, missing, unreadable, unresolved, unchecked] }
+                        webhook: { type: string, enum: [present, undelivered, missing, unreadable, unresolved, unchecked] }
                   unrouted:
                     type: array
                     items:

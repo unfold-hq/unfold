@@ -45,6 +45,7 @@ function webhookCheck(board) {
   const name = trackerNames[board.tracker] || board.tracker;
   const cases = {
     present: { status: 'ok', text: `${name} tells Ploeg when a task here is assigned to a Team.` },
+    undelivered: { status: 'problem', text: `The newest task assigned here did not reach Ploeg through the webhook in ${name}. Ploeg also looks for assigned tasks every ten minutes, so work here starts late.`, fix: `Check that the webhook has Ploeg’s address and that ${name} can reach it. If Ploeg was restarting at that moment, nothing is wrong. This goes away within ten minutes of the next task that does arrive.` },
     missing: { status: 'problem', text: 'Assigning a task to a Team here does nothing: the board has no webhook that tells Ploeg.', fix: 'Ploeg’s tracker wiring registers it every 15 minutes once Ploeg’s bot is shared into the board as an admin. Otherwise add a webhook for task.assignee.created to Ploeg’s /webhooks/tracker/vikunja.' },
     unreadable: { status: 'problem', text: 'Ploeg’s bot cannot read this board, so Ploeg cannot check or register its webhook.', fix: 'Share Ploeg’s bot into the board as an admin.' },
     unresolved: { status: 'problem', text: `No ${name} project has this name, so Ploeg routes nothing from it.`, fix: 'Rename the entry in Ploeg’s routing to match the board, or pin its id.' },
