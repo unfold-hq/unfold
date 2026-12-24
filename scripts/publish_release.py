@@ -3,16 +3,29 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 from pathlib import Path
 
+from extension_version import PAUSED as MARKETPLACE_PAUSED, extension_version
 from release_floors import refuse_occupied
-from release_registry import Registry, command, copy_chart, copy_image, digest, request, require_same
+from release_registry import GITHUB_SOURCE, Registry, command, digest, request, require_same, verify_image, verify_keyless, verify_keyless_signature
 
 
 ROOT = Path(__file__).resolve().parent.parent
-FORGEJO = 'https://forgejo.webgrip.dev/api/v1/repos/webgrip/unfold'
-GITHUB = 'https://api.github.com/repos/webgrip/unfold'
+HOME_REPOSITORY = 'unfold-hq/unfold'
+HOME = f'https://api.github.com/repos/{HOME_REPOSITORY}'
+HOME_REGISTRY = 'ghcr.io'
+HOME_NAMESPACE = 'unfold-hq'
+EXTENSION_MANIFEST = ROOT / 'apps/unfold/extensions/vscode/package.json'
+OPEN_VSX_SCAN_DEADLINE = 1200
+OPEN_VSX_POLL_INTERVAL = 30
+MARKETPLACE_QUERY = 'https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery'
+MARKETPLACE_VSIX = 'Microsoft.VisualStudio.Services.VSIXPackage'
+MARKETPLACE_PRERELEASE = 'Microsoft.VisualStudio.Code.PreRelease'
+MARKETPLACE_INCLUDE_VERSIONS_FILES_PROPERTIES = 0x1 | 0x2 | 0x10
+MARKETPLACE_VALIDATION_DEADLINE = 1200
+MARKETPLACE_POLL_INTERVAL = 30
 RETIRED_PUBLISHERS = {
     'ploeg': 'Unfold no longer versions or publishes Ploeg: github.com/ploeg-hq/ploeg releases it from 0.1.0, and Unfold pins that source (system ADR-0019)',
 }
@@ -30,9 +43,23 @@ def git(*args, env=None, input=None):
 def release_tag(application, version):
     if application in RETIRED_PUBLISHERS:
         raise ValueError(RETIRED_PUBLISHERS[application])
-    if application != 'unfold' or not re.fullmatch(r'0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.([1-9][0-9]*)', version):
-        raise ValueError('Unfold publishes only Unfold, as 0.x.y-rc.N releases')
+    if application != 'unfold' or not re.fullmatch(r'0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.([1-9][0-9]*))?', version):
+        raise ValueError('Unfold publishes only Unfold, as 0.x.y-rc.N candidates and the 0.x.y releases promoted from them')
     return f'unfold-v{version}'
+
+
+def is_stable(version):
+    return '-' not in version
+
+
+def promoted_candidate(version):
+    tag = release_tag('unfold', version)
+    if not is_stable(version):
+        raise ValueError(f'{version} is a candidate, not a stable release')
+    candidates = git('tag', '--points-at', f'{tag}^{{commit}}', '--list', f'{tag}-rc.*').split()
+    if len(candidates) != 1:
+        raise RuntimeError(f'{tag} must name the commit of exactly one of its candidates, and that commit has {candidates or "none"}; a stable release is a promoted candidate')
+    return candidates[0].removeprefix('unfold-v')
 
 
 def publishable_tag(application, version):
@@ -41,124 +68,142 @@ def publishable_tag(application, version):
     return tag
 
 
-def link_package(name, token):
-    packages = api(f'https://forgejo.webgrip.dev/api/v1/packages/webgrip?type=container&q={urllib.parse.quote(name)}&limit=50', token) or []
-    linked = {(package.get('repository') or {}).get('full_name') for package in packages if package['name'] == name}
-    if linked == {'webgrip/unfold'}:
-        return
-    path = f'https://forgejo.webgrip.dev/api/v1/packages/webgrip/container/{urllib.parse.quote(name, safe="")}/-'
-    try:
-        if linked - {None}:
-            api(f'{path}/unlink', token, 'POST')
-        api(f'{path}/link/unfold', token, 'POST')
-    except RuntimeError as error:
-        print(f'::warning::package {name} stays linked to {", ".join(sorted(r for r in linked if r)) or "no repository"}: {error}', file=sys.stderr)
+def extension_identity():
+    manifest = json.loads(EXTENSION_MANIFEST.read_text(encoding='utf-8'))
+    return manifest['publisher'], manifest['name']
 
 
-def fetch_asset(asset, token):
+def open_vsx_extension(version):
+    namespace, name = extension_identity()
+    version = extension_version(version)
+    url = f'https://open-vsx.org/api/{namespace}/{name}/{version}'
+    deadline = time.monotonic() + OPEN_VSX_SCAN_DEADLINE
+    while True:
+        extension = api(url, '', missing=True)
+        if extension is not None:
+            return extension
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f'Open VSX still does not serve {namespace}.{name} {version} after {OPEN_VSX_SCAN_DEADLINE} seconds; check its publish scan at https://open-vsx.org/extension/{namespace}/{name}')
+        print(f'Open VSX does not serve {namespace}.{name} {version} yet; it is still scanning the published VSIX', file=sys.stderr)
+        time.sleep(OPEN_VSX_POLL_INTERVAL)
+
+
+def marketplace_versions():
+    query = {'filters': [{'criteria': [{'filterType': 7, 'value': '.'.join(extension_identity())}]}], 'flags': MARKETPLACE_INCLUDE_VERSIONS_FILES_PROPERTIES}
+    body, _ = request(MARKETPLACE_QUERY, method='POST', data=json.dumps(query).encode(), headers={'Content-Type': 'application/json', 'Accept': 'application/json;api-version=7.2-preview.1'})
+    extensions = json.loads(body)['results'][0]['extensions']
+    return extensions[0]['versions'] if extensions else []
+
+
+def marketplace_extension(version):
+    namespace, name = extension_identity()
+    wanted = extension_version(version)
+    deadline = time.monotonic() + MARKETPLACE_VALIDATION_DEADLINE
+    while True:
+        listed = next((v for v in marketplace_versions() if v['version'] == wanted and not v.get('targetPlatform')), None)
+        if listed is not None and listed.get('flags') == 'validated':
+            return listed
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f'The Visual Studio Marketplace still does not serve a validated {namespace}.{name} {wanted} for {version} after {MARKETPLACE_VALIDATION_DEADLINE} seconds; check https://marketplace.visualstudio.com/manage/publishers/{namespace}')
+        print(f'The Visual Studio Marketplace does not serve a validated {namespace}.{name} {wanted} yet; it is still validating the published VSIX', file=sys.stderr)
+        time.sleep(MARKETPLACE_POLL_INTERVAL)
+
+
+def marketplace_download(listed):
+    url = next(f['source'] for f in listed['files'] if f['assetType'] == MARKETPLACE_VSIX)
+    if urllib.parse.urlsplit(url).scheme != 'https':
+        raise RuntimeError('Unexpected Marketplace download URL')
+    return url
+
+
+def marketplace_prerelease(listed):
+    return any(p['key'] == MARKETPLACE_PRERELEASE and p['value'] == 'true' for p in listed.get('properties', []))
+
+
+def fetch_asset(asset):
     url = asset['browser_download_url']
     parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme != 'https' or parsed.netloc not in {'forgejo.webgrip.dev', 'github.com'}:
+    if parsed.scheme != 'https' or parsed.netloc != 'github.com':
         raise RuntimeError('Unexpected release asset host')
-    data, _ = request(url, headers={'Authorization': 'Bearer ' + token} if parsed.netloc == 'forgejo.webgrip.dev' else {})
+    data, _ = request(url)
     return data
 
 
-def attach_forgejo(release, name, content, token):
-    existing = next((a for a in release.get('assets', []) if a['name'] == name), None)
-    if existing:
-        require_same(digest(fetch_asset(existing, token)), digest(content), name)
-        return
-    boundary = 'unfold-release-' + hashlib.sha256(content).hexdigest()
-    body = f'--{boundary}\r\nContent-Disposition: form-data; name="attachment"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + content + f'\r\n--{boundary}--\r\n'.encode()
-    request(f'{FORGEJO}/releases/{release["id"]}/assets?name={urllib.parse.quote(name)}', method='POST', data=body, headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'multipart/form-data; boundary=' + boundary})
-
-
-def github_release(tag, token):
-    target = api(f'{GITHUB}/releases/tags/{tag}', token, missing=True)
+def github_release(tag, token, repository=HOME):
+    target = api(f'{repository}/releases/tags/{tag}', token, missing=True)
     if target is not None:
         return target
-    drafts = [r for r in api(f'{GITHUB}/releases?per_page=100', token) if r['draft'] and r['tag_name'] == tag]
+    drafts = [r for r in api(f'{repository}/releases?per_page=100', token) if r['draft'] and r['tag_name'] == tag]
     return drafts[0] if drafts else None
 
 
-def fetch_github_asset(asset, token, draft):
+def fetch_github_asset(asset, token, draft, repository=HOME):
     if not draft:
-        return fetch_asset(asset, token)
-    if not asset['url'].startswith(GITHUB + '/releases/assets/'):
+        return fetch_asset(asset)
+    if not asset['url'].startswith(repository + '/releases/assets/'):
         raise RuntimeError('Unexpected GitHub asset URL')
     data, _ = request(asset['url'], headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/octet-stream'})
     return data
 
 
-def mirror_release(tag, source, forge_token, github_token, publish=True):
-    remote = git('ls-remote', 'https://github.com/webgrip/unfold.git', f'refs/tags/{tag}', f'refs/tags/{tag}^{{}}')
-    refs = dict((line.split()[1], line.split()[0]) for line in remote.splitlines())
-    actual = refs.get(f'refs/tags/{tag}^{{}}', refs.get(f'refs/tags/{tag}'))
-    require_same(actual, git('rev-parse', f'{tag}^{{commit}}'), 'GitHub Unfold release source')
-    target = github_release(tag, github_token)
-    expected = {'tag_name': tag, 'name': source['name'], 'body': source['body'], 'prerelease': True}
-    if target is None:
-        target = api(f'{GITHUB}/releases', github_token, 'POST', {**expected, 'draft': True})
-    else:
-        for key in expected:
-            require_same(target[key], expected[key], f'GitHub release {key}')
-    for asset in source.get('assets', []):
-        content = fetch_asset(asset, forge_token)
-        existing = next((a for a in target['assets'] if a['name'] == asset['name']), None)
-        if existing:
-            require_same(digest(fetch_github_asset(existing, github_token, target['draft'])), digest(content), 'GitHub asset ' + asset['name'])
-            continue
-        if not target['draft']:
-            raise RuntimeError(f'GitHub release {tag} is already published without {asset["name"]}; immutable releases take assets only while they are drafts')
-        upload = target['upload_url'].split('{')[0]
-        if urllib.parse.urlsplit(upload).netloc != 'uploads.github.com':
-            raise RuntimeError('Unexpected GitHub upload host')
-        request(upload + '?' + urllib.parse.urlencode({'name': asset['name']}), method='POST', data=content, headers={'Authorization': 'Bearer ' + github_token, 'Content-Type': 'application/octet-stream'})
-    if target['draft'] and publish:
-        target = api(f'{GITHUB}/releases/{target["id"]}', github_token, 'PATCH', {'draft': False, 'make_latest': 'false'})
-    return target['html_url']
+def attach_github(release, name, content, token, repository=HOME):
+    existing = next((a for a in release['assets'] if a['name'] == name), None)
+    if existing:
+        require_same(digest(fetch_github_asset(existing, token, release['draft'], repository)), digest(content), 'GitHub asset ' + name)
+        return
+    if not release['draft']:
+        raise RuntimeError(f'GitHub release {release["tag_name"]} is already published without {name}; immutable releases take assets only while they are drafts')
+    upload = release['upload_url'].split('{')[0]
+    if urllib.parse.urlsplit(upload).netloc != 'uploads.github.com':
+        raise RuntimeError('Unexpected GitHub upload host')
+    request(upload + '?' + urllib.parse.urlencode({'name': name}), method='POST', data=content, headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/octet-stream'})
+
+
+def verify_marketplace(version, asset, release, token, evidence):
+    listed = marketplace_extension(version)
+    require_same(marketplace_prerelease(listed), listed['version'] != version, 'Marketplace pre-release flag')
+    url = marketplace_download(listed)
+    data, _ = request(url)
+    require_same(digest(data), digest(fetch_github_asset(asset, token, release['draft'], HOME)), 'Marketplace VSIX')
+    evidence['marketplace'] = {'id': '.'.join(extension_identity()), 'version': listed['version'], 'pre_release': marketplace_prerelease(listed), 'sha256': hashlib.sha256(data).hexdigest(), 'url': url}
 
 
 def publish(application, version):
     tag = publishable_tag(application, version)
     revision = git('rev-parse', f'{tag}^{{commit}}')
     require_same(git('rev-parse', 'HEAD'), revision, 'publisher checkout')
-    forge_token = os.environ['WEBGRIP_CI_TOKEN']
-    github_token = os.environ['GHCR_TOKEN']
-    source_release = api(f'{FORGEJO}/releases/tags/{tag}', forge_token)
-    if source_release['draft']:
-        raise RuntimeError('Cannot publish a draft release')
-    source = Registry('harbor.webgrip.dev', os.environ['HARBOR_ROBOT_USER'], os.environ['HARBOR_ROBOT_TOKEN'])
-    targets = [Registry('forgejo.webgrip.dev', 'webgrip-ci', forge_token), Registry('ghcr.io', os.environ['GHCR_USERNAME'], github_token)]
-    images = ['unfold', 'unfold-agent']
-    chart = 'unfold'
-    evidence = {'schema_version': 1, 'tag': tag, 'source': 'https://github.com/webgrip/unfold', 'revision': revision, 'images': [], 'charts': []}
-    for target in targets:
-        for name in images:
-            reference = copy_image(source, target, f'webgrip/{name}', version, revision)
-            evidence['images'].append({'name': name, 'source': f'{source.host}/webgrip/{name}@{reference}', 'target': f'{target.host}/webgrip/{name}@{reference}'})
-            if target.host == 'forgejo.webgrip.dev':
-                link_package(name, forge_token)
-        reference = copy_chart(source, target, f'webgrip/charts/{chart}', version)
-        evidence['charts'].append({'name': chart, 'source': f'{source.host}/webgrip/charts/{chart}@{reference}', 'target': f'{target.host}/webgrip/charts/{chart}@{reference}'})
-        if target.host == 'forgejo.webgrip.dev':
-            link_package('charts/' + chart, forge_token)
-    anonymous = Registry('ghcr.io')
-    for artifact in evidence['images'] + evidence['charts']:
-        if not artifact['target'].startswith('ghcr.io/'):
-            continue
-        path, reference = artifact['target'].removeprefix('ghcr.io/').split('@')
-        require_same(digest(anonymous.manifest(path, version)), reference, 'anonymous public pull')
-    extension = api(f'https://open-vsx.org/api/webgrip/unfold/{version}', '')
-    require_same(extension['version'], version, 'Open VSX version')
-    vsix = next(a for a in source_release['assets'] if a['name'] == f'unfold-{version}.vsix')
+    token = os.environ['GITHUB_TOKEN']
+    release = github_release(tag, token, HOME)
+    if release is None:
+        raise RuntimeError(f'{HOME_REPOSITORY} has no release for {tag}; the release train files it as a draft')
+    anonymous = Registry(HOME_REGISTRY)
+    built = promoted_candidate(version) if is_stable(version) else version
+    evidence = {'schema_version': 2, 'tag': tag, 'source': GITHUB_SOURCE, 'revision': revision, 'images': [], 'charts': []}
+    if is_stable(version):
+        evidence['candidate'] = f'unfold-v{built}'
+    for name in ['unfold', 'unfold-agent']:
+        repository = f'{HOME_NAMESPACE}/{name}'
+        reference = verify_image(anonymous, repository, version, revision, GITHUB_SOURCE, built)
+        verify_keyless_signature(f'{HOME_REGISTRY}/{repository}@{reference}')
+        evidence['images'].append({'name': name, 'reference': f'{HOME_REGISTRY}/{repository}@{reference}'})
+    chart = f'{HOME_NAMESPACE}/charts/unfold'
+    reference = digest(anonymous.manifest(chart, version))
+    verify_keyless(f'{HOME_REGISTRY}/{chart}@{reference}')
+    evidence['charts'].append({'name': 'unfold', 'reference': f'{HOME_REGISTRY}/{chart}@{reference}'})
+    extension = open_vsx_extension(version)
+    require_same(extension['version'], extension_version(version), 'Open VSX version')
+    vsix = next((a for a in release['assets'] if a['name'] == f'unfold-{version}.vsix'), None)
+    if vsix is None:
+        raise RuntimeError(f'{tag} has no unfold-{version}.vsix; the extension job attaches it before Open VSX gets it')
     data, _ = request(extension['files']['download'])
-    require_same(digest(data), digest(fetch_asset(vsix, forge_token)), 'Open VSX VSIX')
-    evidence['extension'] = {'version': version, 'sha256': hashlib.sha256(data).hexdigest(), 'url': extension['files']['download']}
-    attach_forgejo(source_release, f'release-artifacts-{application}.json', (json.dumps(evidence, indent=2) + '\n').encode(), forge_token)
-    source_release = api(f'{FORGEJO}/releases/tags/{tag}', forge_token)
-    print(mirror_release(tag, source_release, forge_token, github_token))
+    require_same(digest(data), digest(fetch_github_asset(vsix, token, release['draft'], HOME)), 'Open VSX VSIX')
+    evidence['extension'] = {'id': '.'.join(extension_identity()), 'version': extension['version'], 'sha256': hashlib.sha256(data).hexdigest(), 'url': extension['files']['download']}
+    if not MARKETPLACE_PAUSED:
+        verify_marketplace(version, vsix, release, token, evidence)
+    attach_github(release, f'release-artifacts-{application}.json', (json.dumps(evidence, indent=2) + '\n').encode(), token, HOME)
+    if release['draft']:
+        release = api(f'{HOME}/releases/{release["id"]}', token, 'PATCH', {'draft': False, 'make_latest': 'true' if is_stable(version) else 'false'})
+    print(release['html_url'])
     print(json.dumps(evidence, indent=2))
 
 

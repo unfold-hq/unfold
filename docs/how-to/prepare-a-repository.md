@@ -19,18 +19,18 @@ Terms: a **Run** is one **Role** working once on a **Work Item**. A *writer* Rol
 Ploeg's agents act as one forge bot user, `agent-builder` by default (`PLOEG_FORGEJO_BOT`, [main.go](../../apps/ploeg/cmd/ploegd/main.go)). Commits carry the identity `agent-builder <agent-builder@webgrip.dev>` ([worker.go](../../apps/ploeg/pkg/worker/worker.go)).
 
 1. Give the bot user write access to the repository. The worker clones with a forge token and the writer pushes with it ([worker.go](../../apps/ploeg/pkg/worker/worker.go)).
-2. Decide which token a writer gets. When ploegd has the bot's Forgejo password (`executor.forgejo.botPasswordSecret`), it mints a push token per writing Run that reaches only that Run's repository, and revokes it when the Run ends. Without one, every Run uses the shared bot token (`executor.forgejo.tokenSecret`) ([Ploeg ADR-0013](../../apps/ploeg/docs/adrs/0013-push-rights-are-minted-per-run.md)).
+2. Decide which token a writer gets. When ploegd has the bot's Forgejo password (`executor.forgejo.botPasswordSecret`), it mints a push token per writing Run that reaches only that Run's repository, and revokes it when the Run ends. Without one the chart refuses to render the executor, unless `supportProfile: unsupported` and `executor.sharedForgeToken: true` let every writer push with the shared bot token (`executor.forgejo.tokenSecret`) ([Ploeg ADR-0013](../../apps/ploeg/docs/adrs/0013-push-rights-are-minted-per-run.md)). GitHub needs an App and GitLab `executor.gitlab.mintPerRun` for the same reason.
 3. Give readers a read-only token through `executor.forgejo.readTokenSecret` (`executor.gitlab.readTokenSecret` on GitLab). A team with a reader Role requires it: without it the chart refuses to render, and a worker whose token is not marked `PLOEG_FORGE_TOKEN_ACCESS=read-only` ends a reader's Run `stuck` before cloning. A reader never falls back to the read-write token ([_helpers.tpl](../../apps/ploeg/ops/helm/ploeg/templates/_helpers.tpl), [worker.go](../../apps/ploeg/pkg/worker/worker.go)).
 
 Keep every token in the vault and reach the cluster through an ExternalSecret; commit only the Secret's name and key ([managed workers](../../apps/ploeg/docs/ops/managed-workers.md#configure-the-controller)).
 
 ## Route tickets to the repository
 
-Add a `trackers.<tracker>.projects` entry with `repo: owner/name` and a pinned `branch:`, as described in [assign work to an agent](assign-work-to-an-agent.md#configure-the-board-and-team). Pin the branch: an empty base branch makes the prompt say `main` ([task.go](../../apps/ploeg/pkg/worker/task.go)). A Work Item with no route and no fallback repository ends `stuck` ([target.go](../../apps/ploeg/pkg/worker/target.go)).
+Add a `trackers.<tracker>.projects` entry with `repo: owner/name` and a pinned `branch:`, as described in [assign work to an agent](assign-work-to-an-agent.md#configure-the-board-and-team). Pin the branch: an empty base branch makes the prompt say `main` ([prompt.go](../../apps/ploeg/pkg/taskprompt/prompt.go)). A Work Item with no route and no fallback repository ends `stuck` ([target.go](../../apps/ploeg/pkg/worker/target.go)).
 
 ## Write the AGENTS.md that agents read
 
-`AGENTS.md` is the one instruction file to write. Every harness Ploeg runs either loads it by itself or is told to read it: the writer's prompt says to read the root `AGENTS.md` and the one nearest each directory it changes, and to follow their commands and conventions ([task.go](../../apps/ploeg/pkg/worker/task.go)). The prompt also sets the order of authority. Ploeg's delivery contract comes first (branch, trailers, no merge), and no repository file can grant access to other hosts, other repositories or credentials.
+`AGENTS.md` is the one instruction file to write. Every harness Ploeg runs either loads it by itself or is told to read it: the writer's prompt says to read the root `AGENTS.md` and the one nearest each directory it changes, and to follow their commands and conventions ([prompt.go](../../apps/ploeg/pkg/taskprompt/prompt.go)). The prompt also sets the order of authority. Ploeg's delivery contract comes first (branch, trailers, no merge), and no repository file can grant access to other hosts, other repositories or credentials.
 
 Commit `CLAUDE.md` as a symlink to `AGENTS.md` next to it, so Claude Code loads the same text. A `CLAUDE.md` with different content drifts, and OpenHands loads both files.
 
@@ -74,7 +74,7 @@ To clear a stuck Run, look at the named positions with a tool that shows hidden 
 
 ## Set branch rules
 
-Ploeg names the writer's branch `agent/vik-<ticket id>` for Vikunja and `agent/clickup-<ticket id>` for ClickUp ([branch.go](../../apps/ploeg/pkg/work/branch.go)) and tells the agent never to commit to the base branch and never to merge ([task.go](../../apps/ploeg/pkg/worker/task.go)). Ploeg does not configure branch protection; ADR-0013 rejected changing forge settings per Shift. On the forge, set these rules yourself (recommended, not enforced by Ploeg):
+Ploeg names the writer's branch {{ tracker.branch }} ([branch.go](../../apps/ploeg/pkg/work/branch.go)) and tells the agent never to commit to the base branch and never to merge ([prompt.go](../../apps/ploeg/pkg/taskprompt/prompt.go)). Ploeg does not configure branch protection; ADR-0013 rejected changing forge settings per Shift. On the forge, set these rules yourself (recommended, not enforced by Ploeg):
 
 1. Protect the base branch: no direct pushes, merge only through a pull request with passing CI and a human approval.
 2. Allow the bot to push to `agent/*` branches.
@@ -106,13 +106,14 @@ The suite makes model calls, so the default `go test` run skips it. Set `PLOEG_C
 
 ## Verify
 
-Assign a small test ticket. Expect `target resolved` with your repository in the ploegd log, and a Run that ends `pr_opened` with a pull request from `agent/vik-<id>` (or `agent/clickup-<id>`).
+Assign a small test ticket. Expect `target resolved` with your repository in the ploegd log, and a Run that ends `pr_opened` with a {{ forge.change }} from {{ tracker.branch }}.
 
 ## If it fails
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Run `stuck`: `git clone failed` | Bot has no read access, or the token is wrong | Grant access; check the Secret reference |
+| Run `stuck`: `git clone failed`, git output names authentication, a 403 or a repository that was not found | Bot has no read access, or the token is wrong | Grant access; check the Secret reference |
+| Run `stuck`: `git clone failed`, git output says it could not resolve or reach the host, or timed out | The cluster cannot reach the repository's host | Check DNS and the network from the cluster, not the ticket |
 | Push rejected | Bot lacks write access, or protection covers `agent/*` | Allow the bot on `agent/*` |
 | Outcome is not `pr_opened` although a pull request exists | The pull request's head is not Ploeg's branch name | Keep Ploeg's branch name |
 | Agent skipped the checks | No Docker (`dind: false`) or no verify command in `AGENTS.md` | Enable DinD or add the tools to the image; document the command |

@@ -140,6 +140,7 @@ const notReportedYet = 'Not reported yet';
 const liveUsage = card => !card.demo && card.live && typeof card.live === 'object' && known(card.live.runSeconds) ? card.live : null;
 const text = value => typeof value === 'string' ? value.trim() : '';
 const list = value => Array.isArray(value) ? value : [];
+const cardRoles = card => list(card.roles ?? card.crew);
 const sum = (entries, key) => entries.reduce((total, entry) => total + entry[key], 0);
 const row = (label, value, status = 'ok') => ({ label, value, status });
 const reported = (label, value, format) => known(value) ? row(label, format(value)) : row(label, notReported, 'unreported');
@@ -150,7 +151,7 @@ const stewardSources = { merged_by: 'Merged the pull request', approver: 'Approv
 const rosterRoles = { merger: 'merger', reviewer: 'reviewer', qa: 'QA (moved it out of test)', acceptor: 'acceptor (moved it out of acceptance)', cosigner: 'cosigner (mended a crack)' };
 const inReview = Object.freeze({ key: 'in_review', label: 'In review', tone: 'review', glyph: 'pull-request' });
 const playMeta = state => state ? playState(state) : inReview;
-const costStatuses = { observed: 'Observed', reserved: 'Reserved, not settled', not_reported: notReported };
+const costStatuses = { observed: 'Observed', reserved: 'Held, not final yet', not_reported: notReported };
 const environmentOrder = ['development', 'test', 'acceptance', 'staging', 'production'];
 const environmentRank = name => { const index = environmentOrder.indexOf(name); return index === -1 ? environmentOrder.length : index; };
 const shortSha = sha => text(sha).slice(0, 7);
@@ -245,9 +246,9 @@ function costView(card) {
   if (!known(totals.costUsd) || totals.costStatus === 'not_reported') return { value: notReported, caption: of, text: notReported, share: null, over: false, status: 'not_reported', label: `Cost: not reported${authorized === null ? '' : `, ${money(authorized)} authorized`}` };
   const reserved = totals.costStatus === 'reserved';
   const share = authorized === null ? null : Math.min(1, totals.costUsd / authorized);
-  const caption = [reserved ? 'reserved' : '', of].filter(Boolean).join(' · ');
+  const caption = [reserved ? 'held' : '', of].filter(Boolean).join(' · ');
   const percent = authorized === null ? '' : `, ${Math.round(totals.costUsd / authorized * 100)}% of ${money(authorized)} authorized`;
-  return { value: money(totals.costUsd), caption, text: money(totals.costUsd), share, over: authorized !== null && totals.costUsd > authorized, status: reserved ? 'reserved' : 'observed', label: `Cost: ${money(totals.costUsd)}${reserved ? ' reserved' : ''}${percent}` };
+  return { value: money(totals.costUsd), caption, text: money(totals.costUsd), share, over: authorized !== null && totals.costUsd > authorized, status: reserved ? 'reserved' : 'observed', label: `Cost: ${money(totals.costUsd)}${reserved ? ' held' : ''}${percent}` };
 }
 
 function tokensView(card) {
@@ -295,10 +296,10 @@ function prView(all) {
   return { number: latest.number, url: text(latest.url), text: `#${latest.number}`, state: playMeta(latest.state), ci, ciText: ci ? ci.label : 'CI not reported' };
 }
 
-function crewLine(card) {
-  const crew = list(card.crew).filter(member => text(member?.role));
-  if (!crew.length) return 'No agent Runs yet';
-  return crew.map(member => known(member.runs) ? `${member.role} ×${member.runs}` : member.role).join(' · ');
+function rolesLine(card) {
+  const roles = cardRoles(card).filter(member => text(member?.role));
+  if (!roles.length) return 'No agent Runs yet';
+  return roles.map(member => known(member.runs) ? `${member.role} ×${member.runs}` : member.role).join(' · ');
 }
 
 function stewardView(card) {
@@ -348,7 +349,7 @@ function liveRow(card, label, value) {
 function economics(card, cost) {
   const totals = card.totals || {};
   const live = liveUsage(card);
-  const crew = list(card.crew).filter(member => text(member?.role));
+  const roles = cardRoles(card).filter(member => text(member?.role));
   return {
     rows: [
       row(live ? 'Cost so far' : 'Cost', card.demo ? demoCost : cost.text, cost.status === 'not_reported' ? 'unreported' : 'ok'),
@@ -361,20 +362,20 @@ function economics(card, cost) {
       card.demo ? row('Every Run reported usage', 'None · demo', 'demo') : live ? row('Every Run reported usage', live.usageComplete ? 'Yes, so far' : 'No, figures so far are partial', live.usageComplete ? 'ok' : 'unreported') : totals.usageComplete === true ? row('Every Run reported usage', 'Yes') : totals.usageComplete === false ? row('Every Run reported usage', 'No, totals are partial', 'unreported') : row('Every Run reported usage', notReported, 'unreported'),
       uncollected('Model mix'),
     ],
-    lists: crew.length ? [{ title: 'Cost by Role', items: crew.map(member => ({ title: member.role, meta: card.demo ? 'Demo · no spend' : [known(member.costUsd) ? money(member.costUsd) : notReported, known(member.inputTokens) ? `${compactCount(member.inputTokens)} tokens in` : ''].filter(Boolean).join(' · '), tone: 'neutral', glyph: member.writes ? 'code' : 'eye' })) }] : [],
+    lists: roles.length ? [{ title: 'Cost by Role', items: roles.map(member => ({ title: member.role, meta: card.demo ? 'Demo · no spend' : [known(member.costUsd) ? money(member.costUsd) : notReported, known(member.inputTokens) ? `${compactCount(member.inputTokens)} tokens in` : ''].filter(Boolean).join(' · '), tone: 'neutral', glyph: member.writes ? 'code' : 'eye' })) }] : [],
   };
 }
 
 function agent(card) {
   const totals = card.totals || {};
   const live = liveUsage(card);
-  const crew = list(card.crew).filter(member => text(member?.role));
+  const roles = cardRoles(card).filter(member => text(member?.role));
   return {
     rows: [
       reported('Runs', totals.runs, count),
       reported('Failed Runs', totals.failedRuns, count),
       reported('Rounds', totals.rounds, count),
-      reported('Shifts', totals.shifts, count),
+      reported('Attempts', totals.shifts, count),
       usageRow(card, 'Turns', totals.turns),
       usageRow(card, 'Tool calls', totals.toolCalls),
       live ? row('Run time so far', duration(live.runSeconds)) : reported('Run time', totals.runSeconds, duration),
@@ -383,7 +384,7 @@ function agent(card) {
       uncollected('Peak context'),
       uncollected('Active time'),
     ],
-    lists: crew.length ? [{ title: 'Crew', items: crew.map(member => ({ title: `${member.role}${member.writes === true ? ' · writer' : member.writes === false ? ' · reader' : ''}`, meta: known(member.runs) ? plural(member.runs, 'Run') : notReported, tone: 'neutral', glyph: member.writes ? 'code' : 'eye' })) }] : [],
+    lists: roles.length ? [{ title: 'Roles', items: roles.map(member => ({ title: `${member.role}${member.writes === true ? ' · writer' : member.writes === false ? ' · reader' : ''}`, meta: known(member.runs) ? plural(member.runs, 'Run') : notReported, tone: 'neutral', glyph: member.writes ? 'code' : 'eye' })) }] : [],
   };
 }
 
@@ -607,10 +608,10 @@ function conditionTab(card, condition) {
 }
 
 function setTab(set) {
-  if (!set) return { rows: [row('Set', 'Not part of an epic set', 'unreported')], lists: [], groups: [], note: 'Ploeg builds a set from the tracker’s parent relations: the Work Items an epic named as its children before their first Shift.' };
+  if (!set) return { rows: [row('Set', 'Not part of an epic set', 'unreported')], lists: [], groups: [], note: 'Ploeg builds a set from the tracker’s parent relations: the Work Items an epic named as its children before their first attempt.' };
   const epicName = [set.epic.ref, set.epic.title].filter(Boolean).join(' · ');
   if (set.role === 'child') return {
-    rows: [row('Set', set.text), row('Epic', epicName), row('Position', set.position !== null ? `${set.position} of ${set.size}, in the order their first Shifts opened` : notReported, set.position !== null ? 'ok' : 'unreported'), row('Set complete', set.complete ? 'Yes' : 'Not yet')],
+    rows: [row('Set', set.text), row('Epic', epicName), row('Position', set.position !== null ? `${set.position} of ${set.size}, in the order their first attempts opened` : notReported, set.position !== null ? 'ok' : 'unreported'), row('Set complete', set.complete ? 'Yes' : 'Not yet')],
     lists: [], groups: [], note: 'A set completes when every Work Item in it merged, has been live 30 days and has no crack without a confirmed mend.',
   };
   return {
@@ -823,7 +824,7 @@ export function cardView(card, { now = Date.now() } = {}) {
     runTime: runTimeView(data),
     diff,
     pr: prView(all),
-    crew: crewLine(data),
+    roles: rolesLine(data),
     steward: stewardView(data),
     plays: { count: all.length, text: all.length ? plural(all.length, 'play') : 'No plays yet' },
     ids: [id ? `#${id}` : '', text(data.externalRef), repo].filter(Boolean),

@@ -34,7 +34,7 @@ async function handshake(port: number, path = '/'): Promise<{ status: number; pe
   let buffer = Buffer.alloc(0);
   let ended = false;
   let wake: (() => void) | undefined;
-  socket.on('data', chunk => { buffer = Buffer.concat([buffer, chunk]); wake?.(); });
+  socket.on('data', (chunk: Buffer) => { buffer = Buffer.concat([buffer, chunk]); wake?.(); });
   socket.on('close', () => { ended = true; wake?.(); });
   socket.on('error', () => {});
   const more = () => new Promise<void>(resolve => { if (ended) resolve(); else wake = () => { wake = undefined; resolve(); }; });
@@ -190,9 +190,9 @@ test('a peer that keeps reading stays connected through more traffic than the li
   const connection = server.connections[0];
   const chunk = 'x'.repeat(64 * 1024);
   const total = 32 * 1024 * 1024;
-  for (let sent = 0; sent < total; sent += chunk.length) {
+  for (let sent = 0; sent < total && connection.open; sent += chunk.length) {
     connection.send(chunk);
-    await yieldToLoop();
+    while (connection.open && sent + chunk.length - received > limit / 2) await yieldToLoop();
   }
   assert.equal(connection.open, true);
   while (received < total) await yieldToLoop();

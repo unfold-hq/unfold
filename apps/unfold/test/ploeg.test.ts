@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { PloegClient, contextInput, demoContextRefusal, nowStateCap, parseContextItem, validatePloeg, type PloegDetail } from '../src/ploeg.ts';
+import { PloegClient, PloegError, contextInput, demoContextRefusal, nowStateCap, parseCard, parseContextItem, validatePloeg, type PloegDetail } from '../src/ploeg.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { hashPassword } from '../src/auth.ts';
 import { application, configuration, login, request } from './api-support.ts';
@@ -25,7 +25,9 @@ async function upstream(t: TestContext) {
     const send = (data: unknown) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data as object }));
     if (url.pathname.endsWith('/teams')) { send({ teams: ploegDemo.teams }); return; }
     if (url.pathname.endsWith('/work-items')) {
-      const items = Object.values(details).map(detail => detail.item).filter(item => item.team === url.searchParams.get('team') && (!url.searchParams.has('state') || item.state === url.searchParams.get('state')) && BigInt(item.id) > BigInt(url.searchParams.get('after') || '0'));
+      const descending = url.searchParams.get('order') === 'desc';
+      const wanted = url.searchParams.get('state')?.split(',');
+      const items = Object.values(details).map(detail => detail.item).filter(item => item.team === url.searchParams.get('team') && (!wanted || wanted.includes(item.state)) && (descending ? !url.searchParams.has('before') || BigInt(item.id) < BigInt(url.searchParams.get('before')!) : BigInt(item.id) > BigInt(url.searchParams.get('after') || '0'))).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1) * (descending ? -1 : 1));
       const limit = Number(url.searchParams.get('limit') || 25);
       send({ items: items.slice(0, limit), nextCursor: items.length > limit ? items[limit - 1].id : null }); return;
     }
@@ -68,14 +70,15 @@ test('live operator projection reads all lanes, complete evidence and honest unk
   assert.equal(overview.lanes?.queued.items[0].id, '103');
   assert.deepEqual(overview.lanes?.awaiting_review.items.map(item => item.id), ['105']);
   assert(upstreamApi.seen.some(call => call.path.includes('state=awaiting_review')));
-  assert.equal(upstreamApi.seen.length, 6);
+  assert(upstreamApi.seen.some(call => /[?&]state=stale(&|$)/.test(call.path)), 'Stopped retrying is a lane of its own');
+  assert.equal(upstreamApi.seen.length, 8);
   await ploeg.overview(admin);
-  assert.equal(upstreamApi.seen.length, 6);
+  assert.equal(upstreamApi.seen.length, 8);
   await ploeg.overview(admin, undefined, true);
-  assert.equal(upstreamApi.seen.length, 12);
+  assert.equal(upstreamApi.seen.length, 16);
   upstreamApi.rotate();
   await ploeg.overview(admin);
-  assert.equal(upstreamApi.seen.length, 18, 'rotating the consumer credential invalidates cached scope');
+  assert.equal(upstreamApi.seen.length, 24, 'rotating the consumer credential invalidates cached scope');
   const detail = await ploeg.detail(admin, '101');
   assert.equal(detail.demo, false);
   assert.equal(detail.runs[0].costStatus, 'unknown');
@@ -109,10 +112,85 @@ test('HTTP projection authenticates and intersects local user mapping with deplo
   assert.equal((await request(server.url, '/api/ploeg?team=research', administrator)).status, 404);
   assert.equal((await request(server.url, '/api/ploeg/work-items?team=research', reader)).status, 404);
   assert.equal((await request(server.url, '/api/ploeg/work-items/101', { ...administrator, method: 'POST' })).status, 405);
-  assert.equal((await request(server.url, '/api/ploeg/work-items?team=delivery&after=1e4', reader)).status, 400);
+  assert.equal((await request(server.url, '/api/ploeg/work-items?team=delivery&cursor=1e4', reader)).status, 400);
   assert.equal((await request(server.url, '/api/ploeg/work-items?team=delivery&state=unknown', reader)).status, 400);
   assert.equal((await request(server.url, '/api/bootstrap', administrator)).text.includes(upstreamApi.token), false);
   assert.equal(server.app.store.listSessions().length, 0, 'reading external work must not create execution records');
+});
+
+test('a state filter of active asks Ploeg for leased, and a Work Item Ploeg sends as active comes back as leased', async t => {
+  const upstreamApi = await upstream(t);
+  const ploeg = client(upstreamApi.config);
+  const asked: string[] = [];
+  upstreamApi.intercept((req, res) => {
+    if (!req.url?.includes('work-items?')) return false;
+    asked.push(new URL(req.url, 'http://ploeg.test').searchParams.get('state') ?? '');
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', items: [{ ...upstreamApi.details['103'].item, state: 'active' }], nextCursor: null })); return true;
+  });
+  const page = await ploeg.items(admin, 'delivery', 'active', '0', true);
+  assert.deepEqual(asked, ['leased']);
+  assert.deepEqual(page.items.map(item => item.state), ['leased']);
+  await assert.rejects(ploeg.items(admin, 'delivery', 'borrowed'), /valid Ploeg state/);
+});
+
+test('the summary reads active and heldUsd from a newer Ploeg and leased and reservedUsd from the pinned one', async t => {
+  const upstreamApi = await upstream(t);
+  const older = summaryTeam('delivery', 2);
+  older.workItems.leased = 3;
+  const newer = structuredClone(older) as any;
+  newer.team = 'research';
+  newer.workItems.active = 3;
+  newer.spend.heldUsd = 0.5;
+  const newest = structuredClone(newer) as any;
+  newest.team = 'ops';
+  delete newest.workItems.leased;
+  delete newest.spend.reservedUsd;
+  upstreamApi.intercept((req, res) => {
+    const url = new URL(req.url!, 'http://fixture.invalid');
+    if (url.pathname.endsWith('/summary')) return reply(res, 200, { generatedAt: '2026-09-10T09:00:00Z', window: url.searchParams.get('window'), teams: [older, newer, newest], totals: {} });
+    if (url.pathname.endsWith('/unsettled-accounts')) return reply(res, 200, { generatedAt: '2026-09-10T09:00:00Z', accounts: [], totals: { runs: 0, heldUsd: 0 } });
+    return false;
+  });
+  const ploeg = new PloegClient({ ...configuration('/unused', 'live'), ploeg: { ...upstreamApi.config, teams: ['delivery', 'research', 'ops'] } });
+  const summary = await ploeg.summary(admin, '7d', true);
+  assert.deepEqual(summary.teams.map(team => [team.team, team.workItems.leased, team.spend.reservedUsd]), [['delivery', 3, 0.5], ['research', 3, 0.5], ['ops', 3, 0.5]]);
+});
+
+test('an Ask\'s spend keeps every Cost Status Ploeg reports, the observed of a newer Ploeg as well as the provisional of the pinned one', async t => {
+  const upstreamApi = await upstream(t);
+  let status = 'observed';
+  upstreamApi.intercept((req, res) => {
+    if (!req.url?.includes('/asks/')) return false;
+    return reply(res, 200, { schemaVersion: '1.0', ask: { state: 'finished', spend: { costStatus: status, usd: status === 'unknown' ? null : 0.01 } } });
+  });
+  const ploeg = client(upstreamApi.config);
+  for (status of ['observed', 'provisional', 'settled', 'unknown']) assert.equal((await ploeg.askSpend(admin, '101', 'a-1')).costStatus, status);
+});
+
+test('the open and closed lanes list newest first and page backwards with before', async t => {
+  const upstreamApi = await upstream(t);
+  for (let n = 0; n < 27; n++) {
+    const id = String(9007199254740993n + BigInt(n));
+    const detail = structuredClone(upstreamApi.details['103']);
+    detail.item.id = id; detail.item.state = n % 2 ? 'done' : 'queued'; detail.events = [];
+    upstreamApi.details[id] = detail;
+  }
+  const ploeg = client(upstreamApi.config);
+  const ids = (items: { id: string }[]) => items.map(item => BigInt(item.id));
+  const open = await ploeg.items(admin, 'delivery', 'open');
+  assert.equal(open.items[0].id, '9007199254741019');
+  assert(ids(open.items).every((id, index, all) => index === 0 || id < all[index - 1]), 'open is newest first');
+  assert(open.items.every(item => !['done', 'withdrawn'].includes(item.state)));
+  const closed = await ploeg.items(admin, 'delivery', 'closed');
+  assert.equal(closed.items[0].id, '9007199254741018');
+  assert(closed.items.every(item => ['done', 'withdrawn'].includes(item.state)));
+  assert(ids(closed.items).every((id, index, all) => index === 0 || id < all[index - 1]), 'closed is newest first');
+  const requests = upstreamApi.seen.filter(entry => entry.path.includes('/work-items?')).map(entry => new URL(entry.path, 'http://fixture.invalid').searchParams);
+  assert.deepEqual(requests.map(query => [query.get('order'), query.get('state'), query.has('after')]), [['desc', 'ingested,queued,leased,needs_human,awaiting_review,stale,proposed', false], ['desc', 'done,withdrawn', false]]);
+  const older = await ploeg.items(admin, 'delivery', 'open', open.nextCursor ?? open.items.at(-1)!.id);
+  assert(older.items.every(item => BigInt(item.id) < BigInt(open.items.at(-1)!.id)), 'the next page holds only older Work Items');
+  assert.equal(upstreamApi.seen.at(-1)?.path.includes(`before=${open.nextCursor ?? open.items.at(-1)!.id}`), true);
+  await assert.rejects(ploeg.items(admin, 'delivery', 'constructor'), /valid Ploeg state/, 'a filter name is never looked up on the prototype');
 });
 
 test('opaque bigint cursors paginate and unexpected team records or cross-item evidence fail closed', async t => {
@@ -419,6 +497,17 @@ test('the summary carries the Runs whose hold Ploeg cannot release, scoped and s
   assert.equal(all.body.unsettled.count, 4);
   assert.equal(all.body.unsettled.heldUsd, 13.5);
 
+  unsettled = res => reply(res, 200, { generatedAt: '2026-10-10T22:00:00Z', accounts: [{ ...unsettledAccount('264', '184', 'delivery', 0.25, '2026-10-10T20:01:39Z'), accountState: 'blocked' }], totals: { count: 1, heldUsd: 0.25 } });
+  const stuck = await request(server.url, '/api/ploeg/summary?window=24h&refresh=1', reader);
+  assert.equal(stuck.body.unsettledError, null, 'a blocked account Ploeg still holds is a valid row, not a malformed list');
+  assert.equal(stuck.body.unsettled.accounts[0].accountState, 'blocked');
+  assert.equal(stuck.body.unsettled.heldUsd, 0.25);
+
+  unsettled = res => reply(res, 200, { generatedAt: '2026-10-18T10:00:00Z', accounts: [{ ...unsettledAccount('301', '184', 'delivery', 0.05, '2026-10-18T08:00:00Z'), workItemId: null }], totals: { count: 1, heldUsd: 0.05 } });
+  const chatHold = await request(server.url, '/api/ploeg/summary?window=24h&refresh=1', reader);
+  assert.equal(chatHold.body.unsettledError, null, 'a Run outside any Work Item, such as a chat message (Ploeg ADR-0115), is a valid row');
+  assert.equal(chatHold.body.unsettled.accounts[0].workItemId, null);
+
   unsettled = res => { res.writeHead(503).end(); return true; };
   const failed = await request(server.url, '/api/ploeg/summary?window=7d&refresh=1', reader);
   assert.equal(failed.status, 200, 'a failed unsettled read never fails the summary');
@@ -511,7 +600,7 @@ test('the demo exercises every needs-you reason with Ploeg’s own sentences and
       assert(detail.body.runs.every((run: { startedAt: string | null; summary: string }) => run.startedAt === null && run.summary.startsWith('cancelled: shift closed (budget exhausted')), 'no Run started, so no model was called');
     }
     if (!closeReason.startsWith('run stuck:') && detail.body.runs.some((run: { outcome: string }) => run.outcome === 'stuck')) assert.match(closeReason, /^Illustrative /, `${item.id}: a stuck Run without a run-stuck close reason is the free-text escalation`);
-    if (closeReason === 'fix_round_cap_reached') assert.deepEqual(detail.body.runs.map((run: { round: number; verdict: string }) => [run.round, run.verdict]).reverse(), [[1, ''], [2, 'request_changes'], [3, ''], [4, 'request_changes']]);
+    if (closeReason === 'fix_round_cap_reached') assert.deepEqual(detail.body.runs.filter((run: { shadow?: boolean }) => !run.shadow).map((run: { round: number; verdict: string }) => [run.round, run.verdict]).reverse(), [[1, ''], [2, 'request_changes'], [3, ''], [4, 'request_changes']]);
     assert.equal(detail.body.events[0].action, 'work_item.needs_human', `${item.id}: the newest event is the park`);
   }
   const escalation = ploegDemo.details['101'];
@@ -646,7 +735,7 @@ test('Now rows carry the close reason, attempts, routing, priority and Shift mon
   assert.equal(row.infraFailures, 2);
   assert.equal(row.target, null, 'an unresolved repository stays null so the browser can say "Not routed"');
   assert.equal(row.closeReason, 'fix_round_cap_reached');
-  assert.deepEqual(row.latestShift, { round: 4, closeReason: 'fix_round_cap_reached', budgetUsd: 3, spentUsd: 2.5, reservedUsd: 0.25, closedAt: '2026-09-10T08:00:00Z' });
+  assert.deepEqual(row.latestShift, { round: 4, branch: 'demo/rounding-review', closeReason: 'fix_round_cap_reached', budgetUsd: 3, spentUsd: 2.5, reservedUsd: 0.25, closedAt: '2026-09-10T08:00:00Z' });
   assert.equal(row.spentUsd, 2.5, 'the existing spentUsd field is kept');
   for (const entry of now.waiting) {
     const source = upstreamApi.details[entry.id].item;
@@ -719,11 +808,11 @@ test('the demo Now projection names its limitation and never invents model calls
 function liveCard(id: string, team = 'delivery') {
   return {
     workItemId: id, title: 'Retry sandbox claims', externalRef: 'VIK-1612', url: 'https://tracker.example.test/tasks/1612', team,
-    target: { forge: 'forgejo', owner: 'webgrip', repo: 'glide' }, style: { skin: 'unfold-native', theme: null }, state: 'in_review',
+    target: { forge: 'forgejo', owner: 'acme', repo: 'unfold' }, style: { skin: 'unfold-native', theme: null }, state: 'in_review',
     rarity: 'legendary', finish: 'holo', grade: 9, condition: 'cracked',
     steward: { name: 'ryan', source: 'approver' }, roster: [{ name: 'ryan', roles: ['reviewer'] }],
-    crew: [{ role: 'builder', writes: true, runs: 3, costUsd: 0.58, inputTokens: 12100000, outputTokens: 88000 }],
-    plays: [{ number: 57, url: 'https://forge.example.test/webgrip/glide/pulls/57', state: 'open', shiftId: 113, branch: 'ploeg/138', headSha: 'abc', mergedAt: null, closedAt: null, additions: 214, deletions: 38, changedFiles: 6, ci: { state: 'success', checks: [{ context: 'verify', state: 'success' }] }, reviews: [{ reviewer: 'ryan', state: 'approved', receivedAt: '2026-10-01T10:30:00Z', headSha: 'abc' }] }],
+    roles: [{ role: 'builder', writes: true, runs: 3, costUsd: 0.58, inputTokens: 12100000, outputTokens: 88000 }],
+    plays: [{ number: 57, url: 'https://forge.example.test/acme/unfold/pulls/57', state: 'open', shiftId: 113, branch: 'ploeg/138', headSha: 'abc', mergedAt: null, closedAt: null, additions: 214, deletions: 38, changedFiles: 6, ci: { state: 'success', checks: [{ context: 'verify', state: 'success' }] }, reviews: [{ reviewer: 'ryan', state: 'approved', receivedAt: '2026-10-01T10:30:00Z', headSha: 'abc' }] }],
     totals: { costUsd: 0.58, authorizedUsd: 2, costStatus: 'observed', inputTokens: 12100000, outputTokens: 88000, usageComplete: false, runs: 3, failedRuns: 1, rounds: 1, shifts: 1, firstRunAt: '2026-10-01T09:00:00Z', lastRunAt: '2026-10-01T09:35:00Z', runSeconds: 2100 },
     events: [{ at: '2026-10-01T09:00:00Z', kind: 'minted', actor: 'team:delivery', detail: { secret: 'private', number: 57 } }],
     demo: false,
@@ -731,65 +820,69 @@ function liveCard(id: string, team = 'delivery') {
   };
 }
 
-test('the card proxy passes a contract grade and condition through validated, and nulls any other shape', async t => {
-  const upstreamApi = await upstream(t);
-  const ploeg = client(upstreamApi.config);
+function cardInput() { return { token: randomBytes(16).toString('hex'), cards: {} as Record<string, unknown> }; }
+async function parsedCard(input: ReturnType<typeof cardInput>, id: string) {
+  const card = parseCard(input.cards[id]);
+  if (card.workItemId !== id) throw new PloegError(404, 'ploeg_not_found', 'Ploeg work item not found in your authorized teams.');
+  return { card, demo: false };
+}
+
+test('the browser card parser passes a contract grade and condition through validated, and nulls any other shape', async () => {
+  const upstreamApi = cardInput();
   const grade = { formula: '2026.1', overall: 8.5, provisional: true, subgrades: { reliability: 10, durability: 8.5, delivery: 9, review: 8, extra: 3 }, label: null, qualifiers: ['HF', 'ZZ'], inputs: { secret: upstreamApi.token } };
   const condition = { state: 'mended', cracks: [{ id: 'c1', bug: { workItemId: 140, ref: 'VIK-1642', title: 'Lease renewal raced the watcher', note: 'x' }, severity: 'S2', share: 'primary', discovery: 'discovered', proposedAt: '2026-09-20T10:00:00Z', confirmedAt: '2026-09-21T10:00:00Z', confirmedBy: ['iris', 'sam'], disputed: false, mended: { at: '2026-09-25T10:00:00Z', by: 'ryan', pr: 68, bySteward: true } }] };
   upstreamApi.cards['101'] = { ...liveCard('101'), rarity: 'legendary', grade, condition };
-  const view = await ploeg.card(admin, '101');
+  const view = await parsedCard(upstreamApi, '101');
   assert.equal(view.card.rarity, null, 'a rarity that is a bare word is dropped');
   assert.deepEqual(view.card.grade, { formula: '2026.1', overall: 8.5, provisional: true, subgrades: { reliability: 10, durability: 8.5, delivery: 9, review: 8 }, label: null, qualifiers: ['HF'] }, 'known subgrades and qualifiers only; inputs are not passed on');
   assert.deepEqual(view.card.condition, { state: 'mended', cracks: [{ id: 'c1', bug: { workItemId: '140', ref: 'VIK-1642', title: 'Lease renewal raced the watcher' }, severity: 'S2', share: 'primary', discovery: 'discovered', proposedAt: '2026-09-20T10:00:00Z', confirmedAt: '2026-09-21T10:00:00Z', confirmedBy: ['iris', 'sam'], disputed: false, mended: { at: '2026-09-25T10:00:00Z', by: 'ryan', pr: 68, bySteward: true } }] });
   assert.equal(JSON.stringify(view).includes(upstreamApi.token), false);
   for (const [bad, why] of [[{ ...grade, overall: 8.4 }, 'off the half-step scale'], [{ ...grade, overall: 11 }, 'above 10'], [{ ...grade, label: 'platinum' }, 'an unknown label'], [{ ...grade, formula: '' }, 'no formula'], [{ ...grade, provisional: 'yes' }, 'a provisional flag that is not a boolean'], [9, 'a bare number']] as const) {
     upstreamApi.cards['101'] = { ...liveCard('101'), grade: bad };
-    assert.equal((await ploeg.card(admin, '101', true)).card.grade, null, `a grade with ${why} is dropped`);
+    assert.equal((await parsedCard(upstreamApi, '101')).card.grade, null, `a grade with ${why} is dropped`);
   }
   for (const [bad, why] of [[{ ...condition, state: 'shattered' }, 'an unknown state'], [{ ...condition, cracks: [{ ...condition.cracks[0], severity: 'S9' }] }, 'an unknown severity'], [{ ...condition, cracks: [{ ...condition.cracks[0], confirmedAt: 'soon' }] }, 'a time that is not a time'], ['cracked', 'a bare string']] as const) {
     upstreamApi.cards['101'] = { ...liveCard('101'), condition: bad };
-    assert.equal((await ploeg.card(admin, '101', true)).card.condition, null, `a condition with ${why} is dropped`);
+    assert.equal((await parsedCard(upstreamApi, '101')).card.condition, null, `a condition with ${why} is dropped`);
   }
   upstreamApi.cards['101'] = { ...liveCard('101'), grade: null, condition: null };
-  assert.deepEqual([(await ploeg.card(admin, '101', true)).card.grade, (await ploeg.card(admin, '101', true)).card.condition], [null, null]);
+  assert.deepEqual([(await parsedCard(upstreamApi, '101')).card.grade, (await parsedCard(upstreamApi, '101')).card.condition], [null, null]);
   const inputs = { reliability: { crackWeight: 0, reverted: false }, durability: { daysLive: 3, liveSince: '2026-10-01T12:00:00Z', reverts: 0, hotfixes: 0, survival: null }, delivery: { budgetShare: null, defectBounces: 0, extraPlays: 0, failedRuns: 0 }, review: { ciFirstGreen: null, findings: null, changeRequests: 2, reviewRounds: 3, reworkRounds: 1 }, notCollected: ['review.findings'], missing: ['delivery.budgetShare', 'nonsense'] };
   upstreamApi.cards['101'] = { ...liveCard('101'), grade: { ...grade, formula: '2026.3', qualifiers: [], inputs } };
-  const rated = (await ploeg.card(admin, '101', true)).card.grade;
+  const rated = (await parsedCard(upstreamApi, '101')).card.grade;
   assert.equal(rated?.formula, '2026.3');
   assert.deepEqual([rated?.inputs?.review.reworkRounds, rated?.inputs?.missing], [1, ['delivery.budgetShare']], 'rework rounds and the inputs Ploeg missed pass through, unknown names dropped');
   const { missing: _sent, ...older } = inputs;
   upstreamApi.cards['101'] = { ...liveCard('101'), grade: { ...grade, formula: '2026.2', qualifiers: [], inputs: older } };
-  assert.equal(Object.hasOwn((await ploeg.card(admin, '101', true)).card.grade?.inputs ?? {}, 'missing'), false, 'an older Ploeg that sends no missing list is not read as complete evidence');
+  assert.equal(Object.hasOwn((await parsedCard(upstreamApi, '101')).card.grade?.inputs ?? {}, 'missing'), false, 'an older Ploeg that sends no missing list is not read as complete evidence');
   upstreamApi.cards['101'] = { ...liveCard('101'), style: { skin: 'forge', theme: null } };
-  assert.deepEqual((await ploeg.card(admin, '101', true)).card.style, { skin: 'forge', theme: null }, 'a Work Target can choose the forge skin');
+  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.style, { skin: 'forge', theme: null }, 'a Work Target can choose the forge skin');
   upstreamApi.cards['101'] = { ...liveCard('101'), style: { skin: 'arcade', theme: null } };
-  assert.deepEqual((await ploeg.card(admin, '101', true)).card.style, { skin: 'arcade', theme: null }, 'a Work Target can choose a DOM skin pack');
+  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.style, { skin: 'arcade', theme: null }, 'a Work Target can choose a DOM skin pack');
 });
 
-test('the card proxy passes a contract rarity through (Ploeg ADR-0056, proposed), drops fields it does not know, and nulls a rarity it cannot read', async t => {
-  const upstreamApi = await upstream(t);
-  const ploeg = client(upstreamApi.config);
-  const rarity = { formula: '2026.1', predicted: 'epic', revealed: 'rare', tier: 'rare', score: 61.4, percentile: 91.2, cohort: { target: 'webgrip/glide', quarter: '2026Q4', size: 57, region: 'eu' }, inputs: { reach: { modules: 4, repos: 1 }, sensitive: { files: 2, paths: ['src/auth/session.ts', 'migrations/0042.sql'] }, novelty: { share: 0.5, files: 6, novel: 3 }, size: { countedLines: 252 }, set: null, truncated: false, notCollected: ['complexity', 'estimate'], secret: upstreamApi.token }, revealedAt: '2026-10-01T12:00:00Z', mood: 'shiny' };
+test('the browser card parser passes a contract rarity through, drops fields it does not know, and nulls a rarity it cannot read', async () => {
+  const upstreamApi = cardInput();
+  const rarity = { formula: '2026.1', predicted: 'epic', revealed: 'rare', tier: 'rare', score: 61.4, percentile: 91.2, cohort: { target: 'acme/unfold', quarter: '2026Q4', size: 57, region: 'eu' }, inputs: { reach: { modules: 4, repos: 1 }, sensitive: { files: 2, paths: ['src/auth/session.ts', 'migrations/0042.sql'] }, novelty: { share: 0.5, files: 6, novel: 3 }, size: { countedLines: 252 }, set: null, truncated: false, notCollected: ['complexity', 'estimate'], secret: upstreamApi.token }, revealedAt: '2026-10-01T12:00:00Z', mood: 'shiny' };
   upstreamApi.cards['101'] = { ...liveCard('101'), rarity };
-  const view = await ploeg.card(admin, '101');
-  assert.deepEqual(view.card.rarity, { formula: '2026.1', predicted: 'epic', revealed: 'rare', tier: 'rare', score: 61.4, percentile: 91.2, cohort: { target: 'webgrip/glide', quarter: '2026Q4', size: 57 }, inputs: { reach: { modules: 4, repos: 1 }, sensitive: { files: 2, paths: ['src/auth/session.ts', 'migrations/0042.sql'] }, novelty: { share: 0.5, files: 6, novel: 3 }, size: { countedLines: 252 }, set: null, truncated: false, notCollected: ['complexity', 'estimate'] }, revealedAt: '2026-10-01T12:00:00Z' });
+  const view = await parsedCard(upstreamApi, '101');
+  assert.deepEqual(view.card.rarity, { formula: '2026.1', predicted: 'epic', revealed: 'rare', tier: 'rare', score: 61.4, percentile: 91.2, cohort: { target: 'acme/unfold', quarter: '2026Q4', size: 57 }, inputs: { reach: { modules: 4, repos: 1 }, sensitive: { files: 2, paths: ['src/auth/session.ts', 'migrations/0042.sql'] }, novelty: { share: 0.5, files: 6, novel: 3 }, size: { countedLines: 252 }, set: null, truncated: false, notCollected: ['complexity', 'estimate'] }, revealedAt: '2026-10-01T12:00:00Z' });
   assert.equal(JSON.stringify(view).includes(upstreamApi.token), false, 'an unknown input is not passed on');
   for (const [bad, why] of [[{ ...rarity, tier: 'mythic' }, 'an unknown tier'], [{ ...rarity, score: 140 }, 'a score above 100'], [{ ...rarity, percentile: 0 }, 'a percentile of zero'], [{ ...rarity, cohort: { ...rarity.cohort, quarter: '2026-Q4' } }, 'a quarter in another form'], [{ ...rarity, revealedAt: 'at release' }, 'a time that is not a time'], [{ ...rarity, inputs: { ...rarity.inputs, novelty: { share: 1.5, files: 6, novel: 3 } } }, 'a share above one'], ['legendary', 'a bare word']] as const) {
     upstreamApi.cards['101'] = { ...liveCard('101'), rarity: bad };
-    assert.equal((await ploeg.card(admin, '101', true)).card.rarity, null, `a rarity with ${why} is dropped`);
+    assert.equal((await parsedCard(upstreamApi, '101')).card.rarity, null, `a rarity with ${why} is dropped`);
   }
   upstreamApi.cards['101'] = { ...liveCard('101'), rarity: null };
-  assert.equal((await ploeg.card(admin, '101', true)).card.rarity, null, 'an older Ploeg sends null');
+  assert.equal((await parsedCard(upstreamApi, '101')).card.rarity, null, 'an older Ploeg sends null');
   const { rarity: _absent, ...older } = liveCard('101');
   upstreamApi.cards['101'] = older;
-  assert.equal((await ploeg.card(admin, '101', true)).card.rarity, null, 'an absent rarity reads null');
+  assert.equal((await parsedCard(upstreamApi, '101')).card.rarity, null, 'an absent rarity reads null');
 });
 
-test('the card proxy reads Ploeg card facts, keeps unknowns absent, drops a rarity it cannot read and Ploeg\'s finish, and drops a grade or condition it cannot read', async t => {
-  const upstreamApi = await upstream(t);
+test('the browser card parser keeps unknowns absent, drops a rarity it cannot read and a sent finish, and drops a grade or condition it cannot read', async () => {
+  const upstreamApi = cardInput();
   upstreamApi.cards['101'] = liveCard('101');
-  const ploeg = client(upstreamApi.config);
-  const view = await ploeg.card(admin, '101');
+  const view = await parsedCard(upstreamApi, '101');
   assert.equal(view.demo, false);
   assert.equal(view.card.workItemId, '101');
   assert.deepEqual([view.card.rarity, view.card.finish, view.card.grade, view.card.condition], [null, 'matte', null, null]);
@@ -800,69 +893,58 @@ test('the card proxy reads Ploeg card facts, keeps unknowns absent, drops a rari
   assert.equal(view.card.totals.turns, undefined);
   assert.equal(view.card.totals.usageComplete, false);
   assert.deepEqual(view.card.events[0].detail, { number: 57 });
-  assert(upstreamApi.seen.some(call => call.path === '/api/v1/operator/work-items/101/card' && call.method === 'GET'));
   assert.equal('release' in view.card, false, 'an older Ploeg without releases keeps release absent');
   assert.equal('deployments' in view.card, false);
   assert.equal('live' in view.card, false, 'an older Ploeg without live usage keeps live absent');
   upstreamApi.cards['101'] = { ...liveCard('101'), live: { runningRuns: 1, observedAt: '2026-10-01T13:32:00Z', runSeconds: 2040, costUsd: 0.27, inputTokens: 10418740, outputTokens: 127480, usageComplete: true, extra: 'x' } };
-  assert.deepEqual((await ploeg.card(admin, '101', true)).card.live, { runningRuns: 1, observedAt: '2026-10-01T13:32:00Z', runSeconds: 2040, costUsd: 0.27, inputTokens: 10418740, outputTokens: 127480, usageComplete: true }, 'live usage passes through validated, unknown keys stripped');
+  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.live, { runningRuns: 1, observedAt: '2026-10-01T13:32:00Z', runSeconds: 2040, costUsd: 0.27, inputTokens: 10418740, outputTokens: 127480, usageComplete: true }, 'live usage passes through validated, unknown keys stripped');
   upstreamApi.cards['101'] = { ...liveCard('101'), live: { runningRuns: 1, observedAt: '2026-10-01T13:32:00Z', runSeconds: 60, usageComplete: false } };
-  assert.equal('costUsd' in (await ploeg.card(admin, '101', true)).card.live!, false, 'an unread gateway keeps live cost absent, never zero');
+  assert.equal('costUsd' in (await parsedCard(upstreamApi, '101')).card.live!, false, 'an unread gateway keeps live cost absent, never zero');
   upstreamApi.cards['101'] = { ...liveCard('101'), live: null };
-  assert.equal((await ploeg.card(admin, '101', true)).card.live, null);
+  assert.equal((await parsedCard(upstreamApi, '101')).card.live, null);
   upstreamApi.cards['101'] = { ...liveCard('101'), live: { runningRuns: 1, usageComplete: true } };
-  await assert.rejects(ploeg.card(admin, '101', true), /unsupported operator response/, 'live usage needs its run time');
+  await assert.rejects(parsedCard(upstreamApi, '101'), /unsupported operator response/, 'live usage needs its run time');
   upstreamApi.cards['101'] = { ...liveCard('101'), finish: 'infinity', release: { at: '2026-09-01T10:00:00Z', source: 'deploy', environment: 'Production' }, deployments: [{ environment: 'Production', firstDeployedAt: '2026-09-01T10:00:00Z', sha: 'abc123', url: `https://ci.example.test/run/9?token=${upstreamApi.token}` }, { environment: 'test', firstDeployedAt: '2026-08-31T10:00:00Z', sha: 'abc123', url: 'https://ci.example.test/run/8', extra: 'x' }, { environment: '', sha: 'abc' }] };
-  const deployed = await ploeg.card(admin, '101', true);
+  const deployed = await parsedCard(upstreamApi, '101');
   assert.equal(deployed.card.finish, 'matte', 'Unfold computes the finish and ignores Ploeg\'s');
   assert.deepEqual(deployed.card.release, { at: '2026-09-01T10:00:00Z', source: 'deploy', environment: 'production' });
   assert.deepEqual(deployed.card.deployments, [{ environment: 'production', firstDeployedAt: '2026-09-01T10:00:00Z', sha: 'abc123', url: '' }, { environment: 'test', firstDeployedAt: '2026-08-31T10:00:00Z', sha: 'abc123', url: 'https://ci.example.test/run/8' }], 'environments lowercased, secret links and unnamed entries dropped, unknown keys stripped');
   upstreamApi.cards['101'] = { ...liveCard('101'), plays: [{ ...liveCard('101').plays[0], deployments: [{ environment: 'test', firstDeployedAt: '2026-08-31T10:00:00Z', sha: 'b'.repeat(40), url: 'https://ci.example.test/run/7' }] }], release: null, deployments: [] };
-  assert.deepEqual((await ploeg.card(admin, '101', true)).card.plays[0].deployments, [{ environment: 'test', firstDeployedAt: '2026-08-31T10:00:00Z', sha: 'b'.repeat(40), url: 'https://ci.example.test/run/7' }], 'per-play deployments pass through validated');
-  assert.deepEqual([(await ploeg.card(admin, '101', true)).card.release, (await ploeg.card(admin, '101', true)).card.deployments], [null, []]);
+  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.plays[0].deployments, [{ environment: 'test', firstDeployedAt: '2026-08-31T10:00:00Z', sha: 'b'.repeat(40), url: 'https://ci.example.test/run/7' }], 'per-play deployments pass through validated');
+  assert.deepEqual([(await parsedCard(upstreamApi, '101')).card.release, (await parsedCard(upstreamApi, '101')).card.deployments], [null, []]);
   upstreamApi.cards['101'] = { ...liveCard('101'), release: { at: '2026-09-01T10:00:00Z', source: 'merge' } };
-  assert.deepEqual((await ploeg.card(admin, '101', true)).card.release, { at: '2026-09-01T10:00:00Z', source: 'merge', environment: 'production' });
+  assert.deepEqual((await parsedCard(upstreamApi, '101')).card.release, { at: '2026-09-01T10:00:00Z', source: 'merge', environment: 'production' });
   upstreamApi.cards['101'] = { ...liveCard('101'), release: { at: 'soon', source: 'deploy' } };
-  await assert.rejects(ploeg.card(admin, '101', true), /unsupported operator response/, 'a release needs a time');
+  await assert.rejects(parsedCard(upstreamApi, '101'), /unsupported operator response/, 'a release needs a time');
   upstreamApi.cards['101'] = { ...liveCard('101'), url: `https://tracker.example.test/task?token=${upstreamApi.token}`, style: { skin: '../../evil', theme: 'acme-blue' } };
-  const sanitized = await ploeg.card(admin, '101', true);
+  const sanitized = await parsedCard(upstreamApi, '101');
   assert.equal(sanitized.card.url, '');
   assert.deepEqual(sanitized.card.style, { skin: 'unfold-native', theme: 'acme-blue' });
   assert.equal(JSON.stringify(sanitized).includes(upstreamApi.token), false);
   const manual = { ...liveCard('101'), target: null, plays: [{ number: 58, reviews: [{ reviewer: 'ryan', state: 'commented' }], ci: { state: 'pending', checks: [], headSha: 'def', capturedAt: '2026-10-01T11:00:00Z' } }], events: [{ at: '2026-10-01T09:00:00Z', kind: 'review', actor: 'ryan', detail: { number: 58, source: 'forge' } }] } as Record<string, unknown>;
   delete manual.url; delete manual.externalRef;
   upstreamApi.cards['101'] = manual;
-  const omitted = await ploeg.card(admin, '101', true);
+  const omitted = await parsedCard(upstreamApi, '101');
   assert.deepEqual([omitted.card.target, omitted.card.url, omitted.card.externalRef], [null, '', '']);
   assert.equal(omitted.card.plays[0].state, '', 'a play the forge did not describe has no state');
   assert.deepEqual(omitted.card.plays[0].ci, { state: 'pending', checks: [], headSha: 'def', capturedAt: '2026-10-01T11:00:00Z' });
   assert.deepEqual(omitted.card.events[0].detail, { number: 58, source: 'forge' });
   upstreamApi.cards['101'] = { ...liveCard('101'), plays: [{ number: '57' }] };
-  await assert.rejects(ploeg.card(admin, '101', true), /unsupported operator response/);
+  await assert.rejects(parsedCard(upstreamApi, '101'), /unsupported operator response/);
   upstreamApi.cards['101'] = { ...liveCard('101'), totals: { costStatus: 'estimated' } };
-  await assert.rejects(ploeg.card(admin, '101', true), /unsupported operator response/);
+  await assert.rejects(parsedCard(upstreamApi, '101'), /unsupported operator response/);
   upstreamApi.cards['101'] = liveCard('102');
-  await assert.rejects(ploeg.card(admin, '101', true), /not found/, 'a card for another Work Item is refused');
-  await assert.rejects(ploeg.card(admin, '105'), /not found/, 'an older Ploeg without the card route answers 404');
-  await assert.rejects(ploeg.card(admin, 'abc'), /valid Ploeg work item/);
+  await assert.rejects(parsedCard(upstreamApi, '101'), /not found/, 'a card for another Work Item is refused');
 });
 
 test('the card route is scoped to the caller\'s Teams, read-only, and a demo card says so with no spend', async t => {
   const upstreamApi = await upstream(t);
-  upstreamApi.cards['101'] = liveCard('101');
-  upstreamApi.cards['104'] = liveCard('104', 'research');
   const server = await application('live', config => { config.ploeg = { ...upstreamApi.config, userTeams: { reader: ['delivery'] } }; });
   t.after(() => server.close());
   const password = randomBytes(24).toString('hex');
   server.app.store.addUser({ id: 'reader', name: 'reader', role: 'viewer', passwordHash: await hashPassword(password) });
   const reader = await login(server.url, 'reader', password);
   assert.equal((await request(server.url, '/api/ploeg/work-items/101/card')).status, 401);
-  const card = await request(server.url, '/api/ploeg/work-items/101/card', reader);
-  assert.equal(card.status, 200);
-  assert.equal(card.body.card.title, 'Retry sandbox claims');
-  assert.equal(card.body.demo, false);
-  assert.equal((await request(server.url, '/api/ploeg/work-items/104/card', reader)).status, 404, 'another Team\'s card stays hidden');
-  assert.equal((await request(server.url, '/api/ploeg/work-items/105/card', reader)).status, 404);
   assert.equal((await request(server.url, '/api/ploeg/work-items/101/card', { ...reader, method: 'POST', body: {} })).status, 405);
   const demo = await application(); t.after(() => demo.close());
   const merged = await request(demo.url, '/api/ploeg/work-items/114/card');
@@ -883,7 +965,7 @@ test('the card route is scoped to the caller\'s Teams, read-only, and a demo car
 
 const settle = async (rounds = 12) => { for (let index = 0; index < rounds; index++) await new Promise(resolve => setImmediate(resolve)); };
 
-const routeRefusal = (externalId: string, extra: Record<string, unknown> = {}) => ({ provider: 'vikunja', externalId, externalScope: '10', team: 'delivery', title: `Refused task ${externalId}`, labels: ['do-next'], code: 'label_missing', reason: 'board rule "10" requires a repository label and the item has none; add one of: repo/homelab-cluster, repo/unfold', allowedLabels: ['repo/homelab-cluster', 'repo/unfold'], refusedAt: '2026-10-02T09:00:00Z', ...extra });
+const routeRefusal = (externalId: string, extra: Record<string, unknown> = {}) => ({ provider: 'vikunja', externalId, externalScope: '10', team: 'delivery', title: `Refused task ${externalId}`, labels: ['do-next'], code: 'label_missing', reason: 'board rule "10" requires a repository label and the item has none; add one of: repo/infra, repo/unfold', allowedLabels: ['repo/infra', 'repo/unfold'], refusedAt: '2026-10-02T09:00:00Z', ...extra });
 const unfoldBoard = { id: 'unfold', name: 'Unfold', provider: 'vikunja' as const, baseUrl: 'https://vikunja.example.test/api/v1', project: '10', repositoryId: 'unfold', executionOwner: 'ploeg' as const };
 
 function refusalsUpstream(upstreamApi: Awaited<ReturnType<typeof upstream>>, answer: (res: ServerResponse) => boolean) {
@@ -902,7 +984,7 @@ test('Now lists the tasks Ploeg could not start, with the board name and the tas
   assert.equal(now.errors.refused, undefined);
   assert.deepEqual(now.refused.map(entry => entry.externalId), ['1612', '1620'], 'a refusal of a team the caller cannot see is left out');
   assert.deepEqual({ board: now.refused[0].board, url: now.refused[0].url, link: now.refused[0].link }, { board: 'Unfold', url: 'https://vikunja.example.test/tasks/1612', link: 'task' });
-  assert.deepEqual(now.refused[0].allowedLabels, ['repo/homelab-cluster', 'repo/unfold']);
+  assert.deepEqual(now.refused[0].allowedLabels, ['repo/infra', 'repo/unfold']);
   assert.equal(now.refused[0].code, 'label_missing');
   assert.deepEqual({ board: now.refused[1].board, url: now.refused[1].url, link: now.refused[1].link }, { board: '', url: 'https://vikunja.example.test', link: 'tracker' }, 'without a matching source the tracker root is the link');
   assert(upstreamApi.seen.some(entry => entry.path === '/api/v1/operator/route-refusals'), 'the list is read without query parameters');
@@ -925,6 +1007,23 @@ test('Now treats an older Ploeg without the refusal list as having none, and a f
   assert.match(malformed.errors.refused ?? '', /unsupported/);
   refusalsUpstream(upstreamApi, res => reply(res, 200, { generatedAt: '2026-10-02T10:00:00Z', windowDays: 14, refusals: [routeRefusal('2', { code: 'a_code_from_the_future' })] }));
   assert.equal((await client(upstreamApi.config).now(admin)).refused[0].code, 'unclassified', 'an unknown code is shown with Ploeg’s reason');
+});
+
+test('Now keeps the intake gate’s refusal codes ahead of the Ploeg release that publishes them, and shows a refusal without a Team to an administrator only', async (t) => {
+  const upstreamApi = await upstream(t);
+  refusalsUpstream(upstreamApi, res => reply(res, 200, { generatedAt: '2026-11-01T10:00:00Z', windowDays: 14, refusals: [
+    routeRefusal('1', { code: 'team_unknown', reason: 'The Team field reads "gold"; the Teams are bronze, silver.' }),
+    routeRefusal('2', { code: 'team_cannot_write', reason: 'Team delivery has no Role that writes code.' }),
+    routeRefusal('3', { code: 'budget_exhausted' }),
+    routeRefusal('4', { code: 'harness_refuses_repository' }),
+    routeRefusal('5', { code: 'team_missing', team: '', reason: 'Which Team should take this card? Set the Team field.' }),
+  ] }));
+  const ploeg = new PloegClient({ ...configuration('/unused', 'live'), ploeg: { ...upstreamApi.config, userTeams: { reader: ['delivery'] } }, taskSources: [unfoldBoard] });
+  const forAdmin = await ploeg.now({ id: 'admin', name: 'admin', role: 'admin' as const });
+  assert.deepEqual(forAdmin.refused.map(entry => entry.code), ['team_unknown', 'team_cannot_write', 'budget_exhausted', 'harness_refuses_repository', 'team_missing'], 'each code survives as Ploeg sent it');
+  assert.equal(forAdmin.refused[4].team, '', 'a team_missing refusal names no Team');
+  const forReader = await ploeg.now({ id: 'reader', name: 'reader', role: 'operator' as const });
+  assert.deepEqual(forReader.refused.map(entry => entry.code), ['team_unknown', 'team_cannot_write', 'budget_exhausted', 'harness_refuses_repository'], 'a refusal of no Team is for whoever reads every Team');
 });
 
 test('the demo shows exactly one refusal, marked as illustrative, without calling Ploeg or a tracker', async () => {
@@ -1057,4 +1156,62 @@ test('the demo stores no context files and says so', async t => {
   assert.equal(response.status, 409);
   assert.deepEqual(body.error, { code: 'ploeg_demo', message: demoContextRefusal });
   assert.equal(demoContextRefusal, 'The demo does not store context files.');
+});
+
+const connectionRepository = (key: string, extra: Record<string, unknown> = {}) => ({ key, label: key, forge: 'forgejo', owner: 'acme', repo: key, baseBranch: 'development', readiness: 'ready', reason: '', lastForgeEventAt: '2026-10-18T10:00:00Z', boards: ['Unfold', 'Research'], ...extra });
+const connectionBoard = (name: string, projectId: string, extra: Record<string, unknown> = {}) => ({ tracker: 'vikunja', name, projectId, team: null, repository: null, default: 'unfold', allow: [], webhook: 'present', teams: [{ team: 'delivery', assignees: [{ username: 'delivery', shared: true }] }, { team: 'research', assignees: [{ username: 'research', shared: false }] }], ...extra });
+
+test('Connections match Ploeg’s boards to Unfold’s task sources and stay inside the person’s Teams', async (t) => {
+  const upstreamApi = await upstream(t);
+  upstreamApi.intercept((req, res) => new URL(req.url!, 'http://fixture.invalid').pathname.endsWith('/connections') ? reply(res, 200, { generatedAt: '2026-10-19T10:00:00Z', checkedAt: '2026-10-19T09:40:00Z', eventWindowDays: 30, repositories: [connectionRepository('unfold'), connectionRepository('lab', { readiness: 'from-the-future', boards: ['Research'] })], boards: [connectionBoard('Unfold', '10'), connectionBoard('Research', '12', { team: 'research', webhook: 'missing' })] }) : false);
+  const target = { forge: 'forgejo', owner: 'acme', repo: 'unfold', baseBranch: 'development' };
+  const sources = [
+    { ...unfoldBoard, ploeg: { target } },
+    { ...unfoldBoard, id: 'elsewhere', name: 'Elsewhere', ploeg: { target: { ...target, repo: 'other' } } },
+    { ...unfoldBoard, id: 'dark-factory', name: 'Dark Factory', project: '5' },
+    { ...unfoldBoard, id: 'sessions', name: 'Sessions only', project: '6', executionOwner: 'interactive' as const },
+  ];
+  const ploeg = new PloegClient({ ...configuration('/unused', 'live'), ploeg: { ...upstreamApi.config, userTeams: { reader: ['delivery'] } }, taskSources: sources });
+  const connections = await ploeg.connections({ id: 'reader', name: 'reader', role: 'operator' as const });
+  assert.equal(connections.supported, true);
+  assert.equal(connections.checkedAt, '2026-10-19T09:40:00Z');
+  assert.deepEqual(connections.boards.map(board => board.name), ['Unfold'], 'a board pinned to a Team the person cannot read is left out');
+  assert.deepEqual(connections.boards[0].teams.map(entry => entry.team), ['delivery']);
+  assert.deepEqual(connections.boards[0].sources, [{ id: 'unfold', name: 'Unfold', target: 'acme/unfold@development', routed: true }, { id: 'elsewhere', name: 'Elsewhere', target: 'acme/other@development', routed: false }]);
+  assert.deepEqual(connections.unrouted, [{ id: 'dark-factory', name: 'Dark Factory', provider: 'vikunja', project: '5' }], 'only sources that hand work to Ploeg can be unrouted');
+  assert.deepEqual(connections.repositories.map(entry => [entry.key, entry.readiness, entry.boards]), [['unfold', 'ready', ['Unfold']], ['lab', 'unknown', []]], 'an unknown readiness is unknown, and hidden boards are not named');
+  assert(upstreamApi.seen.some(entry => entry.path === '/api/v1/operator/connections'));
+});
+
+test('Connections from an older Ploeg say so, and the demo is illustrative', async (t) => {
+  const upstreamApi = await upstream(t);
+  const older = await new PloegClient({ ...configuration('/unused', 'live'), ploeg: upstreamApi.config, taskSources: [unfoldBoard] }).connections(admin);
+  assert.deepEqual({ supported: older.supported, boards: older.boards, unrouted: older.unrouted }, { supported: false, boards: [], unrouted: [] });
+  const demo = await new PloegClient(configuration('/unused', 'demo')).connections(admin);
+  assert.equal(demo.demo, true);
+  assert(demo.repositories.some(entry => entry.readiness === 'not_ready'), 'the demo shows one problem to fix');
+});
+
+test('an operator request that fails without a readable answer logs its route, error and elapsed time, never the token or query', async t => {
+  const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
+  const bearer = randomBytes(24).toString('hex');
+  process.env[env] = bearer;
+  const server = createServer((req) => { req.socket.destroy(); });
+  server.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => { server.close(); server.closeAllConnections(); delete process.env[env]; });
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  const lines: string[] = [];
+  t.mock.method(console, 'error', (line: unknown) => { lines.push(String(line)); });
+  const client = new PloegClient({ ...configuration('/tmp/unfold-unreachable', 'live'), ploeg: { url: `http://127.0.0.1:${address.port}`, tokenEnv: env } });
+  await assert.rejects(client.operatorCall(admin, 'connection-flows?secret=query', { method: 'POST', body: { token: 'pk_1_SECRET' } }), (error: unknown) => error instanceof PloegError && error.code === 'ploeg_unavailable');
+  const logged = lines.map(line => JSON.parse(line) as Record<string, unknown>).find(entry => entry.event === 'ploeg.unreachable');
+  assert(logged, 'the cause was logged');
+  assert.equal(logged.method, 'POST');
+  assert.equal(logged.route, 'connection-flows');
+  assert.equal(logged.error, 'TypeError');
+  assert.equal(logged.cause, 'UND_ERR_SOCKET');
+  assert.equal(typeof logged.elapsedMs, 'number');
+  assert(!lines.join('\n').includes(bearer) && !lines.join('\n').includes('pk_1_SECRET') && !lines.join('\n').includes('secret=query'));
 });

@@ -1,0 +1,111 @@
+name: '[Workflow] On Stable Promotion'
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: 'Published candidate to promote, e.g. unfold-v0.4.0-rc.213'
+        required: true
+        type: string
+      issue:
+        description: 'Number of its release issue'
+        required: true
+        type: string
+
+concurrency:
+  group: stable-promotion
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a soaked candidate and a release issue without an open gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+          ISSUE: ${{ inputs.issue }}
+        run: python3 scripts/stable_release.py check "$CANDIDATE" "$ISSUE"
+
+  cve-budget:
+    needs: [check]
+    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [unfold, unfold-agent]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.candidate }}
+          persist-credentials: false
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install: false
+          cache: false
+      - name: Resolve the candidate's image
+        id: image
+        env:
+          NAME: ${{ matrix.name }}
+          CANDIDATE: ${{ inputs.candidate }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          digest="$(python3 scripts/published_digest.py "$NAME" "${CANDIDATE#unfold-v}")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "no digest resolved for $NAME of $CANDIDATE" >&2; exit 1; }
+          echo "ref=ghcr.io/unfold-hq/$NAME@$digest" >> "$GITHUB_OUTPUT"
+      - name: Hold the candidate to today's CVE findings, as the publication will
+        uses: ./.github/actions/cve-gate
+        with:
+          image-ref: ${{ steps.image.outputs.ref }}
+          image-name: ${{ matrix.name }}
+          budgets-file: apps/unfold/ops/security/cve-budgets.yaml
+          vex-dir: apps/unfold/ops/vex/statements
+          registry-username: ${{ github.actor }}
+          registry-token: ${{ github.token }}
+
+  promote:
+    needs: [check, cve-budget]
+    if: github.repository == 'unfold-hq/unfold' && github.ref_name == 'development' && vars.UNFOLD_RELEASES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: stable
+    permissions:
+      contents: write
+      actions: write
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check again, tag the candidate's commit and draft the release
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+          ISSUE: ${{ inputs.issue }}
+        run: python3 scripts/stable_release.py promote "$CANDIDATE" "$ISSUE"
+      - name: Start the publication of the release at its tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: gh workflow run on_release_published.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG"

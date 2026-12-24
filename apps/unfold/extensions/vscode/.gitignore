@@ -4,3 +4,6 @@ dist/
 .screenshots/
 dist-release/
 media/core/
+media/agent/
+dist-insiders/
+.vscode-test/

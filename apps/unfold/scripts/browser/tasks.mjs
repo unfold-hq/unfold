@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('link', { name: 'Tasks', exact: true }).click();
   await page.locator('[data-action="task-preview"]').first().waitFor();
-  await page.getByRole('heading', { name: 'Bring this task onto the floor' }).waitFor();
+  await page.getByRole('heading', { name: 'Import this task as a session' }).waitFor();
   assert.equal(new URL(page.url()).hash, '#tasks?source=demo-tasks&task=1', 'a wide screen does not open the first task beside the list');
   assert.equal(await page.getByLabel('Session budget', { exact: true }).inputValue(), '5,00', 'the budget is not prefilled with cents in the number format');
   await page.getByRole('button', { name: 'Connections', exact: true }).click();
@@ -12,18 +12,18 @@ export async function run({ page, app, assert, screenshot }) {
   for (const provider of ['Forgejo', 'GitHub', 'GitLab', 'ClickUp', 'Vikunja']) await connections.getByText(provider, { exact: true }).waitFor();
   await connections.getByRole('button', { name: 'Done', exact: true }).click();
   await page.locator('[data-action="task-preview"]').first().click();
-  await page.getByRole('heading', { name: 'Bring this task onto the floor' }).waitFor();
+  await page.getByRole('heading', { name: 'Import this task as a session' }).waitFor();
   assert.equal(new URL(page.url()).hash, '#tasks?source=demo-tasks&task=1', 'the selected task is not in the address');
   assert.equal(await page.locator('.tasks-brief li').count(), 3, 'the task brief is not rendered as Markdown');
   await page.reload();
-  await page.getByRole('heading', { name: 'Bring this task onto the floor' }).waitFor();
+  await page.getByRole('heading', { name: 'Import this task as a session' }).waitFor();
   assert.equal(await page.locator('#task-row-1').getAttribute('aria-current'), 'true', 'a reload lost the selected task');
   await page.locator('#task-search').fill('no such task');
   await page.getByText('No tasks match', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Clear search', exact: true }).click();
   await page.locator('#page-title').focus();
   await page.keyboard.press('j');
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'task-row-1', 'j does not move to the first task');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'task-row-2', 'j does not move from the selected task to the next one');
   await page.getByLabel('Session budget', { exact: true }).fill('3.25');
   await screenshot('tasks-preview');
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -40,22 +40,22 @@ export async function run({ page, app, assert, screenshot }) {
       await page.getByRole('button', { name: 'All tasks', exact: true }).click();
       await page.locator('#task-row-1').focus();
       await page.keyboard.press('Enter');
-      await page.getByRole('heading', { name: 'Bring this task onto the floor' }).waitFor();
+      await page.getByRole('heading', { name: 'Import this task as a session' }).waitFor();
       assert.equal(await page.evaluate(() => document.activeElement?.id), 'task-back', 'opening a task on a phone drops focus to the page');
       assert((await page.locator('#task-back').boundingBox()).y < 100, 'the phone task view keeps the page header above the task');
       await page.getByLabel('Session budget', { exact: true }).fill('3.25');
     }
   }
   await page.getByRole('button', { name: 'Create session', exact: true }).click();
-  await page.getByRole('button', { name: 'Start crew', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Start team', exact: true }).waitFor();
   const importedId = new URL(page.url()).hash.slice('#session/'.length);
   const imported = app.store.getSession(importedId);
-  assert.equal(imported.status, 'queued', 'Task import started the crew without an operator start');
+  assert.equal(imported.status, 'queued', 'Task import started the team without an operator start');
   assert.equal(imported.budgetUsd, 3.25);
   assert.equal(imported.sourceTask.sourceId, 'demo-tasks');
   assert.equal(imported.sourceTask.id, '1');
   await page.getByRole('link', { name: 'Open original task (opens in a new tab)', exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Start crew', exact: true }).click();
+  await page.getByRole('button', { name: 'Start team', exact: true }).click();
   await page.getByText('Your review is next', { exact: true }).waitFor({ timeout: 25000 });
   await page.getByText('Repository snapshot saved', { exact: true }).waitFor();
   for (const [name, format] of [['Git bundle', 'bundle'], ['Binary patch', 'patch'], ['Manifest', 'manifest']]) {
@@ -88,14 +88,14 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('link', { name: 'Tasks', exact: true }).click();
   await page.locator('[data-action="task-preview"]').first().click();
   await page.getByLabel('Session budget', { exact: true }).fill('4.75');
-  const selectedCrew = await page.getByRole('combobox', { name: 'Crew', exact: true }).inputValue();
+  const selectedTeam = await page.getByRole('combobox', { name: 'Team', exact: true }).inputValue();
   const selectedRuntime = await page.locator('[data-form="task-import"] [name="runtime"]').inputValue();
   await page.getByRole('button', { name: 'Create session', exact: true }).click();
   await page.getByText('The source task changed', { exact: true }).waitFor();
   await page.getByText(hostileTask.description, { exact: true }).waitFor();
   assert.equal(await page.locator('#untrusted-task-markup, img[src="/untrusted-task-image"]').count(), 0, 'Source task content rendered active markup');
   assert.equal(await page.getByLabel('Session budget', { exact: true }).inputValue(), '4.75', 'Revision conflict discarded the budget draft');
-  assert.equal(await page.getByRole('combobox', { name: 'Crew', exact: true }).inputValue(), selectedCrew);
+  assert.equal(await page.getByRole('combobox', { name: 'Team', exact: true }).inputValue(), selectedTeam);
   assert.equal(await page.locator('[data-form="task-import"] [name="runtime"]').inputValue(), selectedRuntime);
   assert.equal(app.store.listSessions().length, taskSessionCount, 'Revision conflict created a session');
   await screenshot('task-revision-conflict');

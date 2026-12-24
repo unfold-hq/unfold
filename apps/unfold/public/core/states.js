@@ -1,3 +1,4 @@
+import { trackerName, trackerOf } from './tracker-registry.js';
 import { money, plural } from './format.js';
 
 /**
@@ -24,12 +25,13 @@ export const tones = Object.freeze(['neutral', 'live', 'attention', 'review', 's
 
 const table = (entries) => Object.freeze(Object.fromEntries(Object.entries(entries).map(([key, [label, tone, glyph, extra = {}]]) => [key, Object.freeze({ key, label, tone, glyph, ...extra })])));
 
-/** Work Item states (`PloegState`). `done` is "Done", never "Merged": it also covers no-change outcomes and rejected proposals. */
+/** Work Item states (`PloegState`). `done` is "Done", never "Merged": it also covers no-change outcomes and rejected proposals. `active` is the newer name of `leased` (system ADR-0036); both read "Running". */
 export const workItemStates = table({
   proposed: ['Proposed', 'neutral', 'proposed', { heading: 'Proposed', description: 'An agent proposed this work; nothing runs until a person approves it.' }],
   ingested: ['Received', 'neutral', 'inbox', { description: 'Recorded from the tracker and not queued yet.' }],
   queued: ['Queued', 'neutral', 'circle-dashed', { description: 'Waiting for a worker of its Team.' }],
   leased: ['Running', 'live', 'circle-half', { live: true, description: 'An agent is working on it.' }],
+  active: ['Running', 'live', 'circle-half', { live: true, description: 'An agent is working on it.' }],
   awaiting_review: ['Ready for review', 'review', 'pull-request', { heading: 'Ready for your review', description: 'A pull request is open and the agents are done.' }],
   needs_human: ['Needs you', 'attention', 'alert', { heading: 'Needs you', description: 'Ploeg stopped and will not retry by itself.' }],
   stale: ['Stopped retrying', 'severe', 'clock', { description: 'Ploeg gave up after repeated agent or infrastructure failures.' }],
@@ -56,10 +58,20 @@ export function displayState(item, events) {
   return item.provider === 'ploeg' && !item.latestShift && !(item.attempts > 0) ? 'rejected' : 'done';
 }
 
+/**
+ * How sure a money figure is (system ADR-0036). Ploeg owns the values; these are the words a screen shows next to
+ * an amount: still moving, settled once but still correctable, final, or not known.
+ */
+export const costStatuses = Object.freeze({ observed: 'so far', provisional: 'not final yet', settled: 'final', unknown: 'not known yet' });
+
+/** The screen word for a cost status; a status Unfold does not know reads as not known yet. */
+export function costStatusWord(status) { return Object.hasOwn(costStatuses, status) ? costStatuses[status] : costStatuses.unknown; }
+
 /** Run states. */
 export const runStates = table({
   pending: ['Pending', 'neutral', 'clock', { description: 'The Round opened; waiting for a worker of this Role.' }],
   running: ['Running', 'live', 'activity', { live: true, description: 'A worker claimed the Run.' }],
+  stopped: ['Stopped', 'severe', 'zap', { description: 'Ploeg still lists this Run as running, but its Work Item or the session that drives it has stopped.' }],
   finished: ['Finished', 'neutral', 'check', { description: 'The Run reported an outcome.' }],
 });
 
@@ -71,6 +83,7 @@ export const runOutcomes = table({
   follow_up_created: ['Created follow-up work', 'neutral', 'plus', { short: 'Follow-up created' }],
   issue_updated: ['Updated the tracker item', 'neutral', 'tag', { short: 'Tracker updated' }],
   stuck: ['Stuck', 'attention', 'alert', { short: 'Stuck' }],
+  yielded: ['Stopped for a person', 'attention', 'pause-circle', { short: 'Taken over' }],
   failed: ['Failed', 'danger', 'x-circle', { short: 'Failed' }],
 });
 
@@ -91,40 +104,65 @@ export const verdicts = table({
  * `next` is the step for a person once it has stopped retrying. `infra` failures do not use up agent attempts.
  */
 export const failureReasons = table({
-  infra_node: ['The machine ended the Run', 'severe', 'zap', { infra: true, owner: 'the cluster', action: 'It retries automatically. If it keeps happening, check the nodes and images.', cause: 'Infrastructure, not the agent', retries: true, next: 'If it keeps happening, check the nodes and images.' }],
+  infra_node: ['The machine running the Run failed', 'severe', 'zap', { infra: true, owner: 'the cluster', action: 'It retries automatically. If it keeps happening, check the nodes and images.', cause: 'Infrastructure, not the agent', retries: true, next: 'If it keeps happening, check the nodes and images.' }],
   infra_llm: ['The model gateway failed', 'severe', 'zap', { infra: true, owner: 'the model gateway', action: 'Check the gateway keys, quotas and provider status.', cause: 'The model gateway, not the agent', retries: true, next: 'Check the gateway keys, quotas and provider status.' }],
-  agent_error: ['The agent harness failed', 'danger', 'x-circle', { infra: false, owner: 'the agent configuration', action: 'Read the log tail in the Run’s stuck reason.', cause: 'The agent harness exited with an error', retries: false, next: 'Read its log tail. Fix the brief, the model or the harness.' }],
+  agent_error: ['The agent exited with an error', 'danger', 'x-circle', { infra: false, owner: 'the agent configuration', action: 'Read the log tail in the Run’s stuck reason.', cause: 'The agent exited with an error', retries: false, next: 'Read the last lines it printed, then fix the brief or the agent setup, or pick another model.' }],
   budget: ['The agent reached its token ceiling', 'danger', 'coins', { infra: false, owner: 'the ticket size or the Role’s cap', action: 'Split the ticket or raise the Role’s cap.', cause: 'The ticket is too big for the Role’s token ceiling', retries: false, next: 'Split the ticket or raise the Role’s cap.' }],
   lease_lost: ['The worker stopped responding', 'severe', 'zap', { infra: true, owner: 'the cluster', action: 'It retries automatically.', cause: 'Infrastructure, not the agent', retries: true, next: 'If it keeps happening, check the nodes and the network.' }],
   timeout: ['The Run timed out', 'danger', 'clock', { infra: false, owner: 'the harness configuration', action: 'Split the ticket or raise the timeout.', cause: 'The harness time limit', retries: false, next: 'Split the ticket or raise the timeout.' }],
+  credential_leak: ['The Run leaked a credential', 'danger', 'shield', { infra: false, owner: 'whoever holds the credential', action: 'Rotate the credential, then read the commits the Run pushed before you try again.', cause: 'One of the Run’s credentials appeared in a forge request or a pushed commit', retries: false, next: 'Rotate the credential. The pushed commits stay on the branch: read them before you try again.' }],
+  shared_budget_spent: ['A shared model budget is spent', 'danger', 'coins', { infra: false, owner: 'whoever manages the LiteLLM budgets', action: 'Raise or reset the spent budget in LiteLLM, then restart the Work Item.', cause: 'A LiteLLM budget wider than the Run’s own key, such as the Team’s, is spent', retries: false, next: 'Raise or reset the spent budget in LiteLLM, then restart the Work Item.' }],
   idle: ['The agent went silent', 'danger', 'clock', { infra: false, owner: 'the agent harness', action: 'Read the log tail to see where it stopped.', cause: 'The harness printed nothing and made no model call for its idle timeout', retries: false, next: 'Read its log tail. A hung command or an unanswered prompt is the usual cause. Raising the idle timeout only delays the stop.' }],
 });
 
 const stoppedResponding = Object.freeze({ ...failureReasons.agent_error, label: 'The agent stopped responding', glyph: 'clock', owner: 'the agent harness', action: 'Read the last lines it printed to see where it stopped.', cause: 'The agent stopped responding', next: 'Its reason names the watchdog that stopped it. A hung command or a long silent model call is the usual cause.', outputLabel: 'Last lines it printed' });
 const watchdogSummary = /^acp (?:agent stopped responding|idle watchdog stopped the agent|prompt wall stopped the agent)\b/;
 const stderrPart = /(?:^| \| )stderr: /;
+const harnessOutput = 'What the agent printed';
+const keyBudgetWords = /Budget has been exceeded!?\s*Key=|ExceededBudget:\s*Key\b/;
+const sharedBudgetWords = /Budget has been exceeded!?\s*(?:Team|TeamMember|User|End User|Organization|Project|Tag|Model access group)=|ExceededBudget:\s*(?:Team|User|End User|Organization|Project|Tag)=/i;
+const spentAmounts = /(?:Current cost|Spend)[:=]\s*(\d+(?:\.\d+)?)[\s\S]*?(?:Max budget|Budget)[:=]\s*(\d+(?:\.\d+)?)/;
+
+function allowanceReason(text) {
+  const match = spentAmounts.exec(text);
+  const spent = match ? `It spent ${money(Number(match[1]))} of the ${money(Number(match[2]))} Ploeg authorized for it` : 'It spent the model allowance Ploeg authorized for it';
+  return `${spent}, so the model gateway refused its next call and the agent stopped.`;
+}
+
+const allowanceSpent = Object.freeze({ ...failureReasons.budget, label: 'The Run spent its model allowance', tone: 'attention', owner: 'the ticket size or the Role’s per-Run allowance', action: 'Split the ticket or raise the Role’s per-Run allowance, then retry.', cause: 'The Run used up the model allowance Ploeg authorized for it', next: 'Split the ticket or raise the Role’s per-Run allowance, then retry the Work Item.', outputLabel: harnessOutput, foldOutput: true, explain: allowanceReason });
+const sharedSpent = Object.freeze({ ...failureReasons.shared_budget_spent, outputLabel: harnessOutput, foldOutput: true, explain: () => 'The model gateway refused the agent’s next call because a shared LiteLLM budget is spent, so the agent stopped.' });
 
 /**
  * The failure meta of a Run, or null when it did not fail. A Run whose summary says an ACP watchdog stopped it reads
- * as an agent that stopped responding; every other Run reads as its `failureReason`, whose key it keeps.
+ * as an agent that stopped responding. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
+ * answer reads as a Run that spent its own allowance (its key's budget) or as a spent shared budget, with `foldOutput`
+ * set so the raw harness output stays folded. Every other Run reads as its `failureReason`, whose key it keeps.
  * @param {{ failureReason?: string | null, summary?: string | null }} run
  * @returns {object | null}
  */
 export function runFailure(run) {
   if (!run?.failureReason) return null;
   if (run.failureReason === 'agent_error' && watchdogSummary.test(run.summary || '')) return stoppedResponding;
+  if (run.failureReason === 'agent_error' || run.failureReason === 'budget') {
+    const text = `${run.stuckReason || ''} ${run.summary || ''}`;
+    if (keyBudgetWords.test(text)) return allowanceSpent;
+    if (sharedBudgetWords.test(text)) return sharedSpent;
+  }
   return failureReason(run.failureReason);
 }
 
 /**
- * A failed Run's stuck reason split for display. When its failure meta labels the agent's output, `output` is the
- * stderr tail and `reason` the rest; otherwise `reason` is the whole stuck reason and `output` is empty.
+ * A failed Run's stuck reason split for display. A spent-budget failure gives a plain `reason` sentence and the whole
+ * stuck reason as `output`. When its failure meta labels the agent's output, `output` is the stderr tail and `reason`
+ * the rest; otherwise `reason` is the whole stuck reason and `output` is empty.
  * @param {{ failureReason?: string | null, summary?: string | null, stuckReason?: string | null }} run
  * @returns {{ reason: string, output: string, outputLabel: string }}
  */
 export function runFailureText(run) {
   const text = run?.stuckReason || '';
-  const label = runFailure(run)?.outputLabel || '';
+  const meta = runFailure(run);
+  if (meta?.explain) return { reason: meta.explain(text), output: text, outputLabel: meta.outputLabel };
+  const label = meta?.outputLabel || '';
   const match = label ? stderrPart.exec(text) : null;
   if (!label) return { reason: text, output: '', outputLabel: '' };
   if (!match) return { reason: text, output: '', outputLabel: label };
@@ -155,6 +193,45 @@ export const checkpointPhases = table({
   reviewed: ['Reviewed the change', 'review', 'eye'],
   review: ['Reviewed the change', 'review', 'eye'],
 });
+
+const workspacePhases = Object.freeze({
+  preparing: 'Preparing the workspace',
+  scheduling: 'Finding a machine',
+  capacity: 'Waiting for a free machine',
+  creating: 'Downloading the workspace image',
+  image_unavailable: 'Workspace image unavailable',
+  container_error: 'Workspace container cannot start',
+  cloning: 'Cloning the repository',
+  starting: 'Starting OpenCode',
+  connecting: 'Connecting to the workspace',
+  reconnecting: 'Reconnecting to the workspace after a restart',
+});
+const workspaceProblems = new Set(['capacity', 'image_unavailable', 'container_error']);
+
+/** Short label for a workspace start-up phase (`workspace.waiting` events, Status page waits). */
+export function workspacePhaseLabel(phase) { return workspacePhases[phase] ?? workspacePhases.preparing; }
+
+/** Whether a workspace start-up phase is a wait that does not resolve by itself. */
+export function workspacePhaseProblem(phase) { return workspaceProblems.has(phase); }
+
+const executionStates = Object.freeze({
+  admitted: 'Ploeg admitted this execution',
+  running: 'Ploeg marked this execution running',
+  waiting_input: 'Ploeg is holding this execution for your answer',
+  pause_requested: 'Ploeg is pausing this execution',
+  paused: 'Ploeg paused this execution',
+  cancel_requested: 'Ploeg is cancelling this execution',
+  cancelled: 'Ploeg cancelled this execution',
+  completed: 'Ploeg recorded this execution as completed',
+  failed: 'Ploeg recorded this execution as failed',
+  interrupted: 'Ploeg recorded this execution as interrupted',
+});
+
+/** One line for an `execution.authority` event: the Ploeg execution state, and who supervises it. */
+export function executionStateText(binding) {
+  const text = executionStates[binding?.state] ?? 'Ploeg updated this execution';
+  return binding?.supervision === 'background' ? `${text} · runs in the background` : text;
+}
 
 /** Unfold session statuses, plus `accepted` and `rejected` for a completed session whose review was recorded. */
 export const sessionStatuses = table({
@@ -229,6 +306,19 @@ export function workItemState(key) { return stateMeta(`workItem:${key}`); }
 export function runState(key) { return stateMeta(`run:${key}`); }
 /** The meta of a Run outcome, or null when the Run reported none. */
 export function runOutcome(key) { return key ? stateMeta(`outcome:${key}`) : null; }
+const readerOutcomes = table({
+  findings: ['Reported findings', 'neutral', 'eye', { short: 'Findings' }],
+  read: ['Finished reading', 'neutral', 'check', { short: 'Finished reading' }],
+});
+/**
+ * The outcome meta of one Run, or null when it reported none. Ploeg records `no_change_needed` for every reading Run
+ * that ended well, because a reading Run never changes anything. "No change needed" would read as its opinion about the
+ * task, so such a Run reads as what it did.
+ */
+export function outcomeOf(run) {
+  if (run?.writes !== false || run.outcome !== 'no_change_needed') return runOutcome(run?.outcome);
+  return run.findings ? readerOutcomes.findings : readerOutcomes.read;
+}
 /** The meta of an agent verdict; an empty verdict is "No agent verdict". */
 export function verdict(key) { return stateMeta(`verdict:${key || 'none'}`); }
 /** The meta of a Run failure reason, or null when the Run did not fail. */
@@ -252,19 +342,37 @@ export function sessionStatus(session) {
   return stateMeta(`session:${session?.status}`);
 }
 
-/** Whether a session waits on a person: it needs input, failed, was interrupted, or completed without a recorded review. */
+/**
+ * The ids of the Work Items in a `GET /api/ploeg/now` response that Ploeg stopped (`needs_human`), so a Run still
+ * marked running on one of them can be told apart from work that moves. Empty when the waiting group failed to load.
+ * @returns {Set<string>}
+ */
+export function stoppedWorkIds(data) {
+  if (data?.errors?.waiting || !Array.isArray(data?.waiting)) return new Set();
+  return new Set(data.waiting.filter(entry => entry?.state === 'needs_human').map(entry => String(entry.id)));
+}
+
+/** Whether a session waits on a person: it needs input, failed without its Work Item being closed, was interrupted, or completed without a recorded review. */
 export function sessionNeedsYou(session) {
+  if (session?.status === 'failed' && session.workItemClosedAt) return false;
   return ['waiting_input', 'failed', 'interrupted'].includes(session?.status) || (session?.status === 'completed' && !session.review);
 }
 
-const trackerNames = { vikunja: 'Vikunja', forgejo: 'Forgejo', github: 'GitHub', gitlab: 'GitLab', clickup: 'ClickUp', gitea: 'Gitea', demo: 'Demo tracker' };
 const event = (label, tone = 'neutral', glyph = 'circle', detail = '') => Object.freeze({ label, tone, glyph, detail });
 const words = text => String(text ?? '').replaceAll('_', ' ').trim();
 const role = detail => (typeof detail?.role === 'string' && detail.role.trim()) ? detail.role.trim() : 'An agent';
 const capital = text => text ? text[0].toUpperCase() + text.slice(1) : text;
 const sentence = text => { const value = String(text ?? '').trim(); return value ? value[0].toUpperCase() + value.slice(1) : ''; };
 const isAmount = value => typeof value === 'number' && Number.isFinite(value);
-const outcomeEvents = { pr_opened: 'Opened a pull request', pr_updated: 'Updated the pull request', no_change_needed: 'Reported no change needed', follow_up_created: 'Created follow-up work', issue_updated: 'Updated the tracker item', stuck: 'Reported that it is stuck', failed: 'Run failed' };
+const pullRequestNumber = number => Number.isInteger(number) && number > 0 ? `Pull request #${number}` : '';
+const epicList = epics => Array.isArray(epics) ? epics.filter(each => typeof each === 'string' && each.trim()).map(each => each.trim()) : null;
+const premiseChecks = {
+  proceed: ['Checked before starting: ready to go', 'success', 'check'],
+  ask: ['Checked before starting: a question for you', 'attention', 'alert'],
+  too_big: ['Checked before starting: too big for one go', 'attention', 'alert'],
+  skipped: ['The check before starting was skipped', 'neutral', 'circle-dashed'],
+};
+const outcomeEvents = { pr_opened: 'Opened a pull request', pr_updated: 'Updated the pull request', no_change_needed: 'Reported no change needed', follow_up_created: 'Created follow-up work', issue_updated: 'Updated the tracker item', stuck: 'Reported that it is stuck', yielded: 'Stopped at a safe point for a person', failed: 'Run failed' };
 
 /**
  * Reads `budget exhausted: pool P, spent S, reserved R` or `budget held by unsettled runs: pool P, spent S, held H`
@@ -284,8 +392,17 @@ export function parseStuckReason(text) {
 
 const closeLabels = {
   review_approved: ['An agent reviewer approved', 'success'],
+  pull_request_closed: ['The pull request was closed without merging', 'neutral'],
   plan_exhausted: ['Every planned Round ran', 'neutral'],
+  nothing_changed: ['The writer changed nothing', 'attention'],
+  question_for_person: ['An agent asked a person a question', 'attention'],
+  taken_over: ['A person took it over', 'attention'],
   review_failed: ['No agent reviewed it: the reviewer kept failing', 'attention'],
+  checks_not_passed: ['The checks did not pass', 'attention'],
+  ci_not_finished: ['CI was still running when Ploeg stopped waiting', 'attention'],
+  ci_not_passed: ['CI failed for a reason the writer cannot fix', 'attention'],
+  credential_leak: ['A Run leaked a credential', 'danger'],
+  shared_budget_spent: ['A shared model budget is spent', 'danger'],
   fix_round_cap_reached: ['The fix Rounds ran out', 'attention'],
   budget_exhausted_before_fix_round: ['The budget ran out before a fix Round', 'attention'],
   writing_run_failed_repeatedly: ['The writer kept failing', 'danger'],
@@ -293,6 +410,8 @@ const closeLabels = {
   withdrawn_unassigned: ['The task was unassigned from the Team', 'neutral'],
   withdrawn_closed: ['The task was closed before any Run started', 'neutral'],
   withdrawn_by_operator: ['An operator cancelled it', 'neutral'],
+  withdrawn_session_ended: ['An operator closed it after its Unfold session ended', 'neutral'],
+  already_prepared: ['The repository was already prepared before any Run started', 'neutral'],
   operator_adopted: ['An Unfold session took it over', 'neutral'],
   operator_completed: ['The Unfold session completed it', 'neutral'],
   operator_cancelled: ['The Unfold session was cancelled', 'neutral'],
@@ -337,7 +456,7 @@ export function closeReasonMeta(closeReason) {
  */
 export function withdrawnReason(code) {
   const text = String(code ?? '').trim();
-  return text.startsWith('withdrawn_') && Object.hasOwn(closeLabels, text) ? `${closeLabels[text][0]}.` : null;
+  return (text.startsWith('withdrawn_') || text === 'already_prepared') && Object.hasOwn(closeLabels, text) ? `${closeLabels[text][0]}.` : null;
 }
 
 /**
@@ -355,7 +474,7 @@ export function auditActor(actor, { userId } = {}) {
   if (!text) return { name: 'Ploeg', kind: 'system', glyph: 'layers', title: 'Ploeg', team: '' };
   if (kind === 'team' && tail) return { name: `Agent · ${tail}`, kind: 'agent', glyph: 'bot', title: `An agent of the ${tail} Team`, team: tail };
   if (kind === 'ploegd') return { name: 'Ploeg', kind: 'system', glyph: 'layers', title: `Ploeg${tail ? ` (${words(tail).replaceAll('-', ' ')})` : ''}`, team: '' };
-  if (kind === 'webhook' && tail) { const name = trackerNames[rest[0]] || capital(rest[0]); return { name, kind: 'tracker', glyph: 'tag', title: `${name}, through its webhook`, team: '' }; }
+  if (kind === 'webhook' && tail) { const name = trackerName(rest[0]) || (trackerOf(rest[0])?.fixture ? 'Demo tracker' : capital(rest[0])); return { name, kind: 'tracker', glyph: 'tag', title: `${name}, through its webhook`, team: '' }; }
   if (kind === 'operator' && rest.length) {
     const id = rest.length > 1 ? rest.slice(1).join(':') : rest[0];
     const through = rest.length > 1 ? rest[0] : 'Unfold';
@@ -394,33 +513,56 @@ export function auditEvent(entry) {
     case 'work_item.approved': return event('Approved', 'success', 'check', said);
     case 'work_item.rejected': return event('Rejected', 'neutral', 'circle-slash', said);
     case 'work_item.withdrawn': return event('Withdrawn', 'neutral', 'circle-slash', withdrawnReason(reason) || said);
-    case 'work_item.leased': return event('Running', 'live', 'runs', said);
+    case 'work_item.leased':
+    case 'work_item.active': return event('Running', 'live', 'runs', said);
     case 'work_item.needs_human': return event('Needs you', 'attention', 'alert', said);
     case 'work_item.awaiting_review': return event('Ready for your review', 'review', 'pull-request', said);
     case 'work_item.done': return event('Done', 'success', 'check-circle', reason === 'pull request merged' ? 'The pull request was merged' : said);
     case 'work_item.stale': return event('Stopped retrying', 'severe', 'clock', said);
+    case 'work_item.requeued': return event('Queued for a new attempt', 'neutral', 'refresh', [Number.isInteger(detail.from_round) && detail.from_round > 1 ? `From Round ${detail.from_round}` : '', sentence(detail.note)].filter(Boolean).join(' · '));
+    case 'work_item.route_refused': return event('The task could not be routed to a repository', 'attention', 'alert', said);
+    case 'work_item.epics_seen': { const epics = epicList(detail.epics); return event('The task’s epics changed', 'neutral', 'tag', epics === null ? '' : epics.length ? `Now under ${epics.join(', ')}` : 'No longer under an epic'); }
+    case 'work_item.dependencies_seen': { const blockers = epicList(detail.waiting_for); return event('The task’s blockers changed', 'neutral', 'clock', blockers === null ? '' : blockers.length ? `Waiting for ${blockers.join(', ')}` : 'No longer waiting for another task'); }
+    case 'work_item.prepare_not_needed': return event('Preparing the repository was not needed: it was already ready', 'neutral', 'check', typeof detail.target === 'string' ? detail.target : '');
+    case 'work_item.prepare_cancelled': return event(detail.closed === false && pullRequestNumber(detail.pull_request) ? 'Preparing the repository was cancelled; its pull request is still open' : 'Preparing the repository was cancelled', 'neutral', 'circle-slash', [pullRequestNumber(detail.pull_request), sentence(detail.error)].filter(Boolean).join(' · '));
+    case 'work_item.premise_checked': { const checked = premiseChecks[detail.verdict] ?? ['Checked the task before starting', 'neutral', 'check']; return event(...checked, detail.verdict === 'ask' ? sentence(detail.question) || said : said); }
+    case 'pull_request.conflicted': return event('The pull request has a merge conflict', 'attention', 'alert', pullRequestNumber(detail.number));
+    case 'pull_request.mergeable': return event('The merge conflict is resolved', 'success', 'check', pullRequestNumber(detail.number));
+    case 'pull_request.reverted': return event('The merged pull request was reverted', 'attention', 'undo', pullRequestNumber(detail.pr));
+    case 'pull_request.closed_for_leak': return event('The pull request was closed after a credential leak', 'severe', 'circle-slash', pullRequestNumber(detail.pull_request));
+    case 'pull_request.leak_close_failed': return event('The pull request could not be closed after a credential leak', 'attention', 'alert', [pullRequestNumber(detail.pull_request), sentence(detail.error)].filter(Boolean).join(' · '));
+    case 'pull_request_comment.upserted': return event('Comment posted on the pull request', 'neutral', 'send', detail.created === false ? 'Replaced its earlier version' : pullRequestNumber(detail.number));
+    case 'pull_request_comment.deleted': return event('Comment removed from the pull request', 'neutral', 'minus', pullRequestNumber(detail.number));
+    case 'deploy.recorded': return event(typeof detail.environment === 'string' && detail.environment.trim() ? `Deployed to ${detail.environment.trim()}` : 'Deployed', 'success', 'send', typeof detail.repo === 'string' ? detail.repo : '');
+    case 'ask.admitted': return event('Asked a model about this work', 'neutral', 'help-circle', isAmount(detail.budgetUsd) && detail.budgetUsd > 0 ? `Up to ${money(detail.budgetUsd)} from the Ask Allowance` : '');
+    case 'ask.finished': return event('Ask finished', 'neutral', 'check', '');
     case 'created_work_item.accepted': return event('Created follow-up work', 'neutral', 'plus', said);
     case 'created_work_item.rejected': return event('Proposed work was refused by policy', 'neutral', 'x', said);
     case 'follow_up.created': return event('Follow-up created from the forge', 'neutral', 'plus', said);
     case 'follow_up.skipped': return event('Follow-up skipped', 'neutral', 'minus', said);
     case 'review.changes_requested': return event('Changes requested on the pull request', 'attention', 'alert', said);
+    case 'review.rework_capped': return event('Request for changes kept for later: this Work Item reached its rework cap', 'attention', 'alert', said);
+    case 'review.rework_refused': return event('Request for changes ignored: the reviewer may not send work back', 'neutral', 'x', said);
     case 'round.opened': return event(`Round${round} started`, 'neutral', 'play', said);
     case 'round.reopened': return event(`Round${round} retried after a failed writer`, 'severe', 'refresh', said);
     case 'run.claimed': return event(`${capital(role(detail))} started${round ? ` Round${round}` : ''}${access ? ` as ${access}` : ''}`, 'live', 'play', authorized);
     case 'run.expired': return event(`${capital(role(detail))} stopped responding`, 'severe', 'zap', said);
-    case 'shift.closed': { const meta = closeReasonMeta(reason); return event('Shift closed', reason ? meta.tone : 'neutral', 'stop', reason ? meta.label : ''); }
+    case 'run.shared_forge_token': return event(`${capital(role(detail))} pushes with the token all agents share`, 'attention', 'lock', '');
+    case 'shift.closed': { const meta = closeReasonMeta(reason); return event('Attempt closed', reason ? meta.tone : 'neutral', 'stop', reason ? meta.label : ''); }
     case 'lease.acquired': return event('A worker took the Work Item', 'live', 'play', said);
     case 'lease.expired': return event('Worker stopped responding · Ploeg retries', 'severe', 'zap', failures);
     case 'infra_cap': return event('Infrastructure kept failing; Ploeg stopped', 'severe', 'zap', failures);
     case 'checkpoint.written': return event(detail.phase ? (Object.hasOwn(checkpointPhases, detail.phase) ? checkpointPhases[detail.phase].label : `Checkpoint: ${words(detail.phase)}`) : 'Wrote a checkpoint', 'neutral', Object.hasOwn(checkpointPhases, detail.phase ?? '') ? checkpointPhases[detail.phase].glyph : 'branch', said);
     case 'operator.admitted': return event('An Unfold session took over', 'neutral', 'sessions', said);
+    case 'operator.work_item.admitted': return event('Handed to the Team', 'neutral', 'inbox', said);
     case 'operator.admission_expired': return event('The Unfold session never started', 'neutral', 'clock', said);
+    case 'operator.attribution_refused': return event('Ploeg refused a change that did not prove who made it', 'attention', 'lock', '');
     case 'delivery.candidate_admitted': return event('Delivery candidate admitted', 'neutral', 'inbox', said);
     case 'delivery.verification_recorded': return event('Verification recorded', 'neutral', 'check', said);
     case 'delivery.approved': return event('Delivery approved', 'success', 'check-circle', said);
     case 'delivery.publication_published': return event('Published to the forge', 'success', 'pull-request', said);
     case 'delivery.publication_unknown': return event('Publication result unknown', 'attention', 'alert', said);
-    case 'llm.reserved': return event('Budget reserved for a Run', 'neutral', 'coins', authorized);
+    case 'llm.reserved': return event('Budget held for a Run', 'neutral', 'coins', authorized);
     case 'llm.minting': return event('Model key requested', 'neutral', 'lock', said);
     case 'llm.issued': return event('Model key issued', 'neutral', 'lock', said);
     case 'llm.observed': return event('Model spend observed', 'neutral', 'coins', said);
@@ -452,15 +594,17 @@ export function unreportedOutcome(run) {
 
 /**
  * The detail lines of the Work Item and Run stat tiles, shared by Now and Insights so a tile says the same thing on
- * both pages. `running` and `pending` are Run counts.
+ * both pages. `running` and `pending` are Run counts; `leased`, the running Work Items where the tile counts those,
+ * tells Runs on stopped work apart: with no Work Item running, a running Run works on nothing.
  */
 export const tileDetail = Object.freeze({
   review: () => 'Pull requests to read',
   needsYou: () => 'Stopped until a person acts',
   proposed: () => 'Waiting for approval',
   queued: queued => queued === 0 ? 'Nothing waits to start' : 'Waiting for a worker',
-  running: ({ running, pending }) => {
-    const working = isAmount(running) && running > 0 ? `${plural(running, 'Run')} working` : '';
+  running: ({ running, pending, leased }) => {
+    const leftover = isAmount(leased) && leased === 0;
+    const working = isAmount(running) && running > 0 ? `${plural(running, 'Run')} ${leftover ? 'still marked running on stopped work' : 'working'}` : '';
     const waiting = isAmount(pending) && pending > 0 ? `${pending} waiting for a worker` : '';
     return [working, waiting].filter(Boolean).join(' · ') || 'Nothing is working';
   },

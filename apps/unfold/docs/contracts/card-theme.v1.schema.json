@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:webgrip:unfold:card-theme:1",
+  "$id": "https://docs.unfoldhq.dev/unfold/contracts/card-theme.v1.schema.json",
   "title": "Unfold Run card theme, format v1",
   "description": "A declarative theme on top of a shipped skin pack. The schema states the shape; the skin's manifest further limits tokens, frames, foil patterns, art presets, art kinds, inner worlds and sound banks, and Unfold refuses any value its manifest does not list. See card-themes.md.",
   "type": "object",
@@ -19,7 +19,7 @@
   },
   "properties": {
     "schemaVersion": { "const": 1 },
-    "id": { "description": "What a Work Target names as cardStyle.theme in Ploeg's configuration.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "id": { "description": "What a repository's card style names as its theme, under cards.rules.repositories in Unfold's configuration.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
     "name": { "type": "string", "minLength": 1, "maxLength": 80 },
     "extends": { "description": "The shipped skin pack the theme sits on: forge or unfold-native.", "$ref": "#/$defs/name" },
     "tokens": {

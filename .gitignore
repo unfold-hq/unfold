@@ -4,3 +4,13 @@ __pycache__/
 .DS_Store
 .claude/worktrees/
 .claude/settings.local.json
+CLAUDE.local.md
+.agents/skills/source-command-*/
+/apps/ploeg/
+/apps/.ploeg-contract-*/
+/apps/unfold/ops/helm/unfold/charts/
+/scripts/release-config/node_modules/
+
+
+# APM dependencies
+apm_modules/

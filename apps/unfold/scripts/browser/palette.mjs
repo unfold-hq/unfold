@@ -33,7 +33,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   assert.deepEqual(await active(), { id: 'palette-option-0', selected: 'true', role: 'option', text: 'Round half-cent totals consistently' }, 'the Work Item opened last leads the Recent group');
   assert.deepEqual(await results.getByRole('group').evaluateAll(groups => groups.map(group => group.getAttribute('aria-label'))), ['Recent', 'Commands', 'Go to'], 'commands come before the destinations the sidebar already lists');
   await results.getByRole('group', { name: 'Recent' }).getByRole('option', { name: /^Round half-cent totals consistently\s*Ready for review\s*#105/ }).waitFor();
-  await results.getByRole('group', { name: 'Go to' }).getByRole('option', { name: /^Now 9 waiting on you$/ }).waitFor();
+  await results.getByRole('group', { name: 'Go to' }).getByRole('option', { name: /^Now 10 waiting on you$/ }).waitFor();
   await results.getByRole('group', { name: 'Commands' }).getByRole('option', { name: 'Switch to dark theme' }).waitFor();
   await screenshot('palette-empty');
   await page.keyboard.press('ArrowDown');
@@ -75,7 +75,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   await first('Show VAT per line on the order confirmation');
   await screenshot('palette-number');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => location.hash === '#work/108');
+  await page.waitForFunction(() => location.hash.split('?')[0] === '#work/108');
   await page.locator('#page-title').waitFor();
 
   await search('99999', 'Open Work Item #99999');
@@ -136,14 +136,14 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   await page.route('**/api/ploeg/now*', routed => failNow ? routed.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'ploeg_unavailable', message: 'Ploeg did not answer.' } }) }) : routed.continue());
   await page.reload();
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
-  await search('rou');
+  await search('half-cent');
   await notice.getByText('Work Items could not be loaded. Ploeg did not answer.').waitFor();
   assert.equal(await results.getByRole('option').filter({ hasText: 'could not be loaded' }).count(), 0, 'the failure is a notice, not a result');
   await screenshot('palette-error');
   await input.fill('dark');
   await first('Switch to dark theme');
   assert.equal(await notice.isHidden(), true, 'a query for a command is not told about Work Items');
-  await input.fill('rou');
+  await input.fill('half-cent');
   await notice.waitFor();
   failNow = false;
   await notice.getByRole('button', { name: 'Retry' }).click();
@@ -154,7 +154,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   failNow = true;
   await page.reload();
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
-  await search('rou');
+  await search('half-cent');
   await notice.waitFor();
   await close();
   failNow = false;
@@ -168,7 +168,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   }
   await page.unroute('**/api/ploeg/now*');
 
-  await search('notifications', 'Desktop notifications');
+  await search('desktop notifications', 'Desktop notifications');
   assert.equal(await results.locator('#palette-option-0').getAttribute('aria-disabled'), 'true', 'a browser that blocks notifications gets an explained, disabled row');
   await results.locator('#palette-option-0').getByText('Blocked for this site. Allow notifications in the browser’s site settings.').waitFor();
   await page.keyboard.press('Enter');
@@ -181,7 +181,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
     document.hasFocus = () => false;
   });
   assert.equal(await page.evaluate(async () => { const { state } = await import('/core/state.js'); for (let tries = 0; tries < 100 && !state.now.data; tries++) await new Promise(done => setTimeout(done, 50)); return Boolean(state.now.data?.waiting?.length); }), true, 'the Now page loaded what waits');
-  await search('notifications', 'Turn on desktop notifications');
+  await search('desktop notifications', 'Turn on desktop notifications');
   await page.keyboard.press('Enter');
   await page.locator('#toast').getByText(/^Desktop notifications are on\./).waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('unfold.prefs')).notify), true, 'the choice is remembered in this browser');
@@ -192,7 +192,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
     const next = { ...previous, waiting: [...previous.waiting, { id: '990', team: 'delivery', state: 'needs_human', title: 'A new item that needs you', updatedAt: new Date().toISOString(), closeReason: 'plan_exhausted', latestShift: { closeReason: 'plan_exhausted', closedAt: new Date().toISOString() } }] };
     state.now.data = next;
     applyNowCounts(next);
-    const empty = { ...previous, waiting: [] };
+    const empty = { ...previous, waiting: [], refused: [] };
     state.now.data = empty;
     applyNowCounts(empty);
     const plain = document.querySelector('link[rel~="icon"]').getAttribute('href');
@@ -203,7 +203,7 @@ export async function run({ page, app, live, password, assert, screenshot }) {
   assert.deepEqual(sent.shown.map(item => [item.title, item.tag]), [['A new item that needs you', 'unfold-waiting-990']], 'one notification for the item that started waiting');
   assert.equal(sent.plain, 'favicon.svg', 'the plain favicon returns when nothing waits');
   assert.match(await favicon(), /^data:image\/png;base64,/);
-  await search('notifications', 'Turn off desktop notifications');
+  await search('desktop notifications', 'Turn off desktop notifications');
   await page.keyboard.press('Enter');
   await page.locator('#toast').getByText('Desktop notifications are off.').waitFor();
   await page.evaluate(() => { window.Notification = window.RealNotification; delete document.hasFocus; });

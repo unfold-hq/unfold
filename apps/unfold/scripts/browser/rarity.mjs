@@ -1,8 +1,9 @@
 /**
- * Run card rarity (Unfold ADR 0034) in the demo: every tier, predicted and revealed, on Unfold Native, each DOM skin pack
+ * Run card rarity (Unfold ADR 0034) in the demo: hidden while the `cards.rarity` flag is off by default, then, turned on
+ * under Settings › Labs, every tier, predicted and revealed, on Unfold Native, each DOM skin pack
  * and the forge, under the CSP with the mark, the frame ring and the Rarity tab; the reveal ceremony at full size for a
  * legendary card and at the revealed tier, without a loss cue, for a reveal below its prediction; the still glow under
- * reduced motion; and the binder's rarity filter and rarest-first sort.
+ * reduced motion; and the binder's rarity filter and rarest-first sort. Default hides it again.
  */
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -25,15 +26,26 @@ export async function run({ page, app, assert, screenshot }) {
     ['122', 'forge', 'legendary', 'revealed'],
   ];
   const labels = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
-  const host = () => page.locator('unfold-card.work-run-card');
+  const host = () => page.locator('unfold-card.card-page-card');
   const open = async id => {
-    await page.goto(`${base}/#work/${id}?lane=all`);
-    await page.waitForFunction(id => { const card = document.querySelector('unfold-card.work-run-card'); return card?.card?.workItemId === id && card.shadowRoot?.querySelector('.gc:not([hidden]) [data-slot="title"]'); }, id, { timeout: 30000 });
-    await page.locator('#work-card').scrollIntoViewIfNeeded();
+    await page.goto(`${base}/#card/${id}`);
+    await page.waitForFunction(id => { const card = document.querySelector('unfold-card.card-page-card'); return card?.card?.workItemId === id && card.shadowRoot?.querySelector('.gc:not([hidden]) [data-slot="title"]'); }, id, { timeout: 30000 });
+    await page.locator('#card-page').scrollIntoViewIfNeeded();
     return host();
   };
   await page.setViewportSize({ width: 1440, height: 1040 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const choose = async (name, shown) => {
+    await page.goto(`${base}/#settings/labs`);
+    const row = page.locator('.labs-row', { has: page.getByRole('group', { name: 'Run card rarity: your choice' }) });
+    await row.getByRole('button', { name, exact: true }).click();
+    await row.locator('.labs-now', { hasText: shown }).waitFor();
+  };
+
+  const hidden = await open('118');
+  assert.equal(await hidden.getAttribute('data-rarity'), null, '#118 shows no rarity while the cards.rarity flag is off by default');
+  assert.equal(await hidden.locator('.gc-front .uc-rarity').count(), 0, '#118 prints no rarity mark while the flag is off');
+  await choose('On', 'On for you');
 
   for (const [id, skin, tier, state] of cards) {
     const card = await open(id);
@@ -49,7 +61,7 @@ export async function run({ page, app, assert, screenshot }) {
       if (state === 'revealed' && skin !== 'holo') assert.match(ring.image, /gradient/, `#${id}: a revealed ${tier} frame is metal`);
       if (state === 'predicted') assert.deepEqual([ring.image, ring.animation], ['none', 'uc-glow'], `#${id}: a predicted rarity glows instead of showing the metal`);
     } else {
-      await page.waitForFunction(() => ['still', 'live', 'paused', 'failed'].includes(document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('.forge')?.dataset.forgeState), null, { timeout: 30000 });
+      await page.waitForFunction(() => ['still', 'live', 'paused', 'failed'].includes(document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('.forge')?.dataset.forgeState), null, { timeout: 30000 });
       assert.match(await card.locator('.forge-facts').textContent(), new RegExp(`Rarity\\s*${state === 'predicted' ? `Predicted ${tier}` : labels[tier]}`), `#${id}: the forge's text facts carry the rarity`);
     }
     await screenshot(`rarity-${skin}-${tier}-${state}-${id}`);
@@ -74,7 +86,7 @@ export async function run({ page, app, assert, screenshot }) {
   const ceremony = async (id, detail) => {
     await open(id);
     await page.reload();
-    await page.waitForFunction(id => document.querySelector('unfold-card.work-run-card')?.card?.workItemId === id && document.querySelector('unfold-card.work-run-card').shadowRoot?.querySelector('.gc:not([hidden])'), id, { timeout: 30000 });
+    await page.waitForFunction(id => document.querySelector('unfold-card.card-page-card')?.card?.workItemId === id && document.querySelector('unfold-card.card-page-card').shadowRoot?.querySelector('.gc:not([hidden])'), id, { timeout: 30000 });
     await page.evaluate(() => {
       window.rarityLog = { titles: [], dim: false };
       new MutationObserver(records => { for (const entry of records) { const target = entry.target; if (target instanceof Element && target.matches('.fx-title') && target.dataset.shown !== undefined) window.rarityLog.titles.push({ main: target.querySelector('.fx-title-main')?.textContent, sub: target.querySelector('.fx-title-sub')?.textContent ?? '', tier: target.dataset.tier, tone: target.dataset.tone }); } }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-shown'] });
@@ -82,7 +94,7 @@ export async function run({ page, app, assert, screenshot }) {
     await page.evaluate(async ([id, detail]) => {
       const { effects } = await import('/cards/effects/unfold.js');
       const { cardAsOf } = await import('/cards/collection-model.js');
-      const host = document.querySelector('unfold-card.work-run-card');
+      const host = document.querySelector('unfold-card.card-page-card');
       const at = host.card.rarity.revealedAt;
       effects.request({ workItemId: id, kind: 'rarity', at, detail }, { key: id, host, card: host.card, before: cardAsOf(host.card, Date.parse(at) - 1000) });
     }, [id, detail]);
@@ -127,4 +139,7 @@ export async function run({ page, app, assert, screenshot }) {
   assert(await page.locator('.binder-slot').evaluateAll(slots => slots.length > 0 && slots.every(slot => slot.querySelector('.binder-rarity')?.dataset.rarity === 'epic')), 'the filter keeps one tier');
   await filter.selectOption('');
   await page.locator('#binder-sort').selectOption('recent');
+
+  await choose('Default', 'Off for you');
+  assert.equal(await (await open('118')).getAttribute('data-rarity'), null, 'Default hides the rarity again');
 }

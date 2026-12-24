@@ -1,0 +1,26 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "platform": "github",
+  "repositories": ["unfold-hq/unfold"],
+  "autodiscover": false,
+  "onboarding": false,
+  "requireConfig": "required",
+  "platformCommit": "enabled",
+  "timezone": "Europe/Amsterdam",
+  "allowedCommands": [
+    "^install-tool uv$",
+    "^uvx --from apm-cli==[0-9][0-9A-Za-z.+-]* apm install --force --no-policy$",
+    "^uvx --from apm-cli==[0-9][0-9A-Za-z.+-]* apm compile --clean$",
+    "^corepack pnpm install --lockfile-only --ignore-scripts --ignore-pnpmfile$",
+    "^node scripts/notice\\.mjs --write$",
+    "^uv run --frozen python scripts/ploeg-contract\\.py fetch$",
+    "^uv run --frozen python scripts/agent-standards\\.py render$"
+  ],
+  "hostRules": [
+    {
+      "matchHost": "api.github.com",
+      "concurrentRequestLimit": 2,
+      "maxRequestsPerSecond": 1
+    }
+  ]
+}

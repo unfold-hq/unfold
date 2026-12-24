@@ -12,7 +12,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('heading', { name: 'Baseline checks (expected failure)', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Independent review checks', exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Handoff', exact: true }).click();
-  await page.getByRole('heading', { name: 'What the crew reported', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'What the team reported', exact: true }).waitFor();
   const narrowFacts = await page.locator('#evidence-panel-handoff .fact').evaluateAll(facts => facts.map(fact => fact.getBoundingClientRect().width).filter(width => width < 200));
   assert.deepEqual(narrowFacts, [], 'The handoff findings are squeezed into narrow columns');
   await page.getByRole('tab', { name: /Checks/ }).click();
@@ -60,7 +60,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.getByRole('button', { name: /New session/ }).click();
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'new-title-input', 'The new-session dialog does not start on its first field');
   await page.getByRole('dialog').getByRole('button', { name: 'Create session' }).click();
-  await page.getByRole('region', { name: 'Start the crew when the brief is right' }).getByRole('button', { name: 'Start crew', exact: true }).click();
+  await page.getByRole('region', { name: 'Start the team when the brief is right' }).getByRole('button', { name: 'Start team', exact: true }).click();
   const keyboardSessionId = new URL(page.url()).hash.slice('#session/'.length);
   const pausePath = `**/api/sessions/${keyboardSessionId}/pause`;
   const pauseReceived = Promise.withResolvers();
@@ -171,13 +171,16 @@ export async function run({ page, app, assert, screenshot }) {
   failedSession.blocker = failedSession.failure.message;
   app.store.saveSession(failedSession);
   await page.reload();
-  const failure = page.getByRole('region', { name: 'Prompt submission needs attention' });
+  const failure = page.getByRole('region', { name: 'Prompt submission failed' });
   await failure.getByText(failedSession.failure.message, { exact: true }).waitFor();
   assert.deepEqual(await failure.getByRole('listitem').allTextContents(), ['Do not resubmit the prompt.', 'Confirm the remote turn has stopped.', 'Inspect its evidence.', 'Reconcile gateway spend before deciding whether to start new work.'], 'The remediation is not a list of steps');
   await page.locator('#evidence-panel-stream').getByText(failedSession.failure.message, { exact: true }).waitFor();
   await failure.getByText('Prompt submission is unconfirmed. Check remote execution and gateway spend before starting new work.', { exact: true }).waitFor();
   await failure.getByText('No automatic retry will be started.', { exact: true }).waitFor();
-  assert.equal(await page.getByRole('button', { name: /^(Start crew|Resume|Retry)$/ }).count(), 0, 'Ambiguous paid execution offers an unsafe repeat action');
+  assert.equal(await page.getByRole('button', { name: /^(Start team|Resume|Retry|Try again)$/ }).count(), 0, 'Ambiguous paid execution offers an unsafe repeat action');
+  await failure.getByText('Try again is not offered: if the first prompt did reach the agent, trying again would do the same work and spend twice. Read its Activity to see what the agent did, and start a new session only if the work still needs doing.', { exact: true }).waitFor();
+  await failure.getByRole('button', { name: 'Read its Activity', exact: true }).click();
+  assert.equal(await page.getByRole('tab', { name: /^Activity/ }).getAttribute('aria-selected'), 'true', 'Read its Activity did not open the Activity evidence');
   await screenshot('failure-guidance');
   failedSession.failure.message = '<button id="untrusted-runtime-markup">Execute again</button>';
   failedSession.failure.remediation = '<img src="/untrusted-runtime-markup" onerror="alert(1)">';

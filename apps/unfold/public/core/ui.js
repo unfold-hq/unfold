@@ -123,14 +123,15 @@ export function iconButton({ icon: glyph, label, action, data, href, external, v
  * @param {'neutral'|'live'|'attention'|'review'|'success'|'danger'|'severe'|'accent'} [options.tone]
  * @param {string} [options.glyph] Glyph name; omit for a text-only badge.
  * @param {string} options.label
+ * @param {string} [options.lead] Words a screen reader hears before the label, not shown, such as "Health: ".
  * @param {string} [options.title] Tooltip.
  * @param {'sm'|'md'} [options.size]
  * @param {'solid'|'outline'|'plain'} [options.style]
  * @returns {string}
  */
-export function badge({ tone, glyph, label = '', title, size, style } = {}) {
+export function badge({ tone, glyph, label = '', lead = '', title, size, style } = {}) {
   const classes = ['badge', size === 'sm' ? 'sm' : '', ['solid', 'outline', 'plain'].includes(style) ? style : ''].filter(Boolean).join(' ');
-  return `<span class="${classes}" data-tone="${toneOf(tone)}"${attr('title', title)}>${glyph ? icon(glyph) : ''}${escape(label)}</span>`;
+  return `<span class="${classes}" data-tone="${toneOf(tone)}"${attr('title', title)}>${glyph ? icon(glyph) : ''}${lead ? `<span class="sr-only">${escape(lead)}</span>` : ''}${escape(label)}</span>`;
 }
 
 /**
@@ -173,6 +174,17 @@ export function chip({ label = '', tone, icon: glyph, title, href, external = fa
   if (target) return `<a class="chip" href="${escape(target)}"${externalAttrs(external)}${common}${actionAttrs(action, data)}>${inner}${external ? newTab : ''}</a>`;
   if (present(action)) return `<button type="button" class="chip"${common}${actionAttrs(action, data)}>${inner}</button>`;
   return `<span class="chip"${common}${dataAttrs(data)}>${inner}</span>`;
+}
+
+/**
+ * The error code a failure came with, as a line a person can quote when they ask for help; the code is listed on the
+ * error codes page. Empty without a code.
+ * @param {string} [code]
+ * @returns {string}
+ */
+export function errorCodeNote(code) {
+  const value = String(code ?? '').trim();
+  return /^[a-z][a-z0-9_]{0,63}$/.test(value) ? `<p class="error-code">Error code <code>${escape(value)}</code></p>` : '';
 }
 
 /**
@@ -299,12 +311,12 @@ export function callout({ tone = 'neutral', icon: glyph, title, body, actions } 
 }
 
 /**
- * A budget meter: settled spend (solid) and reserved spend (lighter) against the authorized amount, drawn with SVG
+ * A budget meter: settled spend (solid) and held spend (lighter) against the authorized amount, drawn with SVG
  * attributes only. Unknown settled spend renders a hatched bar that reads "Not reported", never zero. `demo` reads
  * "Demo · no model calls" and draws no spend. Spend over the authorization turns the bar to the danger tone.
  * @param {object} options
  * @param {number|null} [options.settled] US dollars settled; null or undefined is unknown.
- * @param {number|null} [options.reserved] US dollars reserved by running work.
+ * @param {number|null} [options.reserved] US dollars held for running work.
  * @param {number|null} [options.authorized] US dollars authorized.
  * @param {boolean} [options.demo]
  * @param {string} [options.label] Caption before the amount; defaults to "Spend". Pass '' for none.
@@ -335,11 +347,11 @@ export function meter({ settled, reserved, authorized, demo = false, label = 'Sp
   const reservedWidth = round2(Math.max(0, Math.min(100 - settledWidth, held / budget * 100)));
   const over = spent > budget;
   const level = over ? 'over' : (spent + held) / budget >= 0.8 - 1e-9 ? 'warn' : '';
-  const reservedText = held > 0 ? `, ${moneyText(held)} reserved` : '';
+  const reservedText = held > 0 ? `, ${moneyText(held)} held` : '';
   const valueText = `${moneyText(spent)} ${observed ? 'observed so far' : 'settled'} of ${moneyText(budget)} authorized${reservedText}${over ? `, ${moneyText(round2(spent - budget))} over budget` : ''}`;
   const end = over ? `${escape(moneyText(round2(spent - budget)))} over` : small ? '' : `${Math.round(spent / budget * 100)}%`;
   const rects = `${settledWidth > 0 ? `<rect class="meter-settled" width="${settledWidth}" height="6"/>` : ''}${reservedWidth > 0 ? `<rect class="meter-reserved" x="${settledWidth}" width="${reservedWidth}" height="6"/>` : ''}`;
-  return `<div class="${classes}"${level ? ` data-level="${level}"` : ''} role="meter" aria-label="${escape(present(label) ? label : 'Spend')}" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${Math.min(spent, budget)}" aria-valuetext="${escape(valueText)}"><div class="meter-label"><span class="meter-text">${caption}<strong class="meter-value">${escape(moneyText(spent))}</strong> <span class="meter-of">of ${escape(moneyText(budget))}${held > 0 ? ` · ${escape(moneyText(held))} reserved` : ''}</span></span>${end ? `<span class="meter-end">${end}</span>` : ''}</div>${bar(rects)}</div>`;
+  return `<div class="${classes}"${level ? ` data-level="${level}"` : ''} role="meter" aria-label="${escape(present(label) ? label : 'Spend')}" aria-valuemin="0" aria-valuemax="${budget}" aria-valuenow="${Math.min(spent, budget)}" aria-valuetext="${escape(valueText)}"><div class="meter-label"><span class="meter-text">${caption}<strong class="meter-value">${escape(moneyText(spent))}</strong> <span class="meter-of">of ${escape(moneyText(budget))}${held > 0 ? ` · ${escape(moneyText(held))} held` : ''}</span></span>${end ? `<span class="meter-end">${end}</span>` : ''}</div>${bar(rects)}</div>`;
 }
 
 /**
@@ -514,13 +526,13 @@ export function timeAt(iso) {
  * The one money field for a budget: a `US$` prefix, the amount written in the number format in use (`5,00` in nl-NL),
  * `inputmode="decimal"`, and both a comma and a full stop accepted (read it back with `format.parseAmount`). `value`
  * is a number or the text a person already typed; `attrs` is extra, already escaped attribute markup (for example
- * `aria-describedby`).
- * @param {{ id: string, name: string, value?: number|string, attrs?: string }} options
+ * `aria-describedby`); `required: false` is for an amount a person may leave empty.
+ * @param {{ id: string, name: string, value?: number|string, attrs?: string, required?: boolean }} options
  * @returns {string}
  */
-export function budgetInput({ id, name, value, attrs = '' } = {}) {
+export function budgetInput({ id, name, value, attrs = '', required = true } = {}) {
   const text = typeof value === 'number' ? format.amountText(value) : String(value ?? '');
-  return `<span class="money-input"><span class="money-input-prefix" aria-hidden="true">US$</span><input id="${escape(id)}" name="${escape(name)}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${escape(text)}" required${attrs ? ` ${attrs}` : ''}></span>`;
+  return `<span class="money-input"><span class="money-input-prefix" aria-hidden="true">US$</span><input id="${escape(id)}" name="${escape(name)}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="${escape(text)}"${required ? ' required' : ''}${attrs ? ` ${attrs}` : ''}></span>`;
 }
 
 /**
@@ -530,6 +542,22 @@ export function budgetInput({ id, name, value, attrs = '' } = {}) {
  */
 export function ploegUnconfigured() {
   return `<div class="card ploeg-unconfigured">${emptyState({ icon: 'settings', title: 'Ploeg is not connected', body: '<p>An administrator connects Ploeg in the workbench configuration. Environment shows what is missing.</p>', actions: button({ label: 'Open Environment', icon: 'settings', href: '#settings/environment' }) })}</div>`;
+}
+
+/**
+ * What a connection page shows in place of its form when Ploeg refused to list the connections: the install value
+ * that opts the installation in, or Ploeg's own words for any other refusal.
+ * @param {object} options
+ * @param {{ code: string, message: string, install: string|null }} options.refused
+ * @param {string} options.name The forge or tracker the page connects.
+ * @param {string} options.action The action of its **Check again** button.
+ * @returns {string}
+ */
+export function connectionsRefused({ refused, name, action }) {
+  const body = refused.install
+    ? `<p>${escape(refused.message)}</p><p>The person who installed Ploeg sets: <code>${escape(refused.install)}</code></p>`
+    : `<p>${escape(refused.message)} (${escape(refused.code)})</p>`;
+  return callout({ tone: 'danger', title: refused.install ? 'Not opted in' : `Ploeg refused to list the ${name} connections`, body, actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action }) });
 }
 
 /** The one demo disclaimer for Ploeg's illustrative records, on every Ploeg page and Environment. */

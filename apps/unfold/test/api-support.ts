@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Server } from 'node:http';
 import { deadlineAfter, scaledTimeout } from './timeframes.ts';
 import { createApplication } from '../src/main.ts';
+import { assertDocumentedResponse } from './openapi-responses.ts';
 import { DemoRuntime } from '../src/runtime/demo.ts';
 import type { AgentRuntime, AppConfig, Event, RuntimeKind, Session } from '../src/types.ts';
 
@@ -22,7 +23,7 @@ export function configuration(dataDir: string, mode: 'demo' | 'live' = 'demo'): 
     dataDir,
     publicDir: join(repositoryRoot, 'public'),
     repositories: [{ id: 'order-service', name: 'Order service', description: 'Order rounding verification fixture', url: 'demo://order-service', baseBranch: 'main', verify: ['node', '--test', 'test/order.test.js'] }],
-    crews: [{ id: 'delivery', name: 'Delivery crew', description: 'One implementation followed by independent review', roles: [
+    teams: [{ id: 'delivery', name: 'Delivery team', description: 'One implementation followed by independent review', roles: [
       { id: 'builder', name: 'Builder', mode: 'write', instruction: 'Fix the order rounding regression and verify the repository.' },
       { id: 'reviewer', name: 'Reviewer', mode: 'read', instruction: 'Review the diff and verify the checks.' },
     ] }],
@@ -34,12 +35,18 @@ export function configuration(dataDir: string, mode: 'demo' | 'live' = 'demo'): 
   };
 }
 
+async function start(config: AppConfig, runtimes?: Map<RuntimeKind, AgentRuntime>) {
+  const app = await createApplication(config, runtimes ? { runtimes } : undefined);
+  app.store.db.exec('PRAGMA synchronous=OFF');
+  return app;
+}
+
 export async function application(mode: 'demo' | 'live' = 'demo', configure?: (config: AppConfig) => void, runtimes?: Map<RuntimeKind, AgentRuntime>) {
   const dataDir = await mkdtemp(join(tmpdir(), 'unfold-api-'));
   const config = configuration(dataDir, mode);
   configure?.(config);
   runtimes ??= config.mode === 'demo' ? new Map([['demo', new DemoRuntime({ dataDir: config.dataDir, delayMs: testDemoStepMs })]]) : undefined;
-  let app = await createApplication(config, runtimes ? { runtimes } : undefined);
+  let app = await start(config, runtimes);
   let url = await listen(app.server);
   return {
     config,
@@ -47,7 +54,7 @@ export async function application(mode: 'demo' | 'live' = 'demo', configure?: (c
     get url() { return url; },
     async restart() {
       await app.close();
-      app = await createApplication(config, runtimes ? { runtimes } : undefined);
+      app = await start(config, runtimes);
       url = await listen(app.server);
     },
     async close() {
@@ -77,6 +84,7 @@ export async function request(url: string, path: string, options: { method?: str
   const text = await response.text();
   let parsedBody: any;
   try { parsedBody = JSON.parse(text); } catch { parsedBody = text; }
+  assertDocumentedResponse(options.method ?? 'GET', path, response.status, response.headers.get('content-type'), parsedBody);
   return { response, status: response.status, body: parsedBody, text };
 }
 
@@ -89,7 +97,7 @@ export async function login(url: string, name = 'admin', password = 'test-admin-
 }
 
 export function createInput(overrides: Record<string, unknown> = {}) {
-  return { title: 'Correct the order rounding', objective: 'Fix the order rounding regression and provide the actual verification result.', repositoryId: 'order-service', crewId: 'delivery', runtime: 'demo', budgetUsd: 3, ...overrides };
+  return { title: 'Correct the order rounding', objective: 'Fix the order rounding regression and provide the actual verification result.', repositoryId: 'order-service', teamId: 'delivery', runtime: 'demo', budgetUsd: 3, ...overrides };
 }
 
 export async function createSession(url: string, options: { cookie?: string; overrides?: Record<string, unknown> } = {}): Promise<Session> {
@@ -112,12 +120,12 @@ export async function sessionUntil(url: string, id: string, accepts: (session: S
   assert.fail(`session did not reach the expected state: ${JSON.stringify(last)}`);
 }
 
-export async function replay(url: string, id: string, after: number, count: number, cookie?: string): Promise<Event[]> {
+export async function replay(url: string, id: string, after: number, count: number, cookie?: string, headers: Record<string, string> = {}): Promise<Event[]> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), scaledTimeout(15_000));
   const events: Event[] = [];
   try {
-    const response = await fetch(`${url}/api/sessions/${id}/events?after=${after}`, { signal: controller.signal, headers: cookie ? { cookie } : {} });
+    const response = await fetch(`${url}/api/sessions/${id}/events?after=${after}`, { signal: controller.signal, headers: { ...headers, ...(cookie ? { cookie } : {}) } });
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
     assert(response.body);

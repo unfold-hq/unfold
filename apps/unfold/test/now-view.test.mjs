@@ -1,6 +1,7 @@
+import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nowMarkup, digestCounts, sinceLabel, nextBaseline, visibleNow, shownIds, openTarget, byFinish, awayAfter, reasonGlyph, offersRetry, mayHoldMore, stateTruncated, runPage, groupLimit, subgroupLimit } from '../public/now.js';
+import { nowMarkup, digestCounts, digestSection, finishedSinceHref, sinceLabel, nextBaseline, visibleNow, shownIds, openTarget, byFinish, byWaitingSince, awayAfter, reasonGlyph, offersRetry, mayHoldMore, stateTruncated, runPage, groupLimit, subgroupLimit, waitingToRun } from '../public/now.js';
 import { listReason } from '../public/core/reasons.js';
 import { icon } from '../public/core/icons.js';
 
@@ -40,12 +41,30 @@ const view = (extra = {}) => ({ data: nowData(), error: null, since: '2026-09-20
 
 test('the Now page lists waiting work in the order Review, Needs you, Proposed, then what runs and what finished', () => {
   const html = nowMarkup(view(), options, nowAt);
-  for (const title of ['Waiting on you', 'Ready for your review', 'Needs you', 'Proposed', 'Running now', 'Recently finished']) assert.match(html, new RegExp(title));
-  const order = ['Ready for your review', 'Needs you<', 'Proposed<', 'Running now', 'Recently finished'].map(text => html.indexOf(text));
+  for (const title of ['Waiting on you', 'Ready for your review', 'Needs you', 'Proposed', 'In flight', 'Recently finished']) assert.match(html, new RegExp(title));
+  const order = ['Ready for your review', 'Needs you<', 'Proposed<', 'In flight', 'Recently finished'].map(text => html.indexOf(text));
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'groups are out of order');
   assert.match(html, /<a class="list-row" href="#work\/105"[^>]*data-now-row/);
   assert.match(html, /href="#work\/102"[^>]*data-now-row/, 'a running Run opens its Work Item');
   assert.match(html, /href="#work\/103"[^>]*data-now-row/, 'a finished Run opens its Work Item');
+});
+
+test('a pull request whose CI did not pass is listed under Needs you, not Ready for your review; running CI stays in review', () => {
+  const ci = state => ({ state, checks: [{ context: 'e2e / flux-local', state }, { context: 'lint', state: 'success' }] });
+  const review = (id, extra) => ({ ...nowData().waiting[0], id, state: 'awaiting_review', title: `Change ${id}`, closeReason: null, latestShift: null, pullRequestUrl: `https://forge.test/acme/shop/pulls/${id}`, ...extra });
+  const data = { ...nowData(), waiting: [review('784', { ci: ci('failure') }), review('785', { ci: ci('pending') }), review('786', { ci: ci('success') }), review('787', {})] };
+  const html = nowMarkup(view({ data }), options, nowAt);
+  const needs = html.slice(html.indexOf('data-group="needs"'), html.indexOf('data-group="proposed"'));
+  const ready = html.slice(html.indexOf('data-group="review"'), html.indexOf('data-group="needs"'));
+  assert.match(needs, /id="now-row-w-784"/);
+  assert.match(needs, /<span>CI did not pass<\/span>/);
+  assert.match(needs, /title="CI did not pass on pull request #784, so it is not ready for review\. Not passing: e2e \/ flux-local\./);
+  assert.match(needs, /id="now-pr-784"[\s\S]*?Failing checks/);
+  assert.doesNotMatch(ready, /now-row-w-784/);
+  for (const id of ['785', '786', '787']) assert.match(ready, new RegExp(`id="now-row-w-${id}"`), `${id} stays ready for review`);
+  assert.match(ready, /<span>CI running<\/span>/);
+  const counts = digestCounts(data, '2026-09-19T00:00:00Z');
+  assert.deepEqual([counts.review, counts.needsYou], [3, 1]);
 });
 
 test('a waiting row says why it waits and what to do, in words every pointer can read', () => {
@@ -85,14 +104,18 @@ test('each reason has its own glyph so rows do not repeat one icon', () => {
 test('row actions put the primary action first, name it fully and go where the decision is made', () => {
   const html = nowMarkup(view(), options, nowAt);
   assert.match(html, /href="https:\/\/forge\.test\/acme\/shop\/pulls\/9"[^>]*aria-label="Open the pull request for “Round half-cent totals” \(opens in a new tab\)"/);
-  assert.match(html, /<span class="now-action-primary"><a class="button secondary sm" href="https:\/\/forge\.test[\s\S]*?<\/a><\/span><span class="now-action-links"><a class="button ghost sm icon-only" href="https:\/\/tracker\.test\/tasks\/105" target="_blank" rel="noopener noreferrer" id="now-tracker-105"/, 'the pull request comes before the tracker link');
-  assert.match(html, /href="https:\/\/tracker\.test\/tasks\/108" target="_blank" rel="noopener noreferrer"[^>]*aria-label="Open “Show VAT per line” in the tracker \(opens in a new tab\)"/);
-  assert.match(html, /href="https:\/\/grafana\.example\.test\/d\/glide-loop\?var-team=delivery"/, 'infrastructure trouble links the Team dashboard');
+  assert.match(html, /<span class="now-action-primary" data-insight="now.row.primary"><a class="button secondary sm" href="https:\/\/forge\.test[\s\S]*?<\/a><\/span><span class="now-action-links" data-insight="now.row.link"><a class="button ghost sm" href="https:\/\/tracker\.test\/tasks\/105" target="_blank" rel="noopener noreferrer" id="now-tracker-105"/, 'the pull request comes before the tracker link');
+  assert.match(html, /href="https:\/\/tracker\.test\/tasks\/108" target="_blank" rel="noopener noreferrer"[^>]*aria-label="Open “Show VAT per line” in Vikunja \(opens in a new tab\)"><span class="button-label">Open in Vikunja<\/span>/, 'the tracker link is a labelled button');
+  assert.doesNotMatch(html, /class="button ghost sm icon-only"[^>]*id="now-(tracker|grafana)-/, 'no row link is icon-only');
+  const tracker = html.match(/<a [^>]*id="now-tracker-108"[\s\S]*?<\/a>/)[0];
+  assert.equal(tracker.split(icon('external', 'button-external')).length - 1, 1, 'one external icon, not one on each side');
+  assert.match(html, /href="https:\/\/grafana\.example\.test\/d\/glide-loop\?var-team=delivery"[^>]*>[\s\S]*?<span class="button-label">Grafana</, 'infrastructure trouble links the Team dashboard');
+  assert.match(html, /id="now-status-112"[^>]*>[\s\S]*?Check Status/, 'an infrastructure stop leads with Check Status');
   assert.equal(html.match(/grafana\.example\.test/g).length, 1, 'Grafana only for infrastructure reasons');
   assert.match(html, /href="#proposed\?id=107"[^>]*aria-label="Approve or reject “Clarify the research markets” on Proposed"[^>]*>[\s\S]*?Approve or reject/);
   assert.doesNotMatch(html, />Decide</);
   assert.match(html, /data-open-url="https:\/\/forge\.test\/acme\/shop\/pulls\/9"/, 'o opens the pull request of a review row');
-  assert.match(html, /<div class="now-item-actions"><span class="now-action-primary"><\/span><span class="now-action-links"><\/span><\/div>/, 'rows without actions keep the empty slots so the columns line up');
+  assert.match(html, /<div class="now-item-actions"><span class="now-action-primary" data-insight="now.row.primary"><\/span><span class="now-action-links" data-insight="now.row.link"><\/span><\/div>/, 'rows without actions keep the empty slots so the columns line up');
 });
 
 test('a review row shows the agent review of its latest Run, never as a human review', () => {
@@ -116,7 +139,7 @@ test('money is nl-NL and unknown spend is never zero', () => {
   data.waiting[0].latestShift = null;
   data.waiting[0].spentUsd = null;
   assert.match(nowMarkup(view({ data }), options, nowAt), /Spend not reported/);
-  assert.match(nowMarkup(view(), options, nowAt), /Spend · 24 h[\s\S]*?US\$\u00a04,12[\s\S]*?Settled · US\$\u00a00,40 reserved/);
+  assert.match(nowMarkup(view(), options, nowAt), /Spend · 24 h[\s\S]*?US\$\u00a04,12[\s\S]*?Settled · US\$\u00a00,40 held/);
 });
 
 test('finished Runs show outcome, agent verdict and failure in plain words, newest finish first', () => {
@@ -126,6 +149,18 @@ test('finished Runs show outcome, agent verdict and failure in plain words, newe
   assert.match(html, /Failed<\/span><\/span><span>The worker stopped responding/);
   assert(html.indexOf('id="now-row-f-30"') < html.indexOf('id="now-row-f-31"'), 'the Run that finished last comes first');
   assert.deepEqual(byFinish([{ id: 'a', finishedAt: '2026-09-20T08:00:00Z' }, { id: 'b', finishedAt: null }, { id: 'c', finishedAt: '2026-09-20T09:00:00Z' }]).map(run => run.id), ['c', 'a', 'b']);
+});
+
+test('what waits on you lists the most recently updated Work Item first, proposals by creation', () => {
+  const rows = [
+    { id: 'a', state: 'needs_human', updatedAt: '2026-09-20T08:00:00Z' },
+    { id: 'b', state: 'needs_human', updatedAt: null },
+    { id: 'c', state: 'needs_human', updatedAt: '2026-09-29T08:00:00Z' },
+    { id: 'd', state: 'proposed', createdAt: '2026-09-25T08:00:00Z', updatedAt: '2026-09-01T08:00:00Z' },
+  ];
+  assert.deepEqual(byWaitingSince(rows).map(entry => entry.id), ['c', 'd', 'a', 'b']);
+  const html = nowMarkup(view({ data: { ...nowData(), waiting: [rows[0], rows[2]].map(entry => ({ ...entry, title: `Item ${entry.id}` })) } }), options, nowAt);
+  assert(html.indexOf('id="now-row-w-c"') < html.indexOf('id="now-row-w-a"'), 'the newer Work Item comes first');
 });
 
 test('every moment is a time element, and a running Run shows its elapsed time as a duration', () => {
@@ -165,7 +200,7 @@ test('an empty queue is a positive, specific state', () => {
   data.running = [];
   assert.match(nowMarkup(view({ data }), options, nowAt), /No Run is working right now; the last Run finished <time[^>]*>15 min ago<\/time>; 2 Work Items are queued\./);
   assert.match(nowMarkup(view({ data }), options, nowAt), /No Run is working[\s\S]*1 Run waits for a worker\./);
-  assert.doesNotMatch(nowMarkup(view({ data }), options, nowAt), /Running now<span class="count"/, 'a zero count is left out');
+  assert.doesNotMatch(nowMarkup(view({ data }), options, nowAt), /In flight<span class="count"/, 'a zero count is left out');
   assert.doesNotMatch(nowMarkup(view({ data }), options, nowAt), /Waiting on you<span class="count"/);
 });
 
@@ -201,7 +236,7 @@ test('malformed groups and unexpected states never break the page or vanish', ()
   data.recent = null;
   data.waiting.push({ id: '113', team: 'delivery', state: 'stale', title: 'Migrate the order export', url: '', createdAt: at, updatedAt: at, infraFailures: 10, spentUsd: null, pullRequestUrl: '' });
   const html = nowMarkup(view({ data }), options, nowAt);
-  assert.match(html, /No Run is working/);
+  assert.match(html, /Nothing in flight/);
   assert.match(html, /No Run has finished yet/);
   assert.match(html, /id="now-group-needs">[\s\S]*Migrate the order export/, 'a stale item lands with the items that need you');
   assert.match(html, /Infrastructure kept failing/);
@@ -210,7 +245,7 @@ test('malformed groups and unexpected states never break the page or vanish', ()
 
 test('stopped work Now cannot list is a normal row that links to Work', () => {
   const html = nowMarkup(view(), options, nowAt);
-  assert.match(html, /<li class="now-item now-stale"><a class="list-row" href="#work\?lane=all" id="now-stale-open" data-tone="severe">[\s\S]*?<span class="list-row-title">1 Work Item stopped retrying after repeated failures\.<\/span>[\s\S]*?See it in Work/);
+  assert.match(html, /<li class="now-item now-stale"><a class="list-row" href="#work\?lane=stale" id="now-stale-open" data-tone="severe">[\s\S]*?<span class="list-row-title">1 Work Item stopped retrying after repeated failures\.<\/span>[\s\S]*?See it in Work/);
   assert.doesNotMatch(html, /Now does not list/);
 });
 
@@ -229,10 +264,10 @@ test('every string from Ploeg is escaped and unsafe links are dropped', () => {
   const html = nowMarkup(view({ data }), options, nowAt);
   assert.doesNotMatch(html, /<img src=x|<script>|<b>source|javascript:|secret@/);
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
-  assert.deepEqual(openTarget(data.waiting[0]), { href: 'https://tracker.test/tasks/105', label: 'tracker item' }, 'an unsafe pull request link falls back to the tracker');
+  assert.deepEqual(openTarget(data.waiting[0]), { href: 'https://tracker.test/tasks/105', label: 'task' }, 'an unsafe pull request link falls back to the tracker');
   assert.equal(openTarget({ ...data.waiting[0], url: 'javascript:alert(1)' }), null);
   assert.deepEqual(openTarget(nowData().waiting[0]), { href: 'https://forge.test/acme/shop/pulls/9', label: 'pull request' });
-  assert.deepEqual(openTarget(nowData().waiting[2]), { href: 'https://tracker.test/tasks/108', label: 'tracker item' });
+  assert.deepEqual(openTarget(nowData().waiting[2]), { href: 'https://tracker.test/tasks/108', label: 'task' });
 });
 
 test('the demo says it is one, once, and shows no spend', () => {
@@ -251,7 +286,14 @@ test('the digest counts what changed since the last visit and welcomes a first v
   assert.match(html, /<strong class="num">2<\/strong> need you/, 'two Work Items started needing you after 09:10');
   assert.match(html, /<strong class="num">1<\/strong> proposed/);
   assert.match(html, /<strong class="num">2<\/strong> Runs finished/);
-  assert.doesNotMatch(html, /ready for review<\/li>/, 'a count of zero is left out');
+  assert.doesNotMatch(html, /ready for review<\/button>/, 'a count of zero is left out');
+  assert.match(html, /<button type="button" class="now-digest-jump" id="now-digest-needs" data-action="now-digest-jump" data-target="needs" title="Show on this page"><span class="status-dot" data-tone="attention" aria-hidden="true"><\/span><strong class="num">2<\/strong> need you<\/button>/, 'a digest count opens what it counts');
+  assert.match(html, /id="now-digest-proposed"[^>]*data-target="proposed"/);
+  assert.match(html, /id="now-digest-recent"[^>]*data-target="recent"/);
+  for (const target of ['review', 'needs', 'proposed']) assert.match(html, new RegExp(`class="now-group" data-group="${target}"`), `the digest points at a ${target} group that is not on the page`);
+  assert.equal(digestSection('needs'), '.now-group[data-group="needs"]');
+  assert.equal(digestSection('recent'), '.now-recent');
+  assert.equal(digestSection('elsewhere'), null);
   assert.match(html, /id="now-caught-up"[^>]*data-action="now-caught-up"/);
   const welcome = nowMarkup(view({ since: null }), options, nowAt);
   assert.match(welcome, /Welcome to Unfold<\/h2> <p class="now-digest-body">From your next visit, this line sums up what changed while you were away\.<\/p>/);
@@ -304,7 +346,7 @@ test('Needs you on Now follows the one rule of Work: flat rows with their chip u
   assert.match(html, /<h3 class="reason-band-title" id="now-reason-fix_round_cap_reached">Reviewer still wants changes<span class="reason-band-count num"><span class="sr-only">, <\/span>4<span class="sr-only"> Work Items<\/span><\/span><\/h3><p class="reason-band-fix"/);
   assert(html.indexOf('id="now-row-w-300"') < html.indexOf('class="reason-band"'), 'the flat rows come before the groups');
   const band = html.slice(html.indexOf('class="reason-band"'));
-  assert.equal((band.match(/<li class="now-item">/g) || []).length, subgroupLimit + 0, 'a band lists its first rows');
+  assert.equal((band.match(/<li class="now-item" data-insight="now\.row\.[a-z-]+">/g) || []).length, subgroupLimit + 0, 'a band lists its first rows');
   assert.match(band, /Show 1 more in Work/);
   assert.doesNotMatch(band, /class="now-why/, 'grouped rows leave the fix to their band');
 });
@@ -413,6 +455,19 @@ test('Now warns in a severe callout when Runs hold budget Ploeg cannot release, 
   assert.match(one, /Show the Run</);
 });
 
+test('Now says a blocked but unsettled hold waits for settlement, not that its key could not be blocked', () => {
+  const rows = [{ ...unsettledRow('264', '184', 0.25, '2026-10-10T20:01:39Z'), accountState: 'blocked' }];
+  const html = nowMarkup(view({ summary: summary({ unsettled: unsettled(rows), unsettledError: null }) }), options, nowAt);
+  const block = html.slice(html.indexOf('now-unsettled'), html.indexOf('</details>', html.indexOf('now-unsettled')));
+  assert.match(block, /keys are blocked, but Ploeg has not settled their spend an hour after they finished/);
+  assert.match(block, /investigate-a-runs-spend\.md<\/code>, “Decide whether to wait or act”/);
+  assert.match(block, /key blocked · /);
+  assert.doesNotMatch(block, /could not be blocked/);
+
+  const mixed = nowMarkup(view({ summary: summary({ unsettled: unsettled([...rows, unsettledRow('41', '101', 1, '2026-10-10T06:00:00Z')]), unsettledError: null }) }), options, nowAt);
+  assert.match(mixed, /could not be blocked at the gateway/);
+});
+
 test('Now shows no unsettled callout with none, without the list, or in the demo', () => {
   const quiet = [
     view({ summary: summary({ unsettled: unsettled([]), unsettledError: null }) }),
@@ -429,23 +484,25 @@ test('Now shows no unsettled callout with none, without the list, or in the demo
 });
 
 function refusal(code, extra = {}) {
-  return { provider: 'vikunja', externalId: '1612', externalScope: '10', team: 'delivery', title: 'ploeg: cap reviewer retries per Round', labels: [], code, reason: `Ploeg reason for ${code}`, allowedLabels: ['repo/homelab-cluster', 'repo/unfold'], refusedAt: '2026-09-20T09:20:00Z', board: 'Unfold', url: 'https://vikunja.example.test/tasks/1612', link: 'task', ...extra };
+  return { provider: 'vikunja', externalId: '1612', externalScope: '10', team: 'delivery', title: 'ploeg: cap reviewer retries per Round', labels: [], code, reason: `Ploeg reason for ${code}`, allowedLabels: ['repo/infra', 'repo/unfold'], refusedAt: '2026-09-20T09:20:00Z', board: 'Unfold', url: 'https://vikunja.example.test/tasks/1612', link: 'task', ...extra };
 }
 
 test('Needs you lists a task Ploeg could not start first, says why in plain words and opens it in its tracker', () => {
   const data = { ...nowData(), refused: [refusal('label_missing')] };
   const html = nowMarkup(view({ data }), options, nowAt);
   assert.match(html, /id="now-group-needs"[\s\S]*Could not start[\s\S]*Review the rounding criteria/, 'the group leads Needs you');
-  assert.match(html, /Vikunja #1612/, 'the row names the task reference');
+  assert.match(html, /<span class="task-chip"><span class="task-chip-from">Vikunja<\/span> <span class="task-chip-ref">#1612<\/span><\/span>/, 'the row names the task reference as a task chip');
   assert.match(html, /ploeg: cap reviewer retries per Round/);
-  assert.match(html, /The Unfold board needs a repo\/ label on this task\. Allowed: repo\/homelab-cluster, repo\/unfold\./);
+  assert.match(html, /The Unfold board needs a repo\/ label on this task\. Allowed: repo\/infra, repo\/unfold\./);
   assert.match(html, /<a class="button[^"]*"[^>]*href="https:\/\/vikunja\.example\.test\/tasks\/1612"[^>]*>[\s\S]*?Open in Vikunja/, 'a primary button opens the task itself');
-  const group = html.slice(html.indexOf('Could not start'), html.indexOf('Review the rounding criteria'));
+  const open = html.match(/<a [^>]*id="now-refused-open-[^"]*"[\s\S]*?<\/a>/)[0];
+  assert.equal(open.split(icon('external')).length + open.split(icon('external', 'button-external')).length - 2, 1, 'one external icon, not one on each side');
+  const group = html.slice(html.indexOf('Could not start'), html.indexOf('aria-labelledby="now-group-needs"'));
   assert.doesNotMatch(group, /Work Item/, 'a refused task is not called a Work Item');
 });
 
 test('each refusal code has its own sentence and an unclassified one shows Ploeg’s reason', () => {
-  const codes = ['label_missing', 'label_not_allowed', 'label_unregistered', 'multiple_labels', 'labels_unread', 'no_board_rule', 'target_not_ready'];
+  const codes = ['label_missing', 'label_not_allowed', 'label_unregistered', 'multiple_labels', 'labels_unread', 'no_board_rule', 'target_not_ready', 'team_unknown', 'team_missing', 'team_cannot_write', 'budget_exhausted', 'harness_refuses_repository', 'binding_paused'];
   const sentences = codes.map(code => {
     const html = nowMarkup(view({ data: { ...nowData(), refused: [refusal(code, { labels: ['repo/infrastructure'] })] } }), options, nowAt);
     const match = /<span class="now-why now-why-fix"[^>]*>([^<]+)<\/span>/.exec(html.slice(html.indexOf('Could not start')));
@@ -453,9 +510,27 @@ test('each refusal code has its own sentence and an unclassified one shows Ploeg
     return match[1];
   });
   assert.equal(new Set(sentences).size, codes.length, 'no two codes share a sentence');
-  assert.match(sentences[1], /repo\/infrastructure is not allowed on the Unfold board\. Use one of repo\/homelab-cluster, repo\/unfold\./);
+  assert.match(sentences[1], /repo\/infrastructure is not allowed on the Unfold board\. Use one of repo\/infra, repo\/unfold\./);
   const unclassified = nowMarkup(view({ data: { ...nowData(), refused: [refusal('unclassified', { reason: 'label "repo/x" names no registered target', allowedLabels: [] })] } }), options, nowAt);
   assert.match(unclassified, /label &quot;repo\/x&quot; names no registered target/);
+});
+
+test('an intake gate refusal (Ploeg ADR-0187) leads with Ploeg’s reason and ends with the fix a person can do', () => {
+  const sentence = (code, extra) => {
+    const html = nowMarkup(view({ data: { ...nowData(), refused: [refusal(code, extra)] } }), options, nowAt);
+    return /<span class="now-why now-why-fix"[^>]*>([^<]+)<\/span>/.exec(html.slice(html.indexOf('Could not start')))[1];
+  };
+  assert.equal(sentence('team_unknown', { reason: 'The Team field reads "gold"; the Teams are bronze, silver.' }), 'The Team field reads &quot;gold&quot;; the Teams are bronze, silver. Pick one of the known Teams in the field, then assign the task again.');
+  assert.equal(sentence('team_missing', { team: '', reason: 'Which Team should take this card? Set the Team field. Teams that can take this repository: bronze, silver.' }), 'Which Team should take this card? Set the Team field. Teams that can take this repository: bronze, silver. Set the Team field, then assign the task again.');
+  assert.equal(sentence('team_cannot_write', { team: 'silver', reason: 'Team silver has no Role that writes code.' }), 'Team silver has no Role that writes code. Give the Team a writing Role, or pick another Team.');
+  assert.equal(sentence('budget_exhausted', { team: 'bronze', reason: 'Team bronze has spent US$ 5,00 of its US$ 5,00 this week; it can take this card again from Monday 2 November 2026.' }), 'Team bronze has spent US$ 5,00 of its US$ 5,00 this week; it can take this card again from Monday 2 November 2026. Wait for the next period, raise the cap, or pick another Team.');
+  assert.equal(sentence('harness_refuses_repository', { team: 'bronze', reason: 'Team bronze runs OpenHands for its builder Role, and OpenHands refuses a repository that ships .openhands/hooks.json, which acme/app does.' }), 'Team bronze runs OpenHands for its builder Role, and OpenHands refuses a repository that ships .openhands/hooks.json, which acme/app does. Pick a Team on another harness, or remove the file the harness refuses.');
+  assert.equal(sentence('team_unknown', { reason: '' }), 'The Team field on this task names a Team Ploeg does not know. Pick one of the known Teams in the field, then assign the task again.', 'without a reason the sentence still says what went wrong');
+  assert.equal(sentence('team_missing', { team: '', reason: '' }), 'Nothing on this task names a Team: the field is empty, the board pins none and the assignee maps to none. Set the Team field, then assign the task again.');
+  assert.equal(sentence('team_cannot_write', { team: 'silver', reason: '' }), 'Team silver has no Role that writes code. Give the Team a writing Role, or pick another Team.');
+  assert.equal(sentence('budget_exhausted', { team: 'bronze', reason: '' }), 'Team bronze has spent its budget for this period. Wait for the next period, raise the cap, or pick another Team.');
+  assert.equal(sentence('harness_refuses_repository', { team: '', reason: '' }), 'A Role of the Team runs a harness that refuses this repository. Pick a Team on another harness, or remove the file the harness refuses.');
+  assert.equal(sentence('a_code_from_the_future', { reason: 'the gate said no' }), 'Ploeg did not queue this task: the gate said no.', 'a code Unfold does not word falls back to Ploeg’s reason');
 });
 
 test('a refused task shows even when nothing else waits, and a tracker root or no link changes the button', () => {
@@ -466,7 +541,7 @@ test('a refused task shows even when nothing else waits, and a tracker root or n
   assert.match(html, /This board needs a repo\/ label on this task\./);
   assert.match(html, /href="https:\/\/vikunja\.example\.test\/?"[^>]*>[\s\S]*?Open Vikunja/);
   const bare = nowMarkup(view({ data: { ...nowData(), refused: [refusal('label_missing', { url: '', link: 'none' })] } }), options, nowAt);
-  assert.doesNotMatch(bare, /Open in Vikunja|Open Vikunja/);
+  assert.doesNotMatch(bare, /id="now-refused-open-/);
 });
 
 test('a failed refusal read shows an inline notice with Try again and leaves every other section in place', () => {
@@ -475,7 +550,7 @@ test('a failed refusal read shows an inline notice with Try again and leaves eve
   const html = nowMarkup(input, options, nowAt);
   assert.match(html, /Could not load tasks Ploeg could not start/);
   assert.match(html, /id="now-retry-refused"[^>]*data-action="now-retry"/);
-  for (const text of ['Ready for your review', 'Review the rounding criteria', 'Running now', 'Recently finished']) assert.match(html, new RegExp(text));
+  for (const text of ['Ready for your review', 'Review the rounding criteria', 'In flight', 'Recently finished']) assert.match(html, new RegExp(text));
   assert.equal(offersRetry(input), true);
   const older = nowMarkup(view(), options, nowAt);
   assert.doesNotMatch(older, /Could not start|Could not load tasks Ploeg could not start/, 'an older Ploeg without the list shows no group and no notice');
@@ -485,4 +560,72 @@ test('a refused task’s text and link are escaped', () => {
   const data = { ...nowData(), refused: [refusal('unclassified', { title: '<img src=x onerror=alert(1)>', reason: '<script>x</script>', url: 'javascript:alert(1)' })] };
   const html = nowMarkup(view({ data }), options, nowAt);
   assert.doesNotMatch(html, /<img src=x|<script>x|javascript:/);
+});
+
+test('waiting rows and their actions carry data-insight names, so confusion signals say where they happened', () => {
+  const html = nowMarkup(view(), options, nowAt);
+  const rows = new Set([...html.matchAll(/<li class="now-item" data-insight="(now\.row\.[a-z-]+)">/g)].map(match => match[1]));
+  assert.deepEqual([...rows].sort(), ['now.row.needs-you', 'now.row.proposed', 'now.row.review'].filter(name => rows.has(name)).sort());
+  assert(rows.has('now.row.needs-you') && rows.has('now.row.review'), 'Needs you and review rows are named');
+  assert.match(html, /data-insight="now\.row\.primary"/);
+  assert.match(html, /data-insight="now\.row\.link"/);
+});
+
+test('In flight lists what runs, then what waits to run, so handed-over work never drops out of sight', () => {
+  const data = nowData();
+  data.active = [
+    { id: '102', team: 'delivery', state: 'leased', title: 'Regression investigation', createdAt: at, updatedAt: at, provider: 'vikunja', externalId: 'VIK-102', target },
+    { id: '120', team: 'delivery', state: 'leased', title: 'Between two Rounds', createdAt: at, updatedAt: at, provider: 'vikunja', externalId: 'VIK-120', target },
+    { id: '186', team: 'bronze', state: 'queued', title: 'Plan the TypeScript 7 route', createdAt: '2026-09-20T09:40:00Z', updatedAt: '2026-09-20T09:55:00Z', provider: 'vikunja', externalId: '1092', target },
+    { id: '186', team: 'bronze', state: 'queued', title: 'Plan the TypeScript 7 route', createdAt: at, updatedAt: at, provider: 'vikunja', externalId: '1092', target },
+  ];
+  assert.deepEqual(waitingToRun(data).map(entry => entry.id), ['120', '186'], 'a Work Item with a running Run is listed once, as that Run');
+  const html = nowMarkup(view({ data }), options, nowAt);
+  const card = html.slice(html.indexOf('now-running'), html.indexOf('now-recent'));
+  assert.match(card, /In flight<span class="count" data-tone="live" aria-label="1 Run running, 2 Work Items waiting to run">3<\/span>/);
+  assert.ok(card.indexOf('now-row-r-40') < card.indexOf('now-row-q-120') && card.indexOf('now-row-q-120') < card.indexOf('now-row-q-186'), 'running first');
+  assert.match(card, /<a class="list-row" href="#work\/186" id="now-row-q-186" data-tone="neutral" data-now-row data-flight="queued">/);
+  assert.match(card, /Waiting for a worker[\s\S]*bronze[\s\S]*Queued <\/span><time[^>]*>5 min ago/);
+  assert.match(card, /id="now-row-q-120" data-tone="live"[\s\S]*?Between Runs/);
+});
+
+test('an empty In flight card invites a hand-over when you can make one', () => {
+  const data = { ...nowData(), running: [], active: [] };
+  const quiet = view({ data, summary: summary({ totals: { workItems: { queued: 0 }, runs: { pending: 0 }, spend: {} } }) });
+  const invite = nowMarkup(quiet, { ...options, handOver: true }, nowAt);
+  assert.match(invite, /Nothing in flight[\s\S]*Hand a task to a team and follow it here, from queue to pull request\.[\s\S]*href="#tasks" id="now-hand-over"/);
+  assert.doesNotMatch(nowMarkup(quiet, options, nowAt), /now-hand-over/, 'viewers and workbenches without a Ploeg task connection get no invitation');
+});
+
+test('an empty In flight card sends an Admin without a task source to Connections', () => {
+  const data = { ...nowData(), running: [], active: [] };
+  const quiet = view({ data, summary: summary({ totals: { workItems: { queued: 0 }, runs: { pending: 0 }, spend: {} } }) });
+  assert.match(nowMarkup(quiet, { ...options, connect: true }, nowAt), /Nothing in flight[\s\S]*No list or board is connected yet\.[\s\S]*href="#settings\/connections" id="now-connect"/);
+  assert.doesNotMatch(nowMarkup(quiet, options, nowAt), /now-connect/);
+  assert.doesNotMatch(nowMarkup(view({ data: nowData() }), { ...options, connect: true }, nowAt), /now-connect/, 'running work needs no pointer to the set-up');
+});
+
+test('a failed active group keeps the running Runs and adds nothing', () => {
+  const data = { ...nowData(), active: [{ id: '186', team: 'bronze', state: 'queued', title: 'Queued', createdAt: at, updatedAt: at }], errors: { active: 'Ploeg timed out' } };
+  assert.equal(waitingToRun(data), null);
+  const html = nowMarkup(view({ data }), options, nowAt);
+  assert.match(html, /now-row-r-40/);
+  assert.doesNotMatch(html, /now-row-q-186/);
+});
+
+test('Recently finished points to the rest of the Runs that finished since the last visit', () => {
+  assert.doesNotMatch(nowMarkup(view(), options, nowAt), /now-recent-since/, 'every Run that finished since is already listed');
+  const finished = id => ({ ...nowData().recent[0], id: String(id), finishedAt: `2026-09-20T09:${String(20 + id).padStart(2, '0')}:00Z` });
+  const eight = { ...nowData(), recent: Array.from({ length: 8 }, (_, index) => finished(index + 1)) };
+  const html = nowMarkup(view({ data: eight }), options, nowAt);
+  assert.match(html, /<a class="now-more" id="now-recent-since" href="#runs\?state=finished&amp;since=2026-09-20T09%3A10%3A00\.000Z">Show 2 more finished since \d\d:\d\d in Runs/);
+  assert.equal(finishedSinceHref('not a moment'), '#runs?state=finished');
+  assert.doesNotMatch(nowMarkup(view({ data: eight, since: null }), options, nowAt), /now-recent-since/, 'a first visit has no since to link');
+});
+
+test('an In flight row names its models short, with the full gateway names in the title', () => {
+  const data = nowData();
+  data.running = [{ ...data.running[0], reservedModels: ['fireworks_ai/accounts/fireworks/models/glm-5p3-flash', 'fireworks-glm-5p3-flash', 'anthropic/claude-haiku-5-5'] }];
+  const html = nowMarkup(view({ data }), options, nowAt);
+  assert.match(html, /<span title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash, anthropic\/claude-haiku-5-5">glm-5p3-flash, claude-haiku-5-5<\/span>/);
 });

@@ -5,7 +5,7 @@ Research date: 2026-10-01. This record follows [the VS Code 1.140 fit dossier](.
 **Method.** Eight research agents ran in parallel, covering:
 
 - the VS Code extension API at tag 1.140.0;
-- the AHP surface the Vloer host does not use;
+- the AHP surface the Unfold host does not use;
 - VS Code tooling inside Ploeg;
 - Copilot CLI and Codex as ACP agents, smoke-tested against a mock gateway;
 - server-side AHP hosts;
@@ -37,7 +37,7 @@ Four stable surfaces reach the agents that VS Code 1.140 runs on its agent host.
 - extension tools;
 - `vscode://` deep links, Glide's own (through a URI handler) and VS Code's `vscode://agents/new`.
 
-Vloer's AHP host is meant to be a fifth surface, but read against the 1.140 client it cannot yet run a session, and it leaks sessions between users. The fifteen findings are in [the fit dossier](../../apps/unfold/docs/research/2026-10-01-vscode-1-140-fit.md).
+Unfold's AHP host is meant to be a fifth surface, but read against the 1.140 client it cannot yet run a session, and it leaks sessions between users. The fifteen findings are in [the fit dossier](../../apps/unfold/docs/research/2026-10-01-vscode-1-140-fit.md).
 
 The market caps the payoff. Glide's first buyers are PHP agencies, and PHP developers use PhpStorm far more than VS Code:
 
@@ -48,11 +48,14 @@ The market caps the payoff. Glide's first buyers are PHP agencies, and PHP devel
 
 So every VS Code surface needs a JetBrains counterpart. That counterpart is ACP, which JetBrains and Zed use for external agents and which Ploeg already speaks south.
 
-The opening is unchanged and still unmeasured:
+The opening is still unmeasured, and narrower than it was. Read against the late-October field ([the 1.144 dossier](../../apps/unfold/docs/research/2026-10-29-vscode-1-144-fit.md#does-unfolds-opening-still-hold)):
 
-- No competitor sells "tickets to review-ready pull requests, per agency, across client forges, billed per accepted ticket".
-- None of them supports Forgejo or Gitea.
-- None of them has client approval.
+- Tickets to review-ready pull requests is sold by Copilot, Devin, Rovo Dev, GitLab Duo and Tembo. Nobody sells it per agency, across client forges, billed per accepted ticket.
+- OpenHands supports Forgejo in its code. No large commercial vendor supports Forgejo or Gitea.
+- None of them lets the agency's client approve ready work. "Approval" elsewhere means an AI approving (Copilot) or a person approving a plan (Rovo Dev).
+- Only Coder Agents and OpenHands also self-host both the control plane and execution. Claude Code, Cursor, Codex, Devin and Factory run on the customer's machines but keep the control plane and transcripts in their own cloud.
+
+So the opening is: the only product where an agency runs agent work for many clients on its own EU infrastructure, across each client's own forge, lets the client approve ready work, and bills per accepted ticket.
 
 ## Who touches what
 
@@ -95,20 +98,20 @@ That is the per-ticket billing thesis of [ADR-0006](../adr/adr-0006-the-ticket-i
 | Product | Takeover in the editor | Mechanism | Non-GitHub forges | Agency features |
 | --- | --- | --- | --- | --- |
 | [GitHub Copilot cloud agent](https://docs.github.com/en/copilot/concepts/agents/cloud-agent/agent-management) | "Open in VS Code" | Copilot plus the GitHub Pull Requests extension; Agents window session targets | None | Cost centers, per-user budgets |
-| [Cursor](https://cursor.com/docs/cloud-agent) | Moves an agent between cloud and local in its own Agents window | Proprietary editor; ACP only for the local CLI | GitLab including self-hosted, Bitbucket, Azure DevOps | None |
-| [Devin](https://docs.devin.ai/cli/handoff.md) | `/pickup` checks out the pull request branch locally | CLI, SSH, Devin Desktop; ACP for JetBrains and Zed | GitLab self-managed, Bitbucket, Azure DevOps | Per-organization billing separation (Enterprise) |
-| [Ona](https://ona.com/docs/ona/editors/vscode) | "Open" connects the editor to the agent's live environment | Extension plus Remote-SSH | GitLab, Bitbucket, Azure DevOps | None |
+| [Cursor](https://cursor.com/docs/cloud-agent), being bought by SpaceX/xAI | Moves an agent between cloud and local in its own Agents window | Proprietary editor; ACP only for the local CLI | GitLab including self-hosted, Bitbucket, Azure DevOps | None |
+| [Devin](https://docs.devin.ai/cli/handoff.md) | `/pickup` checks out the pull request branch locally | CLI, SSH, Devin Desktop (formerly Windsurf); ACP for JetBrains and Zed | GitLab self-managed, Bitbucket, Azure DevOps | Per-organization billing separation (Enterprise) |
+| [Ona](https://ona.com/docs/ona/editors/vscode); Ona joined OpenAI and [Ona Cloud ends on 2026-10-31](https://ona.com/stories) | "Open" connects the editor to the agent's live environment | Extension plus Remote-SSH | GitLab, Bitbucket, Azure DevOps | None |
 | [Coder](https://github.com/coder/vscode-coder) | `vscode://coder.coder-remote/open?owner=…&workspace=…` | URI handler plus Remote-SSH | GitLab self-hosted (diff view) | Organizations, AI Gateway budgets |
 | [Factory](https://docs.factory.com/ide-integrations.md) | `droid computer ssh` | Extension, SSH; ACP | GitLab via self-managed SCM (Enterprise) | Sub-organizations, dedicated EU deployment |
-| [OpenHands Cloud](https://docs.openhands.dev/openhands/usage/key-features.md) | Browser VS Code tab; otherwise the pull request branch | ACP for the local CLI | GitLab, Bitbucket; Forgejo in open source only, undocumented | Organization budgets |
+| [OpenHands Cloud](https://docs.openhands.dev/openhands/usage/key-features.md) | Browser VS Code tab; otherwise the pull request branch | ACP for the local CLI | GitLab, Bitbucket, Azure DevOps, Forgejo (in its frontend and integrations code) | Organization budgets |
 | [Codex cloud](https://learn.chatgpt.com/docs/ide) | Delegate from the IDE extension, apply the result back | Extension (Marketplace and Open VSX); ACP adapter | GitLab in beta (*unverified*) | Enterprise analytics |
 | [Zed Delta](https://zed.dev/blog/delta-public-beta) | Shared multiplayer thread | Own app on DeltaDB | None found | None |
 | [Amp](https://ampcode.com/manual/orbs), [Jules](https://jules.google/docs/cli/reference), [Warp](https://docs.warp.dev/platform/handoff/) | `amp sync`, `jules remote pull`, `/continue-locally` | CLI or terminal | Warp: GitLab triggers | Warp: team metrics |
 
 Two lessons follow:
 
-1. The best takeovers either open the agent's own environment (Ona, Coder) or check out the agent's branch with its context (Devin, Copilot). A pre-filled prompt alone is the weakest form.
-2. Nobody else uses AHP. Vloer's host is the only third-party AHP integration among these products. That costs nothing while `chat.remoteAgentHosts` stays open, and it differentiates nothing either.
+1. The best takeovers either open the agent's own environment (Coder, and Ona until its cloud ends) or check out the agent's branch with its context (Devin, Copilot). A pre-filled prompt alone is the weakest form.
+2. Nobody else uses AHP. Unfold's host is the only third-party AHP integration among these products. That costs nothing while `chat.remoteAgentHosts` stays open, and it differentiates nothing either.
 
 ## The leverage map
 
@@ -116,19 +119,19 @@ Each surface comes with its status and what Glide puts on it. "Stable" means usa
 
 | Surface | Status | Glide on it | Rule it must keep |
 | --- | --- | --- | --- |
-| AHP host (`chat.remoteAgentHosts`) | Undocumented but open; on by default | Vloer sessions today. Ploeg Work Items as sessions once ADR 0023 decides the host's role. Archive and read state; peer chats | Steering reaches the next Round, not the running Run. Archiving is not cancelling |
+| AHP host (`chat.remoteAgentHosts`) | Undocumented but open; on by default | Unfold sessions today. Ploeg Work Items as sessions once ADR 0023 decides the host's role. Archive and read state; peer chats | Steering reaches the next Round, not the running Run. Archiving is not cancelling |
 | `_meta["vscode.remoteSessions"]` and `create_remote_session` | Experimental, off by default | A VS Code agent can delegate a ticket to Glide. The delegated session becomes a **proposed** Work Item waiting for a person | Never dispatches. Ploeg authorizes, a person approves ([ADR-0011](../adr/adr-0011-unfold-is-reachable-over-mcp-through-a-read-first-server.md)) |
 | `vscode://agents/new?prompt=&workspace=` | Stable | The fallback "Continue in VS Code" on a Work Item that needs you | Says Glide does not meter work done locally |
-| `vscode://agents/agent-host-session/<provider>/<id>` | Source only | Browser link from a Vloer session to the same session in VS Code | Verify it resolves for a remote host first |
-| `window.registerUriHandler` (`vscode://webgrip.de-vloer/…`) | Stable | Take over a Work Item, open a session, the sign-in callback | Validate every parameter. A link never mutates without confirmation |
+| `vscode://agents/agent-host-session/<provider>/<id>` | Source only | Browser link from an Unfold session to the same session in VS Code | Verify it resolves for a remote host first |
+| `window.registerUriHandler` (`vscode://webgrip.unfold/…`) | Stable | Take over a Work Item, open a session, the sign-in callback | Validate every parameter. A link never mutates without confirmation |
 | Git extension API (`clone`, `createWorktree`, `checkout`) | Stable 1.106 and 1.107; feature-detect | Take over the Work Item's branch locally, in a worktree | Never pushes for the user |
 | `lm.registerMcpServerDefinitionProvider` | Stable 1.101 | Provides `ploeg-mcp` to every harness, through VS Code's forwarding to the agent host | Token from SecretStorage. The Copilot harness reaches only local, unauthenticated servers; test each harness |
 | `chatSkills`, `chatAgents`, `chatInstructions` | Stable 1.109 and 1.105 | Glide skills (find work, propose a Work Item, read a Run, take over) and a Glide agent limited to Glide tools. They sync to the agent host | Skills call `ploeg-mcp`; they carry no authority of their own |
 | Agent Plugins 1.0 package | Stable standard (1.133) | The same skills and MCP entry for Claude Code and Copilot CLI outside VS Code | Distributed from git, not Open VSX |
 | `lm.registerTool` | Stable | Editor-context actions: attach the selection or diff to a Work Item instruction, open Run evidence | Only while the window is connected |
 | `authentication.registerAuthenticationProvider` | Stable | A `glide` account backed by Authentik with PKCE, replacing the cookie and password | Per-Tenant issuer in phase 2 |
-| Tree badges, status bar, Pseudoterminal | Stable | Needs-you count; Run logs streamed from Vloer's SSE | None |
-| VS Code Marketplace listing | Distribution | The extension is on Open VSX only (2,904 downloads; [API](https://open-vsx.org/api/webgrip/de-vloer)). Microsoft VS Code users, the Agents window users, cannot find it | Amends [ADR 0021](../../apps/unfold/docs/adrs/0021-the-extension-ships-through-open-vsx-first.md) |
+| Tree badges, status bar, Pseudoterminal | Stable | Needs-you count; Run logs streamed from Unfold's SSE | None |
+| VS Code Marketplace listing | Distribution | The extension is on Open VSX only (2,904 downloads under its former id at the time). Microsoft VS Code users, the Agents window users, cannot find it | Amends [ADR 0021](../../apps/unfold/docs/adrs/0021-the-extension-ships-through-open-vsx-first.md) |
 | VS Code agent OTel (`chat.agentHost.otel.*`) | Stable | The owner's own editor traces in the same Tempo as Runs | Personal setting; identity is personal data in phase 2 |
 | `git.worktreeSymlinkFolders` | Experimental | Faster worktrees for people working on Glide and on target repositories | Development experience only |
 | Dev container agent hosts | Experimental | A `.devcontainer/` for Glide's own repository | Not a Run toolchain path; see the Ploeg rows |
@@ -157,7 +160,7 @@ Each journey names its persona, trigger, steps, surfaces, and what exists today.
 - **Trigger:** the Work Item page says *Needs you*, for example "Budget ran out — Finish the work by hand".
 - **Steps:**
   1. Click **Continue in VS Code**.
-  2. The link `vscode://webgrip.de-vloer/take-over?item=…` opens the extension.
+  2. The link `vscode://webgrip.unfold/take-over?item=…` opens the extension.
   3. The extension finds or clones the repository through the git API and creates a worktree on the Work Item's branch.
   4. It opens that folder and writes the brief, the stop reason and the evidence links into a file next to the code.
   5. It offers `vscode://agents/new` with that context as the prompt, so the developer's own agent can continue.
@@ -173,14 +176,14 @@ Each journey names its persona, trigger, steps, surfaces, and what exists today.
   1. Attach with **Attach as Agent Host**.
   2. Work Items appear as sessions: `InputNeeded` for *Needs you*, Done when merged.
   3. Mark as done files an item away for this viewer only.
-- **Exists:** the host and the attach command, for Vloer sessions only.
-- **Missing:** archive and read state; projecting Ploeg Work Items (PV-081). The decision on proposed [ADR 0023](../../apps/unfold/docs/adrs/0023-vloer-submits-work-to-ploeg-and-never-executes-it.md) comes first.
+- **Exists:** the host and the attach command, for Unfold sessions only.
+- **Missing:** archive and read state; projecting Ploeg Work Items (PV-081). The decision on proposed [ADR 0023](../../apps/unfold/docs/adrs/0023-unfold-submits-work-to-ploeg-and-never-executes-it.md) comes first.
 
 ### J3. Delegate a ticket from my own agent to Glide (phase 1)
 
 - **Trigger:** while coding, the developer asks their agent to "give this to Glide".
 - **Steps:**
-  1. The agent calls `ploeg-mcp` (provided by the extension) to propose a Work Item, or uses `create_remote_session` against Vloer's host.
+  1. The agent calls `ploeg-mcp` (provided by the extension) to propose a Work Item, or uses `create_remote_session` against Unfold's host.
   2. Either path creates a **proposed** Work Item.
   3. The developer, or the owner in Vikunja, approves it.
   4. Ploeg authorizes and dispatches.
@@ -199,12 +202,12 @@ Each journey names its persona, trigger, steps, surfaces, and what exists today.
 
 ### J5. Answer a question or an approval from the editor (phase 1)
 
-- **Exists:** for Vloer sessions, through `vloer.reviewNextDecision` and through AHP tool confirmations.
+- **Exists:** for Unfold sessions, through `unfold.reviewNextDecision` and through AHP tool confirmations.
 - **Missing:** for Ploeg Work Items. An answer becomes an instruction for the next Round, because Ploeg steers between Runs.
 
 ### J6. Move from the browser to the editor and back (phase 1)
 
-- **Missing:** a browser link to `vscode://agents/agent-host-session/de-vloer/<id>` (verify it first), and a link from the extension back to the browser page. The second exists.
+- **Missing:** a browser link to `vscode://agents/agent-host-session/unfold/<id>` (verify it first), and a link from the extension back to the browser page. The second exists.
 
 ### J7. Use Glide inside any agent, any editor (phases 1 and 2)
 
@@ -255,7 +258,7 @@ All the tickets are children of [VIK-1644](https://vikunja.webgrip.dev/tasks/164
 | AHP host conformance | [1662](https://vikunja.webgrip.dev/tasks/1662) (create and follow), [1663](https://vikunja.webgrip.dev/tasks/1663) (echo actions), [1631](https://vikunja.webgrip.dev/tasks/1631) (archive and done), [1645](https://vikunja.webgrip.dev/tasks/1645) (version negotiation), [1646](https://vikunja.webgrip.dev/tasks/1646) (sequence and eviction), [1664](https://vikunja.webgrip.dev/tasks/1664) (Changes view), [1665](https://vikunja.webgrip.dev/tasks/1665) (questions and retry), [1666](https://vikunja.webgrip.dev/tasks/1666) (composer chips), [1672](https://vikunja.webgrip.dev/tasks/1672) (`#` completions) |
 | J1 takeover | [1648](https://vikunja.webgrip.dev/tasks/1648) (URI handler and git takeover), then [1649](https://vikunja.webgrip.dev/tasks/1649) (browser button) |
 | J2 and J3 over AHP | [1667](https://vikunja.webgrip.dev/tasks/1667) (decision), then [1668](https://vikunja.webgrip.dev/tasks/1668) (Work Items as sessions), [1669](https://vikunja.webgrip.dev/tasks/1669) (proposal-only delegation), [1670](https://vikunja.webgrip.dev/tasks/1670) (inline review comments), [1671](https://vikunja.webgrip.dev/tasks/1671) (automations spike) |
-| J6 | [1660](https://vikunja.webgrip.dev/tasks/1660) (session link spike) |
+| J6 | [1660](https://vikunja.webgrip.dev/tasks/1660) (session link; built 2026-10-16, desktop click-through in [1922](https://vikunja.webgrip.dev/tasks/1922)) |
 | J7, Glide inside every agent | [1653](https://vikunja.webgrip.dev/tasks/1653) (MCP provider, after `ploeg-mcp` [1509](https://vikunja.webgrip.dev/tasks/1509)), [1654](https://vikunja.webgrip.dev/tasks/1654) (skills and agent), [1655](https://vikunja.webgrip.dev/tasks/1655) (agent plugin), [1657](https://vikunja.webgrip.dev/tasks/1657) (editor tools) |
 | Extension platform | [1650](https://vikunja.webgrip.dev/tasks/1650) (Marketplace), [1656](https://vikunja.webgrip.dev/tasks/1656) (Authentik account), [1658](https://vikunja.webgrip.dev/tasks/1658) (badge and status bar), [1659](https://vikunja.webgrip.dev/tasks/1659) (editor matrix), [1684](https://vikunja.webgrip.dev/tasks/1684) (proposed API watch) |
 | JetBrains | [1673](https://vikunja.webgrip.dev/tasks/1673) (ACP agent spike) |
@@ -270,14 +273,27 @@ All the tickets are children of [VIK-1644](https://vikunja.webgrip.dev/tasks/164
 | `chatSessionsProvider` is finalized | Work Items appear in the Sessions view from the extension. Projecting them through the AHP host becomes optional |
 | `chat.remoteAgentHosts` is removed or gated behind a product allowlist | J2 and J3 over AHP stop working. MCP, skills and the URI handler carry the integration alone |
 | Stack Overflow 2026 or a JetBrains PHP 2026 survey moves the PhpStorm share | Re-weigh recommendation 6 against 4 |
-| A competitor ships Forgejo or Gitea support, client approval or per-ticket billing | Revisit the opening in [the market landscape](../../apps/unfold/docs/research/market-landscape.md) |
+| A large commercial vendor ships Forgejo or Gitea support, or any competitor ships client approval, per-ticket billing or a self-hostable control plane for agencies | Revisit the opening in [the market landscape](../../apps/unfold/docs/research/market-landscape.md); OpenHands' Forgejo support is already counted there |
 | Copilot CLI's licence or terms address hosted third-party use | Unblock or drop the Copilot profile for phase 2 |
 | LiteLLM ships the #38176 fix in a stable release | The Codex profile can count spend in provider budgets |
 
 ## Method and limits
 
-- Nothing here was run against a live VS Code client attached to Vloer, or against production LiteLLM.
+- Nothing here was run against a live VS Code client attached to Unfold, or against production LiteLLM.
 - The Copilot and Codex smoke tests used a mock gateway that returned HTTP 400. Both harnesses reported that error as a message with `stopReason: end_turn`, not as a protocol error. A profile must not read `end_turn` as success.
 - Reddit, Tweakers and Hacker News were not indexed usefully, so agency pain points come from surveys and trade press.
 - Agency editor share comes from PHP and Laravel surveys, not from Dutch agencies directly.
 - Visual Studio Magazine returned 403.
+
+## Update, 2026-10-08
+
+Evidence: [the VS Code 1.141 sweep](../../apps/unfold/docs/research/2026-10-08-vscode-1-141-fit.md). Four entries above have moved.
+
+- **The leak and the session lifecycle (recommendation 1).** The cross-user leak (VIK-1661) and session creation and following (VIK-1662) were fixed on 2026-10-01 in `5ecd610e` and `78d4d6fd`. VS Code main, due as 1.142, sends `chat/isReadChanged` to a 0.9.0 host and creates sessions as `ahp-session:/` URIs. Those two, the archive actions (VIK-1631) and version negotiation (VIK-1645) were fixed the same day; the 1.141 dossier's follow-up lists the commits. A desktop VS Code pass is still to come.
+- **`lm.registerMcpServerDefinitionProvider`.** Read in 1.141's source, extension-provided servers reach all three agent-host harnesses, not only Copilot. VS Code forwards only the definition from `provideMcpServerDefinitions` and never calls `resolveMcpServerDefinition` on that path. It writes `env` values and headers in plaintext to a `.mcp.json` under the user data directory. A token from SecretStorage therefore never reaches the harness, and a token placed in `env` lands on disk. Settle credential delivery before VIK-1653.
+- **`vscode://agents/agent-host-session/…` (J6).** VS Code main adds `connectionAuthority` and `session` query parameters, so a link can name a remote host. The VIK-1660 spike becomes testable once 1.142 ships.
+- **Distribution (recommendation 3).** `webgrip` is unverified on Open VSX. Open VSX's new ownership check skips extensions that are already active, so new versions of `webgrip.unfold` are not at risk, but a new extension name in the namespace could be quarantined once `WebGrip` publishes on the Marketplace. Claim it before the Marketplace listing goes live.
+
+## Update, 2026-10-16
+
+- **`vscode://agents/agent-host-session/…` (J6, VIK-1660).** Built on VS Code 1.142's session links. The session page and the Work Item page in the browser, and **Open in Agents Window** in the extension, open the person's session in the Agents window. The link is `vscode://agents/agent-host-session/<scheme>/<id>?connectionAuthority=<authority>`. The authority is VS Code's encoding of the `chat.remoteAgentHosts` address, and the scheme is the spelling the host gave that window, `ahp-session` on 1.142. The derivation is in [the API contract](../../apps/unfold/docs/contracts/api.md#agents-window-links). A session's link goes to the people whose Agents window lists it: its owner and administrators. A click-through against a desktop VS Code is not yet verified ([VIK-1922](https://vikunja.webgrip.dev/tasks/1922)).

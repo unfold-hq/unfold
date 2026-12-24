@@ -27,3 +27,5 @@ SQLite durability is not high availability. Do not run multiple replicas against
 Reconsider PostgreSQL and distributed coordination together when a measured workload requires multiple control-plane writers, or an availability objective cannot tolerate one server. Reconsider a UI framework when repeated interaction complexity exceeds the maintenance cost of the current native modules. Record evidence rather than choosing infrastructure solely for anticipated scale.
 
 2026-10-03: [ADR 0036](0036-the-agent-host-speaks-websocket-through-ws.md) amends this decision. The production npm dependency set is `ws` only, so starting the server from a checkout needs `npm ci`. Browser modules still have no build step and no npm dependency.
+
+2026-12-16: [System ADR-0056](../../../../docs/adr/adr-0056-unfold-images-build-on-wolfi-and-ci-needs-no-docker-hub-account.md) amends this decision. The Node line is 26, because Wolfi stopped serving fixed Node 24 releases.

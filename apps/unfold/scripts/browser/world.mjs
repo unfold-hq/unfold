@@ -7,16 +7,22 @@
  */
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
-  const card = () => page.locator('unfold-card.work-run-card');
-  const article = () => page.evaluate(() => { const forge = document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('.forge'); return forge ? { ...forge.dataset } : null; });
-  const inShadow = (selector, read) => page.evaluate(([selector, read]) => { const node = document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector(selector); return node ? node[read] ?? node.getAttribute(read) : null; }, [selector, read]);
+  const card = () => page.locator('unfold-card.card-page-card');
+  const article = () => page.evaluate(() => { const forge = document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('.forge'); return forge ? { ...forge.dataset } : null; });
+  const inShadow = (selector, read) => page.evaluate(([selector, read]) => { const node = document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector(selector); return node ? node[read] ?? node.getAttribute(read) : null; }, [selector, read]);
   const announced = () => inShadow('[data-world-announce]', 'textContent');
+  const announcedAfter = async action => {
+    await page.evaluate(() => { document.querySelector('unfold-card.card-page-card').shadowRoot.querySelector('[data-world-announce]').textContent = ''; });
+    await action();
+    await page.waitForFunction(() => document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('[data-world-announce]')?.textContent);
+    return announced();
+  };
   const description = () => inShadow('[data-world-description]', 'textContent');
   const stored = () => page.evaluate(async () => (await (await fetch('/api/cards/117/world')).json()).world);
   const open = async () => {
-    await page.goto(`${base}/#work/117?lane=all`);
-    await page.waitForFunction(() => document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('.forge')?.dataset.world === 'islands', null, { timeout: 30000 });
-    await page.locator('#work-card').scrollIntoViewIfNeeded();
+    await page.goto(`${base}/#card/117`);
+    await page.waitForFunction(() => document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('.forge')?.dataset.world === 'islands', null, { timeout: 30000 });
+    await page.locator('#card-page').scrollIntoViewIfNeeded();
   };
   const canvasBox = async () => card().locator('.forge-canvas').boundingBox();
   const sweep = async wanted => {
@@ -51,33 +57,28 @@ export async function run({ page, app, assert, screenshot }) {
   assert.match(await description(), /^Inner world: Sky islands, morning, following the card’s days live\. You can touch 3 trees, a crystal, a lantern and a windmill\.$/, 'a merged card nine days live shows morning and its windmill');
   assert.equal(await inShadow('[data-forge-stage]', 'role'), 'group');
   assert.match(await inShadow('[data-forge-stage]', 'aria-label'), /Arrow keys move between the things in it, Enter touches one or places the chosen thing, F flattens it\./);
-  await page.waitForFunction(() => Number(document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('.forge')?.dataset.forgeFrames) > 20, null, { timeout: 30000 });
+  await page.waitForFunction(() => Number(document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('.forge')?.dataset.forgeFrames) > 20, null, { timeout: 30000 });
   await screenshot('work-card-forge-world');
 
   const flat = card().getByRole('button', { name: 'Flatten art' });
   assert.equal(await flat.getAttribute('aria-keyshortcuts'), 'F');
   await flat.click();
-  await page.waitForFunction(() => document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('.forge')?.dataset.worldFlat === 'true');
+  await page.waitForFunction(() => document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('.forge')?.dataset.worldFlat === 'true');
   assert.equal(await card().getByRole('button', { name: 'Make it 3D' }).getAttribute('aria-pressed'), 'true');
   assert.equal(await announced(), 'The art is flat.');
   await page.waitForTimeout(900);
   await screenshot('work-card-forge-world-flat');
   await card().locator('[data-forge-stage]').focus();
   await page.keyboard.press('f');
-  await page.waitForFunction(() => document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('.forge')?.dataset.worldFlat === 'false');
+  await page.waitForFunction(() => document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('.forge')?.dataset.worldFlat === 'false');
   assert.equal(await announced(), 'The art is 3D again.', 'F brings the depth back');
 
-  await page.keyboard.press('ArrowRight');
-  assert.match(await announced(), /^(Tree|Crystal|Lantern|Windmill), 1 of 6$/, 'the arrow keys walk the things in the world');
-  await page.keyboard.press('Enter');
-  assert.match(await announced(), /^The (tree shakes|crystal chimes|lantern|windmill’s sails)/, 'Enter touches the focused thing');
+  assert.match(await announcedAfter(() => page.keyboard.press('ArrowRight')), /^(Tree|Crystal|Lantern|Windmill), 1 of 6$/, 'the arrow keys walk the things in the world');
+  assert.match(await announcedAfter(() => page.keyboard.press('Enter')), /^The (tree shakes|crystal chimes|lantern|windmill’s sails)/, 'Enter touches the focused thing');
 
   const target = await sweep('pointer');
   assert(target, 'hovering a thing in the art shows the pointer cursor');
-  await page.evaluate(() => { document.querySelector('unfold-card.work-run-card').shadowRoot.querySelector('[data-world-announce]').textContent = ''; });
-  await page.mouse.click(target.x, target.y);
-  await page.waitForFunction(() => document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('[data-world-announce]')?.textContent);
-  assert.match(await announced(), /^The (tree|crystal|lantern|windmill|lighthouse)/, 'a click on a thing plays its reaction');
+  assert.match(await announcedAfter(() => page.mouse.click(target.x, target.y)), /^The (tree|crystal|lantern|windmill|lighthouse)/, 'a click on a thing plays its reaction');
   await screenshot('work-card-forge-world-click');
 
   await card().getByRole('button', { name: 'Decorate' }).click();
@@ -91,26 +92,23 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await inShadow('.forge', 'data-world-tool'), 'crystal');
   const ground = await sweep('copy');
   assert(ground, 'with a thing chosen, the ground in the art shows the copy cursor');
-  await page.mouse.click(ground.x, ground.y);
-  const placed = /^Placed a crystal\.$/.test(await announced() ?? '');
-  assert(placed, `a click on the ground places the chosen thing: ${await announced()}`);
-  await page.waitForFunction(() => /^Saved · 7 placed · only you see it$/.test(document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('[data-decor-status]')?.textContent ?? ''), null, { timeout: 10000 });
+  assert.equal(await announcedAfter(() => page.mouse.click(ground.x, ground.y)), 'Placed a crystal.', 'a click on the ground places the chosen thing');
+  await page.waitForFunction(() => /^Saved · 7 placed · only you see it$/.test(document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('[data-decor-status]')?.textContent ?? ''), null, { timeout: 10000 });
   await screenshot('work-card-forge-world-placed');
   await panel.locator('[data-decor-tool="erase"]').click();
   await card().locator('[data-forge-stage]').focus();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('Enter');
-  assert.match(await announced(), /^Removed the (tree|crystal|lantern|windmill)\.$/, 'the eraser removes the focused thing by keyboard');
-  await page.waitForFunction(() => /^Saved · 6 placed/.test(document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('[data-decor-status]')?.textContent ?? ''), null, { timeout: 10000 });
+  await announcedAfter(() => page.keyboard.press('ArrowRight'));
+  assert.match(await announcedAfter(() => page.keyboard.press('Enter')), /^Removed the (tree|crystal|lantern|windmill)\.$/, 'the eraser removes the focused thing by keyboard');
+  await page.waitForFunction(() => /^Saved · 6 placed/.test(document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('[data-decor-status]')?.textContent ?? ''), null, { timeout: 10000 });
   await panel.locator('[data-decor-field="weather"]').selectOption('snow');
-  await page.waitForFunction(() => /^Saved/.test(document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('[data-decor-status]')?.textContent ?? ''), null, { timeout: 10000 });
+  await page.waitForFunction(() => /^Saved/.test(document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('[data-decor-status]')?.textContent ?? ''), null, { timeout: 10000 });
   const saved = await stored();
   assert.equal(saved.objects.length, 6);
   assert.equal(saved.weather, 'snow');
   assert(saved.objects.some(item => item.t === 'crystal' && item.s !== undefined), 'the placed crystal is stored');
 
   await page.reload();
-  await page.waitForFunction(() => document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('.forge')?.dataset.world === 'islands', null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('.forge')?.dataset.world === 'islands', null, { timeout: 30000 });
   const counts = saved.objects.reduce((total, item) => ({ ...total, [item.t]: (total[item.t] ?? 0) + 1 }), {});
   const text = await description();
   assert.match(text, /, with snow\./, 'the saved weather comes back');
@@ -118,7 +116,7 @@ export async function run({ page, app, assert, screenshot }) {
 
   await card().getByRole('button', { name: 'Decorate' }).click();
   await card().locator('[data-decor-action="reset"]').click();
-  await page.waitForFunction(() => document.querySelector('unfold-card.work-run-card')?.shadowRoot?.querySelector('[data-world-announce]')?.textContent === 'Back to the card’s own world');
+  await page.waitForFunction(() => document.querySelector('unfold-card.card-page-card')?.shadowRoot?.querySelector('[data-world-announce]')?.textContent === 'Back to the card’s own world');
   assert.equal(await stored(), null, 'the reset forgets the decoration');
   assert.match(await description(), /You can touch 3 trees, a crystal, a lantern and a windmill\.$/);
 

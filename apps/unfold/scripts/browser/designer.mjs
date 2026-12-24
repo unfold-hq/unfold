@@ -14,7 +14,7 @@ export async function run({ page, app, live, password, artModel, assert, screens
   const forge = () => page.evaluate(() => { const article = document.querySelector('unfold-card.designer-card')?.shadowRoot?.querySelector('.forge'); return article ? { ...article.dataset } : null; });
   const drawn = async (expected, message) => {
     try { await page.waitForFunction(want => { const article = document.querySelector('unfold-card.designer-card')?.shadowRoot?.querySelector('.forge'); return Boolean(article) && ['still', 'live'].includes(article.dataset.forgeState) && Object.entries(want).every(([key, value]) => (value === null ? !(key in article.dataset) : article.dataset[key] === value)); }, expected, { timeout: 30000 }); }
-    catch (error) { error.message = `${message}: ${JSON.stringify(await forge())}`; throw error; }
+    catch (error) { throw new Error(`${message}: ${JSON.stringify(await forge())}`, { cause: error }); }
   };
   const base = `http://127.0.0.1:${app.server.address().port}`;
   await page.setViewportSize({ width: 1440, height: 1040 });
@@ -64,7 +64,7 @@ export async function run({ page, app, live, password, artModel, assert, screens
   await page.getByRole('button', { name: 'Save theme' }).click();
   await page.locator('.designer-message', { hasText: 'Saved version 1 of Acme 2026' }).waitFor();
   await page.getByText('Version 1 · saved by Demo operator', { exact: false }).first().waitFor();
-  assert.match(await page.locator('.designer-code').first().innerText(), /cardStyle:\s+skin: forge\s+theme: acme/, 'the Ploeg config snippet names the theme');
+  assert.match(await page.locator('.designer-code').first().innerText(), /"style": \{ "skin": "forge", "theme": "acme" \}/, 'the Unfold config snippet names the theme');
 
   await page.reload();
   await page.getByRole('heading', { level: 1, name: 'Card designer' }).waitFor();

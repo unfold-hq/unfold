@@ -1,19 +1,34 @@
-import { state } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { escape, safeUrl, renderHtml, notify } from '../core/dom.js';
+import { announce, escape, safeUrl, renderHtml, notify } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { date, dateTime, plural, relative } from '../core/format.js';
-import { badge, button, callout, chip, disclosure, dl, emptyState, skeleton, timeAt } from '../core/ui.js';
+import { badge, button, chip, disclosure, dl, emptyState, skeleton, timeAt } from '../core/ui.js';
 import { providerLabels } from '../core/lookup.js';
+import { failureCallout, failureOf } from '../core/failure.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
+import { claudeCard, claudeTitleId } from '../core/connect-claude.js';
 
 const tokenHelp = {
-  gitlab: { where: 'In GitLab: Preferences › Access tokens, with read_api, read_repository and write_repository.', placeholder: 'glpat-…', without: 'Sessions cannot clone private repositories from this host until you link.' },
-  clickup: { where: 'In ClickUp: your avatar › Settings › Apps › API Token.', placeholder: 'pk_…', without: 'ClickUp task connections show nothing until you link.' },
+  gitlab: {
+    where: 'In GitLab: Preferences › Access tokens, with read_api, read_repository and write_repository.', placeholder: 'glpat-…',
+    gives: 'have the sessions you start in Unfold clone private repositories from this host as you, and read GitLab task connections with your own account.',
+    notFor: 'Work you hand to Ploeg does not need it: Ploeg clones with its own access.',
+    kept: 'Used for your requests only. Only the step that clones a repository gets it, never the agent.',
+  },
+  clickup: {
+    where: 'In ClickUp: your avatar › Settings › Apps › API Token.', placeholder: 'pk_…',
+    gives: 'pick ClickUp Lists by name under Connect a tracker, and see the tasks of ClickUp connections that read with each person’s own account.',
+    notFor: 'Handing tasks to Ploeg does not need it: that runs through the workbench’s own ClickUp member.',
+    kept: 'Used for your requests only and never given to an agent workspace.',
+  },
 };
 
-let loadError = '';
+let loadError = null;
+const freshClaude = () => ({ data: null, error: '', problem: '', team: '', fireUrl: '', busy: false });
+const claude = freshClaude();
+onForget(() => Object.assign(claude, freshClaude()));
 
 const act = (attribute, options) => button(options).replace('<button ', `<button ${attribute} `);
 const nameOf = provider => providerLabels[provider] || provider;
@@ -72,12 +87,12 @@ function linkCard(link) {
   const label = nameOf(link.provider);
   const help = tokenHelp[link.provider] || {};
   const id = `link-${escape(link.provider)}`;
-  const why = `<p class="account-why">${escape(help.without || `Link ${label} to use it here.`)}</p>`;
+  const why = help.gives ? `<p class="account-why"><strong>${link.linked ? 'With this link you can' : `Link ${escape(label)} to`}</strong> ${escape(help.gives)} ${escape(help.notFor)}</p>` : `<p class="account-why">Link ${escape(label)} to use it here.</p>`;
   let body;
   let note;
   if (link.linked) {
-    body = linkedFacts(link);
-    note = 'The workbench uses this link for you only and never hands it to an agent workspace.';
+    body = `${why}${linkedFacts(link)}`;
+    note = help.kept || 'Used for your requests only.';
   } else if (link.oauth) {
     body = `${why}<div class="account-primary">${act('data-action="link"', { label: `Link ${label}`, variant: 'primary', icon: 'link', data: { provider: link.provider } })}</div>${disclosure({ summary: 'Use a personal token instead', body: tokenForm(link), id: `${id}-token` })}`;
     note = `You sign in at ${label}; the workbench never sees your password.`;
@@ -90,13 +105,25 @@ function linkCard(link) {
   return `<section class="card settings-card account-card" aria-labelledby="${id}-title"><header class="card-header account-header"><div class="account-heading"><h2 class="card-title" id="${id}-title">${escape(label)}</h2><p class="card-subtitle">${escape(link.host)}</p></div>${linkState(link)}</header><div class="card-body">${body}</div>${footer}</section>`;
 }
 
+function claudeMarkup() { return claudeCard(claude.data, state.bootstrap?.user?.role, claude); }
+
+function claudeSlot(markup) { return `<div class="account-slot" id="claude-slot">${markup}</div>`; }
+
+function renderClaude() {
+  if (state.view !== 'account' || !state.bootstrap) return;
+  const slot = document.getElementById('claude-slot');
+  if (slot) slot.innerHTML = claudeMarkup();
+  else renderAccount();
+}
+
 function renderAccount() {
   const links = state.links;
+  const own = claudeMarkup();
   let content;
-  if (loadError && !links) content = callout({ tone: 'danger', title: 'Could not read your linked accounts', body: `<p>${escape(loadError)}</p>`, actions: act('data-action="accounts-retry"', { label: 'Try again', icon: 'refresh', size: 'sm' }) });
+  if (loadError && !links) content = `${failureCallout({ title: 'Could not read your linked accounts', failure: loadError, action: 'accounts-retry' })}<div class="account-grid">${claudeSlot(own)}</div>`;
   else if (!links) content = `<div class="account-grid" aria-busy="true"><section class="card settings-card account-card account-loading">${skeleton({ rows: 2 })}</section></div>`;
-  else if (!links.length) content = `<section class="card settings-card account-empty">${emptyState({ icon: 'link', title: 'No accounts to link', body: 'This workbench has no GitLab or ClickUp connection that works with personal accounts. When an administrator adds one, you link your account here, once.' })}</section>`;
-  else content = `<div class="account-grid">${links.map(linkCard).join('')}</div>`;
+  else if (!links.length && !own) content = `<section class="card settings-card account-empty">${emptyState({ icon: 'link', title: 'No accounts to link', body: 'This workbench has no GitLab or ClickUp connection that works with personal accounts. When an administrator adds one, you link your account here, once.' })}</section>`;
+  else content = `<div class="account-grid">${links.map(linkCard).join('')}${claudeSlot(own)}</div>`;
   renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Linked accounts', subtitle: 'Personal accounts the workbench uses on your behalf. Only you can use them.' }));
 }
 
@@ -108,10 +135,45 @@ export function linkFailure(code) {
   return `Linking GitLab failed: ${code}.`;
 }
 
+async function loadClaude() {
+  if (state.ploegStatus === 'unconfigured' || state.bootstrap?.user?.role === 'viewer') return;
+  try { Object.assign(claude, { data: await api('/api/claude-routines'), error: '' }); }
+  catch (error) { if (error.status !== 401) claude.error = error.message || 'Unfold could not read your Claude connection.'; }
+  renderClaude();
+}
+
+async function connectClaude(data, form) {
+  const token = String(data.token ?? '');
+  const field = form.querySelector('[name="token"]');
+  if (field) field.value = '';
+  Object.assign(claude, { busy: true, problem: '', team: String(data.team ?? ''), fireUrl: String(data.fireUrl ?? '').trim() });
+  renderClaude();
+  try {
+    await api(`/api/claude-routines/${encodeURIComponent(claude.team)}`, { method: 'PUT', body: JSON.stringify({ fireUrl: claude.fireUrl, token }) });
+  } catch (error) {
+    Object.assign(claude, { busy: false, problem: error.status === 401 ? '' : error.message || 'Ploeg did not connect your Claude.' });
+    renderClaude();
+    document.getElementById('claude-problem')?.focus();
+    return;
+  }
+  const { team } = claude;
+  Object.assign(claude, { busy: false, team: '', fireUrl: '' });
+  notify(`Your Claude is connected to Team ${team}.`);
+  announce(`Your Claude is connected to Team ${team}.`);
+  await loadClaude();
+  document.getElementById(claudeTitleId)?.focus();
+}
+
+function removeClaude(button) {
+  const { team } = button.dataset;
+  confirmAction(`Disconnect your Claude from Team ${team}?`, 'Ploeg deletes the token. To connect again you need a new token from claude.ai. The routine itself stays in claude.ai.', 'Disconnect', async () => { await api(`/api/claude-routines/${encodeURIComponent(team)}`, { method: 'DELETE' }); await loadClaude(); notify(`Your Claude is disconnected from Team ${team}.`); }, { tone: 'danger', dismiss: 'Keep it connected' });
+}
+
 async function loadAccount() {
-  loadError = '';
+  loadError = null;
+  void loadClaude();
   try { state.links = (await api('/api/links')).links; }
-  catch (error) { loadError = error.message; state.links = null; }
+  catch (error) { if (error.status !== 401) loadError = failureOf(error); state.links = null; }
   if (state.view === 'account' && state.bootstrap) renderAccount();
 }
 
@@ -131,12 +193,12 @@ async function pasteToken(data, form) {
   if (state.view === 'account' && state.bootstrap) renderAccount();
 }
 
-/** The Linked accounts page (`#settings/accounts`): per provider its link state, and link, unlink or paste a personal token. */
+/** The Linked accounts page (`#settings/accounts`): per provider its link state, and link, unlink or paste a personal token; and per Team the person's own Claude, through Ploeg (Ploeg ADR-0197 section 7). */
 export default {
   id: 'account',
   match: hash => hash === 'settings/accounts' ? {} : null,
   load: loadAccount,
   render: renderAccount,
-  actions: { link, unlink, 'accounts-retry': () => { state.links = null; renderAccount(); return loadAccount(); } },
-  forms: { 'paste-token': pasteToken },
+  actions: { link, unlink, 'claude-refresh': loadClaude, 'claude-remove': removeClaude, 'accounts-retry': () => { state.links = null; renderAccount(); return loadAccount(); } },
+  forms: { 'paste-token': pasteToken, 'claude-connect': connectClaude },
 };

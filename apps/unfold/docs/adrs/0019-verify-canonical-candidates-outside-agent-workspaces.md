@@ -1,6 +1,6 @@
 ---
-status: proposed
-date: 2026-09-11
+status: accepted
+date: 2026-10-11
 decision-makers: Ryan Grippeling
 ---
 
@@ -24,7 +24,7 @@ The owner authorized the next unified baseline. A captured candidate contains sy
 
 ## Decision Outcome
 
-Chosen option: "Canonicalize using an operator-provided approved base bundle and execute fixed checks in fresh Docker containers." The initial policy explicitly pins the base commit, image content digest, trusted policy files and black-box checks. De Vloer's control service imports and validates Git objects, reconstructs one deterministic commit on the approved base, and supplies its immutable identity to Ploeg. A separately authorized verifier consumer submits the real container exit and control-side assertion results. Worker-generated logs never determine the number of checks or a passing verdict.
+Chosen option: "Canonicalize using an operator-provided approved base bundle and execute fixed checks in fresh Docker containers." The initial policy explicitly pins the base commit, image content digest, trusted policy files and black-box checks. Unfold's control service imports and validates Git objects, reconstructs one deterministic commit on the approved base, and supplies its immutable identity to Ploeg. A separately authorized verifier consumer submits the real container exit and control-side assertion results. Worker-generated logs never determine the number of checks or a passing verdict.
 
 Ploeg owns candidate approval and publication reservation. A stopped execution remains uniquely bound to its Work Item; this increment does not invent a successor-attempt model. Publication effects require their durable operation identity and retain an uncertainty barrier through timeouts. Live publication remains disabled unless an operator configures an explicit adapter and credential.
 
@@ -41,3 +41,5 @@ Run [candidate delivery tests](../../test/delivery.test.ts) with real temporary 
 - [Candidate delivery contract](../contracts/candidate-delivery.md)
 - [Shared execution contract](../contracts/ploeg-execution.md)
 - 2026-09-11 — Recorded before implementation; architecture ratification remains with the owner.
+- 2026-10-11 — Accepted. The owner decided on 2026-10-10 to accept this record and that Accept opens a pull request through a trusted publisher in the Unfold control service. [ADR 0040](0040-accept-opens-a-pull-request-through-the-trusted-publisher-in-the-unfold-control-service.md) records that publisher, its `unfold-publisher` identity and what Accept means; live publication stays disabled until it ships ([VIK-1979](https://vikunja.webgrip.dev/tasks/1979)).
+- 2026-10-11 — A Kubernetes verifier now exists next to the Docker one (`delivery.verifier.kind: kubernetes`, verifier ID `unfold-kubernetes-v1`): one kata pod per check, inputs streamed through the API server, a deny-all NetworkPolicy checked before and probed during each check. The [Kubernetes verifier](../contracts/candidate-delivery.md#kubernetes-verifier) section describes it. The decision is unchanged.

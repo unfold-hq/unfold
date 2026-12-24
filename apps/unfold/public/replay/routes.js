@@ -28,13 +28,13 @@ const id = '[^/]+';
 
 /** GET routes answered from the recorded responses. A recorded key the replay lacks answers 404 and counts as unmatched. */
 export const recordedRoutes = Object.freeze([
-  '/api/bootstrap', '/api/health', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity',
+  '/api/bootstrap', '/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity',
   '/api/binder', '/api/packs', '/api/packs/odds', `/api/packs/${id}`, '/api/season', `/api/cards/${id}/seen`,
   '/api/card-themes', `/api/card-themes/${id}`, `/api/card-themes/${id}/versions`, `/api/card-themes/${id}/versions/${id}`,
   '/api/task-sources', `/api/task-sources/${id}/tasks`, `/api/task-sources/${id}/tasks/${id}`,
-  '/api/ploeg', '/api/ploeg/teams', '/api/ploeg/summary', '/api/ploeg/runs', '/api/ploeg/events', '/api/ploeg/proposed', '/api/ploeg/now',
-  '/api/ploeg/work-items', `/api/ploeg/work-items/${id}`, `/api/ploeg/work-items/${id}/card`, `/api/ploeg/work-items/${id}/cracks`, `/api/ploeg/work-items/${id}/crack-candidates`,
-  `/api/ploeg/work-items/${id}/context`,
+  '/api/ploeg', '/api/ploeg/teams', '/api/ploeg/summary', '/api/ploeg/economics', '/api/ploeg/deliveries', '/api/ploeg/runs', '/api/ploeg/events', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks',
+  '/api/ploeg/work-items', `/api/ploeg/work-items/${id}`, `/api/ploeg/work-items/${id}/card`, `/api/ploeg/work-items/${id}/cracks`, `/api/ploeg/work-items/${id}/crack-candidates`, `/api/ploeg/work-items/${id}/value-stream`,
+  `/api/ploeg/work-items/${id}/context`, `/api/ploeg/work-items/${id}/asks`, `/api/ploeg/work-items/${id}/runs/${id}/health`, `/api/ploeg/work-items/${id}/tripwire`, '/api/asks', '/api/actions', '/api/actions/filters',
 ].map(path => ({ method: 'GET', path })));
 
 /** Requests answered from the recorded session timeline or acknowledged without being kept. */
@@ -49,6 +49,7 @@ export const timelineRoutes = Object.freeze([
   { method: 'POST', path: `/api/sessions/${id}/review` },
   { method: 'POST', path: `/api/ploeg/work-items/${id}/cancel` },
   { method: 'POST', path: `/api/cards/${id}/seen` },
+  { method: 'POST', path: '/api/insight/events' },
 ]);
 
 /**
@@ -56,13 +57,28 @@ export const timelineRoutes = Object.freeze([
  * tracker or model, or download a file the recording does not hold.
  */
 export const refusedRoutes = Object.freeze([
-  { method: 'POST', path: '/api/login' }, { method: 'POST', path: '/api/logout' }, { method: 'GET', path: '/api/auth/oidc' },
+  { method: 'POST', path: '/api/login' }, { method: 'POST', path: '/api/logout' }, { method: 'POST', path: '/api/reports' }, { method: 'POST', path: '/api/reports/seen' }, { method: 'GET', path: '/api/reports/similar' }, { method: 'POST', path: `/api/reports/${id}/replies` }, { method: 'GET', path: '/api/auth/oidc' },
+  { method: 'GET', path: '/api/flags' }, { method: 'PUT', path: `/api/flags/${id}/choice` }, { method: 'GET', path: '/api/admin/flags' }, { method: 'PUT', path: `/api/admin/flags/${id}/override` }, { method: 'PUT', path: `/api/admin/flags/${id}/rollout` }, { method: 'GET', path: '/api/admin/flags/export' }, { method: 'PUT', path: `/api/admin/flag-segments/${id}` }, { method: 'DELETE', path: `/api/admin/flag-segments/${id}` }, { method: 'POST', path: '/api/ofrep/v1/evaluate/flags' }, { method: '*', path: '/api/now/snoozes' }, { method: '*', path: '/api/me/notifications' }, { method: 'GET', path: '/api/me/usage' },{ method: '*', path: '/api/me/notifications/test' }, { method: '*', path: `/api/me/notifications/channels/${id}/${id}` }, { method: '*', path: `/api/me/notifications/channels/${id}/${id}/${id}` },
+  { method: '*', path: '/api/admin/webhooks' }, { method: '*', path: `/api/admin/webhooks/${id}` }, { method: '*', path: `/api/admin/webhooks/${id}/test` }, { method: '*', path: `/api/admin/webhooks/${id}/rotate-secret` }, { method: '*', path: `/api/admin/webhooks/${id}/deliveries` }, { method: 'POST', path: `/api/admin/webhooks/${id}/deliveries/${id}/resend` },
+  { method: '*', path: '/api/admin/scim' }, { method: '*', path: `/api/admin/scim/tenants/${id}/token` }, { method: '*', path: `/api/admin/scim/tenants/${id}/group-mappings` },
+  { method: 'GET', path: '/api/admin/jobs' }, { method: 'GET', path: '/api/admin/audit/verify' }, { method: '*', path: '/api/admin/tenant-exports' }, { method: '*', path: `/api/admin/tenant-exports/${id}` }, { method: 'GET', path: `/api/admin/tenant-exports/${id}/download` },
+  { method: '*', path: '/api/agent-host' },{ method: '*', path: '/api/agent-host/tokens' }, { method: 'GET', path: `/api/agent-host/${id}/${id}/link` },
   { method: '*', path: '/api/editor-credentials' }, { method: '*', path: `/api/editor-credentials/${id}` }, { method: '*', path: `/api/editor-requests/${id}` }, { method: '*', path: `/api/editor-requests/${id}/${id}` },
   { method: '*', path: '/api/links' }, { method: '*', path: `/api/links/${id}` },
+  { method: '*', path: '/api/linked-sessions' }, { method: 'GET', path: '/api/linked-permissions' }, { method: 'GET', path: '/api/handoffs' }, { method: 'POST', path: `/api/linked-sessions/${id}/permissions/${id}/answer` }, { method: '*', path: `/api/linked-sessions/${id}` }, { method: '*', path: `/api/linked-sessions/${id}/${id}` }, { method: '*', path: `/api/linked-sessions/${id}/work-items/${id}` }, { method: 'POST', path: `/api/linked-sessions/${id}/work-items/${id}/handoff` }, { method: 'GET', path: `/api/agent-trace/${id}` },
   { method: 'PUT', path: '/api/me/card-identity' }, { method: '*', path: `/api/cards/${id}/world` }, { method: 'POST', path: '/api/binder/seen' }, { method: 'POST', path: `/api/packs/${id}/open` },
   { method: '*', path: `/api/card-themes/${id}` }, { method: 'POST', path: '/api/card-assets' }, { method: 'GET', path: `/api/card-assets/${id}` }, { method: 'POST', path: '/api/card-art/generate' },
+  { method: '*', path: '/api/billing' }, { method: '*', path: `/api/billing/${id}` }, { method: 'GET', path: '/api/ploeg/cost-export' }, { method: 'POST', path: `/api/billing/lines/${id}/${id}` },
+  { method: 'POST', path: '/api/onboarding/spend-cap' }, { method: '*', path: '/api/onboarding/clickup' }, { method: '*', path: `/api/onboarding/clickup/${id}` }, { method: '*', path: `/api/onboarding/clickup/${id}/${id}` }, { method: '*', path: `/api/onboarding/clickup/${id}/${id}/${id}` }, { method: 'POST', path: '/api/onboarding/prepare' }, { method: 'POST', path: '/api/onboarding/prepare/cancel' }, { method: 'GET', path: '/api/onboarding/github' }, { method: 'POST', path: '/api/onboarding/github/flows' }, { method: 'GET', path: `/api/onboarding/github/connections/${id}/repositories` }, { method: 'POST', path: '/api/onboarding/github/targets' }, { method: 'GET', path: '/api/onboarding/gitlab' }, { method: 'POST', path: '/api/onboarding/gitlab/connections' }, { method: 'DELETE', path: `/api/onboarding/gitlab/connections/${id}` }, { method: 'GET', path: `/api/onboarding/gitlab/connections/${id}/repositories` }, { method: 'POST', path: '/api/onboarding/gitlab/targets' }, { method: '*', path: '/api/claude-routines' }, { method: '*', path: `/api/claude-routines/${id}` },
+  { method: 'POST', path: '/api/status/notes' }, { method: 'POST', path: `/api/status/notes/${id}/resolve` },
+  { method: '*', path: '/api/intake/sources' }, { method: '*', path: `/api/intake/sources/${id}` }, { method: 'POST', path: `/api/intake/sources/${id}/secret` }, { method: 'GET', path: '/api/intake/requests' }, { method: 'GET', path: '/api/intake/templates' },
   { method: 'POST', path: '/api/task-imports' }, { method: '*', path: `/api/task-sources/${id}/tasks/${id}/${id}` },
-  { method: 'POST', path: `/api/ploeg/work-items/${id}/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/cracks/${id}/${id}` },
+  { method: 'GET', path: '/api/task-setup' }, { method: 'GET', path: `/api/task-setup/${id}/scopes` }, { method: 'GET', path: `/api/task-setup/${id}/projects/${id}` }, { method: 'GET', path: `/api/task-sources/${id}/check` },
+  { method: '*', path: '/api/tracker-connections' }, { method: '*', path: `/api/tracker-connections/${id}` }, { method: '*', path: `/api/tracker-connections/${id}/${id}` }, { method: '*', path: `/api/tracker-connections/${id}/sources/${id}` },
+  { method: '*', path: '/api/client-projects' }, { method: '*', path: `/api/client-projects/${id}` }, { method: 'POST', path: `/api/client-projects/${id}/files` }, { method: '*', path: `/api/client-projects/${id}/files/${id}` },
+  { method: 'GET', path: '/api/ploeg/start-options' }, { method: 'POST', path: '/api/ploeg/work-items' },
+  { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/logs` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/transcript` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/health/judgements/${id}/wrong` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/tripwire/${id}/verdict` },
+  { method: 'POST', path: `/api/ploeg/work-items/${id}/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/cracks/${id}/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/questions/${id}/answer` },
   { method: 'GET', path: `/api/sessions/${id}/delivery` }, { method: '*', path: `/api/sessions/${id}/${id}` }, { method: '*', path: `/api/sessions/${id}/${id}/${id}` },
 ]);
 

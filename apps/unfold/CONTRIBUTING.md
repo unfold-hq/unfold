@@ -26,25 +26,13 @@ rather than after.
 
 ## Before you open a pull request
 
-Run the gates the CI runs:
+Follow [How work on Unfold is done](../../docs/contributing/way-of-working.md). `mise run verify` from the repository root runs every gate CI runs, including this application's. Read [AGENTS.md](AGENTS.md) for how this application expects work to be done, and [docs/adrs/](docs/adrs/README.md) for decisions that are already settled: an ADR is the place to argue with one, not a pull request that quietly reverses it.
 
-```sh
-npm ci
-npm run typecheck
-npm test
-npm run check
-npm run design:check
-npm run icons:check
-npm run license:check
-helm lint ops/helm/unfold
-```
-
-Read [AGENTS.md](AGENTS.md) for how this repository expects work to be done, and
-[docs/adrs/](docs/adrs/README.md) for decisions that are already settled — an ADR is the place to
-argue with one, not a pull request that quietly reverses it.
+[`test/fuzz.test.ts`](test/fuzz.test.ts) runs property-based tests ([fast-check](https://fast-check.dev/)) over the parsers that read untrusted input: webhook signatures, inbound mail, SCIM filters, Markdown and transcripts, and every route in the OpenAPI description. Each property runs 200 random cases with a new seed; `UNFOLD_FUZZ_RUNS=5000` runs more, and a failure prints the seed and path that `UNFOLD_FUZZ_SEED` replays.
 
 ## Reporting something
 
-Open an issue on [the project forge](https://forgejo.webgrip.dev/webgrip/de-vloer). For anything
-that looks like a security problem, say so in the issue title and leave out the working details
-until a maintainer replies.
+Open an issue on [the project forge](https://github.com/unfold-hq/unfold) and choose the
+Report a problem template, which asks for the same details Unfold's in-app report files. Report
+anything that looks like a security problem privately, as [SECURITY.md](../../SECURITY.md) says, and
+never in a public issue.

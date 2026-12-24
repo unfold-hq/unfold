@@ -1,6 +1,8 @@
+import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activityMarkup, approveDialogMarkup, canDecide, duration, eventDays, eventKind, eventStory, freshRuns, mergeFeed, mergeRuns, newerEvents, overviewMarkup, problemMarkup, proposalCreator, proposedMarkup, rejectDialogMarkup, relativeTime, runFilter, runSpend, runsMarkup, sortRuns, usdNl } from '../public/ploeg-activity.js';
+import { activityMarkup, approveDialogMarkup, deliveriesCsvLink, deliveriesMarkup, focusCostLink, insightsWindow, canDecide, duration, eventDays, eventKind, eventStory, freshRuns, mergeFeed, mergeRuns, newerEvents, overviewMarkup, problemMarkup, proposalCreator, proposedMarkup, groupSpend, rejectDialogMarkup, relativeTime, runFilter, runSpend, runsMarkup, sinceRuns, sortRuns, usdNl, workGroups } from '../public/ploeg-activity.js';
+import { modelName, tokens } from '../public/core/format.js';
 import { liveRefresh, track } from '../public/views/ploeg-common.js';
 import { auditActor } from '../public/core/states.js';
 import { state } from '../public/core/state.js';
@@ -181,20 +183,20 @@ test('Insights shows tiles and per-Team tables for the window and for right now,
   const data = summary('30d');
   const html = overviewMarkup({ window: '30d', data, loading: false, error: null }, helpers, now);
   for (const label of ['Runs finished', 'Failed', 'Stuck', 'Settled spend', 'Ready for review', 'Needs you', 'Running', 'Queued', 'Proposed']) assert.match(html, new RegExp(`<span class="stat-label"><i data-icon="[a-z-]+"></i>${label}</span>`), label);
-  assert.equal((html.match(/<span class="stat-go" aria-hidden="true"><i data-icon="chevron"><\/i><\/span>/g) || []).length, 8, 'linked tiles show where they go, drawn through helpers.icon');
+  assert.equal((html.match(/<span class="stat-go" aria-hidden="true"><i data-icon="chevron"><\/i><\/span>/g) || []).length, 9, 'linked tiles show where they go, drawn through helpers.icon');
   for (const href of ['#runs?state=finished"', '#runs?state=finished&amp;outcome=failed"', '#work?lane=awaiting_review"', '#work?lane=needs_human"', '#work?lane=leased"', '#work?lane=queued"', '#proposed"']) assert(html.includes(`href="${href}`), href);
-  assert.match(html, /<strong class="stat-value">32<\/strong><span class="stat-detail">Failed and stuck Runs included/);
-  assert.match(html, /50% of finished Runs/);
+  assert.match(html, /<strong class="stat-value">33<\/strong><span class="stat-detail">Failed and stuck Runs included/);
+  assert.match(html, /48% of finished Runs/);
   assert.match(html, /<th scope="row">delivery<\/th>/);
   assert.match(html, /<th scope="row">research<\/th>/);
   assert.match(html, /<th scope="col" class="num">Stopped retrying<\/th>/);
   assert.match(html, /<p class="section-description">Last 30 days · 2 Teams<\/p>/);
-  assert.match(html, /<p class="meta insights-footnote">Settled spend is what Ploeg settled with the model gateway\. A running Run holds a reservation until it settles\.<\/p>/);
+  assert.match(html, /<p class="meta insights-footnote">Settled spend is what Ploeg settled with the model gateway\. A running Run holds a reservation until it settles\. Cost per merged Work Item adds the settled spend of every Shift of each Work Item whose pull request merged in the window, failed Runs included, and divides it by those Work Items once there are 20\. Spend that has not settled is left out and listed apart\.<\/p>/);
   assert.doesNotMatch(html, /role="region"|tabindex="0"/);
-  assert.match(html, /<dt>Reserved<\/dt>/);
-  assert.doesNotMatch(html, /<dt>Reserved now<\/dt>/);
+  assert.match(html, /<dt>Held<\/dt>/);
+  assert.doesNotMatch(html, /<dt>Held now<\/dt>/);
   assert.match(html, /data-action="ploeg-window" data-id="30d" aria-pressed="true">30 days<\/button>/);
-  assert.match(html, /US\$\s0,00 reserved by running Runs/);
+  assert.match(html, /US\$\s0,00 held by running Runs/);
   assert.match(html, /class="insights-teams"/);
   assert.doesNotMatch(html, /<svg|<canvas|polyline/);
   const demo = overviewMarkup({ window: '24h', data: { ...summary('24h'), demo: true }, loading: false, error: null }, helpers, now);
@@ -204,20 +206,69 @@ test('Insights shows tiles and per-Team tables for the window and for right now,
   assert.match(demo, /<td class="num"><span class="subtle">No model calls<\/span><\/td>/);
   assert.doesNotMatch(demo, /<svg|<canvas|polyline/);
   const unknown = overviewMarkup({ window: '24h', data: { ...summary('24h'), totals: { ...summary('24h').totals, spend: { settledUsd: null, reservedUsd: null } } }, loading: false, error: null }, helpers, now);
-  assert.match(unknown, /<strong class="stat-value is-text">Not reported<\/strong><span class="stat-detail">Reservations not reported<\/span>/);
+  assert.match(unknown, /<strong class="stat-value is-text">Not reported<\/strong><span class="stat-detail">Holds not reported<\/span>/);
   const loading = overviewMarkup({ window: '7d', data: null, loading: true, error: null }, helpers, now);
   assert.doesNotMatch(loading, /<svg|<canvas|polyline/);
-  assert.match(loading, /Runs and spend[\s\S]*Last 7 days[\s\S]*Work Items/);
-  assert.equal(loading.match(/insights-tile-skeleton/g).length, 9);
+  assert.match(loading, /Outcomes[\s\S]*Runs and spend[\s\S]*Last 7 days[\s\S]*Work Items/);
+  assert.equal(loading.match(/insights-tile-skeleton/g).length, 12);
   const noTeams = overviewMarkup({ window: '7d', data: { ...summary('7d'), teams: [], totals: summaryTotals([]) }, loading: false, error: null }, helpers, now);
   assert.match(noTeams, /No Teams are visible to your account/);
   assert.doesNotMatch(noTeams, /class="stat"|Teams your account|insights-window/);
 });
 
+test('Insights leads with the merge rate over all time, then cost per merged Work Item and the clean-merge rate for the window', () => {
+  assert.equal(insightsWindow, '7d', 'Insights opens on 7 days, where a quiet day still shows what landed');
+  assert.equal(state.ploegSummary.window, insightsWindow, 'a first visit starts on the default window');
+  const tileOf = (html, label) => html.match(new RegExp(`<(?:a|div) class="stat"[^>]*><span class="stat-label"><i data-icon="[a-z-]+"></i>${label}</span>[\\s\\S]*?</(?:a|div)>`))?.[0] || '';
+  const economics = (extra = {}) => ({ demo: false, window: '7d', since: '2026-09-03T09:00:00.000Z', until: '2026-09-10T09:00:00.000Z', merged: 24, settledUsd: 30, costPerMergedUsd: 1.25, sampleTooSmall: false, minimumSample: 20, unsettled: { runs: 0, usd: 0 }, unknown: { runs: 0 }, openSpend: [], openSpendTruncated: false, cleanMerge: { clean: 15, merged: 24, closed: 1, rate: 0.6 }, teams: [{ team: 'bronze', merged: 24, settledUsd: 30, costPerMergedUsd: 1.25, unsettledRuns: 0, unknownRuns: 0, cleanMerge: { clean: 15, merged: 24, closed: 1, rate: 0.6 } }], scanned: 30, truncated: false, runsTruncated: 0, ...extra });
+  const live = (teams, view = {}) => overviewMarkup({ window: '7d', data: { ...summary('7d'), teams, totals: summaryTotals(teams) }, loading: false, error: null, ...view }, helpers, now);
+  const team = (name, done, withdrawn) => ({ ...summary('7d').teams[0], team: name, workItems: { ...summary('7d').teams[0].workItems, done, withdrawn } });
+  const teams = [team('bronze', 18, 23), team('silver', 0, 0)];
+  const html = live(teams, { economics: economics() });
+  assert.match(html, /<h2 class="section-title" id="insights-outcomes-title">Outcomes<\/h2>[\s\S]*data-action="ploeg-window"[\s\S]*<h2 class="section-title" id="insights-runs-title">/, 'the outcomes lead and carry the window switch');
+  assert.match(html, /Merge rate<\/span>[\s\S]*Cost per merged Work Item<\/span>[\s\S]*Clean-merge rate<\/span>/, 'the clean-merge rate sits beside the cost');
+  assert.match(tileOf(html, 'Merge rate'), /^<a class="stat" href="#work\?lane=closed">[\s\S]*<strong class="stat-value">44%<\/strong><span class="stat-detail">18 Done of 41 closed · all time<\/span>/);
+  assert.match(tileOf(html, 'Cost per merged Work Item'), /<strong class="stat-value">US\$\s1,25<\/strong><span class="stat-detail">24 merged · US\$\s30,00 settled<\/span>/);
+  assert.match(tileOf(html, 'Clean-merge rate'), /<strong class="stat-value">60%<\/strong><span class="stat-detail">15 clean of 25 merged or closed<\/span>/);
+  assert.match(html, /<th scope="col" class="num">Merge rate<\/th>/);
+  assert.match(html, /<th scope="col" class="num">Cost per merged<\/th>/);
+  assert.match(html, /<th scope="row">bronze<\/th>(?:<td[^>]*>[^]*?<\/td>){5}<td class="num">US\$\s1,25<\/td>/, 'bronze’s Run row carries its cost per merged Work Item');
+  assert.match(html, /<th scope="row">silver<\/th>(?:<td[^>]*>[^]*?<\/td>){5}<td class="num"><span class="subtle">—<\/span><\/td>/, 'a Team with nothing merged shows a dash, never US$ 0,00');
+  assert.match(html, /<th scope="row">bronze<\/th>(?:<td[^>]*>[^]*?<\/td>){8}<td class="num">44%<\/td>/, 'bronze’s Work Item row ends in its merge rate');
+  assert.match(html, /<dt>Merge rate · all time<\/dt><dd>44%<\/dd>/, 'phone cards carry the merge rate');
+  assert.match(html, /<dt>Cost per merged<\/dt><dd>US\$\s1,25<\/dd>/);
+  assert.doesNotMatch(html, /insights-open-spend/, 'nothing is listed apart when every Run settled');
+
+  const small = live(teams, { economics: economics({ merged: 3, settledUsd: 3.1, costPerMergedUsd: null, sampleTooSmall: true, unsettled: { runs: 1, usd: 0.2 }, unknown: { runs: 1 }, openSpend: [{ workItemId: '7', team: 'bronze', runId: '70', status: 'unsettled', usd: 0.2 }, { workItemId: '8', team: 'bronze', runId: '80', status: 'unknown', usd: null }], cleanMerge: { clean: 2, merged: 3, closed: 0, rate: 2 / 3 }, teams: [{ team: 'bronze', merged: 3, settledUsd: 3.1, costPerMergedUsd: null, unsettledRuns: 1, unknownRuns: 1, cleanMerge: { clean: 2, merged: 3, closed: 0, rate: 2 / 3 } }], truncated: true, scanned: 500 }) });
+  assert.match(tileOf(small, 'Cost per merged Work Item'), /<strong class="stat-value is-text">3 merged<\/strong><span class="stat-detail">Sample too small: needs 20 · US\$\s3,10 settled · 2 Runs not settled, not added · newest 500 Work Items only<\/span>/);
+  assert.doesNotMatch(tileOf(small, 'Cost per merged Work Item'), /US\$\s1,0/, 'no figure is divided out of a small sample');
+  assert.match(tileOf(small, 'Clean-merge rate'), /<span class="stat-detail">2 clean of 3 merged or closed · sample too small<\/span>/);
+  assert.match(small, /<td class="num"><span class="subtle" title="Sample too small: needs 20">3 merged<\/span><\/td>/);
+  assert.match(small, /<details class="meta insights-open-spend"><summary>2 Runs of merged Work Items left out of the cost<\/summary><ul><li><a href="#work\/7">Work Item 7<\/a> · Run 70 · not settled · US\$\s0,20 so far<\/li><li><a href="#work\/8">Work Item 8<\/a> · Run 80 · cost not reported<\/li><\/ul><\/details>/);
+
+  const none = live([team('silver', 0, 0)], { economics: economics({ merged: 0, settledUsd: 0, costPerMergedUsd: null, sampleTooSmall: true, cleanMerge: { clean: 0, merged: 0, closed: 0, rate: null }, teams: [] }) });
+  assert.match(tileOf(none, 'Merge rate'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">No Work Item is Done or Withdrawn yet<\/span>/);
+  assert.match(tileOf(none, 'Cost per merged Work Item'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">No Work Item merged in the last 7 days<\/span>/);
+  assert.match(tileOf(none, 'Clean-merge rate'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">No pull request merged or closed in the last 7 days<\/span>/);
+  assert.match(tileOf(live(teams), 'Cost per merged Work Item'), /data-quiet>—<\/strong><span class="stat-detail">Loading…<\/span>/);
+  assert.match(tileOf(live(teams, { economicsError: { code: 'ploeg_unsupported', message: '' } }), 'Cost per merged Work Item'), /<span class="stat-detail">Not reported by this Ploeg<\/span>/);
+  assert.match(tileOf(live(teams, { economicsError: { code: 'ploeg_unavailable', message: '' } }), 'Clean-merge rate'), /<span class="stat-detail">Could not be loaded<\/span>/);
+  const allDone = live([team('bronze', 3, 0)]);
+  assert.match(tileOf(allDone, 'Merge rate'), /<strong class="stat-value">100%<\/strong><span class="stat-detail">3 Done of 3 closed · all time<\/span>/);
+  const missing = overviewMarkup({ window: '7d', data: { ...summary('7d'), totals: { ...summary('7d').totals, workItems: { ...summary('7d').totals.workItems, done: null } } }, loading: false, error: null }, helpers, now);
+  assert.match(tileOf(missing, 'Merge rate'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">Done and Withdrawn not reported<\/span>/);
+
+  const demo = overviewMarkup({ window: '7d', data: summary('7d', true), loading: false, error: null, economics: { demo: true, window: '7d' } }, helpers, now);
+  assert.match(tileOf(demo, 'Cost per merged Work Item'), /<strong class="stat-value is-text">No model calls<\/strong><span class="stat-detail">Demo<\/span>/);
+  assert.match(tileOf(demo, 'Clean-merge rate'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">Demo · nothing merged<\/span>/);
+  assert.match(tileOf(demo, 'Merge rate'), /<strong class="stat-value">95%<\/strong><span class="stat-detail">21 Done of 22 closed · all time<\/span>/);
+  assert.doesNotMatch(demo, /US\$|insights-open-spend|Sample too small/, 'the demo invents no spend and no sample');
+});
+
 test('the demo summary counts window-bound Runs and keeps spend at zero', () => {
-  assert.deepEqual(summary('24h').totals.runs, { pending: 1, running: 1, finished: 23, failed: 13, stuck: 1 });
-  assert.deepEqual(summary('7d').totals.runs, { pending: 1, running: 1, finished: 32, failed: 16, stuck: 2 });
-  assert.deepEqual(summary('30d').totals.runs, { pending: 1, running: 1, finished: 32, failed: 16, stuck: 2 });
+  assert.deepEqual(summary('24h').totals.runs, { pending: 1, running: 1, finished: 24, failed: 13, stuck: 1 });
+  assert.deepEqual(summary('7d').totals.runs, { pending: 1, running: 1, finished: 33, failed: 16, stuck: 2 });
+  assert.deepEqual(summary('30d').totals.runs, { pending: 1, running: 1, finished: 33, failed: 16, stuck: 2 });
   assert.deepEqual(summary('30d').totals.spend, { settledUsd: 0, reservedUsd: 0 });
   assert.equal(summary('24h').totals.workItems.proposed, 2);
 });
@@ -285,17 +336,19 @@ test('a Run row shows state and outcome, verdict, failure, Work Item, Role, timi
   assert.match(html, /aria-valuetext="US\$\s0,42 observed so far of US\$\s1,50 authorized"/);
   assert.doesNotMatch(html.match(/<tr data-run-id="64"[\s\S]*?<\/tr>/)[0], /settled of/);
   assert.doesNotMatch(html, /class="meter-end"/);
-  assert.match(html, /title="Agent review: changes requested\. Agent review is evidence, not a human review\.">Agent asked for changes</, 'the short verdict, with the full one in its title');
+  assert.match(html, /<span class="runs-badge"><span class="badge" data-tone="attention" title="Agent review: changes requested\. Agent review is evidence, not a human review\."><svg[^]*?<\/svg>Agent asked for changes<\/span><\/span><\/td>/, 'a reviewer that changed nothing leads with its short verdict, the full one in its title, and no "No change needed"');
+  assert.doesNotMatch(html.match(/<tr data-run-id="63"[\s\S]*?<\/tr>/)[0], /No change needed/);
   assert.match(html, /The worker stopped responding/);
-  assert.match(html, /<span class="runs-next">Not the agent’s fault\. It retries automatically\.<\/span>/);
+  assert.match(html, /<span class="runs-next">Not the agent’s fault\. It retries automatically\.<\/span><\/th><\/tr>/, 'the infrastructure step sits on its Work Item group');
+  assert.doesNotMatch(html.match(/<tr data-run-id="62"[\s\S]*?<\/tr>/)[0], /runs-next/, 'the failed row keeps its short label only');
   assert.doesNotMatch(html, /title="[^"]*retries automatically/);
   assert.match(html, /Opened a pull request/);
-  assert.match(html, /12\.345 in · 678 out/);
-  assert.match(html, /<span class="runs-models"><span class="runs-model-name">claude-sonnet<\/span><span class="runs-model-name">claude-haiku<\/span><\/span>/);
-  assert.match(html, /<p class="meta runs-card-line"><span class="runs-model-name">claude-sonnet, claude-haiku<\/span> · <span class="num">12\.345 in · 678 out<\/span><\/p>/);
+  assert.match(html, /<span class="num" title="12\.345 tokens in · 678 tokens out">12,3 k in · 678 out<\/span>/);
+  assert.match(html, /<span class="runs-models"><span class="runs-model-name" title="claude-sonnet">claude-sonnet<\/span><span class="runs-model-name" title="claude-haiku">claude-haiku<\/span><\/span>/);
+  assert.match(html, /<p class="meta runs-card-line"><span class="runs-model-name" title="claude-sonnet">claude-sonnet<\/span>, <span class="runs-model-name" title="claude-haiku">claude-haiku<\/span> · <span class="num" title="[^"]+">12,3 k in · 678 out<\/span><\/p>/);
   assert.match(html, /Took 20 min/);
   assert.match(html, /href="#work\/205"/);
-  assert.match(html, /<span class="meta dots"><span>Implementer<\/span><span>Round 1<\/span><span>writer<\/span><\/span><span class="meta dots"><span>VIK-642<\/span><span>delivery<\/span><span>Run 61<\/span><\/span>/, 'meta separators belong to the item before them, so no wrapped line starts with a dot');
+  assert.match(html, /<span class="meta dots"><span>Implementer<\/span><span>Round 1<\/span><span>writer<\/span><\/span><span class="meta dots"><span>VIK-642<\/span><span>delivery<\/span><span>Run 64<\/span><\/span>/, 'meta separators belong to the item before them, so no wrapped line starts with a dot');
   assert.match(html, /<span class="meta dots runs-card-line"><span>VIK-642<\/span><span>delivery<\/span><span>Implementer<\/span><span>Round 1<\/span><span>writer<\/span><\/span>/);
   const edges = runsMarkup({ runs: [run({ id: '70', state: 'pending', startedAt: null, settledUsd: null, authorizedUsd: null, usage: null }), run({ id: '69', settledUsd: 1.92, authorizedUsd: 1.5 }), run({ id: '68', startedAt: null, settledUsd: null, authorizedUsd: 0, usage: null, outcome: '' })], filter: {}, demo: false }, [], helpers, now);
   assert.match(edges, /<td class="runs-started"><span class="subtle">Waiting for a worker<\/span><\/td><td class="runs-spend"><span class="subtle">Not authorized yet<\/span><\/td>/);
@@ -312,7 +365,7 @@ test('a Run row shows state and outcome, verdict, failure, Work Item, Role, timi
   assert.doesNotMatch(demo, /class="runs-spend"|class="runs-model"|>None<|>No model calls<|runs-card-line">Demo|runs-card-spend/);
   assert.match(demo, /The worker stopped responding/);
   assert.match(demo, /Cancelled before it started/, 'a Run cancelled while pending says so');
-  assert.match(demo, /Role unknown \(before Shifts\)|\(before Shifts\)/);
+  assert.match(demo, /Role unknown \(no attempt recorded\)|\(no attempt recorded\)/);
   assert.match(demo, /Illustrative records · no model calls, no spend/);
 });
 
@@ -433,4 +486,148 @@ test('Insights shows how many Runs hold budget Ploeg cannot release, or why it c
   assert.match(read({ unsettled: null, unsettledError: { code: 'ploeg_unavailable', message: 'no' } }), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">Could not be loaded<\/span>/);
   assert.match(read({ unsettled: null, unsettledError: { code: 'ploeg_unsupported', message: 'no' } }), /<span class="stat-detail">Not reported by this Ploeg<\/span>/);
   assert.match(read({ unsettled: { count: 0, heldUsd: 0, accounts: [] }, unsettledError: null }, true), /<strong class="stat-value">0<\/strong><span class="stat-detail">Demo · no model calls<\/span>/);
+});
+
+test('a Runs filter with since lists only the Runs that finished after it and says how to see the rest', () => {
+  assert.deepEqual(runFilter({ since: '2026-09-10T08:10:00Z', state: 'running' }), { team: '', state: 'finished', outcome: '', since: '2026-09-10T08:10:00.000Z' }, 'since implies finished Runs');
+  assert.deepEqual(runFilter({ since: 'yesterday' }), { team: '', state: '', outcome: '' }, 'an invalid since is dropped');
+  const runs = [run({ id: '63', finishedAt: '2026-09-10T08:40:00Z' }), run({ id: '62', finishedAt: '2026-09-10T08:05:00Z' }), run({ id: '64', state: 'running', finishedAt: null })];
+  assert.deepEqual(sinceRuns(runs, '2026-09-10T08:10:00.000Z').map(entry => entry.id), ['63']);
+  assert.equal(sinceRuns(runs, '').length, 3);
+  const filter = runFilter({ since: '2026-09-10T08:10:00Z' });
+  const html = runsMarkup({ runs, nextBefore: '62', filter, demo: false }, [], helpers, now);
+  assert.deepEqual([...html.matchAll(/<tr data-run-id="(\d+)"/g)].map(match => match[1]), ['63']);
+  assert.match(html, /<p class="runs-since"><span>Finished Runs since \d\d:\d\d<\/span><a class="button secondary sm" href="#runs\?state=finished">/);
+  assert.match(html, /1 Run of 3 loaded/);
+  const none = runsMarkup({ runs: [runs[1]], nextBefore: '62', filter, demo: false }, [], helpers, now);
+  assert.match(none, /No Run finished since \d\d:\d\d/);
+  assert.match(none, /id="ploeg-runs-older"/, 'an empty since window can still look further back');
+});
+
+test('an Insights tile caption never contradicts its number: Runs on stopped work and a window with nothing finished', () => {
+  const data = summary('24h');
+  const totals = { ...data.totals, runs: { ...data.totals.runs, finished: 0, failed: 0, stuck: 0, running: 1, pending: 0 }, workItems: { ...data.totals.workItems, leased: 0 } };
+  const html = overviewMarkup({ window: '24h', data: { ...data, totals }, loading: false, error: null }, helpers, now);
+  assert.match(html, /Running<\/span><strong class="stat-value">0<\/strong><span class="stat-detail">1 Run still marked running on stopped work<\/span>/);
+  assert.match(html, /Failed<\/span><strong class="stat-value">0<\/strong><span class="stat-detail">No Run finished in the last 24 hours<\/span>/);
+  const moving = overviewMarkup({ window: '24h', data: { ...data, totals: { ...totals, workItems: { ...totals.workItems, leased: 1 } } }, loading: false, error: null }, helpers, now);
+  assert.match(moving, /Running<\/span><strong class="stat-value">1<\/strong><span class="stat-detail">1 Run working<\/span>/);
+});
+
+test('a running Run whose Work Item Ploeg stopped says it is left over and holds budget', () => {
+  const runs = [run({ id: '395', workItemId: '245', state: 'running', outcome: '', settledUsd: null, observedUsd: 0.01, durationSeconds: null, finishedAt: null, usage: null }), run({ id: '396', workItemId: '300', state: 'running', outcome: '', settledUsd: null, observedUsd: 0.2, durationSeconds: null, finishedAt: null, usage: null })];
+  const html = runsMarkup({ runs, filter: {}, demo: false, stopped: new Set(['245']) }, [], helpers, now);
+  const row = id => html.match(new RegExp(`<tr data-run-id="${id}"[\\s\\S]*?</tr>`))[0];
+  assert.match(row('395'), /<span class="runs-note" data-tone="severe">Its Work Item stopped<\/span><span class="runs-next">Ploeg did not close this Run when it stopped the Work Item, so it holds budget without working\. Open the Work Item: run it again or cancel it\.<\/span>/);
+  assert.doesNotMatch(row('396'), /Its Work Item stopped/);
+  assert.match(html, /<li class="runs-card" data-run-id="395"[\s\S]*?Its Work Item stopped/, 'the phone card says it too');
+  assert.doesNotMatch(runsMarkup({ runs, filter: {}, demo: false }, [], helpers, now), /Its Work Item stopped/, 'without the stopped Work Items nothing is called left over');
+});
+
+test('a model name drops its gateway path and provider prefix, so one model reads one way', () => {
+  for (const [full, short] of [['fireworks_ai/accounts/fireworks/models/glm-5p3-flash', 'glm-5p3-flash'], ['fireworks-glm-5p3-flash', 'glm-5p3-flash'], ['anthropic/claude-haiku-5-5', 'claude-haiku-5-5'], ['claude-haiku-5-5', 'claude-haiku-5-5'], ['fireworks-deepseek-v4p1-flash', 'deepseek-v4p1-flash'], ['fireworks_ai/accounts/fireworks/models/deepseek-v4p1-flash', 'deepseek-v4p1-flash'], ['openai/gpt-5.5-mini', 'gpt-5.5-mini'], ['litellm/qwen3-coder', 'qwen3-coder'], ['gemini-3-pro', 'gemini-3-pro'], ['', '']]) assert.equal(modelName(full), short, full);
+  const html = runsMarkup({ runs: [run({ usage: { inputTokens: 1, outputTokens: 1, models: ['fireworks_ai/accounts/fireworks/models/glm-5p3-flash', 'fireworks-glm-5p3-flash', 'anthropic/claude-haiku-5-5'] } })], filter: {}, demo: false }, [], helpers, now);
+  assert.match(html, /<span class="runs-models"><span class="runs-model-name" title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash">glm-5p3-flash<\/span><span class="runs-model-name" title="anthropic\/claude-haiku-5-5">claude-haiku-5-5<\/span><\/span>/, 'two spellings of one model show once, every full name in the title');
+});
+
+test('token counts read short with a decimal comma and the exact count in the title', () => {
+  assert.equal(tokens(9057387), '9,06 M');
+  assert.equal(tokens(184700), '184,7 k');
+  assert.equal(tokens(999), '999');
+  assert.equal(tokens(999960), '1,00 M');
+  assert.equal(tokens(308945, 'M'), '0,31 M');
+  assert.equal(tokens(null), '—');
+  const html = runsMarkup({ runs: [run({ usage: { inputTokens: 9057387, outputTokens: 308945, models: [] } }), run({ id: '60', usage: { inputTokens: 184700, outputTokens: null, models: [] } })], filter: {}, demo: false }, [], helpers, now);
+  assert.match(html, /<span class="num" title="9\.057\.387 tokens in · 308\.945 tokens out">9,06 M in · 0,31 M out<\/span>/);
+  assert.match(html, /<span class="num" title="184\.700 tokens in">184,7 k in<\/span>/, 'a side Ploeg did not report is left out, not shown as zero');
+});
+
+test('finished Runs group by Work Item, newest group first, with its title, Team, Runs, rounds, spend and latest outcome', () => {
+  const runs = [
+    run({ id: '70', workItemId: '300', workItemTitle: 'Fix the login', externalRef: 'VIK-9', round: 2, settledUsd: 0.5 }),
+    run({ id: '69', workItemId: '205', round: 3, outcome: 'failed', failureReason: 'agent_error', settledUsd: 0.25 }),
+    run({ id: '68', workItemId: '300', workItemTitle: 'Fix the login', externalRef: 'VIK-9', round: 1, settledUsd: null, observedUsd: 0.1 }),
+    run({ id: '67', workItemId: '205', round: 1, settledUsd: 1 }),
+    run({ id: '71', workItemId: '205', state: 'running', outcome: '', settledUsd: null, observedUsd: 0.2, durationSeconds: null, finishedAt: null }),
+  ];
+  assert.deepEqual(workGroups(sortRuns(runs).filter(entry => entry.state === 'finished')).map(group => [group.id, group.runs.map(entry => entry.id)]), [['300', ['70', '68']], ['205', ['69', '67']]]);
+  const html = runsMarkup({ runs, filter: {}, demo: false }, [], helpers, now);
+  assert.deepEqual([...html.matchAll(/<tbody data-work-item-id="(\d+)">/g)].map(match => match[1]), ['300', '205'], 'groups follow their newest Run');
+  assert.deepEqual([...html.matchAll(/<tr data-run-id="(\d+)"/g)].map(match => match[1]), ['71', '70', '68', '69', '67'], 'the running Run stays first, ungrouped');
+  const group = html.match(/<tbody data-work-item-id="300">[\s\S]*?<\/tbody>/)[0];
+  assert.match(group, /<tr class="runs-work"><th scope="rowgroup" colspan="5"><span class="runs-work-line"><a class="runs-title" href="#work\/300">Fix the login<\/a><span class="runs-work-latest"><span class="meta">Latest<\/span><span class="badge" data-tone="success">[\s\S]*?Opened a pull request<\/span><\/span><\/span><span class="meta dots"><span>VIK-9<\/span><span>delivery<\/span><span>2 Runs<\/span><span>Rounds 1–2<\/span><span>US\$\s0,50 settled \+ US\$\s0,10 observed, not settled<\/span><\/span><\/th><\/tr>/);
+  assert.doesNotMatch(group.match(/<tr data-run-id="70"[\s\S]*?<\/tr>/)[0], /runs-title/, 'a grouped row does not repeat its Work Item title');
+  assert.match(html.match(/<tbody data-work-item-id="205">[\s\S]*?<\/tbody>/)[0], /<span>2 Runs<\/span><span>Rounds 1–3<\/span><span>US\$\s1,25 settled<\/span>/, 'the running Run is not counted in its finished group');
+  assert.match(html.match(/<tbody data-work-item-id="205">[\s\S]*?<\/tbody>/)[0], /<span class="runs-next">Read the log tail in the Run’s stuck reason\.<\/span>/, 'a step that differs per Run stays on its row');
+  assert.match(html, /<li class="runs-cards-work" data-work-item-id="300"><a class="runs-card-title" href="#work\/300">Fix the login<\/a><span class="meta dots runs-card-line"><span>VIK-9<\/span>/, 'phone cards group the same way');
+  assert.deepEqual([...html.matchAll(/<li class="runs-card" data-run-id="(\d+)"/g)].map(match => match[1]), ['71', '70', '68', '69', '67']);
+  assert.match(html, /5 Runs loaded/);
+  assert.equal(groupSpend([run({ settledUsd: null, observedUsd: null })]), 'Spend not reported');
+  assert.equal(groupSpend([run({ settledUsd: 0.4 }), run({ settledUsd: null, observedUsd: null })]), `US$${space}0,40 settled, 1 Run not reported`);
+  const demo = runsMarkup({ runs: ploegDemo.runs, nextBefore: null, filter: {}, demo: true }, ['delivery'], helpers, now);
+  assert.doesNotMatch(demo, /settled|observed|Spend not reported/, 'the demo group header writes no spend');
+});
+
+test('a group pages in across loaded pages and folds its older Runs behind a button until unfolded', () => {
+  const first = Array.from({ length: 4 }, (_, index) => run({ id: String(90 - index), workItemId: '400', round: 4 - index }));
+  const older = Array.from({ length: 3 }, (_, index) => run({ id: String(86 - index), workItemId: '400', round: 1 }));
+  const merged = mergeRuns(first, older);
+  const html = runsMarkup({ runs: merged, nextBefore: '84', filter: {}, demo: false }, [], helpers, now);
+  assert.equal([...html.matchAll(/<tbody data-work-item-id="400">/g)].length, 1, 'Runs from two pages share one group');
+  assert.match(html, /<span>7 Runs<\/span><span>Rounds 1–4<\/span>/);
+  assert.deepEqual([...html.matchAll(/<tr data-run-id="(\d+)" data-state="finished">/g)].map(match => match[1]), ['90', '89', '88'], 'the newest three show');
+  assert.deepEqual([...html.matchAll(/<tr data-run-id="(\d+)" data-state="finished" hidden>/g)].map(match => match[1]), ['87', '86', '85', '84'], 'the older ones stay in the page, hidden, so a refresh never changes how many rows there are');
+  assert.deepEqual([...html.matchAll(/<li class="runs-card" data-run-id="(\d+)" data-state="finished" data-grouped hidden>/g)].map(match => match[1]), ['87', '86', '85', '84']);
+  assert.match(html, /<tr class="runs-fold-row"><td colspan="5"><button type="button" class="button ghost sm runs-fold" id="runs-fold-400" data-action="runs-fold" data-work-item="400" aria-expanded="false"><i data-icon="chevron-down"><\/i><span class="button-label">Show 4 earlier Runs<\/span><\/button><\/td><\/tr>/);
+  assert.match(html, /<li class="runs-cards-fold"><button [^>]*id="runs-card-fold-400"[^>]*aria-expanded="false">[\s\S]*?Show 4 earlier Runs/);
+  assert.match(html, /7 Runs loaded/);
+  const open = runsMarkup({ runs: merged, nextBefore: '84', filter: {}, demo: false, unfolded: new Set(['400']) }, [], helpers, now);
+  assert.deepEqual([...open.matchAll(/<tr data-run-id="(\d+)" data-state="finished">/g)].map(match => match[1]), ['90', '89', '88', '87', '86', '85', '84']);
+  assert.doesNotMatch(open, / hidden>/);
+  assert.match(open, /aria-expanded="true"><i data-icon="chevron-up"><\/i><span class="button-label">Hide 4 earlier Runs/);
+  assert.doesNotMatch(runsMarkup({ runs: first, filter: {}, demo: false }, [], helpers, now), /runs-fold/, 'four Runs never fold');
+});
+
+test('the infrastructure step is said once per Work Item, naming each failure when there are several', () => {
+  const runs = [run({ id: '40', outcome: 'failed', failureReason: 'lease_lost' }), run({ id: '39', outcome: 'failed', failureReason: 'infra_node' }), run({ id: '38', outcome: 'failed', failureReason: 'lease_lost' })];
+  const html = runsMarkup({ runs, filter: {}, demo: false }, [], helpers, now);
+  assert.equal([...html.matchAll(/Not the agent’s fault/g)].length, 2, 'once in the table and once in the cards');
+  assert.match(html, /<span class="runs-next">Not the agent’s fault: the worker stopped responding \(2 Runs\), the machine running the Run failed \(1 Run\)\. It retries automatically\. If it keeps happening, check the nodes and images\.<\/span>/);
+  assert.equal([...html.matchAll(/<span class="runs-note" data-tone="severe">The machine running the Run failed<\/span>/g)].length, 2, 'each failed row and card keeps its short label');
+});
+
+test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled spend, and the demo shows no amounts', () => {
+  const deliveries = {
+    demo: false, window: '30d', scanned: 3, truncated: false,
+    calendar: { workingDays: 'monday-friday', nonWorkingDates: ['2026-12-25'], silentAfterWorkingDays: 10, timeZone: 'UTC' },
+    totals: { kinds: { merged: 1, approved: 0, silent: 1, closed_without_acceptance: 0, open: 1 }, tokenChargeBaseUsd: 3.5, unsettledUsd: 0.2, unsettledRuns: 1, unknownRuns: 1 },
+    rows: [
+      { workItemId: '41', externalRef: 'VIK-41', title: 'Round <totals>', team: 'delivery', state: 'done', acceptance: { kind: 'merged', at: '2026-10-05T09:00:00Z', pullRequestUrl: null }, readyForReviewAt: null, silentDueAt: null, tokenChargeBaseUsd: 1.25, unsettled: { runs: 0, usd: 0 }, unknownRuns: 0, runsTruncated: false },
+      { workItemId: '42', externalRef: 'VIK-42', title: 'Quiet one', team: 'delivery', state: 'awaiting_review', acceptance: { kind: 'silent', at: '2026-10-17T00:00:00Z', pullRequestUrl: null }, readyForReviewAt: null, silentDueAt: null, tokenChargeBaseUsd: 2.25, unsettled: { runs: 0, usd: 0 }, unknownRuns: 1, runsTruncated: false },
+      { workItemId: '43', externalRef: 'VIK-43', title: 'Waiting', team: 'delivery', state: 'awaiting_review', acceptance: { kind: 'open', at: null, pullRequestUrl: null }, readyForReviewAt: null, silentDueAt: '2026-11-10T00:00:00Z', tokenChargeBaseUsd: 0, unsettled: { runs: 1, usd: 0.2 }, unknownRuns: 0, runsTruncated: false },
+    ],
+  };
+  const html = deliveriesMarkup({ deliveries }, '30 days', false, helpers);
+  assert.match(html, /<th scope="row"><a href="#work\/41">Round &#60;totals&#62;<\/a>/);
+  assert.match(html, /<td>Merged<\/td><td>05-10-2026<\/td><td class="num">US\$\s1,25<\/td><td class="num"><span class="subtle">—<\/span><\/td>/);
+  assert.match(html, /<td>Accepted by silence<\/td><td>17-10-2026<\/td><td class="num">US\$\s2,25<\/td><td class="num">1 Run not reported<\/td>/);
+  assert.match(html, /<td>Open<\/td><td>Silent on 10-11-2026<\/td><td class="num">US\$\s0,00<\/td><td class="num">US\$\s0,20 · 1 Run<\/td>/);
+  assert.match(html, /1 merged · 1 accepted by silence · 1 open · Token Charge base US\$\s3,50 · US\$\s0,20 unsettled/);
+  assert.match(html, /Monday to Friday, less 1 configured date\./);
+  assert.match(html, /nothing is charged, and Credits, the Delivery Fee and invoices are not built/);
+  assert.doesNotMatch(html, /<svg|<canvas|role="region"/);
+  assert.match(deliveriesCsvLink({ deliveries }, '30d', false, helpers), /href="\/api\/ploeg\/deliveries\?window=30d&amp;format=csv" download>Download CSV</);
+  const demo = deliveriesMarkup({ deliveries: { demo: true, window: '30d' } }, '30 days', true, helpers);
+  assert.match(demo, /Demo · no model calls/);
+  assert.doesNotMatch(demo, /US\$/);
+  assert.equal(deliveriesCsvLink({ deliveries: { demo: true } }, '30d', true, helpers), '');
+  const focus = focusCostLink({ deliveries }, false, { ...helpers, costExport: true });
+  assert.match(focus, /role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">FOCUS cost</);
+  assert.match(focus, /href="\/api\/ploeg\/cost-export\?format=csv" download aria-label="Download this month’s FOCUS cost as CSV" title="[^"]*FinOps FOCUS 1\.4[^"]*">CSV</);
+  assert.match(focus, /id="insights-focus-parquet" href="\/api\/ploeg\/cost-export\?format=parquet" download aria-label="Download this month’s FOCUS cost as Parquet" title="[^"]*data tool[^"]*">Parquet</, 'the Parquet download sits next to the CSV one');
+  assert.equal(focusCostLink({ deliveries }, false, { ...helpers, costExport: false }), '', 'a viewer gets no cost export');
+  assert.match(focusCostLink({ deliveries: { demo: true } }, true, { ...helpers, costExport: true }), /Demo · no cost to export/);
+  assert.match(deliveriesMarkup({ deliveries: null, deliveriesError: { code: 'ploeg_unsupported' } }, '30 days', false, helpers), /Not reported by this Ploeg/);
+  const none = { ...deliveries, rows: [], totals: { ...deliveries.totals, kinds: { merged: 0, approved: 0, silent: 0, closed_without_acceptance: 0, open: 0 } } };
+  assert.match(deliveriesMarkup({ deliveries: none }, '7 days', false, helpers), /No Work Item was attempted in the last 7 days\./);
 });

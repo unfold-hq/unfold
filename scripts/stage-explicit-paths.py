@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shlex
 import sys
@@ -8,11 +9,25 @@ REASON = (
     'whole-tree add or commit absorbs other sessions\' uncommitted work under your message. '
     'Stage explicit paths instead: git add <file> ..., then git commit without -a.'
 )
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n")
 SEPARATORS = {'&&', '||', ';', '|', '&', '\n', '(', ')'}
 GIT_OPTIONS_WITH_VALUE = {'-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'}
 WHOLE_TREE_PATHSPECS = {'.', './', ':/', ':/.', ':(top)'}
 COMMIT_OPTIONS_WITH_VALUE = set('mFCctS')
 FALLBACK = re.compile(r'\bgit\b[^;&|\n]*?\b(?:add\s+(?:[^;&|\n]*\s)?(?:-A|--all|\.)(?=\s|$)|commit\s+(?:[^;&|\n]*\s)?(?:-[A-Za-z]*a[A-Za-z]*|--all)(?=\s|$))')
+
+
+def without_heredoc_bodies(command):
+    result, position = [], 0
+    for match in HEREDOC.finditer(command):
+        if match.start() < position:
+            continue
+        result.append(command[position:match.end()])
+        delimiter = match.group(2)
+        end = re.compile(r'^[ \t]*' + re.escape(delimiter) + r'[ \t]*$', re.M).search(command, match.end())
+        position = end.end() if end else len(command)
+    result.append(command[position:])
+    return ''.join(result)
 
 
 def segments(command):
@@ -31,16 +46,23 @@ def segments(command):
         yield current
 
 
-def git_subcommand(words):
+def git_invocation(words, cwd):
     for index, word in enumerate(words):
         if word == 'git' or word.endswith('/git'):
             rest = words[index + 1:]
             position = 0
             while position < len(rest) and rest[position].startswith('-'):
+                if rest[position] == '-C' and position + 1 < len(rest):
+                    cwd = os.path.join(cwd, rest[position + 1])
                 position += 2 if rest[position] in GIT_OPTIONS_WITH_VALUE else 1
             if position < len(rest):
-                return rest[position], rest[position + 1:]
-    return None, []
+                return rest[position], rest[position + 1:], cwd
+    return None, [], cwd
+
+
+def git_subcommand(words):
+    subcommand, arguments, _ = git_invocation(words, '.')
+    return subcommand, arguments
 
 
 def stages_whole_tree(arguments):
@@ -72,18 +94,18 @@ def commits_all(arguments):
     return False
 
 
-def denied(command):
+def denial(command, cwd):
     try:
-        parsed = list(segments(command))
+        parsed = list(segments(without_heredoc_bodies(command)))
     except ValueError:
-        return bool(FALLBACK.search(command))
+        return REASON if FALLBACK.search(without_heredoc_bodies(command)) else None
     for words in parsed:
         subcommand, arguments = git_subcommand(words)
         if subcommand == 'add' and stages_whole_tree(arguments):
-            return True
+            return REASON
         if subcommand == 'commit' and commits_all(arguments):
-            return True
-    return False
+            return REASON
+    return None
 
 
 def main():
@@ -91,11 +113,13 @@ def main():
         event = json.load(sys.stdin)
     except json.JSONDecodeError:
         return 0
-    if event.get('tool_name') != 'Bash':
+    command = (event.get('tool_input') or {}).get('command')
+    if not isinstance(command, str):
         return 0
-    command = (event.get('tool_input') or {}).get('command') or ''
-    if denied(command):
-        print(REASON.format(command=command), file=sys.stderr)
+    cwd = event.get('cwd')
+    reason = denial(command, cwd if isinstance(cwd, str) and cwd else os.getcwd())
+    if reason:
+        print(reason.format(command=command), file=sys.stderr)
         return 2
     return 0
 

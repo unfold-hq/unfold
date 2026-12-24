@@ -7,10 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { parse } = require('yaml');
+const { readYaml } = require('./yaml-documents.cjs');
 
-process.env.SEMANTIC_RELEASE_GITEA = 'true';
 const root = path.resolve(__dirname, '..');
+const forge = '.github';
+process.env.GITHUB_TOKEN ||= 'release-isolation-test';
+process.env.UNFOLD_RELEASE_CONFIG ||= path.join(root, 'scripts/release-config');
 const logger = { log() {}, success() {}, warn() {}, error() {}, scope() { return this; } };
 
 function git(cwd, ...args) {
@@ -48,17 +50,17 @@ test('the shared prerelease configuration needs an existing main baseline', asyn
   }
 });
 
-test('one Unfold release selects Unfold commits and ignores the site, the Ploeg pin and changes outside the applications', async () => {
+test('one Unfold release selects Unfold commits, Ploeg release bumps included, and ignores the site and changes outside the applications', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'unfold-release-'));
   const previous = process.cwd();
   try {
     git(directory, 'init', '-b', 'development');
     git(directory, 'config', 'user.name', 'Unfold qualification');
     git(directory, 'config', 'user.email', 'qualification@example.invalid');
-    for (const app of ['unfold', 'ploeg', 'site']) fs.mkdirSync(path.join(directory, 'apps', app), { recursive: true });
+    for (const app of ['unfold/scripts/unified-demo', 'site']) fs.mkdirSync(path.join(directory, 'apps', app), { recursive: true });
     fs.mkdirSync(path.join(directory, 'scripts'));
     fs.mkdirSync(path.join(directory, 'docs'));
-    const files = ['apps/.releaserc.cjs', 'scripts/release-policy.cjs', 'scripts/release-floors.cjs', 'scripts/release-floors.json'];
+    const files = ['apps/.releaserc.cjs', 'scripts/release-policy.cjs', 'scripts/release-notes-fragments.cjs', 'scripts/release-floors.cjs', 'scripts/release-floors.json'];
     for (const file of files) fs.copyFileSync(path.join(root, file), path.join(directory, file));
     fs.writeFileSync(path.join(directory, 'apps/package.json'), JSON.stringify({ name: 'unfold', version: '0.0.0', private: true }));
     files.push('apps/package.json');
@@ -67,10 +69,10 @@ test('one Unfold release selects Unfold commits and ignores the site, the Ploeg 
     const commits = [];
     for (const [name, message, paths] of [
       ['unfold', 'fix: correct interactive work', ['apps/unfold/change.txt']],
-      ['ploeg-pin', 'build(ploeg): pin ploeg-hq/ploeg v0.1.1', ['apps/ploeg/change.txt']],
-      ['ploeg-fix', 'fix(ploeg): pin the Ploeg fix for stuck reviewers', ['apps/ploeg/change.txt']],
-      ['ploeg-breaking', 'feat(ploeg)!: pin a Ploeg with a new operator contract', ['apps/ploeg/change.txt']],
-      ['both', 'fix: show the field the newly pinned Ploeg sends', ['apps/unfold/change.txt', 'apps/ploeg/change.txt']],
+      ['ploeg-bump', 'fix(ploeg): update Ploeg to v0.1.1', ['apps/unfold/ploeg-release.json', 'apps/unfold/scripts/unified-demo/go.mod']],
+      ['ploeg-breaking', 'feat(ploeg)!: update Ploeg to a release with a new operator contract', ['apps/unfold/ploeg-release.json']],
+      ['ploeg-tooling', 'build(ploeg): fetch the Ploeg contract bundle from its release', ['apps/unfold/ploeg-release.json']],
+      ['both', 'fix: show the field the newly pinned Ploeg sends', ['apps/unfold/change.txt', 'apps/unfold/ploeg-release.json']],
       ['docs', 'fix: clarify shared documentation', ['docs/guide.md']],
       ['site', 'feat(site): add the landing page', ['apps/site/change.txt']],
       ['site-breaking', 'feat(site)!: move the site to a new domain', ['apps/site/change.txt']],
@@ -87,7 +89,7 @@ test('one Unfold release selects Unfold commits and ignores the site, the Ploeg 
     const input = { cwd, env: process.env, logger, stdout: process.stdout, stderr: process.stderr };
     const { options, plugins } = await getConfig(input, { repositoryUrl: 'https://example.invalid/unfold.git' });
     assert.equal(options.tagFormat, 'unfold-v${version}');
-    const expected = { unfold: 'patch', 'ploeg-pin': null, 'ploeg-fix': null, 'ploeg-breaking': null, both: 'patch', docs: null, site: null, 'site-breaking': null };
+    const expected = { unfold: 'patch', 'ploeg-bump': 'patch', 'ploeg-breaking': 'minor', 'ploeg-tooling': null, both: 'patch', docs: null, site: null, 'site-breaking': null };
     for (const commit of commits) {
       const actual = await plugins.analyzeCommits({ ...input, options, commits: [commit] });
       assert.equal(actual ?? null, expected[commit.name], commit.name);
@@ -103,7 +105,7 @@ test('the publisher shell rejects application tags and mismatched manual refs be
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'unfold-publisher-'));
   const output = path.join(directory, 'output');
   try {
-    const workflow = parse(fs.readFileSync(path.join(root, '.forgejo/workflows/on_release_published.yml'), 'utf8'));
+    const workflow = readYaml(path.join(root, forge, 'workflows/on_release_published.yml'));
     const shell = workflow.jobs['parse-release-tag'].steps.find(step => step.id === 'parse').run;
     const valid = 'unfold-v0.4.0-rc.5';
     for (const [tag, ref, accepted] of [
@@ -158,7 +160,7 @@ test('the site train selects only site commits and cuts unfold-site-v tags', asy
     const input = { cwd, env: process.env, logger, stdout: process.stdout, stderr: process.stderr };
     const { options, plugins } = await getConfig(input, { repositoryUrl: 'https://example.invalid/unfold.git' });
     assert.equal(options.tagFormat, 'unfold-site-v${version}');
-    assert.equal(options.tagFormat, `${site.name}-v\${version}`, 'semantic-release-monorepo names release notes after the package');
+    assert.equal(options.tagFormat, `${site.name}-v\${version}`, 'the site train is named after its package');
     assert.ok(!options.plugins.some(plugin => (Array.isArray(plugin) ? plugin[0] : plugin).includes('release-policy')), 'the Unfold zero-major policy is not the site policy');
     const expected = { site: 'minor', 'site-fix': 'patch', unfold: null, ploeg: null, docs: null };
     for (const commit of commits) {

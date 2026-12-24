@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#141A1D" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Your team's workbench for remote agent crews.">
+  <meta name="description" content="Your workbench for remote agent teams.">
   <title>Unfold — Agent workbench</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon.ico" sizes="48x48">
@@ -15,14 +15,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Unfold">
   <meta property="og:title" content="Unfold — agent workbench">
-  <meta property="og:description" content="Self-hosted workbench for remote agent crews. Bring a task from your tracker, choose a crew and a budget, and supervise the work.">
+  <meta property="og:description" content="Self-hosted workbench for remote agent teams. Bring a task from your tracker, choose a team and a budget, and supervise the work.">
   <meta property="og:image" content="og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="The Unfold lockup standing on its floor line">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Unfold — agent workbench">
-  <meta name="twitter:description" content="Self-hosted workbench for remote agent crews.">
+  <meta name="twitter:description" content="Self-hosted workbench for remote agent teams.">
   <meta name="twitter:image" content="og-image.png">
   <link rel="preload" href="fonts/archivo-latin-wght-wdth110.woff2" as="font" type="font/woff2" crossorigin>
   <script src="core/theme.js"></script>
@@ -33,12 +33,15 @@
   <a class="skip-link" href="#main">Skip to workbench</a>
   <div id="app"><main class="boot" id="main" tabindex="-1"><svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path class="brand-ink" d="M52.625 9.758L11.079 27.437A1.8 1.8 0 0 0 10.949 30.688L28.354 39.805A1.5 1.5 0 0 0 30.199 39.44L53.782 11.321A1 1 0 0 0 52.625 9.758Z"/><path class="brand-fold" d="M53.371 19.067L43.778 53.011A1.8 1.8 0 0 1 40.773 53.795L31.398 44.42A1.5 1.5 0 0 1 31.309 42.395L51.642 18.152A1 1 0 0 1 53.371 19.067Z"/></svg><h1>Opening your workbench</h1><p>Connecting to Unfold…</p></main></div>
   <dialog id="new-session" class="dialog" aria-labelledby="new-title"></dialog>
+  <dialog id="report-dialog" class="dialog report-dialog" aria-labelledby="report-title"></dialog>
   <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title"></dialog>
   <dialog id="task-connections" class="dialog" aria-labelledby="connections-title"></dialog>
   <dialog id="palette" class="palette" aria-labelledby="palette-title"></dialog>
   <dialog id="shortcuts" class="shortcuts" aria-labelledby="shortcuts-title"></dialog>
+  <dialog id="whats-new" class="dialog lg whats-new" aria-labelledby="whats-new-title"></dialog>
   <dialog id="nav-drawer" class="nav-drawer" aria-label="Navigation"></dialog>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast" data-report-skip role="status" aria-live="polite"></div>
+  <div id="update-notice" class="toast-region update-notice" data-report-skip hidden></div>
   <div id="announcement" class="sr-only" aria-live="polite"></div>
 </body>
 </html>

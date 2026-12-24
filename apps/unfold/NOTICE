@@ -16,7 +16,35 @@ three.js authors, licensed under the MIT License. Its licence text is
 public/vendor/three/LICENSE and travels with the copy. scripts/vendor-three.mjs
 copies it from the pinned npm package.
 
-The container image includes ws 8.22.0 (node_modules/ws/), Copyright 2011 Einar
+This product bundles html-to-image 1.11.13 (public/vendor/html-to-image/),
+Copyright 2017-2025 W.Y., licensed under the MIT License. Its licence text is
+public/vendor/html-to-image/LICENSE and travels with the copy.
+scripts/vendor-html-to-image.mjs copies it from the pinned npm package.
+
+The container image includes ws 8.23.0 (node_modules/ws/), Copyright 2011 Einar
 Otto Stangvik, 2013 Arnout Kazemier and contributors, and 2016 Luigi Pinca and
 contributors, licensed under the MIT License. Its licence text is
 node_modules/ws/LICENSE and travels with the package.
+
+The container image includes hyparquet-writer 0.18.0 (node_modules/hyparquet-writer/)
+and its dependency hyparquet 1.32.0 (node_modules/hyparquet/), by Hyperparam,
+both licensed under the MIT License. Their licence texts are
+node_modules/hyparquet-writer/LICENSE and node_modules/hyparquet/LICENSE and
+travel with the packages.
+
+The container image includes yaml 2.9.1 (node_modules/yaml/), Copyright Eemeli
+Aro, licensed under the ISC License. Its licence text is node_modules/yaml/LICENSE
+and travels with the package.
+
+The Claude Code plugin (extensions/claude-code/) bundles unchanged copies of
+the Agent Plugins 1.0.0 manifest and MCP configuration schemas
+(extensions/claude-code/schemas/agent-plugins/1.0.0/plugin.schema.json and
+mcp.schema.json), from https://github.com/agentplugins/agent-plugins-spec at
+commit ff8ab5e392cc87bd88d87c060815a87490e51003, licensed under the Apache
+License 2.0.
+
+The tests include an extract of the Open Cybersecurity Schema Framework 1.9.0
+(test/fixtures/ocsf/), Copyright OCSF a Series of LF Projects, LLC, licensed
+under the Apache License 2.0. scripts/vendor-ocsf.mjs reads it from the OCSF
+schema server. The OCSF schema includes the ICD Schema developed by Symantec, a
+division of Broadcom.

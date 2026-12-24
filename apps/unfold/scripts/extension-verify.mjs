@@ -10,9 +10,9 @@ const notes = [];
 
 const fail = message => failures.push(message);
 
-const manifestPath = resolve(extensionRoot, 'package.json');
+const manifestPath = process.env.EXTENSION_MANIFEST ? resolve(process.cwd(), process.env.EXTENSION_MANIFEST) : resolve(extensionRoot, 'package.json');
 if (!existsSync(manifestPath)) {
-  process.stderr.write('extensions/vscode/package.json is missing\n');
+  process.stderr.write(`${relative(root, manifestPath)} is missing\n`);
   process.exit(1);
 }
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
@@ -115,12 +115,39 @@ else {
       if (pattern.test(name)) fail(`${relative(root, target)} ships ${label}: ${name}`);
     }
   }
+  if (entries.length) {
+    let packaged;
+    try { packaged = JSON.parse(execFileSync('unzip', ['-p', target, 'extension/package.json'], { encoding: 'utf8' })); } catch { packaged = undefined; }
+    if (!packaged) fail(`${relative(root, target)} has no readable extension/package.json`);
+    else {
+      if (`${packaged.publisher}.${packaged.name}` !== `${manifest.publisher}.${manifest.name}`) fail(`${relative(root, target)} is ${packaged.publisher}.${packaged.name}, not ${manifest.publisher}.${manifest.name}`);
+      if (JSON.stringify(packaged.enabledApiProposals ?? []) !== JSON.stringify(manifest.enabledApiProposals ?? [])) fail(`${relative(root, target)} declares other API proposals than ${relative(root, manifestPath)}`);
+    }
+  }
   if (entries.length && manifest.icon && !entries.includes(manifest.icon)) fail(`${relative(root, target)} does not contain the icon ${manifest.icon}`);
+  if (entries.length) {
+    for (const name of chatFiles(manifest)) {
+      if (!entries.includes(name)) fail(`${relative(root, target)} does not contain ${name}, which package.json contributes to chat; run npm run extension:build`);
+    }
+  }
+}
+
+function chatFiles(contributions) {
+  const relativePath = path => path.replace(/^\.\//, '').replace(/\/$/, '');
+  const files = [...(contributions.contributes?.chatSkills ?? []), ...(contributions.contributes?.chatInstructions ?? [])].map(entry => relativePath(entry.path));
+  for (const plugin of contributions.contributes?.chatPlugins ?? []) {
+    const pluginRoot = relativePath(plugin.path);
+    files.push(`${pluginRoot}/plugin.json`);
+    const skills = resolve(root, 'extensions/claude-code/skills');
+    for (const skill of existsSync(skills) ? readdirSync(skills) : []) files.push(`${pluginRoot}/skills/${skill}/SKILL.md`);
+  }
+  return files;
 }
 
 process.stdout.write(`Extension ${manifest.publisher}.${manifest.name} ${version}\n`);
-process.stdout.write(`  Open VSX            publishable${marketplaceVersion ? '' : ' as a pre-release'}\n`);
-process.stdout.write(`  Visual Studio Marketplace  ${marketplaceVersion ? 'publishable' : `skipped — it accepts only major.minor.patch, never ${version}`}\n`);
+const proposals = Array.isArray(manifest.enabledApiProposals) ? manifest.enabledApiProposals : [];
+if (proposals.length) process.stdout.write(`  GitHub release only  it declares API proposals (${proposals.join(', ')}), so it goes to neither Open VSX nor the Visual Studio Marketplace\n`);
+else process.stdout.write(`  Open VSX and Visual Studio Marketplace  publishable${marketplaceVersion ? '' : ` as a pre-release, once the release packages it under the major.minor.patch scripts/extension_version.py derives from ${version}`}\n`);
 for (const note of notes) process.stdout.write(`  note: ${note}\n`);
 
 if (failures.length) {

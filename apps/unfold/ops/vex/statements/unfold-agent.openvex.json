@@ -1,26 +1,12 @@
 {
   "@context": "https://openvex.dev/ns/v0.2.0",
-  "@id": "https://openvex.dev/docs/public/vex-ba968dad9b7223d6897593985bacd7fadb2501dde3d6f4733eeb558124a53c34",
-  "author": "ryan@webgrip.nl",
-  "version": 2,
+  "@id": "https://openvex.dev/docs/public/vex-56acf8dfcebae832039a5371d6d1780a93db287816b5be00728b846537445480",
+  "author": "https://github.com/unfold-hq/unfold",
+  "version": 4,
   "statements": [
     {
       "vulnerability": {
-        "name": "CVE-2026-85091"
-      },
-      "products": [
-        {
-          "@id": "pkg:oci/unfold-agent"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "The overflow is reachable only through zlib's gzprintf()/gzvprintf() after a stalled non-blocking gzwrite(). No ELF binary or shared library in the image imports gzprintf, gzvprintf, gzwrite, gzopen or gzdopen (nm -D scan of all ELF files at digest sha256:d1603c289cd8000cf1eab07f411a7630318a64368f56a93c2bf305cd09a4c68f on 2026-09-27). Alpine 3.24 and edge ship no zlib with the upstream 1.3.3 fix yet; remove this statement once the base carries it.",
-      "timestamp": "2026-09-27T10:36:08.762685515Z"
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-93748"
+        "name": "CVE-2026-140252"
       },
       "products": [
         {
@@ -29,12 +15,12 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "The flaw lets a client with a large max-stale read another user's security-zeroed entry from a SHARED HTTP cache. In this image the only copy is npm's bundled dependency (/usr/lib/node_modules/npm/node_modules/http-cache-semantics 4.2.0, sole copy at build on 2026-10-03), which backs npm's private client download cache for the single node user of one session's container; no process serves that cache to other users, and the requests in it are npm's own. check-http-cache-semantics.mjs fails the build if another copy appears. No fixed release exists (affected through 4.2.0); remove this statement once npm bundles a fixed version.",
-      "timestamp": "2026-10-03T10:32:57Z"
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
     },
     {
       "vulnerability": {
-        "name": "GHSA-ch52-4w7c-c8xp"
+        "name": "GHSA-25mm-r35j-6hgm"
       },
       "products": [
         {
@@ -43,9 +29,597 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "The flaw lets a client with a large max-stale read another user's security-zeroed entry from a SHARED HTTP cache. In this image the only copy is npm's bundled dependency (/usr/lib/node_modules/npm/node_modules/http-cache-semantics 4.2.0, sole copy at build on 2026-10-03), which backs npm's private client download cache for the single node user of one session's container; no process serves that cache to other users, and the requests in it are npm's own. check-http-cache-semantics.mjs fails the build if another copy appears. No fixed release exists (affected through 4.2.0); remove this statement once npm bundles a fixed version.",
-      "timestamp": "2026-10-03T10:32:57Z"
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140250"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-3wwj-8j6r-q339"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140249"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-4pf9-5fpx-xmr6"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140248"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-6wwr-g865-f46r"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140241"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-72fp-85cc-g945"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140240"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-7c32-79xj-j3jp"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140251"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-98v3-7xjr-fg83"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140231"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-9hmx-4f52-v64x"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140239"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-ffhw-4r4q-5cwv"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140247"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-gvrf-jx37-rjv5"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140246"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-hqgx-p3r3-2cfg"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140245"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-jmj2-9c5q-vw73"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140244"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-mhqm-9wj8-w7r4"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140238"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-mpg7-vg3p-wc3m"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140236"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-qv2w-fc3h-pm27"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140235"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-rgjp-p5j7-w36x"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140234"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-wpwg-r92p-fjjh"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140230"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-xm6h-2993-3ch9"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140229"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-9239-v992-p74f"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140118"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-343g-5v7x-x325"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140119"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-5qxq-cgm8-6j7r"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of node-tar in this image is tar 7.5.24 at /usr/lib/node_modules/npm/node_modules/tar, which Wolfi's npm-12 12.2.3 bundles (Wolfi pins it in npm-12.yaml; 7.5.24 is the newest 7.x and fixes only CVE-2026-140242). The fixes are in tar 8, a new API that npm 12.2.3 cannot load: with tar 8.1.12 in its place, npm pack fails with 'source.once is not a function'. Re-checked on 2026-12-22: npm 12.2.3 is still the latest npm and declares tar ^7.5.22, no npm release bundles tar 8, node-tar has published no 7.x release after 7.5.24, and every one of these advisories lists 8.0.0 or later as its first patched version. npm extracts an archive only when the agent or a person in a session runs npm install, ci, pack or exec inside that session's container, as uid 1000 with a read-only root, all capabilities dropped, no privilege escalation, a memory limit and only that session's workspace and /tmp writable. Whoever can hand npm a malicious archive there already runs arbitrary commands as the same user, so a path written outside the extraction directory, a symlink escape or exhausted memory reaches nothing the agent could not already reach. The one published chain to code execution (GHSA-mpg7-vg3p-wc3m) needs Windows. Expires 2027-01-21: re-review then, and remove this statement as soon as Wolfi's npm bundles tar 8.",
+      "timestamp": "2026-12-22T12:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-127109"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of promzard in this image is promzard 4.0.0 at /usr/lib/node_modules/npm/node_modules/promzard, which npm 12.2.3 bundles for npm init. The flaw is that promzard writes the property names of the context its caller passes into the parameter list of a function it then compiles, so whoever chooses a property name can inject code. npm has one caller, init-package-json, and it passes an object literal with six fixed names (yes, config, filename, dirname, basename and package); promzard adds seven fixed names of its own. What a repository, a package.json or an npm setting contains reaches the values of that object, never its names. Checked on 2026-12-24 by running init-package-json from npm 12.2.3 on a package.json and a configuration whose own property names carry an injection: the compiled parameter list held only the thirteen fixed names. No fixed promzard exists: 4.0.0 is the newest release and the advisory lists no patched version. Remove this statement as soon as npm bundles a fixed promzard.",
+      "timestamp": "2026-12-24T13:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-fc4x-77cm-c82f"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of promzard in this image is promzard 4.0.0 at /usr/lib/node_modules/npm/node_modules/promzard, which npm 12.2.3 bundles for npm init. The flaw is that promzard writes the property names of the context its caller passes into the parameter list of a function it then compiles, so whoever chooses a property name can inject code. npm has one caller, init-package-json, and it passes an object literal with six fixed names (yes, config, filename, dirname, basename and package); promzard adds seven fixed names of its own. What a repository, a package.json or an npm setting contains reaches the values of that object, never its names. Checked on 2026-12-24 by running init-package-json from npm 12.2.3 on a package.json and a configuration whose own property names carry an injection: the compiled parameter list held only the thirteen fixed names. No fixed promzard exists: 4.0.0 is the newest release and the advisory lists no patched version. Remove this statement as soon as npm bundles a fixed promzard.",
+      "timestamp": "2026-12-24T13:00:00Z"
     }
   ],
-  "timestamp": "2026-10-03T10:32:57Z"
+  "timestamp": "2026-12-24T13:00:00Z"
 }

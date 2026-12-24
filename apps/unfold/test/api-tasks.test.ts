@@ -39,18 +39,18 @@ async function providerFixture(t: TestContext) {
       return;
     }
     if (req.method !== 'GET') { res.writeHead(405); res.end('{}'); return; }
-    if (url.pathname === '/api/v1/repos/webgrip/order-service/issues') {
+    if (url.pathname === '/api/v1/repos/acme/order-service/issues') {
       res.end(JSON.stringify([issue]));
       return;
     }
-    if (url.pathname === '/api/v1/repos/webgrip/order-service/issues/17') {
+    if (url.pathname === '/api/v1/repos/acme/order-service/issues/17') {
       res.end(JSON.stringify(issue));
       return;
     }
     res.writeHead(404); res.end(JSON.stringify({ message: 'Not found' }));
   });
   const url = await listen(server);
-  issue.html_url = `${url}/webgrip/order-service/issues/17`;
+  issue.html_url = `${url}/acme/order-service/issues/17`;
   t.after(async () => {
     await new Promise<void>(resolve => { server.close(() => resolve()); server.closeIdleConnections(); });
   });
@@ -60,7 +60,7 @@ async function providerFixture(t: TestContext) {
 function configureSource(config: AppConfig, fixture: ProviderFixture) {
   config.taskSources = [{
     id: 'engineering', name: 'Engineering tasks', provider: 'forgejo', baseUrl: `${fixture.url}/api/v1`,
-    project: 'webgrip/order-service', repositoryId: 'order-service', token: sourceToken,
+    project: 'acme/order-service', repositoryId: 'order-service', token: sourceToken,
     executionOwner: 'interactive',
   }];
 }
@@ -74,7 +74,7 @@ async function snapshot(url: string, cookie?: string, sourceId = 'engineering', 
 }
 
 function importInput(revision: string, overrides: Record<string, unknown> = {}) {
-  return { sourceId: 'engineering', taskId: '17', revision, crewId: 'delivery', runtime: 'opencode', budgetUsd: 3, ...overrides };
+  return { sourceId: 'engineering', taskId: '17', revision, teamId: 'delivery', runtime: 'opencode', budgetUsd: 3, ...overrides };
 }
 
 test('task sources require authentication, redact credentials, and protect imports from viewers and cross-site requests', { timeout: testTimeout(20_000) }, async t => {
@@ -171,7 +171,7 @@ test('stale previews, closed tasks, unknown scope and invalid import parameters 
   assert.notEqual(refreshed.revision, preview.revision);
   for (const invalid of [
     { sourceId: 'unregistered-source' }, { taskId: '../secrets' }, { taskId: '' }, { revision: '' },
-    { crewId: 'unknown-crew' }, { runtime: 'demo' }, { runtime: 'shell' },
+    { teamId: 'unknown-team' }, { runtime: 'demo' }, { runtime: 'shell' },
     { budgetUsd: 0 }, { budgetUsd: -1 }, { budgetUsd: 26 }, { budgetUsd: '3' },
   ]) {
     const result = await request(server.url, '/api/task-imports', { method: 'POST', cookie: admin.cookie, body: importInput(refreshed.revision, invalid) });

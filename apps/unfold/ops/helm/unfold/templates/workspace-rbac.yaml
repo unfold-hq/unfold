@@ -1,3 +1,4 @@
+{{- if include "unfold.installs" . }}
 {{- if and (eq .Values.mode "live") (eq .Values.workspaceNamespace .Release.Namespace) -}}
 {{- fail "Live agent workspaces require a separate namespace from the workbench administrative credentials" -}}
 {{- end -}}
@@ -47,3 +48,52 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: {{ include "unfold.name" . }}-provisioner
+{{- if and (eq .Values.workspaceProvisioner "sandbox") .Values.workspaceWarmPool }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Namespace }}-{{ include "unfold.name" . }}-pool-tokens
+rules:
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-{{ include "unfold.name" . }}-pool-tokens
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "unfold.name" . }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Namespace }}-{{ include "unfold.name" . }}-pool-tokens
+{{- end }}
+{{- if .Values.config.costExportReaders }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Namespace }}-{{ include "unfold.name" . }}-reader-tokens
+rules:
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-{{ include "unfold.name" . }}-reader-tokens
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "unfold.name" . }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Namespace }}-{{ include "unfold.name" . }}-reader-tokens
+{{- end }}
+{{- end }}

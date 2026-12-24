@@ -1,14 +1,19 @@
 import * as ui from './core/ui.js';
-import { count, dateTime, dayKey, dayLabel, duration as span, money, percent, plural, timeHtml } from './core/format.js';
-import { auditActor, auditEvent, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
+import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, modelName, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
+import { auditActor, auditEvent, outcomeOf, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
 import { markdown } from './core/markdown.js';
 import { routingWarning } from './core/reasons.js';
+import { buildHash } from './core/route.js';
+import { sinceLabel } from './now.js';
+import { eventInRange, eventMoment, reachesStart, runInRange, runSpan } from './controls/range-filter.js';
 
 /** The Insights time windows as `[id, label]`. */
 export const ploegWindows = [['24h', '24 hours'], ['7d', '7 days'], ['30d', '30 days']];
+/** The window Insights opens on when the address names none. */
+export const insightsWindow = '7d';
 /** The Activity kinds a person can filter on, as `[id, label]`. */
-export const eventGroups = [['work', 'Work Items'], ['runs', 'Runs and Shifts'], ['review', 'Review and delivery'], ['spend', 'Spend'], ['other', 'Other']];
-const groupNouns = { work: 'Work Item', runs: 'Run and Shift', review: 'review and delivery', spend: 'spend', other: 'other' };
+export const eventGroups = [['work', 'Work Items'], ['runs', 'Runs and attempts'], ['review', 'Review and delivery'], ['spend', 'Spend'], ['other', 'Other']];
+const groupNouns = { work: 'Work Item', runs: 'Run and attempt', review: 'review and delivery', spend: 'spend', other: 'other' };
 
 const groupPrefixes = { work_item: 'work', created_work_item: 'work', follow_up: 'work', run: 'runs', round: 'runs', shift: 'runs', lease: 'runs', infra_cap: 'runs', operator: 'runs', outcome: 'runs', checkpoint: 'runs', review: 'review', delivery: 'review', llm: 'spend' };
 const createdKinds = { split: 'Split from its source', clarify: 'Clarification', discovered: 'Discovered work' };
@@ -110,11 +115,26 @@ export function eventDays(events, now = Date.now()) {
   return days;
 }
 
-/** Builds a valid Run filter: Ploeg only accepts an outcome with the finished state or no state. */
+/** Builds a valid Run filter: Ploeg only accepts an outcome with the finished state or no state, and a valid `since` keeps only finished Runs. */
 export function runFilter(filter) {
-  const next = { team: filter.team || '', state: filter.state || '', outcome: filter.outcome || '' };
+  const since = sinceMoment(filter.since);
+  const next = { team: filter.team || '', state: since ? 'finished' : filter.state || '', outcome: filter.outcome || '' };
   if (next.state && next.state !== 'finished') next.outcome = '';
+  if (since) next.since = since;
   return next;
+}
+
+/** The `since` of a Runs filter as an ISO moment, or '' for a missing or invalid one. */
+function sinceMoment(value) {
+  const at = typeof value === 'string' && value ? Date.parse(value) : NaN;
+  return Number.isFinite(at) ? new Date(at).toISOString() : '';
+}
+
+/** The Runs a filter with `since` lists: those that finished after that moment. Without `since`, every Run. */
+export function sinceRuns(runs, since) {
+  const start = since ? Date.parse(since) : NaN;
+  if (!Number.isFinite(start)) return runs || [];
+  return (runs || []).filter(run => Date.parse(run.finishedAt ?? '') > start);
 }
 
 const runRank = { running: 0, pending: 1 };
@@ -218,6 +238,132 @@ function unsettledTile(data, { icon }) {
   return ui.stat({ ...base, value: count(unsettled.count), tone: 'danger', detail: `${money(unsettled.heldUsd)} held by finished Runs` }, { icon });
 }
 
+/** The merged Work Items cost per merged Work Item needs before it divides, as the server's `minimumSample` also says. */
+export const minimumMerged = 20;
+
+/** Merge rate from Ploeg's current Done and Withdrawn counts, which span all time: Ploeg reports no per-window count. */
+export function mergeRate(workItems) {
+  const done = workItems?.done, withdrawn = workItems?.withdrawn;
+  if (!isNumber(done) || !isNumber(withdrawn)) return { rate: null, done: null, closed: null };
+  const closed = done + withdrawn;
+  return { rate: closed > 0 ? done / closed : null, done, closed };
+}
+
+function mergeTile(workItems, helpers) {
+  const { rate, done, closed } = mergeRate(workItems);
+  const base = { label: 'Merge rate', icon: 'check-circle', href: '#work?lane=closed' };
+  if (closed === null) return ui.stat({ ...base, value: '—', quiet: true, detail: 'Done and Withdrawn not reported' }, helpers);
+  if (rate === null) return ui.stat({ ...base, value: '—', quiet: true, detail: 'No Work Item is Done or Withdrawn yet' }, helpers);
+  return ui.stat({ ...base, value: percent(rate), detail: `${count(done)} Done of ${count(closed)} closed · all time` }, helpers);
+}
+
+const economicsMissing = (economics, error) => error?.code === 'ploeg_unsupported' ? 'Not reported by this Ploeg' : error ? 'Could not be loaded' : economics ? '' : 'Loading…';
+const truncatedNote = economics => economics.truncated ? `newest ${count(economics.scanned)} Work Items only` : '';
+const parts = (...items) => items.filter(Boolean).join(' · ');
+
+/**
+ * Words for the cost per merged Work Item (K2 over merged Work Items) of a window, from `/api/ploeg/economics`:
+ * the figure once at least `minimumSample` Work Items merged, otherwise the count and that the sample is too small.
+ * Spend not settled is never in the figure; the detail says how many Runs it left out.
+ * @returns {{ value: string, detail: string, quiet: boolean, text: boolean }}
+ */
+export function costPerMerged(economics, windowName) {
+  const open = economics.unsettled.runs + economics.unknown.runs;
+  const left = open ? `${plural(open, 'Run')} not settled, not added` : '';
+  if (!economics.merged) return { value: '—', quiet: true, text: false, detail: parts(`No Work Item merged in the last ${windowName}`, truncatedNote(economics)) };
+  if (economics.costPerMergedUsd === null) return { value: `${count(economics.merged)} merged`, quiet: false, text: true, detail: parts(`Sample too small: needs ${count(economics.minimumSample)}`, `${money(economics.settledUsd)} settled`, left, truncatedNote(economics)) };
+  return { value: money(economics.costPerMergedUsd), quiet: false, text: false, detail: parts(`${count(economics.merged)} merged`, `${money(economics.settledUsd)} settled`, left, truncatedNote(economics)) };
+}
+
+/** Words for K5, the clean-merge rate of the window: Ploeg's pull requests merged with no change after the agents finished, of those merged or closed. */
+export function cleanMerge(entry, windowName, minimum = minimumMerged) {
+  const closed = entry.merged + entry.closed;
+  if (entry.rate === null) return { value: '—', quiet: true, detail: `No pull request merged or closed in the last ${windowName}` };
+  return { value: percent(entry.rate), quiet: false, detail: parts(`${count(entry.clean)} clean of ${count(closed)} merged or closed`, closed < minimum ? 'sample too small' : '') };
+}
+
+function costPerMergedTile(view, windowName, helpers) {
+  const base = { label: 'Cost per merged Work Item', icon: 'coins' };
+  if (view.data.demo) return ui.stat({ ...base, value: 'No model calls', detail: 'Demo', text: true }, helpers);
+  const missing = economicsMissing(view.economics, view.economicsError);
+  if (missing) return ui.stat({ ...base, value: '—', quiet: true, detail: missing }, helpers);
+  return ui.stat({ ...base, ...costPerMerged(view.economics, windowName) }, helpers);
+}
+
+function cleanMergeTile(view, windowName, helpers) {
+  const base = { label: 'Clean-merge rate', icon: 'pull-request' };
+  if (view.data.demo) return ui.stat({ ...base, value: '—', quiet: true, detail: 'Demo · nothing merged' }, helpers);
+  const missing = economicsMissing(view.economics, view.economicsError);
+  if (missing) return ui.stat({ ...base, value: '—', quiet: true, detail: missing }, helpers);
+  return ui.stat({ ...base, ...cleanMerge(view.economics.cleanMerge, windowName) }, helpers);
+}
+
+function openSpendNote(economics, helpers) {
+  const { escape } = helpers;
+  if (!economics || economics.demo || !economics.openSpend?.length) return '';
+  const said = { unsettled: 'not settled', unknown: 'cost not reported' };
+  const items = economics.openSpend.map(entry => `<li><a href="#work/${escape(entry.workItemId)}">Work Item ${escape(entry.workItemId)}</a> · Run ${escape(entry.runId)} · ${escape(said[entry.status] || entry.status)}${entry.usd === null ? '' : ` · ${escape(money(entry.usd))} so far`}</li>`).join('');
+  const more = economics.openSpendTruncated ? '<li>More Runs are left out than are listed here.</li>' : '';
+  const total = economics.unsettled.runs + economics.unknown.runs;
+  return `<details class="meta insights-open-spend"><summary>${escape(`${plural(total, 'Run')} of merged Work Items left out of the cost`)}</summary><ul>${items}${more}</ul></details>`;
+}
+
+/** The words for each Acceptance kind of `/api/ploeg/deliveries`. */
+export const acceptanceLabels = { merged: 'Merged', approved: 'Approved', silent: 'Accepted by silence', closed_without_acceptance: 'Closed without acceptance', open: 'Open' };
+const deliveriesDemo = '<p class="meta">Demo · no model calls, so there is no Token Charge base or Acceptance to show.</p>';
+
+/**
+ * The Deliveries section's body for the window, from `/api/ploeg/deliveries`: per Work Item its Acceptance kind and
+ * date, Token Charge base and unsettled spend. Figures only; the demo shows no amounts.
+ */
+export function deliveriesMarkup(view, windowName, demo, helpers) {
+  const { escape } = helpers;
+  if (demo) return deliveriesDemo;
+  const ledger = view.deliveries;
+  const missing = economicsMissing(ledger, view.deliveriesError);
+  if (missing) return `<p class="meta">${escape(missing)}</p>`;
+  if (ledger.demo) return deliveriesDemo;
+  const { kinds } = ledger.totals;
+  const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), `Token Charge base ${money(ledger.totals.tokenChargeBaseUsd)}`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} unsettled` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
+  const none = '<span class="subtle">—</span>';
+  const when = entry => entry.acceptance.kind === 'open' ? entry.silentDueAt ? escape(`Silent on ${calendarDate(entry.silentDueAt)}`) : none : entry.acceptance.at ? escape(calendarDate(entry.acceptance.at)) : none;
+  const open = entry => {
+    if (!entry.unsettled.runs && !entry.unknownRuns) return none;
+    return escape(parts(entry.unsettled.runs ? `${money(entry.unsettled.usd)} · ${plural(entry.unsettled.runs, 'Run')}` : '', entry.unknownRuns ? `${plural(entry.unknownRuns, 'Run')} not reported` : ''));
+  };
+  const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Token Charge base', true], ['Unsettled', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
+  const rows = ledger.rows.map(entry => ({
+    0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a> <span class="subtle">${escape(parts(entry.externalRef, entry.team))}</span>`,
+    1: escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind)),
+    2: when(entry),
+    3: escape(money(entry.tokenChargeBaseUsd)),
+    4: open(entry),
+  }));
+  const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
+  const extra = ledger.calendar.nonWorkingDates.length ? `, less ${plural(ledger.calendar.nonWorkingDates.length, 'configured date')}` : '';
+  const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after the agents' last writing Run; Ploeg records no ready-for-review moment, so that Run stands in for it. Working days are Monday to Friday${extra}. The Token Charge base is the settled cost of every attempt, failed Runs included, before any Markup. These are figures only: nothing is charged, and Credits, the Delivery Fee and invoices are not built.`;
+  return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
+}
+
+/** The CSV download of the window's Deliveries, once they loaded outside the demo. */
+export function deliveriesCsvLink(view, windowId, demo, { escape }) {
+  if (demo || !view.deliveries || view.deliveries.demo) return '';
+  return `<a class="button secondary sm" id="insights-deliveries-csv" href="/api/ploeg/deliveries?window=${escape(encodeURIComponent(windowId))}&amp;format=csv" download>Download CSV</a>`;
+}
+
+/**
+ * The FinOps FOCUS 1.4 cost downloads for this calendar month, as CSV for a spreadsheet and as Parquet for a data tool,
+ * beside the Deliveries CSV, for operators and administrators (`helpers.costExport`). The demo exports nothing and says so.
+ */
+export function focusCostLink(view, demo, { escape, costExport }) {
+  if (!costExport) return '';
+  if (demo || view.deliveries?.demo) return `<span class="meta" id="insights-focus-demo">${escape('Demo · no cost to export')}</span>`;
+  if (!view.deliveries) return '';
+  const what = 'This month’s settled model cost per Run as FinOps FOCUS 1.4, in US$';
+  const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" href="/api/ploeg/cost-export?format=${format}" download aria-label="${escape(`Download this month’s FOCUS cost as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
+  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">FOCUS cost</span>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
+}
+
 function teamTable({ caption, columns, rows }, { escape }) {
   const keyed = columns.map(([label, numeric], index) => ({ key: String(index), label, numeric }));
   const cells = rows.map(([name, values]) => Object.fromEntries([escape(name), ...values].map((value, index) => [String(index), value])));
@@ -228,15 +374,33 @@ function insightsSection(id, title, description, body, { escape }, actions = '')
   return `<section class="section insights-section" aria-labelledby="${id}-title"><header class="section-header"><div class="section-heading"><h2 class="section-title" id="${id}-title">${escape(title)}</h2><p class="section-description">${escape(description)}</p></div>${actions ? `<div class="section-actions">${actions}</div>` : ''}</header><div class="section-body stack gap-md">${body}</div></section>`;
 }
 
+/** The onboarding clocks for an administrator, from `GET /api/onboarding/clocks`: nothing until a Tenant started onboarding on the screen. */
+export function onboardingSection(clocks, helpers, now = Date.now()) {
+  if (!clocks?.started) return '';
+  const many = clocks.started > 1;
+  const goal = span(clocks.targetSeconds);
+  const spread = (clock, one) => many ? `Median of ${count(clock.count)} · 90% within ${span(clock.p90)}` : one;
+  const waited = clocks.waitingSince ? span((now - Date.parse(clocks.waitingSince)) / 1000) : '';
+  const agent = clocks.agent
+    ? tile({ label: 'First agent pull request', value: span(clocks.agent.p50), detail: `${spread(clocks.agent, 'From the first sign-in')} · goal ${goal}`, glyph: 'pull-request' }, helpers)
+    : ui.stat({ label: 'First agent pull request', value: 'Not yet', text: true, detail: `Started ${waited} ago · goal ${goal}`, href: '#settings/connections', icon: 'pull-request' }, helpers);
+  const task = [
+    clocks.task.ready ? tile({ label: 'First task pull request', value: span(clocks.task.ready.p50), detail: spread(clocks.task.ready, 'On a repository that was ready'), glyph: 'tasks' }, helpers) : '',
+    clocks.task.afterReadiness ? tile({ label: 'First task pull request', value: span(clocks.task.afterReadiness.p50), detail: spread(clocks.task.afterReadiness, 'After a readiness pull request a person merged'), glyph: 'tasks' }, helpers) : '',
+  ].join('') || (clocks.agent ? ui.stat({ label: 'First task pull request', value: 'Not yet', text: true, detail: 'The checklist names the next step', href: '#settings/connections', icon: 'tasks' }, helpers) : '');
+  return insightsSection('insights-onboarding', 'Onboarding', 'From the first sign-in to a pull request', `<div class="stat-row insights-stats insights-stats-outcomes insights-stats-onboarding">${agent}${task}</div>`, helpers);
+}
+
 function insightsSkeleton(windowName, switcher, helpers) {
-  const tiles = (total, work) => `<div class="stat-row insights-stats${work ? ' insights-stats-work' : ''}" aria-hidden="true">${'<div class="stat insights-tile-skeleton"><span class="skeleton insights-skeleton-label"></span><span class="skeleton insights-skeleton-value"></span><span class="skeleton insights-skeleton-detail"></span></div>'.repeat(total)}</div>`;
+  const tiles = (total, kind) => `<div class="stat-row insights-stats${kind ? ` insights-stats-${kind}` : ''}" aria-hidden="true">${'<div class="stat insights-tile-skeleton"><span class="skeleton insights-skeleton-label"></span><span class="skeleton insights-skeleton-value"></span><span class="skeleton insights-skeleton-detail"></span></div>'.repeat(total)}</div>`;
   const table = rows => `<div class="card insights-table-skeleton" aria-hidden="true">${'<div class="insights-skeleton-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>'.repeat(rows)}</div>`;
-  return `<div class="insights" aria-busy="true"><span class="sr-only">Loading…</span>${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName}`, `${tiles(4)}${table(3)}`, helpers, switcher)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', `${tiles(5, true)}${table(3)}`, helpers)}</div>`;
+  return `<div class="insights" aria-busy="true"><span class="sr-only">Loading…</span>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', tiles(3, 'outcomes'), helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName}`, `${tiles(4)}${table(3)}`, helpers)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', `${tiles(5, 'work')}${table(3)}`, helpers)}</div>`;
 }
 
 /**
- * Insights: the window switch, Run and spend tiles for the window, Work Item tiles for right now, and per-Team
- * tables (cards on narrow screens). Stats and tables only, never a chart; glyphs come from `helpers.icon`.
+ * Insights: the window switch, outcome tiles (merge rate, cost per merged Work Item, clean-merge rate), Run and spend tiles for the
+ * window, Work Item tiles for right now, and per-Team tables (cards on narrow screens). Stats and tables only, never a
+ * chart; glyphs come from `helpers.icon`.
  */
 export function overviewMarkup(view, helpers, now = Date.now()) {
   const { escape } = helpers;
@@ -251,17 +415,18 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const { runs, workItems: items, spend } = data.totals;
   const settledTile = data.demo
     ? tile({ label: 'Settled spend', value: 'No model calls', detail: 'Demo', glyph: 'coins', text: true }, helpers)
-    : tile({ label: 'Settled spend', value: money(spend.settledUsd), detail: isNumber(spend.reservedUsd) ? `${money(spend.reservedUsd)} reserved by running Runs` : 'Reservations not reported', glyph: 'coins', text: !isNumber(spend.settledUsd) }, helpers);
+    : tile({ label: 'Settled spend', value: money(spend.settledUsd), detail: isNumber(spend.reservedUsd) ? `${money(spend.reservedUsd)} held by running Runs` : 'Holds not reported', glyph: 'coins', text: !isNumber(spend.settledUsd) }, helpers);
   const runTiles = [
     tile({ label: 'Runs finished', value: count(runs.finished), detail: 'Failed and stuck Runs included', href: '#runs?state=finished', glyph: 'runs' }, helpers),
-    tile({ label: 'Failed', value: count(runs.failed), detail: runs.finished ? `${percent(runs.failed / runs.finished)} of finished Runs` : 'No finished Runs', href: '#runs?state=finished&outcome=failed', tone: 'danger', glyph: 'x-circle' }, helpers),
+    tile({ label: 'Failed', value: count(runs.failed), detail: runs.finished ? `${percent(runs.failed / runs.finished)} of finished Runs` : `No Run finished in the last ${windowName}`, href: '#runs?state=finished&outcome=failed', tone: 'danger', glyph: 'x-circle' }, helpers),
     tile({ label: 'Stuck', value: count(runs.stuck), detail: 'An agent asked for a person', href: '#runs?state=finished&outcome=stuck', tone: 'attention', glyph: 'alert' }, helpers),
     settledTile,
   ].join('');
+  const outcomeTiles = [mergeTile(items, helpers), costPerMergedTile(view, windowName, helpers), cleanMergeTile(view, windowName, helpers)].join('');
   const workTiles = [
     tile({ label: 'Ready for review', value: count(items.awaitingReview), detail: tileDetail.review(), href: '#work?lane=awaiting_review', tone: 'review', glyph: 'pull-request' }, helpers),
     tile({ label: 'Needs you', value: count(items.needsHuman), detail: tileDetail.needsYou(), href: '#work?lane=needs_human', tone: 'attention', glyph: 'alert' }, helpers),
-    tile({ label: 'Running', value: count(items.leased), detail: tileDetail.running(runs), href: '#work?lane=leased', tone: 'live', glyph: 'activity' }, helpers),
+    tile({ label: 'Running', value: count(items.leased), detail: tileDetail.running({ ...runs, leased: items.leased }), href: '#work?lane=leased', tone: 'live', glyph: 'activity' }, helpers),
     tile({ label: 'Queued', value: count(items.queued), detail: tileDetail.queued(items.queued), href: '#work?lane=queued', glyph: 'circle-dashed' }, helpers),
     tile({ label: 'Proposed', value: count(items.proposed), detail: tileDetail.proposed(), href: '#proposed', glyph: 'proposed' }, helpers),
     unsettledTile(data, helpers),
@@ -269,19 +434,28 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const when = value => value ? timeHtml(value, { now }) : '<span class="subtle">None</span>';
   const settled = entry => data.demo ? '<span class="subtle">No model calls</span>' : escape(money(entry.spend.settledUsd));
   const reserved = entry => data.demo ? '<span class="subtle">—</span>' : escape(money(entry.spend.reservedUsd));
-  const runColumns = [['Team'], ['Finished', true], ['Failed', true], ['Stuck', true], ['Settled', true], ['Reserved now', true], ['Last activity']];
-  const runCells = entry => [count(entry.runs.finished), count(entry.runs.failed), count(entry.runs.stuck), settled(entry), reserved(entry), when(entry.lastActivityAt)];
+  const perMerged = entry => {
+    if (data.demo) return '<span class="subtle">No model calls</span>';
+    const team = view.economics?.teams?.find(candidate => candidate.team === entry.team);
+    if (!view.economics || !team?.merged) return '<span class="subtle">—</span>';
+    if (team.costPerMergedUsd === null) return `<span class="subtle" title="${escape(`Sample too small: needs ${count(view.economics.minimumSample)}`)}">${escape(`${count(team.merged)} merged`)}</span>`;
+    return escape(money(team.costPerMergedUsd));
+  };
+  const rateOf = entry => { const { rate } = mergeRate(entry.workItems); return rate === null ? '<span class="subtle">—</span>' : escape(percent(rate)); };
+  const runColumns = [['Team'], ['Finished', true], ['Failed', true], ['Stuck', true], ['Settled', true], ['Held now', true], ['Cost per merged', true], ['Last activity']];
+  const runCells = entry => [count(entry.runs.finished), count(entry.runs.failed), count(entry.runs.stuck), settled(entry), reserved(entry), perMerged(entry), when(entry.lastActivityAt)];
   const workKeys = [['awaitingReview', 'Ready for review'], ['needsHuman', 'Needs you'], ['leased', 'Running'], ['queued', 'Queued'], ['proposed', 'Proposed'], ['stale', 'Stopped retrying'], ['done', 'Done'], ['withdrawn', 'Withdrawn']];
-  const workColumns = [['Team'], ...workKeys.map(([, label]) => [label, true])];
-  const workCells = entry => workKeys.map(([key]) => count(entry.workItems[key]));
-  const teamCard = entry => `<article class="card insights-team" aria-labelledby="insights-team-${escape(entry.team)}"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="insights-team-${escape(entry.team)}">${escape(entry.team)}</h3><p class="card-subtitle">Last activity ${entry.lastActivityAt ? timeHtml(entry.lastActivityAt, { now }) : 'none'}</p></div></header><div class="card-body stack gap-md"><div class="stack gap-sm"><p class="overline">Runs and spend · ${escape(windowName)}</p>${ui.dl([['Finished', count(entry.runs.finished)], ['Failed', count(entry.runs.failed)], ['Stuck', count(entry.runs.stuck)], ['Settled', settled(entry)], ['Reserved', reserved(entry)]])}</div><div class="stack gap-sm"><p class="overline">Work Items now</p>${ui.dl(workKeys.map(([key, label]) => [label, count(entry.workItems[key])]))}</div></div></article>`;
+  const workColumns = [['Team'], ...workKeys.map(([, label]) => [label, true]), ['Merge rate', true]];
+  const workCells = entry => [...workKeys.map(([key]) => count(entry.workItems[key])), rateOf(entry)];
+  const teamCard = entry => `<article class="card insights-team" aria-labelledby="insights-team-${escape(entry.team)}"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="insights-team-${escape(entry.team)}">${escape(entry.team)}</h3><p class="card-subtitle">Last activity ${entry.lastActivityAt ? timeHtml(entry.lastActivityAt, { now }) : 'none'}</p></div></header><div class="card-body stack gap-md"><div class="stack gap-sm"><p class="overline">Runs and spend · ${escape(windowName)}</p>${ui.dl([['Finished', count(entry.runs.finished)], ['Failed', count(entry.runs.failed)], ['Stuck', count(entry.runs.stuck)], ['Settled', settled(entry)], ['Held', reserved(entry)], ['Cost per merged', perMerged(entry)]])}</div><div class="stack gap-sm"><p class="overline">Work Items now</p>${ui.dl([...workKeys.map(([key, label]) => [label, count(entry.workItems[key])]), ['Merge rate · all time', rateOf(entry)]])}</div></div></article>`;
   const runTable = teamTable({ caption: `Runs and spend per Team, last ${windowName}`, columns: runColumns, rows: data.teams.map(entry => [entry.team, runCells(entry)]) }, helpers);
   const workTable = teamTable({ caption: 'Work Items per Team, right now', columns: workColumns, rows: data.teams.map(entry => [entry.team, workCells(entry)]) }, helpers);
-  const footnote = data.demo ? '' : '<p class="meta insights-footnote">Settled spend is what Ploeg settled with the model gateway. A running Run holds a reservation until it settles.</p>';
+  const footnote = data.demo ? '' : `<p class="meta insights-footnote">Settled spend is what Ploeg settled with the model gateway. A running Run holds a reservation until it settles. Cost per merged Work Item adds the settled spend of every Shift of each Work Item whose pull request merged in the window, failed Runs included, and divides it by those Work Items once there are ${count(minimumMerged)}. Spend that has not settled is left out and listed apart.</p>`;
   const runsBody = `<div class="stat-row insights-stats">${runTiles}</div><div class="card flush insights-tables">${runTable}</div>${footnote}`;
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers, switcher)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}</div>`);
+  const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {
@@ -305,45 +479,67 @@ function activitySkeleton() {
  */
 export function activityMarkup(view, teams, helpers, now = Date.now(), user = null) {
   const { escape, icon } = helpers;
-  const toolbar = `<div class="toolbar feeds-toolbar">${teamField('ploeg-feed-team', teams, view.team, escape)}${selectField('ploeg-feed-kind', 'Kind', eventGroups, view.kind, 'All kinds')}</div>`;
+  const toolbar = `<div class="toolbar feeds-toolbar">${teamField('ploeg-feed-team', teams, view.team, escape)}${selectField('ploeg-feed-kind', 'Kind', eventGroups, view.kind, 'All kinds')}${view.rangeControl ?? ''}</div>`;
   if (!view.events && view.error) return page('activity', toolbar, problemMarkup(view.error, 'Activity', helpers));
   if (!view.events) return page('activity', toolbar, activitySkeleton());
-  const matches = entry => !view.kind || eventKind(entry.action).group === view.kind;
+  const matches = entry => (!view.kind || eventKind(entry.action).group === view.kind) && (!view.range || eventInRange(entry, view.range));
   const shown = view.events.filter(matches);
   const fresh = view.latest ? newerEvents(view, view.latest) : { events: [], gap: false };
   const waiting = fresh.events.filter(matches).length;
   const pill = waiting ? `<div class="activity-new"><button type="button" class="button primary sm activity-new-button" id="activity-show-new" data-action="activity-show-new">${icon('chevron-up')}<span class="button-label">${fresh.gap ? `${count(waiting)}+ new events` : plural(waiting, 'new event')}</span></button></div>` : '';
-  const loaded = `<span class="meta">${plural(view.events.length, 'event')} loaded${view.kind ? `, ${count(shown.length)} of this kind` : ''}</span>`;
-  const older = view.nextCursor ? `<button type="button" class="button secondary" id="ploeg-feed-older" data-action="ploeg-feed-older"${view.mode === 'older' ? ' disabled aria-busy="true"' : ''}>${view.mode === 'older' ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">Load older</span></button>` : '<span class="meta">This is where the history starts.</span>';
+  const loaded = `<span class="meta">${plural(view.events.length, 'event')} loaded${view.kind || view.range ? `, ${count(shown.length)} ${view.range ? 'in this time range' : 'of this kind'}` : ''}</span>`;
+  const busy = view.mode === 'older' || view.rangeFilling;
+  const covered = view.range && view.nextCursor && !view.rangeFilling && reachesStart(view.events, eventMoment, view.range, true);
+  const older = covered ? `<span class="meta">Older events fall outside this time range.</span>` : view.nextCursor ? `<button type="button" class="button secondary" id="ploeg-feed-older" data-action="ploeg-feed-older"${busy ? ' disabled aria-busy="true"' : ''}>${busy ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">${view.rangeFilling ? 'Reaching the start of the range' : 'Load older'}</span></button>` : '<span class="meta">This is where the history starts.</span>';
   const footer = `<footer class="activity-footer">${older}${loaded}</footer>`;
   let body;
   if (!view.events.length) body = empty({ glyph: 'activity', title: 'No activity yet', body: '<p>Events appear here as Ploeg queues, runs and reviews work for your Teams.</p>' }, helpers);
+  else if (!shown.length && view.range && !view.kind) body = empty({ glyph: 'clock', title: 'No events in this time range', body: `<p>${view.nextCursor ? 'None of the events loaded so far. Load older events to look further back.' : 'Zoom out or choose another time range.'}</p>`, actions: `<button type="button" class="button secondary sm" data-action="activity-range-zoom-out">${zoomOutLabel(icon)}</button>` }, helpers);
   else if (!shown.length) body = empty({ glyph: 'filter', title: `No ${groupNouns[view.kind] || 'matching'} events loaded`, body: `<p>${view.nextCursor ? 'Load older events, or show every kind.' : 'Show every kind to see the rest of the history.'}</p>`, actions: `<a class="button secondary sm" href="#activity${view.team ? `?team=${escape(encodeURIComponent(view.team))}` : ''}">${icon('x')}<span class="button-label">Show all kinds</span></a>` }, helpers);
   else body = eventDays(shown, now).map(day => `<section class="activity-day" aria-labelledby="activity-day-${day.key}"><header class="activity-day-header"><h2 class="activity-day-title" id="activity-day-${day.key}">${escape(day.label)}</h2><span class="meta">${plural(day.events.length, 'event')}</span></header><ol class="timeline activity-events">${day.events.map(entry => eventItem(entry, helpers, now, user)).join('')}</ol></section>`).join('');
   return page('activity', demoNote(view.demo), toolbar, view.error ? staleNotice(view, helpers) : '', `<div class="card flush activity-feed" id="activity-feed" tabindex="-1" aria-label="Ploeg events, newest first">${pill}${body}${footer}</div>`);
 }
 
+const reviewOnly = run => Boolean(run.verdict) && run.verdict !== 'none' && run.outcome === 'no_change_needed';
+
 function runBadge(run) {
   if (run.state === 'running') return ui.stateBadge('run:running');
   if (run.state === 'pending') { const meta = runState('pending'); return ui.badge({ tone: meta.tone, glyph: meta.glyph, label: meta.label }); }
-  const outcome = runOutcome(run.outcome);
+  if (reviewOnly(run)) { const meta = verdictMeta(run.verdict); return ui.badge({ tone: meta.tone, glyph: meta.glyph, label: meta.short, title: `${meta.label}. Agent review is evidence, not a human review.` }); }
+  const outcome = outcomeOf(run);
   if (outcome) return ui.badge({ tone: outcome.tone, glyph: outcome.glyph, label: outcome.label });
   const none = unreportedOutcome(run);
   return ui.badge({ tone: none.tone, glyph: none.glyph, label: none.label });
 }
 
-function runNotes(run, escape) {
+function runNotes(run, escape, { grouped = false } = {}) {
   const notes = [];
-  if (run.verdict) { const meta = verdictMeta(run.verdict); notes.push(`<span class="runs-note" data-tone="${meta.tone}" title="${escape(`${meta.label}. Agent review is evidence, not a human review.`)}">${escape(meta.short)}</span>`); }
+  if (run.verdict && !reviewOnly(run)) { const meta = verdictMeta(run.verdict); notes.push(`<span class="runs-note" data-tone="${meta.tone}" title="${escape(`${meta.label}. Agent review is evidence, not a human review.`)}">${escape(meta.short)}</span>`); }
+  if (run.leftover) return { notes: `<span class="runs-note" data-tone="severe">Its Work Item stopped</span>`, next: `<span class="runs-next">${escape('Ploeg did not close this Run when it stopped the Work Item, so it holds budget without working. Open the Work Item: run it again or cancel it.')}</span>` };
   const failure = runFailure(run);
   if (failure) notes.push(`<span class="runs-note" data-tone="${failure.tone}">${escape(failure.label)}</span>`);
   else if (run.failureReason) notes.push(`<span class="runs-note" data-tone="danger">${escape(capital(run.failureReason))}</span>`);
-  const next = failure ? `${failure.infra ? 'Not the agent’s fault. ' : ''}${failure.action}` : '';
+  const next = !failure || (failure.infra && grouped) ? '' : `${failure.infra ? 'Not the agent’s fault. ' : ''}${failure.action}`;
   return { notes: notes.join(''), next: next ? `<span class="runs-next">${escape(next)}</span>` : '' };
 }
 
+const firstLower = text => text ? text[0].toLowerCase() + text.slice(1) : '';
+const sentences = text => String(text || '').split(/(?<=\.)\s+/).filter(Boolean);
+
+function infraNote(runs) {
+  const kinds = new Map();
+  for (const run of runs) {
+    const failure = runFailure(run);
+    if (failure?.infra) kinds.set(failure.label, { failure, runs: (kinds.get(failure.label)?.runs ?? 0) + 1 });
+  }
+  if (!kinds.size) return '';
+  const steps = [...new Set([...kinds.values()].flatMap(({ failure }) => sentences(failure.action)))].join(' ');
+  if (kinds.size === 1) return `Not the agent’s fault. ${steps}`;
+  return `Not the agent’s fault: ${[...kinds.values()].map(({ failure, runs: total }) => `${firstLower(failure.label)} (${plural(total, 'Run')})`).join(', ')}. ${steps}`;
+}
+
 function runRole(run) {
-  if (!(run.round > 0)) return [run.role ? `${capital(run.role)} (before Shifts)` : 'Role unknown (before Shifts)', run.writes ? 'writer' : 'reader'];
+  if (!(run.round > 0)) return [run.role ? `${capital(run.role)} (no attempt recorded)` : 'Role unknown (no attempt recorded)', run.writes ? 'writer' : 'reader'];
   return [run.role ? capital(run.role) : 'Role unknown', `Round ${run.round}`, run.writes ? 'writer' : 'reader'];
 }
 
@@ -374,32 +570,125 @@ function runSpendCell(run, demo, { escape }) {
   return `${meter}${note ? `<span class="runs-spend-note"${tone ? ` data-tone="${tone}"` : ''}>${escape(note)}</span>` : ''}`;
 }
 
-function runModel(run, escape) {
-  const models = run.usage?.models?.length ? run.usage.models : run.reservedModels?.length ? run.reservedModels : [];
-  const tokens = run.usage && (isNumber(run.usage.inputTokens) || isNumber(run.usage.outputTokens)) ? `${count(run.usage.inputTokens)} in · ${count(run.usage.outputTokens)} out` : '';
-  return { models: models.map(model => escape(model)), tokens };
+function modelNames(run, escape) {
+  const listed = run.usage?.models?.length ? run.usage.models : run.reservedModels?.length ? run.reservedModels : [];
+  const names = new Map();
+  for (const model of listed) { const short = modelName(model); names.set(short, [...(names.get(short) || []), model]); }
+  return [...names].map(([short, full]) => `<span class="runs-model-name" title="${escape(full.join(', '))}">${escape(short)}</span>`);
 }
 
-function runRow(run, demo, helpers, now) {
-  const { escape } = helpers;
-  const title = run.workItemTitle || `Work Item ${run.workItemId}`;
-  const { notes, next } = runNotes(run, escape);
-  const { started, took } = runTiming(run, now, escape);
-  const { models, tokens } = runModel(run, escape);
-  const model = models.length ? `<span class="runs-models">${models.map(name => `<span class="runs-model-name">${name}</span>`).join('')}</span>` : '<span class="subtle">Not reported</span>';
-  const usage = demo ? '' : `<td class="runs-spend">${runSpendCell(run, demo, helpers)}</td><td class="runs-model">${model}${tokens ? `<span class="meta num">${escape(tokens)}</span>` : ''}</td>`;
-  return `<tr data-run-id="${escape(run.id)}" data-state="${escape(run.state)}"><td class="runs-status"><span class="runs-badge">${runBadge(run)}</span>${notes}${next}</td><td class="runs-item"><a class="runs-title" href="#work/${escape(run.workItemId)}">${escape(title)}</a>${dots(runRole(run), escape)}${dots([run.externalRef, run.team, `Run ${run.id}`], escape)}</td><td class="runs-started">${started}${took ? `<span class="meta num">${escape(took)}</span>` : ''}</td>${usage}</tr>`;
+function runTokens(run, escape) {
+  const input = run.usage?.inputTokens, output = run.usage?.outputTokens;
+  if (!isNumber(input) && !isNumber(output)) return '';
+  const unit = tokenUnit(Math.max(isNumber(input) ? input : 0, isNumber(output) ? output : 0));
+  const sides = [[input, 'in'], [output, 'out']].filter(([value]) => isNumber(value));
+  const exact = sides.map(([value, side]) => `${count(value)} tokens ${side}`).join(' · ');
+  return `<span class="num" title="${escape(exact)}">${escape(sides.map(([value, side]) => `${tokenText(value, tokenUnit(value) ? unit : '')} ${side}`).join(' · '))}</span>`;
 }
 
-function runCard(run, demo, helpers, now) {
+const runTitle = run => run.workItemTitle || `Work Item ${run.workItemId}`;
+
+function runRow(run, demo, helpers, now, { grouped = false, hidden = false } = {}) {
   const { escape } = helpers;
-  const title = run.workItemTitle || `Work Item ${run.workItemId}`;
-  const { notes, next } = runNotes(run, escape);
+  const { notes, next } = runNotes(run, escape, { grouped });
   const { started, took } = runTiming(run, now, escape);
-  const { models, tokens } = runModel(run, escape);
-  const model = `${models.length ? `<span class="runs-model-name">${models.join(', ')}</span>` : '<span class="subtle">Model not reported</span>'}${tokens ? ` · <span class="num">${escape(tokens)}</span>` : ''}`;
+  const models = modelNames(run, escape);
+  const tokens = runTokens(run, escape);
+  const model = models.length ? `<span class="runs-models">${models.join('')}</span>` : '<span class="subtle">Not reported</span>';
+  const usage = demo ? '' : `<td class="runs-spend">${runSpendCell(run, demo, helpers)}</td><td class="runs-model">${model}${tokens ? `<span class="meta">${tokens}</span>` : ''}</td>`;
+  const item = grouped ? dots([...runRole(run), `Run ${run.id}`], escape) : `<a class="runs-title" href="#work/${escape(run.workItemId)}">${escape(runTitle(run))}</a>${dots(runRole(run), escape)}${dots([run.externalRef, run.team, `Run ${run.id}`], escape)}`;
+  return `<tr data-run-id="${escape(run.id)}" data-state="${escape(run.state)}"${hidden ? ' hidden' : ''}><td class="runs-status"><span class="runs-badge">${runBadge(run)}</span>${notes}${next}</td><td class="runs-item">${item}</td><td class="runs-started">${started}${took ? `<span class="meta num">${escape(took)}</span>` : ''}</td>${usage}</tr>`;
+}
+
+function runCard(run, demo, helpers, now, { grouped = false, hidden = false } = {}) {
+  const { escape } = helpers;
+  const { notes, next } = runNotes(run, escape, { grouped });
+  const { started, took } = runTiming(run, now, escape);
+  const models = modelNames(run, escape);
+  const tokens = runTokens(run, escape);
+  const model = `${models.length ? models.join(', ') : '<span class="subtle">Model not reported</span>'}${tokens ? ` · ${tokens}` : ''}`;
   const usage = demo ? '' : `<p class="meta runs-card-line">${model}</p><div class="runs-card-spend">${runSpendCell(run, demo, helpers)}</div>`;
-  return `<li class="runs-card" data-run-id="${escape(run.id)}" data-state="${escape(run.state)}"><div class="runs-card-head">${runBadge(run)}<span class="meta">Run ${escape(run.id)}</span></div>${notes || next ? `<div class="runs-card-notes">${notes}${next}</div>` : ''}<a class="runs-card-title" href="#work/${escape(run.workItemId)}">${escape(title)}</a>${dots([run.externalRef, run.team, ...runRole(run)], escape, 'runs-card-line')}<p class="meta runs-card-line">${started}${took ? ` · ${escape(took)}` : ''}</p>${usage}</li>`;
+  const item = grouped ? dots(runRole(run), escape, 'runs-card-line') : `<a class="runs-card-title" href="#work/${escape(run.workItemId)}">${escape(runTitle(run))}</a>${dots([run.externalRef, run.team, ...runRole(run)], escape, 'runs-card-line')}`;
+  return `<li class="runs-card" data-run-id="${escape(run.id)}" data-state="${escape(run.state)}"${grouped ? ' data-grouped' : ''}${hidden ? ' hidden' : ''}><div class="runs-card-head">${runBadge(run)}<span class="meta">Run ${escape(run.id)}</span></div>${notes || next ? `<div class="runs-card-notes">${notes}${next}</div>` : ''}${item}<p class="meta runs-card-line">${started}${took ? ` · ${escape(took)}` : ''}</p>${usage}</li>`;
+}
+
+const foldShown = 3;
+const foldAbove = 4;
+
+/**
+ * Finished Runs grouped by Work Item: groups ordered by their newest Run, Runs newest first inside each. Expects
+ * `runs` newest first, as `sortRuns` orders them.
+ * @returns {{ id: string, runs: object[] }[]}
+ */
+export function workGroups(runs) {
+  const groups = new Map();
+  for (const run of runs || []) {
+    const id = String(run.workItemId ?? '');
+    if (!groups.has(id)) groups.set(id, { id, runs: [] });
+    groups.get(id).runs.push(run);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * What the listed Runs of one Work Item spent: the settled sum and the observed sum of those not settled, each named,
+ * and how many reported neither. Never adds an unknown as zero.
+ */
+export function groupSpend(runs) {
+  let settled = 0, observed = 0, settledRuns = 0, observedRuns = 0, unknown = 0;
+  for (const run of runs) {
+    if (isNumber(run.settledUsd)) { settled += run.settledUsd; settledRuns++; }
+    else if (isNumber(run.observedUsd)) { observed += run.observedUsd; observedRuns++; }
+    else unknown++;
+  }
+  if (!settledRuns && !observedRuns) return 'Spend not reported';
+  const parts = [settledRuns ? `${money(settled)} settled` : '', observedRuns ? `${money(observed)} observed, not settled` : ''].filter(Boolean).join(' + ');
+  return unknown ? `${parts}, ${plural(unknown, 'Run')} not reported` : parts;
+}
+
+function roundSpan(runs) {
+  const rounds = runs.map(run => run.round).filter(round => isNumber(round) && round > 0);
+  if (!rounds.length) return '';
+  const low = Math.min(...rounds), high = Math.max(...rounds);
+  return low === high ? `Round ${low}` : `Rounds ${low}–${high}`;
+}
+
+function groupFacts(group, demo) {
+  const [newest] = group.runs;
+  return [newest.externalRef, newest.team, plural(group.runs.length, 'Run'), roundSpan(group.runs), demo ? '' : groupSpend(group.runs)];
+}
+
+function foldButton(group, open, id, { escape, icon }) {
+  const hidden = group.runs.length - foldShown;
+  const label = open ? `Hide ${plural(hidden, 'earlier Run')}` : `Show ${plural(hidden, 'earlier Run')}`;
+  return `<button type="button" class="button ghost sm runs-fold" id="${escape(id)}" data-action="runs-fold" data-work-item="${escape(group.id)}" aria-expanded="${open}">${icon(open ? 'chevron-up' : 'chevron-down')}<span class="button-label">${escape(label)}</span></button>`;
+}
+
+function groupShown(group, unfolded) {
+  const foldable = group.runs.length > foldAbove;
+  const open = foldable && unfolded.has(group.id);
+  return { foldable, open, folded: index => foldable && !open && index >= foldShown };
+}
+
+function groupRows(group, view, helpers, now, unfolded) {
+  const { escape } = helpers;
+  const columns = runColumnsFor(view.demo).length;
+  const [newest] = group.runs;
+  const note = infraNote(group.runs);
+  const { foldable, open, folded } = groupShown(group, unfolded);
+  const head = `<tr class="runs-work"><th scope="rowgroup" colspan="${columns}"><span class="runs-work-line"><a class="runs-title" href="#work/${escape(group.id)}">${escape(runTitle(newest))}</a><span class="runs-work-latest"><span class="meta">Latest</span>${runBadge(newest)}</span></span>${dots(groupFacts(group, view.demo), escape)}${note ? `<span class="runs-next">${escape(note)}</span>` : ''}</th></tr>`;
+  const fold = foldable ? `<tr class="runs-fold-row"><td colspan="${columns}">${foldButton(group, open, `runs-fold-${group.id}`, helpers)}</td></tr>` : '';
+  return `<tbody data-work-item-id="${escape(group.id)}">${head}${group.runs.map((run, index) => runRow(run, view.demo, helpers, now, { grouped: true, hidden: folded(index) })).join('')}${fold}</tbody>`;
+}
+
+function groupCards(group, view, helpers, now, unfolded) {
+  const { escape } = helpers;
+  const [newest] = group.runs;
+  const note = infraNote(group.runs);
+  const { foldable, open, folded } = groupShown(group, unfolded);
+  const head = `<li class="runs-cards-work" data-work-item-id="${escape(group.id)}"><a class="runs-card-title" href="#work/${escape(group.id)}">${escape(runTitle(newest))}</a>${dots(groupFacts(group, view.demo), escape, 'runs-card-line')}<span class="runs-work-latest"><span class="meta">Latest</span>${runBadge(newest)}</span>${note ? `<span class="runs-next">${escape(note)}</span>` : ''}</li>`;
+  const fold = foldable ? `<li class="runs-cards-fold">${foldButton(group, open, `runs-card-fold-${group.id}`, helpers)}</li>` : '';
+  return `${head}${group.runs.map((run, index) => runCard(run, view.demo, helpers, now, { grouped: true, hidden: folded(index) })).join('')}${fold}`;
 }
 
 const allRunColumns = [['status', 'Status'], ['item', 'Work Item'], ['started', 'Started'], ['spend', 'Spend'], ['model', 'Model']];
@@ -413,38 +702,69 @@ function runsSkeleton() {
 }
 
 /**
- * Runs: Team, state and outcome filters, then the Runs with running work first. A dense table with a sticky
- * header on wide screens and a card list on narrow ones; both show every field.
+ * Runs: Team, state and outcome filters, then the Runs with running work first and the finished Runs grouped by Work
+ * Item. A dense table with a sticky header on wide screens and a card list on narrow ones; both show every field. A
+ * group with more than four Runs shows its newest three until its Work Item id is in `view.unfolded`. A running Run
+ * whose Work Item is in `view.stopped` (ids of Work Items Ploeg stopped) says it is left over and holds budget
+ * without working.
  */
 export function runsMarkup(view, teams, helpers, now = Date.now()) {
   const { escape, icon } = helpers;
   const filter = view.filter || {};
   const outcomeOff = ['pending', 'running'].includes(filter.state);
-  const toolbar = `<div class="toolbar feeds-toolbar runs-toolbar">${teamField('ploeg-runs-team', teams, filter.team, escape)}${selectField('ploeg-runs-state', 'State', runStateOptions, filter.state, 'All states')}${selectField('ploeg-runs-outcome', 'Outcome', runOutcomeOptions.map(value => [value, runOutcome(value).label]), filter.outcome, 'All outcomes', { disabled: outcomeOff, hint: 'Only finished Runs have an outcome.' })}</div>`;
+  const toolbar = `<div class="toolbar feeds-toolbar runs-toolbar">${teamField('ploeg-runs-team', teams, filter.team, escape)}${selectField('ploeg-runs-state', 'State', runStateOptions, filter.state, 'All states')}${selectField('ploeg-runs-outcome', 'Outcome', runOutcomeOptions.map(value => [value, runOutcome(value).label]), filter.outcome, 'All outcomes', { disabled: outcomeOff, hint: 'Only finished Runs have an outcome.' })}${view.rangeControl ?? ''}</div>`;
   if (!view.runs && view.error) return page('runs', toolbar, problemMarkup(view.error, 'Runs', helpers));
   if (!view.runs) return page('runs', toolbar, runsSkeleton());
   const filtered = Boolean(filter.team || filter.state || filter.outcome);
   const stale = view.error ? staleNotice(view, helpers) : '';
-  if (!view.runs.length) return page('runs', demoNote(view.demo), toolbar, stale, `<div class="card">${empty({ glyph: 'runs', title: filtered ? 'No Runs match these filters' : 'No Runs yet', body: `<p>${filtered ? 'Choose another Team, state or outcome.' : 'Runs appear here once a Team’s worker picks up a Work Item.'}</p>`, actions: filtered ? linkButton('Clear filters', '#runs', helpers, 'x') : '' }, helpers)}</div>`);
-  const runs = sortRuns(view.runs);
+  const sinceLine = filter.since ? sinceNotice(filter, helpers, now) : '';
+  const listed = sinceRuns(view.runs, filter.since).filter(run => !view.range || runInRange(run, view.range, now));
+  if (!listed.length) {
+    const ranged = Boolean(view.range && view.runs.length);
+    const title = filter.since ? `No Run finished ${sinceLabel(filter.since, now).replace(/^Since/, 'since')}` : ranged ? `No Runs${filtered ? ' match these filters' : ''} in this time range` : filtered ? 'No Runs match these filters' : 'No Runs yet';
+    const body = filter.since || ranged ? (view.nextBefore ? 'None of the Runs loaded so far. Load older Runs to look further back.' : filter.since ? 'Show every finished Run to look further back.' : 'Zoom out or choose another time range.') : filtered ? 'Choose another Team, state or outcome.' : 'Runs appear here once a Team’s worker picks up a Work Item.';
+    const more = (filter.since || ranged) && view.nextBefore ? olderButton(view, helpers) : '';
+    const zoom = ranged && !view.nextBefore ? `<button type="button" class="button secondary sm" data-action="runs-range-zoom-out">${zoomOutLabel(icon)}</button>` : '';
+    return page('runs', demoNote(view.demo), toolbar, sinceLine, stale, `<div class="card">${empty({ glyph: ranged ? 'clock' : 'runs', title, body: `<p>${escape(body)}</p>`, actions: `${more}${zoom}${filtered ? linkButton('Clear filters', '#runs', helpers, 'x') : ''}` }, helpers)}</div>`);
+  }
+  const stopped = view.stopped instanceof Set ? view.stopped : new Set();
+  const runs = sortRuns(listed).map(run => run.state === 'running' && stopped.has(String(run.workItemId)) ? { ...run, leftover: true } : run);
   const active = runs.filter(run => run.state !== 'finished');
   const done = runs.filter(run => run.state === 'finished');
   const grouped = Boolean(active.length && done.length);
-  const group = (label, list) => list.length ? `<tbody>${grouped ? `<tr class="runs-group"><th scope="rowgroup" colspan="${runColumnsFor(view.demo).length}">${escape(label)} <span class="count">${count(list.length)}</span></th></tr>` : ''}${list.map(run => runRow(run, view.demo, helpers, now)).join('')}</tbody>` : '';
-  const table = `<div class="table-wrap runs-table"${view.demo ? ' data-demo' : ''}><table class="table"><caption class="sr-only">Runs, running first, then newest first</caption>${runHead(view.demo)}${group('Running and waiting', active)}${group('Finished', done)}</table></div>`;
+  const works = workGroups(done);
+  const unfolded = view.unfolded instanceof Set ? view.unfolded : new Set();
+  const sectionHead = (label, total) => `<tr class="runs-group"><th scope="rowgroup" colspan="${runColumnsFor(view.demo).length}">${escape(label)} <span class="count">${count(total)}</span></th></tr>`;
+  const activeBody = active.length ? `<tbody>${grouped ? sectionHead('Running and waiting', active.length) : ''}${active.map(run => runRow(run, view.demo, helpers, now)).join('')}</tbody>` : '';
+  const doneBodies = done.length ? `${grouped ? `<tbody>${sectionHead('Finished', done.length)}</tbody>` : ''}${works.map(group => groupRows(group, view, helpers, now, unfolded)).join('')}` : '';
+  const table = `<div class="table-wrap runs-table"${view.demo ? ' data-demo' : ''}><table class="table"><caption class="sr-only">Runs, running first, then finished Runs by Work Item, newest first</caption>${runHead(view.demo)}${activeBody}${doneBodies}</table></div>`;
   const cardGroup = (label, total) => grouped ? `<li class="runs-cards-group">${escape(label)} <span class="count">${count(total)}</span></li>` : '';
-  const cards = `<ul class="runs-cards" aria-label="Runs, running first">${cardGroup('Running and waiting', active.length)}${active.map(run => runCard(run, view.demo, helpers, now)).join('')}${cardGroup('Finished', done.length)}${done.map(run => runCard(run, view.demo, helpers, now)).join('')}</ul>`;
-  const busy = view.mode === 'older';
-  const older = view.nextBefore ? `<button type="button" class="button secondary" id="ploeg-runs-older" data-action="ploeg-runs-older"${busy ? ' disabled aria-busy="true"' : ''}>${busy ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">Load older</span></button>` : '<span class="meta">No older Runs.</span>';
-  return page('runs', demoNote(view.demo), toolbar, stale, `<div class="card flush runs-list">${table}${cards}<footer class="runs-footer">${older}<span class="meta">${plural(view.runs.length, 'Run')} loaded</span></footer></div>`);
+  const cards = `<ul class="runs-cards" aria-label="Runs, running first, then finished Runs by Work Item">${cardGroup('Running and waiting', active.length)}${active.map(run => runCard(run, view.demo, helpers, now)).join('')}${cardGroup('Finished', done.length)}${works.map(group => groupCards(group, view, helpers, now, unfolded)).join('')}</ul>`;
+  const covered = view.range && view.nextBefore && !view.rangeFilling && reachesStart(view.runs, run => runSpan(run, now).start, view.range, true);
+  const older = covered ? '<span class="meta">Older Runs fall outside this time range.</span>' : view.nextBefore ? olderButton(view, helpers) : '<span class="meta">No older Runs.</span>';
+  const loaded = filter.since || view.range ? `${plural(listed.length, 'Run')} of ${count(view.runs.length)} loaded${view.range && !filter.since ? ' in this time range' : ''}` : `${plural(view.runs.length, 'Run')} loaded`;
+  return page('runs', demoNote(view.demo), toolbar, sinceLine, stale, `<div class="card flush runs-list">${table}${cards}<footer class="runs-footer">${older}<span class="meta">${loaded}</span></footer></div>`);
+}
+
+function olderButton(view, { icon }) {
+  const busy = view.mode === 'older' || view.rangeFilling;
+  return `<button type="button" class="button secondary" id="ploeg-runs-older" data-action="ploeg-runs-older"${busy ? ' disabled aria-busy="true"' : ''}>${busy ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">${view.rangeFilling ? 'Reaching the start of the range' : 'Load older'}</span></button>`;
+}
+
+const zoomOutLabel = icon => `${icon('zoom-out')}<span class="button-label">Zoom out</span>`;
+
+function sinceNotice(filter, helpers, now) {
+  const { escape } = helpers;
+  const rest = buildHash('runs', { ...filter, since: '' });
+  return `<p class="runs-since"><span>Finished Runs ${escape(sinceLabel(filter.since, now).replace(/^Since/, 'since'))}</span>${linkButton('Show every finished Run', `#${rest}`, helpers, 'x')}</p>`;
 }
 
 function briefMarkup(text) {
   const brief = String(text || '').trim();
   if (!brief) return '<p class="subtle proposal-brief-empty">No brief reported.</p>';
   const paragraphs = brief.split(/\n\s*\n/);
-  if (brief.length <= 480 || paragraphs.length < 2) return `<div class="prose proposal-brief">${markdown(brief)}</div>`;
-  return `<div class="prose proposal-brief">${markdown(paragraphs[0])}</div>${ui.disclosure({ summary: 'Read the full brief', body: `<div class="prose">${markdown(paragraphs.slice(1).join('\n\n'))}</div>`, plain: true })}`;
+  if (brief.length <= 480 || paragraphs.length < 2) return `<div data-private class="prose proposal-brief">${markdown(brief)}</div>`;
+  return `<div data-private class="prose proposal-brief">${markdown(paragraphs[0])}</div>${ui.disclosure({ summary: 'Read the full brief', body: `<div data-private class="prose">${markdown(paragraphs.slice(1).join('\n\n'))}</div>`, plain: true })}`;
 }
 
 function repositoryMarkup(item, escape, { explain = false } = {}) {

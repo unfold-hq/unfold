@@ -33,18 +33,22 @@ Terms: a **Work Item** is Ploeg's copy of a ticket. A **Shift** is one Team's wh
 2. Start from a writer followed by a reviewer, with a small fix loop:
 
    ```yaml
-   teams:
-     pilot:
-       assignees: [pilot-agent]
-       plan:
-         pool: "6"
+   config:
+     teams:
+       pilot:
+         assignees: [pilot-agent]
+   executor:
+     teams:
+       - name: pilot
+         model: litellm_proxy/<a model your gateway serves>
+         budget: "6"
          maxFixRounds: 1
-         rounds:
+         plan:
            - roles: [{name: builder, writes: true, cap: "3.00"}]
            - roles: [{name: reviewer, writes: false, cap: "0.75"}]
    ```
 
-   The keys and the matching `executor.teams` entry are described in [assign work to an agent](assign-work-to-an-agent.md#configure-the-board-and-team).
+   These are values of the Ploeg chart; under the Unfold chart they go below `ploeg:`. The keys are described in [assign work to an agent](assign-work-to-an-agent.md#configure-the-board-and-team).
 3. Give the reviewer a model from a different family than the writer when you can. A reviewer on the writer's own model is close to grading itself ([benchmark research, §3.8](../../apps/ploeg/docs/research/2026-08-08-benchmarking-the-loop.md)).
 4. Set the pool so that ten times the pool is an amount you accept losing. With the example, the worst case for the batch is $60.00.
 5. Write down what you run: the ploegd version, the Team's models, harness, plan, `pool` and `maxFixRounds`, and the Git commit of Ploeg's desired state. They go in the record header.
@@ -73,7 +77,7 @@ Record one row per Work Item. Read the values from the Work Item's page in Unfol
 | `rework` | `none`, `owner-<minutes>` for edits you made, or `reassigned-<count>` for send-backs | You |
 | `notes` | What went wrong or surprised you, in one line | You |
 
-ploegd settles a Run's spend from LiteLLM's spend logs after `PLOEG_LLM_SETTLE_AFTER`, 15 minutes by default. Until then the amount counts as reserved. Write `settled_usd` only after settlement; if an amount stays reserved, record it with a `reserved` note.
+ploegd settles a Run's spend from LiteLLM's spend logs after `PLOEG_LLM_SETTLE_AFTER`, 15 minutes by default. Until then the amount counts as held. Write `settled_usd` only after settlement; if an amount stays held, record it with a `reserved` note.
 
 Count a send-back and its new Shift in the same row: add the Rounds and spend of every Shift, and your review minutes for every pass.
 

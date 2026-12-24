@@ -1,5 +1,5 @@
 /** The single mutable state object every view reads and writes. */
-export const state = { deliveryRequest: 0, delivery: null, deliveryError: '', deliveryBusy: false, evidenceScroll: {}, bootstrap: null, sessions: [], session: null, events: [], permissions: [], view: 'now', focusHeading: false, counts: { waiting: null, review: null, needsYou: null, proposed: null, running: null, sessions: null }, ploegStatus: null, sessionExpired: false, epoch: 0, now: { data: null, error: null, loading: false, request: 0 }, tab: 'stream', filter: 'all', search: '', draft: '', stream: null, online: true, busy: false, refreshTimer: null, toastTimer: null, ploeg: null, ploegLane: null, ploegDetail: null, ploegDetailError: '', ploegDetailLoading: false, ploegLoading: false, ploegRequest: 0, ploegTeams: null, ploegTimer: null, ploegSummary: { window: '24h', data: null, error: null, loading: false }, ploegFeed: { events: null, nextCursor: null, team: '', kind: '', error: null, loading: false, refreshedAt: null, demo: false }, ploegRuns: { runs: null, nextBefore: null, filter: {}, error: null, loading: false, demo: false }, ploegProposed: { items: null, error: null, loading: false, busy: false, demo: false, truncated: false }, health: null, taskSourceId: '', tasks: [], task: null, taskPage: 1, taskNextPage: null, taskSearch: '', taskLoading: false, taskPreviewLoading: false, taskError: '', taskPreviewError: '', taskChanged: false, taskDraft: null, taskRequest: 0, previewRequest: 0, taskImporting: false };
+export const state = { deliveryRequest: 0, delivery: null, deliveryError: '', deliveryPublishError: '', deliveryBusy: false, evidenceScroll: {}, bootstrap: null, sessions: [], session: null, events: [], permissions: [], view: 'now', focusHeading: false, counts: { waiting: null, review: null, needsYou: null, proposed: null, refused: null, running: null, sessions: null }, stoppedWork: new Set(), nowSnoozes: undefined, ploegStatus: null, statusSignal: null, ploegContract: null, reportUpdates: 0, myReports: [], sessionExpired: false, epoch: 0, now: { data: null, error: null, loading: false, request: 0 }, tab: 'stream', filter: 'all', search: '', draft: '', stream: null, online: true, busy: false, refreshTimer: null, toastTimer: null, ploeg: null, ploegLane: null, ploegDetail: null, ploegDetailError: '', ploegDetailLoading: false, ploegLoading: false, ploegRequest: 0, ploegTeams: null, ploegTimer: null, ploegSummary: { window: '7d', data: null, error: null, loading: false }, ploegFeed: { events: null, nextCursor: null, team: '', kind: '', error: null, loading: false, refreshedAt: null, demo: false }, ploegRuns: { runs: null, nextBefore: null, filter: {}, error: null, loading: false, demo: false }, ploegProposed: { items: null, error: null, loading: false, busy: false, demo: false, truncated: false }, health: null, taskSourceId: '', tasks: [], task: null, taskPage: 1, taskNextPage: null, taskSearch: '', taskLoading: false, taskPreviewLoading: false, taskError: '', taskPreviewError: '', taskChanged: false, taskDraft: null, taskRequest: 0, previewRequest: 0, taskImporting: false };
 
 const forgetters = new Set();
 
@@ -21,16 +21,17 @@ export function forgetUserData() {
   state.epoch++;
   const now = state.now || {};
   state.now = Object.assign(now, { data: null, error: null, loading: false, refreshing: false, shown: null, since: undefined, caughtUp: false, hiddenAt: null, keepFocus: false, summary: { data: null, error: null }, request: (now.request || 0) + 1, summaryRequest: (now.summaryRequest || 0) + 1 });
+  state.reportUpdates = 0; state.myReports = [];
   state.ploeg = null; state.ploegDetail = null; state.ploegDetailError = ''; state.ploegTeams = null; state.ploegLane = null; state.ploegRequest++;
-  state.ploegSummary = { window: '24h', data: null, error: null, loading: false };
+  state.ploegSummary = { window: '7d', data: null, error: null, loading: false };
   state.ploegFeed = { events: null, nextCursor: null, team: '', kind: '', error: null, loading: false, refreshedAt: null, demo: false };
   state.ploegRuns = { runs: null, nextBefore: null, filter: {}, error: null, loading: false, demo: false };
   state.ploegProposed = { items: null, error: null, loading: false, busy: false, demo: false, truncated: false };
   state.sessions = []; state.session = null; state.events = []; state.permissions = [];
   state.tasks = []; state.task = null; state.taskDraft = null;
   state.links = null; state.models = null;
-  state.deliveryRequest++; state.delivery = null; state.deliveryError = ''; state.deliveryBusy = false;
-  state.counts = { waiting: null, review: null, needsYou: null, proposed: null, running: null, sessions: null }; state.ploegStatus = null;
+  state.deliveryRequest++; state.delivery = null; state.deliveryError = ''; state.deliveryPublishError = ''; state.deliveryBusy = false;
+  state.counts = { waiting: null, review: null, needsYou: null, proposed: null, refused: null, running: null, sessions: null }; state.stoppedWork = new Set(); state.nowSnoozes = undefined; state.ploegStatus = null; state.statusSignal = null; state.ploegContract = null;
   for (const reset of forgetters) { try { reset(); } catch {} }
 }
 

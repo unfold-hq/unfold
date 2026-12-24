@@ -1,6 +1,8 @@
+import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actorName, auditActor, auditEvent, displayState, tileDetail, unreportedOutcome, checkpointPhase, checkpointPhases, failureNote, failureReason, failureReasons, runFailure, runFailureText, runOutcome, runOutcomes, runState, runStates, sessionNeedsYou, sessionStatus, sessionStatuses, stateMeta, tones, verdict, verdicts, workItemState, workItemStates } from '../public/core/states.js';
+import { money } from '../public/core/format.js';
 import { stateBadge } from '../public/core/ui.js';
 import { labels, statusLabel } from '../public/core/lookup.js';
 import { icons } from '../public/core/icons.js';
@@ -22,10 +24,11 @@ test('every state has a label, a design-system tone and a known glyph, so status
 });
 
 test('Work Item states use the one vocabulary: Needs you, Ready for review, Done and never Merged', () => {
-  assert.deepEqual(Object.keys(workItemStates).filter(key => !workItemStates[key].derived).sort(), ['awaiting_review', 'done', 'ingested', 'leased', 'needs_human', 'proposed', 'queued', 'stale', 'withdrawn']);
+  assert.deepEqual(Object.keys(workItemStates).filter(key => !workItemStates[key].derived).sort(), ['active', 'awaiting_review', 'done', 'ingested', 'leased', 'needs_human', 'proposed', 'queued', 'stale', 'withdrawn']);
   assert.deepEqual([workItemStates.rejected.label, workItemStates.rejected.tone, workItemStates.rejected.glyph], ['Rejected', 'neutral', 'circle-slash']);
   const read = key => [workItemStates[key].label, workItemStates[key].tone];
   assert.deepEqual(read('proposed'), ['Proposed', 'neutral']);
+  assert.deepEqual(read('active'), read('leased'), 'Ploeg\'s newer name for leased reads the same: Running');
   assert.deepEqual(read('ingested'), ['Received', 'neutral']);
   assert.deepEqual(read('queued'), ['Queued', 'neutral']);
   assert.deepEqual(read('leased'), ['Running', 'live']);
@@ -40,9 +43,9 @@ test('Work Item states use the one vocabulary: Needs you, Ready for review, Done
 });
 
 test('Run states, outcomes and agent verdicts read in plain words, and agent review never reads as human review', () => {
-  assert.deepEqual(Object.values(runStates).map(meta => meta.label), ['Pending', 'Running', 'Finished']);
+  assert.deepEqual(Object.values(runStates).map(meta => meta.label), ['Pending', 'Running', 'Stopped', 'Finished']);
   assert.deepEqual(Object.fromEntries(Object.entries(runOutcomes).map(([key, meta]) => [key, meta.label])), {
-    pr_opened: 'Opened a pull request', pr_updated: 'Updated the pull request', no_change_needed: 'No change needed', follow_up_created: 'Created follow-up work', issue_updated: 'Updated the tracker item', stuck: 'Stuck', failed: 'Failed',
+    pr_opened: 'Opened a pull request', pr_updated: 'Updated the pull request', no_change_needed: 'No change needed', follow_up_created: 'Created follow-up work', issue_updated: 'Updated the tracker item', stuck: 'Stuck', yielded: 'Stopped for a person', failed: 'Failed',
   });
   assert.equal(verdict('approve').label, 'Agent review: approve');
   assert.equal(verdict('request_changes').label, 'Agent review: changes requested');
@@ -73,6 +76,7 @@ test('session statuses keep their labels, with the review decision and failure f
   assert.equal(statusLabel({ status: 'failed' }), 'Failed');
   assert.deepEqual(['waiting_input', 'failed', 'interrupted', 'completed', 'running', 'queued', 'paused', 'cancelled'].filter(status => sessionNeedsYou({ status })), ['waiting_input', 'failed', 'interrupted', 'completed']);
   assert.equal(sessionNeedsYou({ status: 'completed', review: { decision: 'accepted' } }), false);
+  assert.equal(sessionNeedsYou({ status: 'failed', workItemClosedAt: '2026-10-10T13:20:56Z' }), false, 'a failed session whose Work Item was closed waits on nobody');
 });
 
 test('a prefixed key picks its kind, an unprefixed key prefers Work Item states, and an unknown key is humanized', () => {
@@ -110,7 +114,7 @@ test('verdicts have a short form for a reviewer’s own cell that still never sa
 
 test('outcomes have a short form that fits one line of a Round ladder cell', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(runOutcomes).map(([key, meta]) => [key, meta.short])), {
-    pr_opened: 'PR opened', pr_updated: 'PR updated', no_change_needed: 'No change', follow_up_created: 'Follow-up created', issue_updated: 'Tracker updated', stuck: 'Stuck', failed: 'Failed',
+    pr_opened: 'PR opened', pr_updated: 'PR updated', no_change_needed: 'No change', follow_up_created: 'Follow-up created', issue_updated: 'Tracker updated', stuck: 'Stuck', yielded: 'Taken over', failed: 'Failed',
   });
   assert(Object.values(runOutcomes).every(meta => meta.short.length <= 17));
 });
@@ -118,7 +122,7 @@ test('outcomes have a short form that fits one line of a Round ladder cell', () 
 test('a failure reads as its cause, and only a live Work Item is said to retry', () => {
   assert.equal(failureNote('lease_lost'), 'Cause: infrastructure, not the agent. Ploeg retries it automatically. If it keeps happening, check the nodes and the network.');
   assert.equal(failureNote('lease_lost', { live: false }), 'Cause: infrastructure, not the agent. If it keeps happening, check the nodes and the network.');
-  assert.equal(failureNote('agent_error', { live: false }), 'Cause: the agent harness exited with an error. Read its log tail. Fix the brief, the model or the harness.');
+  assert.equal(failureNote('agent_error', { live: false }), 'Cause: the agent exited with an error. Read the last lines it printed, then fix the brief or the agent setup, or pick another model.');
   assert.equal(failureNote('timeout'), 'Cause: the harness time limit. Split the ticket or raise the timeout.', 'agent-side failures never promise a retry');
   assert.equal(failureNote('idle'), 'Cause: the harness printed nothing and made no model call for its idle timeout. Read its log tail. A hung command or an unanswered prompt is the usual cause. Raising the idle timeout only delays the stop.', 'silence is not advised as a time limit');
   assert.equal(failureNote(null), '');
@@ -150,6 +154,28 @@ test('other agent_error Runs and other failures keep their table wording', () =>
   assert.equal(runFailure({ failureReason: 'agent_error', summary: 'it said acp idle watchdog stopped the agent' }), failureReason('agent_error'), 'only a summary that starts with the watchdog wording counts');
 });
 
+test('a Run the gateway stopped at its own key budget reads as a spent allowance, with the raw output kept', () => {
+  const stuckReason = 'last agent message: Error: Conversation run failed: litellm.BadRequestError: Litellm_proxyException - Budget has been exceeded! Key=ploeg-102a5e92369d (sk-...60nw) Current cost: 2.041772616, Max budget: 2.0\nConversation logs are stored at: /mnt/x | stderr: agent.py:579 in prompt';
+  for (const failureReason of ['agent_error', 'budget']) {
+    const run = { failureReason, summary: 'acp agent exited before answering the prompt', stuckReason };
+    const meta = runFailure(run);
+    assert.equal(meta.label, 'The Run spent its model allowance');
+    assert.equal(meta.key, 'budget');
+    assert.equal(meta.foldOutput, true);
+    assert.equal(failureNote(meta), 'Cause: the Run used up the model allowance Ploeg authorized for it. Split the ticket or raise the Role’s per-Run allowance, then retry the Work Item.');
+    assert.deepEqual(runFailureText(run), { reason: `It spent ${money(2.041772616)} of the ${money(2)} Ploeg authorized for it, so the model gateway refused its next call and the agent stopped.`, output: stuckReason, outputLabel: 'What the agent printed' });
+  }
+  assert.equal(runFailureText({ failureReason: 'agent_error', stuckReason: 'ExceededBudget: Key over 1d budget' }).reason, 'It spent the model allowance Ploeg authorized for it, so the model gateway refused its next call and the agent stopped.');
+});
+
+test('a Run the gateway stopped at a shared budget reads as a spent shared budget', () => {
+  const run = { failureReason: 'agent_error', stuckReason: 'litellm.BadRequestError: Budget has been exceeded! Team=delivery Current cost: 50.1, Max budget: 50.0' };
+  assert.equal(runFailure(run).key, 'shared_budget_spent');
+  assert.equal(runFailure(run).label, failureReason('shared_budget_spent').label);
+  assert.equal(runFailureText(run).output, run.stuckReason);
+  assert.match(runFailureText(run).reason, /shared LiteLLM budget is spent/);
+});
+
 test('checkpoint phases read as what the Run did', () => {
   assert.equal(checkpointPhase('pr_opened').label, 'Opened a pull request');
   assert.equal(checkpointPhase('branch_created').label, 'Created the branch');
@@ -173,9 +199,10 @@ test('audit events read in plain words from their action and kept detail, and un
   assert.equal(label('lease.expired'), 'Worker stopped responding · Ploeg retries');
   assert.equal(auditEvent({ action: 'run.claimed', detail: { role: 'implementer', round: 2, writes: true, authorizedUsd: 1.5 } }).detail, 'Up to US$\u00a01,50 authorized');
   assert.equal(label('work_item.proposed'), 'Proposed by an agent');
+  assert.equal(label('operator.work_item.admitted'), 'Handed to the Team');
   assert.deepEqual(auditEvent({ action: 'work_item.rejected', detail: { reason: 'duplicate of DEMO-3' } }), { label: 'Rejected', tone: 'neutral', glyph: 'circle-slash', detail: 'Duplicate of DEMO-3' });
   assert.deepEqual([label('work_item.withdrawn', { reason: 'withdrawn_unassigned' }), auditEvent({ action: 'work_item.withdrawn', detail: { reason: 'withdrawn_unassigned' } }).detail], ['Withdrawn', 'The task was unassigned from the Team.']);
-  assert.deepEqual([label('shift.closed', { reason: 'fix_round_cap_reached' }), auditEvent({ action: 'shift.closed', detail: { reason: 'fix_round_cap_reached' } }).detail], ['Shift closed', 'The fix Rounds ran out']);
+  assert.deepEqual([label('shift.closed', { reason: 'fix_round_cap_reached' }), auditEvent({ action: 'shift.closed', detail: { reason: 'fix_round_cap_reached' } }).detail], ['Attempt closed', 'The fix Rounds ran out']);
   assert.equal(label('checkpoint.written', { phase: 'smoke_tested' }), 'Checkpoint: smoke tested');
   assert.equal(label('delivery.publication_confirmed'), 'Publication confirmed');
   assert.equal(label('checkpoint.written', { phase: 'pr_opened' }), 'Opened a pull request');
@@ -186,6 +213,37 @@ test('audit events read in plain words from their action and kept detail, and un
   assert.equal(label('llm.unknown'), 'Spend could not be settled');
   assert.equal(label('something.new_here'), 'Something: new here');
   assert.equal(auditEvent(null).label, 'Event');
+});
+
+test('requeues, routing, epics, pull request, comment, deploy and Ask events read in plain words with their detail', () => {
+  const read = (action, detail = {}) => { const { label, detail: line } = auditEvent({ action, detail }); return [label, line]; };
+  assert.deepEqual(read('work_item.requeued', { from_round: 2, note: 'retry with the new brief' }), ['Queued for a new attempt', 'From Round 2 · Retry with the new brief']);
+  assert.deepEqual(read('work_item.requeued', { from_round: 1 }), ['Queued for a new attempt', '']);
+  assert.deepEqual(read('work_item.route_refused', { reason: 'the task has no repo/ label' }), ['The task could not be routed to a repository', 'The task has no repo/ label']);
+  assert.deepEqual(read('work_item.epics_seen', { epics: ['12', '40'] }), ['The task’s epics changed', 'Now under 12, 40']);
+  assert.deepEqual(read('work_item.epics_seen', { epics: [] }), ['The task’s epics changed', 'No longer under an epic']);
+  assert.deepEqual(read('work_item.dependencies_seen', { waiting_for: ['VIK-12', 'VIK-40'] }), ['The task’s blockers changed', 'Waiting for VIK-12, VIK-40']);
+  assert.deepEqual(read('work_item.dependencies_seen', { waiting_for: [] }), ['The task’s blockers changed', 'No longer waiting for another task']);
+  assert.deepEqual(read('work_item.premise_checked', { verdict: 'proceed', reason: 'the task is clear' }), ['Checked before starting: ready to go', 'The task is clear']);
+  assert.deepEqual(read('work_item.premise_checked', { verdict: 'ask', reason: 'unclear target', question: 'which repository?' }), ['Checked before starting: a question for you', 'Which repository?']);
+  assert.deepEqual(read('work_item.premise_checked', { verdict: 'skipped', reason: 'the model did not answer' }), ['The check before starting was skipped', 'The model did not answer']);
+  assert.equal(auditEvent({ action: 'work_item.premise_checked', detail: { verdict: 'too_big' } }).tone, 'attention');
+  assert.deepEqual(read('pull_request.conflicted', { number: 7 }), ['The pull request has a merge conflict', 'Pull request #7']);
+  assert.equal(auditEvent({ action: 'pull_request.conflicted' }).tone, 'attention');
+  assert.deepEqual(read('pull_request.mergeable', { number: 7 }), ['The merge conflict is resolved', 'Pull request #7']);
+  assert.deepEqual(read('pull_request.reverted', { pr: 7 }), ['The merged pull request was reverted', 'Pull request #7']);
+  assert.deepEqual(read('pull_request_comment.upserted', { number: 7, created: true }), ['Comment posted on the pull request', 'Pull request #7']);
+  assert.deepEqual(read('pull_request_comment.upserted', { number: 7, created: false }), ['Comment posted on the pull request', 'Replaced its earlier version']);
+  assert.deepEqual(read('pull_request_comment.deleted', { number: 7 }), ['Comment removed from the pull request', 'Pull request #7']);
+  assert.deepEqual(read('deploy.recorded', { environment: 'production', repo: 'acme/unfold' }), ['Deployed to production', 'acme/unfold']);
+  assert.deepEqual(read('ask.admitted', { budgetUsd: 0.02 }), ['Asked a model about this work', 'Up to US$\u00a00,02 from the Ask Allowance']);
+  assert.deepEqual(read('ask.finished'), ['Ask finished', '']);
+});
+
+test('a Run that leaked a credential says to rotate it and read the pushed commits', () => {
+  const meta = failureReason('credential_leak');
+  assert.deepEqual([meta.label, meta.tone, meta.infra, meta.retries], ['The Run leaked a credential', 'danger', false, false]);
+  assert.match(failureNote('credential_leak', { live: false }), /^Cause: one of the Run’s credentials appeared in a forge request or a pushed commit\. Rotate the credential\./);
 });
 
 test('actors are named in plain words, and the signed-in operator reads as You', () => {

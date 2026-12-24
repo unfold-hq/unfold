@@ -40,7 +40,7 @@ export function sampleCard(finish, now = Date.now()) {
   const card = {
     workItemId: 'sample', title: 'Show the delivery window on the order summary', externalRef: 'SAMPLE-1', url: '', team: 'delivery',
     target: { forge: 'forgejo', owner: 'acme', repo: 'webshop' }, style: { skin: 'forge', theme: null }, state: 'merged', rarity: null, finish: 'matte', grade: null, condition: null,
-    steward: { name: 'Sam K.', source: 'merged_by' }, roster: [{ name: 'Sam K.', roles: ['merger'] }], crew: [{ role: 'builder', writes: true, runs: 2 }, { role: 'reviewer', writes: false, runs: 1 }],
+    steward: { name: 'Sam K.', source: 'merged_by' }, roster: [{ name: 'Sam K.', roles: ['merger'] }], roles: [{ role: 'builder', writes: true, runs: 2 }, { role: 'reviewer', writes: false, runs: 1 }],
     plays: [{ number: 12, url: '', state: 'merged', shiftId: null, branch: '', headSha: '', mergeCommitSha: '', mergedAt: merged, mergedBy: 'Sam K.', closedAt: null, additions: 42, deletions: 7, changedFiles: 3, ci: null, reviews: [], deployments: [{ environment: 'production', firstDeployedAt: at, sha: '', url: '' }] }],
     totals: { costStatus: 'not_reported', usageComplete: null, runs: 3, failedRuns: 0, rounds: 1, shifts: 1 },
     events: [], deployments: [], release: { at, source: 'deploy', environment: 'production' }, demo: true,
@@ -187,7 +187,7 @@ function identity() {
   const fixed = Boolean(designer.base);
   return `<div class="designer-grid">
     <div class="field"><label class="field-label" for="designer-name">Name</label><input id="designer-name" type="text" maxlength="80" value="${escape(draft.name)}" placeholder="Acme 2026" data-designer-field="name"${disabledAttr()}></div>
-    <div class="field"><label class="field-label" for="designer-id">Theme id</label><input id="designer-id" type="text" maxlength="64" value="${escape(draft.id)}" placeholder="acme" pattern="[a-z0-9][a-z0-9-]*" data-designer-field="id"${fixed || !editable() ? ' disabled' : ''} aria-describedby="designer-id-hint"><span class="field-hint" id="designer-id-hint">What a Work Target names as cardStyle.theme. Lowercase letters, digits and dashes.</span></div>
+    <div class="field"><label class="field-label" for="designer-id">Theme id</label><input id="designer-id" type="text" maxlength="64" value="${escape(draft.id)}" placeholder="acme" pattern="[a-z0-9][a-z0-9-]*" data-designer-field="id"${fixed || !editable() ? ' disabled' : ''} aria-describedby="designer-id-hint"><span class="field-hint" id="designer-id-hint">What a repository’s card style names as its theme. Lowercase letters, digits and dashes.</span></div>
   </div>
   <fieldset class="field"><legend class="field-label">Skin</legend><div class="designer-choices">${skins().map(skin => radio('extends', skin.id, skin.name, draft.extends === skin.id)).join('')}</div></fieldset>`;
 }
@@ -250,15 +250,15 @@ function actions() {
 
 function snippet() {
   const id = designer.draft.id || '<theme id>';
-  return `config:\n  targets:\n    <target key>:\n      repo: <owner>/<repository>\n      cardStyle:\n        skin: ${designer.draft.extends}\n        theme: ${id}`;
+  return `"cards": {\n  "rules": {\n    "repositories": {\n      "<owner>/<repository>": {\n        "style": { "skin": "${designer.draft.extends}", "theme": "${id}" }\n      }\n    }\n  }\n}`;
 }
 
 function useCard() {
   const json = JSON.stringify(themeDocument(designer.draft, rulesOf(designer.draft.extends)), null, 2);
   return `<section class="card settings-card" aria-labelledby="designer-use-title"><header class="card-header"><h2 class="card-title" id="designer-use-title">Use it for a project</h2></header><div class="card-body designer-body">
-    <p>Ploeg decides which Work Target gets which look. Add <code>cardStyle</code> to the target in Ploeg’s configuration (Unfold does not change Ploeg’s config) and its Run cards draw with this theme.</p>
-    <pre class="designer-code" tabindex="0" aria-label="Ploeg configuration"><code>${escape(snippet())}</code></pre>
-    <details class="designer-json"><summary>Theme JSON (format v1)</summary><pre class="designer-code" tabindex="0"><code>${escape(json)}</code></pre>${act('', { label: 'Copy theme JSON', size: 'sm', action: 'designer-copy', icon: 'copy' })}</details>
+    <p>Unfold decides which repository gets which look. Add this <code>style</code> to the repository under <code>cards.rules.repositories</code> in Unfold’s configuration and restart Unfold; its Run cards then draw with this theme.</p>
+    <pre data-private class="designer-code" tabindex="0" aria-label="Unfold configuration"><code>${escape(snippet())}</code></pre>
+    <details class="designer-json"><summary>Theme JSON (format v1)</summary><pre data-private class="designer-code" tabindex="0"><code>${escape(json)}</code></pre>${act('', { label: 'Copy theme JSON', size: 'sm', action: 'designer-copy', icon: 'copy' })}</details>
     <p class="meta">A theme saved here lives in Unfold’s store. To manage themes as files instead, put this JSON in the mounted themes folder (cardThemes.directory).</p>
   </div></section>`;
 }
@@ -275,9 +275,9 @@ function artCard() {
   } else if (art.demo) {
     generator = callout({ tone: 'neutral', icon: 'info', title: 'Art generation is off in the demo', body: 'The demo never calls a model. Paste a shader below to try the forge with your own art.' });
   } else if (!art.configured) {
-    generator = callout({ tone: 'neutral', icon: 'info', title: 'Art generation is not set up', body: `<p>An administrator can let Unfold ask a model for art through an OpenAI-compatible endpoint, such as the LiteLLM gateway with a low-budget virtual key made for Unfold (never the master key). Add this to Unfold’s configuration and set the key in <code>UNFOLD_CARD_ART_KEY</code>:</p><pre class="designer-code"><code>${escape('"cardThemes": {\n  "ai": {\n    "baseUrl": "https://litellm.example/v1",\n    "model": "claude-sonnet",\n    "keyEnv": "UNFOLD_CARD_ART_KEY"\n  }\n}')}</code></pre><p>Until then, paste a shader below.</p>` });
+    generator = callout({ tone: 'neutral', icon: 'info', title: 'Art generation is not set up', body: `<p>An administrator can let Unfold ask a model for art through an OpenAI-compatible endpoint, such as the LiteLLM gateway with a low-budget virtual key made for Unfold (never the master key). Add this to Unfold’s configuration and set the key in <code>UNFOLD_CARD_ART_KEY</code>:</p><pre data-private class="designer-code"><code>${escape('"cardThemes": {\n  "ai": {\n    "baseUrl": "https://litellm.example/v1",\n    "model": "claude-sonnet",\n    "keyEnv": "UNFOLD_CARD_ART_KEY"\n  }\n}')}</code></pre><p>Until then, paste a shader below.</p>` });
   } else generator = '';
-  const log = designer.log.length ? `<ol class="designer-log" aria-label="Attempts">${designer.log.map(step => `<li data-ok="${step.ok}"><span><b>Attempt ${escape(step.attempt)}</b> ${escape(step.ok ? 'compiled' : 'did not compile')}</span>${step.log ? `<pre>${escape(step.log.slice(0, 1200))}</pre>` : ''}</li>`).join('')}</ol>` : '';
+  const log = designer.log.length ? `<ol class="designer-log" aria-label="Attempts">${designer.log.map(step => `<li data-ok="${step.ok}"><span><b>Attempt ${escape(step.attempt)}</b> ${escape(step.ok ? 'compiled' : 'did not compile')}</span>${step.log ? `<pre data-private>${escape(step.log.slice(0, 1200))}</pre>` : ''}</li>`).join('')}</ol>` : '';
   const paste = `<div class="field"><label class="field-label" for="designer-shader">Shader code</label><textarea id="designer-shader" class="designer-shader" rows="10" spellcheck="false" data-designer-field="shaderCode"${disabledAttr()} placeholder="vec3 art_custom(vec2 uv, float t) { … }">${escape(designer.shaderCode)}</textarea><span class="field-hint">GLSL ES 3.0 that defines vec3 art_custom(vec2 uv, float t), with no uniforms, textures, directives or main. Up to 16 KiB.</span></div>
     ${editable() ? `<div class="designer-actions">${button({ label: 'Compile and use', action: 'designer-compile', icon: 'check', busy: designer.busy === 'compile', disabled: Boolean(designer.busy) && designer.busy !== 'compile' })}</div>` : ''}`;
   return `<section class="card settings-card" aria-labelledby="designer-art-title"><header class="card-header"><h2 class="card-title" id="designer-art-title">Shader art</h2></header><div class="card-body designer-body">${generator}${log}${paste}</div></section>`;

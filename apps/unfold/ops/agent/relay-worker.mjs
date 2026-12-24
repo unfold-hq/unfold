@@ -20,6 +20,8 @@ const execGroups = new Set();
 const configuredGrace = Number(process.env.UNFOLD_RELAY_STOP_GRACE_MS);
 const stopGraceMs = Number.isFinite(configuredGrace) && configuredGrace >= 0 ? configuredGrace : 10_000;
 const killWaitMs = 5_000;
+const configuredRefusalGrace = Number(process.env.UNFOLD_RELAY_REFUSAL_GRACE_MS);
+const refusalGraceMs = Number.isFinite(configuredRefusalGrace) && configuredRefusalGrace >= 0 ? configuredRefusalGrace : 120_000;
 const sleep = milliseconds => new Promise(done => setTimeout(done, milliseconds));
 
 const stop = async () => {
@@ -69,7 +71,7 @@ async function stopGroup(group, graceMs = stopGraceMs) {
 }
 
 function startChild(argv, extraEnv = {}) {
-  const started = spawn(argv[0], argv.slice(1), { detached: true, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...extraEnv, UNFOLD_RELAY_TOKEN: '', UNFOLD_POOL_TOKEN: '' } });
+  const started = spawn(argv[0], argv.slice(1), { detached: true, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...extraEnv, UNFOLD_RELAY_TOKEN: '' } });
   if (started.pid) childGroups.add(started.pid);
   started.on('error', error => log(`child could not start: ${error.message}`));
   started.on('exit', code => { if (child === started) { log(`child exited with ${code ?? 'signal'}`); if (!stopping && !process.env.UNFOLD_RELAY_KEEP_ALIVE) process.exit(code ?? 1); child = undefined; } });
@@ -85,7 +87,7 @@ async function stopChild() {
 function execute(spec, signal) {
   return new Promise(resolve => {
     let stdout = ''; let stderr = ''; let finished = false; let timer;
-    const run = spawn(spec.argv[0], spec.argv.slice(1), { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...sessionEnv, ...(spec.env ?? {}), UNFOLD_RELAY_TOKEN: '', UNFOLD_POOL_TOKEN: '' }, cwd: spec.cwd ?? process.cwd() });
+    const run = spawn(spec.argv[0], spec.argv.slice(1), { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...sessionEnv, ...(spec.env ?? {}), UNFOLD_RELAY_TOKEN: '' }, cwd: spec.cwd ?? process.cwd() });
     const group = run.pid;
     if (group) execGroups.add(group);
     const finish = async (result, graceMs) => {
@@ -159,20 +161,36 @@ async function relay(request) {
   } finally { inFlight.delete(request.id); }
 }
 
+async function refusal(response) {
+  const body = await response.json().catch(() => undefined);
+  return body?.error?.code === 'revoked' ? 'revoked' : 'refused';
+}
+
 async function poll() {
   let failures = 0;
+  let refusedSince;
+  let lastReason;
   while (!stopping) {
     try {
       const response = await fetch(`${relayUrl}/requests?wait=25000`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(40_000) });
-      if (response.status === 401 || response.status === 404) { log(`relay refused the worker (HTTP ${response.status}); stopping`); void stop(); return; }
+      if (response.status === 401 || response.status === 404) {
+        if (await refusal(response) === 'revoked') { log('relay revoked the worker (HTTP 401); stopping'); void stop(); return; }
+        refusedSince ??= Date.now();
+        if (Date.now() - refusedSince >= refusalGraceMs) { log(`relay refused the worker (HTTP ${response.status}) for ${Math.round((Date.now() - refusedSince) / 1000)} s; stopping`); void stop(); return; }
+        throw new Error(`HTTP ${response.status}`);
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const batch = await response.json();
       failures = 0;
+      refusedSince = undefined;
+      lastReason = undefined;
       for (const id of batch.cancelled ?? []) inFlight.get(id)?.abort();
       for (const request of batch.requests ?? []) void relay(request);
     } catch (error) {
       failures++;
-      if (failures === 1 || failures % 10 === 0) log(`poll failed (${failures}): ${error?.cause?.code ?? error?.name ?? 'error'}`);
+      const reason = error?.cause?.code ?? (/^HTTP \d+$/.test(error?.message ?? '') ? error.message : error?.name) ?? 'error';
+      if (failures === 1 || failures % 10 === 0 || reason !== lastReason) log(`poll failed (${failures}): ${reason}`);
+      lastReason = reason;
       await new Promise(done => setTimeout(done, Math.min(10_000, 500 * failures)));
     }
   }
@@ -180,15 +198,16 @@ async function poll() {
 
 async function bootstrap() {
   const poolUrl = process.env.UNFOLD_POOL_URL;
-  const poolToken = process.env.UNFOLD_POOL_TOKEN;
+  const tokenFile = process.env.UNFOLD_POOL_TOKEN_FILE ?? '/var/run/secrets/unfold-relay/token';
   const pod = process.env.UNFOLD_POD_NAME ?? hostname();
-  if (!poolUrl || !poolToken) { log('UNFOLD_RELAY_URL and UNFOLD_RELAY_TOKEN, or UNFOLD_POOL_URL and UNFOLD_POOL_TOKEN, are required'); process.exit(64); }
+  if (!poolUrl) { log('UNFOLD_RELAY_URL and UNFOLD_RELAY_TOKEN, or UNFOLD_POOL_URL and a projected pod token, are required'); process.exit(64); }
   log(`warm worker ${pod} waiting for an assignment from ${new URL(poolUrl).origin}`);
   let failures = 0;
   while (!stopping) {
     try {
-      const response = await fetch(`${poolUrl}/claim?pod=${encodeURIComponent(pod)}&wait=25000`, { headers: { authorization: `Bearer ${poolToken}` }, signal: AbortSignal.timeout(40_000) });
-      if (response.status === 401) { log('pool token rejected; stopping'); process.exit(65); }
+      const podToken = readFileSync(tokenFile, 'utf8').trim();
+      const response = await fetch(`${poolUrl}/claim?pod=${encodeURIComponent(pod)}&wait=25000`, { headers: { authorization: `Bearer ${podToken}` }, signal: AbortSignal.timeout(40_000) });
+      if (response.status === 401 || response.status === 403) { log(`pod token rejected (HTTP ${response.status}); stopping`); process.exit(65); }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const { assignment } = await response.json();
       failures = 0;

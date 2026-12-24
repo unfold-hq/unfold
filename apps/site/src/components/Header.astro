@@ -2,7 +2,8 @@
 import { SOURCE_URL } from '../config/site.ts';
 import type { Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
-import { routePath, type RouteKey } from '../i18n/routes.ts';
+import { AUDIENCES } from '../data/catalogue.ts';
+import { AUDIENCE_ROUTES, routePath, type RouteKey } from '../i18n/routes.ts';
 import LocaleSwitcher from './LocaleSwitcher.astro';
 import Lockup from './Lockup.astro';
 import ThemeToggle from './ThemeToggle.astro';
@@ -16,13 +17,22 @@ const { locale, routeKey } = Astro.props;
 const t = dictionary(locale);
 const home = routePath('home', locale);
 const anchor = (id: string) => (routeKey === 'home' ? `#${id}` : `${home}#${id}`);
+const page = (key: RouteKey) => ({
+  href: routePath(key, locale),
+  current: routeKey === key,
+});
 const nav = [
-  { href: anchor('how'), label: t.nav.how },
-  { href: anchor('parts'), label: t.redesign.architecture },
-  { href: anchor('pricing'), label: t.nav.pricing },
-  { href: anchor('status'), label: t.nav.status },
-  { href: SOURCE_URL, label: t.nav.source },
+  { href: anchor('how'), label: t.nav.how, current: false },
+  { href: anchor('audiences'), label: t.nav.audiences, current: false },
+  { ...page('features'), label: t.nav.features },
+  { ...page('integrations'), label: t.nav.integrations },
+  { href: anchor('pricing'), label: t.nav.pricing, current: false },
+  { href: SOURCE_URL, label: t.nav.source, current: false },
 ];
+const audiencePages = AUDIENCES.map((audience) => ({
+  ...page(AUDIENCE_ROUTES[audience]),
+  label: t.audienceNav[audience],
+}));
 ---
 
 <header class="site-header">
@@ -34,7 +44,7 @@ const nav = [
     <nav aria-label={t.a11y.mainNav} class="site-nav">
       <ul>
         {nav.map((item) => <li>
-          <a href={item.href}>{item.label}</a>
+          <a href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>
         </li>)}
       </ul>
     </nav>
@@ -43,7 +53,12 @@ const nav = [
       <summary>{t.redesign.menu}</summary>
       <nav aria-label={t.a11y.mainNav}>
         <ul>
-          {nav.map((item) => <li><a href={item.href}>{item.label}</a></li>)}
+          {nav.map((item) => <li>
+            <a href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>
+          </li>)}
+          {audiencePages.map((item) => <li class="menu-audience">
+            <a href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a>
+          </li>)}
           <li><a href={anchor('signup')}>{t.nav.signup}</a></li>
         </ul>
       </nav>
@@ -126,8 +141,22 @@ const nav = [
     font-weight: var(--weight-medium);
   }
 
-  .site-nav a:hover {
+  .site-nav a:hover,
+  .site-nav a[aria-current='page'] {
     color: var(--fg);
+  }
+  .site-nav a[aria-current='page'] {
+    text-decoration: underline;
+    text-decoration-color: var(--accent-decor);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.45em;
+  }
+  .mobile-menu a[aria-current='page'] {
+    font-weight: 700;
+  }
+  .menu-audience a {
+    padding-left: 1rem;
+    color: var(--fg-muted);
   }
 
   .header-actions {
@@ -220,6 +249,17 @@ const nav = [
 </style>
 
 <script>
+  import { popOnHover } from '../brand/motion.js';
+
+  popOnHover(
+    document,
+    'a.brand, svg.lockup, .footer-signature, .brief-mark, .guard-brand, svg.mark',
+    {
+      ink: 'mark-ink',
+      fold: 'mark-accent',
+    },
+  );
+
   for (const menu of document.querySelectorAll<HTMLDetailsElement>('.mobile-menu')) {
     menu.querySelectorAll('a').forEach((link) =>
       link.addEventListener('click', () => {

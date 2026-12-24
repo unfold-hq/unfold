@@ -1,23 +1,26 @@
 min_version = "2026.9.17"
 
 [tools]
-node = "24.21.0"
-go = "1.27.1"
-helm = "4.3.0"
-uv = "0.12.23"
-"npm:@fission-ai/openspec" = "1.14.0"
-regctl = "0.11.6"
+node = "26.15.0"
+go = "1.27.3"
+helm = "4.3.1"
+uv = "0.13.7"
+"pipx:apm-cli" = "0.35.0"
+"npm:@fission-ai/openspec" = "1.16.0"
+regctl = "0.11.7"
+
+[env]
+OPENSPEC_TELEMETRY = "0"
+OPENSPEC_NO_UPDATE_CHECK = "1"
 
 [tasks.setup]
 run = [
-  "git submodule sync --recursive",
-  "git submodule update --init --recursive",
+  "python3 scripts/ploeg-contract.py fetch",
+  "python3 scripts/ploeg-contract.py chart",
   "mise trust apps/unfold/mise.toml",
-  "mise trust apps/ploeg/mise.toml",
   "mise trust apps/site/mise.toml",
   "if git remote get-url origin >/dev/null 2>&1; then git fetch --no-tags origin '+refs/notes/*:refs/notes/*'; else echo 'setup: no origin remote; imported release notes not fetched'; fi",
   "mise -C apps/unfold install",
-  "mise -C apps/ploeg install",
   "mise -C apps/site install",
   "npm --prefix apps/unfold ci --no-audit --no-fund",
   "npm --prefix apps/unfold/extensions/vscode ci --no-audit --no-fund",
@@ -26,17 +29,63 @@ run = [
 ]
 description = "Install the locked application and documentation dependencies"
 
+[tasks.setup-unfold]
+run = [
+  "python3 scripts/ploeg-contract.py fetch",
+  "python3 scripts/ploeg-contract.py chart",
+  "mise trust apps/unfold/mise.toml",
+  "mise -C apps/unfold install",
+  "npm --prefix apps/unfold ci --no-audit --no-fund",
+]
+description = "Install only what Unfold's gate group reads: the Ploeg bundle and chart, Unfold's tools and npm packages; CI's checks-unfold job runs it instead of setup"
+
+[tasks.agents-install]
+run = [
+  "apm lifecycle trust",
+  "apm install --force --no-policy",
+  "apm compile --clean",
+]
+description = "Generate the OpenSpec skills into .apm/skills, compile .apm into AGENTS.md, .claude/rules, skills, commands and hooks with APM, and record what it wrote in apm.lock.yaml"
+
+[tasks.agents-check]
+run = [
+  "apm audit --ci --no-policy",
+  """
+  set -f
+  generated="AGENTS.md */AGENTS.md apm.lock.yaml .apm/skills .agents .claude .codex .opencode"
+  snapshot="$(mktemp)"
+  cp "$(git rev-parse --git-path index)" "$snapshot"
+  trap 'rm -f "$snapshot"' EXIT
+  export GIT_INDEX_FILE="$snapshot"
+  git add --all -- $generated
+  mise run agents-install
+  drift="$(git diff --name-status -- $generated; git ls-files --others --exclude-standard -- $generated)"
+  if [ -n "$drift" ]; then
+    printf '%s\n' "$drift"
+    git --no-pager diff -- $generated
+    echo 'agents-check: a generated agent file differs from .apm; run mise run agents-install and commit what it writes' >&2
+    exit 1
+  fi
+  echo 'agents-check: the generated agent files match .apm'
+  """,
+]
+description = "Fail when apm audit finds hidden Unicode or a deployed file that differs from apm.lock.yaml, or when generating the OpenSpec skills and compiling .apm again changes a generated agent file"
+
 [tasks.verify]
 run = "node scripts/verify.mjs"
 description = "Run both application gates, the site gates and cross-application qualification"
 
 [tasks.brand]
 run = "node scripts/build-brand.mjs"
-description = "Regenerate Unfold's mark, lockups and tokens in docs/brand and the site's brand geometry"
+description = "Regenerate Unfold's mark, lockups and tokens in docs/brand, the site's brand geometry and both applications' copy of the brand motion"
 
 [tasks.brand-check]
 run = "node scripts/build-brand.mjs --check"
 description = "Fail when the committed brand files differ from the generator or break the mark's construction"
+
+[tasks.agent-standards]
+run = "uv run --frozen python scripts/agent-standards.py render"
+description = "Check the agent-standards catalogue and regenerate its pages in apps/unfold/docs/research/agent-standards"
 
 [tasks.integration]
 run = "node scripts/integration.mjs"
@@ -46,13 +95,47 @@ description = "Qualify standalone and Ploeg-managed execution without paid model
 run = "node scripts/eval/eval.mjs"
 description = "Compare prompt, model and harness variants on fixture Work Items; deterministic unless UNFOLD_EVAL_LIVE=1"
 
+[tasks.ploeg-contract]
+run = "python3 scripts/ploeg-contract.py fetch"
+description = "Unpack the pinned Ploeg contract bundle into apps/ploeg after verifying its digest"
+
+[tasks.ploeg-pin]
+run = "python3 scripts/ploeg-contract.py pin"
+description = "Pin a published Ploeg release: mise run ploeg-pin 0.x.y-rc.N moves the contract bundle, the Go module and the Unfold chart's ploeg dependency with its Chart.lock together"
+
 [tasks.docs-check]
 run = "uv run --frozen python scripts/docs.py --check"
-description = "Check generated models, links, agent instruction files and strict TechDocs output"
+description = "Check generated models, links and agent instruction files, then build the site with Zensical in strict mode and index it with Pagefind"
 
 [tasks.domain]
 run = "uv run --frozen python scripts/docs.py --domain"
 description = "Regenerate the domain pages and the combined glossary from the model YAML files"
+
+[tasks.integrations]
+run = "uv run --frozen python scripts/docs.py --integrations"
+description = "Check docs/integrations.yml against the pinned Ploeg and regenerate the site's integrations data from it"
+
+[tasks.ploeg-words]
+run = "node apps/unfold/scripts/ploeg-words.mjs"
+description = "Regenerate the Ploeg words reference page from docs/domain/ploeg-words.json"
+
+[tasks.proof-matrix]
+dir = "apps/unfold"
+run = "node scripts/proof-matrix.mjs"
+description = "Regenerate Unfold's integration proof matrix, apps/unfold/docs/operations/proof-matrix.md, from scripts/proof-matrix.json; fails when a claimed integration has no row"
+
+[tasks.error-codes]
+dir = "apps/unfold"
+run = "node scripts/error-codes.ts"
+description = "Regenerate Unfold's error codes page, apps/unfold/docs/contracts/error-codes.md, from src/error-catalogue.ts"
+
+[tasks.domain-check]
+run = "uv run --frozen python scripts/docs.py --domain-check"
+description = "Check the domain pages, the combined glossary, the decision register and the landscape explorer against the models and the pinned Ploeg contract; the ploeg-docs pull request check"
+
+[tasks.landscape]
+run = "node apps/unfold/scripts/build-landscape.mjs"
+description = "Rebuild the landscape explorer, which embeds the glossary, the domain rules and the landscape pages; needs Unfold's npm packages and Playwright's Chromium"
 
 [tasks.docs-decisions]
 run = "uv run --frozen python scripts/docs-decisions.py"
@@ -60,13 +143,28 @@ description = "Regenerate the decision register from the three ADR ledgers"
 
 [tasks.docs-build]
 run = "uv run --frozen python scripts/docs.py"
-description = "Build the shared and application TechDocs site"
+description = "Build the shared and application documentation site with Zensical and Pagefind into .build/site"
 
 [tasks.harness-conformance]
-dir = "apps/ploeg"
+dir = "apps/unfold/scripts/unified-demo"
 env = { PLOEG_HARNESS_CONFORMANCE = "1" }
-run = "go test -p 1 -count=1 -v -run '^TestLive' ./pkg/harness/harnesstest/"
+run = "go test -p 1 -count=1 -v -run '^TestLive' github.com/ploeg-hq/ploeg/pkg/harness/harnesstest"
 description = "Measure which instruction files each harness on PATH loads, with live model calls"
+
+[tasks.browser]
+dir = "apps/unfold"
+run = "npm run test:browser"
+description = "Run Unfold's browser flows against the deterministic demo in Chromium; UNFOLD_BROWSER_FLOWS=name,name runs some"
+
+[tasks.ahp-e2e]
+dir = "apps/unfold"
+run = "npm run ahp:e2e"
+description = "Drive the deterministic demo with Microsoft's AHP client as VS Code 1.142, VS Code 1.141, a plain AHP client and the SDK's multi-host layer; no model calls"
+
+[tasks.vscode-integration]
+dir = "apps/unfold/extensions/vscode"
+run = "npm run test:integration"
+description = "Package the VS Code extension and run it in a downloaded VS Code Stable and Insiders against a deterministic demo the suite starts; UNFOLD_VSCODE_TARGETS=stable or insiders runs one; Linux needs a display, such as xvfb-run"
 
 [tasks.demo]
 dir = "apps/unfold"
@@ -99,13 +197,13 @@ dir = "apps/unfold"
 run = "npm run demo:unified"
 description = "Run both applications and PostgreSQL with a deterministic runtime"
 
-[tasks.release-check]
-run = '''docker run --rm --platform linux/amd64 --network none -v "$PWD:/repo:ro" -w /repo --entrypoint sh harbor.webgrip.dev/webgrip/semantic-release-monorepo:0.3.4 -c 'node --test scripts/release-policy.test.cjs scripts/release-isolation.test.cjs scripts/workflow-policy.test.cjs' '''
-description = "Test release isolation and guards in the pinned release toolchain"
-
-[tasks.docs-site-check]
-run = "sh scripts/docs-site.sh"
-description = "Build and scan the Zensical publishing output in the pinned CI image"
+[tasks.release-check-github]
+run = [
+  "npm ci --prefix scripts/release-config --omit=dev --ignore-scripts --no-audit --no-fund",
+  "mise exec yq@4.54.3 -- env NODE_PATH=$PWD/scripts/release-config/node_modules node --test scripts/release-policy.test.cjs scripts/release-isolation.test.cjs scripts/github-workflow-policy.test.cjs",
+  "mise exec actionlint@1.7.12 shellcheck@0.11.0 -- actionlint",
+]
+description = "Test the GitHub Actions workflows, their release policy and release isolation with the repository's own release toolchain, then lint them"
 
 [tasks.docs-stale]
 run = "uv run --frozen python scripts/docs-stale.py"
@@ -121,7 +219,7 @@ run = "lychee --config lychee.toml README.md llms.txt docs apps/unfold/docs"
 description = "Check external links in current docs with lychee; the weekly workflow reports without blocking"
 
 [tasks.docs-vale]
-tools = { vale = "3.23.0" }
+tools = { vale = "3.26.0" }
 run = ["uv run --frozen python scripts/docs-vale.py", "vale --no-exit --glob='!**/{research,evidence,openspec,design,adr,adrs,backlog}/**' README.md docs apps/unfold/docs"]
 description = "Lint current docs against the generated Unfold vocabulary; warnings only"
 

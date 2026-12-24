@@ -1,15 +1,35 @@
 site_name: Unfold
 site_description: Units of work become review-ready pull requests written by AI agents
-site_url: https://docs.webgrip.dev/glide/
-repo_url: https://forgejo.webgrip.dev/webgrip/unfold
+site_url: https://docs.unfoldhq.dev/
+repo_url: https://github.com/unfold-hq/unfold
 edit_uri: ''
 docs_dir: .build/docs
 site_dir: .build/site
-plugins:
-  - techdocs-core:
-      use_material_search: true
+plugins: []
+theme:
+  features:
+    - content.tabs.link
+    - content.tooltips
+extra_css:
+  - assets/integrations.css
+extra_javascript:
+  - assets/integrations.js
 nav:
   - Start here: index.md
+  - Get started:
+      - Pick your path: get-started/index.md
+      - Evaluate Unfold: get-started/evaluate.md
+      - Run your own installation: get-started/self-host.md
+      - Use Unfold day to day: get-started/use-unfold.md
+      - Hosted Unfold for agencies (proposed): get-started/agency.md
+      - Contribute to Unfold: get-started/contribute.md
+  - Onboarding per integration:
+      - Overview: onboarding/index.md
+      - GitLab: onboarding/gitlab.md
+      - ClickUp: onboarding/clickup.md
+      - VS Code: onboarding/vscode.md
+      - Claude Code: onboarding/claude-code.md
+      - Open WebUI: onboarding/open-webui.md
   - Try it:
       - Both applications (demo): workflows/local-demo.md
       - Unfold without Ploeg (demo): unfold/operations/demo.md
@@ -17,33 +37,77 @@ nav:
       - How work flows: concepts/how-work-flows.md
       - Architecture: concepts/architecture.md
       - Inside a Run: concepts/inside-a-run.md
+      - How agent code is contained: concepts/how-agent-code-is-contained.md
+      - Users and their journeys: concepts/users-and-journeys.md
+      - Connect a repository: concepts/connect-a-repository.md
+      - How Unfold connects: concepts/how-unfold-connects.md
+      - Customer environments: concepts/customer-environments.md
       - Journeys: concepts/journeys.md
       - Who Unfold is for: concepts/who-unfold-is-for.md
       - Run Cards (mostly proposed): concepts/run-cards.md
+      - Billing AI work to Clients (mostly proposed): concepts/billing-ai-work.md
   - How-to:
       - Assign work to an agent: how-to/assign-work-to-an-agent.md
       - Review an agent pull request: how-to/review-an-agent-pr.md
+      - Follow the work you handed off: how-to/follow-handed-off-work.md
       - Prepare a repository: how-to/prepare-a-repository.md
+      - Connect ClickUp: how-to/connect-clickup.md
+      - Connect GitLab (mostly planned): how-to/connect-gitlab.md
       - Run a pilot batch: how-to/run-a-pilot-batch.md
+      - Link your Claude Code sessions: how-to/link-claude-code-sessions.md
+      - Send every Claude Code session in your organisation to Unfold: how-to/send-every-claude-code-session-to-unfold.md
+      - Connect your Claude routine: how-to/connect-your-claude-routine.md
+      - Install the Unfold plugin in other clients: how-to/install-the-unfold-plugin.md
+      - Follow hand-offs as tasks in a terminal: how-to/follow-hand-offs-as-tasks-in-a-terminal.md
+      - Run agent code in a sandbox runtime: how-to/run-agent-code-in-a-sandbox-runtime.md
+      - Protect data at rest and in transit: how-to/protect-data-at-rest-and-in-transit.md
+      - Install from one settings file: how-to/install-from-one-settings-file.md
+      - Self-host the whole stack in the EU: how-to/self-host-the-whole-stack.md
+      - Set up sign-in with Zitadel: how-to/set-up-sign-in-with-zitadel.md
+      - Keep the agent-standards catalogue current: how-to/keep-the-agent-standards-catalogue-current.md
       - Operate Ploeg:
           - Overview: ploeg/index.md
           - Runbooks: ploeg/how-to/index.md
       - Operate Unfold: unfold/index.md
+      - Installation file reference: unfold/operations/installation-file.md
+      - Configuration reference: unfold/operations/configuration.md
+      - Feature flags: unfold/operations/feature-flags.md
+      - Outbound webhooks: unfold/operations/outbound-events.md
+      - "Leaving Unfold: export a Tenant": unfold/operations/leaving-unfold.md
+      - Move to Unfold's own keys: unfold/operations/unfold-owned-keys.md
+      - Receive Requests from feedback tools and email: unfold/operations/request-intake.md
+      - Get notified (ntfy and Web Push): unfold/operations/notifications.md
+      - Provision and deprovision people: unfold/operations/provision-and-deprovision-people.md
       - Set up shared execution: workflows/managed-execution.md
       - Release and live test: operations/first-cutover.md
   - Reference:
       - Glossary: reference/glossary.md
+      - Integrations: reference/integrations.md
+      - Ploeg words and screen words: reference/ploeg-words.md
       - Decisions: reference/decisions.md
       - Ploeg configuration: ploeg/reference/configuration.md
+      - Compatibility: operations/compatibility.md
       - Capability matrix: reference/capability-matrix.md
+      - Integration proof matrix: unfold/operations/proof-matrix.md
+      - Sandbox runtimes: reference/sandbox-runtimes.md
       - KPIs (proposal): reference/kpis.md
       - Run Cards works council pack: reference/run-cards-works-council-pack.md
       - Product language: domain/overview.md
       - Open questions: landscape/questions.md
   - Contribute:
+      - How work on Unfold is done: contributing/way-of-working.md
+      - How the backlog is structured: contributing/backlog-structure.md
+      - Set up a worktree: contributing/set-up-a-worktree.md
+      - Open a pull request: contributing/open-a-pull-request.md
+      - Review guide: contributing/review.md
+      - Agent instructions: contributing/agent-instructions.md
       - Documentation policy: documentation.md
       - Documentation publishing: operations/docs-publishing.md
       - CI and releases: operations/ci.md
+      - Promote a candidate to a stable release: operations/stable-releases.md
+      - Credentials: operations/credentials.md
+      - Move Unfold to its own Cloudflare account: operations/move-cloudflare-account.md
+      - Troubleshoot CI and releases: operations/ci-troubleshooting.md
       - Source and artifacts: operations/artifacts.md
       - Migration: migration.md
       - System decisions: adr/index.md

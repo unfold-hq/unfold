@@ -5,11 +5,11 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
 
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
@@ -24,8 +24,17 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
 
 READ_ATTEMPTS = 3
 COMMAND_TIMEOUT = 600
+SHOWN_ATTEMPTS = 10
+SHOWN_INTERVAL = 15
+MANIFEST_NOT_SHOWN = r'^GET \S+ returned HTTP 404'
+PUSHED_MANIFEST_NOT_SHOWN = r'failed to perform "Tag" on destination: sha256:[0-9a-f]{64}: not found'
+SIGNATURE_NOT_SHOWN = r'no signatures found'
 TRANSIENT_STATUS = {429, 500, 502, 503, 504}
 TRANSIENT_ERRORS = (http.client.IncompleteRead, http.client.RemoteDisconnected, ConnectionError, TimeoutError, urllib.error.URLError)
+GITHUB_SOURCE = 'https://github.com/unfold-hq/unfold'
+GITHUB_ISSUER = 'https://token.actions.githubusercontent.com'
+GITHUB_SIGNER = r'^https://github\.com/unfold-hq/unfold/\.github/workflows/on_release_published\.yml@refs/tags/unfold-v0\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'
+KEYLESS_IDENTITY = ('--certificate-identity-regexp', GITHUB_SIGNER, '--certificate-oidc-issuer', GITHUB_ISSUER)
 
 
 def request(url, method='GET', data=None, headers=None, missing=False):
@@ -78,6 +87,23 @@ def require_same(actual, expected, label):
         raise RuntimeError(f'{label}: expected {expected}, got {actual}; existing versions are immutable')
 
 
+def await_shown(attempt, refusal, label):
+    for remaining in reversed(range(SHOWN_ATTEMPTS)):
+        try:
+            return attempt()
+        except RuntimeError as error:
+            if not re.search(refusal, str(error)):
+                raise
+            if not remaining:
+                raise RuntimeError(f'The registry accepted {label} but still does not show it after {SHOWN_ATTEMPTS} attempts, {SHOWN_INTERVAL} seconds apart: {error}') from error
+        print(f'The registry accepted {label} but does not show it yet; trying again in {SHOWN_INTERVAL} seconds', file=sys.stderr)
+        time.sleep(SHOWN_INTERVAL)
+
+
+def published_manifest(registry, repository, reference):
+    return await_shown(lambda: registry.manifest(repository, reference), MANIFEST_NOT_SHOWN, f'{registry.host}/{repository}:{reference}')
+
+
 class Registry:
     def __init__(self, host, user='', password=''):
         self.host = host
@@ -118,53 +144,19 @@ class Registry:
             require_same(headers.get('Docker-Content-Digest', digest(data)), digest(data), 'registry content digest')
         return data
 
+    def tag(self, repository, reference, manifest):
+        headers = {**self.headers(repository, 'pull,push'), 'Content-Type': json.loads(manifest)['mediaType']}
+        request(f'https://{self.host}/v2/{repository}/manifests/{reference}', method='PUT', data=manifest, headers=headers)
+
     def blob(self, repository, reference):
         data, _ = request(f'https://{self.host}/v2/{repository}/blobs/{reference}', headers=self.headers(repository))
         require_same(digest(data), reference, 'blob digest')
         return data
 
-    def upload_blob(self, repository, data):
-        reference = digest(data)
-        headers = self.headers(repository, 'pull,push')
-        present, _ = request(f'https://{self.host}/v2/{repository}/blobs/{reference}', method='HEAD', headers=headers, missing=True)
-        if present is not None:
-            return
-        _, response = request(f'https://{self.host}/v2/{repository}/blobs/uploads/', method='POST', data=b'', headers=headers)
-        location = urllib.parse.urljoin(f'https://{self.host}', response['Location'])
-        if urllib.parse.urlsplit(location).netloc != self.host:
-            raise RuntimeError('Cross-host registry upload refused')
-        location += ('&' if '?' in location else '?') + urllib.parse.urlencode({'digest': reference})
-        request(location, method='PUT', data=data, headers={**headers, 'Content-Type': 'application/octet-stream'})
 
-    def upload_manifest(self, repository, version, data):
-        request(f'https://{self.host}/v2/{repository}/manifests/{version}', method='PUT', data=data, headers={**self.headers(repository, 'pull,push'), 'Content-Type': manifest_media_type(data)})
-
-
-def manifest_media_type(data):
-    return json.loads(data).get('mediaType', 'application/vnd.oci.image.manifest.v1+json')
-
-
-def copy_chart(source, target, repository, version):
-    manifest = source.manifest(repository, version)
-    expected = digest(manifest)
-    existing = target.manifest(repository, version, missing=True)
-    if existing is not None:
-        require_same(digest(existing), expected, f'{target.host}/{repository}:{version}')
-    else:
-        descriptor = json.loads(manifest)
-        if descriptor['config']['mediaType'] != 'application/vnd.cncf.helm.config.v1+json':
-            raise RuntimeError('Expected a Helm OCI artifact')
-        for blob in [descriptor['config'], *descriptor['layers']]:
-            target.upload_blob(repository, source.blob(repository, blob['digest']))
-        target.upload_manifest(repository, version, manifest)
-    require_same(digest(target.manifest(repository, version)), expected, 'copied chart')
-    return expected
-
-
-def verify_image(registry, repository, version, revision):
+def verify_image(registry, repository, version, revision, source=GITHUB_SOURCE, built=None):
     raw = registry.manifest(repository, version)
     index = json.loads(raw)
-    source = 'https://github.com/webgrip/unfold'
     require_same(index.get('annotations', {}).get('org.opencontainers.image.source'), source, 'index source')
     platforms = set()
     for descriptor in index.get('manifests', []):
@@ -175,29 +167,33 @@ def verify_image(registry, repository, version, revision):
         manifest = json.loads(registry.manifest(repository, descriptor['digest']))
         config = json.loads(registry.blob(repository, manifest['config']['digest']))
         labels = config['config'].get('Labels', {})
-        for key, expected in [('version', version), ('revision', revision), ('source', source)]:
+        for key, expected in [('version', built or version), ('revision', revision), ('source', source)]:
             require_same(labels.get('org.opencontainers.image.' + key), expected, f'{platform} {key}')
     require_same(platforms, {'amd64', 'arm64'}, 'image platforms')
     return digest(raw)
 
 
-def verify_signature(reference):
-    key = str(Path(__file__).resolve().parent.parent / 'ops/security/cosign.pub')
-    command('cosign', 'verify', '--key', key, '--insecure-ignore-tlog', reference)
-    statements = command('cosign', 'verify-attestation', '--key', key, '--insecure-ignore-tlog', '--type', 'cyclonedx', reference)
+def verify_signed_at_tag(reference, tag):
+    command('cosign', 'verify', '--certificate-identity', f'{GITHUB_SOURCE}/.github/workflows/on_release_published.yml@refs/tags/{tag}', '--certificate-oidc-issuer', GITHUB_ISSUER, reference)
+
+
+def verify_keyless(reference):
+    command('cosign', 'verify', *KEYLESS_IDENTITY, reference)
+
+
+def sign_keyless_once(reference):
+    try:
+        verify_keyless(reference)
+        return False
+    except RuntimeError:
+        pass
+    command('cosign', 'sign', '--yes', reference)
+    await_shown(lambda: verify_keyless(reference), SIGNATURE_NOT_SHOWN, f'the signature of {reference}')
+    return True
+
+
+def verify_keyless_signature(reference):
+    verify_keyless(reference)
+    statements = command('cosign', 'verify-attestation', *KEYLESS_IDENTITY, '--type', 'cyclonedx', reference)
     if not statements:
         raise RuntimeError(f'Missing verified SBOM for {reference}')
-
-
-def copy_image(source, target, repository, version, revision):
-    expected = verify_image(source, repository, version, revision)
-    src = f'{source.host}/{repository}@{expected}'
-    dst = f'{target.host}/{repository}:{version}'
-    verify_signature(src)
-    existing = target.manifest(repository, version, missing=True)
-    if existing is not None:
-        require_same(digest(existing), expected, dst)
-    command('regctl', 'image', 'copy', '--referrers', '--digest-tags', src, dst)
-    require_same(verify_image(target, repository, version, revision), expected, dst)
-    verify_signature(f'{target.host}/{repository}@{expected}')
-    return expected

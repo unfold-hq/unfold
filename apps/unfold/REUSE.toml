@@ -1,7 +1,7 @@
 version = 1
 SPDX-PackageName = "Unfold"
 SPDX-PackageSupplier = "Ryan Grippeling / WebGrip <ryan@webgrip.nl>"
-SPDX-PackageDownloadLocation = "https://forgejo.webgrip.dev/webgrip/de-vloer"
+SPDX-PackageDownloadLocation = "https://github.com/unfold-hq/unfold"
 
 [[annotations]]
 path = "**"
@@ -14,3 +14,21 @@ path = "public/vendor/three/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2010-2024 three.js authors"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "public/vendor/html-to-image/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2017-2025 W.Y."
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "test/fixtures/agent-host-protocol/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Microsoft Corporation"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "test/fixtures/ocsf/**"
+precedence = "override"
+SPDX-FileCopyrightText = "OCSF a Series of LF Projects, LLC"
+SPDX-License-Identifier = "Apache-2.0"

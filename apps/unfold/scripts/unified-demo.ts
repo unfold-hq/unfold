@@ -3,10 +3,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { defaultCrews } from '../src/config.ts';
+import { defaultTeams } from '../src/config.ts';
 import { SigningKey } from '../src/attestations.ts';
 import { Engine } from '../src/engine.ts';
 import { buildServer } from '../src/http.ts';
@@ -22,7 +22,7 @@ class EphemeralDemoEngine extends Engine {
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2);
 if (args.includes('--help')) {
-  console.log('Usage: mise exec -- node scripts/unified-demo.ts [--smoke]\nRequires the pinned Ploeg submodule in ../ploeg (git submodule update --init), Go 1.26+, PostgreSQL 17+ binaries and Git.\nPLOEG_PATH overrides that checkout. PG_BIN overrides the PostgreSQL binary directory.\nUNFOLD_DEMO_PORT selects the loopback workbench port (default: an available port).\nCtrl+C stops both applications and PostgreSQL, then removes temporary data.');
+  console.log('Usage: mise exec -- node scripts/unified-demo.ts [--smoke]\nBuilds the Ploeg HTTP helper against the released Ploeg module that scripts/unified-demo/go.mod pins. Requires Go 1.26+, PostgreSQL 17+ binaries and Git.\nPG_BIN overrides the PostgreSQL binary directory.\nUNFOLD_DEMO_PORT selects the loopback workbench port (default: an available port).\nCtrl+C stops both applications and PostgreSQL, then removes temporary data.');
 } else {
   if (args.some(arg => arg !== '--smoke')) throw new Error('Unknown option; use --help.');
   await main(args.includes('--smoke'));
@@ -30,8 +30,8 @@ if (args.includes('--help')) {
 
 async function main(smoke: boolean) {
   if (process.platform === 'win32' || process.getuid?.() === 0) throw new Error('Run as a regular macOS or Linux user; PostgreSQL cannot run as root.');
-  const ploegPath = resolve(process.env.PLOEG_PATH || join(root, '../ploeg'));
-  assert.ok((await stat(join(ploegPath, 'go.mod'))).isFile(), 'PLOEG_PATH must point to the matching Ploeg checkout; run git submodule update --init for the pinned one.');
+  const helperModule = join(root, 'scripts/unified-demo');
+  assert.ok((await stat(join(helperModule, 'go.mod'))).isFile(), 'scripts/unified-demo/go.mod pins the released Ploeg module the helper builds against.');
   const port = Number(process.env.UNFOLD_DEMO_PORT || 0);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('UNFOLD_DEMO_PORT must be an integer between 0 and 65535.');
   const binary = (name: string) => process.env.PG_BIN ? join(process.env.PG_BIN, name) : name;
@@ -83,11 +83,11 @@ async function main(smoke: boolean) {
   try {
     console.log('LOCAL DEMONSTRATION: real Ploeg authority and PostgreSQL; deterministic fixture runtime; no model calls or spend.');
     await command('git', ['--version']);
-    await command('go', ['version'], ploegPath);
+    await command('go', ['version'], helperModule);
     await command(binary('postgres'), ['--version']);
-    console.log('Building the Ploeg HTTP helper from the pinned checkout…');
+    console.log('Building the Ploeg HTTP helper against the pinned Ploeg release…');
     const helper = join(directory, 'ploeg-demo');
-    await command('go', ['build', '-o', helper, join(root, 'scripts/unified-demo/main.go')], ploegPath);
+    await command('go', ['build', '-o', helper, '.'], helperModule);
     await mkdir(socketDir, { mode: 0o700 });
     await command(binary('initdb'), ['-D', databaseDir, '-U', 'ploeg_demo', '--auth-local=trust', '--auth-host=reject', '--no-instructions']);
     const postgres = child(binary('postgres'), ['-D', databaseDir, '-k', socketDir, '-h', '', '-p', '5432'], root);
@@ -110,7 +110,7 @@ async function main(smoke: boolean) {
     const config: AppConfig = {
       mode: 'demo', dataDir: join(directory, 'unfold'), publicDir: join(root, 'public'), host: '127.0.0.1', port,
       repositories: [{ id: 'order-service', name: 'Order service · local fixture', description: 'Deterministic code repair with real checks. No external repository, model, delivery gate or publication.', url: join(root, 'examples/order-service'), baseBranch: 'main', verify: ['node', '--test'], executionOwner: 'ploeg' }],
-      crews: defaultCrews.filter(crew => crew.id === 'delivery'), models: [],
+      teams: defaultTeams.filter(team => team.id === 'delivery'), models: [],
       runtime: { kind: 'demo', backend: 'local', timeoutMs: 120000, briefCheck: false },
       auth: { secureCookies: false, sessionHours: 1, bootstrapName: 'admin' }, maxConcurrentSessions: 2, maxBudgetUsd: 1,
       ploeg: { url: upstream, tokenEnv: 'UNFOLD_UNIFIED_DEMO_TOKEN', teams: ['delivery'] }, execution: { team: 'delivery', heartbeatMs: 1000 },
@@ -126,7 +126,7 @@ async function main(smoke: boolean) {
       const response = await fetch(`${base}/api/${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { origin: base, 'x-unfold-request': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
       const result = await response.json(); assert(response.ok, `${path}: HTTP ${response.status} ${JSON.stringify(result)}`); return result;
     }
-    const queued: Session = await request('sessions', { title: 'Local shared execution · no model calls', objective: 'Fix the supplied order-service rounding fixture, run its real checks, and independently review the actual patch. This deterministic demonstration publishes nothing.', repositoryId: 'order-service', crewId: 'delivery', runtime: 'demo', budgetUsd: 1 });
+    const queued: Session = await request('sessions', { title: 'Local shared execution · no model calls', objective: 'Fix the supplied order-service rounding fixture, run its real checks, and independently review the actual patch. This deterministic demonstration publishes nothing.', repositoryId: 'order-service', teamId: 'delivery', runtime: 'demo', budgetUsd: 1 });
     console.log(JSON.stringify({ event: 'unified-demo.ready', url: base, sessionUrl: `${base}/#session/${queued.id}`, ploegUrl: upstream, dataDir: directory, pid: process.pid, database: 'private Unix socket only', storage: 'temporary PostgreSQL and in-memory workbench state', modelCalls: 0, spendUsd: 0, deliveryGate: 'not configured', cleanup: 'Ctrl+C or SIGTERM stops all services and removes the temporary directory' }));
     console.log(`Open ${base}/#session/${queued.id}\nPress Start, then try background supervision, take control, pause and resume.\nThe fixture takes about 30 seconds. Review its actual patch and checks, then open its Ploeg Work Item.\nDelivery approval and publication are not configured. Ctrl+C cleans up all test state.`);
     if (smoke) {

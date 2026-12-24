@@ -4,11 +4,13 @@ import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { RuntimeFailure, classifyFailure } from '../src/failures.ts';
 import { WorkspaceManager, isolatedEnvironment, managedConfig } from '../src/runtime/workspace.ts';
-import { KubernetesWorkspaces, workspaceManifests, candidateExportManifest } from '../src/runtime/kubernetes.ts';
+import { KubernetesWorkspaces, workspaceManifests, candidateExportManifest, podWait } from '../src/runtime/kubernetes.ts';
+import { gitRewriteVariables } from '../src/runtime/git-access.ts';
 import type { AppConfig, Repository, Session } from '../src/types.ts';
-import { deadlineAfter } from './timeframes.ts';
+import { deadlineAfter, scaledTimeout, testTimeout } from './timeframes.ts';
 
 const repository = { id: 'repo', name: 'Repo', description: '', url: 'https://forge.example/project.git', baseBranch: 'main', verify: ['node', '--test'] } as Repository;
 const session = { id: 'abc123', branch: 'unfold/abc123', ownerId: 'alice' } as Session;
@@ -81,6 +83,119 @@ test('Kubernetes lifecycle provisions real API resource shapes and retains PVC o
   assert.ok(calls.some(call => call.startsWith('POST /apis/networking.k8s.io/')));
 });
 
+test('a linked forge token reaches only the clone container and leaves the workspace Secret once the clone finished', async () => {
+  const config = configuration();
+  const linked = { ...repository, access: { username: 'oauth2', password: 'link-token-never-agent' } };
+  const manifests = workspaceManifests(config, session, linked, credential, { username: 'opencode', password: 'basic-private' }, managedConfig(config));
+  const pod = manifests.find(item => item.kind === 'Pod')!;
+  assert.deepEqual(pod.spec.initContainers[0].env.filter((e: any) => e.valueFrom?.secretKeyRef?.key?.startsWith('git-')).map((e: any) => e.name), ['GIT_USERNAME', 'GIT_PASSWORD']);
+  assert.equal(JSON.stringify(pod.spec.containers).includes('git-password'), false, 'the agent container never references the forge token');
+  const objects = new Map<string, any>();
+  const fake = { async request(path: string, method = 'GET', body?: any) {
+    if (method === 'GET') return objects.get(path);
+    if (method === 'DELETE') { objects.delete(path); return {}; }
+    const object = structuredClone(body);
+    object.metadata.resourceVersion = '1';
+    if (object.kind === 'Pod') object.status = { phase: 'Running', conditions: [{ type: 'Ready', status: 'True' }] };
+    objects.set(method === 'POST' ? path + '/' + object.metadata.name : path, object); return object;
+  } };
+  const manager = new KubernetesWorkspaces(config, fake as any);
+  const workspace = await manager.prepare(session, linked, credential, new AbortController().signal, managedConfig(config));
+  const secret = [...objects.values()].find(item => item.kind === 'Secret');
+  assert.equal(JSON.stringify(secret).includes('link-token-never-agent'), false);
+  assert.ok(secret.stringData.OPENCODE_SERVER_PASSWORD, 'a restarted workbench can still read the workspace credentials back');
+  assert.ok(secret.stringData.askpass, 'the mounted askpass helper stays');
+  await manager.dispose(workspace);
+});
+
+function pendingPodClient(status: Record<string, unknown>) {
+  const objects = new Map<string, any>();
+  return { async request(path: string, method = 'GET', body?: any) {
+    if (method === 'GET') return objects.get(path);
+    if (method === 'DELETE') { objects.delete(path); return {}; }
+    const object = structuredClone(body);
+    object.metadata.resourceVersion = '1';
+    if (object.kind === 'Pod') object.status = structuredClone(status);
+    objects.set(method === 'POST' ? path + '/' + object.metadata.name : path, object);
+    return object;
+  } };
+}
+
+const unschedulable = { phase: 'Pending', conditions: [{ type: 'PodScheduled', status: 'False', reason: 'Unschedulable', message: '0/6 nodes are available: 1 Insufficient cpu, 2 Insufficient memory.' }] };
+
+test('a workspace reserves its configured requests and keeps its limits, and reserves the limits when no request is set', () => {
+  const config = configuration();
+  const agent = (value: AppConfig) => workspaceManifests(value, session, repository, credential, { username: 'opencode', password: 'p' }, managedConfig(value)).find((object: any) => object.kind === 'Pod')!.spec.containers.find((container: any) => container.name === 'agent').resources;
+  assert.deepEqual(agent(config), { requests: { cpu: '1', memory: '1Gi' }, limits: { cpu: '1', memory: '1Gi' } });
+  config.kubernetes!.cpuRequest = '500m'; config.kubernetes!.memoryRequest = '512Mi';
+  assert.deepEqual(agent(config), { requests: { cpu: '500m', memory: '512Mi' }, limits: { cpu: '1', memory: '1Gi' } });
+});
+
+test('a workspace Pod no node has room for reports capacity while it waits and fails as capacity', async () => {
+  const config = configuration();
+  config.kubernetes!.provisionTimeoutMs = 1500;
+  const manager = new KubernetesWorkspaces(config, pendingPodClient(unschedulable) as any);
+  const preparing = manager.prepare(session, repository, credential, new AbortController().signal, managedConfig(config));
+  const caught = preparing.catch(error => error);
+  const until = deadlineAfter(1000);
+  while (!manager.provisioning().length && Date.now() < until) await new Promise(done => setTimeout(done, 50));
+  assert.deepEqual(manager.provisioning().map(wait => [wait.sessionId, wait.phase, wait.reason]), [[session.id, 'capacity', unschedulable.conditions[0].message]]);
+  const error = await caught;
+  assert.ok(error instanceof RuntimeFailure);
+  assert.equal(error.category, 'capacity');
+  assert.equal(error.promptAcceptance, 'not_submitted');
+  assert.match(error.detail!, /Insufficient memory/);
+  assert.deepEqual(manager.provisioning(), []);
+});
+
+test('pod waits read storage binding as scheduling and image pull errors as an unavailable image', () => {
+  assert.deepEqual(podWait({ status: { conditions: [{ type: 'PodScheduled', status: 'False', reason: 'Unschedulable', message: 'pod has unbound immediate PersistentVolumeClaims' }] } }), { phase: 'scheduling' });
+  assert.deepEqual(podWait({ status: { conditions: [{ type: 'PodScheduled', status: 'True' }], containerStatuses: [{ state: { waiting: { reason: 'ImagePullBackOff', message: 'Back-off pulling image' } } }] } }), { phase: 'image_unavailable', reason: 'ImagePullBackOff: Back-off pulling image' });
+  const placed = (initContainerStatuses: unknown[], containerStatuses: unknown[] = []) => ({ status: { conditions: [{ type: 'PodScheduled', status: 'True' }], initContainerStatuses, containerStatuses } });
+  assert.deepEqual(podWait(placed([{ name: 'clone', state: { waiting: { reason: 'PodInitializing' } } }])), { phase: 'creating' });
+  assert.deepEqual(podWait(placed([{ name: 'clone', state: { running: {} } }])), { phase: 'cloning' });
+  assert.deepEqual(podWait(placed([{ name: 'clone', state: { terminated: { exitCode: 0 } } }], [{ name: 'agent', state: { running: {} } }])), { phase: 'starting' });
+  assert.deepEqual(podWait(placed([{ name: 'clone', state: { waiting: { reason: 'CreateContainerConfigError', message: 'secret "agent-keys" not found' } } }])), { phase: 'container_error', reason: 'CreateContainerConfigError: secret "agent-keys" not found' });
+  assert.deepEqual(podWait(undefined), { phase: 'scheduling' });
+  assert.deepEqual(podWait(placed([{ name: 'clone', state: { terminated: { exitCode: 1, reason: 'Error' } } }])), { phase: 'container_error', reason: 'The clone container exited with code 1' });
+});
+
+test('a workspace whose clone failed says so with what git printed, never as a plain setup failure', async () => {
+  const config = configuration();
+  const failedClone = { phase: 'Failed', conditions: [{ type: 'PodScheduled', status: 'True' }], initContainerStatuses: [{ name: 'clone', state: { terminated: { exitCode: 1, reason: 'Error' } } }] };
+  const client = pendingPodClient(failedClone);
+  const logs: string[] = [];
+  const fake = { async request(path: string, method = 'GET', body?: any, missing?: boolean, raw?: boolean) {
+    if (path.includes('/log?container=clone')) { logs.push(path); assert.equal(raw, true); return "Cloning into '/workspace/repository'...\nfatal: could not read Username for 'https://gitlab.com': terminal prompts disabled\n"; }
+    return client.request(path, method, body);
+  } };
+  const manager = new KubernetesWorkspaces(config, fake as any);
+  const error = await manager.prepare(session, repository, credential, new AbortController().signal, managedConfig(config)).catch(caught => caught);
+  assert.ok(error instanceof RuntimeFailure);
+  assert.equal(error.category, 'workspace_setup');
+  assert.equal(error.promptAcceptance, 'not_submitted');
+  assert.match(error.detail!, /^git clone inside the workspace Pod exited with code 1\n/);
+  assert.match(error.detail!, /could not read Username for 'https:\/\/gitlab\.com'/);
+  assert.equal(logs.length, 1);
+  const silent = pendingPodClient(failedClone);
+  const unreadable = { async request(path: string, method = 'GET', body?: any) {
+    if (path.includes('/log?')) throw new Error('log unavailable');
+    return silent.request(path, method, body);
+  } };
+  const quiet = await new KubernetesWorkspaces(config, unreadable as any).prepare(session, repository, credential, new AbortController().signal, managedConfig(config)).catch(caught => caught);
+  assert.equal(quiet.category, 'workspace_setup');
+  assert.match(quiet.detail!, /exited with code 1/, 'a log that cannot be read still names the failed clone');
+});
+
+test('a workspace image that cannot be pulled fails as a missing executable', async () => {
+  const config = configuration();
+  config.kubernetes!.provisionTimeoutMs = 700;
+  const manager = new KubernetesWorkspaces(config, pendingPodClient({ phase: 'Pending', conditions: [{ type: 'PodScheduled', status: 'True' }], initContainerStatuses: [{ state: { waiting: { reason: 'ErrImagePull', message: 'not found' } } }] }) as any);
+  const error = await manager.prepare(session, repository, credential, new AbortController().signal, managedConfig(config)).catch(caught => caught);
+  assert.equal(error.category, 'missing_executable');
+  assert.match(error.detail!, /ErrImagePull: not found/);
+});
+
 test('local command workspace clones once and preserves human changes on resume', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-workspace-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -104,7 +219,7 @@ test('local command workspace clones once and preserves human changes on resume'
   await assert.rejects(manager.prepare({ ...session, id: '../escape' }, repo, credential, new AbortController().signal), /identity/);
 });
 
-test('local OpenCode uses private authentication and dies when its owner pipe closes', async t => {
+test('local OpenCode uses private authentication and dies when its owner pipe closes', { timeout: testTimeout(60_000) }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-supervisor-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const source = join(directory, 'source'); await mkdir(source);
@@ -122,29 +237,27 @@ http.createServer((req,res)=>{res.writeHead(req.headers.authorization===auth?200
   const config = configuration(join(directory, 'data'));
   config.repositories = [repo]; config.runtime = { kind: 'opencode', backend: 'local', binary, timeoutMs: 5000 };
   const manager = new WorkspaceManager(config);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   config.runtime.binary = '/no-such-unfold-opencode-binary';
   await assert.rejects(manager.prepare(session, repo, credential, new AbortController().signal), error => error instanceof RuntimeFailure && error.category === 'missing_executable' && error.promptAcceptance === 'not_submitted');
   assert.equal(manager.internal.size, 0);
   config.runtime.binary = binary;
   const workspace = await manager.prepare(session, repo, credential, new AbortController().signal);
+  t.mock.timers.reset();
   t.after(() => manager.dispose(workspace));
   assert.equal(JSON.stringify(workspace).includes('password'), false);
   assert.equal((await fetch(workspace.endpoint! + '/global/health')).status, 401);
   const basic = manager.credentials(workspace)!;
   const auth = 'Basic ' + Buffer.from(basic.username + ':' + basic.password).toString('base64');
   assert.equal((await fetch(workspace.endpoint! + '/global/health', { headers: { authorization: auth } })).status, 200);
-  manager.internal.get(workspace.id)!.process!.stdin!.end();
-  let stopped = false;
-  const deadline = deadlineAfter(3_000);
-  while (Date.now() < deadline) {
-    try { await fetch(workspace.endpoint! + '/global/health', { signal: AbortSignal.timeout(100) }); }
-    catch { stopped = true; break; }
-    await new Promise(done => setTimeout(done, 100));
-  }
-  assert.equal(stopped, true, 'closing the parent channel must stop the agent server');
+  const supervisor = manager.internal.get(workspace.id)!.process!;
+  const supervisorExited = once(supervisor, 'exit');
+  supervisor.stdin!.end();
+  await supervisorExited;
+  await assert.rejects(fetch(workspace.endpoint! + '/global/health', { signal: AbortSignal.timeout(scaledTimeout(1_000)) }), 'closing the parent channel must stop the agent server');
 });
 
-test('workspace failures carry the failing command and its redacted output', async t => {
+test('workspace failures carry the failing command and its redacted output', { timeout: testTimeout(60_000) }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-failure-detail-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const repo = { ...repository, url: join(directory, 'missing.git') };
@@ -167,6 +280,7 @@ process.exit(3);
 `, { mode: 0o700 });
   const launching = { ...repository, url: source };
   config.repositories = [launching]; config.runtime = { kind: 'opencode', backend: 'local', binary, timeoutMs: 5000 };
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   await assert.rejects(new WorkspaceManager(config).prepare(session, launching, credential, new AbortController().signal), (error: RuntimeFailure) => {
     assert.equal(error.category, 'workspace_setup');
     assert.match(error.detail!, /serve exited with code 3 before answering \/global\/health\nprovider rejected key \[redacted\] at https:\/\/\[redacted\]@gateway\.example\/v1/);
@@ -232,4 +346,78 @@ test('user namespaces are opt-in and remap both the writer and the export pod', 
   config.kubernetes = { ...config.kubernetes!, userNamespaces: true };
   assert.equal(workspaceManifests(config, session, repository, credential, { username: 'opencode', password: 'p' }, managedConfig(config)).find(item => item.kind === 'Pod')!.spec.hostUsers, false);
   assert.equal(candidateExportManifest(config, { ...session, workspace: { id: session.id, backend: 'kubernetes', directory: '/workspace/repository', metadata: { baseSha: 'a'.repeat(40) } } }, repository).spec.hostUsers, false);
+});
+
+test('a RuntimeClass puts both the writer and the export pod under it, and is opt-in', () => {
+  const config = configuration();
+  const exported = { ...session, workspace: { id: session.id, backend: 'kubernetes' as const, directory: '/workspace/repository', metadata: { baseSha: 'a'.repeat(40) } } };
+  assert.equal(workspaceManifests(config, session, repository, credential, { username: 'opencode', password: 'p' }, managedConfig(config)).find(item => item.kind === 'Pod')!.spec.runtimeClassName, undefined);
+  config.kubernetes = { ...config.kubernetes!, runtimeClassName: 'kata' };
+  assert.equal(workspaceManifests(config, session, repository, credential, { username: 'opencode', password: 'p' }, managedConfig(config)).find(item => item.kind === 'Pod')!.spec.runtimeClassName, 'kata');
+  assert.equal(candidateExportManifest(config, exported, repository).spec.runtimeClassName, 'kata');
+});
+
+test('git rewrites reach the clone and agent containers of the writer pod, and are absent by default', () => {
+  const config = configuration();
+  const rewrite = { url: 'http://forge-http.forge.svc.cluster.local:3000/', insteadOf: 'https://forge.example/' };
+  const containers = () => { const pod = workspaceManifests(config, session, repository, credential, { username: 'opencode', password: 'p' }, managedConfig(config)).find(item => item.kind === 'Pod')!; return [pod.spec.initContainers[0], pod.spec.containers[0]]; };
+  for (const container of containers()) assert.equal(container.env.some((e: any) => e.name.startsWith('GIT_CONFIG_')), false);
+  config.kubernetes = { ...config.kubernetes!, gitRewrites: [rewrite] };
+  for (const container of containers()) {
+    const env = Object.fromEntries(container.env.filter((e: any) => e.name.startsWith('GIT_CONFIG_')).map((e: any) => [e.name, e.value]));
+    assert.deepEqual(env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${rewrite.url}.insteadOf`, GIT_CONFIG_VALUE_0: rewrite.insteadOf });
+  }
+  assert.equal(containers()[0].env.find((e: any) => e.name === 'REPOSITORY_URL').value, repository.url);
+});
+
+test('git follows a configured rewrite even with global and system configuration switched off', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'unfold-git-rewrite-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const origin = join(root, 'origin.git');
+  execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch', 'main', origin]);
+  const seed = join(root, 'seed');
+  execFileSync('git', ['init', '--quiet', '--initial-branch', 'main', seed]);
+  execFileSync('git', ['-C', seed, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '--quiet', '--allow-empty', '-m', 'seed']);
+  execFileSync('git', ['-C', seed, 'push', '--quiet', origin, 'main']);
+  const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: root, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
+    ...Object.fromEntries(gitRewriteVariables([{ url: `file://${root}/`, insteadOf: 'https://forge.example/' }]).map(({ name, value }) => [name, value])) };
+  const listed = execFileSync('git', ['ls-remote', 'https://forge.example/origin.git', 'refs/heads/main'], { env, encoding: 'utf8' });
+  assert.match(listed, /^[a-f0-9]{40}\trefs\/heads\/main\n$/);
+});
+
+const gatewayTools = { litellmTeamId: 'agents-orders', accessGroups: ['observability-read-orders'] };
+
+test('managed agent configuration adds the gateway MCP server only for a repository that opts in', () => {
+  const config = configuration();
+  const plain = managedConfig(config);
+  assert.equal('mcp' in plain, false);
+  assert.deepEqual(managedConfig(config, repository), plain);
+  const scoped = managedConfig(config, { mcp: gatewayTools });
+  assert.deepEqual(scoped.mcp, { litellm: { type: 'remote', url: 'https://gateway.example/mcp', headers: { 'x-litellm-api-key': 'Bearer {env:LITELLM_API_KEY}' }, oauth: false, enabled: true } });
+  const { mcp: _, ...rest } = scoped;
+  assert.deepEqual(rest, plain);
+  assert.deepEqual(scoped.permission, { '*': 'ask', read: 'allow', list: 'allow', glob: 'allow', grep: 'allow', external_directory: 'deny' });
+  assert.equal(JSON.stringify(scoped).includes('MASTER-NEVER-AGENT'), false);
+  assert.equal(JSON.stringify(scoped).includes('agents-orders'), false);
+  config.litellm!.baseUrl = 'https://gateway.example/litellm/v1/';
+  assert.equal((managedConfig(config, { mcp: gatewayTools }).mcp as any).litellm.url, 'https://gateway.example/litellm/mcp');
+  delete config.litellm;
+  assert.equal('mcp' in managedConfig(config, { mcp: gatewayTools }), false);
+  const env = isolatedEnvironment('/work/one', credential, configuration(), {}, { mcp: gatewayTools });
+  assert.equal(JSON.parse(env.OPENCODE_CONFIG_CONTENT).mcp.litellm.url, 'https://gateway.example/mcp');
+});
+
+test('the workspace backend receives the gateway MCP server from the configured repository whoever issued the credential', async () => {
+  const config = configuration();
+  config.repositories = [{ ...repository, mcp: gatewayTools }];
+  const prepared: Record<string, any>[] = [];
+  const backend = { async prepare(_session: Session, _repository: Repository, _credential: unknown, _signal: AbortSignal, managed: Record<string, any>) { prepared.push(managed); return { id: session.id, backend: 'kubernetes' as const, directory: '/workspace' }; } };
+  const manager = new WorkspaceManager(config, { kubernetes: backend as any });
+  await manager.prepare(session, repository, credential, new AbortController().signal);
+  await manager.prepare(session, { ...repository, mcp: undefined }, { ...credential, key: 'sk-issued-by-ploeg' }, new AbortController().signal);
+  assert.equal(prepared.length, 2);
+  for (const managed of prepared) assert.equal(managed.mcp.litellm.url, 'https://gateway.example/mcp');
+  config.repositories = [repository];
+  await manager.prepare(session, repository, credential, new AbortController().signal);
+  assert.equal('mcp' in prepared[2], false);
 });

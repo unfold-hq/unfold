@@ -1,4 +1,4 @@
-/** The Now page: landing route, the first-visit welcome, waiting groups with reasons, the phone's first screen, j/k/Enter/o keyboard, the "since you were away" digest, marking it as caught up, and focus that survives Refresh and Try again. */
+/** The Now page: landing route, the first-visit welcome, waiting groups with reasons, the phone's first screen, j/k/Enter/o keyboard, the "since you were away" digest, its counts jumping to the rows they count by mouse and keyboard, marking it as caught up, and focus that survives Refresh and Try again. */
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const active = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
@@ -54,12 +54,26 @@ export async function run({ page, app, assert, screenshot }) {
   await page.evaluate(() => { const saved = JSON.parse(localStorage.getItem('unfold.prefs') || '{}'); saved.lastVisit = new Date(Date.now() - 3 * 3600 * 1000).toISOString(); localStorage.setItem('unfold.prefs', JSON.stringify(saved)); });
   await page.getByRole('link', { name: 'Now', exact: true }).click();
   await page.locator('.now-digest[data-kind="changes"]').waitFor();
-  assert.match(await page.locator('.now-digest').innerText(), /^Since \d\d:\d\d[\s\S]*Runs? finished/, 'the digest does not sum up what changed while away');
   const since = await page.evaluate(() => JSON.parse(sessionStorage.getItem('unfold.nowSince')).since);
+  const sinceExpected = await page.evaluate(value => {
+    const start = new Date(value);
+    const pad = part => String(part).padStart(2, '0');
+    const clock = `${pad(start.getHours())}:${pad(start.getMinutes())}`;
+    return start.toDateString() === new Date().toDateString() ? `Since ${clock}` : `Since yesterday ${clock}`;
+  }, since);
+  const digest = await page.locator('.now-digest').innerText();
+  assert(digest.startsWith(sinceExpected), `the digest does not start with "${sinceExpected}": ${digest.slice(0, 40)}`);
+  assert.match(digest, /Runs? finished/, 'the digest does not sum up what changed while away');
   assert.equal(Date.parse(await page.locator('.now-digest-title time').first().getAttribute('datetime')), Date.parse(since), 'the digest start is not a time element');
   assert(await page.locator('[data-now-row][data-unread]').count() > 0, 'rows that changed while away carry no unread dot');
   assert.equal(await page.locator('[data-now-row][data-unread] .sr-only').first().innerText(), 'New since your last visit.', 'an unread dot has no text alternative');
   await screenshot('now-mobile');
+  await page.locator('#now-digest-recent').click();
+  assert(await page.evaluate(() => document.activeElement?.matches('.now-recent [data-now-row][data-unread]')), 'a finished-Runs count does not focus the first Run that finished while away');
+  assert.equal(await page.evaluate(() => location.hash), '#now', 'a digest count left the Now page');
+  await page.locator('#now-digest-review').focus();
+  await page.keyboard.press('Enter');
+  assert(await page.evaluate(() => document.activeElement?.matches('.now-group[data-group="review"] [data-now-row][data-unread]')), 'Enter on a ready-for-review count does not focus the new row it counts');
   await page.getByRole('button', { name: 'Mark as caught up' }).click();
   await page.locator('.now-digest').getByText(/^Marked as read at \d\d:\d\d/).waitFor();
   assert.equal(await page.locator('[data-now-row][data-unread]').count(), 0, 'catching up does not clear the unread dots');

@@ -8,7 +8,7 @@ verified_by: "Read apps/ploeg pkg/config, pkg/httpapi/{server,withdraw,operator_
 
 # Assign work to an agent
 
-Use this to hand a tracker ticket to agents. Result: Ploeg dispatches a [Run](../../apps/ploeg/docs/domain/glossary.md#run), the agent opens a pull request on branch `agent/vik-<ticket id>` for Vikunja and `agent/clickup-<ticket id>` for ClickUp, and the ticket gets a comment with the link.
+Use this to hand a ticket in {{ tracker }} to agents. Result: Ploeg dispatches a [Run](../../apps/ploeg/docs/domain/glossary.md#run), the agent opens a {{ forge.change }} on branch {{ tracker.branch }}, and the ticket gets a comment with the link.
 
 Terms: a **Work Item** is Ploeg's copy of your ticket. A **Team** is a named roster of agent **Roles**. A **Shift** is one Team's whole attempt at a Work Item, split into **Rounds**. A **Run** is one Role working once, and a **Lease** is the writer's exclusive right to push to the branch. See the [glossary](../reference/glossary.md).
 
@@ -23,24 +23,32 @@ Terms: a **Work Item** is Ploeg's copy of your ticket. A **Team** is a named ros
      vikunja:
        projects:
          - name: "Ploeg Test"   # resolved to an id when ploegd starts
-           repo: webgrip/ploeg
+           repo: acme/ploeg
            branch: development  # pin it; unset means the repo default
    teams:
      bronze:
        assignees: [jake]
-       plan:                    # omit for one writer
-         pool: "6"
-         maxFixRounds: 2
-         rounds:
-           - roles: [{name: builder, writes: true, cap: "3.00"}]
-           - roles: [{name: reviewer, writes: false, cap: "0.75"}]
    ```
 
    To let one board send tickets to several repositories, register the repositories under `targets:` and give the board a `default:` and an `allow:` list; a ticket then picks one with a `repo/<target>` label ([route a board that serves several repositories](../../apps/ploeg/docs/how-to/route-a-multi-repo-board.md)).
 
    ploegd refuses to start if a name matches no project ([resolve.go](../../apps/ploeg/pkg/config/resolve.go)). ClickUp entries need `id:` (the List id), because ClickUp name lookup is not implemented ([config.go](../../apps/ploeg/pkg/config/config.go)). A project's `team:` pin only applies to entries with an `id:` ([resolve.go](../../apps/ploeg/pkg/config/resolve.go)).
 2. To choose the Team, list the tracker username under `teams.<name>.assignees`. One username belongs to one Team. An unlisted assignee goes to `PLOEG_DEFAULT_TEAM`, which defaults to `default` ([main.go](../../apps/ploeg/cmd/ploegd/main.go)).
-3. To give the Team workers, add an `executor.teams` entry with the same name, a `model` and a `budget`. The chart renders one worker workload per Team and Role.
+3. To give the Team workers, add an `executor.teams` entry with the same name, a `model` and a `budget`. Write the Team's plan there too, and nowhere else: the chart renders one worker workload per Role of this plan and hands the same plan to ploegd. Leave `plan` out for one writer. With a plan, `budget` is the pool the whole Shift shares.
+
+   ```yaml
+   executor:
+     teams:
+       - name: bronze
+         model: litellm_proxy/<a model your gateway serves>
+         budget: "6"
+         maxFixRounds: 2
+         plan:
+           - roles: [{name: builder, writes: true, cap: "3.00"}]
+           - roles: [{name: reviewer, writes: false, cap: "0.75"}]
+   ```
+
+   A `teams.<name>.plan` in the `PLOEG_CONFIG` file wins over this one but renders no workers. A Role that stands only there never gets its Run claimed.
 
 ## Register the trigger
 
@@ -55,23 +63,48 @@ ClickUp is only registered when `PLOEG_CLICKUP_SECRET` or `PLOEG_CLICKUP_TOKEN` 
 
 ## Assign the ticket
 
-1. Write the ticket title and description as the full brief. They are the only ticket text the agent receives ([task.go](../../apps/ploeg/pkg/worker/task.go)).
+1. Write the ticket title and description as the full brief. They are the only ticket text the agent receives ([prompt.go](../../apps/ploeg/pkg/taskprompt/prompt.go)).
 2. Assign it to a username from step 2. Ploeg stores the Work Item, opens a Shift and creates one pending Run per Role in the first Round ([engine.go](../../apps/ploeg/pkg/shiftengine/engine.go)). KEDA sees the pending Run and starts a worker pod.
+
+## Hand it off from Now
+
+With **The loop on Now** turned on under Settings › Labs, Now ends in an **Up next** lane: the next five open tasks of the boards Ploeg runs that no Team holds yet, ones labelled `ready` first and epics left out, with a switch per board. Press `h` on one, or click it, to open the hand-off sheet. It shows what Unfold reads from the task (a ready or not-ready label, a brief, acceptance conditions), each Team you may use with its Roles, queue and last 7 days, and what handing it over does: Unfold assigns the Team's tracker user and leaves a comment, exactly as in step 2. The hand-off then shows under **Just handed over** with **Take back** until a worker starts it. When four agent pull requests already wait for you, the lane says to decide first, but still lets you hand off.
+
+## Start it without a ticket
+
+When the work has no ticket, an operator or administrator can start it from Unfold. This is behind the Labs flag `work.start` (**Settings › Labs › Start work without a ticket**).
+
+1. On **Now** or **Work**, choose **Start work**, or search for it in the command palette.
+2. Say what should be done and when it is done. This text and its title are all the agents read from you, next to the repository and the files you add.
+3. Check the Team, the repository and what is left of the Team's spend cap, then choose **Start work**.
+
+Ploeg queues a Work Item under your name; no task is made in the tracker. Unfold sends your files right after that. If a Run had already started, Unfold says which files it did not get; the next Run gets them.
+
+### Write it once in a project
+
+When you explain the same things with every task, put them in a project. This is behind the Labs flag `work.projects` (**Settings › Labs › Projects**).
+
+1. Open **Projects** and choose **New project**. Give it a name and a goal, and write what every agent should know.
+2. Choose its repositories, a default Team and, if you want one, a budget for one attempt. It can only lower what the Team may spend.
+3. On the project page, add the files agents should have, such as a list of terms or a design.
+4. Choose **Start work** there. The sheet shows the exact text the project adds before you start.
+
+The project's text comes after yours, and tells the agent to follow your task where the two disagree. A ticket that starts in the tracker does not get it: put what holds for every Run in a repository in its `AGENTS.md`.
 
 ## Watch progress and spend
 
 - **ploegd log:** `work item queued`, `target resolved`, `shift opened`, `round opened`, `shift closed`, `work item withdrawn`.
 - **Unfold:** Unfold opens on **Now**, which lists what waits on you across your Teams (ready for your review, then needs you, then proposed), the Runs running now and the ones that finished recently. **Work** lists Work Items by lane: **Ready for review**, **Needs you**, **Running**, **Queued** and **All**, for one Team or all of them. The Team and lane are part of the address, for example `#work?lane=needs_human&team=bronze`, so you can share the link ([review an agent's pull request](review-an-agent-pr.md)). A Work Item's page, `#work/<id>`, leads with its state and, when it needs you, the reason, such as **Budget ran out** or **Reviewer still wants changes**. A box under the title explains why and lists what you can do. The page then shows the task brief, rendered from Markdown (a Vikunja brief's HTML is converted on the server), the Round ladder with each Run's Role, outcome or verdict and cost, the Shift's budget, each Run's stuck or failure reason and findings, and the audit events. [See what Ploeg has been doing](#see-what-ploeg-has-been-doing) covers the other pages, and the [browser UI reference](../../apps/unfold/docs/browser-ui.md#screens) describes each screen. Unfold needs a `ploeg` block with `url`, `tokenEnv` and team access in `userTeams` ([ploeg.ts](../../apps/unfold/src/ploeg.ts)).
-- **Spend:** each Run shows its authorized spend and its observed model cost. Under managed auth, a Run's key budget is the smallest of the team's key policy, the Role cap and what is left of the Shift pool. ploegd settles each finished Run from LiteLLM's spend logs after `PLOEG_LLM_SETTLE_AFTER` (default 15 minutes); until then the amount counts as reserved. Settlement also fills the Run's input and output tokens from the same spend-log entries, and records the models they name in the Run's stored usage ([llm_control.go](../../apps/ploeg/pkg/httpapi/llm_control.go)).
+- **Spend:** each Run shows its authorized spend and its observed model cost. Under managed auth, a Run's key budget is the smallest of the team's key policy, the Role cap and what is left of the Shift pool. ploegd settles each finished Run from LiteLLM's spend logs after `PLOEG_LLM_SETTLE_AFTER` (default 15 minutes); until then the amount counts as held. Settlement also fills the Run's input and output tokens from the same spend-log entries, and records the models they name in the Run's stored usage ([llm_control.go](../../apps/ploeg/pkg/httpapi/llm_control.go)).
 - **Tracker:** when the Shift closes, the ticket gets a comment with the outcome and pull request link ([publish.go](../../apps/ploeg/pkg/shiftengine/publish.go)). A successful Shift moves the Work Item to `awaiting_review`, and merging the pull request moves it to `done`. Ploeg marks the tracker ticket done on merge only when `PLOEG_TRACKER_DONE_ON_MERGE=true` ([review an agent's pull request](review-an-agent-pr.md#after-you-merge-or-close)).
-- **Budget exhausted:** when the Shift pool cannot fund another Round, the Shift closes, the Work Item moves to `needs_human`, and the ticket comment says **Budget exhausted** with the spent, reserved and pool amounts in dollars to two decimals. If the Shift has a pull request, the same notice is posted there.
+- **Budget exhausted:** when the Shift pool cannot fund another Round, the Shift closes, the Work Item moves to `needs_human`, and the ticket comment says **Budget exhausted** with the spent, held (printed as "reserved") and pool amounts in dollars to two decimals. If the Shift has a pull request, the same notice is posted there.
 
 ## See what Ploeg has been doing
 
 The **Ploeg** group in Unfold's sidebar reads Ploeg's operator activity API for the Teams your account may see ([ploeg-activity.js](../../apps/unfold/public/ploeg-activity.js), [ploeg.ts](../../apps/unfold/src/ploeg.ts)):
 
-- **Insights:** choose **24 hours**, **7 days** or **30 days** for the **Runs and spend** section: stat tiles for the Runs that finished (failed and stuck ones counted too), the failed and stuck Runs, and the spend settled in the window, then a table with a row per Team that adds the spend reserved now and the last activity. The **Work Items** section counts what is in each state right now, whatever the window. The tiles link to the matching Runs filter or Work lane. There are no charts. Hover a time to see the exact moment. Money shows as US dollars to two decimals in Dutch notation, for example `US$ 0,98`, and an amount Ploeg did not report shows as **Not reported**, never as zero.
-- **Activity:** Ploeg's audit events, newest first and grouped by day, with the Team, what happened in plain words, who did it and a link to the Work Item. Filter by Team or kind, and **Load older** pages back. The feed checks for new events every 15 seconds while the tab is visible; they wait behind an **N new events** button, so the list never moves while you read. **Live** in the status strip pauses every automatic refresh.
+- **Insights:** choose **24 hours**, **7 days** or **30 days** for the **Runs and spend** section: stat tiles for the Runs that finished (failed and stuck ones counted too), the failed and stuck Runs, and the spend settled in the window, then a table with a row per Team that adds the spend held now and the last activity. The **Work Items** section counts what is in each state right now, whatever the window. The tiles link to the matching Runs filter or Work lane. There are no charts. Hover a time to see the exact moment. Money shows as US dollars to two decimals in Dutch notation, for example `US$ 0,98`, and an amount Ploeg did not report shows as **Not reported**, never as zero.
+- **Activity:** Ploeg's audit events, newest first and grouped by day, with the Team, what happened in plain words, who did it and a link to the Work Item. Filter by Team or kind, and pick a time range at the right of the toolbar the way you would in Grafana: quick ranges such as **Last 24 hours**, typed times such as `now-6h` or `18-10-2026 09:00`, the arrows to move back and forward, and `t` then `←`, `→` or `z` from the keyboard. The feed checks for new events every 15 seconds while the tab is visible; they wait behind an **N new events** button, so the list never moves while you read. **Live** in the status strip pauses every automatic refresh.
 - **Runs:** recent Runs, running and waiting ones first, with their state, outcome, agent verdict and, for a failure, its cause and next step; the Work Item with the Run's Role and Round; when it started and how long it took; its spend as settled (or observed so far) against the authorized amount, or **Not reported**; and its models and tokens. Filter by Team, state and outcome; Ploeg only accepts an outcome filter for finished Runs.
 - **Proposed:** Work Items an agent created, across your Teams, held in state `proposed` until a person decides ([how work flows](../concepts/how-work-flows.md)). Each shows its kind, its Ready flag, the Work Item it came from, the repository it would run in and whose budget it spends, when Ploeg reports them. Operators and administrators see **Approve**, which asks for confirmation and then queues it, and **Reject**, which asks for a reason; Ploeg then marks the proposal done without running it and keeps the reason. Viewers only read. Unfold sends the decision to Ploeg as you, through its own authenticated proxy.
 

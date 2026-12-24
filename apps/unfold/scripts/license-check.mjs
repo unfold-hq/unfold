@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { describeDrift, noticeDrift, readShipped } from './notice.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const expected = 'Apache-2.0';
@@ -51,6 +52,17 @@ if (shippedFonts.length) {
   if (!read('public/styles.css')?.includes('@font-face')) failures.push('public/styles.css names Archivo but declares no @font-face, so the interface would silently fall back');
 }
 
+const vendoredHtmlToImage = read('public/vendor/html-to-image/VERSION')?.trim();
+if (vendoredHtmlToImage) {
+  const mit = read('public/vendor/html-to-image/LICENSE');
+  if (!mit?.includes('MIT License') || !mit.includes('W.Y.')) failures.push('public/vendor/html-to-image/ holds html-to-image but not its MIT licence text; the MIT License requires the notice to travel with the copy');
+  if (!read('NOTICE')?.includes(`html-to-image ${vendoredHtmlToImage}`)) failures.push(`NOTICE does not name the bundled html-to-image ${vendoredHtmlToImage}`);
+  if (!/path = "public\/vendor\/html-to-image\/\*\*"[\s\S]*?SPDX-License-Identifier = "MIT"/.test(read('REUSE.toml') ?? '')) failures.push('REUSE.toml does not declare public/vendor/html-to-image/** as MIT');
+  const pinned = JSON.parse(read('package.json') ?? '{}').devDependencies?.['html-to-image'];
+  if (pinned !== vendoredHtmlToImage) failures.push(`public/vendor/html-to-image/ is ${vendoredHtmlToImage} but package.json pins ${pinned ?? 'nothing'}; run npm run vendor:html-to-image`);
+  if (!(read('src/http.ts') ?? '').includes('html-to-image')) failures.push('src/http.ts does not serve /vendor/html-to-image/, so Report a problem could not take a screenshot');
+}
+
 const vendoredThree = read('public/vendor/three/VERSION')?.trim();
 if (vendoredThree) {
   const mit = read('public/vendor/three/LICENSE');
@@ -59,7 +71,7 @@ if (vendoredThree) {
   if (!/path = "public\/vendor\/three\/\*\*"[\s\S]*?SPDX-License-Identifier = "MIT"/.test(read('REUSE.toml') ?? '')) failures.push('REUSE.toml does not declare public/vendor/three/** as MIT');
   const pinned = JSON.parse(read('package.json') ?? '{}').devDependencies?.three;
   if (pinned !== vendoredThree) failures.push(`public/vendor/three/ is three ${vendoredThree} but package.json pins ${pinned ?? 'nothing'}; run npm run vendor:three`);
-  if (!(read('src/http.ts') ?? '').includes('vendor\\/three\\/')) failures.push('src/http.ts does not serve /vendor/three/, so the forge skin would 404 in the running workbench');
+  if (!/vendor\\\/\(\?:[a-z|-]*\bthree\b|vendor\\\/three\\\//.test(read('src/http.ts') ?? '')) failures.push('src/http.ts does not serve /vendor/three/, so the forge skin would 404 in the running workbench');
 }
 
 for (const [doc, target] of [['README.md', '](LICENSE)'], ['README.md', '../../docs/brand/TRADEMARK.md']]) {
@@ -69,7 +81,6 @@ for (const [doc, target] of [['README.md', '](LICENSE)'], ['README.md', '../../d
 const permittedRuntimeLicences = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0']);
 const runtimeDependencies = Object.entries(JSON.parse(read('package.json') ?? '{}').dependencies ?? {});
 for (const [name, version] of runtimeDependencies) {
-  if (!notice?.includes(`${name} ${version}`)) failures.push(`NOTICE does not name the runtime dependency ${name} ${version} that the image ships`);
   const installed = read(`node_modules/${name}/package.json`);
   if (!installed) continue;
   const metadata = JSON.parse(installed);
@@ -77,6 +88,7 @@ for (const [name, version] of runtimeDependencies) {
   if (!permittedRuntimeLicences.has(metadata.license)) failures.push(`runtime dependency ${name} is licensed "${metadata.license}", which is not one of ${[...permittedRuntimeLicences].join(', ')}`);
   if (!read(`node_modules/${name}/LICENSE`)) failures.push(`runtime dependency ${name} ships no LICENSE file, so its licence text would not travel in the image`);
 }
+if (notice && read('package-lock.json')) failures.push(...noticeDrift(notice, readShipped(root)).map(describeDrift));
 if (runtimeDependencies.length && !(read('Dockerfile') ?? '').includes('npm ci --omit=dev')) failures.push('Dockerfile does not install the runtime dependencies with npm ci --omit=dev, so the image would ship without them');
 
 const reuseToml = read('REUSE.toml');

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { application, request } from './api-support.ts';
+import { entitledRole, Oidc } from '../src/oidc.ts';
+import type { AppConfig } from '../src/types.ts';
 import { provider, signIn, workbench } from './oidc-support.ts';
 
 test('a person signs in through the identity provider, gets the role their groups grant, and returns as the same user', async t => {
@@ -79,4 +81,75 @@ test('HTTPS OIDC uses a host-only, secure, short-lived browser cookie', async t 
   const start = await fetch(`${app.url}/api/auth/oidc`, { redirect: 'manual' });
   assert.equal(start.status, 303);
   assert.match(start.headers.get('set-cookie')!, /^__Host-unfold-oauth=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/);
+});
+
+test('a person whose email another account already holds still signs in, under a numbered name, and that account is untouched', async t => {
+  const { server, idp } = await workbench(t);
+  server.app.store.addUser({ id: 'local-person', name: 'Person@example.com', role: 'admin', passwordHash: 'local-hash' });
+  const first = await signIn(server, idp);
+  assert.equal(first.callback.headers.get('location'), '/');
+  const bootstrap = await request(server.url, '/api/bootstrap', { cookie: first.callback.headers.get('set-cookie')!.split(';')[0] });
+  assert.equal(bootstrap.body.user.name, 'person@example.com (2)');
+  assert.equal(bootstrap.body.user.role, 'operator');
+  assert.notEqual(bootstrap.body.user.id, 'local-person');
+  assert.deepEqual(server.app.store.getUser('local-person'), { id: 'local-person', name: 'Person@example.com', role: 'admin', passwordHash: 'local-hash' });
+  const second = await signIn(server, idp);
+  const again = await request(server.url, '/api/bootstrap', { cookie: second.callback.headers.get('set-cookie')!.split(';')[0] });
+  assert.equal(again.body.user.id, bootstrap.body.user.id);
+  assert.equal(again.body.user.name, 'person@example.com (2)');
+});
+
+
+test('an identity provider without groups admits a verified email address or a Workspace domain named in the roles', () => {
+  const settings = { roleClaim: 'unfold_role', groupsClaim: 'groups', roles: { admin: ['email:Owner@Example.org'], operator: ['hd:example.org'], viewer: [] } };
+  assert.equal(entitledRole(settings, { sub: '1', email: 'owner@example.org', email_verified: true, hd: 'example.org' }), 'admin');
+  assert.equal(entitledRole(settings, { sub: '2', email: 'colleague@example.org', email_verified: true, hd: 'example.org' }), 'operator');
+  assert.equal(entitledRole(settings, { sub: '3', email: 'owner@example.org', email_verified: false }), undefined);
+  assert.equal(entitledRole(settings, { sub: '4', email: 'owner@example.org' }), undefined);
+  assert.equal(entitledRole(settings, { sub: '5', email: 'someone@example.org', email_verified: true }), undefined);
+  assert.equal(entitledRole(settings, { sub: '6', groups: ['email:owner@example.org', 'hd:example.org'] }), undefined);
+});
+
+test('a renamed issuer keeps every account id when the subject namespace names the issuer they were created under', () => {
+  const identify = (issuer: string, subjectNamespace?: string) => new Oidc({ auth: { oidc: { issuer, ...(subjectNamespace ? { subjectNamespace } : {}), clientId: 'unfold', scopes: ['openid'], displayName: 'Authentik', roleClaim: 'unfold_role', groupsClaim: 'groups', roles: { admin: [], operator: ['unfold-operators'], viewer: [] } } } } as unknown as AppConfig)
+    .identity({ sub: 'hashed-user-1', email: 'person@example.com', groups: ['unfold-operators'] });
+  const created = identify('https://auth.example/application/o/vloer/');
+  assert.notEqual(identify('https://auth.example/application/o/unfold/').id, created.id);
+  assert.equal(identify('https://auth.example/application/o/unfold/', 'https://auth.example/application/o/vloer/').id, created.id);
+  assert.equal(identify('https://auth.example/application/o/unfold/', 'https://auth.example/application/o/vloer').id, created.id);
+});
+
+test('after an issuer rename, a person whose account predates it signs back in to that same account under its own name', async t => {
+  const formerIssuer = 'https://auth.example/application/o/vloer/';
+  const { server, idp } = await workbench(t, { subjectNamespace: formerIssuer });
+  const formerId = 'oidc-' + createHash('sha256').update('https://auth.example/application/o/vloer|person@example.com').digest('hex').slice(0, 32);
+  server.app.store.upsertUser({ id: formerId, name: 'person@example.com', role: 'operator', passwordHash: '' });
+  const signedIn = await signIn(server, idp);
+  assert.equal(signedIn.callback.headers.get('location'), '/');
+  const bootstrap = await request(server.url, '/api/bootstrap', { cookie: signedIn.callback.headers.get('set-cookie')!.split(';')[0] });
+  assert.equal(bootstrap.body.user.id, formerId);
+  assert.equal(bootstrap.body.user.name, 'person@example.com');
+});
+
+test('an authorization response whose iss is not exactly the discovered issuer is refused before its code is exchanged (RFC 9207)', async t => {
+  const { server, idp } = await workbench(t);
+  for (const iss of [`${idp.issuer}/`, idp.issuer.toUpperCase(), idp.issuer.replace('127.0.0.1', 'localhost'), 'https://attacker.invalid', '']) {
+    const refused = await signIn(server, idp, 'good-code', iss);
+    assert.equal(refused.callback.headers.get('location'), '/?login_error=oidc_issuer', JSON.stringify(iss));
+    assert.equal(refused.callback.headers.get('set-cookie'), null);
+  }
+  assert.equal(idp.exchanges.length, 0);
+  const exact = await signIn(server, idp, 'good-code', idp.issuer);
+  assert.equal(exact.callback.headers.get('location'), '/');
+  assert.equal(idp.exchanges.length, 1);
+});
+
+test('a provider that advertises authorization_response_iss_parameter_supported must name itself in every authorization response', async t => {
+  const { server, idp } = await workbench(t, { issParameter: true });
+  const missing = await signIn(server, idp);
+  assert.equal(missing.callback.headers.get('location'), '/?login_error=oidc_issuer');
+  assert.equal(idp.exchanges.length, 0);
+  const named = await signIn(server, idp, 'good-code', idp.issuer);
+  assert.equal(named.callback.headers.get('location'), '/');
+  assert.equal(idp.exchanges.length, 1);
 });

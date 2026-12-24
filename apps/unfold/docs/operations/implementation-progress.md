@@ -12,7 +12,7 @@ Date: 2026-09-09. Starting Unfold revision: `6c8fa08`. This increment implements
 | PV-015 | Ploeg candidate authenticates before deduplication and enforces the existing body limit | Patch applies; Go/PostgreSQL tests pending. New media-type policy and transactional inbox remain open |
 | PV-074 | Ploeg candidate requires successful explicit approval from every required final reader | Patch applies; Go/PostgreSQL tests pending. Missing approval stays a human review outcome; it creates no new paid work |
 
-Local backlog status `review` means candidate code exists. It is not a tracker transition, human acceptance or production qualification. Generated briefs include the evidence and remaining checks so a crew is not assigned to recreate a change that already exists. Do not close an entire audited gap because one of its remediation tickets has candidate code.
+Local backlog status `review` means candidate code exists. It is not a tracker transition, human acceptance or production qualification. Generated briefs include the evidence and remaining checks so a Team is not assigned to recreate a change that already exists. Do not close an entire audited gap because one of its remediation tickets has candidate code.
 
 ## Try the Unfold changes
 
@@ -30,4 +30,4 @@ A Ploeg integration directory held the baseline, patch and qualification instruc
 
 Review PV-001/PV-002's existing candidates before assigning them again. PV-003 prepares a qualified development image; PV-004 then exercises a bounded live improvement using the stable service. Keep the candidate's source, tests and state separate from that service. The independent verifier, complete candidate export and publisher remain future work; the current manual lane still requires a trusted person to verify and publish changes.
 
-The [validation matrix](../validation.md) records the executed checks. The [backlog guide](backlog.md) explains export and assignment. The [design chapter guide](../PRODUCT-DESIGN.md) links the planning baseline and implementation notes; use [current architecture](../architecture.md) to check what now exists.
+The [validation matrix](../validation.md) records the executed checks. The [backlog guide](https://github.com/unfold-hq/unfold/blob/8be5e332ee3bad3fb5e39b640c99de9826ab41a3/apps/unfold/docs/operations/backlog.md) explains export and assignment. The [design chapter guide](../PRODUCT-DESIGN.md) links the planning baseline and implementation notes; use [current architecture](../architecture.md) to check what now exists.

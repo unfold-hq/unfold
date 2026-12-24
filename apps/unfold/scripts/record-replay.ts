@@ -105,10 +105,10 @@ async function recordViews() {
   const query = (entries: Record<string, string | undefined>) => new URLSearchParams(Object.entries(entries).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
   try {
     const bootstrap = (await get('/api/bootstrap')).body as any;
-    for (const path of ['/api/health', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity', '/api/binder', '/api/packs/odds', '/api/task-sources', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg']) await get(path);
+    for (const path of ['/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity', '/api/binder', '/api/packs/odds', '/api/task-sources', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks', '/api/ploeg']) await get(path);
     const teams: string[] = (await get('/api/ploeg/teams')).body && ((await get('/api/ploeg/teams')).body as any).teams;
     for (const team of teams) await get(`/api/ploeg?${query({ team })}`);
-    for (const [window] of ploegWindows) await get(`/api/ploeg/summary?${query({ window })}`);
+    for (const [window] of ploegWindows) { await get(`/api/ploeg/summary?${query({ window })}`); await get(`/api/ploeg/economics?${query({ window })}`); }
     for (const team of ['', ...teams]) for (const state of ['', ...Object.keys(runStates)]) for (const outcome of ['', ...Object.keys(runOutcomes)]) {
       let before: string | undefined = '';
       while (before !== undefined) {
@@ -156,10 +156,14 @@ async function recordViews() {
       for (const id of fresh) {
         visited.add(id);
         const base = `/api/ploeg/work-items/${encodeURIComponent(id)}`;
-        for (const path of [base, `${base}/card`, `${base}/cracks`, `${base}/crack-candidates`, `${base}/context`]) await get(path);
+        for (const path of [base, `${base}/card`, `${base}/cracks`, `${base}/crack-candidates`, `${base}/value-stream`, `${base}/context`, `${base}/asks`, `${base}/tripwire`, `/api/actions?${query({ workItemId: id, limit: '100' })}`]) await get(path);
         if (routes.get(replayKey('GET', `${base}/card`))!.status === 200) await get(`/api/cards/${encodeURIComponent(id)}/seen`);
+        for (const run of ((routes.get(replayKey('GET', base))?.body as any)?.runs ?? []).filter((run: any) => run?.state === 'running')) await get(`${base}/runs/${encodeURIComponent(String(run.id))}/health`);
       }
     }
+    await get('/api/asks');
+    const person = bootstrap.user?.role === 'admin' ? String(bootstrap.user.id ?? '') : '';
+    for (const path of ['/api/actions/filters', `/api/actions/filters?${query({ userId: person })}`, `/api/actions?${query({ limit: '50', userId: person })}`, '/api/actions?limit=50']) await get(path);
     for (const id of [...visited].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) {
       const path = `/api/ploeg/work-items/${encodeURIComponent(id)}/cancel`;
       routes.set(replayKey('POST', path), await demo.call('POST', path, {}));
@@ -202,7 +206,7 @@ async function recordTimeline(brief: { title: string; objective: string }, revie
   };
   try {
     const bootstrap = (await call('GET', '/api/bootstrap')).body as any;
-    const created = await call('POST', '/api/sessions', { ...brief, repositoryId: bootstrap.repositories[0].id, crewId: bootstrap.crews[0].id, runtime: 'demo', budgetUsd: Math.min(5, bootstrap.maxBudgetUsd) });
+    const created = await call('POST', '/api/sessions', { ...brief, repositoryId: bootstrap.repositories[0].id, teamId: bootstrap.teams[0].id, runtime: 'demo', budgetUsd: Math.min(5, bootstrap.maxBudgetUsd) });
     assert.equal(created.status, 201, JSON.stringify(created.body));
     sessionId = (created.body as any).id;
     const started = await call('POST', `/api/sessions/${sessionId}/start`, {});

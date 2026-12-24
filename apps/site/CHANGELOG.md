@@ -1,3 +1,117 @@
+## [unfold-site-v1.0.0-rc.10](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v1.0.0-rc.9...unfold-site-v1.0.0-rc.10) (2026-10-25)
+
+### Added
+
+* **deps:** update all non-major dependencies ([427a162](https://forgejo.webgrip.dev/webgrip/unfold/commit/427a1621bc955fbb6ad484fbdbe99d6732e6fc98))
+* **deps:** update all non-major dependencies ([0720254](https://forgejo.webgrip.dev/webgrip/unfold/commit/0720254f1237dc0f063bac1f2d1db57722485fa3))
+
+### Fixed
+
+* **site:** keep Prettier off the AGENTS.md that APM generates ([a2ae2f0](https://forgejo.webgrip.dev/webgrip/unfold/commit/a2ae2f04b2126cde263f430d5c33c184c15ddfb0)), references [#587](https://forgejo.webgrip.dev/webgrip/unfold/issues/587)
+* **site:** record pnpm 12.15.0 in the site lockfile ([377fe86](https://forgejo.webgrip.dev/webgrip/unfold/commit/377fe86f3904d8314c410626c3d314281c255e71)), references [#593](https://forgejo.webgrip.dev/webgrip/unfold/issues/593)
+
+### CI
+
+* **release:** release Unfold from an hourly train that checks the development head ([7cb23e7](https://forgejo.webgrip.dev/webgrip/unfold/commit/7cb23e7e20cfc9549d040ff1b9642761050cab0d))
+
+### Internal
+
+* **agents:** source every agent rule, skill and command in .apm (agent standard v0.2.0) ([d03f654](https://forgejo.webgrip.dev/webgrip/unfold/commit/d03f6547c038bde6286392264f7404cb666801ec))
+
+## [unfold-site-v1.0.0-rc.9](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v1.0.0-rc.8...unfold-site-v1.0.0-rc.9) (2026-10-14)
+
+### Added
+
+* **unfold:** accept and send Team keys beside the retired crew keys ([60e281b](https://forgejo.webgrip.dev/webgrip/unfold/commit/60e281b0c9bbffdbc77170eda0f3116ecde52d27))
+
+## [unfold-site-v1.0.0-rc.8](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v1.0.0-rc.7...unfold-site-v1.0.0-rc.8) (2026-10-12)
+
+### Added
+
+* **ploeg:** update all non-major dependencies ([51157ce](https://forgejo.webgrip.dev/webgrip/unfold/commit/51157ce70af96fc0ed061b68cc7bd9b0d21f6051))
+
+## [unfold-site-v1.0.0-rc.7](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v1.0.0-rc.6...unfold-site-v1.0.0-rc.7) (2026-10-11)
+
+### Fixed
+
+* **deps:** update dependency prettier ( 3.9.9 ➔ 3.9.10 ) ([e800786](https://forgejo.webgrip.dev/webgrip/unfold/commit/e8007860e9816fa49824056e61686520f3a606a8))
+
+### Docs
+
+* **site:** slim the agent rules and import AGENTS.md from CLAUDE.md ([c2261b8](https://forgejo.webgrip.dev/webgrip/unfold/commit/c2261b892575fa082195e37fc0231aea2119834b))
+
+## [unfold-site-v1.0.0-rc.6](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v1.0.0-rc.5...unfold-site-v1.0.0-rc.6) (2026-10-10)
+
+### Added
+
+* **deps:** update all non-major dependencies ([4eac4fe](https://forgejo.webgrip.dev/webgrip/unfold/commit/4eac4fed2a52250797ead5679729faaf8c1a4432))
+* **site:** pop the Vouwvlieger on tap and around the hero and guard marks ([3f74c3b](https://forgejo.webgrip.dev/webgrip/unfold/commit/3f74c3b6448b733c7fd10869228cab42a84aeca7))
+
+## [unfold-site-v1.0.0-rc.5](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v1.0.0-rc.4...unfold-site-v1.0.0-rc.5) (2026-10-10)
+
+### Added
+
+* **deps:** update all non-major dependencies ([74ca075](https://forgejo.webgrip.dev/webgrip/unfold/commit/74ca0754dc8462e9f5230941c5da266ab4c44f7f))
+
+### Build
+
+* **site:** record pnpm 12.10.1 in the site lockfile ([966dcdd](https://forgejo.webgrip.dev/webgrip/unfold/commit/966dcddc058e81832109c2d4437c9ccf7561a02d))
+
+## [unfold-site-v1.0.0-rc.4](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v1.0.0-rc.3...unfold-site-v1.0.0-rc.4) (2026-10-10)
+
+### Added
+
+* **site:** pop the Vouwvlieger on hover ([2ba1e23](https://forgejo.webgrip.dev/webgrip/unfold/commit/2ba1e232091a7066f3f339ce07a7644952e1de65))
+
+## [unfold-site-v1.0.0-rc.3](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v1.0.0-rc.2...unfold-site-v1.0.0-rc.3) (2026-10-09)
+
+### Added
+
+* **deps:** update all non-major dependencies ([85f09c5](https://forgejo.webgrip.dev/webgrip/unfold/commit/85f09c54418cee86ac853a3ff06e26d9892e5eab))
+
+### Fixed
+
+* **ci:** adopt the pnpm 12.9.1, marked 18.1.0 and workflows v2.8.1 updates ([41434f2](https://forgejo.webgrip.dev/webgrip/unfold/commit/41434f29483461ffdfe470fd7500f412d4ebcd16))
+
+## [unfold-site-v1.0.0-rc.2](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v1.0.0-rc.1...unfold-site-v1.0.0-rc.2) (2026-10-06)
+
+### Added
+
+* **actions:** Update all non-major dependencies ([ed00933](https://forgejo.webgrip.dev/webgrip/unfold/commit/ed009336fe77f424806121ee8b1943cdc7674c52))
+* **deps:** update all non-major dependencies ([41c3ba0](https://forgejo.webgrip.dev/webgrip/unfold/commit/41c3ba07be77273ac4e2650cd9baa9a6ae28515f))
+
+### Fixed
+
+* **ci:** repair development after Renovate [#247](https://forgejo.webgrip.dev/webgrip/unfold/issues/247) and [#248](https://forgejo.webgrip.dev/webgrip/unfold/issues/248) ([d033d22](https://forgejo.webgrip.dev/webgrip/unfold/commit/d033d227d95f76671ab765450a29160309971fa4))
+
+## [unfold-site-v1.0.0-rc.1](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-site-v0.1.0-rc.11...unfold-site-v1.0.0-rc.1) (2026-10-04)
+
+### ⚠ BREAKING CHANGES
+
+* **unfold:** deployments must switch to the unfold image and chart and
+  rename VLOER_* environment variables to UNFOLD_* (homelab: VIK-1856). The
+  default OIDC groups are now unfold-admins, unfold-operators and
+  unfold-viewers.
+
+### Added
+
+* **deps:** update all non-major dependencies ([a14ac65](https://forgejo.webgrip.dev/webgrip/unfold/commit/a14ac65cec518da8a992d67f604f21bae9ef5268))
+* **site:** release the site to unfoldhq.dev from main ([6c724a2](https://forgejo.webgrip.dev/webgrip/unfold/commit/6c724a283476dcd15f48f35da64100d8fe859c31))
+* **site:** unfoldhq.dev handles no mail; drop the registrar's forwarding ([28264b5](https://forgejo.webgrip.dev/webgrip/unfold/commit/28264b5d4bdd852be2a12f6357116605677c6b0a))
+
+### Fixed
+
+* **site:** declare DNSControl's MX and TXT for the linter ([dd97fa6](https://forgejo.webgrip.dev/webgrip/unfold/commit/dd97fa6d48cd5f7f7fdff43d6188e7b7047e036d)), references [#230](https://forgejo.webgrip.dev/webgrip/unfold/issues/230)
+* **site:** run the DNS preview in a direct job so it gets an OIDC token ([92ecf1e](https://forgejo.webgrip.dev/webgrip/unfold/commit/92ecf1e928425ac311bac0990fa0569f8895f226)), references [#222](https://forgejo.webgrip.dev/webgrip/unfold/issues/222)
+
+### Changed
+
+* **unfold:** retire the name Vloer; the application is Unfold ([fa7ebda](https://forgejo.webgrip.dev/webgrip/unfold/commit/fa7ebda02af9ec29c6c06048ccff1e9edfdc0dd7))
+
+### CI
+
+* **site:** preview unfoldhq.dev DNS with a read-only token from OpenBao ([1b8453d](https://forgejo.webgrip.dev/webgrip/unfold/commit/1b8453deda50292659c792b6963a52a6d3e7dd98))
+
 ## unfold-site-v1.0.0 (2026-10-04)
 
 ### ⚠ BREAKING CHANGES

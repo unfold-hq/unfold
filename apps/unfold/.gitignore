@@ -20,3 +20,5 @@ __pycache__/
 .venv/
 .DS_Store
 *.local.sh
+workbench/recorded/
+changes/released.json

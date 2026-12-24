@@ -1,6 +1,6 @@
 import { navigate } from './navigate.mjs';
 
-/** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, and the style guide's preview that leaving restores. */
+/** Settings: the Environment health checks, one content width on every Settings page, Preferences for theme, density, single-key shortcuts and live updates, kept across a reload and in step with the top bar and account menu, the style guide's preview that leaving restores, Connect VS Code from the account menu with its install links and a manual address minted only on click, and the Settings pages grouped as Yours and Workbench with Administration's background work, audit trail check and Tenant export at desktop and phone width. */
 export async function run({ page, assert, screenshot }) {
   const root = name => page.evaluate(attribute => document.documentElement.getAttribute(attribute), name);
   const pageWidth = () => page.locator('.settings-page').evaluate(element => element.getBoundingClientRect().width);
@@ -65,4 +65,40 @@ export async function run({ page, assert, screenshot }) {
   await page.evaluate(() => { location.hash = 'settings/preferences'; });
   await page.getByRole('heading', { level: 1, name: 'Preferences', exact: true }).waitFor();
   assert.deepEqual([await root('data-theme'), await root('data-density')], [null, null], 'leaving the style guide kept its preview instead of the saved preference');
+
+  await page.getByRole('button', { name: /^Account and theme/ }).click();
+  await page.locator('.app-user-menu').getByRole('link', { name: 'Connect VS Code', exact: true }).click();
+  const connectCard = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Connect VS Code', exact: true }) });
+  await connectCard.waitFor();
+  assert.equal(await pageWidth(), environmentWidth, 'Signed-in editors and Environment use different content widths');
+  const origin = await page.evaluate(() => location.origin);
+  assert.equal(await connectCard.getByRole('link', { name: 'Connect VS Code', exact: true }).getAttribute('href'), `vscode://unfold-hq.unfold-workbench/connect-agents-window?origin=${encodeURIComponent(origin)}`);
+  await connectCard.getByText('No Unfold extension in VS Code?', { exact: true }).click();
+  assert.equal(await connectCard.getByRole('link', { name: 'Open VSX' }).getAttribute('href'), 'https://open-vsx.org/extension/unfold-hq/unfold-workbench');
+  assert.equal(await connectCard.getByRole('link', { name: 'the Extensions view in VS Code' }).getAttribute('href'), 'vscode:extension/unfold-hq.unfold-workbench');
+  await connectCard.getByText('Extensions: Install from VSIX…', { exact: true }).waitFor();
+  await connectCard.getByText('Sessions: Add Remote Agent Host…', { exact: true }).waitFor();
+  assert.equal(await page.locator('#vscode-connect-address').count(), 0, 'no token is minted or shown before the click');
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); });
+  await connectCard.getByRole('button', { name: 'Copy address', exact: true }).click();
+  const address = await page.locator('#vscode-connect-address').inputValue();
+  assert.match(address, /^wss?:\/\/[^/]+\/\?tkn=[0-9A-Za-z_-]{16,128}$/, 'a refused clipboard shows the address to copy by hand');
+  await screenshot('connect-vscode');
+
+  const subnav = page.getByRole('navigation', { name: 'Settings' });
+  assert.deepEqual(await subnav.locator('.app-subnav-heading').allTextContents(), ['Yours', 'Workbench'], 'Settings does not group the person’s pages apart from the workbench’s');
+  await subnav.getByRole('list', { name: 'Workbench' }).getByRole('link', { name: 'Administration', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Administration', exact: true }).waitFor();
+  assert.equal(await pageWidth(), environmentWidth, 'Administration and Environment use different content widths');
+  const jobs = page.locator('section.card', { has: page.getByRole('heading', { level: 2, name: 'Background work', exact: true }) });
+  await jobs.locator('.empty-state, table').first().waitFor();
+  await page.getByText('Tenant export is off', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Check the audit trail', exact: true }).click();
+  await page.getByText('The audit trail is intact', { exact: true }).waitFor();
+  await page.getByText(/No signed checkpoints are configured/).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Administration widens the page at 390px');
+  assert.ok(await subnav.getByRole('link', { name: 'Administration', exact: true }).isVisible(), 'the current Settings page is out of sight in the sub-navigation at 390px');
+  await screenshot('administration-phone');
+  await page.setViewportSize(viewport);
 }

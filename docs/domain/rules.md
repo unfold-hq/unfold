@@ -61,7 +61,7 @@ Intended behavior — Unfold never contacts a Client directly; questions for a C
 
 ### R19
 
-Intended behavior — a Crack needs human confirmation by the fixer and one person who is not the Steward, and the Steward may dispute it. Ploeg may propose candidates but never applies a Crack on its own.
+Intended behavior — a Crack needs human confirmation by the fixer and one person who is not the Steward, and the Steward may dispute it. Unfold may propose candidates but never applies a Crack on its own.
 
 **Why:** Automatic bug-to-change tracing is wrong too often, and a wrong Crack on a signed card is a fairness incident.
 
@@ -125,11 +125,21 @@ A person initially accepts Results; automatic acceptance requires a separately a
 
 **Also applies to:** Review
 
+## Review
+
+### R22
+
+A Work Item has one Review. Unfold records no verdict of its own on a Candidate; the person reviews the pull request.
+
+**Why:** Two places to accept the same change let them disagree, and only the pull request is what merges.
+
+**Also applies to:** Candidate, Work Item
+
 ## Run
 
 ### R8
 
-Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. Current state — Unfold's standalone mode and its own engine remain until the migration to ploeg-worker is complete; no new execution features are added to that engine.
+Ploeg is the Authority for every Run (system ADR-0002). Unfold requests Admission through Ploeg's API and never falls back to its own execution when Ploeg is unavailable, whatever the cause. Without Ploeg, Unfold runs only its deterministic demo, which makes no model calls. Current state — since 2026-10-14 a live Unfold refuses to start without Ploeg execution configured. Unfold's own engine, and its standalone broker code, remain until the migration to ploeg-worker is complete; no new execution features are added to that engine.
 
 **Why:** One authority, one budget path and one revocable credential per Run; runner location does not decide who authorizes work.
 
@@ -144,6 +154,16 @@ A Run Card describes a change and never scores a person. Its state never changes
 **Why:** A record of a change makes people care about it; a score of a person gets gamed, and in the Netherlands it needs works council consent.
 
 **Also applies to:** Steward, Grade
+
+## Session
+
+### R21
+
+People see Work Items, never Sessions. A Session's questions, permission requests, controls and Evidence show on its Work Item's page, and "session" on screen names only a Linked Session.
+
+**Why:** One piece of work is one thing to the person following it; "session" already names a Linked Session, and Ploeg forbids the word for a Shift.
+
+**Also applies to:** Work Item, Linked Session
 
 ## Shift
 
@@ -191,7 +211,7 @@ Intended behavior — in projects with automatic repair enabled, failed CI creat
 
 ### R12
 
-Work can create work. A Run may produce new Work Items: it can split a Work Item into smaller ones, make unready work Ready, or record work it discovered. Each new Work Item names its source and is Ready or explicitly not. Implemented for Runs (Ploeg ADR-0031, proposed): created Work Items stay in Ploeg, wait as proposed until a person approves them unless the Team sets autoDispatch, and are bounded per Team by count, depth, open items and a budget pool. A failed check on a Ploeg pull request also creates a repair Follow-Up for a Team that opted in.
+Work can create work. A Run may produce new Work Items: it can split a Work Item into smaller ones, make unready work Ready, or record work it discovered. Each new Work Item names its source and is Ready or explicitly not. Implemented for Runs (Ploeg ADR-0031, still proposed): created Work Items stay in Ploeg, wait as proposed until a person approves them unless the Team sets autoDispatch, and are bounded per Team by count, depth, open items and a budget pool. A failed check on a Ploeg pull request also creates a repair Follow-Up for a Team that opted in.
 
 **Why:** Refining and dividing work is itself work; agents should do it under the same authority, budget and review as code.
 

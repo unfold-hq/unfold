@@ -1,12 +1,15 @@
 mode: live
 baseUrl: https://workbench.example
-image:
-  repository: ghcr.io/webgrip/unfold
-  tag: ""
 credentialsSecret: unfold-credentials
+storeKey:
+  existingSecret: unfold-store-key
+  allowFileOnDataVolume: false
 workspaceNamespace: unfold-workspaces
-workspaceImage: ""
+workspacePodRuntimeClassName: kata
 workspaceGitSecretName: repository-readonly
+workspaceGitRewrites:
+  - url: http://forgejo-http.forge.svc.cluster.local:3000/
+    insteadOf: https://forge.example/
 workspaceEgress:
   - to:
       - namespaceSelector:
@@ -41,3 +44,22 @@ config:
       url: https://forge.example/organization/application.git
       baseBranch: main
       verify: [node, --test]
+      executionOwner: ploeg
+  litellm:
+    baseUrl: https://gateway.internal.example/v1
+  ploeg:
+    url: https://ploeg.internal.example
+    tokenEnv: PLOEG_OPERATOR_UNFOLD_TOKEN
+    teams: [delivery]
+    userTeams:
+      replace-with-user-id: [delivery]
+  execution:
+    team: delivery
+ploeg:
+  enabled: true
+  database:
+    existingSecret:
+      name: ploeg-app
+  executor:
+    litellm:
+      adminUrl: http://litellm.ai.svc.cluster.local:4000

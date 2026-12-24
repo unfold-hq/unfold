@@ -6,11 +6,11 @@ The definitions distinguish product intent from implementation. Deployment notes
 
 **The place where a person works with AI and follows work given to agents.** Its human responsibilities are selecting a ticket, supplying context, discussing the work, seeing activity and results, making interventions, and recording review decisions.
 
-Today it is a browser application and a server, with an editor client also present in the repository. Its server stores sessions, imports ticket snapshots, manages workspaces, runs a sequential crew with an optional writer and a final reviewer, and saves downloadable changes. Calling it only a front end conceals these server responsibilities. The desired open conversation without a ticket or repository is broader than today's repository-and-crew session setup. In shared mode, every started session is authorized by Ploeg, but its workspace execution still lives in Unfold. See the [architecture](../../apps/unfold/docs/architecture.md) and [execution contract](../../apps/unfold/docs/contracts/ploeg-execution.md).
+Today it is a browser application and a server, with an editor client also present in the repository. Its server stores sessions, imports ticket snapshots, manages workspaces, runs a sequential Team with an optional writer and a final reviewer, and saves downloadable changes. Calling it only a front end conceals these server responsibilities. The desired open conversation without a ticket or repository is broader than today's repository-and-Team session setup. In shared mode, every started session is authorized by Ploeg, but its workspace execution still lives in Unfold. See the [architecture](../../apps/unfold/docs/architecture.md) and [execution contract](../../apps/unfold/docs/contracts/ploeg-execution.md).
 
 ## Ploeg
 
-**The service that authorizes and coordinates admitted agent work.** It records eligibility, execution ownership, budget, activity and stop conditions. Unfold performs the interactive workspace execution in shared mode. Standalone local work must remain usable without this service. A common runner for both paths remains an [open implementation choice](questions.md).
+**The service that authorizes and coordinates admitted agent work.** It records eligibility, execution ownership, budget, activity and stop conditions. Unfold performs the interactive workspace execution in shared mode. A live Unfold refuses to start without this service ([ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md)). A common runner for both paths remains an [open implementation choice](questions.md).
 
 Its unattended workers can claim queued work and run it. Unfold can also ask Ploeg to authorize an execution and then perform that execution itself. These are two current execution paths. Ploeg does not choose business priorities; those remain in the tracker. It does not itself host the language model. See [Ploeg's architecture](../../apps/ploeg/docs/architecture.md) and [operator execution decision](../../apps/ploeg/docs/adrs/0024-operator-work-uses-one-execution-authority.md).
 
@@ -64,7 +64,7 @@ The homelab hosts Unfold, Ploeg, workers, databases, and LiteLLM. A workspace Po
 
 **The forge stores repositories and proposed code changes; CI runs configured checks.** The current Ploeg unattended path and Unfold candidate path publish differently. Unfold saves a change for review; its separate trusted verification and publication features are disabled in this cluster. Do not draw a completed Unfold session as an automatic production deployment. See the [delivery contract](../../apps/unfold/docs/contracts/candidate-delivery.md).
 
-For the platform itself, Git commits drive release pipelines, registry artifacts, and Flux deployment. That is how the platform is maintained; it does not prove the same path is available for arbitrary agent-produced applications. See the [homelab test guide](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/docs/techdocs/docs/runbooks/ploeg-vloer-test.md).
+For the platform itself, Git commits drive release pipelines, registry artifacts, and Flux deployment. That is how the platform is maintained; it does not prove the same path is available for arbitrary agent-produced applications. See the [homelab test guide](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/docs/techdocs/docs/runbooks/ploeg-unfold-test.md).
 
 ## Supporting services
 

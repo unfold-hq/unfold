@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:webgrip:ploeg-unfold:event-envelope:1",
-  "title": "Proposed Ploeg/Unfold durable event envelope v1",
-  "description": "Design contract. Per-aggregate ordered, at-least-once delivery; never an authorization bearer. Not a CloudEvents claim. Type-specific data schemas are a required implementation gate; this file validates the envelope only.",
+  "$id": "https://docs.unfoldhq.dev/unfold/contracts/event-envelope.v1.schema.json",
+  "title": "Superseded: proposed Ploeg/Unfold durable event envelope v1",
+  "description": "Superseded for the events Unfold publishes by cloudevent.v1.schema.json (CloudEvents 1.0, delivered as Standard Webhooks; see docs/operations/outbound-events.md). Kept as the record of the earlier proposal; nothing produces or reads it. Design contract. Per-aggregate ordered, at-least-once delivery; never an authorization bearer. Not a CloudEvents claim. Type-specific data schemas are a required implementation gate; this file validates the envelope only.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -197,7 +197,7 @@
       "type": "execution.paused",
       "occurredAt": "2026-09-09T12:01:00Z",
       "recordedAt": "2026-09-09T12:01:00.010Z",
-      "tenantId": "webgrip",
+      "tenantId": "acme",
       "aggregate": {
         "kind": "delivery_attempt",
         "id": "33333333-3333-4333-8333-333333333333",

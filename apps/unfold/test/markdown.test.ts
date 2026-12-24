@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { htmlToMarkdown, looksLikeHtml } from '../src/markdown.ts';
-import { scaledTimeout } from './timeframes.ts';
+import { escapeMathDelimiters, htmlToMarkdown, looksLikeHtml } from '../src/markdown.ts';
+import { scaledTimeout, threadCpuMilliseconds } from './timeframes.ts';
 
 test('TipTap task descriptions become readable Markdown', () => {
   const html = '<h2>Goal</h2><p>Make <strong>checkout</strong> round &amp; <em>stay</em> <s>wrong</s> correct.<br>Second line with <code>a`b</code></p><ul data-type="taskList"><li data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>Done thing</p></div></li><li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>Open thing</p></div></li></ul><pre><code class="language-ts">if (a &lt; 2) {\n  return `x`;\n}</code></pre><ol start="3"><li><p>three</p><ul><li><p>nested</p></li></ul></li><li><p>four</p></li></ol><blockquote><p>quoted</p></blockquote><hr><table><tbody><tr><th><p>A</p></th><th><p>B|C</p></th></tr><tr><td><p>1</p></td></tr></tbody></table><p><a href="https://forge.example/pulls/1">the PR</a> and <img src="/api/v1/tasks/1/attachments/2" alt="screenshot"></p>';
@@ -45,9 +45,9 @@ test('malformed, deeply nested and oversized input terminates with bounded outpu
   assert.match(nested, /deep/);
   const huge = htmlToMarkdown('<p>' + 'x'.repeat(300000) + '</p>');
   assert(huge.length <= 65536);
-  const started = Date.now();
+  const started = threadCpuMilliseconds();
   htmlToMarkdown('<'.repeat(100000) + '<a '.repeat(20000) + '&'.repeat(50000));
-  assert(Date.now() - started < scaledTimeout(2000), 'tokenizing pathological input stays linear');
+  assert(threadCpuMilliseconds() - started < scaledTimeout(2000), 'tokenizing pathological input stays linear');
 });
 
 test('HTML detection distinguishes tracker markup from plain text and Markdown', () => {
@@ -56,6 +56,15 @@ test('HTML detection distinguishes tracker markup from plain text and Markdown',
   assert(looksLikeHtml('<ul data-type="taskList"><li>x</li></ul>'));
   assert(!looksLikeHtml('Plain text with a < b and **Markdown**'));
   assert(!looksLikeHtml('Use decimal totals.\n\n<script>alert(1)</script>'));
+  assert(looksLikeHtml('<a href="https://x.example/">x</a>'));
+});
+
+test('HTML detection and emphasis around long line breaks stay linear', () => {
+  const started = threadCpuMilliseconds();
+  assert(!looksLikeHtml('<p '.repeat(200_000)));
+  assert.equal(htmlToMarkdown(`<b>a${'<br>'.repeat(60_000)}b</b>`).startsWith('**a'), true);
+  assert.equal(htmlToMarkdown('<b>  a  </b>x'), '**a** x');
+  assert(threadCpuMilliseconds() - started < scaledTimeout(2000), `took ${Math.round(threadCpuMilliseconds() - started)} ms of CPU`);
 });
 
 const { markdown: render } = await import(new URL('../public/core/markdown.js', import.meta.url).href) as { markdown: (text: string) => string };
@@ -93,4 +102,10 @@ test('the unfold dialect stays inert: hostile HTML renders through the browser r
     if (tag === 'a' && attributes) assert.match(attributes, /^ href="https?:\/\/[^"\s<>]+" target="_blank" rel="noopener noreferrer"$/);
   }
   assert.doesNotMatch(rendered, /href="(?!https?:)/);
+});
+
+test('dollar signs reach VS Code\'s chat as text, not maths, outside code', () => {
+  assert.equal(escapeMathDelimiters('Spend: US$ 0,02 (settled · of US$ 0,25)'), 'Spend: US\\$ 0,02 (settled · of US\\$ 0,25)');
+  assert.equal(escapeMathDelimiters('Run `$PLOEG_VERIFY_SCRIPT` then\n```sh\necho "$HOME"\n```\nUS$ 1'), 'Run `$PLOEG_VERIFY_SCRIPT` then\n```sh\necho "$HOME"\n```\nUS\\$ 1');
+  assert.equal(escapeMathDelimiters('already \\$ escaped'), 'already \\$ escaped');
 });

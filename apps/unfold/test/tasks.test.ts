@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
-import { getTask, listTasks, presentTask, publicTaskSource, TaskError, validateTaskSources, type TaskSourceConfig, type TaskProvider } from '../src/tasks.ts';
+import { getHandoffTask, getTask, handoffUnsupported, listTasks, presentTask, publicTaskSource, sourceTaskUrl, TaskError, validateTaskSources, type TaskSourceConfig, type TaskProvider } from '../src/tasks.ts';
 import type { Repository } from '../src/types.ts';
 
 const repositories: Repository[] = [{ id: 'order-service', name: 'Orders', description: '', url: 'https://forge.example/team/orders.git', baseBranch: 'main', verify: ['node', '--test'] }];
@@ -43,7 +43,7 @@ test('task source validation binds registered repositories, explicit authority a
     assert.equal(configured.token, token);
     assert.equal(configured.project, 'team/orders');
     assert.equal(configured.baseUrl, 'https://forge.example/api/v1');
-    assert.deepEqual(publicTaskSource(configured), { id: 'orders', name: 'Order issues', provider: 'forgejo', repositoryId: 'order-service', executionOwner: 'interactive', handoff: false });
+    assert.deepEqual(publicTaskSource(configured), { id: 'orders', name: 'Order issues', provider: 'forgejo', repositoryId: 'order-service', executionOwner: 'interactive', handoff: false, managedBy: 'configuration' });
     for (const change of [
       { token }, { tokenEnv: 'NOT_PRESENT_UNFOLD_TASK_SECRET' }, { tokenEnv: 'token$(cat)' }, { repositoryId: 'unregistered' }, { executionOwner: undefined },
       { baseUrl: 'https://user:password@forge.example/api/v1' }, { baseUrl: 'https://forge.example/api/v1?token=secret' }, { baseUrl: 'https://forge.example/api/v1#fragment' },
@@ -61,7 +61,7 @@ test('task source validation binds registered repositories, explicit authority a
 
 test('task sources accept documented cloud and self-hosted API roots and reject ambiguous project IDs', () => {
   const cases: Array<[TaskProvider, string, string]> = [
-    ['github', 'https://api.github.com', 'webgrip/orders'], ['github', 'https://enterprise.example/forge/api/v3', 'webgrip/orders'],
+    ['github', 'https://api.github.com', 'acme/orders'], ['github', 'https://api.octocorp.ghe.com', 'acme/orders'], ['github', 'https://enterprise.example/forge/api/v3', 'acme/orders'],
     ['gitlab', 'https://gitlab.example/gitlab/api/v4', 'group/subgroup/orders'], ['gitlab', 'https://gitlab.com/api/v4', '42'],
     ['clickup', 'https://api.clickup.com/api/v2', '42'], ['vikunja', 'https://tasks.example/vikunja/api/v1', '42']
   ];
@@ -70,6 +70,31 @@ test('task sources accept documented cloud and self-hosted API roots and reject 
     assert.equal(validateTaskSources([raw], repositories, 'live')[0].baseUrl, baseUrl);
     if (provider === 'clickup' || provider === 'vikunja') for (const invalid of ['0', '-2', '0042', '1 || done = true', 'my-project']) assert.throws(() => validateTaskSources([{ ...raw, project: invalid }], repositories, 'live'));
   }
+});
+
+test('GitHub sources accept a GHE.com tenant API root and reject look-alike hosts, while GitHub.com and Enterprise Server roots are unchanged', () => {
+  const github = (baseUrl: string) => validateTaskSources([{ id: 'issues', name: 'Issues', provider: 'github', baseUrl, project: 'acme/orders', repositoryId: 'order-service', executionOwner: 'interactive' }], repositories, 'live')[0];
+  for (const [baseUrl, normalized] of [
+    ['https://api.octocorp.ghe.com', 'https://api.octocorp.ghe.com'], ['https://api.octocorp.ghe.com/', 'https://api.octocorp.ghe.com'], ['https://API.OctoCorp.GHE.com', 'https://api.octocorp.ghe.com'],
+    ['https://api.octo-corp-1.ghe.com', 'https://api.octo-corp-1.ghe.com'], ['https://api.octocorp.ghe.com:443', 'https://api.octocorp.ghe.com'],
+    ['https://api.github.com', 'https://api.github.com'], ['https://api.github.com/', 'https://api.github.com'], ['https://github.example/api/v3', 'https://github.example/api/v3'],
+    ['https://enterprise.example/forge/api/v3/', 'https://enterprise.example/forge/api/v3'], ['http://127.0.0.1:8080/api/v3', 'http://127.0.0.1:8080/api/v3']
+  ]) assert.equal(github(baseUrl!).baseUrl, normalized, baseUrl);
+  for (const baseUrl of [
+    'https://api.evil.ghe.com.example', 'https://api.ghe.com', 'https://ghe.com', 'https://octocorp.ghe.com', 'https://www.octocorp.ghe.com', 'https://api.team.octocorp.ghe.com',
+    'https://api.octocorp.ghe.com/api/v3', 'https://api.octocorp.ghe.com/repos', 'https://octocorp.ghe.com/api/v3', 'https://ghe.com/api/v3', 'https://api.octocorp.ghe.com./api/v3', 'https://api.octocorp.ghe.com.',
+    'https://api.-octocorp.ghe.com', 'https://api.octocorp-.ghe.com', 'https://api.octocorp.ghe.com:8443', 'http://api.octocorp.ghe.com', 'https://user:secret@api.octocorp.ghe.com',
+    'https://api.octocorp.ghe.com?tenant=other', 'https://api.octocorp.ghe.com#fragment', 'https://api.octocorpghe.com', 'https://api.octocorp.evilghe.com', 'https://api.octocorp.ghe.co',
+    'https://github.com', 'https://api.github.com/v3', 'https://enterprise.example', 'https://enterprise.example/api/v4', 'http://enterprise.example/api/v3'
+  ]) assert.throws(() => github(baseUrl), /baseUrl/, baseUrl);
+});
+
+test('GitHub task links point at the web host of GitHub.com, a GHE.com tenant and an Enterprise Server', () => {
+  const github = (baseUrl: string) => validateTaskSources([{ id: 'issues', name: 'Issues', provider: 'github', baseUrl, project: 'Acme/Orders', repositoryId: 'order-service', executionOwner: 'interactive' }], repositories, 'live')[0];
+  assert.equal(sourceTaskUrl(github('https://api.github.com'), '17'), 'https://github.com/acme/orders/issues/17');
+  assert.equal(sourceTaskUrl(github('https://api.octocorp.ghe.com'), '17'), 'https://octocorp.ghe.com/acme/orders/issues/17');
+  assert.equal(sourceTaskUrl(github('https://github.example/api/v3'), '17'), 'https://github.example/acme/orders/issues/17');
+  assert.equal(sourceTaskUrl(github('https://enterprise.example/forge/api/v3'), '17'), 'https://enterprise.example/forge/acme/orders/issues/17');
 });
 
 for (const provider of ['forgejo', 'github', 'gitlab', 'clickup', 'vikunja'] as const) {
@@ -268,14 +293,21 @@ test('demo tasks are labeled fixtures, bound to the demo repository and unavaila
   const [configured] = validateTaskSources([raw], repositories, 'demo');
   assert.deepEqual(validateTaskSources(undefined, repositories, 'demo'), [configured]);
   const page = await listTasks(configured);
-  assert.equal(page.tasks.length, 1);
-  assert.equal(page.tasks[0].id, '1');
-  assert.match(page.tasks[0].title, /Demo fixture/);
-  assert.match(page.tasks[0].description, /without model calls or spend/);
-  assert.equal(page.tasks[0].repositoryId, 'order-service');
+  assert.deepEqual(page.tasks.map(task => task.id), ['1', '2', '3', '4', '5', '6', '7', '8']);
+  for (const task of page.tasks) {
+    assert.match(task.title, /^\[Demo fixture\] /);
+    assert.match(task.description, /not a linked external tracker item[\s\S]*(without model calls or spend|makes no model calls and spends nothing)/);
+    assert.equal(task.repositoryId, 'order-service');
+    assert.equal(task.url, `https://example.invalid/unfold-demo/tasks/${task.id}`);
+  }
+  assert.deepEqual(page.tasks[0].labels, [{ name: 'ready' }]);
+  assert.equal(page.tasks[0].priority, 4);
+  assert.ok(page.tasks[0].dueAt, 'the first fixture task has a due date so Up next shows one');
+  assert.deepEqual(page.tasks[7].labels, [{ name: 'repo/warehouse' }], 'one fixture task names a repository Ploeg does not route, so Up next shows a task agents cannot take');
   assert.deepEqual(await getTask(configured, '1'), page.tasks[0]);
+  assert.deepEqual(await getTask(configured, '8'), page.tasks[7]);
   assert.deepEqual(await listTasks(configured, 2), { tasks: [] });
-  await assert.rejects(getTask(configured, '2'), expectedError('task_not_found'));
+  await assert.rejects(getTask(configured, '9'), expectedError('task_not_found'));
 });
 
 test('Vikunja snapshots carry labels, assignees, priority, due date and identifier without changing the revision, and the preview adds Markdown', async () => {
@@ -318,5 +350,28 @@ test('a list page and an opted-in detail read truncate one oversized description
     assert.equal(shown.descriptionTruncated, true, 'the task view can still open it, marked as shortened');
     assert(presentTask(configured, shown).descriptionMarkdown.length <= 16000);
     assert.equal(shown.revision, page.tasks[0].revision, 'the revision covers the full description, so a shortened view never passes for the original');
+  } finally { await remote.close(); }
+});
+
+test('Vikunja and ClickUp sources run by Ploeg can hand off; other trackers say which ones can', () => {
+  const ploeg = { url: 'https://ploeg.example', tokenEnv: 'PLOEG_TOKEN' };
+  for (const provider of ['vikunja', 'clickup'] as const) {
+    const owned = { ...source(provider), executionOwner: 'ploeg' as const };
+    assert.equal(handoffUnsupported(owned, ploeg), undefined, provider);
+    assert.match(handoffUnsupported(source(provider), ploeg)!, /not assigned to Ploeg/, provider);
+    assert.match(handoffUnsupported({ ...owned, token: undefined }, ploeg)!, /no tracker token/, provider);
+  }
+  for (const provider of ['forgejo', 'github', 'gitlab'] as const) assert.equal(handoffUnsupported({ ...source(provider), executionOwner: 'ploeg' }, ploeg), 'Only Vikunja and ClickUp tasks can be handed to Ploeg from the workbench.', provider);
+});
+
+test('a ClickUp hand-off read keys assignee IDs by username and email, ignoring case', async () => {
+  const remote = await fixture((request, response) => {
+    assert.equal(request.url, '/api/v2/task/abc17?include_markdown_description=true');
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(issue('clickup', { assignees: [{ id: 11, username: 'Silver Bot', email: 'Silver@Agency.example' }, { id: 'x', username: 'nobody', email: 'nobody@agency.example' }] })));
+  });
+  try {
+    const { task, assigneeIds } = await getHandoffTask(source('clickup', remote.origin), 'abc17');
+    assert.equal(task.id, 'abc17');
+    assert.deepEqual([...assigneeIds], [['silver bot', 11], ['silver@agency.example', 11]]);
   } finally { await remote.close(); }
 });

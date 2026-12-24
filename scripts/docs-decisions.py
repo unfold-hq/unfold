@@ -124,7 +124,7 @@ def render(base=root):
         '| --- | --- | --- | --- | --- | --- |',
     ]
     for record in sorted((r for r in records if r['primary'] == 'proposed'), key=key):
-        entry = (evidence or {}).get(record['scope'], {}).get(record['number']) or {}
+        entry = ((evidence or {}).get(record['scope']) or {}).get(record['number']) or {}
         verdict = str(entry.get('implemented', 'unknown'))
         proof = cell(entry.get('note', '')) if entry else ''
         if entry.get('evidence'):
@@ -143,6 +143,33 @@ def render(base=root):
     return '\n'.join(lines) + '\n'
 
 
+def evidence_exists(base, path):
+    if (base / path).exists():
+        return True
+    released = base / 'apps/ploeg/files.txt'
+    prefix = 'apps/ploeg/'
+    return path.startswith(prefix) and released.is_file() and path[len(prefix):] in released.read_text().splitlines()
+
+
+def drop_settled_ploeg_evidence(base=root):
+    """Remove the evidence of Ploeg records that Ploeg settled, and return what was removed."""
+    path = base / EVIDENCE
+    if not path.exists():
+        return []
+    text = path.read_text()
+    settled = {r['number']: r['primary'] for r in collect(base) if r['scope'] == 'ploeg' and r['primary'] not in {'', 'proposed'}}
+    scopes = {scope.value: entries for scope, entries in getattr(yaml.compose(text), 'value', [])}
+    lines = text.splitlines(keepends=True)
+    dropped = []
+    for number, entry in reversed(getattr(scopes.get('ploeg'), 'value', [])):
+        if number.value in settled:
+            del lines[number.start_mark.line:entry.end_mark.line]
+            dropped.insert(0, f'ploeg {number.value}: now {settled[number.value]}')
+    if dropped:
+        path.write_text(''.join(lines))
+    return dropped
+
+
 def unknown_evidence(base=root):
     """Return evidence entries that name no proposed record or no existing file."""
     evidence_path = base / EVIDENCE
@@ -157,7 +184,7 @@ def unknown_evidence(base=root):
                 problems.append(f'{scope} {number}: not a proposed record')
             if entry.get('implemented') not in {'yes', 'partial', 'no'}:
                 problems.append(f'{scope} {number}: implemented must be yes, partial or no')
-            if entry.get('evidence') and not (base / entry['evidence']).exists():
+            if entry.get('evidence') and not evidence_exists(base, entry['evidence']):
                 problems.append(f"{scope} {number}: missing evidence {entry['evidence']}")
     return problems
 
@@ -166,6 +193,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Generate the cross-ledger decision register.')
     parser.add_argument('--check', action='store_true', help='fail when the committed register is stale')
     args = parser.parse_args()
+    if not args.check:
+        for entry in drop_settled_ploeg_evidence():
+            print(f'Dropped the evidence of {entry}')
     problems = unknown_evidence()
     if problems:
         sys.exit('Decision evidence problems:\n' + '\n'.join(problems))

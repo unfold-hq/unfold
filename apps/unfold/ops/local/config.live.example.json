@@ -28,17 +28,33 @@
       "verify": [
         "node",
         "--test"
-      ]
+      ],
+      "executionOwner": "ploeg"
     }
   ],
   "litellm": {
-    "ttl": "4h",
-    "settlementDelayMs": 60000
+    "baseUrl": "https://gateway.internal.example/v1"
   },
   "docker": {
-    "image": "harbor.webgrip.dev/webgrip/unfold-agent:0.4.0-rc.39",
+    "image": "ghcr.io/unfold-hq/unfold-agent:0.4.0-rc.135-arm64",
     "cpus": 2,
     "memoryMb": 4096,
     "pidsLimit": 512
+  },
+  "ploeg": {
+    "url": "https://ploeg.internal.example",
+    "tokenEnv": "PLOEG_OPERATOR_UNFOLD_TOKEN",
+    "teams": [
+      "delivery"
+    ],
+    "userTeams": {
+      "replace-with-user-id": [
+        "delivery"
+      ]
+    }
+  },
+  "execution": {
+    "team": "delivery",
+    "heartbeatMs": 15000
   }
 }

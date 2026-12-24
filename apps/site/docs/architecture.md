@@ -1,6 +1,6 @@
 # Site architecture
 
-The site is a static Astro build with one small Worker for the sign-up form. Every page is HTML at build time and works without JavaScript; the scripts that exist enhance it: the theme toggle and its pre-paint script, the Shift explorer, mobile navigation, and the form's inline confirmation. The toolchain comes from the Webgrip estate's shared packages (`@webgrip/tsconfig`, `@webgrip/eslint-config-astro`, `@webgrip/prettier-config` and `@webgrip/astro-site-toolkit`), pinned to the versions webgrip.nl uses, so the three Astro sites keep the same rules.
+The site is a static Astro build with one small Worker for the sign-up form. Every page is HTML at build time and works without JavaScript; the scripts that exist enhance it: the theme toggle and its pre-paint script, the Shift explorer, mobile navigation, and the form's inline confirmation. The toolchain is the site's own: `tsconfig.json` extends Astro's strict preset, `eslint.config.js` and the `prettier` block in `package.json` hold the lint and format rules, and `scripts/` holds the build guards (`validate-csp.ts`, `serve-dist.ts`, `axe-scan.ts`).
 
 ## Package manager
 
@@ -30,17 +30,17 @@ On the light ground, accent text, links and filled buttons use Baken Diep, and B
 
 ## Locales
 
-English is the default locale at `/`; Dutch is at `/nl`. Astro's i18n routing is configured with `prefixDefaultLocale: false`. Each page is a thin file under `src/pages` that passes a locale to a shared component (`Home.astro`, `NotFound.astro`). `src/i18n/routes.ts` builds paths and the `hreflang` alternates, including `x-default` pointing at English, and `BaseHead.astro` emits them with the canonical URL, Open Graph locale tags and JSON-LD. The sitemap lists both home pages with their alternates and leaves out both 404 pages.
+English is the default locale at `/`; Dutch is at `/nl`. Astro's i18n routing is configured with `prefixDefaultLocale: false`. Each page is a thin file under `src/pages` that passes a locale to a shared component (`Home.astro`, `NotFound.astro`). `src/i18n/routes.ts` builds paths and the `hreflang` alternates, including `x-default` pointing at English, and `BaseHead.astro` emits them with the canonical URL, Open Graph locale tags and JSON-LD. The sitemap lists every indexable page in both locales with its alternates and leaves out both 404 pages.
 
 Copy is a typed dictionary per locale. `nl.ts` is typed against `en.ts`, and `src/i18n/dictionary.test.ts` checks at runtime that both declare the same keys and list lengths, that no entry is empty or carries emoji, and that the glossary terms keep their spelling.
 
 ## Output and security
 
-`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
+`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, `integrations.html`, `for/agencies.html` and the other three audience pages, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
 
 Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines assets as `data:` URIs (`assetsInlineLimit: 0`), because `font-src 'self'` would block an inlined font. `compressHTML` stays off: the compressor can remove the space between a text node and a following element.
 
-Astro writes a meta CSP with a hash for every inline script and style and no `unsafe-inline`. `pnpm build` ends with `webgrip-validate-csp`, which fails the build when an inline script or style below the CSP meta is not authorised by that page's policy. `public/_headers` adds the headers a meta CSP cannot carry, `frame-ancestors 'none'` among them. `lighthouserc.json` lists every indexable page, and `scripts/axe-scan.ts` scans those pages plus the 404, thanks and problem pages with axe. The sitemap leaves out the 404, thanks and problem pages, which are `noindex`.
+Astro writes a meta CSP with a hash for every inline script and style and no `unsafe-inline`. `pnpm build` ends with `scripts/validate-csp.ts`, which fails the build when an executable inline script or an inline style below the CSP meta is not hashed in that page's `script-src` or `style-src` respectively; `scripts/csp.test.ts` holds the rule. `public/_headers` adds the headers a meta CSP cannot carry, `frame-ancestors 'none'` among them. `lighthouserc.json` lists every indexable page and starts `scripts/serve-dist.ts`, which serves `dist/` with the production clean-URL and 404 rules and gzip, and `scripts/axe-scan.ts` scans those pages plus the 404, thanks and problem pages with axe. The sitemap leaves out the 404, thanks and problem pages, which are `noindex`.
 
 Deployment, releases and indexing are in [deploy](deploy.md). Nothing on the site loads a third-party resource: fonts and the demo video are self-hosted, and there is no analytics, telemetry or embed. The form posts to the site's own Worker.
 
@@ -67,5 +67,9 @@ Ploeg's unattended worker workflow can publish pull requests. Unfold's managed c
 The homepage uses distinct paper, ink and accent chapters. The evidence section has its own dark semantic tokens in both themes; the human-control interlude uses the approved deep accent with on-accent text. These fixed contrast contexts also apply to the hero's paper illustration and the dark footer. The footer's enlarged wordmark still uses the generated outline, not live type. The evidence, architecture and current/planned disclosures remain semantic text.
 
 The [October 2026 design record](design/redesign-2026-10.md) preserves the research rationale, product boundaries and measured validation results.
+
+## Audience, feature and integration pages
+
+Four audience pages (`/for/agencies`, `/for/teams`, `/for/developers`, `/for/platform`) share `AudiencePage.astro` and differ in the thesis object they pass in from `src/components/objects/`. `/features` lists every feature from `src/data/catalogue.ts` with its status and filters by audience and category; the filter's only state is the URL query, and without scripting every feature stays listed. `/integrations` draws the port board from `src/data/integrations.ts`. Feature, port and standard words live in the dictionaries under the same ids, and `src/data/catalogue.test.ts` keeps data and copy in step. The [audience design record](design/audiences-2026-10.md) holds the claim ledger, the decision and the validation.
 
 The mobile menu uses a native disclosure. Without scripting it is in flow and the header is not sticky. With scripting it closes on section navigation or Escape. Both themes share the unchanged brand palette and geometry. The desktop composition becomes a single column on narrow screens; code blocks scroll within their own labelled regions.

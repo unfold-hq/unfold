@@ -13,12 +13,16 @@ const now = (extra = {}) => ({
 });
 
 test('the navigation counts come from the Now aggregate, and a failed group counts as unknown, never zero', () => {
-  assert.deepEqual(countsFromNow(now()), { waiting: 4, review: 1, needsYou: 2, proposed: 1, running: 1 });
-  assert.deepEqual(countsFromNow(now({ waiting: [], running: [] })), { waiting: 0, review: 0, needsYou: 0, proposed: 0, running: 0 });
-  assert.deepEqual(countsFromNow(now({ errors: { waiting: 'Ploeg could not be read.' } })), { waiting: null, review: null, needsYou: null, proposed: null, running: 1 });
+  assert.deepEqual(countsFromNow(now()), { waiting: 4, review: 1, needsYou: 2, proposed: 1, refused: null, running: 1 });
+  assert.deepEqual(countsFromNow(now({ refused: [{ externalId: '25' }, { externalId: '26' }] })), { waiting: 6, review: 1, needsYou: 2, proposed: 1, refused: 2, running: 1 }, 'tasks Ploeg could not start wait on you but are no Work Items');
+  const red = { id: '9', state: 'awaiting_review', ci: { state: 'error', checks: [] } };
+  const green = { id: '10', state: 'awaiting_review', ci: { state: 'success', checks: [] } };
+  assert.deepEqual(countsFromNow(now({ waiting: [red, green] })), { waiting: 2, review: 1, needsYou: 1, proposed: 0, refused: null, running: 1 }, 'CI that did not pass needs you, not a review');
+  assert.deepEqual(countsFromNow(now({ waiting: [], running: [] })), { waiting: 0, review: 0, needsYou: 0, proposed: 0, refused: null, running: 0 });
+  assert.deepEqual(countsFromNow(now({ errors: { waiting: 'Ploeg could not be read.' } })), { waiting: null, review: null, needsYou: null, proposed: null, refused: null, running: 1 });
   assert.deepEqual(countsFromNow(now({ errors: { running: 'no' } })).running, null);
-  assert.deepEqual(countsFromNow(null), { waiting: null, review: null, needsYou: null, proposed: null, running: null });
-  assert.deepEqual(Object.values(unknownCounts), [null, null, null, null, null, null]);
+  assert.deepEqual(countsFromNow(null), { waiting: null, review: null, needsYou: null, proposed: null, refused: null, running: null });
+  assert.deepEqual(Object.values(unknownCounts), [null, null, null, null, null, null, null]);
 });
 
 test('sessions that need you are the ones waiting for input, failed, interrupted or completed without a review', () => {
@@ -47,7 +51,8 @@ test('applying a Now answer stores the counts and the status and tells the liste
   try {
     state.sessions = [{ status: 'failed' }];
     applyNowCounts(now());
-    assert.deepEqual(state.counts, { waiting: 4, review: 1, needsYou: 2, proposed: 1, running: 1, sessions: 1 });
+    assert.deepEqual(state.counts, { waiting: 4, review: 1, needsYou: 2, proposed: 1, refused: null, running: 1, sessions: 1 });
+    assert.deepEqual([...state.stoppedWork], ['2', '3'], 'the Work Items Ploeg stopped, so a Run left running on one can be told apart');
     assert.equal(state.ploegStatus, 'connected');
     applyNowCounts(null, { code: 'ploeg_unavailable' });
     assert.deepEqual(state.counts, { ...unknownCounts, sessions: 1 });
@@ -107,15 +112,15 @@ test('signing out forgets the person in place, makes reads in flight stale and r
 
 test('a counts read that lands after sign-out leaves the counts unknown', async () => {
   const saved = { fetch: globalThis.fetch, bootstrap: state.bootstrap, view: state.view };
-  let answer;
-  globalThis.fetch = () => new Promise(done => { answer = done; });
+  const answers = [];
+  globalThis.fetch = () => new Promise(done => { answers.push(done); });
   try {
     state.bootstrap = { mode: 'live', user: { id: 'a' } };
     state.view = 'runs';
     applyNowCounts(null);
     const pending = refreshCounts();
     forgetUserData();
-    answer({ ok: true, status: 200, json: async () => now() });
+    for (const answer of answers) answer({ ok: true, status: 200, json: async () => now() });
     await pending;
     assert.equal(state.counts.waiting, null, 'the previous person\u2019s count came back');
   } finally { Object.assign(globalThis, { fetch: saved.fetch }); state.bootstrap = saved.bootstrap; state.view = saved.view; }

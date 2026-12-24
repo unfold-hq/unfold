@@ -1,7 +1,7 @@
 version = 1
 SPDX-PackageName = "Unfold site"
 SPDX-PackageSupplier = "Ryan Grippeling / WebGrip <ryan@webgrip.nl>"
-SPDX-PackageDownloadLocation = "https://forgejo.webgrip.dev/webgrip/glide"
+SPDX-PackageDownloadLocation = "https://github.com/unfold-hq/unfold"
 
 [[annotations]]
 path = "**"

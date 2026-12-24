@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runLabel, reviewers, situation, failureStage, spendLabel, observedSpend, isolatedPlacement, approvalLabel, presentationFor } from '../src/status.ts';
+import { runLabel, reviewers, situation, failureStage, spendLabel, observedSpend, isolatedPlacement, approvalLabel, presentationFor, plainTitle } from '../src/status.ts';
 import type { Session } from '../src/types.ts';
 
 function session(overrides: Partial<Session> = {}): Session {
   return {
-    id: 's1', title: 'Fix rounding', objective: 'Fix it', repositoryId: 'order-service', crewId: 'delivery', runtime: 'opencode', placement: 'docker',
+    id: 's1', title: 'Fix rounding', objective: 'Fix it', repositoryId: 'order-service', teamId: 'delivery', runtime: 'opencode', placement: 'docker',
     ownerId: 'u1', ownerName: 'Ryan', status: 'completed', budgetUsd: 5, spentUsd: 1, costStatus: 'settled', createdAt: '2026-09-10T10:00:00.000Z', updatedAt: '2026-09-10T10:05:00.000Z', branch: 'unfold/s1',
     runs: [
       { id: 'r1', roleName: 'Engineer', mode: 'write', status: 'completed' },
@@ -27,7 +27,7 @@ test('run labels: write is implementation, a read role before the end is analysi
 });
 
 test('the situation counts only the final read role as a reviewer', () => {
-  assert.equal(situation(session()).headline, 'The crew finished and the candidate is captured. Your review is next.');
+  assert.equal(situation(session()).headline, 'The team finished and the candidate is captured. Your review is next.');
   assert.equal(situation(session({ review: { decision: 'accepted', by: 'u', byName: 'Ryan', at: '2026-09-10T14:00:00.000Z', note: 'Fine.' } })).headline, 'Accepted by Ryan.');
   assert.equal(presentationFor(session({ review: { decision: 'rejected', by: 'u', byName: 'Ryan', at: '2026-09-10T14:00:00.000Z', note: 'No.' } })).name, 'Rejected');
   assert.equal(presentationFor(session()).name, 'Ready for your review');
@@ -60,4 +60,9 @@ test('approval wording and isolation', () => {
   assert.equal(isolatedPlacement(undefined), false);
   assert.equal(approvalLabel(session({ approval: 'auto' })), 'tool use approved automatically');
   assert.equal(approvalLabel(session({ approval: 'manual' })), 'tool use asks you');
+});
+
+test('a title drops the Markdown backslash escapes a tracker or agent wrote, and keeps a lone backslash', () => {
+  assert.equal(plainTitle('Write \\`docs/domains\\.md\\`: one page per domain'), 'Write `docs/domains.md`: one page per domain');
+  assert.equal(plainTitle('C:\\Users\\ryan'), 'C:\\Users\\ryan');
 });

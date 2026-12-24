@@ -18,13 +18,13 @@ function configuration(dataDir: string, mode: 'demo' | 'live' = 'demo'): AppConf
   return {
     mode, dataDir, publicDir: '', host: '127.0.0.1', port: 0,
     repositories: [{ id: 'order-service', name: 'Order service', description: 'Fixture', url: 'demo://order-service', baseBranch: 'main', verify: ['node --test test/order.test.js'] }],
-    crews: [{ id: 'build-review', name: 'Build and review', description: 'Two required roles', roles: [{ id: 'writer', name: 'Writer', mode: 'write', instruction: 'Repair the fixture' }, { id: 'reviewer', name: 'Reviewer', mode: 'read', instruction: 'Review the actual patch' }] }],
+    teams: [{ id: 'build-review', name: 'Build and review', description: 'Two required roles', roles: [{ id: 'writer', name: 'Writer', mode: 'write', instruction: 'Repair the fixture' }, { id: 'reviewer', name: 'Reviewer', mode: 'read', instruction: 'Review the actual patch' }] }],
     models: [], runtime: { kind: mode === 'demo' ? 'demo' : 'opencode', backend: 'local', timeoutMs: 30000 },
     auth: { secureCookies: false, sessionHours: 1, bootstrapName: 'admin' }, maxConcurrentSessions: 2, maxBudgetUsd: 10,
   };
 }
 
-function input(runtime: RuntimeKind = 'demo') { return { title: 'Repair rounding', objective: 'Fix the reported rounding example and show independent verification.', repositoryId: 'order-service', crewId: 'build-review', runtime, budgetUsd: 2 }; }
+function input(runtime: RuntimeKind = 'demo') { return { title: 'Repair rounding', objective: 'Fix the reported rounding example and show independent verification.', repositoryId: 'order-service', teamId: 'build-review', runtime, budgetUsd: 2 }; }
 
 async function fixture(t: test.TestContext, mode: 'demo' | 'live' = 'demo') {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-core-'));
@@ -140,12 +140,12 @@ test('a writer whose candidate export failed completes without claiming a captur
 
 test('a read-only investigation completes on any reviewer verdict and says which verdict it got', async t => {
   const { store, config } = await fixture(t);
-  config.crews.push({ id: 'investigation', name: 'Investigation', description: 'Read only', roles: [{ id: 'analyst', name: 'Analyst', mode: 'read', instruction: 'Investigate' }, { id: 'challenger', name: 'Challenger', mode: 'read', instruction: 'Challenge the findings' }] });
+  config.teams.push({ id: 'investigation', name: 'Investigation', description: 'Read only', roles: [{ id: 'analyst', name: 'Analyst', mode: 'read', instruction: 'Investigate' }, { id: 'challenger', name: 'Challenger', mode: 'read', instruction: 'Challenge the findings' }] });
   const expected = { inconclusive: ['inconclusive', 'The reviewer was inconclusive.'], approve: ['approved', 'The reviewer explicitly approved.'] } as const;
   for (const [verdict, [review, sentence]] of Object.entries(expected)) {
     const runtime = new ControlledRuntime(); runtime.verdict = verdict as ExecutionResult['verdict'];
     const engine = new Engine(store, config, { demo: runtime });
-    const session = engine.create({ ...input(), crewId: 'investigation' }, owner);
+    const session = engine.create({ ...input(), teamId: 'investigation' }, owner);
     await engine.start(session.id, owner);
     await until(() => ['completed', 'failed'].includes(store.getSession(session.id)?.status ?? ''));
     const final = store.getSession(session.id)!;
@@ -188,9 +188,9 @@ test('recovery preserves durable events and marks running work interrupted witho
   assert.equal(store.getSession(session.id)!.runs[0].status, 'paused');
   await settle(30);
   assert.equal(runtime.calls, 0);
-  assert.equal(store.events(session.id, before)[0].type, 'session.interrupted');
+  assert.deepEqual(store.events(session.id, before).map(event => event.type), ['session.interrupted', 'run.halted']);
   engine.recover();
-  assert.equal(store.events(session.id, before).length, 1);
+  assert.equal(store.events(session.id, before).length, 2);
   await engine.shutdown();
 });
 
@@ -287,6 +287,73 @@ test('permission requests survive durable reads, require owner response and cann
   await until(() => store.getSession(session.id)!.status === 'completed');
   assert.equal(store.getPermission(request.id)!.resolved, true);
   await assert.rejects(engine.respond(session.id, request.id, { decision: 'once' }, owner), { code: 'request_expired' });
+  await engine.shutdown();
+});
+
+test('automatic approval answers every tool permission the agent raises, including a sub-agent\'s, and leaves questions to the person', async t => {
+  const { store, config } = await fixture(t);
+  const answered: { nativeId: string; decision?: string }[] = [];
+  let questionAnswered: (() => void) | undefined;
+  class SubAgentRuntime extends ControlledRuntime {
+    async execute(context: ExecutionContext): Promise<ExecutionResult> {
+      if (context.role.mode === 'read') return { summary: 'Reviewed evidence', verdict: 'approve', artifacts: [] };
+      context.emit({ type: 'permission', data: { nativeId: 'per_child_bash', kind: 'permission', title: 'Allow bash?', detail: JSON.stringify({ permission: 'bash', patterns: ['find /workspace/repository/app -type f', 'sort'], always: ['find *', 'sort *'] }), options: ['once', 'always', 'reject'] } });
+      await until(() => answered.length === 1);
+      context.emit({ type: 'permission', data: { nativeId: 'que_child', kind: 'question', title: 'Agent needs your answer', detail: 'Which directory first?', questions: [{ question: 'Which directory first?' }] } });
+      await new Promise<void>((resolveRun, reject) => { questionAnswered = resolveRun; context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true }); });
+      return { summary: 'Explored every directory through sub-agents', artifacts: [] };
+    }
+    async respond(_workspace: unknown, request: { nativeId: string; kind: string }, answer: { decision?: string }) {
+      if (request.kind === 'question') questionAnswered!();
+      else answered.push({ nativeId: request.nativeId, decision: answer.decision });
+    }
+  }
+  const engine = new Engine(store, config, { demo: new SubAgentRuntime() });
+  const session = engine.create(input(), owner);
+  store.saveSession({ ...store.getSession(session.id)!, approval: 'auto' });
+  await engine.start(session.id, owner);
+  await until(() => store.permissions(session.id).some(request => request.kind === 'question'));
+  assert.deepEqual(answered, [{ nativeId: 'per_child_bash', decision: 'once' }]);
+  const [tool, question] = [...store.permissions(session.id)].sort((a, b) => a.kind.localeCompare(b.kind));
+  assert.equal(tool.resolved, true);
+  assert.ok(store.events(session.id).some(event => event.type === 'permission.resolved' && event.actor === 'system' && (event.data as { automatic?: boolean }).automatic === true));
+  await setTimeout(50);
+  assert.equal(store.getPermission(question.id)!.resolved, false);
+  assert.equal(store.getSession(session.id)!.status, 'waiting_input');
+  await engine.respond(session.id, question.id, { answers: [['app']] }, owner);
+  await until(() => store.getSession(session.id)!.status === 'completed');
+  await engine.shutdown();
+});
+
+test('automatic approval never answers a request to reach outside the workspace, also when it is switched on while the request waits', async t => {
+  const { store, config } = await fixture(t);
+  const answered: string[] = [];
+  let release: (() => void) | undefined;
+  class OutsideRuntime extends ControlledRuntime {
+    async execute(context: ExecutionContext): Promise<ExecutionResult> {
+      if (context.role.mode === 'read') return { summary: 'Reviewed evidence', verdict: 'approve', artifacts: [] };
+      const ask = (nativeId: string, permission: string) => context.emit({ type: 'permission', data: { nativeId, kind: 'permission', permission, title: `Allow ${permission}?`, detail: '{}', options: ['once', 'always', 'reject'] } });
+      ask('per_outside', 'external_directory');
+      ask('per_bash', 'bash');
+      await new Promise<void>((resolveRun, reject) => { release = resolveRun; context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true }); });
+      return { summary: 'Done', artifacts: [] };
+    }
+    async respond(_workspace: unknown, request: { nativeId: string }) { answered.push(request.nativeId); if (request.nativeId === 'per_outside') release!(); }
+  }
+  const engine = new Engine(store, config, { demo: new OutsideRuntime() });
+  const session = engine.create(input(), owner);
+  store.saveSession({ ...store.getSession(session.id)!, approval: 'auto' });
+  await engine.start(session.id, owner);
+  await until(() => answered.includes('per_bash'));
+  store.saveSession({ ...store.getSession(session.id)!, placement: 'kubernetes' });
+  await engine.setApproval(session.id, 'auto', owner);
+  await setTimeout(50);
+  assert.deepEqual(answered, ['per_bash']);
+  const outside = store.permissions(session.id).find(request => request.nativeId === 'per_outside')!;
+  assert.equal(outside.resolved, false);
+  assert.equal(store.getSession(session.id)!.status, 'waiting_input');
+  await engine.respond(session.id, outside.id, { decision: 'once' }, owner);
+  await until(() => store.getSession(session.id)!.status === 'completed');
   await engine.shutdown();
 });
 

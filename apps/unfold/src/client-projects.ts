@@ -1,0 +1,295 @@
+import { createHash } from 'node:crypto';
+import { actionContext } from './action-records.ts';
+import type { ClientProject, ClientProjects, ProjectFile, ProjectSettings } from './integration-store.ts';
+import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository } from './ploeg.ts';
+import { TaskError } from './task-providers/shared.ts';
+import { actsFor, type TenantScope } from './tenant-scope.ts';
+import { defaultTenant, validTenancyId } from './tenancy.ts';
+import type { User } from './types.ts';
+
+const nameLimit = 80;
+const goalLimit = 500;
+const briefLimit = 10_000;
+const targetLimit = 20;
+const budgetLimit = 10_000;
+/** The most files a Client Project holds, the largest one, and how much they may be together, in bytes. */
+export const projectFileLimits = { files: 10, bytes: 5 * 1024 * 1024, total: 20 * 1024 * 1024 } as const;
+const workShown = 12;
+const targetPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+
+/** A Client Project as people see it: every setting present, with its files. */
+export type PublicProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; goal: string; brief: string; targets: string[]; team: string; budgetUsd: number | null; files: ProjectFile[]; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
+/** The Client Projects of one Tenant. `visible` says whether the Tenant has a Client; `mayEdit` whether the person may add and change projects there. */
+export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[] };
+/** A Work Item started from a project, as the person's Teams let them see it. */
+export type StartedWork = { id: string; title: string; state: string; team: string; pullRequestUrl: string; startedAt: string; startedBy: string };
+/** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`. */
+export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; started: number; workError: string };
+/** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get. */
+export type StartProject = { id: string; name: string; gives: string; team: string; targets: string[]; budgetUsd: number | null; files: { name: string; bytes: number }[]; revision: string };
+/** What became of each project file after the work started: when Ploeg stored it, or why it did not. */
+export type SentFiles = { stored: { name: string; addedAt: string }[]; failed: { name: string; message: string }[] };
+
+/** The Ploeg calls a Client Project needs. */
+export type ProjectPloeg = Pick<PloegClient, 'detail' | 'addContext'>;
+/** Who reaches and edits which Tenant's projects. */
+export type ProjectReach = { enforced: boolean; reachedTenants(user: User): string[] };
+
+/** One request to the Client Project routes, as `http.ts` hands it over. */
+export type ClientProjectRequest = { method: string; path: string; query: URLSearchParams; user: User; body: () => Promise<Record<string, unknown>>; upload: (limit: number) => Promise<Buffer> };
+/** What a Client Project route answers: JSON, or a file to download. */
+export type ClientProjectAnswer = { status: number; body: unknown; location?: string } | { file: { name: string; content: Buffer } };
+
+const invalid = (message: string): never => { throw new TaskError(400, 'project_invalid', message); };
+const notFound = (): never => { throw new TaskError(404, 'project_not_found', 'There is no such project, or it is outside what your account may see.'); };
+
+function written(value: unknown, label: string, max: number): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') return invalid(`${label} must be text.`);
+  const text = value.replace(/\r\n/g, '\n').trim();
+  if (text.length > max) return invalid(`${label} must be at most ${max.toLocaleString('en-US')} characters.`);
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) return invalid(`${label} holds characters that are not text.`);
+  return text;
+}
+
+function projectName(value: unknown): string {
+  const name = written(value, 'Name', nameLimit).replace(/\s+/g, ' ');
+  return name || invalid('Give the project a name.');
+}
+
+function projectTargets(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.some(entry => typeof entry !== 'string' || !targetPattern.test(entry))) return invalid('Choose repositories from the list.');
+  const targets = [...new Set(value as string[])];
+  return targets.length > targetLimit ? invalid(`A project names at most ${targetLimit} repositories. Leave the list empty to allow any.`) : targets;
+}
+
+function projectTeam(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '';
+  return typeof value === 'string' && targetPattern.test(value) ? value : invalid('Choose a Team from the list.');
+}
+
+function projectBudget(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.01 || value > budgetLimit) return invalid(`The budget must be between $0.01 and $${budgetLimit.toLocaleString('en-US')}.`);
+  return Math.round(value * 100) / 100;
+}
+
+const readers: { [Key in keyof ProjectSettings]-?: (value: unknown) => ProjectSettings[Key] } = {
+  goal: value => written(value, 'Goal', goalLimit) || undefined,
+  brief: value => written(value, 'Brief', briefLimit) || undefined,
+  targets: value => { const targets = projectTargets(value); return targets.length ? targets : undefined; },
+  team: value => projectTeam(value) || undefined,
+  budgetUsd: projectBudget,
+};
+
+function settings(input: Record<string, unknown>): Partial<ProjectSettings> {
+  return Object.fromEntries(Object.entries(readers).filter(([key]) => Object.hasOwn(input, key)).map(([key, read]) => [key, read(input[key])]));
+}
+
+/**
+ * The text a project adds after what a person wrote, or '' when it has no goal and no brief. It names its source and
+ * says that the task wins, so an agent can tell the standing brief from the work it was asked for.
+ */
+export function projectText(project: Pick<ClientProject, 'name' | 'goal' | 'brief'>): string {
+  if (!project.goal && !project.brief) return '';
+  return [`## Project: ${project.name}`, project.goal ? `Goal: ${project.goal}` : '', project.brief ?? '', 'This section comes from the project in Unfold and goes with all work started there. Where it and the task above disagree, follow the task.'].filter(Boolean).join('\n\n');
+}
+
+function presented(project: ClientProject, files: ProjectFile[]): PublicProject {
+  return {
+    id: project.id, tenant: project.tenant, ...(project.client ? { client: project.client } : {}), slug: project.slug, name: project.name, isDefault: project.isDefault,
+    goal: project.goal ?? '', brief: project.brief ?? '', targets: project.targets ?? [], team: project.team ?? '', budgetUsd: project.budgetUsd ?? null, files,
+    createdAt: project.createdAt, createdBy: project.createdBy, updatedAt: project.updatedAt ?? project.createdAt, updatedBy: project.updatedBy ?? project.createdBy,
+  };
+}
+
+const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.budgetUsd, project.files.map(file => [file.name, file.sha256])])).digest('hex').slice(0, 16);
+const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && project.budgetUsd === null && !project.files.length;
+
+/**
+ * Client Projects as the place work starts from: what people write once, a goal, a brief, files, repositories, a default
+ * Team and a budget, and what every Work Item started there gets with it. Everything stays in Unfold; Ploeg only sees
+ * the text, the budget and the files of the Work Items a person starts.
+ */
+export class ProjectDesk {
+  private readonly projects: ClientProjects;
+  private readonly reach: ProjectReach;
+  private readonly tenants: Pick<TenantScope, 'workItemOwner'>;
+  private readonly ploeg: ProjectPloeg;
+  private readonly now: () => string;
+  constructor({ projects, reach, tenants, ploeg, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; now?: () => string }) {
+    this.projects = projects;
+    this.reach = reach;
+    this.tenants = tenants;
+    this.ploeg = ploeg;
+    this.now = now;
+  }
+
+  private mayEdit(user: User, tenant: string): boolean { return user.role !== 'viewer' && (!this.reach.enforced || actsFor(user, { tenant })); }
+
+  private found(user: User, id: string): ClientProject {
+    const project = this.projects.project(id);
+    return project && this.reach.reachedTenants(user).includes(project.tenant) ? project : notFound();
+  }
+
+  private confirmEditor(user: User, tenant: string): void {
+    if (!this.mayEdit(user, tenant)) throw new TaskError(403, 'forbidden', 'Viewers cannot change projects.');
+    const scope = actionContext.getStore()?.scope;
+    if (scope && scope !== 'browser') throw new TaskError(403, 'browser_only', 'Change projects from Unfold in your browser: agents follow what they say.');
+  }
+
+  private editable(user: User, id: string): ClientProject {
+    const project = this.found(user, id);
+    this.confirmEditor(user, project.tenant);
+    return project;
+  }
+
+  private present(project: ClientProject): PublicProject { return presented(project, this.projects.files(project.id)); }
+
+  private freeName(tenant: string, name: string, except = ''): void {
+    if (this.projects.list(tenant).some(entry => entry.id !== except && entry.name.toLowerCase() === name.toLowerCase())) throw new TaskError(409, 'project_name_taken', `There is already a project called ${name}.`);
+  }
+
+  private touched(project: ClientProject, user: User): ClientProject { return { ...project, updatedAt: this.now(), updatedBy: user.name }; }
+
+  /** The projects of every Tenant the person reaches, Own work first. */
+  list(user: User): TenantProjects[] {
+    return this.reach.reachedTenants(user).map(tenant => ({ tenant, visible: this.projects.visible(tenant), mayEdit: this.mayEdit(user, tenant), projects: this.projects.list(tenant).map(project => this.present(project)) }));
+  }
+
+  /** One project with the newest work started from it, read from Ploeg as the person; work of Teams they are not in is left out. */
+  async detail(user: User, id: string): Promise<ProjectDetail> {
+    const project = this.found(user, id);
+    const { items, total } = this.projects.work(id, workShown);
+    const read = await Promise.allSettled(items.map(async entry => {
+      const { item } = await this.ploeg.detail(user, entry.workItemId);
+      return { id: item.id, title: item.title, state: item.state, team: item.team, pullRequestUrl: item.pullRequest?.url ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy };
+    }));
+    const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
+    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []), started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '' };
+  }
+
+  /** Creates a project in the Tenant the input names, or the default one. */
+  create(user: User, input: Record<string, unknown>): PublicProject {
+    const tenant = input.tenant === undefined || input.tenant === null || input.tenant === '' ? defaultTenant : String(input.tenant);
+    if (!validTenancyId(tenant) || !this.reach.reachedTenants(user).includes(tenant)) return invalid('Choose a Tenant from the list.');
+    this.confirmEditor(user, tenant);
+    const name = projectName(input.name);
+    const chosen = settings(input);
+    this.freeName(tenant, name);
+    return this.present(this.projects.create(tenant, name, chosen, user.name, this.now()));
+  }
+
+  /** Changes the fields the input names. `updatedAt`, when sent, must be the one the person read, so nobody overwrites a colleague unseen. */
+  change(user: User, id: string, input: Record<string, unknown>): PublicProject {
+    const project = this.editable(user, id);
+    if (input.updatedAt !== undefined && input.updatedAt !== (project.updatedAt ?? project.createdAt)) throw new TaskError(409, 'project_changed', `${project.updatedBy ?? project.createdBy} changed this project while you were editing. Reload it, then make your change again.`);
+    const name = input.name === undefined ? project.name : projectName(input.name);
+    if (project.isDefault && name !== project.name) throw new TaskError(409, 'project_own_work', `${project.name} is where work without a Client belongs, so it keeps its name.`);
+    if (name !== project.name) this.freeName(project.tenant, name, id);
+    const changed = this.touched({ ...project, ...settings(input), name }, user);
+    this.projects.save(changed);
+    return this.present(changed);
+  }
+
+  /** Removes a project that nothing else in Unfold belongs to. Work already started keeps running in Ploeg. */
+  remove(user: User, id: string): void {
+    const project = this.editable(user, id);
+    if (project.isDefault) throw new TaskError(409, 'project_own_work', `${project.name} is where work without a Client belongs, so it cannot be removed.`);
+    const { sources, grants } = this.projects.holds(id);
+    if (sources || grants) throw new TaskError(409, 'project_in_use', 'Task sources or repositories still belong to this project. Remove them first.');
+    this.projects.remove(id);
+  }
+
+  /** Puts a file on a project, in place of the one with the same name. */
+  async addFile(user: User, id: string, name: unknown, read: () => Promise<Buffer>): Promise<PublicProject> {
+    const project = this.editable(user, id);
+    const { name: fileName } = contextInput(name, undefined);
+    const content = await read();
+    if (!content.byteLength) throw new TaskError(400, 'project_file_empty', 'The file is empty.');
+    const others = this.projects.files(id).filter(file => file.name !== fileName);
+    if (others.length >= projectFileLimits.files) throw new TaskError(409, 'project_files_full', `A project holds at most ${projectFileLimits.files} files. Remove one first.`);
+    if (others.reduce((sum, file) => sum + file.bytes, content.byteLength) > projectFileLimits.total) throw new TaskError(413, 'project_files_full', `The files of a project are at most ${projectFileLimits.total / 1024 / 1024} MiB together.`);
+    this.projects.putFile(id, fileName, content, user.name, this.now());
+    return this.present(project);
+  }
+
+  /** One file of a project, to download. */
+  file(user: User, id: string, fileId: string): { name: string; content: Buffer } {
+    this.found(user, id);
+    const file = this.projects.files(id).find(entry => entry.id === fileId);
+    const content = file && this.projects.content(id, fileId);
+    if (!file || !content) throw new TaskError(404, 'project_file_not_found', 'This project has no such file.');
+    return { name: file.name, content };
+  }
+
+  /** Takes a file off a project. Work that already has it keeps it. */
+  removeFile(user: User, id: string, fileId: string): PublicProject {
+    const project = this.editable(user, id);
+    if (!this.projects.removeFile(id, fileId)) throw new TaskError(404, 'project_file_not_found', 'This project has no such file.');
+    return this.present(project);
+  }
+
+  /**
+   * The projects the person can start work from, given the ready repositories they reach. A project that names none
+   * leaves them all; while tenancy is enforced only the repositories of its own Tenant, so one Tenant's brief never
+   * reaches another's repository.
+   */
+  startable(user: User, ready: { key: string; repository: PloegConnectionRepository }[]): StartProject[] {
+    return this.list(user).filter(tenant => tenant.mayEdit).flatMap(({ tenant, projects }) => {
+      const own = this.reach.enforced ? ready.filter(({ repository }) => this.tenants.workItemOwner(repository)?.tenant === tenant) : ready;
+      return projects.filter(project => !(project.isDefault && givesNothing(project))).map(project => ({
+        id: project.id, name: project.name, gives: projectText(project), team: project.team, budgetUsd: project.budgetUsd,
+        targets: own.map(({ key }) => key).filter(key => !project.targets.length || project.targets.includes(key)),
+        files: project.files.map(file => ({ name: file.name, bytes: file.bytes })), revision: revisionOf(project),
+      }));
+    });
+  }
+
+  /** Records a Work Item Ploeg admitted from a project and sends it the project's files. A file that fails never undoes the start; the answer says why. */
+  async started(user: User, projectId: string, workItemId: string): Promise<SentFiles> {
+    this.projects.recordWork(projectId, workItemId, user.name, this.now());
+    const sent: SentFiles = { stored: [], failed: [] };
+    const name = this.projects.project(projectId)?.name ?? '';
+    for (const file of this.projects.files(projectId)) {
+      try {
+        const { context } = await this.ploeg.addContext(user, workItemId, file.name, `From the project ${name} in Unfold.`, this.projects.content(projectId, file.id)!);
+        sent.stored.push({ name: file.name, addedAt: context.addedAt });
+      } catch (error) { sent.failed.push({ name: file.name, message: error instanceof PloegError ? error.message : 'Ploeg did not store the file.' }); }
+    }
+    return sent;
+  }
+}
+
+const projectRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})$/;
+const filesRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files$/;
+const fileRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files\/(pf-[0-9a-f]{12})$/;
+
+/** Whether a request is one of the Client Project routes. */
+export function isClientProjectRoute(path: string): boolean { return path === '/api/client-projects' || path.startsWith('/api/client-projects/'); }
+
+/** Serves the Client Project routes. A refusal is thrown with its status and code. */
+export async function clientProjectRoute(desk: ProjectDesk, { method, path, query, user, body, upload }: ClientProjectRequest): Promise<ClientProjectAnswer> {
+  if (path === '/api/client-projects') {
+    if (method === 'GET') return { status: 200, body: { tenants: desk.list(user) } };
+    if (method === 'POST') { const project = desk.create(user, await body()); return { status: 201, body: { project }, location: `/api/client-projects/${project.id}` }; }
+    throw new TaskError(405, 'method', 'List projects with GET and add one with POST.');
+  }
+  const file = fileRoute.exec(path);
+  if (file) {
+    if (method === 'GET') return { file: desk.file(user, file[1], file[2]) };
+    if (method === 'DELETE') return { status: 200, body: { project: desk.removeFile(user, file[1], file[2]) } };
+    throw new TaskError(405, 'method', 'Read a project file with GET or take it off with DELETE.');
+  }
+  const files = filesRoute.exec(path);
+  if (files) {
+    if (method === 'POST') return { status: 201, body: { project: await desk.addFile(user, files[1], query.get('name'), () => upload(projectFileLimits.bytes)) } };
+    throw new TaskError(405, 'method', 'Add a project file with POST; the project lists its files.');
+  }
+  const id = projectRoute.exec(path)?.[1] ?? notFound();
+  if (method === 'GET') return { status: 200, body: await desk.detail(user, id) };
+  if (method === 'PATCH') return { status: 200, body: { project: desk.change(user, id, await body()) } };
+  if (method === 'DELETE') { desk.remove(user, id); return { status: 200, body: { removed: id } }; }
+  throw new TaskError(405, 'method', 'Read a project with GET, change it with PATCH or remove it with DELETE.');
+}

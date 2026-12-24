@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cloneUrl, expectedRepository, hostAliases, hostsMatch, matchingRepositories, parseRemote, remoteMatches, type GitRepository } from '../src/git-remotes.ts';
+import { cloneUrl, expectedRepository, hostAliases, hostsMatch, matchingRepositories, parseRemote, parseWorktrees, remoteMatches, type GitRepository } from '../src/git-remotes.ts';
 
 test('a remote parses to its forge host and full repository path over HTTPS, ssh:// and SCP-style', () => {
   const cases: [string, { host: string; path: string } | undefined][] = [
@@ -43,12 +43,23 @@ test('the expected repository takes its host from the pull request link, and has
 });
 
 test('an SSH host under the same parent domain as the forge matches without a setting', () => {
-  const unfold = expectedRepository('https://forgejo.webgrip.dev/webgrip/unfold/pulls/12', 'webgrip', 'unfold');
-  assert.equal(remoteMatches('ssh://git@forgejo-ssh.webgrip.dev/webgrip/unfold.git', unfold), true);
-  assert.equal(remoteMatches('https://github.com/webgrip/unfold.git', unfold), false);
-  assert.equal(remoteMatches('ssh://git@forgejo-ssh.webgrip.dev/webgrip/other.git', unfold), false);
-  assert.equal(hostsMatch('forgejo-ssh.webgrip.dev', 'forgejo.webgrip.dev'), true);
-  for (const [remote, forge] of [['github.com', 'forgejo.webgrip.dev'], ['gitlab.com', 'github.com'], ['webgrip.dev', 'forgejo.webgrip.dev'], ['forgejo.webgrip.dev', 'forgejo.other.dev'], ['10.0.0.5', '11.0.0.5']]) assert.equal(hostsMatch(remote!, forge!), false, `${remote} ~ ${forge}`);
+  const unfold = expectedRepository('https://forgejo.example.org/acme/unfold/pulls/12', 'acme', 'unfold');
+  assert.equal(remoteMatches('ssh://git@forgejo-ssh.example.org/acme/unfold.git', unfold), true);
+  assert.equal(remoteMatches('https://github.com/acme/unfold.git', unfold), false);
+  assert.equal(remoteMatches('ssh://git@forgejo-ssh.example.org/acme/other.git', unfold), false);
+  assert.equal(hostsMatch('forgejo-ssh.example.org', 'forgejo.example.org'), true);
+  for (const [remote, forge] of [['github.com', 'forgejo.example.org'], ['gitlab.com', 'github.com'], ['acme.dev', 'forgejo.example.org'], ['forgejo.example.org', 'forgejo.other.dev'], ['10.0.0.5', '11.0.0.5']]) assert.equal(hostsMatch(remote!, forge!), false, `${remote} ~ ${forge}`);
+});
+
+test('a GHE.com enterprise matches its own clones over HTTPS and SSH, never another enterprise on GHE.com', () => {
+  const shop = expectedRepository('https://octocorp.ghe.com/acme/shop/pull/7', 'acme', 'shop');
+  assert.deepEqual(shop, { host: 'octocorp.ghe.com', path: 'acme/shop' });
+  for (const url of ['https://octocorp.ghe.com/acme/shop.git', 'octocorp@octocorp.ghe.com:acme/shop.git', 'ssh://octocorp@octocorp.ghe.com/acme/shop.git']) assert.equal(remoteMatches(url, shop), true, url);
+  for (const url of ['https://othercorp.ghe.com/acme/shop.git', 'othercorp@othercorp.ghe.com:acme/shop.git', 'https://github.com/acme/shop.git', 'https://api.octocorp.ghe.com/acme/shop.git', 'https://ghe.com/acme/shop.git']) assert.equal(remoteMatches(url, shop), false, url);
+  assert.equal(hostsMatch('othercorp.ghe.com', 'octocorp.ghe.com'), false);
+  assert.equal(hostsMatch('OctoCorp.GHE.com.', 'octocorp.ghe.com'), true);
+  assert.equal(hostsMatch('ssh.example.net', 'octocorp.ghe.com', hostAliases({ 'ssh.example.net': 'octocorp.ghe.com' })), true);
+  assert.equal(cloneUrl('https://octocorp.ghe.com/acme/shop/pull/7', 'acme', 'shop'), 'https://octocorp.ghe.com/acme/shop.git');
 });
 
 test('a host mapped by unfold.remoteHostAliases matches the forge it names, in either direction', () => {
@@ -86,4 +97,10 @@ test('a clone of the same owner/repo on another forge is not offered', () => {
   const broken = repository('/src/broken', [{ name: 'origin', fetchUrl: 'https://forge.example/acme/%E0%A4%A' }]);
   const ours = repository('/src/shop', [{ name: 'origin', fetchUrl: 'ssh://git@forge.example:2222/acme/shop.git' }]);
   assert.deepEqual(matchingRepositories([elsewhere, broken, ours], { host: 'forge.example', path: 'acme/shop' }).map(match => match.repository.rootUri.path), ['/src/shop']);
+});
+
+test('worktrees parse from porcelain output with the local branch each has checked out', () => {
+  const output = 'worktree /src/shop\nHEAD aaaa\nbranch refs/heads/main\n\nworktree /src/shop-agent-vik-50\nHEAD bbbb\nbranch refs/heads/agent/vik-50\n\nworktree /src/shop-detached\nHEAD cccc\ndetached\n\n';
+  assert.deepEqual(parseWorktrees(output), [{ path: '/src/shop', branch: 'main' }, { path: '/src/shop-agent-vik-50', branch: 'agent/vik-50' }, { path: '/src/shop-detached' }]);
+  assert.deepEqual(parseWorktrees(''), []);
 });

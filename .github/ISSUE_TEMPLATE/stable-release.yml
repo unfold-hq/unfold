@@ -1,0 +1,58 @@
+name: Promote a candidate to a stable release
+description: For maintainers. The public record of one stable release, opened when the soak starts
+title: 'Stable release: unfold-v0.x.y'
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Open this when the candidate starts to soak, and tick a gate when it holds. [Promote a candidate to a stable release](https://github.com/unfold-hq/unfold/blob/development/docs/operations/stable-releases.md) explains each one. The promotion workflow reads this issue and refuses while a gate is open. This issue is public: name no customer, host or person who uses Unfold.
+  - type: input
+    id: candidate
+    attributes:
+      label: Candidate
+      placeholder: unfold-v0.4.0-rc.213
+    validations:
+      required: true
+  - type: checkboxes
+    id: gates
+    attributes:
+      label: Gates
+      options:
+        - label: No open problem blocks this release, and the release notes name the known ones
+        - label: An installation pinned to this candidate did real work for the whole soak, and nothing in it had to be repaired
+        - label: An upgrade from the previous stable release worked, and so did going back
+        - label: A new installation from the documentation works with this candidate
+        - label: The release notes below are complete
+  - type: textarea
+    id: ran
+    attributes:
+      label: Where the candidate ran
+      description: What kind of installation, from when to when, and what work it did.
+  - type: textarea
+    id: skip
+    attributes:
+      label: Reason to skip the soak
+      description: Only for an urgent fix, such as a security fix. Leave it empty otherwise.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Release notes
+      description: What changed since the previous stable release, for the people who run Unfold. The release page gets this text.
+      value: |
+        #### Breaking changes
+
+        None
+
+        #### Before you upgrade
+
+        None
+
+        #### Security
+
+        None
+
+        #### Changes
+
+        #### Known problems
+
+        None

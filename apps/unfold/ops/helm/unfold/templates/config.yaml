@@ -1,23 +1,83 @@
+{{- if include "unfold.installs" . }}
 {{- $cfg := deepCopy .Values.config -}}
 {{- $_ := set $cfg "mode" .Values.mode -}}
 {{- $_ := set $cfg "dataDir" "/data/workbench" -}}
+{{- if eq .Values.mode "demo" -}}
+{{- $demoPloeg := default (dict) .Values.config.ploeg -}}
+{{- if and (hasKey .Values.config "ploeg") (ne (toString (get $demoPloeg "demo")) "true") -}}{{- fail "mode demo gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use config.ploeg.demo" -}}{{- end -}}
+{{- range $key := list "tokenEnv" "personTokens" -}}{{- if hasKey $demoPloeg $key -}}{{- fail (printf "mode demo gives every visitor admin; it cannot hold config.ploeg.%s. Remove it, or set mode: live" $key) -}}{{- end -}}{{- end -}}
+{{- if .Values.config.costExportReaders -}}{{- fail "mode demo has no cost to read; config.costExportReaders needs mode live" -}}{{- end -}}
+{{- range $key := list "execution" "links" "delivery" "billing" -}}{{- if hasKey $.Values.config $key -}}{{- fail (printf "mode demo gives every visitor admin; it cannot use config.%s, which reaches real systems with credentials. Set mode: live" $key) -}}{{- end -}}{{- end -}}
+{{- range (default (list) .Values.config.taskSources) -}}{{- if hasKey . "tokenEnv" -}}{{- fail (printf "mode demo gives every visitor admin; it cannot hold the token of task source %v. Remove its tokenEnv, or set mode: live" (get . "id")) -}}{{- end -}}{{- end -}}
+{{- if hasKey (default (dict) .Values.config.reports) "tokenEnv" -}}{{- fail "mode demo gives every visitor admin; it cannot hold config.reports.tokenEnv. Remove it, or set mode: live" -}}{{- end -}}
+{{- range (default (list) .Values.config.taskSources) -}}{{- if hasKey . "githubApp" -}}{{- fail (printf "mode demo gives every visitor admin; it cannot hold the GitHub App of task source %v. Remove its githubApp, or set mode: live" (get . "id")) -}}{{- end -}}{{- end -}}
+{{- if hasKey (default (dict) .Values.config.reports) "githubApp" -}}{{- fail "mode demo gives every visitor admin; it cannot hold config.reports.githubApp. Remove it, or set mode: live" -}}{{- end -}}
+{{- end -}}
+{{- include "unfold.validateSecrets" . -}}
 {{- $_ := set $cfg "publicDir" "/app/public" -}}
+{{- if hasKey (default (dict) .Values.config.auth) "localLogin" -}}{{- fail "Set local password sign-in through auth.localLogin, not config.auth.localLogin" -}}{{- end -}}
+{{- if and (not .Values.auth.localLogin) (not (hasKey (default (dict) .Values.config.auth) "oidc")) -}}{{- fail "auth.localLogin false needs config.auth.oidc: without local sign-in, single sign-on is the only way in" -}}{{- end -}}
+{{- if and .Values.ploeg.enabled (eq (include "unfold.ploegAttribution" .) "proven") (not (hasKey (default (dict) .Values.config.ploeg) "personTokens")) -}}{{- fail "ploeg.operator.attribution resolves to proven, so Ploeg refuses every change Unfold makes without a person token, and config.ploeg.personTokens is not set: configure config.ploeg.personTokens with Ploeg's operator.personTokens, or set ploeg.operator.attribution: asserted" -}}{{- end -}}
+{{- if and .Values.ploeg.enabled (eq (include "unfold.ploegFullname" .) (include "unfold.name" .)) -}}{{- fail (printf "Unfold and its Ploeg would both name their Deployment, Service and ServiceAccount %q: set ploeg.fullnameOverride to a name other than the release name %q (the chart's default is ploeg)" (include "unfold.name" .) .Release.Name) -}}{{- end -}}
+{{- if and (include "unfold.workspaceUnsandboxed" .) (not .Values.workspaceAllowUnsandboxed) -}}{{- fail (printf "%s is empty, so agent workspaces would run on the node's default runtime with the node's kernel: set it to a sandbox RuntimeClass such as kata or gvisor (docs/how-to/run-agent-code-in-a-sandbox-runtime.md), or set workspaceAllowUnsandboxed: true to run them without one" (include "unfold.workspaceRuntimeClassValue" .)) -}}{{- end -}}
+{{- $auth := deepCopy (default (dict) .Values.config.auth) -}}
+{{- $_ := set $auth "localLogin" .Values.auth.localLogin -}}
+{{- $_ := set $cfg "auth" $auth -}}
 {{- if .Values.baseUrl -}}{{- $_ := set $cfg "baseUrl" .Values.baseUrl -}}{{- end -}}
 {{- $_ := set $cfg "runtime" (dict "kind" (ternary "demo" "opencode" (eq .Values.mode "demo")) "backend" "kubernetes" "backends" (list "kubernetes") "timeoutMs" 3600000) -}}
 {{- $peer := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" .Release.Namespace)) "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "unfold" "app.kubernetes.io/instance" .Release.Name)) -}}
 {{- $kube := dict "namespace" .Values.workspaceNamespace "image" (include "unfold.workspaceImage" .) "storageSize" .Values.workspaceStorageSize "cpu" .Values.workspaceCpu "memory" .Values.workspaceMemory "ingressFrom" (list $peer) "egress" .Values.workspaceEgress "imagePullSecrets" .Values.workspaceImagePullSecrets -}}
+{{- if .Values.workspaceCpuRequest -}}{{- $_ := set $kube "cpuRequest" .Values.workspaceCpuRequest -}}{{- end -}}
+{{- if .Values.workspaceMemoryRequest -}}{{- $_ := set $kube "memoryRequest" .Values.workspaceMemoryRequest -}}{{- end -}}
 {{- if .Values.workspaceStorageClass -}}{{- $_ := set $kube "storageClass" .Values.workspaceStorageClass -}}{{- end -}}
 {{- if .Values.workspaceGitSecretName -}}{{- $_ := set $kube "gitSecretName" .Values.workspaceGitSecretName -}}{{- end -}}
+{{- with .Values.workspaceGitRewrites -}}{{- $_ := set $kube "gitRewrites" . -}}{{- end -}}
+{{- if has .Values.credentialsSecret (default (list) .Values.workspaceAgentSecrets) -}}{{- fail "workspaceAgentSecrets must not list credentialsSecret: it holds the workbench, verifier and publisher credentials" -}}{{- end -}}
 {{- if .Values.workspaceAgentSecrets -}}{{- $_ := set $kube "agentSecrets" .Values.workspaceAgentSecrets -}}{{- end -}}
 {{- if .Values.workspaceUserNamespaces -}}{{- $_ := set $kube "userNamespaces" true -}}{{- end -}}
+{{- if and .Values.workspacePodRuntimeClassName .Values.workspaceUserNamespaces -}}{{- fail "workspacePodRuntimeClassName cannot be combined with workspaceUserNamespaces: a sandboxed runtime such as Kata already remaps the workload" -}}{{- end -}}
+{{- if and .Values.workspacePodRuntimeClassName (eq .Values.workspaceProvisioner "pod") -}}{{- $_ := set $kube "runtimeClassName" .Values.workspacePodRuntimeClassName -}}{{- end -}}
+{{- $_ := set $kube "workspaceRetentionDays" (int .Values.workspaceRetentionDays) -}}
+{{- with .Values.workspaceVolumeDeleteAnnotations -}}{{- $_ := set $kube "volumeDeleteAnnotations" . -}}{{- end -}}
 {{- $_ := set $kube "transport" .Values.workspaceTransport -}}
 {{- if eq .Values.workspaceTransport "pull" -}}{{- $_ := set $kube "relayUrl" (default (printf "http://%s.%s.svc:%d" (include "unfold.name" .) .Release.Namespace (int .Values.service.port)) .Values.workspaceRelayUrl) -}}{{- end -}}
 {{- $_ := set $kube "provisioner" .Values.workspaceProvisioner -}}
-{{- if eq .Values.workspaceProvisioner "sandbox" -}}{{- $_ := set $kube "sandbox" (dict "runtimeClassName" .Values.workspaceRuntimeClassName "warmPool" .Values.workspaceWarmPool "poolTokenEnv" "UNFOLD_POOL_TOKEN") -}}{{- end -}}
+{{- if eq .Values.workspaceProvisioner "sandbox" -}}{{- $_ := set $kube "sandbox" (dict "runtimeClassName" .Values.workspaceRuntimeClassName "warmPool" .Values.workspaceWarmPool) -}}{{- end -}}
 {{- $_ := set $cfg "kubernetes" $kube -}}
+{{- $d := .Values.delivery -}}
+{{- if $d.enabled -}}
+{{- if hasKey .Values.config "delivery" -}}{{- fail "Set delivery through the delivery values, not config.delivery" -}}{{- end -}}
+{{- if ne .Values.mode "live" -}}{{- fail "delivery.enabled requires mode live: the verifier drives check pods through the workbench service account" -}}{{- end -}}
+{{- if or (eq $d.inputs.mountPath "/data") (hasPrefix "/data/" $d.inputs.mountPath) -}}{{- fail "delivery.inputs.mountPath must be outside /data, the workbench storage agents write candidates into" -}}{{- end -}}
+{{- if eq $d.verifier.namespace .Release.Namespace -}}{{- fail "delivery.verifier.namespace must differ from the workbench namespace, which holds its credentials" -}}{{- end -}}
+{{- $verifier := dict "kind" "kubernetes" "namespace" $d.verifier.namespace "runtimeClassName" $d.verifier.runtimeClassName "image" (required "delivery.verifier.image must be a digest-pinned image providing a static /bin/busybox" $d.verifier.image) "resources" $d.verifier.resources "timeoutSeconds" (int $d.verifier.timeoutSeconds) -}}
+{{- with $d.verifier.networkProbe -}}{{- $_ := set $verifier "networkProbe" (dict "host" .host "port" (int .port)) -}}{{- end -}}
+{{- with $d.verifier.nodeSelector -}}{{- $_ := set $verifier "nodeSelector" . -}}{{- end -}}
+{{- with $d.verifier.affinity -}}{{- $_ := set $verifier "affinity" . -}}{{- end -}}
+{{- with $d.verifier.tolerations -}}{{- $_ := set $verifier "tolerations" . -}}{{- end -}}
+{{- with $d.verifier.imagePullSecrets -}}{{- $_ := set $verifier "imagePullSecrets" . -}}{{- end -}}
+{{- $delivery := dict "verifierTokenEnv" $d.verifierTokenEnv "policies" $d.policies "verifier" $verifier -}}
+{{- if $d.publisher.enabled -}}
+{{- $secret := $d.publisher.existingSecret -}}
+{{- if and (not $secret) (not (hasKey (fromJson (include "unfold.credentialRefs" .)) $d.publisher.tokenEnv)) -}}{{- fail (printf "delivery.publisher.existingSecret must name the Secret holding the publisher token, or credentialRefs or externalSecrets.credentials must hold %s" $d.publisher.tokenEnv) -}}{{- end -}}
+{{- if and $secret (has $secret (default (list) .Values.workspaceAgentSecrets)) -}}{{- fail "workspaceAgentSecrets must not list delivery.publisher.existingSecret: it holds the publisher token" -}}{{- end -}}
+{{- $publisher := dict "kind" "forgejo" "apiUrl" (required "delivery.publisher.apiUrl is required" $d.publisher.apiUrl) "tokenEnv" $d.publisher.tokenEnv -}}
+{{- with $d.publisher.username -}}{{- $_ := set $publisher "username" . -}}{{- end -}}
+{{- $_ := set $delivery "publisher" $publisher -}}
+{{- end -}}
+{{- $_ := set $cfg "delivery" $delivery -}}
+{{- end -}}
+{{- $dc := .Values.decider -}}
+{{- if $dc.enabled -}}
+{{- if hasKey .Values.config "decider" -}}{{- fail "Set the decider through the decider values, not config.decider" -}}{{- end -}}
+{{- if ne .Values.mode "live" -}}{{- fail "decider.enabled requires mode live: the demo never calls a model" -}}{{- end -}}
+{{- if and $dc.existingSecret (has $dc.existingSecret (default (list) .Values.workspaceAgentSecrets)) -}}{{- fail "workspaceAgentSecrets must not list decider.existingSecret: it holds the decider key" -}}{{- end -}}
+{{- $_ := set $cfg "decider" (dict "baseUrl" (required "decider.baseUrl is required when decider.enabled is true" $dc.baseUrl) "keyEnv" $dc.keyEnv "model" $dc.model "name" $dc.name "requestsPerMinute" (int $dc.requestsPerMinute)) -}}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "unfold.name" . }}-config
 data:
   config.json: {{ toJson $cfg | quote }}
+{{- end }}

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { addDemoKpis } from './ploeg-demo-kpis.ts';
 import type { DemoKpiSpec } from './ploeg-demo-kpis.ts';
 import { fixedRarityTier, percentileRarityTier, rarityCohortMinimum, rarityFormula, rarityPercentile, rarityQuarter, rarityScore } from './rarity.ts';
-import type { PloegActivityEvent, PloegCard, PloegCardCondition, PloegCardGates, PloegCrack, PloegCrackCandidates, PloegGate, PloegCardDeployment, PloegCardGrade, PloegCardPlay, PloegCardRarityInputs, PloegCheckpoint, PloegDetail, PloegEvent, PloegItem, PloegRefusal, PloegRun, PloegRunRow, PloegShift, PloegTeam, PloegTeamSummary, PloegWindow } from './ploeg.ts';
+import type { PloegActivityEvent, RunCard, RunCardCondition, RunCardGates, PloegCrack, PloegCrackCandidates, PloegConnections, PloegGate, RunCardDeployment, RunCardGrade, RunCardPlay, RunCardRarityInputs, PloegBlackboard, PloegCheckpoint, PloegDetail, PloegEvent, PloegItem, PloegRefusal, PloegRun, PloegRunRow, PloegShift, PloegTeam, PloegTeamSummary, PloegWindow } from './ploeg.ts';
 
 const anchor = Math.floor(Date.now() / 60_000) * 60_000;
 /** The minute, in epoch milliseconds, that every illustrative Ploeg timestamp is relative to: the clock when this module loaded. */
@@ -57,10 +57,10 @@ const itemSpecs: ItemSpec[] = [
   { id: '107', provider: 'ploeg', externalId: 'run-46-1', team: 'research', target: null, title: 'Clarify which markets the research brief covers', description: 'Illustrative clarification an agent could propose for DEMO-4. It is sample data.', state: 'proposed', created: 240, updated: 240, sourceWorkItemId: '104', createdKind: 'clarify', ready: false },
   { id: '108', provider: 'vikunja', externalId: 'DEMO-8', target: null, title: 'Show VAT per line on the order confirmation', state: 'needs_human', priority: 3, attempts: 2, created: 330, updated: 285, description: '<p>Customers ask for the VAT amount on every line of the order confirmation, not only in the total.</p><p><strong>Acceptance criteria</strong></p><ul><li><p>Each order line shows its VAT rate and amount.</p></li><li><p>The totals block still shows the VAT sum.</p></li><li><p>The existing confirmation tests keep passing.</p></li></ul><p>Background: <a href="https://docs.example.invalid/vat-per-line">VAT per line proposal</a>.</p><p><em>Illustrative Vikunja-style task. No tracker was contacted and no model was called.</em></p>' },
   { id: '109', provider: 'vikunja', externalId: 'DEMO-9', title: 'Reject negative quantities in the cart API', state: 'needs_human', priority: 4, attempts: 4, created: 560, updated: 450, description: '<h3>Problem</h3><p>The cart API accepts <code>quantity: -1</code> and refunds the line instead of refusing it.</p><h3>Done when</h3><ol><li><p>Zero and negative quantities are answered with <strong>422</strong>.</p></li><li><p>The error names the <code>quantity</code> field.</p></li></ol><p>See <a href="https://forge.example.invalid/example/order-service/issues/7">the bug report</a>.</p><p><em>Illustrative Vikunja-style task. No tracker was contacted and no model was called.</em></p>' },
-  { id: '110', externalId: 'DEMO-10', team: 'research', target: studies, title: 'Summarise payment-provider fees for the pricing brief', state: 'needs_human', attempts: 1, created: 200, updated: 197, description: 'Illustrative Work Item whose Shift budget is smaller than the least Ploeg authorizes for one Run, so Ploeg parked it before its first Run started. No dispatch or model calls occurred and nothing was spent.' },
+  { id: '110', externalId: 'DEMO-10', team: 'research', target: studies, title: 'Summarise payment-provider fees for the pricing brief', state: 'needs_human', attempts: 1, created: 200, updated: 197, description: 'Illustrative Work Item whose attempt budget is smaller than the least Ploeg authorizes for one Run, so Ploeg parked it before its first Run started. No dispatch or model calls occurred and nothing was spent.' },
   { id: '111', externalId: 'DEMO-11', team: 'research', target: studies, title: 'Draft the market-sizing section of the research brief', state: 'needs_human', attempts: 2, created: 1830, updated: 1760, description: 'Illustrative research task: write the market-sizing section of the brief from the sources in the repository. No dispatch or model calls occurred.' },
   { id: '112', externalId: 'DEMO-12', title: 'Add retry backoff to the payment webhook consumer', state: 'needs_human', priority: 2, attempts: 10, created: 1320, updated: 1206, description: 'Illustrative Work Item whose writer never got a real attempt because the cluster stopped every Run. No dispatch or model calls occurred.' },
-  { id: '113', externalId: 'DEMO-13', title: 'Migrate the order export to the new CSV schema', state: 'stale', attempts: 3, created: 7200, updated: 7020, description: 'Illustrative Work Item from before Shifts: three agent attempts failed, so Ploeg stopped retrying. No dispatch or model calls occurred.' },
+  { id: '113', externalId: 'DEMO-13', title: 'Migrate the order export to the new CSV schema', state: 'stale', attempts: 3, created: 7200, updated: 7020, description: 'Illustrative Work Item from before attempts were recorded: three agent attempts failed, so Ploeg stopped retrying. No dispatch or model calls occurred.' },
   { id: '114', externalId: 'DEMO-14', title: 'Show the delivery window on the order summary', state: 'done', attempts: 4, created: 3000, updated: 2700, description: 'Illustrative Work Item that went through one fix round, was approved by the agent reviewer and was merged by a person. No dispatch or model calls occurred.' },
   { id: '115', provider: 'vikunja', externalId: 'DEMO-15', title: 'Rename the Buy now button to Place order', state: 'withdrawn', attempts: 0, created: 250, updated: 240, description: '<p>Rename the <strong>Buy now</strong> button to <strong>Place order</strong> on the checkout page.</p><p><em>Illustrative Vikunja-style task. It was unassigned before any Run started.</em></p>' },
   { id: '116', provider: 'ploeg', externalId: 'run-27-1', team: 'research', target: studies, title: 'Split the competitor table into its own brief', state: 'done', created: 1800, updated: 1500, description: 'Illustrative proposal an agent could make while drafting DEMO-11. A person rejected it. It is sample data.', sourceWorkItemId: '111', createdKind: 'split', ready: true },
@@ -72,7 +72,7 @@ const itemSpecs: ItemSpec[] = [
   ...showcase('122', 'Rate-limit the order webhook per merchant', 400, ['grade', 'cracks']),
   ...showcase('123', 'Attach the invoice PDF to the shipping confirmation', 63, ['grade', 'cracks']),
   { id: '124', externalId: 'DEMO-24', title: 'A postcode with a space makes the shipping form answer 500', state: 'done', attempts: 0, created: 6 * day, updated: 2 * day, description: 'Illustrative bug Work Item: a person fixed it in pull request #24. Its fix, the candidate causes Ploeg would list and the attributions on it are sample data, so the Trace this bug panel has something to show. No dispatch or model calls occurred.' },
-  { id: '125', externalId: 'DEMO-25', title: 'Checkout and confirmation hardening', state: 'done', attempts: 0, created: 420 * day, updated: 3 * day, description: 'Illustrative epic: its card lists the set of Work Items the tracker named as its children before their first Shift. An epic carries no pull request of its own. The set is sample data; no dispatch or model calls occurred.' },
+  { id: '125', externalId: 'DEMO-25', title: 'Checkout and confirmation hardening', state: 'done', attempts: 0, created: 420 * day, updated: 3 * day, description: 'Illustrative epic: its card lists the set of Work Items the tracker named as its children before their first attempt. An epic carries no pull request of its own. The set is sample data; no dispatch or model calls occurred.' },
   ...showcase('134', 'Store the chosen payment method on the checkout session', 190, ['set membership', 'grade', 'cracks']),
   epic('135', 'Checkout overhaul', 260 * day),
   ...showcase('136', 'Recalculate shipping costs when the address changes', 95, ['set membership', 'grade', 'cracks']),
@@ -95,14 +95,14 @@ const demoSkins: Record<string, string> = {
 };
 const notCollectedInputs = ['durability.survival', 'review.ciFirstGreen', 'review.findings'];
 type InputSpec = { weight: number; reverted?: boolean; days: number; reverts?: number; hotfixes?: number; budget?: number | null; defects: number; plays?: number; failed?: number; changes?: number; rounds: number };
-const gradeInputs = (spec: InputSpec): NonNullable<PloegCardGrade['inputs']> => ({
+const gradeInputs = (spec: InputSpec): NonNullable<RunCardGrade['inputs']> => ({
   reliability: { crackWeight: spec.weight, reverted: spec.reverted ?? false },
   durability: { daysLive: spec.days, liveSince: ago(spec.days * day + 300), reverts: spec.reverts ?? 0, hotfixes: spec.hotfixes ?? 0, survival: null },
   delivery: { budgetShare: spec.budget ?? null, defectBounces: spec.defects, extraPlays: spec.plays ?? 0, failedRuns: spec.failed ?? 0 },
   review: { ciFirstGreen: null, findings: null, changeRequests: spec.changes ?? 0, reviewRounds: spec.rounds, reworkRounds: null },
   notCollected: notCollectedInputs,
 });
-const demoGrades: Record<string, PloegCardGrade> = {
+const demoGrades: Record<string, RunCardGrade> = {
   '119': { formula: '2026.2', overall: 8.5, provisional: true, subgrades: { reliability: 8, durability: 9, delivery: 8.5, review: 8 }, label: null, qualifiers: [], inputs: gradeInputs({ weight: 2, days: 118, defects: 0, plays: 1, changes: 2, rounds: 2 }) },
   '120': { formula: '2026.2', overall: 9.5, provisional: false, subgrades: { reliability: 9.5, durability: 10, delivery: 9, review: 9 }, label: null, qualifiers: [], inputs: gradeInputs({ weight: 0.25, days: 205, defects: 0, failed: 1, changes: 1, rounds: 2 }) },
   '122': { formula: '2026.2', overall: 10, provisional: false, subgrades: { reliability: 10, durability: 10, delivery: 10, review: 10 }, label: 'black', qualifiers: [], inputs: gradeInputs({ weight: 0, days: 400, defects: 0, rounds: 1 }) },
@@ -118,7 +118,7 @@ const demoGrades: Record<string, PloegCardGrade> = {
 const workdaysLater = (minutes: number, workdays: number) => { let at = anchor - minutes * 60_000; for (let left = workdays; left > 0;) { at += 86_400_000; const weekday = new Date(at).getUTCDay(); if (weekday !== 0 && weekday !== 6) left--; } return new Date(at).toISOString().replace('.000Z', 'Z'); };
 const bugRef = { workItemId: '124', ref: 'DEMO-24', title: 'A postcode with a space makes the shipping form answer 500' };
 const bugMend = { at: ago(2 * day + 60), by: 'demo-dev', pr: 24, bySteward: false, confirmedAt: null };
-const demoConditions: Record<string, PloegCardCondition> = {
+const demoConditions: Record<string, RunCardCondition> = {
   '118': { state: 'cracked', cracks: [{ id: '7101', bug: bugRef, severity: 'S3', share: 'primary', discovery: 'discovered', proposedAt: ago(2 * day), confirmedAt: ago(day), confirmedBy: ['demo-dev', 'demo-tester'], disputed: false, weight: 1, warranty: 'full', mended: bugMend }] },
   '119': { state: 'cracked', cracks: [{ id: 'demo-crack-119', bug: { workItemId: null, ref: 'DEMO-31', title: 'Cart total keeps the cached price after a currency switch' }, severity: 'S2', share: 'primary', discovery: 'discovered', proposedAt: ago(9 * day), confirmedAt: ago(8 * day), confirmedBy: ['demo-operator', 'demo-reviewer'], disputed: false, weight: 2, warranty: 'full', mended: null }] },
   '120': { state: 'mended', cracks: [{ id: 'demo-crack-120', bug: { workItemId: null, ref: 'DEMO-32', title: 'Refund audit entry missed partial refunds' }, severity: 'S3', share: 'primary', discovery: 'self', proposedAt: ago(60 * day), confirmedAt: ago(59 * day), confirmedBy: ['demo-operator', 'demo-reviewer'], disputed: false, weight: 0.25, warranty: 'full', mended: { at: ago(55 * day), by: 'demo-operator', pr: 68, bySteward: true, confirmedAt: ago(25 * day) } }] },
@@ -156,7 +156,7 @@ const demoGateSpecs: Record<string, GateSpec> = {
   '142': { visits: flow(showcaseMerged('142')) },
 };
 const gateOrder: PloegGate[] = ['development', 'test', 'acceptance', 'done'];
-function demoGates(id: string): PloegCardGates | undefined {
+function demoGates(id: string): RunCardGates | undefined {
   const spec = demoGateSpecs[id];
   if (!spec) return undefined;
   const history = spec.visits.map(([gate, minutes], index) => ({ gate, enteredAt: ago(minutes), leftAt: index + 1 < spec.visits.length ? ago(spec.visits[index + 1][1]) : null }));
@@ -208,7 +208,7 @@ const shifts = new Map(shiftSpecs.map(spec => {
 const items: PloegItem[] = itemSpecs.map(({ created, updated, ...spec }) => ({ provider: 'demo', description: illustrative, revision: 'illustrative-v1', team: 'delivery', priority: 1, attempts: 0, infraFailures: 0, nextEligibleAt: null, target: orders, lease: null, url: '', ...spec, createdAt: ago(created), updatedAt: ago(updated), latestShift: shifts.get(spec.id) ?? null }));
 const find = (id: string) => items.find(item => item.id === id)!;
 
-type RunSpec = { id: string; item: string; role: string; round: number; writes: boolean; started: number | null; finished: number | null; outcome?: string; verdict?: string; failure?: string; summary?: string; stuck?: string; findings?: string; problem?: string; solution?: string; links?: string[] };
+type RunSpec = { id: string; item: string; role: string; round: number; writes: boolean; started: number | null; finished: number | null; outcome?: string; verdict?: string; failure?: string; summary?: string; stuck?: string; findings?: string; problem?: string; solution?: string; links?: string[]; limits?: [number, number]; shadow?: boolean };
 const legacy = { role: '', round: 0, writes: true };
 const killed = Array.from({ length: 10 }, (_, attempt): RunSpec => {
   const created = 1319 - attempt * 12;
@@ -220,17 +220,18 @@ const runSpecs: RunSpec[] = [
   { id: '20', item: '113', ...legacy, started: 7190, finished: 7150, outcome: 'failed', failure: 'agent_error', summary: 'Illustrative: the harness exited while writing the export.', stuck: 'Illustrative log tail: opencode exited with status 1 after "tool call rejected: write outside the workspace".' },
   { id: '21', item: '113', ...legacy, started: 7140, finished: 7080, outcome: 'failed', failure: 'timeout', summary: 'Illustrative: the run reached its 60-minute wall-clock limit.' },
   { id: '22', item: '113', ...legacy, started: 7075, finished: 7020, outcome: 'failed', failure: 'agent_error', summary: 'Illustrative: the harness exited while writing the export.', stuck: 'Illustrative log tail: opencode exited with status 1 after "tool call rejected: write outside the workspace".' },
-  { id: '23', item: '114', role: 'implementer', round: 1, writes: true, started: 2995, finished: 2960, outcome: 'pr_opened', summary: 'Illustrative writer handoff: the order summary shows the delivery window.', problem: 'Customers cannot see when their order will arrive: the order summary shows no delivery window.', solution: '- The order summary shows the delivery window from the warehouse schedule.\n\nThis is illustrative content, not a result of an executed Run.', links: [pull(3)] },
+  { id: '23', item: '114', role: 'implementer', round: 1, writes: true, started: 2995, finished: 2960, outcome: 'pr_opened', summary: 'Illustrative writer handoff: the order summary shows the delivery window.', problem: 'Customers cannot see when their order will arrive, so they contact support to ask.\n\n### For developers\n- The order summary has no delivery window field.', solution: 'Customers now see the expected delivery window on their order summary. Please check that the wording suits your customers. This is illustrative content, not a result of an executed Run.\n\n### For developers\n- The order summary reads the window from the warehouse schedule.', links: [pull(3)] },
   { id: '24', item: '114', role: 'reviewer', round: 2, writes: false, started: 2955, finished: 2940, outcome: 'no_change_needed', verdict: 'request_changes', summary: 'Illustrative review: one change requested.', findings: '**Changes requested**\n\n- The window ignores the warehouse time zone.\n- Add a test for an order placed after the cut-off.\n\nThis is illustrative content, not a result of an executed review.' },
-  { id: '25', item: '114', role: 'implementer', round: 3, writes: true, started: 2935, finished: 2910, outcome: 'pr_updated', summary: 'Illustrative fix round: time zone handled and a cut-off test added.', problem: 'Customers cannot see when their order will arrive: the order summary shows no delivery window.', solution: '- The order summary shows the delivery window from the warehouse schedule.\n- The window is shown in the warehouse time zone.\n- A test covers an order placed after the cut-off.\n\nThis is illustrative content, not a result of an executed Run.', links: [pull(3)] },
+  { id: '25', item: '114', role: 'implementer', round: 3, writes: true, started: 2935, finished: 2910, outcome: 'pr_updated', summary: 'Illustrative fix round: time zone handled and a cut-off test added.', problem: 'Customers cannot see when their order will arrive, so they contact support to ask.\n\n### For developers\n- The order summary has no delivery window field.', solution: 'Customers now see the expected delivery window on their order summary, also for orders placed late in the day. Please check that the wording suits your customers. This is illustrative content, not a result of an executed Run.\n\n### For developers\n- The order summary reads the window from the warehouse schedule, in the warehouse time zone.\n- A test covers an order placed after the cut-off.', links: [pull(3)] },
   { id: '26', item: '114', role: 'reviewer', round: 4, writes: false, started: 2905, finished: 2895, outcome: 'no_change_needed', verdict: 'approve', summary: 'Illustrative review: approved.', findings: 'Both requested changes are in and the checks pass. Approved for a person to merge.\n\nThis is illustrative content, not a result of an executed review.' },
   { id: '27', item: '111', role: 'analyst', round: 1, writes: false, started: 1825, finished: 1800, outcome: 'no_change_needed', summary: 'Illustrative analysis: sources listed; the competitor table could be its own brief.', findings: 'Sample finding: the repository holds market reports for 2021 to 2023. No source covers 2026.\n\nThis is illustrative content, not a result of an executed analysis.' },
   { id: '28', item: '111', role: 'builder', round: 2, writes: true, started: 1790, finished: 1760, outcome: 'stuck', summary: 'Illustrative: the brief asks for 2026 market sizes, but every source in the repository stops at 2023.', stuck: 'The brief asks for 2026 market sizes, but every source in the repository stops at 2023. A person must decide whether older figures are acceptable or add a newer source.' },
   { id: '30', item: '101', role: 'reviewer', round: 1, writes: false, started: 1390, finished: 1330, outcome: 'stuck', verdict: 'request_changes', summary: 'Illustrative reviewer handoff: agree on the rounding rule before changing the implementation.', stuck: 'The acceptance criteria need a human decision.', findings: 'Sample finding: define how half-cent amounts should round and add that case to the acceptance criteria. This is illustrative content, not a result of an executed review.' },
   ...killed,
-  { id: '41', item: '109', role: 'implementer', round: 1, writes: true, started: 555, finished: 520, outcome: 'pr_opened', summary: 'Illustrative writer handoff: negative quantities are refused.', problem: 'The cart API accepts a negative quantity, so a cart line can lower the order total.', solution: '- The cart API refuses a quantity below zero.\n\nThis is illustrative content, not a result of an executed Run.', links: [pull(7)] },
+  { id: '41', item: '109', role: 'implementer', round: 1, writes: true, started: 555, finished: 520, outcome: 'pr_opened', summary: 'Illustrative writer handoff: negative quantities are refused.', problem: 'A shopper can add an item with a negative amount and lower the price of the whole order.\n\n### For developers\n- The cart API accepts a negative quantity.', solution: 'The shop now refuses a negative amount, so an order total can no longer be lowered this way. Nothing else changes for shoppers. This is illustrative content, not a result of an executed Run.\n\n### For developers\n- The cart API refuses a quantity below zero.', links: [pull(7)] },
   { id: '42', item: '109', role: 'reviewer', round: 2, writes: false, started: 515, finished: 500, outcome: 'no_change_needed', verdict: 'request_changes', summary: 'Illustrative review: zero is still accepted.', findings: '**Changes requested**\n\n- A quantity of `0` is still accepted.\n- The error does not name the field.\n\nThis is illustrative content, not a result of an executed review.' },
-  { id: '43', item: '109', role: 'implementer', round: 3, writes: true, started: 495, finished: 470, outcome: 'pr_updated', summary: 'Illustrative fix round: zero refused; the error names the field.', problem: 'The cart API accepts a negative quantity, so a cart line can lower the order total.', solution: '- The cart API refuses a quantity of zero or less.\n- The error names the `quantity` field.\n\nThis is illustrative content, not a result of an executed Run.', links: [pull(7)] },
+  { id: '43', item: '109', role: 'implementer', round: 3, writes: true, started: 495, finished: 470, outcome: 'pr_updated', summary: 'Illustrative fix round: zero refused; the error names the field.', problem: 'A shopper can add an item with a negative amount and lower the price of the whole order.\n\n### For developers\n- The cart API accepts a negative quantity.', solution: 'The shop now refuses an amount of zero or less and tells the shopper which field to correct. Nothing else changes for shoppers. This is illustrative content, not a result of an executed Run.\n\n### For developers\n- The cart API refuses a quantity of zero or less.\n- The error names the `quantity` field.', links: [pull(7)] },
+  { id: '55', item: '109', role: 'second-reviewer', round: 4, writes: false, shadow: true, started: 465, finished: 452, outcome: 'no_change_needed', verdict: 'approve', summary: 'Illustrative shadow review: approved.', findings: 'Sample finding: zero and negative quantities are refused and the error names the field. `400` instead of `422` is a wording choice the task can settle; approve.\n\nThis is an illustrative shadow review, not a result of an executed review. It never acts.' },
   { id: '44', item: '109', role: 'reviewer', round: 4, writes: false, started: 465, finished: 450, outcome: 'no_change_needed', verdict: 'request_changes', summary: 'Illustrative review: the status code is still wrong.', findings: '**Changes requested**\n\n- The API answers `400`, but the task asks for `422`.\n\nThe team allows one fix round, so a person decides what happens next. This is illustrative content, not a result of an executed review.' },
   { id: '45', item: '108', role: 'implementer', round: 1, writes: true, started: 325, finished: 300, outcome: 'no_change_needed', summary: 'Illustrative: the repository in this workspace already shows VAT per line, so the writer changed nothing and opened no pull request.' },
   { id: '46', item: '104', ...legacy, started: 300, finished: 240, outcome: 'failed', failure: 'agent_error', summary: 'Illustrative: the agent stopped after asking which markets the brief covers, and proposed a clarification.', stuck: 'Illustrative log tail: the brief names "our markets" but lists none.' },
@@ -238,7 +239,7 @@ const runSpecs: RunSpec[] = [
   { id: '48', item: '110', role: 'analyst', round: 1, writes: false, started: null, finished: 197, summary: 'cancelled: shift closed (budget exhausted: pool 0.04, spent 0.00, reserved 0.00)' },
   { id: '49', item: '103', ...legacy, started: 175, finished: 150, outcome: 'failed', failure: 'lease_lost', summary: 'lease expired' },
   { id: '50', item: '105', role: 'implementer', round: 1, writes: true, started: 90, finished: 55, outcome: 'pr_opened', summary: 'Illustrative writer handoff for the rounding change.', problem: 'Order totals with a half cent round differently on the invoice and in the cart, so a customer can be charged one cent more than shown.', solution: '- One rounding rule, half away from zero, now serves the cart and the invoice.\n- AGENTS.md documents the rule, as the Work Item asks.\n- A test covers half-cent totals.\n\nThis is illustrative content, not a result of an executed Run.', links: [pull(5)] },
-  { id: '51', item: '102', role: 'implementer', round: 1, writes: true, started: 18, finished: null },
+  { id: '51', item: '102', role: 'implementer', round: 1, writes: true, started: 18, finished: null, limits: [5400, 600] },
   { id: '52', item: '103', ...legacy, started: 58, finished: 2, outcome: 'failed', failure: 'lease_lost', summary: 'lease expired' },
   { id: '53', item: '105', role: 'reviewer', round: 2, writes: false, started: 40, finished: 26, outcome: 'no_change_needed', summary: 'Illustrative review of the rounding change.', findings: 'Sample finding: the change edits AGENTS.md to document the rounding rule, as the Work Item asks. An instruction-file change needs a human decision, so this review gives no verdict. This is illustrative content, not a result of an executed review.' },
   { id: '54', item: '104', role: 'analyst', round: 1, writes: false, started: null, finished: null },
@@ -248,12 +249,12 @@ const runState = (spec: RunSpec): PloegRun['state'] => spec.finished !== null ? 
 const runDetail = (spec: RunSpec): PloegRun => {
   const item = find(spec.item);
   const state = runState(spec);
-  return { id: spec.id, workItemId: spec.item, shiftId: spec.role ? shifts.get(spec.item)?.id ?? null : null, team: item.team, role: spec.role, round: spec.round, writes: spec.writes, state, startedAt: spec.started === null ? null : ago(spec.started), finishedAt: spec.finished === null ? null : ago(spec.finished), expiresAt: state === 'running' ? ago(-9) : null, outcome: spec.outcome ?? null, summary: spec.summary ?? '', stuckReason: spec.stuck ?? '', links: spec.links ?? [], findings: spec.findings ?? '', verdict: spec.verdict ?? '', problem: spec.problem ?? '', solution: spec.solution ?? '', failureReason: spec.failure ?? null, authorizedUsd: 0, usage: null, costStatus: 'unknown', keyAlias: null };
+  return { id: spec.id, workItemId: spec.item, shiftId: spec.role ? shifts.get(spec.item)?.id ?? null : null, team: item.team, role: spec.role, round: spec.round, writes: spec.writes, state, startedAt: spec.started === null ? null : ago(spec.started), finishedAt: spec.finished === null ? null : ago(spec.finished), expiresAt: state === 'running' ? ago(-9) : null, outcome: spec.outcome ?? null, summary: spec.summary ?? '', stuckReason: spec.stuck ?? '', links: spec.links ?? [], findings: spec.findings ?? '', verdict: spec.verdict ?? '', problem: spec.problem ?? '', solution: spec.solution ?? '', failureReason: spec.failure ?? null, authorizedUsd: 0, usage: null, costStatus: 'unknown', keyAlias: null, ...(spec.shadow ? { shadow: true as const } : {}), ...(spec.limits && spec.started !== null ? { limits: { promptSeconds: spec.limits[0], idleSeconds: spec.limits[1], promptStartedAt: ago(spec.started) } } : {}) };
 };
 const runRow = (spec: RunSpec): PloegRunRow => {
   const item = find(spec.item);
   const run = runDetail(spec);
-  return { id: run.id, workItemId: run.workItemId, workItemTitle: item.title, externalRef: item.externalId, team: run.team, role: run.role, round: run.round, writes: run.writes, state: run.state, outcome: run.outcome ?? '', verdict: run.verdict, failureReason: run.failureReason ?? '', startedAt: run.startedAt, finishedAt: run.finishedAt, durationSeconds: spec.started !== null && spec.finished !== null ? (spec.started - spec.finished) * 60 : null, authorizedUsd: run.state === 'pending' ? null : 0, settledUsd: run.state === 'finished' && spec.started !== null ? 0 : null, observedUsd: null, reservedModels: [], usage: null };
+  return { id: run.id, workItemId: run.workItemId, workItemTitle: item.title, externalRef: item.externalId, team: run.team, role: run.role, round: run.round, writes: run.writes, state: run.state, outcome: run.outcome ?? '', verdict: run.verdict, failureReason: run.failureReason ?? '', startedAt: run.startedAt, finishedAt: run.finishedAt, durationSeconds: spec.started !== null && spec.finished !== null ? (spec.started - spec.finished) * 60 : null, authorizedUsd: run.state === 'pending' ? null : 0, settledUsd: run.state === 'finished' && spec.started !== null ? 0 : null, observedUsd: null, reservedModels: [], usage: null, ...(run.shadow ? { shadow: true as const } : {}) };
 };
 const newestFirst = (a: { id: string }, b: { id: string }) => (BigInt(b.id) > BigInt(a.id) ? 1 : -1);
 const runs: PloegRunRow[] = runSpecs.map(runRow).sort(newestFirst);
@@ -305,6 +306,19 @@ const events: PloegActivityEvent[] = eventSpecs
   .map(({ spec: [minutes, item, action, actor, detail] }, index) => ({ id: String(1001 + index), at: ago(minutes), actor, action, workItemId: item, team: find(item).team, detail: detail ?? {}, workItemTitle: find(item).title }))
   .reverse();
 
+const illustrativeFinding = { shiftId: '15', shadow: false, unanswered: false } as const;
+const blackboards: Record<string, PloegBlackboard> = {
+  '109': {
+    findings: [
+      { ...illustrativeFinding, id: 'f42-1', runId: '42', role: 'reviewer', round: 2, lastRaisedRound: 2, severity: 'blocking', title: 'A quantity of 0 is still accepted.', path: 'src/cart/quantity.ts', line: 14, answer: { status: 'fixed', runId: '43', role: 'implementer', round: 3 } },
+      { ...illustrativeFinding, id: 'f42-2', runId: '42', role: 'reviewer', round: 2, lastRaisedRound: 2, severity: 'should_fix', title: 'The error does not name the field.', answer: { status: 'fixed', runId: '43', role: 'implementer', round: 3 } },
+      { ...illustrativeFinding, id: 'f44-1', runId: '44', role: 'reviewer', round: 4, lastRaisedRound: 4, severity: 'blocking', title: 'The API answers 400, but the task asks for 422.', answer: null },
+      { ...illustrativeFinding, id: 'f55-1', runId: '55', role: 'second-reviewer', round: 4, lastRaisedRound: 4, shadow: true, severity: 'nit', title: 'Illustrative shadow finding: 400 instead of 422 is a wording choice.', answer: null },
+    ],
+    questions: [],
+    reviewDisagreements: [{ shiftId: '15', round: 4, shadowRunId: '55', shadowRole: 'second-reviewer', primaryVerdict: 'request_changes', shadowVerdict: 'approve' }],
+  },
+};
 const details = Object.fromEntries(items.map(item => {
   const own = <T extends { workItemId: string }>(entries: T[]) => entries.filter(entry => entry.workItemId === item.id);
   const shift = shifts.get(item.id);
@@ -315,6 +329,7 @@ const details = Object.fromEntries(items.map(item => {
     checkpoints: own(checkpoints).sort(newestFirst),
     events: own(events).map(({ workItemTitle: _title, ...entry }): PloegEvent => entry),
     truncated: { shifts: false, runs: false, checkpoints: false, events: false },
+    ...(blackboards[item.id] ? structuredClone(blackboards[item.id]) : {}),
   };
   return [item.id, detail];
 })) as Record<string, PloegDetail>;
@@ -347,8 +362,8 @@ const demoReviewer = 'demo-operator';
 const demoSha = (item: string, number: number) => createHash('sha1').update(`demo-${item}-${number}`).digest('hex');
 const pipeline = (item: string, environment: string) => `https://forge.example.invalid/example/order-service/actions/runs/${item}-${environment}`;
 
-function demoRelease(specs: PlaySpec[]): Pick<PloegCard, 'deployments' | 'release'> {
-  const firsts = new Map<string, PloegCardDeployment & { minutes: number }>();
+function demoRelease(specs: PlaySpec[]): Pick<RunCard, 'deployments' | 'release'> {
+  const firsts = new Map<string, RunCardDeployment & { minutes: number }>();
   for (const spec of specs) for (const [environment, minutes] of spec.deploys ?? []) {
     const earlier = firsts.get(environment);
     if (!earlier || minutes > earlier.minutes) firsts.set(environment, { environment, firstDeployedAt: ago(minutes), sha: demoSha(spec.item, spec.number), url: pipeline(spec.item, environment), minutes });
@@ -361,12 +376,12 @@ function demoRelease(specs: PlaySpec[]): Pick<PloegCard, 'deployments' | 'releas
   return { deployments, release: latest.deploys?.length ? null : { at: ago(latest.merged.minutes), source: 'merge', environment: 'production' } };
 }
 
-function demoCard(item: PloegItem): PloegCard {
+function demoCard(item: PloegItem): RunCard {
   const detail = details[item.id];
   const shift = shifts.get(item.id) ?? null;
   const own = runSpecs.filter(spec => spec.item === item.id);
   const ownPlays = playSpecs.filter(spec => spec.item === item.id);
-  const plays: PloegCardPlay[] = ownPlays.map(spec => {
+  const plays: RunCardPlay[] = ownPlays.map(spec => {
     return { number: spec.number, url: pull(spec.number), state: spec.merged ? 'merged' : 'open', shiftId: shift?.id ?? null, branch: shift?.branch ?? '', headSha: '', mergeCommitSha: spec.merged ? demoSha(spec.item, spec.number) : '', mergedAt: spec.merged ? ago(spec.merged.minutes) : null, mergedBy: spec.merged?.by ?? '', closedAt: null, additions: spec.additions, deletions: spec.deletions, changedFiles: spec.changedFiles, ci: null, reviews: spec.merged ? [{ reviewer: demoReviewer, state: 'approved', receivedAt: ago(spec.merged.review), headSha: '' }] : [], deployments: (spec.deploys ?? []).map(([environment, minutes]) => ({ environment, firstDeployedAt: ago(minutes), sha: demoSha(spec.item, spec.number), url: pipeline(spec.item, environment) })) };
   });
   const latest = plays.at(-1);
@@ -389,13 +404,15 @@ function demoCard(item: PloegItem): PloegCard {
   const withdrawn = detail.events.find(entry => entry.action === 'work_item.withdrawn');
   if (withdrawn) timeline.push({ minutes: (anchor - Date.parse(withdrawn.at)) / 60_000, kind: 'withdrawn', actor: withdrawn.actor, detail: typeof withdrawn.detail.reason === 'string' ? { reason: withdrawn.detail.reason } : {} });
   const runSeconds = finished.reduce((sum, entry) => sum + (entry.started! - entry.finished!) * 60, 0);
+  const roleRows = roles.map(role => ({ role, writes: started.find(entry => roleOf(entry) === role)!.writes, runs: started.filter(entry => roleOf(entry) === role).length }));
   return {
     workItemId: item.id, title: item.title, externalRef: item.externalId, url: item.url, team: item.team,
     target: item.target ? { forge: item.target.forge, owner: item.target.owner, repo: item.target.repo } : null,
     style: { skin: demoSkins[item.id] ?? 'unfold-native', theme: null }, state, rarity: null, finish: 'matte', grade: demoGrades[item.id] ?? null, condition: demoConditions[item.id] ?? null,
     steward: merged ? { name: merged.mergedBy, source: 'merged_by' } : null,
     roster: demoRoster(item.id, merged ?? null, plays),
-    crew: roles.map(role => ({ role, writes: started.find(entry => roleOf(entry) === role)!.writes, runs: started.filter(entry => roleOf(entry) === role).length })),
+    roles: roleRows,
+    crew: roleRows,
     plays,
     totals: {
       costStatus: 'not_reported', usageComplete: started.length ? false : null,
@@ -412,7 +429,7 @@ function demoCard(item: PloegItem): PloegCard {
     demo: true,
   };
 }
-function demoRoster(id: string, merged: PloegCardPlay | null, plays: PloegCardPlay[]): PloegCard['roster'] {
+function demoRoster(id: string, merged: RunCardPlay | null, plays: RunCardPlay[]): RunCard['roster'] {
   const roles = new Map<string, Set<string>>();
   const mark = (name: string, role: string) => { if (!name) return; if (!roles.has(name)) roles.set(name, new Set()); roles.get(name)!.add(role); };
   if (merged) mark(merged.mergedBy, 'merger');
@@ -425,20 +442,20 @@ function demoRoster(id: string, merged: PloegCardPlay | null, plays: PloegCardPl
   const order = ['developer', 'merger', 'reviewer', 'qa', 'po', 'acceptor', 'cosigner'];
   return [...roles].map(([name, held]) => ({ name, roles: order.filter(role => held.has(role)) }));
 }
-function demoSets(cards: Record<string, PloegCard>): void {
+function demoSets(cards: Record<string, RunCard>): void {
   for (const [epicId, childIds] of Object.entries(demoEpics)) demoSet(cards, epicId, childIds);
 }
-function demoSet(cards: Record<string, PloegCard>, epicId: string, childIds: string[]): void {
+function demoSet(cards: Record<string, RunCard>, epicId: string, childIds: string[]): void {
   const epic = cards[epicId];
   const children = childIds.map(id => cards[id]);
-  const settled = (card: PloegCard) => card.state === 'merged' && Boolean(card.release) && Date.parse(card.release!.at) <= anchor - 30 * 86_400_000;
-  const cracked = (card: PloegCard) => card.condition?.cracks.some(crack => !crack.mended?.confirmedAt) ?? false;
+  const settled = (card: RunCard) => card.state === 'merged' && Boolean(card.release) && Date.parse(card.release!.at) <= anchor - 30 * 86_400_000;
+  const cracked = (card: RunCard) => card.condition?.cracks.some(crack => !crack.mended?.confirmedAt) ?? false;
   const complete = children.every(card => settled(card) && !cracked(card));
   const epicRef = { workItemId: epicId, ref: epic.externalRef, title: epic.title };
   epic.set = { role: 'epic', epic: epicRef, position: null, size: children.length, children: children.map(card => ({ workItemId: card.workItemId, title: card.title, state: card.state, settled: settled(card), cracked: cracked(card) })), complete };
   children.forEach((card, index) => { card.set = { role: 'child', epic: epicRef, position: index + 1, size: children.length, children: [], complete }; });
 }
-function rarityInputs(card: PloegCard, spec: RaritySpec, predicted: boolean): PloegCardRarityInputs {
+function rarityInputs(card: RunCard, spec: RaritySpec, predicted: boolean): RunCardRarityInputs {
   const plays = predicted ? card.plays : card.plays.filter(play => play.state === 'merged');
   const files = plays.reduce((total, play) => total + (play.changedFiles ?? 0), 0);
   const novel = Math.min(files, predicted ? spec.predicted?.novel ?? spec.novel : spec.novel);
@@ -453,7 +470,7 @@ function rarityInputs(card: PloegCard, spec: RaritySpec, predicted: boolean): Pl
     notCollected: ['complexity', 'estimate'],
   };
 }
-function demoRarities(cards: Record<string, PloegCard>): void {
+function demoRarities(cards: Record<string, RunCard>): void {
   const scored = Object.entries(demoRaritySpecs).map(([id, spec]) => {
     const card = cards[id];
     const released = card.state === 'merged' && card.release ? card.release.at : null;
@@ -461,10 +478,10 @@ function demoRarities(cards: Record<string, PloegCard>): void {
     const after = released ? rarityInputs(card, spec, false) : null;
     return { card, released, before, after, predictedScore: rarityScore(before, true), revealedScore: after ? rarityScore(after, false) : null };
   });
-  const cohortKey = (card: PloegCard, at: string | number) => `${card.target?.owner}/${card.target?.repo}|${rarityQuarter(at)}`.toLowerCase();
+  const cohortKey = (card: RunCard, at: string | number) => `${card.target?.owner}/${card.target?.repo}|${rarityQuarter(at)}`.toLowerCase();
   const revealedScores = new Map<string, number[]>();
   for (const entry of scored) if (entry.released && entry.revealedScore !== null) revealedScores.set(cohortKey(entry.card, entry.released), [...(revealedScores.get(cohortKey(entry.card, entry.released)) ?? []), entry.revealedScore]);
-  const rank = (card: PloegCard, at: string | number, score: number, own: boolean) => {
+  const rank = (card: RunCard, at: string | number, score: number, own: boolean) => {
     const cohort = [...(revealedScores.get(cohortKey(card, at)) ?? []), ...(own ? [] : [score])];
     const percentile = cohort.length >= rarityCohortMinimum ? rarityPercentile(score, cohort) : null;
     return { tier: percentile === null ? fixedRarityTier(score) : percentileRarityTier(percentile), percentile, cohort: { target: `${card.target?.owner}/${card.target?.repo}`.toLowerCase(), quarter: rarityQuarter(at), size: cohort.length } };
@@ -484,7 +501,7 @@ function demoRarities(cards: Record<string, PloegCard>): void {
     card.rarity = { formula: rarityFormula, predicted: null, revealed: null, tier: 'legendary', score: null, percentile: null, cohort: null, inputs: { reach: { modules: null, repos: null }, sensitive: { files: null, paths: [] }, novelty: { share: null, files: null, novel: null }, size: { countedLines: null }, set: null, truncated: false, notCollected: ['complexity', 'estimate'] }, revealedAt: null };
   }
 }
-const cards: Record<string, PloegCard> = Object.fromEntries(items.map(item => [item.id, demoCard(item)]));
+const cards: Record<string, RunCard> = Object.fromEntries(items.map(item => [item.id, demoCard(item)]));
 demoSets(cards);
 demoRarities(cards);
 
@@ -551,4 +568,16 @@ const refusals: PloegRefusal[] = [
   { provider: 'demo', externalId: 'DEMO-30', externalScope: 'demo', team: 'delivery', title: 'Illustrative task: show the delivery date on the order page', labels: ['do-next'], code: 'label_missing', reason: 'board rule "demo" requires a repository label and the item has none; add one of: repo/market-research, repo/order-service', allowedLabels: ['repo/market-research', 'repo/order-service'], refusedAt: ago(40), board: 'Demo', url: '', link: 'none' },
 ];
 
-export const ploegDemo = { teams, items, details, runs, events, summary, cards, cracks, crackCandidates, refusals, pageSize: 10 };
+const connections: Omit<PloegConnections, 'fetchedAt'> = {
+  demo: true, supported: true, checkedAt: ago(20), eventWindowDays: 30,
+  repositories: [
+    { key: 'order-service', label: 'order-service', forge: 'demo', owner: 'example', repo: 'order-service', baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: ago(90), boards: ['Demo'] },
+    { key: 'market-research', label: 'market-research', forge: 'demo', owner: 'example', repo: 'market-research', baseBranch: 'main', readiness: 'not_ready', reason: 'example/market-research has no AGENTS.md on branch "main"', lastForgeEventAt: null, boards: ['Demo'] },
+  ],
+  boards: [
+    { tracker: 'demo', name: 'Demo', projectId: 'demo', team: null, repository: null, default: 'order-service', allow: ['market-research'], webhook: 'present', teams: [{ team: 'delivery', assignees: [{ username: 'delivery', shared: true }] }, { team: 'research', assignees: [{ username: 'research', shared: false }] }], sources: [{ id: 'demo-tasks', name: 'Demo fixture tasks', target: 'example/order-service@main', routed: true }] },
+  ],
+  unrouted: [],
+};
+
+export const ploegDemo = { teams, items, details, runs, events, summary, cards, cracks, crackCandidates, refusals, connections, pageSize: 10 };

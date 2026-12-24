@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseDiff, checkSummary, summaryFacts, remediationSteps } from '../public/views/session.js';
+import { parseDiff, changesSource, checkSummary, summaryFacts, remediationSteps, retryHold } from '../public/views/session.js';
 import { sessionGroup, sessionProgress, listStatus } from '../public/views/sessions.js';
+import { askedForChanges, askedForChangesFate, askedForChangesTitle } from '../public/core/session-outcome.js';
 import { deliveryGated, deliveryMarkup, deliveryStatus } from '../public/delivery.js';
 
 const demoDiff = `diff --git a/src/order.js b/src/order.js
@@ -59,6 +60,22 @@ test('a diff names new files, keeps hunk text that looks like a header, and spli
   assert.deepEqual(parseDiff(''), []);
 });
 
+test('a binary file in a patch reads as one note instead of its encoded payload', () => {
+  const [image, text] = parseDiff('diff --git a/logo.png b/logo.png\nindex 1111111..2222222 100644\nGIT binary patch\nliteral 12\nTcmZ?l%Ft|ri}v<\n\nliteral 0\nHcmV?d00001\n\ndiff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n');
+  assert.equal(image.path, 'logo.png');
+  assert.deepEqual(image.lines, [{ kind: 'note', text: 'Binary file changed; its contents are not shown.', old: null, new: null }]);
+  assert.deepEqual([text.path, text.added, text.removed], ['a.txt', 1, 1]);
+});
+
+test('Changes reads recorded diffs first and falls back to the repository snapshot only when it holds a patch', () => {
+  const ready = { status: 'ready', formats: ['bundle', 'patch', 'manifest'] };
+  assert.equal(changesSource({ artifacts: [{ kind: 'diff' }], candidate: ready }), 'artifacts');
+  assert.equal(changesSource({ artifacts: [{ kind: 'summary' }, { kind: 'test' }], candidate: ready }), 'snapshot');
+  assert.equal(changesSource({ artifacts: [], candidate: { status: 'ready', formats: ['bundle'] } }), 'none');
+  assert.equal(changesSource({ artifacts: [], candidate: { status: 'unavailable', formats: ['patch'] } }), 'none');
+  assert.equal(changesSource({ artifacts: [] }), 'none');
+});
+
 test('a recorded node --test run reads as its header, totals and each test once', () => {
   const summary = checkSummary(baseline);
   assert.equal(summary.command, 'node --test test/order.test.js');
@@ -85,6 +102,25 @@ test('a handoff summary separates its leading facts from the prose after them', 
     rest: 'No merge was performed.',
   });
   assert.deepEqual(summaryFacts('The reviewer found no issues.\nVerdict: approve'), { facts: [], rest: 'The reviewer found no issues.\nVerdict: approve' });
+});
+
+test('Try again is offered only when Unfold knows whether the first prompt reached the agent and its spend is reconciled', () => {
+  const failed = (promptAcceptance, costStatus = 'settled') => ({ status: 'failed', costStatus, failure: { category: 'runtime_failure', stage: 'execution', promptAcceptance } });
+  assert.equal(retryHold(failed('not_submitted')), null);
+  assert.equal(retryHold(failed('rejected')), null);
+  assert.equal(retryHold(failed('accepted')), null);
+  assert.equal(retryHold(failed('unknown')), 'submission');
+  assert.equal(retryHold(failed('unknown', 'unknown')), 'submission');
+  assert.equal(retryHold({ status: 'failed', costStatus: 'settled' }), 'submission');
+  assert.equal(retryHold(failed('not_submitted', 'unknown')), 'spend');
+});
+
+test('a failed session Ploeg ran is never offered Try again, because the server refuses to start it again', () => {
+  const failed = extra => ({ status: 'failed', costStatus: 'settled', failure: { category: 'workspace_setup', stage: 'workspace', promptAcceptance: 'not_submitted' }, ...extra });
+  assert.equal(retryHold(failed({ execution: { workItemId: '42' } })), 'ploeg');
+  assert.equal(retryHold(failed(), { sharedExecution: true }), 'ploeg');
+  assert.equal(retryHold(failed({ execution: { workItemId: '42' }, costStatus: 'unknown' })), 'ploeg', 'reconciling spend never makes it restartable');
+  assert.equal(retryHold(failed(), { sharedExecution: false }), null);
 });
 
 test('a remediation becomes numbered steps, one per instruction, with statements kept as context', () => {
@@ -167,6 +203,53 @@ test('the delivery gate explains a changed policy, an interrupted verification a
   assert.match(failed, /data-action="delivery-refresh"/);
 });
 
+test('with publishing enabled, a verified commit is accepted into a pull request in one action and stage 4 follows the publication', () => {
+  const receipt = { id: 'd'.repeat(32), passed: true };
+  const publishing = (delivery = {}, overrides = {}) => gated({ delivery: { configured: true, policySha256: policy, candidate, receipt, publicationEnabled: true, ...delivery }, ...overrides });
+  const offer = deliveryMarkup(publishing());
+  assert.match(offer, /data-action="delivery-publish"/);
+  assert.match(offer, /Accept and open pull request/);
+  assert.doesNotMatch(offer, /data-action="delivery-approve"/);
+  assert.doesNotMatch(offer, /Publication is disabled/);
+  assert.match(offer, /<p class="overline gate-name">Pull request<\/p><h3 class="gate-title">Opens after your decision<\/h3>/);
+  assert.doesNotMatch(deliveryMarkup(publishing({ receipt: { ...receipt, passed: false } })), /data-action="delivery-publish"/, 'a receipt that did not pass never offers publishing');
+  assert.doesNotMatch(deliveryMarkup({ ...publishing(), bootstrap: { deliveryRepositories: ['order-service'], user: { role: 'viewer' } } }), /data-action="delivery-publish"/);
+  assert.match(deliveryMarkup(publishing({ approval: { actor: 'Ryan' } })), /data-action="delivery-publish"/, 'an approved commit that is not published yet still opens its pull request');
+  assert.match(deliveryMarkup(publishing({}, { deliveryBusy: true })), /<h3 class="gate-title">Publishing…<\/h3>/);
+
+  const resuming = deliveryMarkup(publishing({ approval: { actor: 'Ryan' }, publication: { phase: 'pushed', operationId: 'pub-c', branch: 'unfold/wi-105/cccc' } }));
+  assert.match(resuming, /<h3 class="gate-title">Publishing…<\/h3><p class="gate-text">Pushing this commit to unfold\/wi-105\/cccc and opening one pull request\.<\/p>/);
+  assert.match(resuming, /Continue opening the pull request/);
+
+  const opened = publishing({ approval: { actor: 'Ryan' }, publication: { phase: 'published', operationId: 'pub-c', branch: 'unfold/wi-105/cccc', pullRequest: { number: 7, url: 'https://forge.example/acme/orders/pulls/7' } } });
+  const published = deliveryMarkup(opened);
+  assert.match(published, /<h3 class="gate-title">Pull request #7<\/h3>/);
+  assert.match(published, /href="https:\/\/forge\.example\/acme\/orders\/pulls\/7" target="_blank" rel="noopener noreferrer">.*Open pull request #7/);
+  assert.match(published, /Pull request #7 opened/);
+  assert.doesNotMatch(published, /data-action="delivery-(publish|approve)"/);
+  assert.equal(deliveryStatus(opened).label, 'Pull request #7 opened');
+  assert.doesNotMatch(deliveryMarkup(publishing({ publication: { phase: 'published', operationId: 'pub-c', branch: 'b', pullRequest: { number: 7, url: 'javascript:alert(1)' } } })), /javascript:/);
+
+  for (const phase of ['recovery_required', 'unknown']) {
+    const stuck = deliveryMarkup(publishing({ approval: { actor: 'Ryan' }, publication: { phase, operationId: 'pub-c', branch: 'b' } }));
+    assert.match(stuck, /<li class="gate-stage" data-tone="danger"><span class="gate-marker" aria-hidden="true">.*<\/span><div class="gate-body"><p class="overline gate-name">Pull request<\/p><h3 class="gate-title">Needs recovery<\/h3>/, phase);
+    assert.match(stuck, phase === 'unknown' ? /A person decides what happens next/ : /Nothing was pushed/);
+    assert.doesNotMatch(stuck, /data-action="delivery-publish"/, phase);
+  }
+  const refused = deliveryMarkup(publishing({ publicationEnabled: false, publication: { phase: 'refused', operationId: 'pub-c', branch: 'b' } }));
+  assert.match(refused, /<h3 class="gate-title">Refused<\/h3><p class="gate-text">Ploeg refused to reserve publication/);
+  assert.doesNotMatch(refused, /data-action="delivery-publish"/);
+  assert.match(deliveryMarkup(publishing({}, { deliveryPublishError: 'Candidate delivery blocked: publication refused.' })), /The pull request was not opened.*Candidate delivery blocked: publication refused\./);
+});
+
+test('with publishing disabled, the gate keeps Approve this commit and says plainly that nothing is published', () => {
+  const disabled = deliveryMarkup(gated({ delivery: { configured: true, policySha256: policy, candidate, receipt: { id: 'd'.repeat(32), passed: true }, publicationEnabled: false } }));
+  assert.match(disabled, /data-action="delivery-approve"/);
+  assert.match(disabled, /Approve this commit/);
+  assert.match(disabled, /Publication is disabled in this workbench baseline\. Approval does not push, merge or deploy\./);
+  assert.doesNotMatch(disabled, /delivery-publish|gate-name">Pull request/);
+});
+
 test('a finished session behind the delivery gate reads as awaiting your approval in the list and on its page, until the approval is recorded', () => {
   const session = gated().session;
   const bootstrap = gated().bootstrap;
@@ -178,4 +261,19 @@ test('a finished session behind the delivery gate reads as awaiting your approva
   assert.equal(deliveryStatus(gated({ delivery: { policySha256: 'e'.repeat(64), candidate, approval: { actor: 'Ryan' } } })).label, 'Awaiting your approval');
   assert.equal(deliveryStatus(gated({ session: { ...session, status: 'running' } })), null);
   assert.match(deliveryMarkup(gated()), /class="card session-decision session-gate" data-tone="review"/);
+});
+
+test('a session its reviewer sent back says so, and no other failure does', () => {
+  const runs = [{ mode: 'write', roleName: 'Implementer' }, { mode: 'read', roleName: 'Reviewer', verdict: 'request_changes', summary: 'Bcc has four sentences.' }];
+  const sentBack = { status: 'failed', failure: { category: 'review_incomplete', stage: 'execution' }, runs };
+  assert.equal(askedForChanges(sentBack).summary, 'Bcc has four sentences.');
+  assert.equal(askedForChangesTitle(askedForChanges(sentBack)), 'Reviewer asked for changes');
+  assert.equal(sessionProgress(sentBack), 'Reviewer asked for changes');
+  assert.equal(askedForChanges({ ...sentBack, runs: [{ mode: 'read', verdict: 'inconclusive' }] }), null, 'a review without a verdict stays a failure');
+  assert.equal(sessionProgress({ ...sentBack, runs: [{ mode: 'read', verdict: 'inconclusive' }] }), 'Agent execution failed');
+  assert.equal(askedForChanges({ ...sentBack, failure: { category: 'runaway', stage: 'execution' } }), null);
+  assert.equal(askedForChanges({ ...sentBack, status: 'completed' }), null);
+  assert.equal(askedForChanges(null), null);
+  assert.equal(askedForChangesFate({ candidate: { status: 'ready' } }), 'The change is kept. Nothing was pushed or merged.');
+  assert.equal(askedForChangesFate({ candidate: { status: 'unavailable' } }), 'Nothing was pushed or merged.', 'an uncaptured change is not called kept');
 });

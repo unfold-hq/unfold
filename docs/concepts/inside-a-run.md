@@ -3,7 +3,7 @@ type: explanation
 audience: [owner, contributor, operator, agent]
 owner: unfold
 last_verified: 2026-09-29
-verified_by: "source read of apps/ploeg (pkg/sandboxlaunch, pkg/worker, pkg/harness/adapters, ops/helm/ploeg) at 050fa3b; homelab-cluster main at 432fc0d4; read-only kubectl in namespace ploeg on 2026-09-29"
+verified_by: "source read of apps/ploeg (pkg/sandboxlaunch, pkg/worker, pkg/harness/adapters, ops/helm/ploeg) at 050fa3b; cluster repository main at 432fc0d4; read-only kubectl in namespace ploeg on 2026-09-29"
 ---
 
 # Inside a Run
@@ -14,7 +14,7 @@ Three terms first:
 
 * **Pod**: the smallest thing Kubernetes runs, one or more containers that start and stop together.
 * **Harness**: the agent program that loops between the model and tools (edit a file, run a command). OpenHands is one; Ploeg drives it but does not contain it.
-* **Kata Containers**: a container runtime that starts each pod inside its own small virtual machine (a micro-VM) with its own Linux kernel. A process that escapes the container is still inside that VM. The normal runtime, runc, shares the node's kernel.
+* **Kata Containers**: a container runtime that starts each pod inside its own small virtual machine (a micro-VM) with its own Linux kernel. A process that escapes the container is still inside that VM. The normal runtime, runc, shares the node's kernel. gVisor is the other sandbox runtime Unfold supports; [How agent code is contained](how-agent-code-is-contained.md) compares the two.
 
 ## The parts
 
@@ -154,7 +154,7 @@ The worker refuses to start if it can see the LiteLLM master key, the forge admi
 
 ## Network reach
 
-The `ploeg` namespace denies traffic by default. Per [ADR-0035](../../apps/ploeg/docs/adrs/0035-runs-get-ploeg-owned-skills-mounted-toolchains-and-worker-verification.md) and the [namespace policy](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/kubernetes/apps/ploeg/ploeg/app/networkpolicy.yaml), a worker pod reaches:
+The `ploeg` namespace denies traffic by default. Per [ADR-0035](../../apps/ploeg/docs/adrs/0035-runs-get-ploeg-owned-skills-mounted-toolchains-and-worker-verification.md) and the namespace policy, a worker pod reaches:
 
 * DNS;
 * pods in `ploeg`: ploegd, and PostgreSQL (the network allows it; the worker holds no database credential);
@@ -166,7 +166,7 @@ It has no route to the internet, the LAN or a container registry. A toolchain th
 
 ## What production runs today
 
-Checked on 2026-09-29 against [homelab-cluster](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/kubernetes/apps/ploeg/ploeg/app/helmrelease.yaml) `main` and the live `ploeg` namespace. Unfold `0.4.0-rc.11` is deployed.
+Checked on 2026-09-29 against cluster repository `main` and the live `ploeg` namespace. Unfold `0.4.0-rc.11` is deployed.
 
 | Team | Executor | Harness | Model | State on 2026-09-29 |
 | --- | --- | --- | --- | --- |

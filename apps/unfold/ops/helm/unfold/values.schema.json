@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
+    "install": { "const": false, "description": "false installs nothing and runs the preflight instead: one Job that compares these values with the cluster (README.md#check-the-cluster-first). Leave it out to install; the chart refuses true." },
     "image": {
       "type": "object",
       "properties": {
@@ -13,29 +14,1867 @@
       "required": ["repository", "tag", "pullPolicy"]
     },
     "mode": { "enum": ["demo", "live"] },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Local name-and-password sign-in. localLogin false offers only single sign-on (config.auth.oidc required), refuses POST /api/login, creates no bootstrap administrator and rejects sessions of local accounts.",
+      "properties": { "localLogin": { "type": "boolean" } },
+      "required": ["localLogin"]
+    },
+    "decider": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The decider the tripwire asks (RFC-0008). Off unless enabled; live mode only.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "baseUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
+        "model": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "keyEnv": { "type": "string", "pattern": "^UNFOLD_[A-Z0-9_]{1,100}$" },
+        "requestsPerMinute": { "type": "integer", "minimum": 1, "maximum": 60 },
+        "existingSecret": { "type": "string" },
+        "secretKey": { "type": "string", "minLength": 1 }
+      }
+    },
+    "podAnnotations": { "type": "object", "additionalProperties": { "type": "string" } },
+    "podLabels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "priorityClassName": { "type": "string" },
+    "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" } },
+    "tolerations": { "type": "array", "items": { "type": "object" } },
+    "affinity": { "type": "object" },
+    "extraEnv": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string", "minLength": 1 } }, "required": ["name"] } },
+    "insight": { "type": "object", "additionalProperties": false, "properties": { "events": { "type": "boolean" }, "export": { "type": "string", "enum": ["off", "faro", "otlp"] }, "url": { "type": "string", "pattern": "^(https?://.+)?$" }, "level": { "type": "string", "enum": ["aggregate", "events"] } } },
+    "errorReports": { "type": "object", "additionalProperties": false, "properties": { "environment": { "type": "string", "pattern": "^([A-Za-z0-9_.-]{1,64})?$" }, "otlpUrl": { "type": "string", "pattern": "^(https?://.+)?$" }, "sentry": { "type": "object", "additionalProperties": false, "properties": { "existingSecret": { "type": "string" }, "secretKey": { "type": "string", "minLength": 1 } } } } },
+    "ploegMcp": { "type": "object", "additionalProperties": false, "properties": { "url": { "type": "string", "pattern": "^(https://[^\\s?#]+)?$" }, "clientId": { "type": "string", "pattern": "^([A-Za-z0-9._:-]{1,200})?$" } } },
     "workspaceNamespace": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" },
     "createWorkspaceNamespace": { "type": "boolean" },
     "workspaceImage": { "type": "string" },
+    "workspaceAgentImage": { "type": "object", "additionalProperties": false, "required": ["repository", "tag", "digest"], "properties": { "repository": { "type": "string", "minLength": 1 }, "tag": { "type": "string" }, "digest": { "type": "string", "pattern": "^$|^sha256:[a-f0-9]{64}$" } } },
     "workspaceStorageSize": { "type": "string", "minLength": 1 },
     "workspaceStorageClass": { "type": "string" },
     "workspaceCpu": { "type": "string", "minLength": 1 },
     "workspaceMemory": { "type": "string", "minLength": 1 },
+    "workspaceCpuRequest": { "type": "string" },
+    "workspaceMemoryRequest": { "type": "string" },
     "workspaceEgress": { "type": "array", "items": { "type": "object" } },
     "workspaceImagePullSecrets": { "type": "array", "items": { "type": "string" } },
     "workspaceGitSecretName": { "type": "string" },
+    "workspaceGitRewrites": { "type": "array", "maxItems": 16, "items": { "type": "object", "additionalProperties": false, "required": ["url", "insteadOf"], "properties": { "url": { "type": "string", "pattern": "^https?://[^\\s@?#]+/$" }, "insteadOf": { "type": "string", "pattern": "^https?://[^\\s@?#]+/$" } } } },
     "workspaceTransport": { "enum": ["publish", "pull"] },
     "workspaceRelayUrl": { "type": "string" },
     "workspaceProvisioner": { "enum": ["pod", "sandbox"] },
     "workspaceRuntimeClassName": { "type": "string" },
     "workspaceWarmPool": { "type": "string" },
     "workspaceUserNamespaces": { "type": "boolean" },
+    "workspacePodRuntimeClassName": { "type": "string", "pattern": "^([A-Za-z0-9_.-]{1,253})?$" },
+    "workspaceAllowUnsandboxed": { "type": "boolean" },
+    "workspaceRetentionDays": { "type": "integer", "minimum": 0, "maximum": 365 },
+    "workspaceVolumeDeleteAnnotations": { "type": "object", "maxProperties": 8, "additionalProperties": { "type": "string" } },
     "workspaceAgentSecrets": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" } },
-    "credentialsSecret": { "type": "string", "minLength": 1 },
-    "config": { "type": "object" },
+    "credentialsSecret": { "type": "string", "minLength": 1, "description": "Live mode: every key of this Secret becomes the workbench's environment through envFrom." },
+    "credentialRefs": {
+      "type": "object",
+      "description": "One Secret key per credential: each entry sets the environment variable it is named after from {name, key} through secretKeyRef, ahead of credentialsSecret. Live mode only.",
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,127}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "key"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" },
+          "key": { "type": "string", "pattern": "^[-._a-zA-Z0-9]{1,253}$" }
+        }
+      }
+    },
+    "storeKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "secretKey": { "type": "string", "minLength": 1 },
+        "allowFileOnDataVolume": { "type": "boolean", "description": "Live mode without a store key Secret: true keeps the key in a file on the data volume and the install notes warn; false makes the chart refuse to render." }
+      }
+    },
+    "externalSecrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "ExternalSecret resources (external-secrets.io/v1) for the store key and single credentials. Values name where each secret lives in the store, never the secret itself.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "secretStoreRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["SecretStore", "ClusterSecretStore"] },
+            "name": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?)?$" }
+          }
+        },
+        "refreshInterval": { "type": "string", "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" },
+        "storeKey": { "$ref": "#/definitions/remoteRef" },
+        "credentials": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,127}$" },
+          "additionalProperties": { "$ref": "#/definitions/remoteRef" }
+        }
+      }
+    },
+    "delivery": {"type": "object", "additionalProperties": false, "properties": {"enabled": {"type": "boolean"}, "verifierTokenEnv": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,100}$"}, "policies": {"type": "array", "items": {"type": "object"}}, "inputs": {"type": "object", "additionalProperties": false, "properties": {"mountPath": {"type": "string", "pattern": "^/[^\\s]*$"}, "volume": {"type": "object"}}}, "publisher": {"type": "object", "additionalProperties": false, "properties": {"enabled": {"type": "boolean"}, "apiUrl": {"type": "string", "pattern": "^(https://.+)?$"}, "username": {"type": "string"}, "tokenEnv": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,100}$"}, "existingSecret": {"type": "string"}, "secretKey": {"type": "string", "minLength": 1}}}, "verifier": {"type": "object", "additionalProperties": false, "properties": {"namespace": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"}, "createNamespace": {"type": "boolean"}, "runtimeClassName": {"type": "string", "minLength": 1}, "image": {"type": "string", "pattern": "^$|^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$"}, "resources": {"type": "object", "additionalProperties": false, "required": ["requests", "limits"], "properties": {"requests": {"type": "object", "additionalProperties": false, "required": ["cpu", "memory"], "properties": {"cpu": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$"}, "memory": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$"}}}, "limits": {"type": "object", "additionalProperties": false, "required": ["cpu", "memory"], "properties": {"cpu": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$"}, "memory": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$"}}}}}, "timeoutSeconds": {"type": "integer", "minimum": 31, "maximum": 3600}, "networkProbe": {"type": "object", "additionalProperties": false, "properties": {"host": {"type": "string"}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}}}, "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}}, "affinity": {"type": "object"}, "tolerations": {"type": "array", "items": {"type": "object"}}, "imagePullSecrets": {"type": "array", "items": {"type": "string"}}}}}},
+    "featureFlags": { "type": "object", "additionalProperties": false, "properties": { "$schema": { "type": "string" }, "metadata": { "type": "object" }, "flags": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": false, "properties": { "state": { "enum": ["ENABLED", "DISABLED"] }, "variants": { "type": "object" }, "defaultVariant": { "type": "string" }, "targeting": { "type": "object" } } } }, "$evaluators": { "type": "object" } } },
+    "config": {
+      "description": "The Unfold configuration file the chart renders, apart from the keys it writes itself (docs/contracts/config.v1.schema.json, generated by scripts/config-reference.mjs).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "not": {}, "description": "Set by the chart value mode; leave it out of config." },
+        "host": { "type": "string", "minLength": 1, "default": "127.0.0.1", "description": "Address the HTTP server binds. UNFOLD_HOST overrides it." },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 4080,
+          "description": "Port the HTTP server listens on. UNFOLD_PORT overrides it."
+        },
+        "dataDir": { "not": {}, "description": "Set by the chart, as /data/workbench; leave it out of config." },
+        "publicDir": { "not": {}, "description": "Set by the chart, as /app/public; leave it out of config." },
+        "baseUrl": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https?://\\S+$",
+          "description": "Public URL people reach Unfold at; an https URL turns on secure cookies and HSTS. UNFOLD_BASE_URL overrides it."
+        },
+        "maxConcurrentSessions": { "type": "integer", "minimum": 1, "maximum": 16, "default": 2, "description": "How many sessions run at the same time." },
+        "maxBudgetUsd": { "type": "number", "minimum": 0.01, "maximum": 10000, "default": 25, "description": "Largest budget in US dollars one session may request." },
+        "repositories": {
+          "type": "array",
+          "default": [],
+          "description": "The repositories sessions may work on. Demo mode replaces them with the bundled example.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Unique lowercase slug that names the repository." },
+              "name": { "type": "string", "minLength": 1, "description": "Name people see." },
+              "description": { "type": "string", "description": "One line people see under the name." },
+              "url": { "type": "string", "minLength": 1, "description": "Clone URL; in live mode an HTTP(S) URL without credentials." },
+              "baseBranch": { "type": "string", "minLength": 1, "description": "Branch work starts from and pull requests target." },
+              "verify": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Verification command as argv, run in the workspace, such as [\"npm\", \"test\"]."
+              },
+              "trackerUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Link to the repository's issue tracker." },
+              "executionOwner": {
+                "type": "string",
+                "enum": ["interactive", "ploeg"],
+                "description": "Who runs work on this repository: people from the workbench (interactive) or Ploeg."
+              },
+              "sessionLinks": {
+                "type": "boolean",
+                "default": false,
+                "description": "Whether the commits and pull requests of linked sessions on this repository carry the address of their session page. When off, no session is asked to write this installation's address into the repository."
+              },
+              "access": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Basic credentials the workspace clones with. Prefer kubernetes.gitSecretName, which keeps the password out of this file.",
+                "properties": {
+                  "username": { "type": "string", "description": "Git user name." },
+                  "password": { "type": "string", "description": "Git password or token." }
+                }
+              },
+              "mcp": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Read-only gateway MCP tools for sessions on this repository: session keys are minted into this LiteLLM team with exactly these access groups.",
+                "properties": {
+                  "litellmTeamId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+                    "description": "LiteLLM team the session key is minted into."
+                  },
+                  "accessGroups": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true,
+                    "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" },
+                    "description": "MCP access groups the key may use."
+                  }
+                }
+              },
+              "tenant": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+                "description": "Tenant that owns the repository (system ADR-0017); the default Tenant when absent."
+              },
+              "client": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+                "description": "Client inside the Tenant that owns the repository."
+              }
+            }
+          }
+        },
+        "teams": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The Teams sessions run with, each a list of Roles run in order. Absent means the delivery and investigation Teams; demo mode uses delivery only.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Unique lowercase slug that names the Team." },
+              "name": { "type": "string", "description": "Name people see." },
+              "description": { "type": "string", "description": "One line people see under the name." },
+              "roles": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "description": "Roles run in order.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1, "description": "Role id, unique in the Team." },
+                    "name": { "type": "string", "minLength": 1, "description": "Name people see." },
+                    "mode": { "type": "string", "enum": ["read", "write"], "description": "write may change the repository; read may not." },
+                    "instruction": { "type": "string", "minLength": 1, "description": "What the Role is told to do." },
+                    "model": { "type": "string", "minLength": 1, "description": "Model id from models; the session's or the first when absent." },
+                    "maxToolCalls": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2000,
+                      "description": "Tool calls this Role may make in a Run; runtime.maxToolCalls when absent."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "crews": {
+          "type": "array",
+          "minItems": 1,
+          "deprecated": true,
+          "description": "Retired name of teams (system ADR-0036), still read. Set teams instead; both with different lists stops Unfold.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Unique lowercase slug that names the Team." },
+              "name": { "type": "string", "description": "Name people see." },
+              "description": { "type": "string", "description": "One line people see under the name." },
+              "roles": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "description": "Roles run in order.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1, "description": "Role id, unique in the Team." },
+                    "name": { "type": "string", "minLength": 1, "description": "Name people see." },
+                    "mode": { "type": "string", "enum": ["read", "write"], "description": "write may change the repository; read may not." },
+                    "instruction": { "type": "string", "minLength": 1, "description": "What the Role is told to do." },
+                    "model": { "type": "string", "minLength": 1, "description": "Model id from models; the session's or the first when absent." },
+                    "maxToolCalls": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2000,
+                      "description": "Tool calls this Role may make in a Run; runtime.maxToolCalls when absent."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "models": {
+          "type": "array",
+          "default": [{ "id": "coding", "name": "Coding", "providerId": "litellm", "modelId": "coding" }],
+          "description": "The models a session or Role may pick; the first is the default.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "description": "Id a Role's model or a session refers to." },
+              "name": { "type": "string", "description": "Name people see." },
+              "providerId": { "type": "string", "minLength": 1, "description": "Provider id in the agent's OpenCode configuration." },
+              "modelId": { "type": "string", "minLength": 1, "description": "Model alias the gateway serves." }
+            }
+          }
+        },
+        "runtime": { "not": {}, "description": "Set by the chart, as the kubernetes backend; leave it out of config." },
+        "docker": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Docker workspace backend. Read when runtime.backends lists docker.",
+          "properties": {
+            "image": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,255}$",
+              "description": "Agent image, such as unfold-agent:1.18.30. Required for the docker backend."
+            },
+            "socketPath": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Docker Engine socket; the engine's default when absent." },
+            "network": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$", "description": "Docker network the container joins." },
+            "user": { "type": "string", "pattern": "^[0-9]{1,10}(:[0-9]{1,10})?$", "description": "Numeric uid or uid:gid the container runs as." },
+            "cpus": { "type": "number", "minimum": 0.25, "maximum": 64, "default": 2, "description": "CPUs per workspace container." },
+            "memoryMb": { "type": "integer", "minimum": 256, "maximum": 262144, "default": 4096, "description": "Memory per workspace container, in MiB." },
+            "pidsLimit": { "type": "integer", "minimum": 32, "maximum": 65536, "default": 512, "description": "Process limit per workspace container." },
+            "gatewayUrl": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://\\S+$",
+              "description": "Gateway URL as the container reaches it, when it differs from litellm.baseUrl."
+            },
+            "transport": {
+              "type": "string",
+              "enum": ["publish", "pull"],
+              "default": "publish",
+              "description": "publish exposes the agent server on a host port; pull has the worker connect back to relayUrl."
+            },
+            "relayUrl": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://\\S+$",
+              "description": "Workbench URL the container's worker connects back to (transport pull)."
+            },
+            "provisionTimeoutMs": {
+              "type": "integer",
+              "minimum": 5000,
+              "maximum": 3600000,
+              "default": 180000,
+              "description": "How long a container may take to become ready, in milliseconds."
+            }
+          }
+        },
+        "kubernetes": { "not": {}, "description": "Set by the chart's workspace* values; leave it out of config." },
+        "litellm": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The model gateway agents call.",
+          "properties": {
+            "baseUrl": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://\\S+$",
+              "description": "Inference URL including /v1. LITELLM_BASE_URL overrides it."
+            },
+            "adminUrl": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://\\S+$",
+              "description": "Gateway root the Status page checks; baseUrl without /v1 when absent. LITELLM_ADMIN_URL overrides it."
+            },
+            "ttl": { "type": "string", "minLength": 1, "default": "4h", "description": "Lifetime of a session key minted without Ploeg." },
+            "settlementDelayMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3600000,
+              "default": 60000,
+              "description": "How long after a Run ends Unfold waits before it reads the gateway's final spend, in milliseconds."
+            },
+            "masterKey": { "not": {}, "description": "Never set here: the gateway master key belongs in LITELLM_MASTER_KEY." }
+          }
+        },
+        "taskSources": {
+          "type": "array",
+          "maxItems": 50,
+          "default": [],
+          "description": "Tracker projects Unfold imports tasks from. Demo mode adds a fixture source when absent.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Unique lowercase slug that names the source." },
+              "name": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Name people see." },
+              "provider": {
+                "type": "string",
+                "enum": ["forgejo", "github", "gitlab", "vikunja", "clickup", "jira", "demo"],
+                "description": "Tracker kind; demo is the fixture tracker of demo mode."
+              },
+              "baseUrl": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^https?://\\S+$",
+                "description": "Tracker API root, such as https://forge.example/api/v1; HTTPS except on loopback."
+              },
+              "project": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "description": "Repository, project or list on the tracker, in the provider's own form."
+              },
+              "repositoryId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Registered repository the source's tasks change." },
+              "tokenEnv": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$", "description": "Environment variable holding the tracker API token." },
+              "githubApp": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "GitHub only, instead of tokenEnv: the GitHub App Unfold mints its own short-lived installation tokens as.",
+                "properties": {
+                  "appId": {
+                    "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "string", "pattern": "^([1-9][0-9]{0,19}|Iv[0-9A-Za-z._-]{1,62})$" }],
+                    "description": "The App ID, or the App's Client ID."
+                  },
+                  "installationId": {
+                    "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "string", "pattern": "^[1-9][0-9]{0,19}$" }],
+                    "description": "The installation that holds the repository; looked up from the repository when absent."
+                  },
+                  "privateKeyEnv": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$", "description": "Environment variable holding the App's PEM private key." },
+                  "privateKeyFile": {
+                    "type": "string",
+                    "pattern": "^/",
+                    "maxLength": 1024,
+                    "description": "Absolute path of a mounted file holding the App's PEM private key, read again at every mint."
+                  }
+                }
+              },
+              "executionOwner": {
+                "type": "string",
+                "enum": ["interactive", "ploeg"],
+                "description": "Who runs the source's tasks: people from the workbench, or Ploeg."
+              },
+              "ploeg": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "The Ploeg target tasks of this source are handed off to (Vikunja and ClickUp, executionOwner ploeg).",
+                "properties": {
+                  "target": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Forge repository the work lands in; it must match the registered repository.",
+                    "properties": {
+                      "forge": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,100}$", "description": "Forge name Ploeg knows." },
+                      "owner": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Repository owner path." },
+                      "repo": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Repository name." },
+                      "baseBranch": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Base branch; the registered repository's baseBranch." }
+                    }
+                  }
+                }
+              },
+              "tenant": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+                "description": "Tenant that owns the source; it must own the repository too."
+              },
+              "client": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+                "description": "Client inside the Tenant that owns the source."
+              }
+            }
+          }
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "How people sign in.",
+          "properties": {
+            "localLogin": { "description": "Set by the chart value auth.localLogin; the chart refuses it under config." },
+            "secureCookies": { "type": "boolean", "description": "Whether cookies carry Secure; on when baseUrl is https." },
+            "sessionHours": { "type": "number", "exclusiveMinimum": 0, "maximum": 8760, "default": 12, "description": "How long a sign-in lasts, in hours." },
+            "bootstrapName": {
+              "type": "string",
+              "minLength": 1,
+              "default": "admin",
+              "description": "Name of the administrator created at first start; overrides UNFOLD_ADMIN_NAME."
+            },
+            "agentHostOrigins": {
+              "type": "array",
+              "maxItems": 20,
+              "items": { "type": "string", "pattern": "^\\s*(\\*|[a-zA-Z][a-zA-Z0-9+.-]*://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/?)\\s*$" },
+              "description": "Page origins an agent host WebSocket may connect from, such as vscode-file://vscode-app, or * for any."
+            },
+            "agentHostOriginMode": {
+              "type": "string",
+              "enum": ["report", "enforce"],
+              "default": "report",
+              "description": "report logs an agent host connection from another origin; enforce refuses it."
+            },
+            "oidc": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Single sign-on through an OpenID Connect provider.",
+              "properties": {
+                "issuer": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Issuer URL." },
+                "subjectNamespace": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "Namespace that keeps subjects apart when the issuer URL changes."
+                },
+                "clientId": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,200}$", "description": "Application client id." },
+                "clientSecretEnv": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Environment variable holding the client secret, for a confidential client."
+                },
+                "scopes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "items": { "type": "string", "pattern": "^[!#-\\[\\]-~]{1,200}$" },
+                  "default": ["openid", "email", "profile"],
+                  "description": "Scopes requested; must include openid."
+                },
+                "displayName": { "type": "string", "minLength": 1, "maxLength": 100, "default": "Authentik", "description": "Provider name on the sign-in button." },
+                "roleClaim": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "default": "unfold_role",
+                  "description": "Claim that names a person's role directly."
+                },
+                "groupsClaim": { "type": "string", "minLength": 1, "maxLength": 100, "default": "groups", "description": "Claim that lists a person's groups." },
+                "roles": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "What grants each role: group names from the groups claim, email:<address> for a verified email address, or hd:<domain> for a Google Workspace hosted domain.",
+                  "properties": {
+                    "admin": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": { "type": "string", "pattern": "^[A-Za-z0-9_.:@ -]{1,100}$" },
+                      "default": ["unfold-admins"],
+                      "description": "Entries that make a person an administrator."
+                    },
+                    "operator": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": { "type": "string", "pattern": "^[A-Za-z0-9_.:@ -]{1,100}$" },
+                      "default": ["unfold-operators"],
+                      "description": "Entries that make a person an operator."
+                    },
+                    "viewer": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": { "type": "string", "pattern": "^[A-Za-z0-9_.:@ -]{1,100}$" },
+                      "default": ["unfold-viewers"],
+                      "description": "Entries that make a person a viewer."
+                    }
+                  }
+                },
+                "exchange": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Lets an editor trade a token from this issuer for an editor credential without a browser approval (RFC 8693). Off unless set.",
+                  "properties": {
+                    "audiences": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "uniqueItems": true,
+                      "items": { "type": "string", "pattern": "^[!-~]{1,300}$" },
+                      "description": "Audiences a traded token's aud must name one of, such as the client id of the tool that already signs people in."
+                    },
+                    "match": {
+                      "enum": ["subject", "email"],
+                      "default": "subject",
+                      "description": "How a traded token finds its account: by sub, as browser sign-in does, or by verified email for a client whose sub differs."
+                    },
+                    "provision": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Create the account a traded token names when none exists, as browser sign-in would, with the role its claims entitle. Needs match subject."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ploeg": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Ploeg API Unfold reads from and acts through. Live mode requires it.",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://\\S+$",
+              "description": "Ploeg API origin or base path, without credentials, query or fragment."
+            },
+            "tokenEnv": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+              "description": "Environment variable holding Unfold's Ploeg operator consumer token; required unless demo."
+            },
+            "teams": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+              "description": "Ploeg Teams Unfold's consumer may use."
+            },
+            "userTeams": {
+              "type": "object",
+              "maxProperties": 1000,
+              "description": "Ploeg Teams each Unfold user may use, by user id.",
+              "propertyNames": { "title": "user id", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
+              "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 100 } }
+            },
+            "forgeLogins": {
+              "type": "object",
+              "maxProperties": 1000,
+              "description": "Forge login of each Unfold user, by user id.",
+              "propertyNames": { "title": "user id", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
+              "additionalProperties": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" }
+            },
+            "trackerUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Link to the tracker Ploeg dispatches from." },
+            "demo": { "const": true, "description": "Shows Ploeg's illustrative demo records; demo mode only." },
+            "personTokens": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Exchanges each person's sign-in token for a Ploeg-audience token sent with every change Unfold makes for them (Unfold ADR 0055). Needs auth.oidc.",
+              "properties": {
+                "tokenUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://[^\\s#]+$", "description": "Identity provider token endpoint." },
+                "clientId": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,200}$", "description": "Exchange client id." },
+                "clientSecretEnv": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$", "description": "Environment variable holding the exchange client secret." },
+                "audience": { "type": "string", "pattern": "^[A-Za-z0-9_.:/-]{1,200}$", "description": "Audience of the exchanged token." }
+              }
+            }
+          }
+        },
+        "execution": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Shared execution under Ploeg. Live mode requires it.",
+          "properties": {
+            "team": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$",
+              "description": "Ploeg Team sessions run under; within ploeg.teams when that is set."
+            },
+            "heartbeatMs": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 20000,
+              "default": 15000,
+              "description": "How often Unfold renews its execution lease with Ploeg, in milliseconds."
+            }
+          }
+        },
+        "links": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Accounts people link to act on other forges and trackers as themselves.",
+          "properties": {
+            "gitlab": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Linking a GitLab account through OAuth.",
+              "properties": {
+                "baseUrl": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://\\S+$",
+                  "default": "https://gitlab.com",
+                  "description": "GitLab instance URL."
+                },
+                "clientId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{8,200}$",
+                  "description": "OAuth application id. UNFOLD_GITLAB_CLIENT_ID overrides it."
+                },
+                "scopes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": { "type": "string", "pattern": "^[a-z_]{1,40}$" },
+                  "default": ["read_api", "read_repository", "write_repository"],
+                  "description": "OAuth scopes requested."
+                }
+              }
+            },
+            "clickup": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Linking a ClickUp account through OAuth.",
+              "properties": {
+                "clientId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{4,200}$",
+                  "description": "OAuth application id. UNFOLD_CLICKUP_CLIENT_ID overrides it."
+                },
+                "clientSecretEnv": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$", "description": "Environment variable holding the OAuth client secret." },
+                "apiUrl": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://\\S+$",
+                  "default": "https://api.clickup.com",
+                  "description": "ClickUp API URL."
+                },
+                "appUrl": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://\\S+$",
+                  "default": "https://app.clickup.com",
+                  "description": "ClickUp application URL people authorize at."
+                }
+              }
+            }
+          }
+        },
+        "gatewayPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Providers and regions the retired standalone path allowed; refused together with execution in live mode, where the gateway enforces residency.",
+          "properties": {
+            "providers": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": { "type": "string", "pattern": "^[a-z0-9_.-]{1,64}$" },
+              "description": "Allowed provider names."
+            },
+            "regions": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": { "type": "string", "pattern": "^[a-z0-9_.-]{1,64}$" },
+              "description": "Allowed region names."
+            }
+          }
+        },
+        "observability": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Links from sessions and Runs into the estate's Grafana.",
+          "properties": {
+            "grafanaUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Grafana URL." },
+            "dashboards": {
+              "type": "object",
+              "description": "Grafana dashboard uids by short name, such as spend or reliability.",
+              "propertyNames": { "title": "name", "pattern": "^[a-z0-9-]{1,40}$" },
+              "additionalProperties": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" }
+            },
+            "tracesDatasource": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "Datasource uid of traces." },
+            "logsDatasource": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "Datasource uid of logs." },
+            "logsUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Logs query API URL, for pod logs per Run." },
+            "logsFields": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "What the log store calls the fields that name a line's pod.",
+              "properties": {
+                "namespace": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+                  "default": "namespace",
+                  "description": "Field with the Kubernetes namespace."
+                },
+                "pod": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$", "default": "pod", "description": "Field with the pod name." },
+                "container": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+                  "default": "container",
+                  "description": "Field with the container name."
+                }
+              }
+            },
+            "metricsUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Metrics query API URL." },
+            "traceQuery": { "type": "string", "maxLength": 500, "description": "Trace query template." },
+            "logsQuery": { "type": "string", "maxLength": 500, "description": "Logs query template." }
+          }
+        },
+        "audit": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The security audit.",
+          "properties": {
+            "retentionDays": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3650,
+              "default": 400,
+              "description": "Days audit records are kept. UNFOLD_AUDIT_RETENTION_DAYS overrides it."
+            },
+            "otlpUrl": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://\\S+$",
+              "description": "OTLP/HTTP logs endpoint the audit is sent to. UNFOLD_AUDIT_OTLP_URL overrides it."
+            },
+            "openbao": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The OpenBao Transit key that signs each Tenant's daily audit checkpoint. Off without an address. The token is read from UNFOLD_AUDIT_OPENBAO_TOKEN only.",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://\\S+$",
+                  "description": "OpenBao's address. UNFOLD_AUDIT_OPENBAO_ADDR overrides it."
+                },
+                "mount": {
+                  "type": "string",
+                  "minLength": 1,
+                  "default": "transit",
+                  "description": "The Transit secrets engine's mount path. UNFOLD_AUDIT_OPENBAO_MOUNT overrides it."
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[^/]+$",
+                  "default": "unfold-audit",
+                  "description": "The Transit key name. UNFOLD_AUDIT_OPENBAO_KEY overrides it."
+                },
+                "role": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Kubernetes auth role to sign in as with the pod's service account token. UNFOLD_AUDIT_OPENBAO_ROLE overrides it."
+                },
+                "authMount": {
+                  "type": "string",
+                  "minLength": 1,
+                  "default": "kubernetes",
+                  "description": "The Kubernetes auth method's mount path. UNFOLD_AUDIT_OPENBAO_AUTH_MOUNT overrides it."
+                },
+                "jwtPath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "default": "/var/run/secrets/kubernetes.io/serviceaccount/token",
+                  "description": "Where the service account token is read, at every sign-in."
+                },
+                "token": { "not": {}, "description": "Not read from the configuration file; set UNFOLD_AUDIT_OPENBAO_TOKEN from a secret." }
+              }
+            },
+            "checkpoints": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The S3-compatible bucket audit checkpoints are copied to. Off without a URL. The access key pair is read from the environment only.",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://\\S+$",
+                  "description": "The bucket's URL, path style or virtual-hosted. UNFOLD_AUDIT_CHECKPOINT_URL overrides it."
+                },
+                "region": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]{1,40}$",
+                  "default": "us-east-1",
+                  "description": "The region in the request signature; auto for Cloudflare R2. UNFOLD_AUDIT_CHECKPOINT_REGION overrides it."
+                },
+                "prefix": {
+                  "type": "string",
+                  "minLength": 1,
+                  "default": "unfold-audit",
+                  "description": "The object key prefix. UNFOLD_AUDIT_CHECKPOINT_PREFIX overrides it."
+                },
+                "lockDays": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 36500,
+                  "description": "Days S3 Object Lock retains each object in compliance mode. UNFOLD_AUDIT_CHECKPOINT_LOCK_DAYS overrides it."
+                },
+                "accessKeyId": { "not": {}, "description": "Not read from the configuration file; set UNFOLD_AUDIT_CHECKPOINT_ACCESS_KEY_ID from a secret." },
+                "secretAccessKey": { "not": {}, "description": "Not read from the configuration file; set UNFOLD_AUDIT_CHECKPOINT_SECRET_ACCESS_KEY from a secret." }
+              }
+            }
+          }
+        },
+        "cards": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Run cards and their binders and packs.",
+          "properties": {
+            "backfillPeriods": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 12,
+              "default": 1,
+              "description": "Closed periods a person's packs reach back before their first visit; 4 in demo mode."
+            },
+            "teams": {
+              "type": "object",
+              "maxProperties": 50,
+              "description": "A sprint per Team in place of the ISO week.",
+              "propertyNames": { "title": "team", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,99}$" },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "lengthDays": { "type": "integer", "minimum": 7, "maximum": 42, "description": "Sprint length in days." },
+                  "anchor": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "A date a sprint starts on, such as 2026-09-28." }
+                }
+              }
+            },
+            "publishPullRequestComment": { "type": "boolean", "default": false, "description": "Whether Unfold comments a Run's card on its pull request." },
+            "rules": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The card rules Unfold owns (root ADR-0030); each unset rule takes Ploeg's old default.",
+              "properties": {
+                "bots": {
+                  "type": "array",
+                  "maxItems": 50,
+                  "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}(\\[bot\\])?$" },
+                  "description": "Forge logins counted as bots."
+                },
+                "flow": { "type": "boolean", "default": true, "description": "Whether cards show flow (status time and gates)." },
+                "rarity": {
+                  "type": "boolean",
+                  "description": "true shows rarity to everyone, false turns it off; unset, the cards.rarity flag decides per person."
+                },
+                "repositories": {
+                  "type": "object",
+                  "maxProperties": 500,
+                  "description": "Card rules per repository.",
+                  "propertyNames": { "title": "owner/name", "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "style": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "The repository's card skin and theme.",
+                        "properties": {
+                          "skin": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Skin name." },
+                          "theme": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Theme name." }
+                        }
+                      },
+                      "releaseEnvironment": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$",
+                        "description": "Deployment environment that counts as a release."
+                      },
+                      "rarity": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "Path patterns rarity weighs.",
+                        "properties": {
+                          "sensitivePaths": {
+                            "type": "array",
+                            "maxItems": 100,
+                            "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+                            "description": "Paths that make a change sensitive."
+                          },
+                          "attentionPaths": {
+                            "type": "array",
+                            "maxItems": 100,
+                            "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+                            "description": "Paths that need attention."
+                          },
+                          "sizeExclude": {
+                            "type": "array",
+                            "maxItems": 100,
+                            "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+                            "description": "Paths left out of the change size."
+                          }
+                        }
+                      },
+                      "shape": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "Path patterns of a play's shape.",
+                        "properties": {
+                          "testPaths": {
+                            "type": "array",
+                            "maxItems": 100,
+                            "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+                            "description": "Paths that hold tests."
+                          },
+                          "docPaths": {
+                            "type": "array",
+                            "maxItems": 100,
+                            "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+                            "description": "Paths that hold documentation."
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "boards": {
+                  "type": "object",
+                  "description": "Card rules per board, keyed <provider>:<board id> such as vikunja:10.",
+                  "propertyNames": { "title": "provider:board", "pattern": "^[a-z][a-z0-9_-]{0,31}:[^\\x00-\\x1f]{0,256}$" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "statusKinds": { "type": "object", "description": "Kind of each board status." },
+                      "gates": { "type": "object", "description": "Gate labels by status." }
+                    }
+                  }
+                },
+                "teams": {
+                  "type": "object",
+                  "description": "Card rules per Team.",
+                  "propertyNames": { "title": "team", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,99}$" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "referees": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}(\\[bot\\])?$" },
+                        "description": "Forge logins whose review counts as the referee's."
+                      },
+                      "hotfixLabels": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+                        "default": ["hotfix"],
+                        "description": "Labels that mark a hotfix."
+                      },
+                      "pullRequestComment": { "type": "boolean", "default": false, "description": "Whether the Team's pull requests get a card comment." },
+                      "workingHours": { "type": "object", "description": "The Team's working hours, which flow time counts." }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "cardThemes": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Card themes administrators make, and optional generated art.",
+          "properties": {
+            "directory": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "Read-only folder of extra themes; it must exist." },
+            "assetQuotaMb": { "type": "number", "minimum": 1, "maximum": 4096, "default": 256, "description": "Space theme assets may take, in MiB." },
+            "ai": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Art generation through an OpenAI-compatible endpoint; ignored in demo mode.",
+              "properties": {
+                "baseUrl": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://\\S+$",
+                  "description": "OpenAI-compatible base URL, such as https://litellm.example/v1."
+                },
+                "model": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$", "description": "Model the endpoint serves." },
+                "keyEnv": {
+                  "type": "string",
+                  "pattern": "^UNFOLD_[A-Z0-9_]{1,100}$",
+                  "description": "UNFOLD_ environment variable holding Unfold's own low-budget virtual key."
+                },
+                "maxTokens": { "type": "number", "minimum": 256, "maximum": 16000, "default": 4096, "description": "Most tokens one generation may produce." },
+                "timeoutMs": {
+                  "type": "number",
+                  "minimum": 5000,
+                  "maximum": 300000,
+                  "default": 90000,
+                  "description": "How long one generation may take, in milliseconds."
+                },
+                "requestsPerHour": { "type": "number", "minimum": 1, "maximum": 500, "default": 30, "description": "Generations allowed per hour." }
+              }
+            }
+          }
+        },
+        "decider": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The decider the tripwire asks (RFC-0008, ADR-0042). Absent, or in demo mode, the tripwire is off.",
+          "properties": {
+            "baseUrl": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://\\S+$",
+              "description": "OpenAI-compatible base URL, such as https://litellm.example/v1."
+            },
+            "keyEnv": {
+              "type": "string",
+              "pattern": "^UNFOLD_[A-Z0-9_]{1,100}$",
+              "default": "UNFOLD_DECIDER_KEY",
+              "description": "UNFOLD_ environment variable holding Unfold's own zero-budget virtual key; it must be set."
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$",
+              "default": "hetzner-qwen3-8-27b",
+              "description": "Model the endpoint serves."
+            },
+            "name": { "type": "string", "minLength": 1, "maxLength": 64, "default": "Hetzner Qwen", "description": "Name a hit shows." },
+            "requestsPerMinute": { "type": "number", "minimum": 1, "maximum": 60, "default": 8, "description": "Screens allowed per minute." }
+          }
+        },
+        "runHealth": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Run health's shadow judge (RFC-0007).",
+          "properties": {
+            "judgeModels": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$" },
+              "default": ["hetzner-qwen3-8-27b", "hetzner-qwen3-6-35b-a3b"],
+              "description": "Gateway models the judge may use, in order of preference; it never falls back to another."
+            }
+          }
+        },
+        "judgement": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Work Kind expectations each Team pins over the defaults (RFC-0009).",
+          "properties": {
+            "teams": {
+              "type": "object",
+              "description": "Expectations per Team.",
+              "propertyNames": { "title": "team", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$" },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "expectations": {
+                    "type": "object",
+                    "description": "Expectations per Work Kind.",
+                    "propertyNames": {
+                      "title": "work kind",
+                      "enum": ["feature", "fix", "refactor", "docs", "tests", "dependency", "config", "repair", "spike", "research", "review"]
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "readMinutes": { "type": "integer", "minimum": 1, "maximum": 600, "description": "Minutes a Run may read before its first change." },
+                        "firstChangeMinutes": { "type": "integer", "minimum": 1, "maximum": 600, "description": "Minutes until the first change is expected." },
+                        "cycles": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Edit and verify cycles expected." },
+                        "verifyBeforeShip": { "type": "boolean", "description": "Whether a Run must verify before it ships." }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "flags": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Feature flag rules (ADR 0043): an inline flagd document, an optional watched file and the providers asked.",
+          "properties": {
+            "$schema": { "type": "string", "description": "The flagd schema an editor checks the document against." },
+            "metadata": { "type": "object", "description": "flagd document metadata; Unfold ignores it." },
+            "flags": {
+              "type": "object",
+              "description": "Rules per flag key; a key the registry does not know is reported and left out.",
+              "propertyNames": { "title": "flag", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "state": { "type": "string", "enum": ["ENABLED", "DISABLED"], "description": "Whether the rule applies." },
+                  "variants": { "type": "object", "description": "Variant values by name." },
+                  "defaultVariant": { "type": "string", "description": "Variant served when targeting matches none." },
+                  "targeting": { "type": "object", "description": "JsonLogic targeting rule." },
+                  "metadata": { "not": {}, "description": "Never set here: flag metadata belongs to the code's registry." }
+                }
+              }
+            },
+            "$evaluators": { "type": "object", "description": "Shared JsonLogic fragments the rules refer to." },
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "description": "flagd file that wins over the inline rules and is watched. UNFOLD_FLAGS_FILE overrides it."
+            },
+            "providers": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "description": "Flag providers asked in order; the in-process flagd evaluator is always one of them.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": { "type": "string", "enum": ["flagd", "ofrep"], "description": "flagd is the in-process evaluator; ofrep asks an OFREP service." },
+                  "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$", "description": "Name of an OFREP provider; ofrep-<position> when absent." },
+                  "url": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "OFREP base URL." },
+                  "apiKeyEnv": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$", "description": "Environment variable holding the OFREP API key." },
+                  "tokenEnv": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,127}$", "description": "Environment variable holding the OFREP bearer token." },
+                  "timeoutMs": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 60000,
+                    "default": 10000,
+                    "description": "How long one OFREP request may take, in milliseconds."
+                  },
+                  "cacheMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3600000,
+                    "default": 30000,
+                    "description": "How long an OFREP answer is reused, in milliseconds."
+                  }
+                }
+              }
+            },
+            "strategy": {
+              "type": "string",
+              "enum": ["first-match", "first-successful"],
+              "default": "first-match",
+              "description": "How providers combine: the first that knows the flag, or the first that answers without an error."
+            },
+            "console": { "type": "boolean", "default": true, "description": "Whether administrators may author rollouts in Unfold." }
+          }
+        },
+        "delivery": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Candidate verification and publishing under pinned policies. Needs execution; refused in demo mode.",
+          "properties": {
+            "verifierTokenEnv": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,100}$", "description": "Environment variable holding the verifier credential." },
+            "socketPath": { "type": "string", "pattern": "^/", "description": "Docker socket of the docker verifier." },
+            "policies": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "description": "One pinned verification policy per repository.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "repositoryId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Registered repository the policy verifies." },
+                  "approvedBaseSha": { "type": "string", "pattern": "^[a-f0-9]{40}$", "description": "Commit candidates must build on." },
+                  "approvedBaseBundle": { "type": "string", "pattern": "^/", "description": "Absolute path of the git bundle of the approved base, outside dataDir." },
+                  "image": {
+                    "type": "string",
+                    "pattern": "^(?:[a-zA-Z0-9._:/-]+@)?sha256:[a-f0-9]{64}$",
+                    "description": "Digest-pinned image the checks run in."
+                  },
+                  "directory": { "type": "string", "pattern": "^/", "description": "Absolute path of the policy's pinned inputs, outside dataDir." },
+                  "files": {
+                    "type": "object",
+                    "maxProperties": 100,
+                    "description": "SHA-256 of each pinned input file, by relative path.",
+                    "propertyNames": { "title": "path", "minLength": 1, "maxLength": 1023 },
+                    "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+                  },
+                  "protectedPaths": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 1023 },
+                    "description": "Relative paths a candidate may not change."
+                  },
+                  "checks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "description": "Commands that must print stdout and exit with exitCode.",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$", "description": "Check name, unique in the policy." },
+                        "argv": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 40,
+                          "items": { "type": "string", "maxLength": 4096 },
+                          "description": "Command as argv; the first entry is an absolute path."
+                        },
+                        "stdout": { "type": "string", "description": "Exact output expected." },
+                        "exitCode": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Exit code expected." }
+                      }
+                    }
+                  },
+                  "timeoutMs": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 120000,
+                    "default": 30000,
+                    "description": "How long each check may take, in milliseconds."
+                  }
+                }
+              }
+            },
+            "publisher": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Opens the pull request of an approved candidate.",
+              "properties": {
+                "kind": { "type": "string", "enum": ["forgejo", "github", "gitlab"], "description": "Forge the publisher speaks to." },
+                "apiUrl": { "type": "string", "pattern": "^https://\\S+$", "description": "The forge's https API URL, without credentials." },
+                "tokenEnv": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]{2,100}$",
+                  "description": "Environment variable holding the publisher token, shared with no agent, Ploeg consumer or verifier."
+                },
+                "username": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$",
+                  "default": "unfold-publisher",
+                  "description": "Forge user the token belongs to."
+                }
+              }
+            },
+            "verifier": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Where checks run: the local Docker engine, or a Kubernetes namespace.",
+              "properties": {
+                "kind": { "type": "string", "enum": ["docker", "kubernetes"], "description": "Verifier kind; docker takes no other setting." },
+                "namespace": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", "description": "Namespace check pods run in." },
+                "runtimeClassName": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+                  "default": "kata",
+                  "description": "RuntimeClass of check pods."
+                },
+                "image": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$",
+                  "description": "Digest-pinned helper image providing a static /bin/busybox."
+                },
+                "resources": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "default": { "requests": { "cpu": "100m", "memory": "128Mi" }, "limits": { "cpu": "1", "memory": "512Mi" } },
+                  "description": "Resources of check pods.",
+                  "properties": {
+                    "requests": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "cpu": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$", "description": "CPU quantity." },
+                        "memory": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$", "description": "Memory quantity." }
+                      },
+                      "description": "Requested CPU and memory."
+                    },
+                    "limits": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "cpu": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$", "description": "CPU quantity." },
+                        "memory": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|Ki|Mi|Gi)?$", "description": "Memory quantity." }
+                      },
+                      "description": "CPU and memory limits."
+                    }
+                  }
+                },
+                "timeoutSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3600,
+                  "default": 300,
+                  "description": "How long a check pod may run; it must outlast every check by 30 seconds."
+                },
+                "networkProbe": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "An IP address and port check pods must not reach, proving their network is closed.",
+                  "properties": {
+                    "host": { "type": "string", "description": "IP address." },
+                    "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Port." }
+                  }
+                },
+                "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Node selector of check pods." },
+                "affinity": { "type": "object", "description": "Affinity of check pods." },
+                "tolerations": { "type": "array", "items": { "type": "object" }, "description": "Tolerations of check pods." },
+                "imagePullSecrets": {
+                  "type": "array",
+                  "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$" },
+                  "description": "Secrets check pods pull images with."
+                }
+              }
+            }
+          }
+        },
+        "reports": {
+          "description": "Where Report a problem files: false turns it off; { source, project? } uses a task source with a token; { provider, baseUrl, project, tokenEnv or githubApp } is a connection of its own. Absent, the first interactive source that can file issues; off in demo mode.",
+          "anyOf": [
+            { "const": false },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "source": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "Task source to file through." },
+                "project": { "type": "string", "minLength": 1, "description": "Repository or project on the report tracker; the source's own when absent." },
+                "acknowledgement": { "type": "string", "minLength": 1, "maxLength": 280, "description": "One line the success screen shows after a report is filed." }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "provider": { "type": "string", "enum": ["forgejo", "github", "vikunja", "jira"], "description": "Tracker reports are filed on." },
+                "baseUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Tracker API root." },
+                "project": { "type": "string", "minLength": 1, "description": "Repository or project reports are filed in." },
+                "tokenEnv": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+                  "description": "Environment variable holding the tracker token; unset keeps reports without filing them."
+                },
+                "acknowledgement": { "type": "string", "minLength": 1, "maxLength": 280, "description": "One line the success screen shows after a report is filed." }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "provider": { "type": "string", "enum": ["github"], "description": "Tracker reports are filed on." },
+                "baseUrl": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "Tracker API root." },
+                "project": { "type": "string", "minLength": 1, "description": "Repository reports are filed in." },
+                "githubApp": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "The GitHub App Unfold files as, instead of tokenEnv; an unreadable private key keeps reports without filing them.",
+                  "properties": {
+                    "appId": {
+                      "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "string", "pattern": "^([1-9][0-9]{0,19}|Iv[0-9A-Za-z._-]{1,62})$" }],
+                      "description": "The App ID, or the App's Client ID."
+                    },
+                    "installationId": {
+                      "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "string", "pattern": "^[1-9][0-9]{0,19}$" }],
+                      "description": "The installation that holds the repository; looked up from the repository when absent."
+                    },
+                    "privateKeyEnv": {
+                      "type": "string",
+                      "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+                      "description": "Environment variable holding the App's PEM private key."
+                    },
+                    "privateKeyFile": {
+                      "type": "string",
+                      "pattern": "^/",
+                      "maxLength": 1024,
+                      "description": "Absolute path of a mounted file holding the App's PEM private key, read again at every mint."
+                    }
+                  }
+                },
+                "acknowledgement": { "type": "string", "minLength": 1, "maxLength": 280, "description": "One line the success screen shows after a report is filed." }
+              }
+            }
+          ]
+        },
+        "notifications": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The notification channels the deployment offers (system ADR-0026). Absent, none.",
+          "properties": {
+            "ntfy": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Notifications through an ntfy server.",
+              "properties": {
+                "server": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$", "description": "ntfy server URL." },
+                "tokenEnv": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$", "description": "Environment variable holding the ntfy access token." },
+                "topicPrefix": { "type": "string", "pattern": "^[A-Za-z0-9_-]{0,32}$", "default": "unfold-", "description": "Prefix of each person's topic." }
+              }
+            },
+            "webPush": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Browser notifications through Web Push.",
+              "properties": {
+                "subject": {
+                  "type": "string",
+                  "pattern": "^(mailto:[^\\s@]+@[^\\s@]+|https://\\S+)$",
+                  "description": "VAPID contact, mailto: or https: (RFC 8292)."
+                },
+                "publicKeyEnv": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$", "description": "Environment variable holding the VAPID public key." },
+                "privateKeyEnv": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$", "description": "Environment variable holding the VAPID private key." }
+              }
+            },
+            "slack": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Notifications and answers through a Slack app; refused in demo mode.",
+              "properties": {
+                "tokenEnv": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$", "description": "Environment variable holding the bot token (xoxb-…)." },
+                "signingSecretEnv": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$", "description": "Environment variable holding the signing secret." },
+                "apiUrl": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://\\S+$",
+                  "default": "https://slack.com/api",
+                  "description": "Slack Web API base."
+                },
+                "teamId": { "type": "string", "pattern": "^[TE][A-Z0-9]{2,20}$", "description": "The one workspace the app may serve, such as T012AB3C4." },
+                "permissionAnswers": { "type": "boolean", "default": false, "description": "Whether a person may answer their own tool-permission prompts from Slack." }
+              }
+            },
+            "teams": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Microsoft Teams through Power Automate Workflows webhooks.",
+              "properties": {
+                "allowedHosts": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" },
+                  "default": ["logic.azure.com", "api.powerplatform.com"],
+                  "description": "Host suffixes a person's workflow URL may use."
+                }
+              }
+            },
+            "budgetThresholds": {
+              "type": "array",
+              "maxItems": 5,
+              "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+              "default": [0.8, 1],
+              "description": "Shares of a budget whose crossing notifies."
+            }
+          }
+        },
+        "acceptanceCalendar": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Extra non-working dates the silent Acceptance timer skips.",
+          "properties": {
+            "nonWorkingDates": {
+              "type": "array",
+              "maxItems": 1000,
+              "items": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+              "default": [],
+              "description": "Dates as YYYY-MM-DD."
+            }
+          }
+        },
+        "tenancy": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Tenant and Client checks (system ADR-0017).",
+          "properties": {
+            "enforce": {
+              "type": "boolean",
+              "default": false,
+              "description": "Limits every person to the repositories, task sources and Work Items their memberships reach."
+            }
+          }
+        },
+        "outboundEvents": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Outbound webhooks.",
+          "properties": {
+            "allowedPrivateTargets": {
+              "type": "array",
+              "maxItems": 100,
+              "items": { "type": "string" },
+              "default": [],
+              "description": "Non-public host names, addresses and CIDR ranges webhooks may still reach."
+            }
+          }
+        },
+        "trustedProxies": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "type": "string", "pattern": "^\\s*[0-9A-Fa-f.:]+(/[0-9]{1,3})?\\s*$" },
+          "description": "Addresses and CIDR ranges of the reverse proxies whose X-Forwarded-For names the client. Absent trusts none."
+        },
+        "hsts": {
+          "type": ["boolean", "object"],
+          "additionalProperties": false,
+          "default": true,
+          "description": "Strict-Transport-Security, sent only for an https baseUrl: false turns it off, true keeps the default, an object sets it.",
+          "properties": {
+            "maxAge": { "type": "integer", "minimum": 0, "maximum": 315360000, "default": 63072000, "description": "Seconds browsers keep to HTTPS." },
+            "includeSubDomains": { "type": "boolean", "default": true, "description": "Whether every host below the domain is included." },
+            "preload": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether the host asks for the preload list; needs includeSubDomains and a maxAge of at least a year."
+            }
+          }
+        },
+        "rateLimits": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Token buckets of the HTTP surface: per signed-in person for mutations, Asks and exports, and per client address for SCIM, MCP, public webhooks and sign-ins. A refused request answers 429 with Retry-After.",
+          "properties": {
+            "mutation": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
+                "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
+              },
+              "default": { "perMinute": 300, "burst": 120 },
+              "description": "Every change a person makes."
+            },
+            "ask": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
+                "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
+              },
+              "default": { "perMinute": 20, "burst": 10 },
+              "description": "Asks and card art generations, which spend model money."
+            },
+            "export": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
+                "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
+              },
+              "default": { "perMinute": 20, "burst": 10 },
+              "description": "Exports and downloads that read a lot at once."
+            },
+            "scim": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
+                "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
+              },
+              "default": { "perMinute": 600, "burst": 300 },
+              "description": "SCIM provisioning and Shared Signals, per address."
+            },
+            "mcp": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
+                "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
+              },
+              "default": { "perMinute": 300, "burst": 120 },
+              "description": "unfold-mcp over HTTP, per address."
+            },
+            "webhook": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
+                "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
+              },
+              "default": { "perMinute": 120, "burst": 60 },
+              "description": "Public notification channel routes, per address."
+            },
+            "signIn": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
+                "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
+              },
+              "default": { "perMinute": 30, "burst": 60 },
+              "description": "Sign-in routes, per address."
+            }
+          }
+        },
+        "intake": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The public Request intake.",
+          "properties": {
+            "rateLimit": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Token buckets of the intake.",
+              "properties": {
+                "client": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
+                    "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
+                  },
+                  "default": { "perMinute": 60, "burst": 30 },
+                  "description": "Rate per sending address."
+                },
+                "source": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "perMinute": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Tokens refilled per minute." },
+                    "burst": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Requests allowed at once." }
+                  },
+                  "default": { "perMinute": 300, "burst": 60 },
+                  "description": "Rate per source."
+                },
+                "failureCost": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 5, "description": "Tokens a refused delivery costs." }
+              }
+            }
+          }
+        },
+        "billing": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "One line per accepted Work Item into the Agency's billing tool (system ADR-0006); also behind the billing.export flag. Refused in demo mode.",
+          "properties": {
+            "exporter": { "type": "string", "enum": ["simplicate", "file"], "description": "Billing adapter; only its own block below is read." },
+            "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "EUR", "description": "ISO 4217 currency of the lines." },
+            "syncMinutes": { "type": "integer", "minimum": 1, "maximum": 1440, "default": 15, "description": "How often Unfold sends new lines, in minutes." },
+            "simplicate": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The Simplicate adapter.",
+              "properties": {
+                "domain": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+                  "description": "Simplicate subdomain, such as agency for agency.simplicate.nl; required unless apiUrl is set."
+                },
+                "apiUrl": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https?://\\S+$",
+                  "description": "Explicit API root in place of the subdomain; https except on loopback."
+                },
+                "tokenEnv": {
+                  "type": "string",
+                  "pattern": "^[A-Z_][A-Z0-9_]{0,127}$",
+                  "description": "Environment variable holding the API key and secret as key:secret."
+                }
+              }
+            },
+            "file": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The file adapter: CSV and UBL files any tool imports.",
+              "properties": {
+                "directory": {
+                  "type": "string",
+                  "minLength": 1,
+                  "default": "billing-export",
+                  "description": "Folder the files are written to, relative to dataDir."
+                }
+              }
+            }
+          }
+        },
+        "identity": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "SCIM provisioning and the Shared Signals receiver; both need auth.oidc.",
+          "properties": {
+            "scim": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The SCIM service provider. Tenant administrators issue each Tenant its own token besides the installation token.",
+              "properties": {
+                "tokenEnv": {
+                  "type": "string",
+                  "pattern": "^UNFOLD_[A-Z0-9_]{1,100}$",
+                  "description": "UNFOLD_ environment variable holding the installation-wide bearer token, at least 32 characters. Without it only Tenant tokens reach SCIM."
+                },
+                "linkBy": {
+                  "type": "string",
+                  "enum": ["externalId", "userName", "email"],
+                  "default": "externalId",
+                  "description": "SCIM User attribute that names the person who signs in, for Users the installation token pushes."
+                },
+                "userIdClaim": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,99}$",
+                  "description": "Sign-in claim carrying the customer identity provider's user id, which links a Tenant's SCIM User whose externalId equals it; email otherwise."
+                }
+              }
+            },
+            "sharedSignals": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The Shared Signals push receiver.",
+              "properties": {
+                "audience": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048,
+                  "description": "Audience a Security Event Token must name; baseUrl when absent."
+                },
+                "maxAgeHours": { "type": "integer", "minimum": 1, "maximum": 168, "default": 24, "description": "Oldest Security Event Token accepted, in hours." },
+                "transmitters": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "description": "Transmitters whose Security Event Tokens Unfold accepts.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "Unique transmitter name." },
+                      "issuer": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Issuer its tokens name." },
+                      "jwksUri": {
+                        "type": "string",
+                        "maxLength": 2048,
+                        "pattern": "^https?://\\S+$",
+                        "description": "Its signing keys; https except on loopback."
+                      },
+                      "audience": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "Audience its tokens name, when not the receiver's." },
+                      "authorizationEnv": {
+                        "type": "string",
+                        "pattern": "^UNFOLD_[A-Z0-9_]{1,100}$",
+                        "description": "UNFOLD_ environment variable holding the Authorization value it pushes with."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "costExportReaders": {
+          "type": "array",
+          "maxItems": 20,
+          "default": [],
+          "description": "Machines that read the FOCUS cost export (GET /api/ploeg/cost-export) with their own projected Kubernetes service account token instead of a person's sign-in (ADR 0071). A reader reaches only that route, and only its own Tenant and Teams. Needs live mode and a real Ploeg connection; the Helm chart then lets the workbench create TokenReviews.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+                "description": "Unique name of the reader; the audit names it as reader: followed by this id."
+              },
+              "serviceAccount": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$",
+                "description": "The reader's Kubernetes service account as namespace/name, such as billing/focus-reader; unique across readers."
+              },
+              "audience": {
+                "type": "string",
+                "pattern": "^[!-~]{1,253}$",
+                "description": "The audience the reader's projected token must carry, such as unfold-cost-export; never unfold-relay, the warm pool's."
+              },
+              "tenant": { "type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", "description": "The one Tenant whose cost the reader reads." },
+              "teams": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "description": "The Ploeg Teams whose cost the reader reads; within ploeg.teams when that is set."
+              }
+            }
+          }
+        }
+      }
+    },
     "ingress": {
       "type": "object",
       "properties": { "enabled": { "type": "boolean" }, "host": { "type": "string" }, "className": { "type": "string" }, "tlsSecret": { "type": "string" } }
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The Helm test hook: one pod that checks /readyz and its version, /healthz's Ploeg contract and /api/auth/methods through the Service.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "podLabels": { "type": "object", "additionalProperties": { "type": "string" } },
+        "networkPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "enabled": { "type": "boolean" } }
+        },
+        "resources": { "type": "object" }
+      }
+    },
+    "ploeg": {
+      "type": "object",
+      "properties": { "enabled": { "type": "boolean" } },
+      "required": ["enabled"]
     }
   },
-  "required": ["mode", "workspaceNamespace", "credentialsSecret"]
+  "required": ["mode", "workspaceNamespace", "credentialsSecret"],
+  "definitions": {
+    "remoteRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where a secret lives in the store: remoteRef key, and optionally property and version. An empty key renders nothing.",
+      "properties": {
+        "key": { "type": "string" },
+        "property": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    }
+  }
 }

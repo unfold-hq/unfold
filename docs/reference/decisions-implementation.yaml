@@ -8,22 +8,6 @@ ploeg:
     implemented: partial
     note: Per-run forge tokens exist; the worker still calls the forge API directly
     evidence: apps/ploeg/pkg/forgebroker/broker.go
-  "0017":
-    implemented: "yes"
-    note: Verdict loop and fix-round cap are tested
-    evidence: apps/ploeg/pkg/shiftengine/reviewloop_test.go
-  "0018":
-    implemented: "yes"
-    note: Conformance suite checks the outcome drop box for every adapter
-    evidence: apps/ploeg/pkg/harness/harnesstest/conformance.go
-  "0019":
-    implemented: "yes"
-    note: Failed writer and reader round behaviour are tested
-    evidence: apps/ploeg/pkg/shiftengine/failedwriter_test.go
-  "0021":
-    implemented: "yes"
-    note: Infrastructure kills do not spend the agent retry budget
-    evidence: apps/ploeg/pkg/store/migrations/0003_infra_failures.sql
   "0023":
     implemented: "yes"
     note: Work items carry the forge dialect; GitLab change requests are tested
@@ -32,25 +16,9 @@ ploeg:
     implemented: "yes"
     note: Operator execution admission and storage
     evidence: apps/ploeg/pkg/httpapi/operator_execution.go
-  "0025":
-    implemented: "yes"
-    note: Managed budget holds survive worker death
-    evidence: apps/ploeg/pkg/store/llm_accounts_test.go
-  "0026":
-    implemented: "yes"
-    note: Tracker selections bind canonical work items
-    evidence: apps/ploeg/pkg/httpapi/operator_source.go
-  "0027":
-    implemented: "yes"
-    note: One frozen attempt; production publication stays disabled
-    evidence: apps/ploeg/pkg/store/operator_delivery.go
   "0028":
     implemented: "yes"
     note: Release policy guard runs in CI
-    evidence: scripts/release-policy.cjs
-  "0029":
-    implemented: partial
-    note: Import and tag format done; distribution cutover deliberately pending
     evidence: scripts/release-policy.cjs
 unfold:
   "0005":
@@ -77,14 +45,6 @@ unfold:
     implemented: "yes"
     note: Opt-in tracker binding; ratification outstanding
     evidence: apps/unfold/src/task-binding.ts
-  "0019":
-    implemented: "yes"
-    note: Bounded Docker verifier; live publication stays disabled
-    evidence: apps/unfold/src/trusted-candidate.ts
-  "0023":
-    implemented: "no"
-    note: Design proposal only; Unfold still runs the managed engine
-    evidence: apps/unfold/docs/ploeg-front-end.md
   "0024":
     implemented: "yes"
     note: Every screen rebuilt on the shared vocabulary, formatter and components, legacy stylesheet deleted, Cancel Work Item on the Work Item page (checked 2026-09-30 on the redesign branch)

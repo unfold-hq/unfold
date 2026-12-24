@@ -10,16 +10,16 @@ The business hypothesis is that adding execution capacity lets us complete more 
 
 ## The pitch
 
-**Unfold is where people steer AI work and review results. Ploeg coordinates authorized work and records its execution and spending. In shared mode, Unfold runs its crew under Ploeg's authority.**
+**Unfold is where people steer AI work and review results. Ploeg coordinates authorized work and records its execution and spending. In shared mode, Unfold runs its Team under Ploeg's authority.**
 
-An external ticket is optional today, but a registered repository and crew are required. Repository-free conversation is intended product work. Unfold also supports standalone execution. Local work must remain usable without Ploeg. The engines remain separate; see the [transition plan](../migration-proposal.md). The Unfold repository contains `apps/unfold` and `apps/ploeg`, with shared documentation at the root.
+An external ticket is optional today, but a registered repository and Team are required. Repository-free conversation is intended product work. Standalone live execution is retired: a live Unfold refuses to start without Ploeg ([ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md)). The engines remain separate until Ploeg's worker executes every Run; see the [transition plan](../migration-proposal.md). The Unfold repository contains `apps/unfold` and `apps/ploeg`, with shared documentation at the root.
 
 ## Choose a starting point
 
 - **Leadership:** read this page and [what changes the bottleneck](bottlenecks.md). The decision is whether the expected improvement justifies operating and maintaining the system.
 - **Developers:** read [what each component means](components.md), the [shared vocabulary](../domain/glossary.md), and the ticket sequence in the [C4 views](c4.md).
 - **CTO and platform engineers:** read the current container, component, and deployment views in the [C4 views](c4.md), then the [implementation evidence](../../apps/unfold/docs/research/2026-09-11-ecosystem-implementation.md).
-- **Build versus adopt:** read the [alternatives and their evidence](../../apps/unfold/docs/research/2026-09-11-ecosystem-alternatives.md). A product mentioned in a survey has not necessarily been tested.
+- **Build versus adopt:** read the [alternatives and their evidence](../../apps/unfold/docs/research/2026-09-11-ecosystem-alternatives.md). A product mentioned in a survey has not necessarily been tested. The most recent product survey is the [PR-Agent fit record](../research/2026-11-04-pr-agent-fit.md) of 4 November 2026; before it came the [T3 Code fit record](../research/2026-11-02-t3code-fit.md) of 2 November, the [Hive](../research/2026-10-27-hive-fit.md) and [Fullsend](../research/2026-10-27-fullsend-fit.md) fit records of 27 October and the [Hermes Agent fit record](../research/2026-10-14-hermes-agent-fit.md) of 14 October.
 - **Decisions we still need to make together:** read the [open questions](questions.md). Their answers should change this explanation before they cause more implementation.
 
 ## How to read the evidence

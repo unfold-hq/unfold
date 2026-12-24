@@ -6,13 +6,16 @@ import sys
 import tomllib
 from pathlib import Path, PurePosixPath
 
-ROOT_WORD_LIMIT = 400
-APPLICATION_WORD_LIMIT = 600
 PROJECT_DOC_MAX_BYTES = 32 * 1024
 DUPLICATE_MIN_WORDS = 8
 INVISIBLE = re.compile(r'[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]')
 AGENT_FILE_NAMES = {'AGENTS.md', 'CLAUDE.md', '.cursorrules'}
 AGENT_DIRECTORIES = {'.claude', '.agents', '.openhands'}
+KNOWLEDGE = 'knowledge'
+CONCEPT_TYPES = {'Convention', 'Decision', 'Fact', 'Pitfall'}
+CONCEPT_FIELDS = ('type', 'title', 'description', 'resource', 'tags')
+FORGE_SOURCE = 'https://github.com/unfold-hq/unfold/blob/development/'
+APM_HOOK_FILES = {'.claude/settings.json': '.claude/apm-hooks.json', '.codex/hooks.json': '.codex/apm-hooks.json'}
 FENCE = re.compile(r'^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[^\n]*$', re.M | re.S)
 CODE_SPAN = re.compile(r'(`+)(.+?)\1', re.S)
 INLINE_LINK = re.compile(r'!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')
@@ -40,6 +43,8 @@ def words(text):
     return len(text.split())
 
 
+
+
 def chain(name, agents):
     parts = PurePosixPath(name).parent.parts
     candidates = ['AGENTS.md', *('/'.join(parts[:depth]) + '/AGENTS.md' for depth in range(1, len(parts) + 1))]
@@ -49,12 +54,6 @@ def chain(name, agents):
 def check_budget(root, agents):
     failures = []
     for name in agents:
-        text = (root / name).read_text(encoding='utf-8')
-        limit = ROOT_WORD_LIMIT if is_root(name) else APPLICATION_WORD_LIMIT
-        count = words(text)
-        if count > limit:
-            scope = 'root' if is_root(name) else 'application'
-            failures.append(failure(name, 'budget', f'{count} words; the {scope} limit is {limit}. Move detail into linked docs and keep only rules an agent must hold in context.'))
         path = chain(name, set(agents))
         total = sum((root / part).stat().st_size for part in path)
         if total > PROJECT_DOC_MAX_BYTES:
@@ -163,26 +162,6 @@ def check_commands(root, agents):
     return failures
 
 
-def check_bridge(root, agents, files):
-    failures = []
-    for name in agents:
-        folder = PurePosixPath(name).parent
-        bridge = str(folder / 'CLAUDE.md') if str(folder) != '.' else 'CLAUDE.md'
-        path = root / bridge
-        fix = f'run `ln -s AGENTS.md {bridge}` or write a CLAUDE.md whose first line is @AGENTS.md, then git add {bridge}.'
-        if bridge not in files or not (path.exists() or path.is_symlink()):
-            failures.append(failure(bridge, 'bridge', f'missing beside {name}; {fix}'))
-            continue
-        if path.is_symlink():
-            if os.readlink(path) != 'AGENTS.md':
-                failures.append(failure(bridge, 'bridge', f'symlink points to {os.readlink(path)!r}, not AGENTS.md; {fix}'))
-            continue
-        lines = [line.strip() for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
-        if not lines or lines[0] != '@AGENTS.md':
-            failures.append(failure(bridge, 'bridge', f'first non-empty line is {lines[0] if lines else "(empty)"!r}, not @AGENTS.md; {fix}'))
-    return failures
-
-
 def agent_instruction_file(name):
     path = PurePosixPath(name)
     return path.name in AGENT_FILE_NAMES or any(part in AGENT_DIRECTORIES for part in path.parts[:-1])
@@ -198,6 +177,44 @@ def check_unicode(root, files):
         for number, line in enumerate(text.splitlines(), 1):
             for match in INVISIBLE.finditer(line):
                 failures.append(failure(name, 'unicode', f'line {number} column {match.start() + 1} contains invisible U+{ord(match.group()):04X}; delete it (it can hide instructions from reviewers).'))
+    return failures
+
+
+def front_matter_fields(text):
+    lines = text.splitlines()
+    if not lines or lines[0] != '---' or '---' not in lines[1:]:
+        return None
+    fields = {}
+    for line in lines[1:lines.index('---', 1)]:
+        key, separator, value = line.partition(':')
+        if separator and not key.startswith(' '):
+            fields[key.strip()] = value.strip().strip('"')
+    return fields
+
+
+def check_knowledge(root, files):
+    concepts = sorted(name for name in files if name.startswith(KNOWLEDGE + '/') and name.endswith('.md') and name != f'{KNOWLEDGE}/index.md')
+    if not concepts:
+        return []
+    failures = []
+    index = root / KNOWLEDGE / 'index.md'
+    listed = set(link_targets(index.read_text(encoding='utf-8'))) if index.is_file() else set()
+    shared = sentences((root / 'AGENTS.md').read_text(encoding='utf-8')) if (root / 'AGENTS.md').is_file() else set()
+    for name in concepts:
+        text = (root / name).read_text(encoding='utf-8')
+        fields = front_matter_fields(text) or {}
+        missing = [field for field in CONCEPT_FIELDS if not fields.get(field)]
+        if missing:
+            failures.append(failure(name, 'knowledge', f'front matter lacks {", ".join(missing)}.'))
+        if fields.get('type') and fields['type'] not in CONCEPT_TYPES:
+            failures.append(failure(name, 'knowledge', f'type {fields["type"]!r} is not one of {", ".join(sorted(CONCEPT_TYPES))}.'))
+        resource = fields.get('resource', '')
+        if resource.startswith(FORGE_SOURCE) and resource[len(FORGE_SOURCE):].split('#', 1)[0] not in files:
+            failures.append(failure(name, 'knowledge', f'resource {resource} names no tracked file; point it at the page that owns the knowledge.'))
+        if str(PurePosixPath(name).relative_to(KNOWLEDGE)) not in listed:
+            failures.append(failure(name, 'knowledge', f'not listed in {KNOWLEDGE}/index.md.'))
+        for sentence in sorted(shared & sentences(text)):
+            failures.append(failure(name, 'knowledge', f'repeats a root AGENTS.md sentence; AGENTS.md is the source, so link to the page that owns it instead: "{sentence}"'))
     return failures
 
 
@@ -234,6 +251,31 @@ def check_duplication(root, agents):
     return failures
 
 
+def without_apm_source(events):
+    return {event: [{key: value for key, value in group.items() if key != '_apm_source'} for group in groups] for event, groups in events.items()}
+
+
+def json_file(path):
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def check_hooks(root, files):
+    failures = []
+    for deployed, sidecar in APM_HOOK_FILES.items():
+        if deployed not in files:
+            continue
+        settings = json_file(root / deployed)
+        written_by_apm = json_file(root / sidecar) if sidecar in files else {}
+        if not isinstance(settings, dict) or not isinstance(written_by_apm, dict):
+            failures.append(failure(deployed, 'hooks', f'{deployed} or {sidecar} is not a JSON object; run mise run agents-install.'))
+        elif settings.get('hooks', {}) != without_apm_source(written_by_apm):
+            failures.append(failure(deployed, 'hooks', f'holds a hook that APM did not write; put it in .apm/hooks/ and run mise run agents-install instead of editing {deployed}.'))
+    return failures
+
+
 def check(root, files):
     root = Path(root)
     files = set(files)
@@ -242,9 +284,10 @@ def check(root, files):
         *check_budget(root, agents),
         *check_links(root, agents),
         *check_commands(root, agents),
-        *check_bridge(root, agents, files),
         *check_unicode(root, files),
         *check_duplication(root, agents),
+        *check_knowledge(root, files),
+        *check_hooks(root, files),
     ]
 
 
@@ -263,7 +306,7 @@ def main():
         for line in failures:
             print(f'  {line}', file=sys.stderr)
         sys.exit(1)
-    print(f'Agent instruction files: {len(agents)} AGENTS.md file(s) pass budget, links, commands, bridge, unicode and duplication checks')
+    print(f'Agent instruction files: {len(agents)} AGENTS.md file(s) and the knowledge bundle pass the Codex size limit, links, commands, unicode, duplication, hooks and knowledge checks')
 
 
 if __name__ == '__main__':

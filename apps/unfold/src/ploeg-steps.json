@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "pair": {
+    "forge": "github",
+    "forgeName": "GitHub",
+    "tracker": "clickup",
+    "trackerName": "ClickUp"
+  },
+  "steps": [
+    {
+      "id": "connect-github",
+      "stage": 2,
+      "record": "Ploeg ADR-0195",
+      "read": "forge-connections",
+      "release": "0.2.0-rc.112"
+    },
+    {
+      "id": "connect-gitlab",
+      "stage": 2,
+      "record": "Ploeg ADR-0203",
+      "read": "forge-connections",
+      "release": "0.2.0-rc.131"
+    },
+    {
+      "id": "connect-gitlab-service-account",
+      "stage": 2,
+      "record": "Ploeg ADR-0203",
+      "read": null,
+      "release": "0.2.0-rc.131"
+    },
+    {
+      "id": "register-repositories",
+      "stage": 3,
+      "record": "Ploeg ADR-0193",
+      "read": "targets",
+      "release": "0.2.0-rc.115"
+    },
+    {
+      "id": "connect-clickup",
+      "stage": 4,
+      "record": "Ploeg ADR-0195",
+      "read": "tracker-connections",
+      "release": "0.2.0-rc.112"
+    },
+    {
+      "id": "read-scopes",
+      "stage": 5,
+      "record": "Ploeg ADR-0196",
+      "read": null,
+      "release": "0.2.0-rc.111"
+    },
+    {
+      "id": "prepare-repository",
+      "stage": 7,
+      "record": "Ploeg ADR-0194",
+      "read": null,
+      "release": "0.2.0-rc.113"
+    },
+    {
+      "id": "bind-lists",
+      "stage": 9,
+      "record": "Ploeg ADR-0186",
+      "read": "tracker-bindings",
+      "release": "0.2.0-rc.114"
+    },
+    {
+      "id": "connect-claude",
+      "stage": 10,
+      "record": "Ploeg ADR-0197",
+      "read": null,
+      "release": "0.2.0-rc.128"
+    }
+  ],
+  "secondForge": {
+    "record": "Ploeg ADR-0192",
+    "release": "0.2.0-rc.109"
+  },
+  "gitlab": {
+    "forge": "gitlab",
+    "forgeName": "GitLab",
+    "instance": "gitlab",
+    "mint": {
+      "record": "Ploeg ADR-0203",
+      "release": "0.2.0-rc.131"
+    }
+  }
+}

@@ -233,8 +233,13 @@ ${wordmarkBody(palette.vouw, -box.left, -box.top, scale)}
 })();
 
 const tileScale = 0.72;
+const tileOptical = 0.5;
+const tileCentre = (() => {
+  const c = centroid(master);
+  return [32 + (32 - c[0]) * tileScale * tileOptical, 32 + (32 - c[1]) * tileScale * tileOptical].map(v => Number(v.toFixed(3)));
+})();
 const tile = square(`<rect width="64" height="64" rx="14" fill="${palette.vouw}"/>
-<g transform="translate(32 32) scale(${tileScale}) translate(-32 -32)">
+<g transform="translate(${tileCentre[0]} ${tileCentre[1]}) scale(${tileScale}) translate(-32 -32)">
 ${markBody(master, palette.vel, palette.bakenNacht)}
 </g>`);
 
@@ -332,6 +337,8 @@ export function markSvg({ className }) {
 }
 `;
 
+const motion = `/* Copied by scripts/build-brand.mjs from scripts/brand-motion.js; edit that file and run \`mise run brand\` instead. */\n${readFileSync(resolve(root, 'scripts/brand-motion.js'), 'utf8')}`;
+
 const files = {
   'docs/brand/mark.svg': square(markBody(master, palette.vouw, palette.baken)),
   'docs/brand/mark-night.svg': square(markBody(master, palette.vel, palette.bakenNacht)),
@@ -347,6 +354,8 @@ const files = {
   'docs/brand/tokens.css': tokens,
   'apps/site/src/brand/geometry.json': `${JSON.stringify(siteGeometry, null, 2)}\n`,
   'apps/unfold/public/core/brand.js': appBrand,
+  'apps/unfold/public/core/motion.js': motion,
+  'apps/site/src/brand/motion.js': motion,
   'apps/unfold/public/favicon.svg': square(markBody(marks.favicon, palette.vouw, palette.baken)),
 };
 

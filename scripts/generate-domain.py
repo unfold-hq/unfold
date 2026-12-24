@@ -150,6 +150,44 @@ def validate(model):
         if ctx and ctx not in contexts:
             warn(f"dialogue {d.get('title')!r} references unknown context {ctx!r}")
 
+    if str(model.get("owner", "")).lower() != "unfold":
+        return
+    base = model["_path"].parent if "_path" in model else None
+    ledgers = {
+        "system": ("../adr", "adr-{}-*.md"),
+        "Ploeg": ("../../apps/ploeg/docs/adrs", "{}-*.md"),
+        "Unfold": ("../../apps/unfold/docs/adrs", "{}-*.md"),
+    }
+    scopes = {"system": "system", "System": "system", "Ploeg": "Ploeg", "Unfold": "Unfold"}
+    adr = re.compile(r"(?:\b(\w+)\s+)?\bADRs?[- ]?(\d{4})")
+
+    def strings(value, where):
+        if isinstance(value, str):
+            yield where, value
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if not str(key).startswith("_") and key not in ("references", "imports"):
+                    yield from strings(item, f"{where}.{key}" if where else str(key))
+        elif isinstance(value, list):
+            for item in value:
+                label = (item.get("name") or item.get("id") or item.get("phrase") or item.get("title")) if isinstance(item, dict) else None
+                yield from strings(item, f"{where}[{label}]" if label else where)
+
+    errors = []
+    for where, text in strings(model, ""):
+        for match in adr.finditer(" ".join(text.split())):
+            scope = scopes.get(match.group(1) or "")
+            if scope is None:
+                errors.append(f"{where}: {match.group(0)[match.group(0).index('ADR'):]!r} names no ledger; write system ADR-NNNN, Unfold ADR NNNN or Ploeg ADR-NNNN")
+                continue
+            folder, pattern = ledgers[scope]
+            if base is not None and (base / folder).is_dir() and not list((base / folder).glob(pattern.format(match.group(2)))):
+                errors.append(f"{where}: {match.group(0)!r} is not in the {scope} ledger ({folder})")
+    if errors:
+        for e in errors:
+            print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(1)
+
 
 
 
@@ -404,6 +442,38 @@ def gen_events(model):
     return "\n".join(lines)
 
 
+def imports_from(importer, source):
+    target = Path(source["_path"]).resolve()
+    for imp in importer.get("imports", []) or []:
+        if (Path(importer["_path"]).parent / imp["model"]).resolve() == target:
+            return imp["model"]
+    return None
+
+
+def clash_advice(name, first, second):
+    def label(m):
+        return f"{m.get('project', 'a model')} ({m['_path']})"
+
+    lines = [f"{name!r} is defined by {label(first)} and {label(second)}.",
+             "    Owner rule: Ploeg owns a term when Ploeg stores it or its API names it; otherwise Unfold owns it."]
+    for upstream, downstream in ((first, second), (second, first)):
+        model = imports_from(downstream, upstream)
+        if model is None:
+            continue
+        theirs, ours, path = upstream.get("project", "the imported model"), downstream.get("project", "the importing model"), downstream["_path"]
+        return "\n".join(lines + [
+            f"    Suggested owner: {theirs}, because {ours} imports from {theirs}'s model and that model now defines {name!r}.",
+            f"    To take {theirs}'s definition:",
+            f"      1. In {path}, add {name!r} to the terms of the import of {model}.",
+            f"      2. Delete {name!r} from the terms in {path}.",
+            f"      3. Move anything only {ours}'s definition said into one of {ours}'s terms that links to {name!r} (see_also), then run mise run domain.",
+            f"    If {theirs} neither stores {name!r} nor names it in its API, {ours} owns it instead: remove it from "
+            f"{theirs}'s model upstream, release, and move the pin."])
+    return "\n".join(lines + [
+        "    Neither model imports the other. Decide the owner by that rule; the other model then imports the term "
+        "from the owner's model and deletes its own copy, then run mise run domain."])
+
+
 def gen_combined(models, path):
     out_dir = Path(path).parent
 
@@ -417,24 +487,32 @@ def gen_combined(models, path):
         for r in m.get("retired_terms", []) or []:
             retired.append((r, m))
 
-    names = {}
+    names, holders = {}, {}
+    live = {id(t) for t, _ in entries}
     for t, m in entries + retired:
         key = str(t["name"]).lower()
         if key in names:
-            errors.append(f"{t['name']!r} is defined by {names[key]} and {m['_path']}")
+            first, first_live = holders[key]
+            if first_live and id(t) in live:
+                errors.append(clash_advice(t["name"], first, m))
+            else:
+                errors.append(f"{t['name']!r} is defined by {names[key]} and {m['_path']}, at least once as a retired term; "
+                              "a name is either a term or retired, so keep one of the two entries")
         names[key] = m["_path"]
+        holders[key] = (m, id(t) in live)
     for t, m in entries:
         for syn in t.get("synonyms", []) or []:
             if str(syn).lower() in names:
-                errors.append(f"synonym {syn!r} of {t['name']!r} names another term")
+                errors.append(f"synonym {syn!r} of {t['name']!r} in {m['_path']} names another term; drop the synonym")
         refs = list(t.get("see_also", []) or []) + [e["term"] for e in t.get("not_to_be_confused_with", []) or []]
         for ref in refs:
             if str(ref).lower() not in names:
-                errors.append(f"{t['name']!r} refers to {ref!r}, which no model defines")
+                errors.append(f"{t['name']!r} in {m['_path']} refers to {ref!r}, which no model defines; "
+                              "point it at the term that replaced it or drop the reference")
     for r, m in retired:
         for use in r.get("use", []):
             if str(use).lower() not in names:
-                errors.append(f"retired {r['name']!r} points to {use!r}, which no model defines")
+                errors.append(f"retired {r['name']!r} in {m['_path']} points to {use!r}, which no model defines")
     if errors:
         sys.exit("Combined glossary conflicts:\n" + "\n".join(f"  - {e}" for e in errors))
 

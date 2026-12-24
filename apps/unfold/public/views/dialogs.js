@@ -1,6 +1,6 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
-import { $, escape } from '../core/dom.js';
+import { $, escape, notify } from '../core/dom.js';
 import { money, parseAmount } from '../core/format.js';
 import { budgetInput, button, demoNote, demoSessionsText, disclosure, dl, iconButton } from '../core/ui.js';
 import { singleKeyAllowed } from '../core/keys.js';
@@ -12,14 +12,14 @@ function modelHint(models, id) {
   const model = models.find(item => item.id === (id || first?.id));
   if (!model) return '';
   const tiers = model.tiers ? Object.entries(model.tiers).map(([tier, target]) => { const resolved = models.find(item => item.modelId === target); return `${tier.toLowerCase()} → ${target}${resolved?.provider ? ` (${resolved.provider})` : ''}`; }).join(' · ') : '';
-  return `${id ? '' : 'Crew default: '}${escape(model.modelId)}${model.provider && !model.tiers ? ` · served by ${escape(model.provider)}` : ''}${tiers ? ` · router: ${escape(tiers)}` : ''}${model.providers?.length && model.tiers ? ` · providers: ${model.providers.map(escape).join(', ')}` : ''}`;
+  return `${id ? '' : 'Team default: '}${escape(model.modelId)}${model.provider && !model.tiers ? ` · served by ${escape(model.provider)}` : ''}${tiers ? ` · router: ${escape(tiers)}` : ''}${model.providers?.length && model.tiers ? ` · providers: ${model.providers.map(escape).join(', ')}` : ''}`;
 }
 
 async function loadModels() {
   if (state.models) return;
   try { state.models = (await api('/api/models')).models; } catch { state.models = []; }
   const hint = document.querySelector('[data-model-hint]'); const select = document.querySelector('[data-model-select]');
-  if (hint && select) hint.innerHTML = modelHint(state.models, select.value) || 'The crew’s own model.';
+  if (hint && select) hint.innerHTML = modelHint(state.models, select.value) || 'The team’s own model.';
 }
 
 function prepare(dialog, size) {
@@ -69,16 +69,17 @@ export function openNew() {
   const demo = state.bootstrap.mode === 'demo';
   const bootstrap = state.bootstrap;
   const placements = bootstrap.placements || [];
-  const placement = placements.length > 1 ? field({ id: 'new-placement', label: 'Workspace placement', control: select('placement', placements, placements.find(item => item.default)?.id || placements[0].id), hint: 'Where the crew’s workspace runs.', error: false }) : '';
+  const placement = placements.length > 1 ? field({ id: 'new-placement', label: 'Workspace placement', control: select('placement', placements, placements.find(item => item.default)?.id || placements[0].id), hint: 'Where the team’s workspace runs.', error: false }) : '';
   void loadModels();
   const budget = Math.min(5, bootstrap.maxBudgetUsd);
-  dialog.innerHTML = `<form data-form="new" novalidate>${header('new-title', 'New session')}<div class="dialog-body"><p class="session-dialog-lead">Give a crew an objective it can finish and evidence you can check. You review the result before anything leaves the workbench.</p>${demo ? demoNote(demoSessionsText) : ''}${field({ id: 'new-title-input', label: 'Title', control: attrs => `<input ${attrs} name="title" maxlength="160" autocomplete="off" placeholder="Fix the order total rounding regression" value="${demo ? 'Fix order total rounding' : ''}" required>` })}${field({ id: 'new-objective', label: 'Objective and acceptance criteria', control: attrs => `<textarea ${attrs} name="objective" rows="5" maxlength="16000" placeholder="What should change? What evidence will show it works?" required>${demo ? 'Reproduce the rounding regression in the order service. Apply a minimal fix, keep the tests intact, and have an independent reviewer inspect the patch and rerun the checks.' : ''}</textarea>`, hint: 'Name the change and the evidence that proves it. A few words is not a brief: the crew would spend your budget guessing.' })}<div class="session-dialog-grid">${field({ id: 'new-repository', label: 'Repository', control: select('repositoryId', bootstrap.repositories, bootstrap.repositories[0]?.id), error: false })}${field({ id: 'new-crew', label: 'Crew', control: select('crewId', bootstrap.crews, bootstrap.crews[0]?.id), error: false })}${field({ id: 'new-budget', label: 'Session budget', control: attrs => budgetInput({ id: 'new-budget', name: 'budgetUsd', value: budget, attrs: attrs.replace(/^id="[^"]*"\s*/, '') }), hint: `Across every role; at most ${escape(money(bootstrap.maxBudgetUsd))}. Only an administrator can add more later.` })}</div>${disclosure({ id: 'new-advanced', summary: 'Runtime, model and approval', body: `<div class="session-dialog-advanced"><div class="session-dialog-grid">${field({ id: 'new-runtime', label: 'Runtime', control: select('runtime', bootstrap.runtimes, bootstrap.runtimes[0]?.id), error: false })}${placement}${field({ id: 'new-model', label: 'Model', control: attrs => `<select ${attrs} name="model" data-model-select><option value="">Crew default</option>${bootstrap.models.map(model => `<option value="${escape(model.id)}">${escape(model.name)}</option>`).join('')}</select>`, hint: `<span data-model-hint>${state.models ? modelHint(state.models, '') || 'The crew’s own model.' : 'Checking routes at the gateway…'}</span>`, error: false })}</div><div class="session-choice"><input type="checkbox" id="new-approval" name="approval" value="auto" aria-describedby="new-approval-hint"><div><label class="field-label" for="new-approval">Approve tool use automatically</label><p class="field-hint" id="new-approval-hint">Only in a container or pod. Questions from the crew still reach you.</p></div></div></div>` })}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog' })}${button({ label: 'Create session', icon: 'arrow', variant: 'primary', type: 'submit' })}</footer></form>`;
+  dialog.innerHTML = `<form data-form="new" novalidate>${header('new-title', 'New session')}<div class="dialog-body"><p class="session-dialog-lead">Give a team an objective it can finish and evidence you can check. You review the result before anything leaves the workbench.</p>${demo ? demoNote(demoSessionsText) : ''}${field({ id: 'new-title-input', label: 'Title', control: attrs => `<input ${attrs} name="title" maxlength="160" autocomplete="off" placeholder="Fix the order total rounding regression" value="${demo ? 'Fix order total rounding' : ''}" required>` })}${field({ id: 'new-objective', label: 'Objective and acceptance criteria', control: attrs => `<textarea ${attrs} name="objective" rows="5" maxlength="16000" placeholder="What should change? What evidence will show it works?" required>${demo ? 'Reproduce the rounding regression in the order service. Apply a minimal fix, keep the tests intact, and have an independent reviewer inspect the patch and rerun the checks.' : ''}</textarea>`, hint: 'Name the change and the evidence that proves it. A few words is not a brief: the team would spend your budget guessing.' })}<div class="session-dialog-grid">${field({ id: 'new-repository', label: 'Repository', control: select('repositoryId', bootstrap.repositories, bootstrap.repositories[0]?.id), error: false })}${field({ id: 'new-team', label: 'Team', control: select('teamId', bootstrap.teams, bootstrap.teams[0]?.id), error: false })}${field({ id: 'new-budget', label: 'Session budget', control: attrs => budgetInput({ id: 'new-budget', name: 'budgetUsd', value: budget, attrs: attrs.replace(/^id="[^"]*"\s*/, '') }), hint: `Across every role; at most ${escape(money(bootstrap.maxBudgetUsd))}. Only an administrator can add more later.` })}</div>${disclosure({ id: 'new-advanced', summary: 'Runtime, model and approval', body: `<div class="session-dialog-advanced"><div class="session-dialog-grid">${field({ id: 'new-runtime', label: 'Runtime', control: select('runtime', bootstrap.runtimes, bootstrap.runtimes[0]?.id), error: false })}${placement}${field({ id: 'new-model', label: 'Model', control: attrs => `<select ${attrs} name="model" data-model-select><option value="">Team default</option>${bootstrap.models.map(model => `<option value="${escape(model.id)}">${escape(model.name)}</option>`).join('')}</select>`, hint: `<span data-model-hint>${state.models ? modelHint(state.models, '') || 'The team’s own model.' : 'Checking routes at the gateway…'}</span>`, error: false })}</div><div class="session-choice"><input type="checkbox" id="new-approval" name="approval" value="auto" aria-describedby="new-approval-hint"><div><label class="field-label" for="new-approval">Approve tool use automatically</label><p class="field-hint" id="new-approval-hint">Only in a container or pod. Questions from the team still reach you.</p></div></div></div>` })}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog' })}${button({ label: 'Create session', icon: 'arrow', variant: 'primary', type: 'submit' })}</footer></form>`;
   open(dialog, '#new-title-input');
 }
 
 /**
  * Opens the confirmation dialog and runs `callback` when the person confirms. Focus starts on the safe button, so a
  * second Enter never confirms; `tone: 'danger'` styles the confirm button as destructive and `details` lists consequences.
+ * A `callback` that fails shows its message in the error toast.
  * @param {string} title
  * @param {string} description
  * @param {string} label The confirm button.
@@ -89,7 +90,7 @@ export function confirmAction(title, description, label, callback, { tone = 'pri
   const dialog = prepare($('#confirm-dialog'), 'sm');
   const danger = tone === 'danger';
   dialog.innerHTML = `<form method="dialog">${header('confirm-title', title, false)}<div class="dialog-body"><p>${escape(description)}</p>${details.length ? `<ul class="session-dialog-list">${details.map(item => `<li>${escape(item)}</li>`).join('')}</ul>` : ''}</div><footer class="dialog-footer">${button({ label: dismiss, type: 'submit', value: 'cancel', autofocus: true })}${button({ label, variant: danger ? 'danger' : 'primary', type: 'submit', value: 'confirm' })}</footer></form>`;
-  dialog.addEventListener('close', () => { if (dialog.returnValue === 'confirm') void callback(); }, { once: true });
+  dialog.addEventListener('close', () => { if (dialog.returnValue === 'confirm') Promise.resolve().then(callback).catch(error => notify(error.message, true)); }, { once: true });
   dialog.returnValue = '';
   dialog.showModal();
 }
@@ -123,7 +124,7 @@ async function createSession(data, form) {
   const budget = parseAmount(data.budgetUsd);
   const invalid = [
     fieldError(form, 'new-title-input', title ? '' : 'Give the session a title.'),
-    fieldError(form, 'new-objective', objective ? '' : 'Describe what the crew should do and how you will know it is done.'),
+    fieldError(form, 'new-objective', objective ? '' : 'Describe what the team should do and how you will know it is done.'),
     fieldError(form, 'new-budget', Number.isFinite(budget) && budget > 0 && budget <= state.bootstrap.maxBudgetUsd ? '' : `Enter an amount above zero and at most ${money(state.bootstrap.maxBudgetUsd)}.`),
   ].find(control => control?.getAttribute('aria-invalid') === 'true');
   if (invalid) { invalid.focus(); return; }
@@ -140,7 +141,7 @@ async function createSession(data, form) {
   $('#new-session').close(); state.sessions.unshift(session); state.tab = 'stream'; location.hash = `session/${session.id}`;
 }
 
-function showModelHint(control) { const hint = document.querySelector('[data-model-hint]'); if (hint && state.models) hint.innerHTML = modelHint(state.models, control.value) || 'The crew’s own model.'; }
+function showModelHint(control) { const hint = document.querySelector('[data-model-hint]'); if (hint && state.models) hint.innerHTML = modelHint(state.models, control.value) || 'The team’s own model.'; }
 
 function showBudgetTotal(input) {
   const form = input.form;

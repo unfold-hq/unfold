@@ -1,38 +1,28 @@
 'use strict';
 
-const { makeConfig } = require('@webgrip/semantic-release-config');
+const { makeConfig, COMMIT_ANALYZER_PLUGIN, RELEASE_NOTES_PLUGIN } = require(process.env.UNFOLD_RELEASE_CONFIG || require('node:path').join(__dirname, '../scripts/release-config'));
 
-const config = makeConfig({
-  monorepo: true,
-  prepareCmd: 'node ../scripts/release-prepare.mjs ${nextRelease.version}',
-  extraAssets: [
-    'unfold/ops/helm/unfold/Chart.yaml',
-    'unfold/package.json',
-    'unfold/package-lock.json',
-    'unfold/extensions/vscode/package.json',
-    'unfold/extensions/vscode/package-lock.json',
-    'unfold/extensions/vscode/CHANGELOG.md',
-    'unfold/ops/cluster/agent-sandbox/warm-pool.yaml',
-    'unfold/ops/local/config.live.example.json',
-  ],
-});
+const siteCommitsReleaseNothing = { scope: 'site', release: false };
 
-const analyzers = config.plugins.filter((plugin) => Array.isArray(plugin) && plugin[0] === '@semantic-release/commit-analyzer');
+function releaseRulesThatReachTheSiteVeto(rules) {
+  const breakingStopsAtMinor = rules.map((rule) => (rule.breaking === true ? { ...rule, release: 'minor' } : rule));
+  return [...breakingStopsAtMinor, siteCommitsReleaseNothing];
+}
+
+const config = makeConfig({ monorepo: { name: 'unfold' }, draftRelease: true });
+
+const analyzers = config.plugins.filter((plugin) => Array.isArray(plugin) && plugin[0] === COMMIT_ANALYZER_PLUGIN);
 if (analyzers.length !== 1 || !Array.isArray(analyzers[0][1]?.releaseRules)) {
   throw new Error('Unfold release policy requires one configured commit analyzer.');
 }
-const rules = analyzers[0][1].releaseRules;
-if (!rules.some((rule) => rule.breaking === true && rule.release === 'major')) {
-  throw new Error('Unfold release policy requires review of the changed breaking rule.');
+const analyzer = analyzers[0][1];
+analyzer.releaseRules = releaseRulesThatReachTheSiteVeto(analyzer.releaseRules);
+if (analyzer.releaseRules.some((rule) => rule.release === 'major')) {
+  throw new Error('Unfold release policy rejects major release rules, which would end the analysis before the site veto.');
 }
-analyzers[0][1].releaseRules = rules.map((rule) => rule.breaking === true && rule.release === 'major'
-  ? { ...rule, release: 'minor' }
-  : rule);
-analyzers[0][1].releaseRules.push({ scope: 'site', release: false }, { scope: 'ploeg', release: false });
-if (analyzers[0][1].releaseRules.some((rule) => rule.release === 'major')) {
-  throw new Error('Unfold release policy rejects additional major release rules.');
-}
-config.tagFormat = 'unfold-v${version}';
+const notes = config.plugins.findIndex((plugin) => Array.isArray(plugin) && plugin[0] === RELEASE_NOTES_PLUGIN);
+if (notes < 0) throw new Error('Unfold release notes require the configured notes generator.');
+config.plugins[notes] = [require.resolve('../scripts/release-notes-fragments.cjs'), config.plugins[notes][1]];
 config.plugins.unshift(require.resolve('../scripts/release-policy.cjs'));
 
 module.exports = config;

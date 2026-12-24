@@ -1,8 +1,8 @@
 'use strict';
 
-const { makeConfig } = require('@webgrip/semantic-release-config');
+const { makeConfig } = require(
+  process.env.UNFOLD_RELEASE_CONFIG ||
+    require('node:path').join(__dirname, '../../scripts/release-config'),
+);
 
-const config = makeConfig({ monorepo: true });
-config.tagFormat = 'unfold-site-v${version}';
-
-module.exports = config;
+module.exports = makeConfig({ monorepo: { name: 'unfold-site' } });

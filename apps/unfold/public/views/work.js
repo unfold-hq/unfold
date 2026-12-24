@@ -1,31 +1,51 @@
-import { workMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
+import { workMarkup, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { api, unauthorized } from '../core/api.js';
-import { $, renderHtml, notify, announce, safeUrl } from '../core/dom.js';
+import { $, renderHtml, notify, announce, safeUrl, download } from '../core/dom.js';
 import { buildHash } from '../core/route.js';
 import { live } from '../core/live.js';
 import { prefs } from '../core/prefs.js';
-import { plural } from '../core/format.js';
+import { money, plural } from '../core/format.js';
 import { singleKeyAllowed, isTyping } from '../core/keys.js';
 import { shell } from '../shell.js';
+import { onCountsChange } from '../core/counts.js';
 import { enterPloegView, openPloegDialog } from './ploeg-common.js';
 import { stepDialogMarkup, stepOutcome, stepRequest } from '../core/attribution.js';
-import '../cards/unfold-card.js';
-import { cardMotion, clearEffects, watchCardMoments } from '../cards/effects/unfold.js';
+import { transcriptEntryCap } from '../run-transcript.js';
+import { defaultLogView, logDownloadText } from '../run-log-view.js';
+import { enabled, exposed, flagValues, track } from '../core/flags.js';
+import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
+import { actionsCsv, actionsJson, engineRows, newestFirst, recordRow } from '../action-log.js';
+import { linkedChangedEvent } from './linked-sessions.js';
+import { answerDialogMarkup, answerField, noteDialogMarkup, noteLimit, resumeDialogMarkup } from '../blackboard-view.js';
+import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions, writeError } from '../core/blackboard.js';
+import { detailReason, retryable } from '../core/reasons.js';
+import { retryMarkup, retryNotice } from '../start.js';
+import { attachSession, sessionParts } from './session.js';
+import { startWorkButton } from './start-work.js';
+import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
+import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
+import { tracksRangeEvent } from '../core/time-cursor.js';
 
 const lanes = ploegLanes.map(lane => lane.id);
 const itemPath = /^work\/([1-9][0-9]{0,19})$/;
 const runPath = /^[1-9][0-9]{0,19}$/;
 const liveInterval = 30000;
 const reviewFactLimit = 12;
-const runCard = 'unfold-card.work-run-card';
-if (globalThis.document) watchCardMoments(runCard);
-const work = { team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, revealedId: null, pendingRun: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), paneFrame: 0, stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null };
+const logInterval = 5000;
+const logLineCap = 2000;
+const logPanel = /^work-run-logs-([1-9][0-9]{0,19})$/;
+const transcriptInterval = 4000;
+const healthInterval = 30_000;
+const transcriptPages = 10;
+const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
+const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, pendingRun: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => Object.assign(work, { team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, revealedId: null, pendingRun: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null }));
+onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, pendingRun: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
 
-const laneOfState = { needs_human: 'needs_human', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued' };
-const laneFor = item => laneOfState[item?.state] || 'all';
+const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
+const laneFor = item => laneOfState[item?.state] || 'open';
+const retiredLanes = { all: 'open' };
 const canCancel = () => ['operator', 'admin'].includes(state.bootstrap?.user?.role);
 const canAddContext = () => Boolean(state.bootstrap?.user?.role) && state.bootstrap.user.role !== 'viewer';
 
@@ -35,6 +55,8 @@ function knownItem(id) {
   return null;
 }
 const visible = () => Boolean(state.bootstrap) && state.view === 'work';
+let shownRefused = null;
+onCountsChange(() => { if (state.counts?.refused === shownRefused) return; shownRefused = state.counts?.refused ?? null; if (visible() && activePloegLane(state) === 'needs_human' && !isTyping(document.activeElement)) renderWork(); });
 const signature = value => JSON.stringify(value ?? null, (key, entry) => key === 'fetchedAt' ? undefined : entry);
 
 function listHash() {
@@ -46,6 +68,7 @@ function model() {
   return {
     data: state.ploeg,
     lane: activePloegLane(state),
+    refused: state.counts?.refused,
     lanePending: Boolean(work.pickLane) && work.pickLane === work.detailId,
     team: work.team,
     teams: work.teams,
@@ -58,11 +81,17 @@ function model() {
     detailError: state.ploegDetailError || null,
     listHref: `#${listHash()}`,
     canCancel: canCancel(),
+    agentsWindow: agentsWindowAvailable(state.bootstrap),
     cancelBusy: work.cancelBusy,
     cancelResult: work.cancelResult?.id === work.detailId ? work.cancelResult : null,
     briefOpen: work.briefOpen.has(work.detailId),
     sessions: state.sessions,
+    linkedSessions: work.linked?.id === work.detailId ? work.linked.data : null,
     userId: state.bootstrap?.user?.id,
+    userName: state.bootstrap?.user?.name,
+    session: enabled('work.unified') ? sessionParts(sessionOf(work.detailId)?.id) : null,
+    workTab: work.tab?.id === work.detailId ? work.tab.value : null,
+    intentMode: work.intent?.id === work.detailId ? work.intent.value : null,
     trackerUrl: state.ploeg?.trackerUrl,
     reviewFacts: Object.fromEntries(work.reviewFacts),
     demoMode: state.bootstrap?.mode === 'demo',
@@ -70,6 +99,11 @@ function model() {
     runNotice: work.runNotice,
     now: Date.now(),
     card: work.card?.id === work.detailId ? work.card.data : null,
+    stream: work.stream?.id === work.detailId ? work.stream.data : null,
+    flags: flagValues(),
+    publisher: Boolean(state.bootstrap?.deliveryPublisher),
+    streamZoom: work.streamZoom,
+    tracksRange: work.tracksRange?.id === work.detailId ? work.tracksRange.range : null,
     trace: work.trace?.id === work.detailId ? work.trace.data : null,
     traceBusy: work.traceBusy,
     traceResult: work.traceResult?.id === work.detailId ? work.traceResult : null,
@@ -77,6 +111,22 @@ function model() {
     contextBusy: work.contextBusy,
     contextResult: work.contextResult?.id === work.detailId ? work.contextResult : null,
     canAddContext: canAddContext(),
+    canWrite: canAddContext(),
+    asks: work.asks?.id === work.detailId ? work.asks.data : null,
+    askBusy: work.askBusy,
+    askDraft: work.askDraft,
+    runLogs: work.logs?.id === work.detailId ? work.logs.runs : null,
+    runTranscripts: work.transcripts?.id === work.detailId ? work.transcripts.runs : null,
+    runHealth: work.health?.id === work.detailId ? work.health.runs : null,
+    tripwire: work.tripwire?.id === work.detailId ? work.tripwire : null,
+    landingHistory: work.landing && work.landing.team === state.ploegDetail?.item?.team ? work.landing.runs : null,
+    actions: work.actions?.id === work.detailId ? work.actions.data : null,
+    userRole: state.bootstrap?.user?.role,
+    takeOverBusy: work.takeOverBusy,
+    takeOverResult: work.takeOverResult?.id === work.detailId ? work.takeOverResult : null,
+    claudeRoutines: work.routines ?? null,
+    routineBusy: work.routineBusy,
+    routineFire: work.routineFire?.id === work.detailId ? work.routineFire : null,
   };
 }
 
@@ -89,16 +139,17 @@ function shellOptions(current) {
   const title = 'Work';
   const subtitle = 'Work Items of your Teams by lane. Open one to see why it waits and what to do.';
   const actions = workRefreshButton(current);
-  if (!current.detailId) return { title, subtitle, actions };
+  if (!current.detailId) return { title, subtitle, actions: `${actions}${startWorkButton()}` };
   const item = current.detail?.item;
-  return { title, subtitle, actions, documentTitle: item ? tabTitle(item) : undefined, back: { label: laneBackLabel(current.lanePending ? 'all' : current.lane), href: current.listHref }, breadcrumbs: [{ label: 'Work', href: current.listHref }, { label: item ? workItemRef(item) : `#${current.detailId}` }] };
+  return { title, subtitle, actions, documentTitle: item ? tabTitle(item) : undefined, back: { label: laneBackLabel(current.lanePending ? '' : current.lane), href: current.listHref }, breadcrumbs: [{ label: 'Work', href: current.listHref }, { label: item ? workItemRef(item) : `#${current.detailId}` }] };
 }
 
 function focusTarget() {
   const active = document.activeElement;
   if (!active || active === document.body || active.id) return null;
   if (active.matches('[data-work-row]')) return `[data-work-row][data-id="${CSS.escape(active.dataset.id)}"]`;
-  if (active.dataset.action) return `[data-action="${CSS.escape(active.dataset.action)}"]${active.dataset.id ? `[data-id="${CSS.escape(active.dataset.id)}"]` : ''}`;
+  const panel = active.closest('[data-run-logs]');
+  if (active.dataset.action) return `${panel ? `[data-run-logs="${CSS.escape(panel.dataset.runLogs)}"] ` : ''}[data-action="${CSS.escape(active.dataset.action)}"]${active.dataset.id ? `[data-id="${CSS.escape(active.dataset.id)}"]` : ''}${active.dataset.from ? `[data-from="${CSS.escape(active.dataset.from)}"]` : ''}`;
   const details = active.closest('details[id]');
   if (active.tagName === 'SUMMARY' && details) return `#${CSS.escape(details.id)} > summary`;
   return null;
@@ -111,18 +162,58 @@ function renderWork() {
   const listTop = scroller ? scroller.scrollTop : 0;
   const target = focusTarget();
   const current = model();
-  const previousCard = document.querySelector('unfold-card.work-run-card');
-  const cardFocus = previousCard && document.activeElement === previousCard ? previousCard.focusKey : null;
+  const logScroll = new Map([...document.querySelectorAll('#app [data-run-log]')].map(element => [element.dataset.runLog, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
+  const transcriptScroll = new Map([...document.querySelectorAll('#app [data-run-transcript]')].map(element => [element.dataset.runTranscript, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   renderHtml(shell(workMarkup(current), shellOptions(current)));
-  hydrateCard(previousCard, cardFocus);
+  if (current.detail && current.flags['work.unified'] === true) exposed('work.unified', { screen: 'work', workItemId: current.detail.item.id });
+  else if (current.detail) exposed('work.live-view', { screen: 'work', workItemId: current.detail.item.id });
   for (const element of document.querySelectorAll('#app details[id]')) if (open.has(element.id)) element.open = open.get(element.id);
+  for (const element of document.querySelectorAll('#app [data-run-log]')) { const kept = logScroll.get(element.dataset.runLog); element.scrollTop = !kept || kept.pinned ? element.scrollHeight : kept.top; }
+  for (const element of document.querySelectorAll('#app [data-run-transcript]')) { const kept = transcriptScroll.get(element.dataset.runTranscript); element.scrollTop = !kept || kept.pinned ? element.scrollHeight : kept.top; }
+  loadUnreadTranscripts();
+  loadUnreadHealth();
+  loadUnreadTripwire();
+  loadLandingHistory();
   const list = $('.work-list-pane .work-list');
   if (list && listTop) list.scrollTop = listTop;
   if (target && (!document.activeElement || document.activeElement === document.body)) (document.querySelector(target) || (target.includes('ploeg-refresh') ? $('[data-action="ploeg-refresh"][data-id="toolbar"]') : null))?.focus({ preventScroll: true });
   revealLane();
-  syncPane();
-  revealSelected();
   observeActions();
+  followSession();
+}
+
+function sessionOf(workItemId) {
+  if (!workItemId) return null;
+  return state.sessions.find(session => String(session.execution?.workItemId ?? '') === String(workItemId)) ?? null;
+}
+
+function followSession() {
+  const session = enabled('work.unified') ? sessionOf(work.detailId) : null;
+  if (!session || (state.session?.id === session.id && state.stream) || work.attaching === session.id || work.sessionFailed === session.id) return;
+  const id = work.detailId;
+  work.attaching = session.id;
+  void attachSession(session.id, { view: 'work', render: renderWork, here: () => visible() && work.detailId === id, inspect: showEvidence })
+    .then(attached => { if (!attached && work.detailId === id) work.sessionFailed = session.id; })
+    .finally(() => { if (work.attaching === session.id) work.attaching = null; });
+}
+
+function showEvidence() {
+  const radio = document.querySelector('#app .lv-desk-radio.is-evidence');
+  if (!radio) return;
+  radio.checked = true;
+  work.tab = { id: work.detailId, value: 'evidence' };
+  radio.closest('.lv-desk-main')?.scrollIntoView({ block: 'start', behavior: motion() });
+}
+
+function keepTab(element) { work.tab = { id: work.detailId, value: element.value }; }
+
+function keepIntent(element) { work.intent = { id: work.detailId, value: element.value }; }
+
+function openRun(run) {
+  for (let parent = run.parentElement?.closest('details'); parent; parent = parent.parentElement?.closest('details')) parent.open = true;
+  const log = run.closest('.lv-desk-main')?.querySelector('.lv-desk-radio.is-log');
+  if (log && !log.checked) { log.checked = true; work.tab = { id: work.detailId, value: 'log' }; }
+  run.open = true;
 }
 
 function revealPendingRun() {
@@ -136,24 +227,9 @@ function revealPendingRun() {
   }
   const run = document.getElementById(`work-run-${runId}`);
   if (!run) return;
-  const more = run.closest('details:not(.work-run)');
-  if (more) more.open = true;
-  run.open = true;
+  openRun(run);
   run.scrollIntoView({ block: 'start', behavior: motion() });
   run.querySelector('summary')?.focus({ preventScroll: true });
-}
-
-function hydrateCard(previous, focusKey) {
-  const slot = document.querySelector('unfold-card.work-run-card');
-  const data = work.card?.id === work.detailId ? work.card.data : null;
-  if (!slot || !data) return;
-  let element = slot;
-  if (previous && previous !== slot && previous.dataset.workItem === slot.dataset.workItem) { slot.replaceWith(previous); element = previous; }
-  if (previous && previous.dataset.workItem !== slot.dataset.workItem) clearEffects();
-  if (cardMotion() !== 'full') element.setAttribute('motion', 'still');
-  else if (element.getAttribute('motion') === 'still') element.removeAttribute('motion');
-  if (element.card !== data) element.card = data;
-  if (focusKey) element.restoreFocus(focusKey);
 }
 
 function revealLane() {
@@ -164,49 +240,18 @@ function revealLane() {
   if (start < lanes.scrollLeft || start + pressed.offsetWidth > lanes.scrollLeft + lanes.clientWidth) lanes.scrollLeft = Math.max(0, start - (lanes.clientWidth - pressed.offsetWidth) / 2);
 }
 
-function syncPane() {
-  const pane = $('.work[data-detail] .work-list-pane');
-  if (!pane) return;
-  if (getComputedStyle(pane).position !== 'sticky') { pane.style.removeProperty('--work-pane-max'); return; }
-  const stick = parseFloat(getComputedStyle(pane).top) || 0;
-  const top = Math.max(stick, pane.getBoundingClientRect().top);
-  pane.style.setProperty('--work-pane-max', `${Math.max(240, Math.floor(innerHeight - top - 16))}px`);
-}
-
-function schedulePane() {
-  if (work.paneFrame || !visible()) return;
-  work.paneFrame = requestAnimationFrame(() => { work.paneFrame = 0; if (visible()) syncPane(); });
-}
-
-function revealSelected() {
-  if (!work.detailId || work.revealedId === work.detailId) return;
-  const scroller = $('.work[data-detail] .work-list-pane > .work-list');
-  const row = scroller?.querySelector('[data-work-row][aria-current="true"]');
-  if (!row || !scroller.offsetParent) return;
-  const id = work.detailId;
-  work.revealedId = id;
-  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (visible() && work.detailId === id && work.revealedId === id) { work.revealedId = null; revealSelected(); } });
-  if (scroller.scrollHeight <= scroller.clientHeight) return;
-  const header = row.closest('.work-group')?.querySelector('.work-group-header');
-  const offset = header ? header.offsetHeight : 0;
-  const top = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-  const bottom = top + row.offsetHeight;
-  if (top - offset < scroller.scrollTop) scroller.scrollTop = Math.max(0, top - offset - 8);
-  else if (bottom > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = bottom - scroller.clientHeight + 8;
-}
-
 function observeActions() {
   work.stickyObserver?.disconnect();
   work.stickyObserver = null;
   const bar = $('.work-sticky-actions');
-  const primary = $('.work-card-actions .button.primary') || $('#work-decision .button.primary');
+  const primary = $('.work-status-actions .button') || $('#work-decision .button.primary');
   if (!bar || !primary || typeof IntersectionObserver !== 'function') return;
   work.stickyObserver = new IntersectionObserver(entries => { for (const entry of entries) bar.toggleAttribute('data-covered', entry.isIntersecting); }, { rootMargin: '0px 0px -96px 0px' });
   work.stickyObserver.observe(primary);
 }
 
 function focusTitle() {
-  const title = $('#ploeg-item-title');
+  const title = $('#ploeg-item-title') || $('.work-detail-layout .lv-page-title');
   if (!title || !state.ploegDetail) return;
   title.focus({ preventScroll: true });
   if (title.getBoundingClientRect().top < 0) window.scrollTo({ top: 0 });
@@ -309,6 +354,33 @@ async function loadCard(id, { fresh = false } = {}) {
   if (visible() && !state.ploegDetailLoading) renderWork();
 }
 
+async function loadStream(id, { fresh = false } = {}) {
+  const request = ++work.streamRequest;
+  let stream = null;
+  try { stream = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/value-stream${fresh ? '?refresh=1' : ''}`); }
+  catch { if (work.stream?.id === id && work.stream.data) return; }
+  if (request !== work.streamRequest || work.detailId !== id) return;
+  const next = signature(stream);
+  if (work.stream?.id === id && work.stream.signature === next) return;
+  work.stream = { id, data: stream, signature: next };
+  if (visible() && !state.ploegDetailLoading) renderWork();
+}
+
+function zoomTracks(range) {
+  if (!work.detailId) return;
+  work.tracksRange = range ? { id: work.detailId, range } : null;
+  renderWork();
+}
+
+if (globalThis.window) window.addEventListener(tracksRangeEvent, event => { if (visible()) zoomTracks(event.detail); });
+
+function zoomStream(button) {
+  const zoom = button.dataset.id === 'agents' ? 'agents' : 'all';
+  if (zoom === work.streamZoom) return;
+  work.streamZoom = zoom;
+  renderWork();
+}
+
 async function loadTrace(id, { fresh = false } = {}) {
   const request = ++work.traceRequest;
   const query = fresh ? '?refresh=1' : '';
@@ -338,6 +410,141 @@ async function loadContext(id, { fresh = false } = {}) {
   if (work.context?.id === id && work.context.signature === next) return;
   work.context = { id, data, signature: next };
   if (visible() && !state.ploegDetailLoading) renderWork();
+}
+
+async function loadLinked(id) {
+  const request = ++work.linkedRequest;
+  let data;
+  try { const answer = await api(`/api/linked-sessions?workItemId=${encodeURIComponent(id)}&telemetry=1`); data = { sessions: answer.sessions, usage: answer.usage ?? null, error: '' }; }
+  catch (error) { if (work.linked?.id === id && work.linked.data && !work.linked.data.error) return; data = { sessions: [], error: error.message || 'Unfold could not list the agent sessions.' }; }
+  if (request !== work.linkedRequest || work.detailId !== id) return;
+  const next = signature(data);
+  if (work.linked?.id === id && work.linked.signature === next) return;
+  work.linked = { id, data, signature: next };
+  if (visible() && !state.ploegDetailLoading) renderWork();
+}
+
+async function loadRoutines() {
+  const request = ++work.routinesRequest;
+  let teams = null;
+  try {
+    const answer = await api('/api/claude-routines');
+    if (answer.served === true && !answer.refused) teams = answer.teams.filter(entry => entry.routine).map(entry => entry.team);
+  } catch { teams = null; }
+  if (request !== work.routinesRequest) return;
+  work.routines = teams;
+  if (visible() && !state.ploegDetailLoading) renderWork();
+}
+
+async function fireRoutine(control) {
+  const id = control.dataset.id;
+  if (!id || work.routineBusy) return;
+  work.routineBusy = true; work.routineFire = null; renderWork();
+  try {
+    const fired = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/fire-routine`, { method: 'POST', body: '{}' });
+    work.routineFire = { id, session: fired.session };
+    announce('Your Claude routine started the Run.');
+    notify('Your Claude routine started the Run.');
+  } catch (error) {
+    if (error.status !== 401) work.routineFire = { id, error: error.message || 'Ploeg did not start the Run.', code: error.code || '' };
+  }
+  work.routineBusy = false;
+  renderWork();
+  if (work.detailId === id) void loadDetail(id, { fresh: true, quiet: true });
+}
+
+if (globalThis.window) window.addEventListener(linkedChangedEvent, event => { if (work.detailId && String(event.detail?.workItem) === String(work.detailId)) void loadLinked(work.detailId); });
+
+async function loadAsks(id) {
+  const request = ++work.askRequest;
+  let data;
+  try {
+    const result = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/asks`);
+    data = { items: result.asks, allowance: result.allowance ?? null, demo: result.asks.some(ask => ask.demo) || state.bootstrap?.mode === 'demo', error: '' };
+  } catch (error) {
+    if (work.asks?.id === id && work.asks.data && !work.asks.data.error) return;
+    data = { items: [], demo: false, error: error.message || 'Unfold could not list the Asks.' };
+  }
+  if (request !== work.askRequest || work.detailId !== id) return;
+  const next = signature(data);
+  if (work.asks?.id === id && work.asks.signature === next) return;
+  work.asks = { id, data, signature: next };
+  if (visible() && !state.ploegDetailLoading) renderWork();
+}
+
+function openAsk(question = '') {
+  const detail = state.ploegDetail;
+  if (!detail || detail.item.id !== work.detailId || work.askBusy) return;
+  const allowance = work.asks?.id === work.detailId ? work.asks.data?.allowance : null;
+  const dialog = openPloegDialog(askDialogMarkup(detail, { question, recordOnly: allowance?.asksEnabled === false }));
+  dialog.querySelector('#work-ask-question')?.focus();
+  dialog.addEventListener('close', () => { if (!work.askBusy) $('[data-action="work-ask-open"]')?.focus(); }, { once: true });
+}
+
+async function submitSteer(data, form) {
+  const session = form.dataset.session;
+  const text = String(data.text ?? '').trim();
+  const field = form.querySelector('[name="text"]');
+  if (!text) { field?.setAttribute('aria-invalid', 'true'); field?.focus(); return; }
+  if (!session || form.dataset.id !== work.detailId) return;
+  field?.removeAttribute('aria-invalid');
+  try {
+    await api(`/api/sessions/${encodeURIComponent(session)}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
+    form.reset();
+    notify('Sent. The agent working now reads it mid-task if its agent tool supports that; otherwise the next Run picks it up.');
+  } catch (error) {
+    notify(error.message || 'Unfold could not send the message.', true);
+  }
+}
+
+async function submitAsk(data, form) {
+  const id = form.dataset.id;
+  const question = String(data.question ?? '').trim();
+  const askModel = data.askModel === 'true';
+  const error = form.querySelector('[data-error-for="question"]');
+  const field = form.querySelector('[name="question"]');
+  if (error) { error.hidden = true; error.textContent = ''; }
+  field?.removeAttribute('aria-invalid');
+  if (!question || question.length > 2000) {
+    if (error) { error.textContent = question ? 'Keep the question under 2000 characters.' : 'Type a question.'; error.hidden = false; }
+    field?.setAttribute('aria-invalid', 'true');
+    field?.focus();
+    return;
+  }
+  if (!id || id !== work.detailId || work.askBusy) return;
+  form.closest('dialog')?.close();
+  await postAsk(id, question, askModel);
+}
+
+function askAgain(button) {
+  const ask = work.asks?.id === work.detailId ? work.asks.data?.items?.find(entry => entry.id === button.dataset.id) : null;
+  if (ask) openAsk(ask.question);
+}
+
+function askModelAnyway(button) {
+  const ask = work.asks?.id === work.detailId ? work.asks.data?.items?.find(entry => entry.id === button.dataset.id) : null;
+  if (!ask || work.askBusy) return;
+  void postAsk(work.detailId, ask.question, true);
+}
+
+async function postAsk(id, question, askModel) {
+  work.askBusy = true;
+  work.askDraft = question;
+  renderWork();
+  try {
+    const ask = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/asks`, { method: 'POST', body: JSON.stringify(askModel ? { question, askModel: true } : { question }) });
+    work.askDraft = '';
+    announce(ask.status === 'answered' ? (ask.source === 'record' ? 'Answered from the record, with no model call.' : 'Answered.') : ask.failure || 'No answer.');
+  } catch (failure) {
+    notify(failure.message, true);
+  } finally {
+    work.askBusy = false;
+    if (visible() && work.detailId === id) {
+      await loadAsks(id);
+      renderWork();
+      $('#work-ask-list')?.focus();
+    }
+  }
 }
 
 function openContext() {
@@ -394,10 +601,42 @@ async function submitContext(data, form) {
   }
 }
 
+async function loadActions(id) {
+  const request = ++work.actionsRequest;
+  let data;
+  try {
+    const result = await api(`/api/actions?${new URLSearchParams({ workItemId: id, limit: '100' })}`);
+    data = { records: result.actions, nextBefore: result.nextBefore ?? null, error: '' };
+  } catch (error) {
+    if (work.actions?.id === id && work.actions.data && !work.actions.data.error) return;
+    data = { records: [], nextBefore: null, error: error.message || 'Unfold could not list the actions.' };
+  }
+  if (request !== work.actionsRequest || work.detailId !== id) return;
+  const next = signature(data);
+  if (work.actions?.id === id && work.actions.signature === next) return;
+  work.actions = { id, data, signature: next };
+  if (visible() && !state.ploegDetailLoading) renderWork();
+}
+
+function exportActions(button) {
+  const detail = state.ploegDetail;
+  if (!detail || detail.item.id !== work.detailId) return;
+  const rows = newestFirst([...(work.actions?.id === detail.item.id ? work.actions.data.records : []).map(recordRow), ...engineRows(detail.events, detail.item.id)]);
+  if (!rows.length) return;
+  const name = `work-item-${detail.item.id}-who-did-what`;
+  if (button.dataset.format === 'json') download(`${name}.json`, actionsJson(rows, { scope: `Work Item ${detail.item.id}` }), 'application/json');
+  else download(`${name}.csv`, actionsCsv(rows), 'text/csv');
+  announce(`Downloaded ${plural(rows.length, 'action')}`);
+}
+
 async function loadDetail(id, { fresh = false, quiet = false } = {}) {
   void loadCard(id, { fresh });
+  void loadStream(id, { fresh });
   void loadContext(id, { fresh });
+  void loadAsks(id);
+  void loadActions(id);
   void loadTrace(id, { fresh });
+  void loadLinked(id);
   const request = ++work.detailRequest;
   let changed = !quiet;
   if (!quiet) { state.ploegDetailLoading = true; state.ploegDetailError = ''; if (state.ploegDetail?.item.id !== id) state.ploegDetail = null; renderWork(); }
@@ -405,9 +644,9 @@ async function loadDetail(id, { fresh = false, quiet = false } = {}) {
     const detail = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}${fresh ? '?refresh=1' : ''}`);
     if (request !== work.detailRequest || !visible() || work.detailId !== id) return;
     if (signature(detail) !== signature(state.ploegDetail)) changed = true;
-    if (!quiet) work.revealedId = null;
     state.ploegDetail = detail;
     state.ploegDetailError = '';
+    if (detail.item.waitingForClient && String(detail.item.waitingForClient.actsFor) === String(state.bootstrap?.user?.id) && work.routines === undefined) void loadRoutines();
     if (work.pickLane === id) { work.pickLane = null; state.ploegLane = laneFor(detail.item); keepFiltersInHash(); changed = true; void loadReviewFacts(); }
     if (detail.item.state === 'awaiting_review') work.reviewFacts.set(id, reviewFacts(detail));
   } catch (error) {
@@ -430,6 +669,338 @@ async function loadDetail(id, { fresh = false, quiet = false } = {}) {
   }
 }
 
+function runLogEntry(runId) {
+  if (work.logs?.id !== work.detailId) work.logs = { id: work.detailId, runs: new Map() };
+  let entry = work.logs.runs.get(runId);
+  if (!entry) { entry = { data: null, lines: [], truncated: false, cursor: null, error: null, busy: false }; work.logs.runs.set(runId, entry); }
+  return entry;
+}
+
+const logShape = entry => JSON.stringify([entry.lines.length, entry.lines.at(-1)?.at, entry.truncated, entry.error?.message, entry.data?.available, entry.data?.live, entry.data?.reason, entry.data?.pods?.length]);
+
+async function loadRunLogs(runId, { fresh = false } = {}) {
+  const id = work.detailId;
+  if (!id) return false;
+  const entry = runLogEntry(runId);
+  if (entry.busy) return false;
+  entry.busy = true;
+  const before = entry.data ? logShape(entry) : null;
+  const after = !fresh && entry.data?.available && entry.cursor ? entry.cursor : null;
+  try {
+    const data = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/logs${after ? `?${new URLSearchParams({ after })}` : ''}`);
+    if (work.detailId !== id || work.logs?.runs.get(runId) !== entry) return false;
+    const appended = Boolean(after) && !data.truncated;
+    entry.lines = (appended ? [...entry.lines, ...data.lines] : data.lines).slice(-logLineCap);
+    entry.truncated = appended ? entry.truncated || entry.lines.length === logLineCap : data.truncated;
+    entry.cursor = data.cursor;
+    entry.data = data;
+    entry.error = null;
+  } catch (error) {
+    if (work.detailId !== id || work.logs?.runs.get(runId) !== entry) return false;
+    entry.error = { message: error.message, code: error.code || '' };
+  } finally { entry.busy = false; }
+  if (visible() && logShape(entry) !== before) renderWork();
+  return true;
+}
+
+function openLogPanels() {
+  return [...document.querySelectorAll('#app details[id^="work-run-logs-"][open]')].filter(element => element.closest('details.work-run')?.open !== false).map(element => logPanel.exec(element.id)?.[1]).filter(Boolean);
+}
+
+function runIsLive(runId) {
+  const entry = work.logs?.id === work.detailId ? work.logs.runs.get(runId) : null;
+  if (entry?.data) return entry.data.available === true && entry.data.live === true;
+  return (state.ploegDetail?.runs || []).some(run => String(run.id) === runId && run.state !== 'finished');
+}
+
+function loadOpenedLogs(event) {
+  if (!visible() || !event.target?.open || !event.target.closest?.('#app')) return;
+  for (const runId of openLogPanels()) { const entry = work.logs?.id === work.detailId ? work.logs.runs.get(runId) : null; if (!entry || (!entry.data && !entry.busy)) void loadRunLogs(runId, { fresh: true }); }
+}
+
+async function pollRunLogs() {
+  if (!visible() || !work.detailId) return false;
+  const running = openLogPanels().filter(runIsLive);
+  if (!running.length) return false;
+  await Promise.all(running.map(runId => loadRunLogs(runId)));
+  return true;
+}
+
+function retryRunLogs(button) {
+  const runId = button.dataset.id;
+  if (!runId || !work.detailId) return;
+  const entry = runLogEntry(runId);
+  entry.error = null;
+  if (!entry.data) renderWork();
+  void loadRunLogs(runId, { fresh: true });
+}
+
+function logViewOf(element) {
+  const runId = element.closest('[data-run-logs]')?.dataset.runLogs || element.dataset.id;
+  if (!runId || !work.detailId) return null;
+  const entry = runLogEntry(runId);
+  entry.view ||= defaultLogView();
+  return { runId, entry, view: entry.view };
+}
+
+function setLogLevel(button) {
+  const found = logViewOf(button);
+  if (!found) return;
+  found.view.level = button.dataset.id || 'all';
+  renderWork();
+}
+
+function toggleLogDisplay(button) {
+  const found = logViewOf(button);
+  const option = button.dataset.id === 'times' ? 'times' : 'wrap';
+  if (!found) return;
+  found.view[option] = !found.view[option];
+  renderWork();
+}
+
+function setLogRange(button) {
+  const found = logViewOf(button);
+  if (!found) return;
+  const from = Number(button.dataset.from);
+  const to = Number(button.dataset.to);
+  found.view.range = Number.isFinite(from) && Number.isFinite(to) && button.dataset.from && found.view.range?.from !== from ? { from, to, last: button.dataset.last === 'true' } : null;
+  renderWork();
+}
+
+function clearLogFilters(button) {
+  const found = logViewOf(button);
+  if (!found) return;
+  Object.assign(found.view, { level: 'all', query: '', range: null });
+  renderWork();
+}
+
+function downloadRunLog(button) {
+  const found = logViewOf(button);
+  if (!found?.entry.lines.length) return;
+  const several = new Set((found.entry.data?.pods || []).map(entry => entry.pod)).size > 1;
+  download(`run-${found.runId}-pod-logs.log`, logDownloadText(found.entry.lines, found.view, { several }));
+}
+
+let logSearchTimer = 0;
+function searchRunLog(input) {
+  const found = logViewOf(input);
+  if (!found) return;
+  found.view.query = input.value;
+  clearTimeout(logSearchTimer);
+  logSearchTimer = setTimeout(renderWork, 150);
+}
+
+function runTranscriptEntry(runId) {
+  if (work.transcripts?.id !== work.detailId) work.transcripts = { id: work.detailId, runs: new Map() };
+  let entry = work.transcripts.runs.get(runId);
+  if (!entry) { entry = { data: null, entries: [], trimmed: false, after: 0, error: null, busy: false }; work.transcripts.runs.set(runId, entry); }
+  return entry;
+}
+
+const transcriptShape = entry => JSON.stringify([entry.entries.length, entry.entries.at(-1)?.seq, entry.trimmed, entry.error?.message, entry.data?.available, entry.data?.complete, entry.data?.truncated, entry.data?.reason]);
+
+async function loadRunTranscript(runId) {
+  const id = work.detailId;
+  if (!id) return false;
+  const entry = runTranscriptEntry(runId);
+  if (entry.busy) return false;
+  entry.busy = true;
+  const before = entry.data ? transcriptShape(entry) : null;
+  try {
+    for (let page = 0; page < transcriptPages; page += 1) {
+      const data = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/transcript?${new URLSearchParams({ after: String(entry.after) })}`);
+      if (work.detailId !== id || work.transcripts?.runs.get(runId) !== entry) return false;
+      const entries = [...entry.entries, ...data.entries];
+      entry.trimmed = entry.trimmed || entries.length > transcriptEntryCap;
+      entry.entries = entries.slice(-transcriptEntryCap);
+      entry.after = data.nextAfter;
+      entry.data = data;
+      entry.error = null;
+      if (!data.available || !data.hasMore) break;
+    }
+  } catch (error) {
+    if (work.detailId !== id || work.transcripts?.runs.get(runId) !== entry) return false;
+    entry.error = { message: error.message, code: error.code || '' };
+  } finally { entry.busy = false; }
+  if (visible() && transcriptShape(entry) !== before) renderWork();
+  return true;
+}
+
+function openTranscriptPanels() {
+  return [...document.querySelectorAll('#app details[id^="work-run-transcript-"][open]')].filter(element => element.closest('details.work-run')?.open !== false).map(element => transcriptPanel.exec(element.id)?.[1]).filter(Boolean);
+}
+
+function followedTranscripts() {
+  const open = openTranscriptPanels();
+  if (!enabled('work.live-view') && !enabled('work.unified')) return open;
+  const running = [...(state.ploegDetail?.runs || [])].reverse().find(run => run.state === 'running');
+  return running && !open.includes(String(running.id)) ? [...open, String(running.id)] : open;
+}
+
+function transcriptIsLive(runId) {
+  const entry = work.transcripts?.id === work.detailId ? work.transcripts.runs.get(runId) : null;
+  if (entry?.data) return entry.data.available === true && (entry.data.complete !== true || entry.data.hasMore === true);
+  return (state.ploegDetail?.runs || []).some(run => String(run.id) === runId && run.state !== 'finished');
+}
+
+function loadUnreadTranscripts() {
+  if (!visible() || !work.detailId) return;
+  for (const runId of followedTranscripts()) if (!(work.transcripts?.id === work.detailId && work.transcripts.runs.has(runId))) void loadRunTranscript(runId);
+}
+
+function loadOpenedTranscripts(event) {
+  if (!event.target?.open || !event.target.closest?.('#app')) return;
+  loadUnreadTranscripts();
+}
+
+async function pollRunTranscripts() {
+  if (!visible() || !work.detailId) return false;
+  const running = followedTranscripts().filter(transcriptIsLive);
+  if (!running.length) return false;
+  await Promise.all(running.map(runId => loadRunTranscript(runId)));
+  return true;
+}
+
+function retryRunTranscript(button) {
+  const runId = button.dataset.id;
+  if (!runId || !work.detailId) return;
+  const entry = runTranscriptEntry(runId);
+  entry.error = null;
+  if (!entry.data) renderWork();
+  void loadRunTranscript(runId);
+}
+
+function runHealthEntry(runId) {
+  if (work.health?.id !== work.detailId) work.health = { id: work.detailId, runs: new Map() };
+  let entry = work.health.runs.get(runId);
+  if (!entry) { entry = { data: null, at: 0, error: null, busy: false, announced: false, wrong: new Set() }; work.health.runs.set(runId, entry); }
+  return entry;
+}
+
+const healthShape = entry => JSON.stringify([entry.data?.combined, entry.data?.reason, entry.data?.judge?.id, entry.data?.judgeState, entry.data?.stale, Boolean(entry.error)]);
+
+function runningRuns() {
+  return (state.ploegDetail?.runs || []).filter(run => run.state === 'running' && String(state.ploegDetail?.item?.id) === String(work.detailId)).map(run => String(run.id));
+}
+
+async function loadRunHealth(runId) {
+  const id = work.detailId;
+  if (!id) return false;
+  const entry = runHealthEntry(runId);
+  if (entry.busy) return false;
+  entry.busy = true;
+  const before = healthShape(entry);
+  try {
+    const data = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/health`);
+    if (work.detailId !== id || work.health?.runs.get(runId) !== entry) return false;
+    entry.data = data;
+    entry.at = Date.now();
+    entry.error = null;
+    const offTrack = data.combined?.health === 'off_track';
+    if (offTrack && !entry.announced) announce(`Run ${runId} is off track: ${data.reason}`);
+    entry.announced = offTrack;
+  } catch (error) {
+    if (work.detailId !== id || work.health?.runs.get(runId) !== entry) return false;
+    entry.error = { message: error.message, code: error.code || '' };
+  } finally { entry.busy = false; }
+  if (visible() && healthShape(entry) !== before) renderWork();
+  return true;
+}
+
+function loadUnreadHealth() {
+  if (!visible() || !work.detailId) return;
+  for (const runId of runningRuns()) if (!(work.health?.id === work.detailId && work.health.runs.has(runId))) void loadRunHealth(runId);
+}
+
+async function pollRunHealth() {
+  if (!visible() || !work.detailId) return false;
+  const running = runningRuns();
+  if (!running.length) return false;
+  await Promise.all(running.map(runId => loadRunHealth(runId)));
+  return true;
+}
+
+async function judgeWrong(button) {
+  const { id: judgement, run: runId } = button.dataset;
+  const id = work.detailId;
+  if (!judgement || !runId || !id) return;
+  button.disabled = true;
+  try {
+    await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/health/judgements/${encodeURIComponent(judgement)}/wrong`, { method: 'POST', body: '{}' });
+    runHealthEntry(runId).wrong.add(judgement);
+    announce('Recorded: this judgement was wrong.');
+    renderWork();
+  } catch (error) { button.disabled = false; notify(error.message, true); }
+}
+
+function tripwireEntry() {
+  if (work.tripwire?.id !== work.detailId) work.tripwire = { id: work.detailId, data: null, error: null, busy: false, marked: new Map(), announced: new Set() };
+  return work.tripwire;
+}
+
+const tripwireShape = entry => JSON.stringify([entry.data?.status, entry.data?.screened, entry.data?.missed, (entry.data?.runs || []).map(run => [run.runId, run.screened, run.missed, run.transcript]), (entry.data?.hits || []).map(hit => [hit.id, hit.verdict]), [...entry.marked]]);
+
+async function loadTripwire() {
+  const id = work.detailId;
+  if (!id) return false;
+  const entry = tripwireEntry();
+  if (entry.busy) return false;
+  entry.busy = true;
+  const before = tripwireShape(entry);
+  try {
+    const data = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/tripwire`);
+    if (work.tripwire !== entry) return false;
+    entry.data = data;
+    entry.error = null;
+    const fresh = (data.hits || []).filter(hit => announcesTripwire(hit) && !entry.announced.has(hit.id));
+    for (const hit of fresh) entry.announced.add(hit.id);
+    if (fresh.length) announce(fresh.length === 1 ? `Tripwire on Run ${fresh[0].runId}: ${tripwireCheckLabel(fresh[0].check)}, clearly, 3 of 3.` : `Tripwire: ${fresh.length} hits scored 3 of 3.`);
+  } catch (error) {
+    if (work.tripwire !== entry) return false;
+    entry.error = { message: error.message, code: error.code || '' };
+  } finally { entry.busy = false; }
+  if (visible() && tripwireShape(entry) !== before) renderWork();
+  return true;
+}
+
+function loadUnreadTripwire() {
+  if (!visible() || !work.detailId || String(state.ploegDetail?.item?.id) !== String(work.detailId)) return;
+  if (work.tripwire?.id !== work.detailId) void loadTripwire();
+}
+
+const landingAge = 10 * 60 * 1000;
+
+function loadLandingHistory() {
+  const team = String(state.ploegDetail?.item?.id) === String(work.detailId) ? state.ploegDetail?.item?.team : '';
+  if (!visible() || !team || !state.ploegDetail.runs?.some(run => run.state === 'running' && run.writes)) return;
+  if (work.landing?.team === team && (work.landing.busy || Date.now() - work.landing.at < landingAge)) return;
+  const entry = { team, runs: work.landing?.team === team ? work.landing.runs : null, at: Date.now(), busy: true };
+  work.landing = entry;
+  void api(`/api/ploeg/runs?${new URLSearchParams({ team, state: 'finished', outcome: 'pr_opened' })}`).then(page => {
+    if (work.landing !== entry) return;
+    entry.runs = page.runs || [];
+    if (visible()) renderWork();
+  }, () => {}).finally(() => { entry.busy = false; });
+}
+
+async function pollTripwire() {
+  if (!visible() || !work.detailId || !runningRuns().length) return false;
+  return loadTripwire();
+}
+
+async function tripwireVerdict(button) {
+  const { id: hit, verdict } = button.dataset;
+  const id = work.detailId;
+  if (!hit || !verdict || !id) return;
+  button.disabled = true;
+  try {
+    await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/tripwire/${encodeURIComponent(hit)}/verdict`, { method: 'POST', body: JSON.stringify({ verdict }) });
+    tripwireEntry().marked.set(hit, verdict);
+    announce(`Recorded: this hit was ${verdict}.`);
+    renderWork();
+  } catch (error) { button.disabled = false; notify(error.message, true); }
+}
+
 async function refreshQuietly() {
   if (!visible() || work.cancelBusy) return;
   await Promise.all([loadOverview({ quiet: true }), work.detailId ? loadDetail(work.detailId, { quiet: true }) : null]);
@@ -439,8 +1010,12 @@ function registerLive() {
   if (work.registered) return;
   work.registered = true;
   live.register('work', { interval: liveInterval, refresh: refreshQuietly });
-  addEventListener('scroll', schedulePane, { passive: true });
-  addEventListener('resize', schedulePane, { passive: true });
+  live.register('work-logs', { interval: logInterval, refresh: pollRunLogs, scope: 'global' });
+  document.addEventListener('toggle', loadOpenedLogs, true);
+  live.register('work-transcripts', { interval: transcriptInterval, refresh: pollRunTranscripts, scope: 'global' });
+  live.register('work-health', { interval: healthInterval, refresh: pollRunHealth, scope: 'global' });
+  live.register('work-tripwire', { interval: healthInterval, refresh: pollTripwire, scope: 'global' });
+  document.addEventListener('toggle', loadOpenedTranscripts, true);
 }
 
 function teamFromQuery(query) {
@@ -455,7 +1030,8 @@ async function enterWork({ id, query = {} } = {}) {
   registerLive();
   work.pickLane = null;
   let chosen = false;
-  if (lanes.includes(query.lane)) state.ploegLane = query.lane;
+  const lane = retiredLanes[query.lane] || query.lane;
+  if (lanes.includes(lane)) state.ploegLane = lane;
   else if (id) { const known = knownItem(id); if (known) { state.ploegLane = laneFor(known); chosen = true; } else work.pickLane = id; }
   else if (!within) state.ploegLane = null;
   const team = teamFromQuery(query);
@@ -466,7 +1042,7 @@ async function enterWork({ id, query = {} } = {}) {
   work.pendingRun = id && runPath.test(String(query.run ?? '')) ? String(query.run) : null;
   work.runNotice = '';
   if (chosen) keepFiltersInHash();
-  if (!id) { state.ploegDetailLoading = false; state.ploegDetailError = ''; work.revealedId = null; }
+  if (!id) { state.ploegDetailLoading = false; state.ploegDetailError = ''; }
   const listReady = within && !teamChanged && state.ploeg && work.loadedTeam === team;
   const detailReady = id && previous === id && state.ploegDetail?.item.id === id && !state.ploegDetailError;
   const loads = [];
@@ -519,11 +1095,11 @@ async function loadMore() {
   work.loadingMore = true;
   renderWork();
   try {
-    const pages = await Promise.all(Object.entries(page.cursors).map(([owner, after]) => api(`/api/ploeg/work-items?${new URLSearchParams({ team: owner, state: lane, after })}`).then(result => [owner, result])));
+    const pages = await Promise.all(Object.entries(page.cursors).map(([owner, cursor]) => api(`/api/ploeg/work-items?${new URLSearchParams({ team: owner, state: lane, cursor })}`).then(result => [owner, result])));
     const current = state.ploeg;
     if (!visible() || work.loadedTeam !== team || !current?.lanes?.[lane]) return;
     let next = current.lanes[lane];
-    for (const [owner, result] of pages) next = appendPage(next, owner, result);
+    for (const [owner, result] of pages) next = appendPage(next, owner, result, lane);
     current.lanes[lane] = next;
   } catch (error) { if (state.bootstrap) notify(error.message, true); }
   finally { work.loadingMore = false; renderWork(); }
@@ -531,6 +1107,19 @@ async function loadMore() {
 
 function closeDetail() {
   location.hash = listHash();
+}
+
+async function sessionAction(control, path, done) {
+  const id = control.dataset.id;
+  if (!id) return;
+  control.disabled = true;
+  try {
+    await api(`/api/sessions/${encodeURIComponent(id)}/${path}`, { method: 'POST', body: '{}' });
+    notify(done);
+    state.sessions = await api('/api/sessions');
+    if (work.detailId) await loadDetail(work.detailId, { fresh: true, quiet: true });
+    renderWork();
+  } catch (error) { notify(error.message, true); control.disabled = false; }
 }
 
 async function copyLink(button) {
@@ -612,6 +1201,228 @@ async function submitCancel(id) {
   }
 }
 
+function currentDetail() {
+  const detail = state.ploegDetail;
+  return detail && detail.item.id === work.detailId ? detail : null;
+}
+
+function pendingQuestions(detail) {
+  const listed = waitingQuestions(detail);
+  if (listed.length) return listed;
+  const one = waitingQuestion(detail, detailReason(detail));
+  return one ? [one] : [];
+}
+
+function openAnswer() {
+  const detail = currentDetail();
+  const questions = detail ? pendingQuestions(detail) : [];
+  if (!questions.length || work.writeBusy || !canAddContext()) return;
+  const budget = detail.shifts?.[0]?.budgetUsd ?? detail.item.latestShift?.budgetUsd;
+  const dialog = openPloegDialog(answerDialogMarkup(detail, questions, { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), budget: typeof budget === 'number' && budget > 0 ? money(budget) : '', resume: resumeOffer(detail) }));
+  dialog.querySelector('#work-answer-text-0')?.focus();
+  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-answer-open"]')?.focus(); }, { once: true });
+}
+
+function openNote() {
+  const detail = currentDetail();
+  if (!detail || work.writeBusy || !canAddContext()) return;
+  const dialog = openPloegDialog(noteDialogMarkup(detail, { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo') }));
+  dialog.querySelector('#work-note-text')?.focus();
+  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-note-open"]')?.focus(); }, { once: true });
+}
+
+function fieldError(form, name, message) {
+  const error = form.querySelector(`[data-error-for="${name}"]`);
+  const field = form.querySelector(`[name="${name}"]`);
+  if (error) { error.textContent = message; error.hidden = !message; }
+  if (message) { field?.setAttribute('aria-invalid', 'true'); field?.focus(); } else field?.removeAttribute('aria-invalid');
+  return Boolean(message);
+}
+
+async function sendWrite(id, path, body, settled, refused = message => message) {
+  work.writeBusy = true;
+  renderWork();
+  try {
+    const result = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/${path}`, { method: 'POST', body: JSON.stringify(body) });
+    notify(settled(result));
+  } catch (error) {
+    notify(refused(error.message), true);
+  } finally {
+    work.writeBusy = false;
+    if (visible() && work.detailId === id) {
+      await Promise.all([loadOverview({ fresh: true, quiet: true }).catch(() => {}), loadDetail(id, { fresh: true, quiet: true }).catch(() => {})]);
+      renderWork();
+    }
+  }
+}
+
+const continued = result => result.demo ? 'This is the demo: nothing was stored, nothing restarted and nothing was spent.' : result.resumed ? `Answered. Ploeg resumed Round ${result.fromRound} with your answer.` : `Answered. Ploeg started the Work Item over from Round ${result.fromRound ?? 1} with your answer.`;
+
+async function submitAnswer(data, form, event) {
+  const id = form.dataset.id;
+  const detail = currentDetail();
+  const questions = detail ? pendingQuestions(detail) : [];
+  for (const question of questions) if (fieldError(form, answerField(question), writeError(data[answerField(question)], answerLimit, 'Type your answer.'))) return;
+  if (!id || !questions.length || id !== detail.item.id || work.writeBusy) return;
+  const resume = event?.submitter?.value === 'resume' && resumeOffer(detail);
+  form.closest('dialog')?.close();
+  const commandId = crypto.randomUUID();
+  const untyped = questions.find(question => !question.id);
+  if (untyped) {
+    await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', note: answerNote(untyped, String(data[answerField(untyped)]).trim()) }, continued);
+    return;
+  }
+  work.writeBusy = true;
+  renderWork();
+  for (const [index, question] of questions.entries()) {
+    try {
+      await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/questions/${encodeURIComponent(question.id)}/answer`, { method: 'POST', body: JSON.stringify({ commandId: `${commandId}-a${index + 1}`, answer: String(data[answerField(question)]).trim() }) });
+    } catch (error) {
+      if (error.code === 'already_answered') continue;
+      work.writeBusy = false;
+      notify(error.message, true);
+      renderWork();
+      return;
+    }
+  }
+  work.writeBusy = false;
+  await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', ...(resume ? { resume: true } : {}) }, continued, message => `Your answer is stored, but the work did not continue. ${message}`);
+}
+
+function resumeDialog(detail, extra = {}) {
+  return resumeDialogMarkup(detail, resumeOffer(detail), { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), ...extra });
+}
+
+function openResume(control) {
+  const detail = currentDetail();
+  if (!detail || !answeredNotResumed(detail).length || !resumeOffer(detail)?.ready || work.writeBusy || !canAddContext()) return;
+  const dialog = openPloegDialog(resumeDialog(detail));
+  dialog.addEventListener('close', () => { (control?.isConnected ? control : $('[data-action="work-resume"]'))?.focus({ preventScroll: true }); }, { once: true });
+}
+
+async function submitResume(_data, form) {
+  const detail = currentDetail();
+  const dialog = form.closest('dialog');
+  if (!detail || form.dataset.id !== detail.item.id || !resumeOffer(detail)?.ready) { dialog?.close(); return; }
+  if (work.writeBusy) return;
+  const id = detail.item.id;
+  work.writeBusy = true;
+  dialog.innerHTML = resumeDialog(detail, { busy: true });
+  try {
+    const result = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/requeue`, { method: 'POST', body: JSON.stringify({ commandId: crypto.randomUUID(), expectedState: 'needs_human', resume: true }) });
+    work.writeBusy = false;
+    dialog.close();
+    notify(continued(result));
+  } catch (error) {
+    work.writeBusy = false;
+    dialog.innerHTML = resumeDialog(detail, { error: error.message || 'Ploeg did not answer.' });
+    return;
+  }
+  if (!visible() || work.detailId !== id) return;
+  await Promise.all([loadOverview({ fresh: true, quiet: true }).catch(() => {}), loadDetail(id, { fresh: true, quiet: true }).catch(() => {})]);
+  renderWork();
+  if (!document.activeElement || document.activeElement === document.body) focusTitle();
+}
+
+function retryDialog(detail) {
+  const entry = { ...detail.item, latestShift: detail.shifts?.[0] ?? detail.item.latestShift ?? null };
+  const options = { form: 'work-retry', demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), caution: detailReason(detail)?.caution || '' };
+  return { entry, markup: extra => retryMarkup(entry, { ...options, ...extra }) };
+}
+
+function openRetry(control) {
+  const detail = currentDetail();
+  if (!detail || !(retryable(detailReason(detail)) || answeredNotResumed(detail).length) || work.writeBusy || !canAddContext()) return;
+  const dialog = openPloegDialog(retryDialog(detail).markup());
+  dialog.querySelector('#loop-retry-note')?.focus();
+  dialog.addEventListener('close', () => { (control?.isConnected ? control : $('[data-action="work-retry"]'))?.focus({ preventScroll: true }); }, { once: true });
+}
+
+async function submitRetry(data, form) {
+  const detail = currentDetail();
+  const dialog = form.closest('dialog');
+  if (!detail || data.id !== detail.item.id) { dialog?.close(); return; }
+  if (work.writeBusy) return;
+  const id = detail.item.id;
+  const { entry, markup } = retryDialog(detail);
+  const note = String(data.note || '').trim();
+  work.writeBusy = true;
+  dialog.innerHTML = markup({ busy: true });
+  let result;
+  try {
+    result = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/requeue`, { method: 'POST', body: JSON.stringify({ commandId: crypto.randomUUID(), expectedState: detail.item.state, ...(note ? { note } : {}) }) });
+  } catch (error) {
+    work.writeBusy = false;
+    dialog.innerHTML = markup({ error: error.message || 'Ploeg did not answer.' });
+    const field = dialog.querySelector('#loop-retry-note');
+    if (field) { field.value = note; field.focus(); }
+    return;
+  }
+  work.writeBusy = false;
+  dialog.close();
+  track('work.retry');
+  notify(retryNotice(entry, result));
+  if (!visible() || work.detailId !== id) return;
+  await Promise.all([loadOverview({ fresh: true, quiet: true }).catch(() => {}), loadDetail(id, { fresh: true, quiet: true }).catch(() => {})]);
+  renderWork();
+  if (!document.activeElement || document.activeElement === document.body) focusTitle();
+}
+
+async function submitNote(data, form) {
+  const id = form.dataset.id;
+  const detail = currentDetail();
+  if (fieldError(form, 'text', writeError(data.text, noteLimit, 'Type the note.'))) return;
+  if (!id || !detail || id !== detail.item.id || work.writeBusy) return;
+  form.closest('dialog')?.close();
+  const open = (detail.shifts || []).find(shift => !shift.closedAt);
+  await sendWrite(id, 'notes', { commandId: crypto.randomUUID(), text: String(data.text).trim(), ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, result => result.demo ? result.message || 'This is the demo: the note was not stored.' : 'Saved. The next Run of this Work Item reads your note.');
+}
+
+function openTakeControl() {
+  const detail = currentDetail();
+  const user = state.bootstrap?.user;
+  const offer = detail && user ? takeControlOffer(detail, { id: user.id, role: user.role }) : null;
+  if (!offer?.enabled || work.takeOverBusy) return;
+  const dialog = openPloegDialog(takeControlDialogMarkup(detail, offer));
+  dialog.querySelector('[data-action="close-dialog"].button')?.focus();
+  dialog.addEventListener('close', () => { if (!work.takeOverBusy) $('[data-action="work-take-control"]')?.focus(); }, { once: true });
+}
+
+async function sendTakeOver(id, path, body, settled) {
+  work.takeOverBusy = true;
+  work.takeOverResult = null;
+  renderWork();
+  try {
+    const result = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/${path}`, { method: 'POST', body: JSON.stringify(body) });
+    work.takeOverResult = { id };
+    notify(settled(result));
+  } catch (error) {
+    work.takeOverResult = { id, error: error.message };
+    notify(error.message, true);
+  } finally {
+    work.takeOverBusy = false;
+    if (visible() && work.detailId === id) {
+      await Promise.all([loadOverview({ fresh: true, quiet: true }).catch(() => {}), loadDetail(id, { fresh: true, quiet: true }).catch(() => {})]);
+      renderWork();
+    }
+  }
+}
+
+async function submitTakeControl(_data, form) {
+  const id = form.dataset.id;
+  form.closest('dialog')?.close();
+  if (!id || work.takeOverBusy) return;
+  await sendTakeOver(id, 'take-over', { commandId: crypto.randomUUID(), ...(form.dataset.shift ? { expectedShiftId: form.dataset.shift } : {}), ...(form.dataset.actFor ? { actFor: form.dataset.actFor } : {}) }, result => result.takeOver?.replayed ? 'Ploeg had already asked the Run to stop.' : 'Asked. The Run stops at its next safe point, then the Work Item waits for you.');
+}
+
+async function submitHandBack(data, form) {
+  const id = form.dataset.id;
+  const note = String(data.note ?? '').trim();
+  if (fieldError(form, 'note', note.length > 4096 ? 'A note is at most 4096 characters.' : '')) return;
+  if (!id || work.takeOverBusy) return;
+  await sendTakeOver(id, 'hand-back', { commandId: crypto.randomUUID(), ...(note ? { note } : {}) }, result => result.demo ? 'This is the demo: nothing restarted.' : `Handed back. Ploeg resumes Round ${result.fromRound} on the same branch.`);
+}
+
 function traceData() {
   return work.trace?.id === work.detailId ? work.trace.data : null;
 }
@@ -685,7 +1496,7 @@ async function submitTraceStep(data, form) {
   } finally {
     work.traceBusy = false;
     if (visible() && work.detailId === id) {
-      await Promise.all([loadTrace(id, { fresh: true }), loadCard(id, { fresh: true })]);
+      await Promise.all([loadTrace(id, { fresh: true }), loadCard(id, { fresh: true }), loadStream(id, { fresh: true })]);
       renderWork();
       $('#work-trace-result')?.focus();
     }
@@ -707,9 +1518,8 @@ function motion() {
 function jumpToRun(button) {
   const run = document.getElementById(`work-run-${button.dataset.id}`);
   if (!run) return;
-  const more = run.closest('details:not(.work-run)');
-  if (more) more.open = true;
-  run.open = true;
+  track(button.closest('.lv-fp') ? 'work.run_opened_from_flight' : 'work.run_opened');
+  openRun(run);
   run.scrollIntoView({ block: 'start', behavior: motion() });
   run.querySelector('summary')?.focus({ preventScroll: true });
 }
@@ -732,9 +1542,18 @@ function openLinkOut() {
   return true;
 }
 
+function openSibling(rows, step) {
+  const selected = rows.findIndex(row => row.dataset.id === String(work.detailId));
+  const next = rows[selected === -1 ? 0 : selected + step];
+  if (!next?.href) return false;
+  location.hash = new URL(next.href).hash;
+  return true;
+}
+
 function moveRow(step) {
   const rows = [...document.querySelectorAll('.work-list-pane [data-work-row]')];
   if (!rows.length) return false;
+  if (work.detailId) return openSibling(rows, step);
   const current = rows.indexOf(document.activeElement);
   const selected = rows.findIndex(row => row.getAttribute('aria-current') === 'true');
   const from = current !== -1 ? current : selected;
@@ -761,8 +1580,9 @@ function workKeys(event) {
 
 /**
  * Work: the Work Items of one Team or all Teams by lane (`#work?lane=&team=`, the Team remembered per browser),
- * and one Work Item's decision, evidence and history (`#work/<id>`), beside the list on wide screens. Refreshes
- * every 30 s while on screen without dropping pages loaded with Load more. `j`/`k` move between rows, `o` opens
+ * and one Work Item's decision, evidence and history (`#work/<id>`), full width in place of the list. Refreshes
+ * every 30 s while on screen without dropping pages loaded with Load more. `j`/`k` move between rows, or open the
+ * next or previous Work Item while one is open, `o` opens
  * the pull request or tracker task, Esc closes.
  */
 export default {
@@ -780,21 +1600,48 @@ export default {
     'work-copy-run': copyRunLink,
     'work-copy-ref': copyRef,
     'work-checkout': () => openCheckout(),
+    'work-agents-window': control => openAgentsWindow(control, state.ploegDetail?.item?.title),
     'work-copy-command': copyCommand,
     'work-cancel': () => work.cancelBusy ? null : openCancel(),
+    'work-session-close': control => sessionAction(control, 'close-work-item', 'Closed. The Work Item has left Needs you; its session and history stay.'),
     'work-brief': () => toggleBrief(),
     'work-run': jumpToRun,
+    'work-stream-zoom': zoomStream,
+    'work-tracks-whole': () => zoomTracks(null),
+    'work-run-logs-retry': retryRunLogs,
+    'work-run-log-level': setLogLevel,
+    'work-run-log-toggle': toggleLogDisplay,
+    'work-run-log-range': setLogRange,
+    'work-run-log-clear': clearLogFilters,
+    'work-run-log-download': downloadRunLog,
+    'work-run-transcript-retry': retryRunTranscript,
+    'work-run-judge-wrong': judgeWrong,
+    'work-tripwire-verdict': tripwireVerdict,
     'work-section': jumpToSection,
     'work-context-add': () => openContext(),
+    'work-ask-open': () => openAsk(),
+    'work-answer-open': () => openAnswer(),
+    'work-resume': control => openResume(control),
+    'work-retry': openRetry,
+    'work-note-open': () => openNote(),
+    'work-take-control': () => openTakeControl(),
+    'work-fire-routine': fireRoutine,
+    'work-ask-model': askModelAnyway,
+    'work-ask-again': askAgain,
+    'work-actions-retry': () => { if (work.detailId) { work.actions = null; renderWork(); void loadActions(work.detailId); } },
+    'work-actions-export': exportActions,
     'trace-propose': openPropose,
     'trace-evolved': openEvolved,
     'trace-confirm': openCrackStep('confirm'),
     'trace-dispute': openCrackStep('dispute'),
     'trace-resolve': openCrackStep('resolve'),
   },
-  forms: { 'trace-step': submitTraceStep, 'work-context': submitContext },
+  forms: { 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-note': submitNote, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
+  inputs: { '[data-run-log-search]': searchRunLog },
   changes: {
     '#ploeg-team': changeTeam,
+    '#app .lv-unified .lv-desk-radio': keepTab,
+    '#app .lv-unified .lv-intent-radio': keepIntent,
   },
   keys: [workKeys],
 };

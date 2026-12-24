@@ -1,27 +1,39 @@
+import { defaultWorkspaceRetentionDays } from './runtime/retention.ts';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Store, adoptRenamedDatabase } from './store.ts';
+import { Store, adoptRenamedDatabase, storeKeyFromEnvironment } from './store.ts';
 import { Engine } from './engine.ts';
 import { DemoRuntime } from './runtime/demo.ts';
+import { seedDemoProject } from './demo-project.ts';
 import { OpenCodeRuntime } from './runtime/opencode.ts';
 import { CommandRuntime } from './runtime/command.ts';
 import { WorkspaceManager } from './runtime/workspace.ts';
-import { WorkerRelay } from './runtime/relay.ts';
+import { WorkerRelay, storedCredentials } from './runtime/relay.ts';
 import { AgentHost } from './ahp/host.ts';
 import { LiteLLMBroker } from './broker.ts';
 import { Links } from './links.ts';
 import { Oidc } from './oidc.ts';
-import { buildServer } from './http.ts';
-import { loadConfig } from './config.ts';
+import { localLoginEnabled } from './auth.ts';
+import { applicationVersion, buildServer } from './http.ts';
+import { PloegClient } from './ploeg.ts';
+import { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
+import { loadConfig, requirePloegExecution } from './config.ts';
+import { knownSecrets } from './redaction.ts';
+import { TrackerConnections } from './tracker-connections.ts';
+import { ErrorReporter } from './error-reports.ts';
 import type { AppConfig, AgentRuntime, RuntimeKind } from './types.ts';
 
-export async function createApplication(config: AppConfig, options: { runtimes?: Map<RuntimeKind, AgentRuntime> } = {}) {
+export async function createApplication(config: AppConfig, options: { runtimes?: Map<RuntimeKind, AgentRuntime> | ((relay: WorkerRelay) => Map<RuntimeKind, AgentRuntime>) } = {}) {
   const databasePath = join(config.dataDir, 'unfold.sqlite');
   const adopted = adoptRenamedDatabase(databasePath);
   if (adopted) console.error(JSON.stringify({ level: 'info', event: 'store.renamed', message: `Moved the database from ${adopted} to ${databasePath}.` }));
-  const store = new Store(databasePath);
-  const runtimes = options.runtimes || new Map<RuntimeKind, AgentRuntime>();
-  const relay = new WorkerRelay();
+  const store = new Store(databasePath, { key: storeKeyFromEnvironment() });
+  const connections = new TrackerConnections(store, config, { enforced: config.tenancy?.enforce === true });
+  connections.sync();
+  if (config.mode === 'demo') seedDemoProject(connections.projects, new Date().toISOString());
+  const errors = new ErrorReporter(config.errorReports, knownSecrets(config));
+  const relay = new WorkerRelay(storedCredentials(store));
+  const runtimes = typeof options.runtimes === 'function' ? options.runtimes(relay) : options.runtimes || new Map<RuntimeKind, AgentRuntime>();
   if (!options.runtimes) {
     if (config.mode === 'demo') runtimes.set('demo', new DemoRuntime(config));
     else {
@@ -32,38 +44,89 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
   }
   const broker = config.mode === 'live' && config.litellm?.masterKey && !config.execution ? new LiteLLMBroker(config.litellm) : undefined;
   const links = new Links(store, config);
-  const engine = new Engine(store, config, runtimes, broker, links);
-  engine.recover();
-  const agentHost = new AgentHost(config, store, engine);
-  const { server, closeStreams } = buildServer(config, store, engine, [...runtimes.keys()], relay, agentHost, links, new Oidc(config));
+  const versionProbe = new PloegClient(config);
+  const ploegCompatibility = config.ploeg && !versionProbe.isDemo ? new PloegCompatibilityMonitor(() => versionProbe.served(), applicationVersion) : undefined;
+  const engine = new Engine(store, config, runtimes, broker, links, ploegCompatibility);
+  const recoveredSessions = engine.recover();
+  const agentHost = new AgentHost(config, store, engine, ploegCompatibility);
+  const { server, cards, tripwire, closeStreams, stopInsight, reports } = buildServer(config, store, engine, [...runtimes.keys()], relay, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
   server.on('upgrade', (req, socket, head) => { if (!agentHost.handleUpgrade(req, socket, head)) socket.destroy(); });
   let closed = false;
+  const cardTimers: NodeJS.Timeout[] = [];
+  function startCardSweeps() {
+    if (!cards) return;
+    const sweep = () => { void cards.sweep().catch(error => console.error(JSON.stringify({ level: 'warn', event: 'cards.sweep_failed', message: String(error?.message ?? error).slice(0, 200) }))); };
+    cardTimers.push(setTimeout(sweep, 30_000).unref(), setInterval(sweep, 300_000).unref());
+  }
+  function startVolumeRetention() {
+    if (config.mode !== 'live' || !config.kubernetes || (config.kubernetes.workspaceRetentionDays ?? defaultWorkspaceRetentionDays) <= 0) return;
+    const sweep = () => { void engine.releaseRetainedVolumes().then(result => { if (result.released.length || result.failed.length) console.log(JSON.stringify({ level: 'info', event: 'workspace.volume_retention', released: result.released.length, failed: result.failed.length })); }, error => console.error(JSON.stringify({ level: 'warn', event: 'workspace.volume_retention_failed', message: String(error?.message ?? error).slice(0, 200) }))); };
+    cardTimers.push(setTimeout(sweep, 600_000).unref(), setInterval(sweep, 3_600_000).unref());
+  }
   async function close() {
     if (closed) return;
     closed = true;
+    for (const timer of cardTimers) clearTimeout(timer);
     agentHost.close();
     closeStreams();
+    stopInsight();
+    ploegCompatibility?.stop();
     await engine.shutdown();
-    if (server.listening) await new Promise<void>((done) => { server.close(() => done()); server.closeIdleConnections(); });
+    relay.close();
+    if (server.listening) await new Promise<void>((done) => {
+      const sweep = setInterval(() => server.closeIdleConnections(), 50);
+      server.close(() => { clearInterval(sweep); done(); });
+      server.closeIdleConnections();
+    });
     store.close();
+    await errors.flush();
   }
-  return { server, store, engine, agentHost, close };
+  return { server, store, engine, connections, agentHost, reports, errors, tripwire, ploegCompatibility, close, startCardSweeps, startVolumeRetention, recoveredSessions };
+}
+
+export const shutdownDeadlineMs = 10_000;
+
+/** Runs `close` and settles at whichever comes first: `close` finishing, or `deadlineMs` passing. */
+export async function closeWithin(close: () => Promise<void>, deadlineMs: number): Promise<'closed' | 'deadline'> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<'deadline'>(done => { timer = setTimeout(() => done('deadline'), deadlineMs); });
+  try { return await Promise.race([close().then(() => 'closed' as const), deadline]); }
+  finally { clearTimeout(timer); }
+}
+
+async function stopProcess(close: () => Promise<void>) {
+  const outcome = await closeWithin(close, shutdownDeadlineMs).catch((error: unknown) => {
+    console.error(JSON.stringify({ level: 'error', event: 'server.shutdown_failed', message: String((error as Error)?.message ?? error).slice(0, 300) }));
+    return 'failed' as const;
+  });
+  if (outcome === 'deadline') console.error(JSON.stringify({ level: 'warn', event: 'server.shutdown_deadline', deadlineMs: shutdownDeadlineMs, message: `Shutdown did not finish within ${shutdownDeadlineMs / 1000} seconds; exiting. Sessions were already marked interrupted or left to reconnect.` }));
+  process.exit(outcome === 'closed' ? 0 : 1);
 }
 
 async function main() {
   const config = loadConfig();
-  if (config.mode === 'live' && !config.repositories.length) throw new Error('Configure at least one repository with --config config/live.example.json. For the credential-free demonstration, run npm run demo.');
+  requirePloegExecution(config);
   const app = await createApplication(config);
-  if (config.mode === 'live' && !app.store.getUserByName(config.auth.bootstrapName)) {
+  if (config.mode === 'live' && localLoginEnabled(config) && !app.store.getUserByName(config.auth.bootstrapName)) {
     await app.close();
     throw new Error('Set UNFOLD_ADMIN_PASSWORD to a password of at least 12 characters for the first launch, or create an account with npm run user:add.');
   }
+  app.startCardSweeps();
+  app.startVolumeRetention();
+  app.tripwire.start();
+  app.ploegCompatibility?.start();
   app.server.listen(config.port, config.host, () => {
     const address = app.server.address();
     const port = typeof address === 'object' && address ? address.port : config.port;
-    console.log(JSON.stringify({ level: 'info', event: 'server.ready', mode: config.mode, url: config.baseUrl || `http://${config.host}:${port}`, message: config.mode === 'demo' ? 'Local demonstration. Real code verification; no model calls.' : 'Authenticated remote agent workbench.' }));
+    console.log(JSON.stringify({ level: 'info', event: 'server.ready', mode: config.mode, bootMs: Math.round(performance.now()), recoveredSessions: app.recoveredSessions, url: config.baseUrl || `http://${config.host}:${port}`, message: config.mode === 'demo' ? 'Local demonstration. Real code verification; no model calls.' : 'Authenticated remote agent workbench.' }));
   });
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void app.close().then(() => process.exit(0)); });
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void stopProcess(app.close); });
+  process.on('unhandledRejection', reason => app.errors.capture(reason, { level: 'error', tags: { feature: 'process', source: 'unhandledRejection' } }));
+  process.on('uncaughtException', error => {
+    console.error(JSON.stringify({ level: 'error', event: 'process.crashed', message: String(error?.message ?? error).slice(0, 300) }));
+    app.errors.capture(error, { level: 'fatal', tags: { feature: 'process', source: 'uncaughtException' } });
+    void app.errors.flush().finally(() => process.exit(1));
+  });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

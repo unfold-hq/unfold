@@ -7,8 +7,8 @@ const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 function session(overrides: Record<string, unknown> = {}) {
   return {
-    id: 's1', title: 'Fix rounding', objective: 'Fix it', repositoryId: 'order-service', crewId: 'delivery', runtime: 'opencode', placement: 'docker', approval: 'manual',
-    ownerId: 'u1', ownerName: 'Ryan', status: 'running', budgetUsd: 5, spentUsd: 0.2, costStatus: 'pending', createdAt: '2026-09-10T10:00:00.000Z', updatedAt: '2026-09-10T10:05:00.000Z', branch: 'unfold/s1',
+    id: 's1', title: 'Fix rounding', objective: 'Fix it', repositoryId: 'order-service', teamId: 'delivery', runtime: 'opencode', placement: 'docker', approval: 'manual',
+    ownerId: 'u1', ownerName: 'Ryan', status: 'running', budgetUsd: 5, spentUsd: 0.2, costStatus: 'observed', createdAt: '2026-09-10T10:00:00.000Z', updatedAt: '2026-09-10T10:05:00.000Z', branch: 'unfold/s1',
     runs: [
       { id: 'r1', roleId: 'engineer', roleName: 'Engineer', mode: 'write', status: 'completed', startedAt: '2026-09-10T10:00:00.000Z', finishedAt: '2026-09-10T10:02:00.000Z', costUsd: 0.1 },
       { id: 'r2', roleId: 'analyst', roleName: 'Analyst', mode: 'read', status: 'completed', startedAt: '2026-09-10T10:02:00.000Z', finishedAt: '2026-09-10T10:03:00.000Z', costUsd: 0.05 },
@@ -95,10 +95,10 @@ test('run.started renders the brief this role received and run.finished shows ro
   assert.equal(violated.withClass('system-text')[0]?.textContent, 'Gateway policy: claude answered by openai/us-east');
 });
 
-test('crew labels distinguish implementation, analysis and the final independent review', () => {
+test('team labels distinguish implementation, analysis and the final independent review', () => {
   const current = session();
   assert.deepEqual(plain(current.runs.map(run => view.runLabel(current, run))), ['implementation', 'analysis', 'independent review']);
-  const strip: StubElement = view.crewStrip(current);
+  const strip: StubElement = view.roleStrip(current);
   assert.deepEqual(plain(strip.withClass('run-meta').map(node => node.textContent.split(' · ')[0])), ['Implementation', 'Analysis', 'Independent review']);
 });
 
@@ -111,7 +111,7 @@ test('the situation counts only the final read role as a reviewer', () => {
   assert.equal(view.situation(completed)[0], 'Required reviewers approved (1 of 1).');
   const policy = session({ status: 'failed', failure: { category: 'policy_violation', stage: 'execution', message: 'A model request left the providers this workbench allows.', remediation: 'Check the gateway route.', promptAcceptance: 'accepted', automaticRetry: false } });
   assert.equal(view.situation(policy)[0], 'Gateway policy failed: A model request left the providers this workbench allows.');
-  assert.equal(view.failureNotice(policy).find('strong')[0]?.textContent, 'Gateway policy needs attention');
+  assert.equal(view.failureNotice(policy).find('strong')[0]?.textContent, 'Gateway policy failed');
 });
 
 test('the gateway tab summarises attribution and lists every request with its flags', () => {

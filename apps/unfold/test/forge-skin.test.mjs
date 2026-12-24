@@ -19,8 +19,8 @@ const folder = new URL('../public/cards/skins/forge/', import.meta.url);
 function card(extra = {}) {
   return {
     workItemId: '138', title: 'Retry sandbox claims that never become ready', externalRef: 'VIK-1612', url: '', team: 'unfold-core',
-    target: { forge: 'forgejo', owner: 'webgrip', repo: 'glide' }, style: { skin: 'forge', theme: null }, state: 'merged',
-    rarity: null, finish: 'matte', grade: null, condition: null, steward: { name: 'ryan', source: 'merged_by' }, roster: [], crew: [{ role: 'builder', writes: true, runs: 3 }],
+    target: { forge: 'forgejo', owner: 'acme', repo: 'unfold' }, style: { skin: 'forge', theme: null }, state: 'merged',
+    rarity: null, finish: 'matte', grade: null, condition: null, steward: { name: 'ryan', source: 'merged_by' }, roster: [], roles: [{ role: 'builder', writes: true, runs: 3 }],
     plays: [{ number: 57, url: '', state: 'merged', mergedAt: '2026-01-01T09:00:00Z', mergedBy: 'ryan', additions: 214, deletions: 38, changedFiles: 6, ci: null, reviews: [] }],
     totals: { costUsd: 0.58, authorizedUsd: 2, costStatus: 'observed', usageComplete: true, runs: 3, rounds: 2, firstRunAt: null, lastRunAt: null },
     events: [], demo: false, ...extra,
@@ -69,8 +69,8 @@ test('the forge paints the same facts as every skin: demo cards spend nothing an
   assert(!JSON.stringify(demo).includes('US$'), 'a demo card paints no amount');
   const observed = faceFacts(cardView(card(), { now }));
   assert.deepEqual([observed.coin.top, observed.coin.main], ['US$', '0,58']);
-  assert.equal(observed.sub, 'webgrip/glide · Round 2');
-  assert.deepEqual(observed.rows.map(([label]) => label), ['Crew', 'Plays', 'Diff', 'Run time', 'Live']);
+  assert.equal(observed.sub, 'acme/unfold · Round 2');
+  assert.deepEqual(observed.rows.map(([label]) => label), ['Roles', 'Plays', 'Diff', 'Run time', 'Live']);
   assert.equal(observed.rows[2][1], '+214 −38 · 6 files');
   assert.equal(observed.grade, null);
   assert.deepEqual(observed.steward, { signed: true, name: 'ryan', detail: 'Merged the pull request' });

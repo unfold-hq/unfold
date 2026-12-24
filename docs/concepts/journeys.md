@@ -3,12 +3,12 @@ type: explanation
 audience: [owner, contributor, operator, agent]
 owner: unfold
 last_verified: 2026-09-29
-verified_by: "source read of apps/ploeg (pkg/httpapi, pkg/shiftengine, pkg/store, cmd/ploegd), apps/unfold/src and .forgejo/workflows at 050fa3b; homelab-cluster main at 432fc0d4; read-only kubectl in namespace ploeg on 2026-09-29. On 2026-09-30 the Unfold navigation and Cancel Work Item were re-read in apps/unfold/public/shell.js, public/ploeg.js, public/views/work.js, src/http.ts and src/ploeg.ts at 68c90cf on feat/unfold-redesign"
+verified_by: "source read of apps/ploeg (pkg/httpapi, pkg/shiftengine, pkg/store, cmd/ploegd), apps/unfold/src and .forgejo/workflows at 050fa3b; cluster repository main at 432fc0d4; read-only kubectl in namespace ploeg on 2026-09-29. On 2026-09-30 the Unfold navigation and Cancel Work Item were re-read in apps/unfold/public/shell.js, public/ploeg.js, public/views/work.js, src/http.ts and src/ploeg.ts at 68c90cf on feat/unfold-redesign"
 ---
 
 # Journeys
 
-Five end-to-end paths through Unfold, each from the point of view of the person who starts it. [Inside a Run](inside-a-run.md) zooms into the Run box that appears in several of them. The [glossary](../reference/glossary.md) defines Work Item, Shift, Round, Role, Run, Team and Lease.
+Five end-to-end paths through Unfold, each from the point of view of the person who starts it. These are the technical paths a Work Item takes; who uses Unfold and the journeys they need are on [Users and their journeys](users-and-journeys.md). [Inside a Run](inside-a-run.md) zooms into the Run box that appears in several of them. The [glossary](../reference/glossary.md) defines Work Item, Shift, Round, Role, Run, Team and Lease.
 
 | Journey | Starts with | Ends with |
 | --- | --- | --- |
@@ -65,34 +65,35 @@ sequenceDiagram
 
 ## B. Merge to production
 
-A change to Unfold itself becomes a signed release in CI. It reaches the cluster only when a commit in `webgrip/homelab-cluster` pins it. Unfold never changes production itself. Since [ADR-0019](../adr/adr-0019-unfold-pins-ploeg-from-its-own-repository-and-releases-only-vloer.md) an Unfold release carries only the Unfold application; Ploeg releases from [github.com/ploeg-hq/ploeg](https://github.com/ploeg-hq/ploeg) and reaches the cluster through its own pin.
+A change to Unfold itself becomes a signed release in CI. It reaches the cluster only when a commit in the operator's cluster repository pins it. Unfold never changes production itself. Since [ADR-0019](../adr/adr-0019-unfold-pins-ploeg-from-its-own-repository-and-releases-only-its-application.md) an Unfold release carries only the Unfold application; Ploeg releases from [github.com/ploeg-hq/ploeg](https://github.com/ploeg-hq/ploeg) and reaches the cluster through its own pin.
 
 ```mermaid
 sequenceDiagram
     actor Dev as You or an agent
-    participant FJ as Forgejo (unfold)
-    participant CI as Forgejo Actions
-    participant H as Harbor
-    participant GH as GitHub / GHCR
-    participant HC as homelab-cluster
+    participant GH as GitHub (unfold-hq/unfold)
+    participant CI as GitHub Actions
+    participant R as GHCR and Open VSX
+    participant HC as cluster repository
     participant Flux
-    Dev->>FJ: merge to development
-    FJ->>CI: on_source_change.yml
-    CI->>CI: verify, release policy, demo smoke
-    CI->>FJ: semantic-release: tag unfold-v0.x.y-rc.N, Forgejo release
-    FJ->>CI: on_release_published.yml
-    CI->>H: build images, CVE gate (grype + VEX), cosign sign, charts
-    CI->>GH: copy images and charts, draft release, attach assets, publish
+    Dev->>GH: merge to development
+    GH->>CI: on_source_change.yml
+    CI->>CI: verify
+    GH->>CI: on_release_train.yml, hourly
+    CI->>CI: verify the development head, release policy
+    CI->>GH: semantic-release: tag unfold-v0.x.y-rc.N, draft release
+    CI->>CI: dispatch on_release_published.yml at the tag
+    CI->>R: build images, CVE gate (grype + VEX), keyless cosign, chart, extension
+    CI->>GH: verify every artifact, attach evidence, publish the release
     Dev->>HC: pin chart tag+digest and image digest (Renovate PR or by hand)
     HC->>Flux: main changes
     Flux->>Flux: OCIRepository + HelmRelease upgrade in namespace ploeg
 ```
 
-1. **Validate.** A push to `development` runs [`on_source_change.yml`](../../.forgejo/workflows/on_source_change.yml): Unfold's gates, Ploeg's own gates at the pinned commit, the check that the pin is on Ploeg's `main`, and the release policy.
-2. **Version.** When `UNFOLD_RELEASES_ENABLED` is `true`, semantic-release reads the commits under `apps/`, tags `unfold-v0.x.y-rc.N` and creates the Forgejo release. `fix:` and `feat:` commits cut a release; `docs:` and `chore:` do not. Only zero-major release candidates are allowed ([ADR-0028](../../apps/ploeg/docs/adrs/0028-automatic-releases-stay-zero-major-candidates.md)).
-3. **Build, gate, sign.** The published release triggers [`on_release_published.yml`](../../.forgejo/workflows/on_release_published.yml). Each image is built once in Harbor, held to its application's CVE budget with grype and OpenVEX statements, then signed and attested with cosign. Unfold's Helm chart is published to Harbor.
-4. **Distribute.** [`publish_release.py`](../../scripts/publish_release.py) copies the signed images and charts to Forgejo and GHCR, verifies digests, creates a draft GitHub release, attaches the assets and then publishes it without marking it latest. GitHub receives the source through a push mirror ([Source and artifacts](../operations/artifacts.md)).
-5. **Pin.** Production state lives in `homelab-cluster`. The Ploeg chart is pinned by tag and digest in its [OCIRepository](https://forgejo.webgrip.dev/webgrip/homelab-cluster/src/branch/main/kubernetes/apps/ploeg/ploeg/app/ocirepository.yaml), and the `ploegd` image by digest in the HelmRelease. A Renovate rule groups one Unfold release, both charts and three images, into one pull request, without automerge. The pins from `0.4.0-rc.2` to `0.4.0-rc.11` were committed by hand. Releases up to `0.4.0-rc.35` also carried Ploeg; moving production to Ploeg's own `ghcr.io/ploeg-hq` releases is a separate `homelab-cluster` change.
+1. **Validate.** A push to `development` runs [`on_source_change.yml`](../../.github/workflows/on_source_change.yml): Unfold's gates, the contract tests and managed qualification against the pinned Ploeg release, the check that the pin is a published Ploeg release, and the release policy.
+2. **Version.** When `UNFOLD_RELEASES_ENABLED` is `true`, the hourly [release train](../operations/ci.md#the-release-train) runs the same checks on the development head and, if `development` has not moved since, semantic-release reads the commits under `apps/`, tags `unfold-v0.x.y-rc.N` and files a draft GitHub release. `fix:` and `feat:` commits cut a release; `docs:` and `chore:` do not. Only zero-major release candidates are allowed ([ADR-0028](../../apps/ploeg/docs/adrs/0028-automatic-releases-stay-zero-major-candidates.md)).
+3. **Build, gate, sign.** The release job dispatches [`on_release_published.yml`](../../.github/workflows/on_release_published.yml) at the tag. Each image is built once, straight into `ghcr.io/unfold-hq`, held to its application's CVE budget with grype and OpenVEX statements, then signed keyless and attested with cosign. Unfold's Helm chart is published to `oci://ghcr.io/unfold-hq/charts/unfold` and the extension to Open VSX.
+4. **Distribute.** [`publish_release.py`](../../scripts/publish_release.py) verifies every artifact anonymously, attaches the evidence to the draft GitHub release and then publishes it without marking it latest ([Source and artifacts](../operations/artifacts.md)).
+5. **Pin.** Production state lives in the operator's cluster repository. Ploeg runs inside the Unfold release: the Unfold chart is pinned by tag and digest in its OCIRepository, and its HelmRelease takes `ploegd` from Ploeg's own `ghcr.io/ploeg-hq` images through Harbor. Renovate opens one pull request per Unfold release in the cluster repository, which merges it when its checks pass. The pins from `0.4.0-rc.2` to `0.4.0-rc.11` were committed by hand, and releases up to `0.4.0-rc.35` also carried Ploeg.
 6. **Apply.** Flux reconciles the change and Helm upgrades the release. On 2026-09-29 the cluster ran `0.4.0-rc.11`.
 
 [CI and releases](../operations/ci.md) covers the workflows and gates in detail.
@@ -107,14 +108,14 @@ sequenceDiagram
     participant VS as Unfold server
     participant P as ploegd
     participant LL as LiteLLM
-    You->>VS: new session: repository, crew, objective, budget
+    You->>VS: new session: repository, Team, objective, budget
     You->>VS: Start
     VS->>P: POST /api/v1/operator/executions (admit)
     P->>P: operator-owned Work Item, Shift, operator Run, Lease
     VS->>P: POST /operator/executions/{id}/credential
     P->>LL: mint key within the consumer's budget
     P-->>VS: key
-    VS->>LL: Unfold's own engine runs the crew
+    VS->>LL: Unfold's own engine runs the Team
     VS->>P: commands: heartbeat, report
     You->>VS: Cancel
     VS->>P: command cancel
@@ -122,8 +123,8 @@ sequenceDiagram
 ```
 
 * **Admission.** Unfold asks Ploeg to admit an Operator Execution with its operator token ([`execution-authority.ts`](../../apps/unfold/src/execution-authority.ts)). Ploeg records a Work Item marked operator-owned, a Shift, an `operator` Run and a Lease, so its budget and audit cover the session. In production Unfold executes for the `unfold` Team, the `unfold` consumer's budget ceiling is US$0.25, and the `unfold`/`operator` key policy allows `deepseek-chat` for 10 minutes.
-* **Execution.** The crew then runs inside the Unfold application, not in a Ploeg worker. Moving it to `ploeg-worker` is the [proposed front-end migration](../../apps/unfold/docs/ploeg-front-end.md).
-* **No fallback.** A session Ploeg was asked to manage never runs standalone. If Ploeg is unreachable, Unfold interrupts it and tries to block the key ([`engine.ts`](../../apps/unfold/src/engine.ts)). Unfold's standalone broker still exists in the code until ADR-0002 lands.
+* **Execution.** The Team then runs inside the Unfold application, not in a Ploeg worker. Moving it to `ploeg-worker` is the [proposed front-end migration](../../apps/unfold/docs/ploeg-front-end.md).
+* **No fallback.** A session Ploeg was asked to manage never runs standalone. If Ploeg is unreachable, Unfold interrupts it and tries to block the key ([`engine.ts`](../../apps/unfold/src/engine.ts)). A live Unfold without Ploeg execution refuses to start; the standalone broker code stays, unreachable from start-up, until ADR-0002 lands.
 * **Watching tracker work.** Unfold opens on **Now**, which lists what waits on you across your Teams. **Work**, **Proposed**, **Runs**, **Activity** and **Insights** read Teams, Work Items, Runs and events through the operator API ([`ploeg.ts`](../../apps/unfold/src/ploeg.ts)). On a Work Item's page, operators and administrators have **Cancel Work Item**. After a confirmation it calls journey D's operator cancel through Unfold's `POST /api/ploeg/work-items/{id}/cancel` and shows what Ploeg reports it stopped. The demo cancels nothing and says so ([HTTP contract](../../apps/unfold/docs/contracts/api.md#cancel)).
 
 The [managed execution guide](../workflows/managed-execution.md) sets this up, and the [local demo](../workflows/local-demo.md) runs it without spending anything.

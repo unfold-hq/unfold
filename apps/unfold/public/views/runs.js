@@ -7,16 +7,23 @@ import { runOutcomes, runStates } from '../core/states.js';
 import { plural } from '../core/format.js';
 import { live } from '../core/live.js';
 import { shell } from '../shell.js';
+import { onCountsChange } from '../core/counts.js';
+import { autoPages, reachesStart, runInRange, runSpan } from '../controls/range-filter.js';
+import { listRangeControl } from './time-range-control.js';
 import { editing, enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegHelpers, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
+
+let range = null;
+const unfolded = new Set();
 
 function renderRuns() {
   const view = state.ploegRuns;
   const actions = refreshButton({ busy: view.mode === 'reset' || view.mode === 'refresh', shown: Boolean(view.runs) || !view.error });
-  renderHtml(shell(runsMarkup(view, state.ploegTeams || [], ploegHelpers()), { title: 'Runs', subtitle: 'Each Run is one Role working once on a Work Item. Running work first, then newest.', actions }));
+  const shown = { ...view, stopped: state.stoppedWork, unfolded, ...(range ? { range: range.resolved(), rangeControl: range.markup(), rangeFilling: view.filling } : {}) };
+  renderHtml(shell(runsMarkup(shown, state.ploegTeams || [], ploegHelpers()), { title: 'Runs', subtitle: 'Each Run is one Role working once on a Work Item. Running work first, then newest.', actions }));
 }
 
 function query(view, { before, fresh } = {}) {
-  const params = new URLSearchParams(Object.entries(runFilter(view.filter)).filter(([, value]) => value));
+  const params = new URLSearchParams(Object.entries(runFilter(view.filter)).filter(([key, value]) => value && key !== 'since'));
   if (before) params.set('before', before);
   if (fresh) params.set('refresh', '1');
   return params;
@@ -83,10 +90,48 @@ async function poll() {
   if (ploegVisible('runs') && (signature(view) !== before || (running && !editing()))) renderRuns();
 }
 
+function toggleFold(button) {
+  const id = button?.dataset.workItem;
+  if (!id) return;
+  if (unfolded.has(id)) unfolded.delete(id); else unfolded.add(id);
+  renderRuns();
+}
+
+function keepInHash() {
+  history.replaceState(null, '', `#${buildHash('runs', { ...state.ploegRuns.filter, ...range?.query() })}`);
+}
+
+async function fillRange() {
+  const view = state.ploegRuns;
+  const request = state.ploegRequest;
+  view.filling = true;
+  try {
+    for (let pages = 0; pages < autoPages; pages++) {
+      const resolved = range?.resolved();
+      if (!resolved || !view.runs || !view.nextBefore || request !== state.ploegRequest || reachesStart(view.runs, run => runSpan(run, Date.now()).start, resolved, Boolean(view.nextBefore))) break;
+      const cursor = view.nextBefore;
+      await loadOlder();
+      if (view.nextBefore === cursor) break;
+    }
+  } finally {
+    view.filling = false;
+    if (ploegVisible('runs')) renderRuns();
+  }
+}
+
+async function changeRange() {
+  keepInHash();
+  renderRuns();
+  await fillRange();
+  const view = state.ploegRuns;
+  const resolved = range?.resolved();
+  if (ploegVisible('runs') && view.runs && resolved) announce(`${plural(view.runs.filter(run => runInRange(run, resolved, Date.now())).length, 'Run')} in this time range`);
+}
+
 async function filterRuns(field, element) {
-  state.ploegRuns.filter = runFilter({ ...state.ploegRuns.filter, [field]: element.value });
-  history.replaceState(null, '', `#${buildHash('runs', state.ploegRuns.filter)}`);
-  const loading = loadRuns('reset');
+  state.ploegRuns.filter = runFilter({ ...state.ploegRuns.filter, [field]: element.value, since: field === 'state' ? '' : state.ploegRuns.filter.since });
+  keepInHash();
+  const loading = loadRuns('reset').then(fillRange);
   const request = state.ploegRequest;
   await loading.catch(() => {});
   const view = state.ploegRuns;
@@ -96,21 +141,27 @@ async function filterRuns(field, element) {
 
 async function enterRuns({ query: hash = {} } = {}) {
   enterPloegView('runs');
-  state.ploegRuns.filter = runFilter({ team: hash.team, state: Object.hasOwn(runStates, hash.state ?? '') ? hash.state : '', outcome: Object.hasOwn(runOutcomes, hash.outcome ?? '') ? hash.outcome : '' });
+  unfolded.clear();
+  state.ploegRuns.filter = runFilter({ team: hash.team, state: Object.hasOwn(runStates, hash.state ?? '') ? hash.state : '', outcome: Object.hasOwn(runOutcomes, hash.outcome ?? '') ? hash.outcome : '', since: hash.since });
+  range?.picker.destroy();
+  range = listRangeControl('runs-range', hash, () => void changeRange());
   if (state.ploegTeams === null) void loadPloegTeams();
-  return await loadRuns('reset');
+  const loaded = await loadRuns('reset');
+  void fillRange();
+  return loaded;
 }
 
+onCountsChange(() => { if (ploegVisible('runs') && !editing() && state.ploegRuns.runs?.some(run => run.state === 'running')) renderRuns(); });
 onPloegReload('runs', () => loadRuns(state.ploegRuns.runs ? 'refresh' : 'reset'));
 live.register('runs', { interval: 30000, refresh: liveRefresh('runs', poll, () => state.ploegRuns.error) });
 
-/** Runs: the Run history across your Teams, running work first, filtered by Team, state and outcome (`#runs?team=&state=&outcome=`). Refreshes every 30 seconds. */
+/** Runs: the Run history across your Teams, running work first, filtered by Team, state and outcome and by a time range (`#runs?team=&state=&outcome=&from=&to=`, the last 7 days by default); `since` lists only the Runs that finished after that moment. Loads older pages by itself to reach the start of the range. Refreshes every 30 seconds. */
 export default {
   id: 'runs',
   match: hash => hash === 'runs' ? {} : null,
   enter: enterRuns,
   render: renderRuns,
-  actions: { 'ploeg-runs-older': loadOlder },
+  actions: { 'ploeg-runs-older': loadOlder, 'runs-fold': toggleFold,'runs-range-zoom-out': () => range?.picker.dispatch({ type: 'zoom-out' }) },
   changes: {
     '#ploeg-runs-team': element => filterRuns('team', element),
     '#ploeg-runs-state': element => filterRuns('state', element),

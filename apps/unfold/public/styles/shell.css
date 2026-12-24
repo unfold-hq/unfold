@@ -53,10 +53,23 @@
   outline: none;
 }
 
+.boot-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-curtain);
+  background: var(--bg-canvas);
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
+}
+
+.boot-curtain.is-lifting {
+  opacity: 0;
+}
+
 .boot .brand-mark {
-  width: 2.5rem;
-  height: 2.5rem;
-  margin-bottom: var(--space-2);
+  width: 4rem;
+  height: 4rem;
+  margin-bottom: var(--space-4);
 }
 
 .boot h1 {
@@ -310,6 +323,23 @@
   color: var(--text-on-solid);
 }
 
+.app-signal {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline-start: auto;
+  border-radius: 9999px;
+  background: var(--attention-emphasis);
+}
+
+.app-signal[hidden] {
+  display: none;
+}
+
+.app-signal[data-tone="danger"] {
+  background: var(--baken);
+}
+
 .app-count[data-tone="neutral"] {
   background: var(--neutral-bg);
   color: var(--shell-muted);
@@ -317,11 +347,138 @@
 }
 
 .app-version {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  align-self: flex-start;
   margin: 0;
-  padding: 4px 10px 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
   color: var(--shell-subtle);
+  font: inherit;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.app-version:hover {
+  color: var(--shell-text);
+}
+
+.app-version-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--accent-fg);
+}
+
+.app-menu-item .app-version-dot {
+  margin-inline-start: auto;
+}
+
+.app-version-dot[hidden] {
+  display: none;
+}
+
+.update-notice[hidden] {
+  display: none;
+}
+
+.whats-new {
+  width: min(42rem, calc(100vw - 32px));
+}
+
+.whats-new .dialog-body {
+  display: grid;
+  gap: var(--space-5);
+  max-height: min(70vh, 48rem);
+  overflow-y: auto;
+}
+
+.whats-new-lead,
+.whats-new-empty {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.whats-new-release {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.whats-new-release + .whats-new-release {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.whats-new-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.whats-new-version time {
+  color: var(--text-muted);
+  font-weight: normal;
+}
+
+.whats-new-badge {
+  padding: 0 var(--space-1-5);
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: var(--accent-fg);
+  font-size: var(--text-xs);
+}
+
+.whats-new-type {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.whats-new-list {
+  display: grid;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.whats-new-list.is-highlights {
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.whats-new-summary {
+  margin: 0;
+}
+
+.whats-new-note.is-highlight {
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 3px solid var(--accent-fg);
+  border-radius: var(--radius-sm);
+  background: var(--neutral-bg);
+}
+
+.whats-new-note.is-highlight .whats-new-summary {
+  font-weight: 600;
+}
+
+.whats-new-details {
+  margin-top: var(--space-1-5);
+  color: var(--text-muted);
+}
+
+.whats-new-details > :last-child {
+  margin-bottom: 0;
 }
 
 .app-body {
@@ -433,7 +590,8 @@
 
 .app-topbar-end {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
   gap: 12px;
   margin-left: auto;
@@ -611,9 +769,19 @@
 
 .app-user {
   position: relative;
+  min-width: 0;
+}
+
+.app-user-name {
+  min-width: 0;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .app-user-trigger {
+  max-width: 100%;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -786,6 +954,14 @@
   outline: none;
 }
 
+.app-contract-banner {
+  padding: 16px 32px 0;
+}
+
+.app-contract-banner[hidden] {
+  display: none;
+}
+
 .app-page-header {
   display: flex;
   flex-wrap: wrap;
@@ -845,17 +1021,47 @@
 }
 
 .app-subnav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: -8px 0 20px;
-  overflow-x: auto;
   border-bottom: 1px solid var(--shell-border);
+}
+
+.app-subnav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.app-subnav-heading {
+  flex: 0 0 7rem;
+  margin: 0;
+  color: var(--shell-subtle);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
 
 .app-subnav ul {
   display: flex;
-  gap: 4px;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+@media (max-width: 40rem) {
+  .app-subnav-heading {
+    flex-basis: 100%;
+    padding-top: 8px;
+  }
 }
 
 .app-subnav a {
@@ -1172,6 +1378,13 @@
     left: -8px;
   }
 
+  .app-sidebar .app-signal {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    margin: 0;
+  }
+
   .app-sidebar .app-count {
     position: absolute;
     top: 0;
@@ -1346,6 +1559,10 @@
     padding: 16px 16px calc(88px + env(safe-area-inset-bottom));
   }
 
+  .app-contract-banner {
+    padding: 16px 16px 0;
+  }
+
   .app-page-header {
     margin-bottom: 16px;
   }
@@ -1366,7 +1583,7 @@
     left: 0;
     z-index: var(--z-sticky);
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 4px;
     padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--shell-border);
@@ -1390,6 +1607,7 @@
     font-size: 12px;
     font-weight: 500;
     line-height: 16px;
+    text-align: center;
     text-decoration: none;
     cursor: pointer;
   }
@@ -1502,4 +1720,16 @@
   .app-main :is([class*="sticky"], .work-list-pane, .work-group-header, .activity-day-header, .tasks-list-card) {
     position: static !important;
   }
+}
+
+.app-report {
+  position: relative;
+}
+
+.app-report-signal {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  margin: 0;
+  box-shadow: 0 0 0 2px var(--shell-surface);
 }

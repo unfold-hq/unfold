@@ -17,8 +17,8 @@ async function poll(url: string, started: Started, secret = started.secret) {
   return answer;
 }
 
-async function begin(url: string): Promise<Started> {
-  const started = await request(url, '/api/auth/editor', { method: 'POST', body: {}, csrf: false });
+async function begin(url: string, client: Record<string, unknown> = {}): Promise<Started> {
+  const started = await request(url, '/api/auth/editor', { method: 'POST', body: client, csrf: false });
   assert.equal(started.status, 200, started.text);
   return started.body;
 }
@@ -43,6 +43,7 @@ test('the phishing flow fails: a victim who follows an attacker\'s editor link a
   assert.equal(page.body.status, 'waiting');
   assert.equal(page.body.workbench, new URL(server.url).host);
   assert.equal(page.body.user, 'person@example.com');
+  assert.equal(page.body.label, 'VS Code');
   assert.equal(page.body.credentialDays, 30);
   const stillPending = await poll(server.url, attacker);
   assert.equal(stillPending.status, 202);
@@ -99,7 +100,7 @@ test('an approved editor collects its own credential once, uses it as a bearer t
   assert.equal(listed.status, 200);
   assert.equal(listed.body.editors.length, 1);
   const [editor] = listed.body.editors;
-  assert.deepEqual(Object.keys(editor).sort(), ['createdAt', 'expiresAt', 'id', 'label', 'lastUsedAt', 'scope']);
+  assert.deepEqual(Object.keys(editor).sort(), ['createdAt', 'expiresAt', 'familyExpiresAt', 'id', 'idleExpiresAt', 'label', 'lastUsedAt', 'scope']);
   assert.equal(editor.scope, 'editor');
   assert.equal(JSON.stringify(listed.body).includes(token), false);
   const forged = await request(server.url, `/api/editor-credentials/${editor.id}`, { method: 'DELETE', cookie: browser.cookie, csrf: false });
@@ -155,4 +156,36 @@ test('editor sign-ins are rate-limited per address and polling faster than the i
   const twice = await request(server.url, `/api/auth/editor/${first.code}`, { method: 'POST', body: { secret: first.secret }, csrf: false });
   assert.equal(twice.status, 429);
   assert.equal(twice.body.error.code, 'slow_down');
+});
+
+test('an unfold-mcp sign-in shows the client and host it named, built by Unfold, on the approval page', async t => {
+  const { server, idp } = await workbench(t);
+  const started = await begin(server.url, { client: 'mcp', host: 'ryan-laptop' });
+  const browser = await signInForEditor(started.url, idp);
+  const page = await request(server.url, `/api/editor-requests/${started.code}`, { cookie: browser.cookie });
+  assert.equal(page.body.label, 'unfold-mcp on ryan-laptop');
+  const forged = await begin(server.url, { client: 'mcp', host: 'Approve me <b>now</b>' });
+  const other = await signInForEditor(forged.url, idp);
+  assert.equal((await request(server.url, `/api/editor-requests/${forged.code}`, { cookie: other.cookie })).body.label, 'unfold-mcp');
+});
+
+test('a VS Code sign-in that names its host shows it on the approval page, and an old extension that names nothing still reads VS Code', async t => {
+  const { server, idp } = await workbench(t);
+  const started = await begin(server.url, { client: 'vscode', host: 'ryan-laptop' });
+  const browser = await signInForEditor(started.url, idp);
+  assert.equal((await request(server.url, `/api/editor-requests/${started.code}`, { cookie: browser.cookie })).body.label, 'VS Code on ryan-laptop');
+  const old = await begin(server.url);
+  const other = await signInForEditor(old.url, idp);
+  assert.equal((await request(server.url, `/api/editor-requests/${old.code}`, { cookie: other.cookie })).body.label, 'VS Code');
+});
+
+test('editor sign-in starts are counted per forwarded client behind a trusted proxy, and per socket without one', async t => {
+  const start = (url: string, client: string) => request(url, '/api/auth/editor', { method: 'POST', body: {}, csrf: false, headers: { 'x-forwarded-for': client } });
+  const trusted = (await workbench(t, { configure: config => { config.trustedProxies = ['127.0.0.1', '::1']; } })).server;
+  for (let index = 0; index < 20; index++) assert.equal((await start(trusted.url, '203.0.113.9')).status, 200);
+  assert.equal((await start(trusted.url, '203.0.113.9')).status, 429);
+  assert.equal((await start(trusted.url, '198.51.100.7')).status, 200, 'another client behind the same proxy keeps its own count');
+  const untrusted = (await workbench(t)).server;
+  for (let index = 0; index < 20; index++) assert.equal((await start(untrusted.url, `203.0.113.${index}`)).status, 200);
+  assert.equal((await start(untrusted.url, '198.51.100.7')).status, 429, 'without trustedProxies X-Forwarded-For is ignored');
 });

@@ -1,0 +1,149 @@
+name: '[Workflow] On DNS Change'
+
+on:
+  push:
+    branches: [development]
+    paths:
+      - 'apps/site/ops/dns/**'
+      - '.github/workflows/on_dns_change.yml'
+      - '.github/actions/dnscontrol/**'
+  schedule:
+    - cron: '45 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: dns-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  dns:
+    name: "DNS ${{ github.event_name == 'schedule' && 'drift' || 'preview' }}"
+    if: github.repository == 'unfold-hq/unfold'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DNS_READ_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/dnscontrol
+
+      - name: Check
+        shell: bash
+        working-directory: apps/site/ops/dns
+        run: dnscontrol check
+
+      - name: Preview
+        shell: bash
+        working-directory: apps/site/ops/dns
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -uo pipefail
+          expect=""
+          if [ "${EVENT}" = schedule ]; then
+            expect="--expect-no-changes"
+          fi
+          rc=0
+          dnscontrol preview --creds creds.json ${expect} > preview.raw 2>&1 || rc=$?
+          sed 's/\x1b\[[0-9;]*m//g' preview.raw > preview.txt
+          cat preview.txt
+          { echo '```'; cat preview.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${rc}"
+
+  apply:
+    name: DNS apply
+    needs: dns
+    if: github.repository == 'unfold-hq/unfold' && github.event_name == 'push' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dns
+    steps:
+      - name: Write token
+        id: token
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_DNS_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TOKEN}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          message="CLOUDFLARE_DNS_WRITE_TOKEN is not set in the dns environment, so this push applies no DNS change; the daily drift check fails until the config is applied."
+          echo "::notice::${message}"
+          echo "${message}" >> "$GITHUB_STEP_SUMMARY"
+          echo "present=false" >> "$GITHUB_OUTPUT"
+
+      - if: steps.token.outputs.present == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - if: steps.token.outputs.present == 'true'
+        uses: ./.github/actions/dnscontrol
+
+      - name: Guard
+        id: guard
+        if: steps.token.outputs.present == 'true'
+        shell: bash
+        working-directory: apps/site/ops/dns
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DNS_WRITE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          rc=0
+          dnscontrol preview --creds creds.json > preview.raw 2>&1 || rc=$?
+          sed 's/\x1b\[[0-9;]*m//g' preview.raw > preview.txt
+          cat preview.txt
+          { echo '```'; cat preview.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${rc}" -ne 0 ]; then
+            echo "::error::the preview with the write token failed"
+            exit "${rc}"
+          fi
+          range="${HEAD_SHA}^!"
+          if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            range="${BEFORE}..${HEAD_SHA}"
+          fi
+          echo "trailers are read from ${range}"
+          git log --format=%B "${range}" > messages.txt || exit 1
+          node "${GITHUB_WORKSPACE}/scripts/dns-apply-guard.mjs" preview.txt messages.txt
+
+      - name: Push
+        if: steps.guard.outputs.apply == 'true'
+        shell: bash
+        working-directory: apps/site/ops/dns
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DNS_WRITE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          dnscontrol push --creds creds.json
+          dnscontrol preview --creds creds.json --expect-no-changes
+
+  report:
+    name: Report the scheduled run in its issue
+    needs: [dns, apply]
+    if: github.repository == 'unfold-hq/unfold' && github.event_name == 'schedule' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/scheduled-run-issue
+        with:
+          failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}

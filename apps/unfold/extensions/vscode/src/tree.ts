@@ -23,7 +23,7 @@ export function sessionTooltip(session: Session): vscode.MarkdownString {
   const { headline, next } = situation(session);
   const tooltip = new vscode.MarkdownString(undefined, true);
   tooltip.appendMarkdown(`**${session.title}**\n\n$(${state.icon.replace('~spin', '')}) ${state.name}\n\n${headline}\n\n_${next}_\n\n`);
-  tooltip.appendMarkdown(`${session.repositoryId} · ${session.crewId} · ${session.runtime}${session.placement ? ` · ${session.placement}` : ''}  \n${session.ownerName} · ${spendLabel(session)} · updated ${relativeTime(session.updatedAt)}`);
+  tooltip.appendMarkdown(`${session.repositoryId} · ${session.teamId ?? session.crewId} · ${session.runtime}${session.placement ? ` · ${session.placement}` : ''}  \n${session.ownerName} · ${spendLabel(session)} · updated ${relativeTime(session.updatedAt)}`);
   if (session.approval) tooltip.appendMarkdown(`  \n$(shield) Approval: ${approvalLabel(session)}`);
   if (session.sourceTask) tooltip.appendMarkdown(`  \nImported from ${session.sourceTask.provider} #${session.sourceTask.id}`);
   return tooltip;
@@ -81,7 +81,7 @@ export class SessionTree implements vscode.TreeDataProvider<SessionEntry>, vscod
         item.tooltip = entry.run.summary ? entry.run.summary.slice(0, 800) : `${entry.run.roleName} · ${entry.run.status}`;
         item.iconPath = new vscode.ThemeIcon(runIcons[entry.run.status] ?? 'circle-outline', entry.run.verdict === 'approve' ? new vscode.ThemeColor('testing.iconPassed') : entry.run.verdict === 'request_changes' || entry.run.status === 'failed' ? new vscode.ThemeColor('list.warningForeground') : undefined);
         item.contextValue = 'run';
-        item.command = { command: 'unfold.openTab', title: 'Open crew', arguments: [entry.session.id, 'brief', entry.run.id] };
+        item.command = { command: 'unfold.openTab', title: 'Open team', arguments: [entry.session.id, 'brief', entry.run.id] };
         return item;
       }
       case 'artifact': {

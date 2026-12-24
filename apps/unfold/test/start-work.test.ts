@@ -1,0 +1,128 @@
+import test, { type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { StartWork, isStartWorkRoute, type StartPloeg } from '../src/start-work.ts';
+import { actionContext } from '../src/action-records.ts';
+import { hashPassword } from '../src/auth.ts';
+import { PloegError, type PloegAdmission, type PloegConnectionRepository, type PloegTeam } from '../src/ploeg.ts';
+import { ploegDemo } from '../src/ploeg-demo.ts';
+import type { User } from '../src/types.ts';
+import { application, login, request } from './api-support.ts';
+
+const cap = { usd: 20, period: 'day' as const, periodEnd: '2026-12-25T00:00:00Z', remainingUsd: 12.5 };
+const repository = (key: string, fields: Partial<PloegConnectionRepository> = {}): PloegConnectionRepository => ({ key, label: key, forge: 'forgejo', owner: 'example', repo: key, baseBranch: 'main', readiness: 'ready', reason: '', lastForgeEventAt: null, boards: [], ...fields });
+const team = (id: string, fields: Partial<PloegTeam> = {}): PloegTeam => ({ id, paused: false, queueDepth: 0, roles: [{ id: 'implementer', queueDepth: 0 }, { id: 'reviewer', queueDepth: 0 }], assignees: [], pinnedScopes: [], ...fields });
+const operator = { id: 'op', name: 'op', role: 'operator' } as User;
+const written = { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.', requestId: 'unfold-start-test-1' };
+
+function fakeClient(fields: { teams?: PloegTeam[]; repositories?: PloegConnectionRepository[]; supported?: boolean } = {}) {
+  const admitted: PloegAdmission[] = [];
+  const client: StartPloeg = {
+    isDemo: false,
+    teams: async () => fields.teams ?? [team('delivery', { spendCap: cap })],
+    connections: async () => ({ demo: false, supported: fields.supported ?? true, checkedAt: null, eventWindowDays: 30, repositories: fields.repositories ?? [repository('order-service')], boards: [], unrouted: [], fetchedAt: '2026-12-24T10:00:00Z' }),
+    admitWorkItem: async (_user, admission) => { admitted.push(admission); return { id: '109', team: admission.team, state: 'queued', shiftId: null, budgetUsd: 5, poolUsd: null, created: true, replayed: false }; },
+  };
+  return { client, admitted };
+}
+
+const everything = { reachesWorkItem: () => true };
+const noProjects = { startable: () => [], started: async () => ({ stored: [], failed: [] }) };
+const refusal = (code: string, status: number) => (error: unknown) => { assert.equal((error as PloegError).code, code); assert.equal((error as PloegError).status, status); return true; };
+
+test('the options name each Team with its Roles and spend cap, and only ready repositories the person reaches', async () => {
+  const { client } = fakeClient({ teams: [team('delivery', { spendCap: cap }), team('research', { spendCap: null }), team('older')], repositories: [repository('order-service'), repository('market-research', { readiness: 'not_ready' }), repository('other-client')] });
+  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' }, noProjects);
+  const options = await service.options(operator);
+  assert.deepEqual(options.teams, [{ id: 'delivery', roles: ['implementer', 'reviewer'], spendCap: cap }, { id: 'research', roles: ['implementer', 'reviewer'], spendCap: null }, { id: 'older', roles: ['implementer', 'reviewer'] }], 'a cap Ploeg does not report stays apart from no cap');
+  assert.deepEqual(options.targets, [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }]);
+  assert.equal(options.message, '');
+});
+
+test('the options say why there is nothing to choose', async () => {
+  const message = async (fields: Parameters<typeof fakeClient>[0]) => (await new StartWork(fakeClient(fields).client, everything, noProjects).options(operator)).message;
+  assert.match(await message({ teams: [] }), /no Team/);
+  assert.match(await message({ supported: false, repositories: [] }), /cannot list its repositories/);
+  assert.match(await message({ repositories: [repository('market-research', { readiness: 'not_ready' })] }), /no ready repository/);
+});
+
+test('work never starts in a repository outside what the person reaches, for a viewer, or from an editor or an agent', async () => {
+  const { client, admitted } = fakeClient({ repositories: [repository('order-service'), repository('other-client')] });
+  const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' }, noProjects);
+  await assert.rejects(service.start(operator, { ...written, target: 'other-client' }), refusal('unknown_target', 404));
+  await assert.rejects(service.start(operator, { ...written, target: 'never-registered' }), refusal('unknown_target', 404));
+  await assert.rejects(service.start({ ...operator, role: 'viewer' }, written), refusal('forbidden', 403));
+  for (const scope of ['editor', 'mcp'] as const) await assert.rejects(actionContext.run({ via: scope, confirmation: null, scope }, () => service.start(operator, written)), refusal('browser_only', 403));
+  assert.deepEqual(admitted, [], 'a refused start reaches Ploeg');
+  await actionContext.run({ via: 'browser', confirmation: null, scope: 'browser' }, () => service.start(operator, written));
+  assert.deepEqual(admitted, [{ requestId: 'unfold-start-test-1', team: 'delivery', target: 'order-service', title: 'Round half up', description: 'Make totals round half up.' }]);
+});
+
+test('listing Work Items stays with the Ploeg views', () => {
+  assert.equal(isStartWorkRoute('GET', '/api/ploeg/work-items'), false);
+  assert.equal(isStartWorkRoute('POST', '/api/ploeg/work-items'), true);
+  assert.equal(isStartWorkRoute('GET', '/api/ploeg/start-options'), true);
+  assert.equal(isStartWorkRoute('POST', '/api/ploeg/work-items/109/context'), false);
+});
+
+async function fakePloeg(t: TestContext) {
+  const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
+  process.env[env] = randomBytes(24).toString('hex');
+  const admissions: { actor: string; body: Record<string, string> }[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const send = (status: number, data: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data }));
+    const path = new URL(req.url!, 'http://fixture.invalid').pathname.replace('/api/v1/operator/', '');
+    if (path === 'teams') return send(200, { teams: ploegDemo.teams });
+    if (path === 'connections') return send(200, { generatedAt: '2026-12-24T10:00:00Z', checkedAt: null, eventWindowDays: 30, repositories: [repository('order-service')], boards: [] });
+    if (path !== 'work-items' || req.method !== 'POST') return res.writeHead(404).end();
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const earlier = admissions.find(entry => entry.body.requestId === body.requestId);
+    if (earlier && JSON.stringify(earlier.body) !== JSON.stringify(body)) return send(409, { error: { code: 'request_conflict', message: 'different body' } });
+    admissions.push({ actor: String(req.headers['x-ploeg-actor']), body });
+    return send(earlier ? 200 : 201, { workItem: { id: '109', team: 'delivery', state: 'queued', shiftId: null, budgetUsd: 5, poolUsd: null }, created: !earlier, replayed: Boolean(earlier) });
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); delete process.env[env]; });
+  const address = server.address(); assert(address && typeof address !== 'string');
+  return { config: { url: `http://127.0.0.1:${address.port}`, tokenEnv: env }, admissions };
+}
+
+test('an operator starts work without a ticket: Ploeg admits it as them, a retry replays it, and the action is recorded', async t => {
+  const ploeg = await fakePloeg(t);
+  const server = await application('live', config => { config.ploeg = { ...ploeg.config, userTeams: { op: ['delivery'], watcher: ['delivery'] } }; });
+  t.after(() => server.close());
+  const password = randomBytes(24).toString('hex');
+  for (const [id, role] of [['op', 'operator'], ['watcher', 'viewer']] as const) server.app.store.addUser({ id, name: id, role, passwordHash: await hashPassword(password) });
+  const op = await login(server.url, 'op', password);
+  const watcher = await login(server.url, 'watcher', password);
+  const send = (cookie: string, body: object) => request(server.url, '/api/ploeg/work-items', { method: 'POST', cookie, body });
+
+  const options = await request(server.url, '/api/ploeg/start-options', op);
+  assert.equal(options.status, 200, options.text);
+  assert.deepEqual(options.body.teams.map((entry: { id: string }) => entry.id), ['delivery']);
+  assert.deepEqual(options.body.targets.map((entry: { key: string }) => entry.key), ['order-service']);
+  assert.equal((await request(server.url, '/api/ploeg/start-options', watcher)).status, 403);
+  assert.equal((await send(watcher.cookie, written)).status, 403);
+
+  const empty = await send(op.cookie, { ...written, brief: '  ' });
+  assert.deepEqual([empty.status, empty.body.error.code], [400, 'start_input']);
+  const outside = await send(op.cookie, { ...written, team: 'research' });
+  assert.deepEqual([outside.status, outside.body.error.code], [403, 'team_forbidden']);
+  assert.equal(ploeg.admissions.length, 0, 'a refused start reaches Ploeg');
+
+  const started = await send(op.cookie, written);
+  assert.equal(started.status, 201, started.text);
+  assert.equal(started.body.workItem.id, '109');
+  assert.equal(ploeg.admissions[0].actor, 'op');
+  const again = await send(op.cookie, written);
+  assert.deepEqual([again.status, again.body.workItem.id, again.body.workItem.replayed], [200, '109', true]);
+  const changed = await send(op.cookie, { ...written, brief: 'Something else.' });
+  assert.deepEqual([changed.status, changed.body.error.code], [409, 'request_conflict']);
+
+  const actions = await request(server.url, '/api/actions', op);
+  assert.ok(actions.body.actions.some((record: { action: string; outcome: string }) => record.action === 'POST /api/ploeg/work-items' && record.outcome === 'done'));
+  assert.equal((await request(server.url, '/api/ploeg/work-items', { method: 'DELETE', cookie: op.cookie, body: {} })).status, 405);
+});

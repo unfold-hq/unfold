@@ -27,7 +27,7 @@ Sources: [OpenCode release](https://github.com/anomalyco/opencode/releases/tag/v
 
 The manager provisions one workspace and credentials; the adapter creates a native session per role run. An explicit resumed run can reconnect using its persisted native ID. Native state remains on the workspace volume. An operator action never automatically replays a paid prompt after an ambiguous transport failure.
 
-Every instance-scoped request includes `directory` as a URL-encoded query parameter. The endpoint comes from provisioning, not user prompts. HTTP redirects are rejected. Each JSON request has a 15-second timeout; execution and streams also share the configured total timeout and cancellation signal.
+Every instance-scoped request includes `directory` as a URL-encoded query parameter. The endpoint comes from provisioning, not user prompts. HTTP redirects are rejected. Each JSON request has a 15-second timeout, except that opening the native session and reading its first message list share one 180-second deadline: the first directory-scoped request to a fresh server waits while OpenCode bootstraps that directory, which installs the repository's `.opencode` plugin dependencies and took 70 seconds for OpenCode 1.19.3 on this repository with outbound connections dropped (3.7 seconds with them, 0.2 seconds without the `.opencode` directory). Execution and streams also share the configured total timeout and cancellation signal. A timed-out request fails with a `detail` that names the timer (`opencode.request`, `opencode.session_open` or `runtime.timeoutMs`), what got no answer, and the elapsed and allowed milliseconds.
 
 | Operation | Method and path | Payload or result |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ Every instance-scoped request includes `directory` as a URL-encoded query parame
 | Interrupt | `POST /session/{id}/abort` | Empty body |
 | File evidence | `GET /session/{id}/diff` | Actual native file-diff records |
 
-HTTP 204 acknowledges submission. Completion requires an inactive session and a new completed assistant message with a terminal finish reason. A tool-call message is not a final response. Pending permission requests prevent completion. Polling supplements the stream and recovers missed permission, question and final-message events. This adapter does not assume durable `Last-Event-ID` replay from OpenCode; De Vloer's own event journal supplies browser replay.
+HTTP 204 acknowledges submission. Completion requires an inactive session and a new completed assistant message with a terminal finish reason. A tool-call message is not a final response. Pending permission requests prevent completion. Polling supplements the stream and recovers missed permission, question and final-message events. This adapter does not assume durable `Last-Event-ID` replay from OpenCode; Unfold's own event journal supplies browser replay.
 
 OpenCode abort means stop the current turn. It does not promise resumption of a paused operating-system process. Explicit resume is another prompted turn with existing native history.
 
@@ -84,7 +84,7 @@ Sources: [LiteLLM integration](https://docs.litellm.ai/docs/tutorials/opencode_i
 
 ## Generic command bridge version 1
 
-This is an executable integration seam for other harnesses. It runs a configured argv array without a shell, in the managed workspace on the De Vloer server. It requires backend `local`; a remote server installation moves this computation off the operator's laptop. The adapter does not claim to run this subprocess in a Kubernetes pod.
+This is an executable integration seam for other harnesses. It runs a configured argv array without a shell, in the managed workspace on the Unfold server. It requires backend `local`; a remote server installation moves this computation off the operator's laptop. The adapter does not claim to run this subprocess in a Kubernetes pod.
 
 Only the workspace manager's approved environment reaches the child, including its scoped LiteLLM key when configured. The control plane's ambient credentials are not inherited. Command configuration is administrator-owned. Standard output is exclusively JSON Lines; diagnostics belong on standard error. Standard error is drained without being exposed in user events because it can contain credentials.
 

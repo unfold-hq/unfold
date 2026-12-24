@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -10,7 +10,18 @@ import { RuntimeFailure } from '../src/failures.ts';
 import type { RuntimeWorkspaces } from '../src/runtime/opencode.ts';
 import type { AppConfig, RuntimeEvent } from '../src/types.ts';
 import { executionFixture } from './runtime-fixture.ts';
-import { deadlineAfter } from './timeframes.ts';
+import { deadlineAfter, testTimeout } from './timeframes.ts';
+
+const timeLimitMs = 3000;
+
+function disarmTimeLimit(t: TestContext) {
+  const arm = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (...args: Parameters<typeof setTimeout>) => {
+    const timer = arm(...args);
+    if (args[1] === timeLimitMs) clearTimeout(timer);
+    return timer;
+  });
+}
 
 async function fixture(code: string, argv?: string[]) {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-command-'));
@@ -18,7 +29,7 @@ async function fixture(code: string, argv?: string[]) {
   await writeFile(script, code);
   const workspace = { id: directory, backend: 'local' as const, directory };
   const manager: RuntimeWorkspaces = { prepare: async () => workspace, credentials: () => undefined, executionEnvironment: () => ({ PATH: process.env.PATH ?? '', LITELLM_API_KEY: 'scoped-key' }), dispose: async () => {} };
-  const config = { runtime: { backend: 'local', command: argv ?? [process.execPath, script], timeoutMs: 3000 }, models: [] } as unknown as AppConfig;
+  const config = { runtime: { backend: 'local', command: argv ?? [process.execPath, script], timeoutMs: timeLimitMs }, models: [] } as unknown as AppConfig;
   const events: RuntimeEvent[] = [];
   const context = executionFixture({ runtime: 'command', role: { id: 'writer', name: 'Writer', mode: 'write', instruction: 'Implement' }, workspace, verify: [], prompt: 'Do it', signal: new AbortController().signal, emit: event => { events.push(event); } });
   return { runtime: new CommandRuntime(config, manager), context, events, cleanup: () => rm(directory, { recursive: true, force: true }) };
@@ -60,7 +71,8 @@ test('command bridge maps operator cancellation to AbortError', async () => {
   try { await assert.rejects(pending, { name: 'AbortError' }); } finally { await f.cleanup(); }
 });
 
-test('command bridge rejects a null record without crashing its host', async () => {
+test('command bridge rejects a null record without crashing its host', async t => {
+  disarmTimeLimit(t);
   const f = await fixture("console.log('null');setInterval(()=>{},1000)");
   try { await assert.rejects(f.runtime.execute(f.context), /invalid record/); } finally { await f.cleanup(); }
 });
@@ -103,7 +115,9 @@ runtime.execute({session:{id:'s'},run:{id:'r'},workspace,repository:{verify:[]},
 async function pidFrom(directory: string, name: string): Promise<number> {
   const deadline = deadlineAfter(5_000);
   while (Date.now() < deadline) {
-    try { return Number(await readFile(join(directory, name), 'utf8')); } catch { await delay(25); }
+    const pid = Number(await readFile(join(directory, name), 'utf8').catch(() => ''));
+    if (Number.isInteger(pid) && pid > 0) return pid;
+    await delay(25);
   }
   assert.fail(`${name} was never written`);
 }
@@ -125,7 +139,7 @@ async function gone(pid: number): Promise<boolean> {
   return false;
 }
 
-test('a supervisor killed before it can stop its bridge still settles the turn and leaves no bridge behind', { skip: process.platform === 'win32', timeout: 20_000 }, async () => {
+test('a supervisor killed before it can stop its bridge still settles the turn and leaves no bridge behind', { skip: process.platform === 'win32', timeout: testTimeout(20_000) }, async () => {
   const f = await fixture("import {writeFileSync} from 'node:fs';writeFileSync('runner.pid',String(process.pid));setInterval(()=>{},1000)");
   const pending = f.runtime.execute(f.context);
   const settled = pending.then(() => 'resolved', () => 'rejected');
@@ -142,7 +156,25 @@ test('a supervisor killed before it can stop its bridge still settles the turn a
   }
 });
 
-test('a result is kept when the bridge leaves a background child holding its output open', { skip: process.platform === 'win32', timeout: 20_000 }, async () => {
+test('a supervisor killed before any of its messages reach the runtime still leaves no bridge behind', { skip: process.platform === 'win32', timeout: testTimeout(20_000) }, async () => {
+  const f = await fixture("import {writeFileSync} from 'node:fs';writeFileSync('runner.pid',String(process.pid));setInterval(()=>{},1000)");
+  const pending = f.runtime.execute(f.context);
+  const supervisor = (f.runtime as unknown as { active: Map<string, { child: { pid: number; removeAllListeners: (event: string) => void } }> }).active.get(f.context.workspace.id)!.child;
+  supervisor.removeAllListeners('message');
+  const settled = pending.then(() => 'resolved', () => 'rejected');
+  let runnerPid: number | undefined;
+  try {
+    runnerPid = await pidFrom(f.context.workspace.directory, 'runner.pid');
+    process.kill(supervisor.pid, 'SIGKILL');
+    assert.equal(await Promise.race([settled, delay(10_000).then(() => 'hung')]), 'rejected');
+    assert.equal(await gone(runnerPid), true, 'the orphaned bridge was not reaped');
+  } finally {
+    if (runnerPid) try { process.kill(runnerPid, 'SIGKILL'); } catch {}
+    await f.cleanup();
+  }
+});
+
+test('a result is kept when the bridge leaves a background child holding its output open', { skip: process.platform === 'win32', timeout: testTimeout(20_000) }, async () => {
   const f = await fixture(`import {spawn} from 'node:child_process';import {writeFileSync} from 'node:fs';
 const lingering=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:['ignore','inherit','inherit']});
 writeFileSync('lingering.pid',String(lingering.pid));

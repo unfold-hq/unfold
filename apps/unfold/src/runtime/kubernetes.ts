@@ -5,8 +5,10 @@ import { stripTypeScriptTypes } from 'node:module';
 import { persistRemoteCandidate, unavailableCandidate, type Candidate, type CandidateManifest } from '../candidates.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { RuntimeFailure, transportFailure } from '../failures.ts';
-import type { AppConfig, Credential, Repository, Session, Workspace } from '../types.ts';
+import type { AppConfig, Credential, Repository, Session, Workspace, WorkspaceWait, WorkspaceWaitPhase } from '../types.ts';
 import { WorkerRelay, relayEndpoint } from './relay.ts';
+import { gitRewriteVariables } from './git-access.ts';
+import { WebSocket } from 'ws';
 
 type KubernetesConfig = NonNullable<AppConfig['kubernetes']> & {
   ingressFrom?: Record<string, unknown>[]; egress?: Record<string, unknown>[];
@@ -22,12 +24,64 @@ export function workspaceName(sessionId: string): string {
   return 'unfold-' + createHash('sha256').update(sessionId).digest('hex').slice(0, 24);
 }
 
+const imagePullReasons = new Set(['ErrImagePull', 'ImagePullBackOff', 'InvalidImageName']);
+const creatingReasons = new Set(['ContainerCreating', 'PodInitializing']);
+
+/** Reads why a workspace Pod is not ready yet from its scheduling condition and container states. */
+export function podWait(pod: KubernetesObject | undefined): { phase: WorkspaceWaitPhase; reason?: string } {
+  const scheduled = pod?.status?.conditions?.find((item: any) => item.type === 'PodScheduled');
+  if (scheduled?.status === 'False' && scheduled.reason === 'Unschedulable' && !/PersistentVolumeClaim/.test(String(scheduled.message ?? ''))) return { phase: 'capacity', reason: scheduled.message };
+  if (scheduled?.status !== 'True') return { phase: 'scheduling' };
+  const statuses = [...(pod!.status.initContainerStatuses ?? []), ...(pod!.status.containerStatuses ?? [])];
+  const waits = statuses.map((item: any) => item.state?.waiting).filter(Boolean);
+  const pulling = waits.find((waiting: any) => imagePullReasons.has(waiting.reason));
+  if (pulling) return { phase: 'image_unavailable', reason: [pulling.reason, pulling.message].filter(Boolean).join(': ') };
+  const blocked = waits.find((waiting: any) => waiting.reason && !creatingReasons.has(waiting.reason));
+  if (blocked) return { phase: 'container_error', reason: [blocked.reason, blocked.message].filter(Boolean).join(': ') };
+  const clone = pod!.status.initContainerStatuses?.find((item: any) => item.name === 'clone');
+  if (clone?.state?.running) return { phase: 'cloning' };
+  if (!clone?.state?.terminated) return { phase: 'creating' };
+  const failed = cloneExitCode(pod);
+  if (failed !== undefined) return { phase: 'container_error', reason: `The clone container exited with code ${failed}` };
+  return { phase: 'starting' };
+}
+
+/** The exit code of a workspace Pod's clone container that ended without cloning, or undefined while it has not failed. */
+export function cloneExitCode(pod: KubernetesObject | undefined): number | undefined {
+  const terminated = pod?.status?.initContainerStatuses?.find((item: any) => item.name === 'clone')?.state?.terminated;
+  return terminated && terminated.exitCode !== 0 ? Number(terminated.exitCode ?? -1) : undefined;
+}
+
+/** Each phase a starting workspace passed through, entered at `at` milliseconds since the epoch. */
+export type StartPhases = Array<{ phase: WorkspaceWaitPhase; at: number }>;
+
+/** How long a starting workspace spent in each phase, in the order it passed through them. */
+export function phaseDurations(phases: StartPhases, now = Date.now()): string {
+  return phases.map((item, index) => `${item.phase} ${(((phases[index + 1]?.at ?? now) - item.at) / 1000).toFixed(1)} s`).join(', ');
+}
+
+/** The detail of a workspace that did not start before its deadline: the timer, the elapsed time and where that time went. */
+export function startTimeoutDetail(startedAt: number, limitMs: number, phases: StartPhases, now = Date.now()): string {
+  return `workspace_start_timeout fired after ${now - startedAt} ms against a limit of ${limitMs} ms${phases.length ? ` (${phaseDurations(phases, now)})` : ''}`;
+}
+
+export function waitFailure(wait: { phase: WorkspaceWaitPhase; reason?: string } | undefined, elapsed?: string): RuntimeFailure {
+  if (wait?.phase === 'capacity') return new RuntimeFailure('capacity', 'workspace', 'not_submitted', undefined, wait.reason);
+  if (wait?.phase === 'image_unavailable') return new RuntimeFailure('missing_executable', 'workspace', 'not_submitted', undefined, wait.reason);
+  if (wait?.phase === 'container_error') return new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', undefined, wait.reason);
+  const still = wait ? `The workspace was still ${wait.phase} when the time limit ran out.${wait.reason ? `\n${wait.reason}` : ''}` : undefined;
+  return new RuntimeFailure('timeout', 'workspace', 'not_submitted', undefined, [still, elapsed].filter(Boolean).join('\n') || undefined);
+}
+
+/** The API server address and the credential files a Kubernetes API client authenticates with; each defaults to the in-cluster service account. */
+export type KubernetesApiConfig = { apiUrl?: string; tokenFile?: string; caFile?: string };
+
 export class KubernetesClient {
-  readonly config: KubernetesConfig;
+  readonly config: KubernetesApiConfig;
 
-  constructor(config: KubernetesConfig) { this.config = config; }
+  constructor(config: KubernetesApiConfig) { this.config = config; }
 
-  async request(path: string, method = 'GET', body?: unknown, allowMissing = false, raw = false): Promise<any> {
+  private async endpoint(path: string): Promise<{ url: URL; token: string; ca: Buffer }> {
     const origin = this.config.apiUrl ?? `https://${process.env.KUBERNETES_SERVICE_HOST ?? 'kubernetes.default.svc'}:${process.env.KUBERNETES_SERVICE_PORT_HTTPS ?? '443'}`;
     const url = new URL(path, origin);
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Kubernetes API requires HTTPS');
@@ -35,10 +89,27 @@ export class KubernetesClient {
       readFile(this.config.tokenFile ?? '/var/run/secrets/kubernetes.io/serviceaccount/token', 'utf8'),
       readFile(this.config.caFile ?? '/var/run/secrets/kubernetes.io/serviceaccount/ca.crt'),
     ]);
+    return { url, token: token.trim(), ca };
+  }
+
+  /** Opens a WebSocket to a streaming subresource such as `pods/attach` or `pods/exec`, offering the given channel subprotocols in order. The socket is paused so no message is lost before the caller listens and resumes it. */
+  async stream(path: string, protocols: string[]): Promise<WebSocket> {
+    const { url, token, ca } = await this.endpoint(path);
+    url.protocol = 'wss:';
+    return new Promise((done, reject) => {
+      const socket = new WebSocket(url, protocols, { headers: { authorization: `Bearer ${token}` }, ca, handshakeTimeout: 10_000, maxPayload: 4 * 1024 * 1024 });
+      socket.once('open', () => { socket.pause(); done(socket); });
+      socket.once('unexpected-response', (request, response) => { response.resume(); request.destroy(); reject(new RuntimeFailure('workspace_setup', 'workspace')); });
+      socket.once('error', error => reject(transportFailure(error, 'workspace')));
+    });
+  }
+
+  async request(path: string, method = 'GET', body?: unknown, allowMissing = false, raw = false): Promise<any> {
+    const { url, token, ca } = await this.endpoint(path);
     const payload = body === undefined ? undefined : JSON.stringify(body);
     return new Promise((done, reject) => {
       const req = httpsRequest(url, { method, ca, headers: {
-        authorization: `Bearer ${token.trim()}`, 'content-type': 'application/json',
+        authorization: `Bearer ${token}`, 'content-type': 'application/json',
         ...(payload === undefined ? {} : { 'content-length': Buffer.byteLength(payload) }),
       } }, response => {
         let size = 0;
@@ -105,6 +176,7 @@ export function workspaceManifests(config: AppConfig, session: Session, reposito
     { name: 'OPENCODE_DISABLE_AUTOUPDATE', value: 'true' }, { name: 'OPENCODE_DISABLE_SHARE', value: 'true' },
     { name: 'GIT_AUTHOR_NAME', value: 'Unfold' }, { name: 'GIT_AUTHOR_EMAIL', value: 'agent@localhost' }, { name: 'GIT_COMMITTER_NAME', value: 'Unfold' }, { name: 'GIT_COMMITTER_EMAIL', value: 'agent@localhost' },
   ];
+  const rewrites = gitRewriteVariables(k.gitRewrites);
   const envFrom = (k.agentSecrets ?? []).map(secretName => ({ secretRef: { name: secretName } }));
   const relayEnv = relay ? [{ name: 'UNFOLD_RELAY_URL', value: relay.url }, { name: 'UNFOLD_RELAY_TOKEN', valueFrom: valueFrom('UNFOLD_RELAY_TOKEN') }, { name: 'UNFOLD_RELAY_TARGET', value: 'http://127.0.0.1:4096' }] : [];
   const serveCommand = relay ? ['node', relayWorker, '--', 'opencode', 'serve', '--hostname', '127.0.0.1', '--port', '4096'] : ['opencode', 'serve', '--hostname', '0.0.0.0', '--port', '4096'];
@@ -112,6 +184,7 @@ export function workspaceManifests(config: AppConfig, session: Session, reposito
   const pod = { apiVersion: 'v1', kind: 'Pod', metadata, spec: {
     automountServiceAccountToken: false, enableServiceLinks: false, restartPolicy: 'Never', terminationGracePeriodSeconds: 30,
     ...(k.userNamespaces ? { hostUsers: false } : {}),
+    ...(k.runtimeClassName ? { runtimeClassName: k.runtimeClassName } : {}),
     securityContext: { fsGroup: 1000, fsGroupChangePolicy: 'OnRootMismatch', seccompProfile: { type: 'RuntimeDefault' } },
     ...(k.imagePullSecrets?.length ? { imagePullSecrets: k.imagePullSecrets.map(name => ({ name })) } : {}),
     initContainers: [{ name: 'clone', image: k.image, imagePullPolicy: k.pullPolicy ?? 'IfNotPresent', securityContext,
@@ -121,20 +194,21 @@ export function workspaceManifests(config: AppConfig, session: Session, reposito
           { name: 'GIT_ASKPASS', value: '/clone-auth/askpass' },
           { name: 'GIT_USERNAME', valueFrom: valueFrom('git-username') },
           { name: 'GIT_PASSWORD', valueFrom: valueFrom('git-password') },
-        ] : k.gitSecretName ? [
+        ] : k.gitSecretName && !repository.stored ? [
           { name: 'GIT_ASKPASS', value: '/clone-auth/askpass' },
           { name: 'GIT_USERNAME', valueFrom: { secretKeyRef: { name: k.gitSecretName, key: 'username' } } },
           { name: 'GIT_PASSWORD', valueFrom: { secretKeyRef: { name: k.gitSecretName, key: 'password' } } },
         ] : []),
+        ...rewrites,
       ], volumeMounts: [{ name: 'workspace', mountPath: '/workspace' }, { name: 'clone-auth', mountPath: '/clone-auth', readOnly: true }],
       resources: { requests: { cpu: '100m', memory: '128Mi' }, limits: { cpu: k.cpu, memory: k.memory } },
     }],
     containers: [{ name: 'agent', image: k.image, imagePullPolicy: k.pullPolicy ?? 'IfNotPresent', securityContext,
-      command: serveCommand, workingDir: '/workspace/repository', env: [...env, ...relayEnv], ...(envFrom.length ? { envFrom } : {}),
+      command: serveCommand, workingDir: '/workspace/repository', env: [...env, ...rewrites, ...relayEnv], ...(envFrom.length ? { envFrom } : {}),
       ...(relay ? {} : { ports: [{ name: 'http', containerPort: 4096 }] }),
       startupProbe: { exec: { command: ['node', '-e', healthProgram] }, periodSeconds: 2, failureThreshold: 90, timeoutSeconds: 3 },
       readinessProbe: { exec: { command: ['node', '-e', healthProgram] }, periodSeconds: 10, timeoutSeconds: 3 },
-      resources: { requests: { cpu: k.cpu, memory: k.memory }, limits: { cpu: k.cpu, memory: k.memory } },
+      resources: { requests: { cpu: k.cpuRequest ?? k.cpu, memory: k.memoryRequest ?? k.memory }, limits: { cpu: k.cpu, memory: k.memory } },
       volumeMounts: [{ name: 'workspace', mountPath: '/workspace' }, { name: 'config', mountPath: '/etc/opencode', readOnly: true }, { name: 'tmp', mountPath: '/tmp' }],
     }],
     volumes: [ { name: 'workspace', persistentVolumeClaim: { claimName: name } },
@@ -177,6 +251,7 @@ export function candidateExportManifest(config: AppConfig, session: Session, rep
   return { apiVersion: 'v1', kind: 'Pod', metadata: { name, namespace: k.namespace, labels: { 'app.kubernetes.io/name': 'unfold-agent', 'unfold/session': name, 'unfold/purpose': 'candidate-export' } }, spec: {
     automountServiceAccountToken: false, enableServiceLinks: false, restartPolicy: 'Never', activeDeadlineSeconds: 240, terminationGracePeriodSeconds: 20,
     ...(k.userNamespaces ? { hostUsers: false } : {}),
+    ...(k.runtimeClassName ? { runtimeClassName: k.runtimeClassName } : {}),
     securityContext: { fsGroup: 1000, fsGroupChangePolicy: 'OnRootMismatch', seccompProfile: { type: 'RuntimeDefault' } },
     ...(k.imagePullSecrets?.length ? { imagePullSecrets: k.imagePullSecrets.map(name => ({ name })) } : {}),
     containers: [{ name: 'candidate-export', image: k.image, imagePullPolicy: k.pullPolicy ?? 'IfNotPresent',
@@ -227,6 +302,27 @@ export async function captureInPlace(relay: WorkerRelay, config: AppConfig, sess
   finally { await control('/__unfold/stop-child', undefined, 30_000).catch(() => {}); }
 }
 
+const cloneCredentialKeys = ['git-username', 'git-password'];
+
+/**
+ * Removes the clone credentials from a workspace's Secret once its clone container has finished, so the person's
+ * forge token outlives the clone only in the workbench, never in the cluster.
+ */
+export async function removeCloneCredentials(client: Pick<KubernetesClient, 'request'>, path: string): Promise<boolean> {
+  const secret = await client.request(path, 'GET', undefined, true);
+  if (!secret || !cloneCredentialKeys.some(key => secret.data?.[key] !== undefined || secret.stringData?.[key] !== undefined)) return false;
+  for (const field of ['data', 'stringData']) if (secret[field]) for (const key of cloneCredentialKeys) delete secret[field][key];
+  await client.request(path, 'PUT', secret);
+  return true;
+}
+
+function secretCredentials(secret: KubernetesObject | undefined): BasicCredentials | undefined {
+  const read = (key: string) => typeof secret?.data?.[key] === 'string' ? Buffer.from(secret.data[key], 'base64').toString('utf8') : undefined;
+  const username = read('OPENCODE_SERVER_USERNAME');
+  const password = read('OPENCODE_SERVER_PASSWORD');
+  return username && password ? { username, password } : undefined;
+}
+
 export class KubernetesWorkspaces {
   readonly config: AppConfig;
   readonly kube: KubernetesConfig;
@@ -234,6 +330,7 @@ export class KubernetesWorkspaces {
   readonly passwords = new Map<string, BasicCredentials>();
   readonly tokens = new Map<string, string>();
   readonly relay: WorkerRelay;
+  readonly waits = new Map<string, WorkspaceWait>();
 
   constructor(config: AppConfig, client?: KubernetesClient, relay: WorkerRelay = new WorkerRelay()) {
     if (!config.kubernetes) throw new Error('Kubernetes workspace configuration missing');
@@ -244,6 +341,13 @@ export class KubernetesWorkspaces {
   }
 
   credentials(workspace: Workspace): BasicCredentials | undefined { return this.passwords.get(workspace.id); }
+
+  provisioning(): WorkspaceWait[] { return [...this.waits.values()]; }
+
+  private observe(sessionId: string, wait: { phase: WorkspaceWaitPhase; reason?: string }): void {
+    const current = this.waits.get(sessionId);
+    this.waits.set(sessionId, { sessionId, phase: wait.phase, since: current?.phase === wait.phase ? current.since : new Date().toISOString(), ...(wait.reason ? { reason: wait.reason } : {}) });
+  }
 
   private relayBinding(sessionId: string): RelayBinding | undefined {
     if (this.kube.transport !== 'pull') return undefined;
@@ -272,6 +376,11 @@ export class KubernetesWorkspaces {
     if (!credential) throw new Error('Kubernetes workspaces require a budgeted credential');
     const name = workspaceName(session.id);
     const basic = { username: 'opencode', password: randomBytes(32).toString('base64url') };
+    const phases: StartPhases = [];
+    const enter = (wait: { phase: WorkspaceWaitPhase; reason?: string }) => {
+      if (phases.at(-1)?.phase !== wait.phase) phases.push({ phase: wait.phase, at: Date.now() });
+      this.observe(session.id, wait);
+    };
     await this.removePod(name);
     const relay = this.relayBinding(session.id);
     const manifests = workspaceManifests(this.config, session, repository, credential, basic, managed, relay);
@@ -286,13 +395,18 @@ export class KubernetesWorkspaces {
           await this.client.request(this.path(object.kind, name), 'PUT', object);
         } else await this.client.request(this.path(object.kind), 'POST', object);
       }
-      const deadline = Date.now() + (this.kube.provisionTimeoutMs ?? 180_000);
+      const limitMs = this.kube.provisionTimeoutMs ?? 180_000;
+      const startedAt = Date.now();
+      const deadline = startedAt + limitMs;
       while (Date.now() < deadline) {
         signal.throwIfAborted();
         const pod = await this.client.request(this.path('Pod', name));
+        const cloneExit = cloneExitCode(pod);
+        if (cloneExit !== undefined) throw await this.cloneFailure(name, cloneExit);
         if (pod.status?.phase === 'Failed' || pod.status?.phase === 'Succeeded') throw new Error('Workspace agent exited before readiness');
         if (pod.status?.conditions?.some((item: any) => item.type === 'Ready' && item.status === 'True')) {
-          if (relay && !this.relay.connected(session.id, 5000)) { await new Promise(done => setTimeout(done, 500)); continue; }
+          if (repository.access) await removeCloneCredentials(this.client, this.path('Secret', name));
+          if (relay && !this.relay.connected(session.id, 5000)) { enter({ phase: 'connecting' }); await new Promise(done => setTimeout(done, 500)); continue; }
           this.passwords.set(session.id, basic);
           let baseSha = session.workspace?.metadata?.baseSha;
           if (!baseSha && !session.workspace) {
@@ -302,13 +416,21 @@ export class KubernetesWorkspaces {
           }
           return { id: session.id, backend: 'kubernetes', directory: '/workspace/repository', endpoint: relay ? relayEndpoint(session.id) : `http://${name}.${this.kube.namespace}.svc:4096`, metadata: { namespace: this.kube.namespace, pod: name, transport: relay ? 'pull' : 'service', ...(baseSha ? { baseSha } : {}) } };
         }
+        enter(podWait(pod));
         await new Promise(done => setTimeout(done, 500));
       }
-      throw new RuntimeFailure('timeout', 'workspace');
+      throw waitFailure(this.waits.get(session.id), startTimeoutDetail(startedAt, limitMs, phases));
     } catch (error) {
       await this.dispose({ id: session.id, backend: 'kubernetes', directory: '/workspace/repository' }).catch(() => {});
       throw error;
+    } finally {
+      this.waits.delete(session.id);
     }
+  }
+
+  private async cloneFailure(name: string, exitCode: number): Promise<RuntimeFailure> {
+    const log = await this.client.request(this.path('Pod', name) + '/log?container=clone&tailLines=40', 'GET', undefined, false, true).catch(() => '');
+    return new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', undefined, `git clone inside the workspace Pod exited with code ${exitCode}\n${typeof log === 'string' ? log : ''}`);
   }
 
   async captureCandidate(session: Session, repository: Repository): Promise<Candidate> {
@@ -346,6 +468,36 @@ export class KubernetesWorkspaces {
       const patch = await read('/patch', 128 * 1024 * 1024);
       return await persistRemoteCandidate(this.config.dataDir, session.id, manifest, bundle, patch);
     } catch { return unavailableCandidate('capture_failed'); }
+  }
+
+  /**
+   * Takes back a pull-transport workspace that kept working while the workbench restarted. Its OpenCode credentials
+   * come from the workspace's own Secret, and its worker must reconnect to the relay with the credential it holds.
+   */
+  async reattach(workspace: Workspace, signal: AbortSignal, withinMs: number): Promise<boolean> {
+    if (workspace.metadata?.transport !== 'pull' || this.kube.transport !== 'pull') return false;
+    const name = workspaceName(workspace.id);
+    const pod = await this.client.request(this.path('Pod', name), 'GET', undefined, true);
+    if (!pod || pod.metadata?.deletionTimestamp || ['Failed', 'Succeeded'].includes(pod.status?.phase)) return false;
+    const basic = secretCredentials(await this.client.request(this.path('Secret', name), 'GET', undefined, true));
+    if (!basic) return false;
+    await this.relay.waitForWorker(workspace.id, signal, withinMs);
+    this.passwords.set(workspace.id, basic);
+    return true;
+  }
+
+  async releaseVolume(workspace: Workspace): Promise<boolean> {
+    await this.dispose(workspace);
+    const claim = this.path('PersistentVolumeClaim', workspaceName(workspace.id));
+    const annotations = this.kube.volumeDeleteAnnotations ?? {};
+    if (Object.keys(annotations).length) {
+      const current = await this.client.request(claim, 'GET', undefined, true);
+      if (!current) return true;
+      current.metadata = { ...current.metadata, annotations: { ...(current.metadata?.annotations ?? {}), ...annotations } };
+      await this.client.request(claim, 'PUT', current);
+    }
+    await this.client.request(claim, 'DELETE', undefined, true);
+    return true;
   }
 
   async dispose(workspace: Workspace): Promise<void> {

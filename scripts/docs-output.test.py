@@ -28,8 +28,6 @@ class PublishedDocumentation(unittest.TestCase):
             page = self.site / name
             page.parent.mkdir(parents=True, exist_ok=True)
             page.write_text('<body><article>page</article></body>')
-        (self.site / 'search').mkdir()
-        (self.site / 'search/search_index.json').write_text(json.dumps({'docs': [{'location': 'index.html'}]}))
         (self.site / 'search.json').write_text(json.dumps({'items': [{'location': 'index.html'}]}))
         output.finalize(self.site, self.staging)
 
@@ -61,10 +59,7 @@ class PublishedDocumentation(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, reason):
                 output.validate(self.site, self.staging)
 
-    def test_history_cannot_enter_default_search_or_bundle(self):
-        (self.site / 'search/search_index.json').write_text(json.dumps({'docs': [{'location': 'research/old/'}]}))
-        with self.assertRaisesRegex(AssertionError, 'History leaked'):
-            output.validate(self.site, self.staging)
+    def test_history_cannot_enter_default_bundle(self):
         (self.staging / 'llms.txt').write_text('[Old](research/old.md)')
         with self.assertRaisesRegex(AssertionError, 'Historical page'):
             output.finalize(self.site, self.staging)
@@ -82,6 +77,34 @@ class PublishedDocumentation(unittest.TestCase):
         mapping.write_text(json.dumps({'redirects': [{'to': '/glide/missing/'}]}))
         with self.assertRaisesRegex(AssertionError, 'Missing legacy redirect'):
             output.validate(self.site, self.staging)
+
+    def write_schema(self, identifier):
+        schema = self.staging / 'unfold/contracts/event.v1.schema.json'
+        schema.parent.mkdir(parents=True, exist_ok=True)
+        schema.write_text(json.dumps({'$id': identifier}))
+        return schema
+
+    def test_schema_is_published_at_its_id(self):
+        schema = self.write_schema('https://example.test/unfold/unfold/contracts/event.v1.schema.json')
+        with self.assertRaisesRegex(AssertionError, 'Missing or stale schema'):
+            output.validate(self.site, self.staging)
+        published = self.site / 'unfold/contracts/event.v1.schema.json'
+        published.parent.mkdir(parents=True, exist_ok=True)
+        published.write_bytes(schema.read_bytes())
+        output.validate(self.site, self.staging)
+        published.write_text('{}')
+        with self.assertRaisesRegex(AssertionError, 'Missing or stale schema'):
+            output.validate(self.site, self.staging)
+
+    def test_schema_id_on_the_site_must_name_its_path(self):
+        self.write_schema('https://example.test/unfold/contracts/event.v1.schema.json')
+        with self.assertRaisesRegex(AssertionError, 'not where the site publishes it'):
+            output.validate(self.site, self.staging)
+
+    def test_schema_with_an_id_elsewhere_is_not_checked(self):
+        for identifier in ['urn:example:event:1', 'https://other.test/event.v1.schema.json']:
+            self.write_schema(identifier)
+            self.assertEqual(output.published_schemas(self.staging, 'https://example.test/unfold/'), [])
 
     def test_mismatched_revision_blocks_publish(self):
         (self.site / 'docs-sources.json').write_text('{}')

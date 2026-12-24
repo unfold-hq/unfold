@@ -12,7 +12,7 @@ export type GitRepository = {
   pull(): Promise<void>;
   status(): Promise<void>;
 };
-export type GitApi = { state: 'uninitialized' | 'initialized'; onDidChangeState(listener: (state: 'uninitialized' | 'initialized') => void): { dispose(): void }; repositories: GitRepository[] };
+export type GitApi = { git?: { path: string }; state: 'uninitialized' | 'initialized'; onDidChangeState(listener: (state: 'uninitialized' | 'initialized') => void): { dispose(): void }; repositories: GitRepository[] };
 
 /** A repository as a forge host (lowercase, no port) and its full path (`group/subgroup/repo`, no `.git` suffix). */
 export type RepositoryIdentity = { host: string; path: string };
@@ -54,6 +54,7 @@ export type HostAliases = Readonly<Record<string, string>>;
 
 const normalHost = (host: string) => host.trim().toLowerCase().replace(/\.$/, '');
 const isAddress = (host: string) => /^[0-9.]+$/.test(host) || host.startsWith('[');
+const tenantParentDomains = new Set(['ghe.com']);
 
 /** The entries of a `unfold.remoteHostAliases` value that map one host name to another; anything else is dropped. */
 export function hostAliases(value: unknown): HostAliases {
@@ -66,7 +67,8 @@ export function hostAliases(value: unknown): HostAliases {
 /**
  * Whether a remote's host and a forge's host name the same forge: they are equal, `aliases` maps one to the other,
  * or both have at least three labels and share the parent domain left after their first label
- * (`forgejo-ssh.webgrip.dev` and `forgejo.webgrip.dev`).
+ * (`forgejo-ssh.example.org` and `forgejo.example.org`). That parent never joins two hosts on GHE.com, where each
+ * first label is another enterprise (`octocorp.ghe.com` and `othercorp.ghe.com`).
  */
 export function hostsMatch(remoteHost: string, forgeHost: string, aliases: HostAliases = {}): boolean {
   const remote = normalHost(remoteHost);
@@ -78,7 +80,8 @@ export function hostsMatch(remoteHost: string, forgeHost: string, aliases: HostA
   if (isAddress(remote) || isAddress(forge)) return false;
   const remoteLabels = remote.split('.');
   const forgeLabels = forge.split('.');
-  return remoteLabels.length >= 3 && forgeLabels.length >= 3 && remoteLabels.slice(1).join('.') === forgeLabels.slice(1).join('.');
+  const parent = forgeLabels.slice(1).join('.');
+  return remoteLabels.length >= 3 && forgeLabels.length >= 3 && remoteLabels.slice(1).join('.') === parent && !tenantParentDomains.has(parent);
 }
 
 /**
@@ -104,5 +107,19 @@ export function matchingRepositories(repositories: GitRepository[], expected: Re
     const remotes = repository.state.remotes.filter(remote => remoteMatches(remote.fetchUrl, expected, aliases) || remoteMatches(remote.pushUrl, expected, aliases));
     const remote = remotes.find(entry => entry.name === 'origin') ?? remotes[0];
     return remote ? [{ repository, remote: remote.name }] : [];
+  });
+}
+
+/** A worktree as `git worktree list --porcelain` reports it: its folder and the local branch it has checked out, if any. */
+export type Worktree = { path: string; branch?: string };
+
+/** The worktrees in `git worktree list --porcelain` output, the main one first. */
+export function parseWorktrees(output: string): Worktree[] {
+  return output.split(/\n\s*\n/).flatMap(block => {
+    const lines = block.split('\n');
+    const path = lines.find(line => line.startsWith('worktree '))?.slice('worktree '.length);
+    if (!path) return [];
+    const branch = lines.find(line => line.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length);
+    return [branch ? { path, branch } : { path }];
   });
 }

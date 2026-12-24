@@ -39,7 +39,7 @@ export class EvidenceDocuments implements vscode.TextDocumentContentProvider, vs
     try {
       const artifact = await this.resolver(match[1], match[2]);
       return artifact ? artifactText(artifact) : 'This evidence item is no longer available. Refresh the session.';
-    } catch (error) { return `The evidence could not be loaded: ${error instanceof Error ? error.message : 'unknown error'}`; }
+    } catch (error) { return `The evidence could not be loaded: ${error instanceof Error ? error.message : 'Unfold did not say why.'}`; }
   }
 
   async openArtifact(sessionId: string, artifact: Artifact, options: { line?: number; preview?: boolean } = {}): Promise<vscode.TextEditor> {
@@ -62,6 +62,16 @@ export class EvidenceDocuments implements vscode.TextDocumentContentProvider, vs
     const document = await vscode.workspace.openTextDocument(uri);
     await vscode.languages.setTextDocumentLanguage(document, language);
     await vscode.window.showTextDocument(document, { preview: false });
+  }
+
+  /** Keeps `content` as one side of a changed file and returns its URI, ending in the file's own name so VS Code picks its language. */
+  register(sessionId: string, side: 'before' | 'after', file: string, content: string): vscode.Uri {
+    const segments = file.split('/').filter(Boolean).map(safeSegment);
+    const uri = vscode.Uri.from({ scheme: evidenceScheme, path: `/session/${safeSegment(sessionId)}/change/${side}/${segments.join('/') || 'file'}` });
+    this.content.set(uri.toString(), content);
+    if (this.content.size > 400) this.content.delete(this.content.keys().next().value!);
+    this.changed.fire(uri);
+    return uri;
   }
 
   dispose() { this.changed.dispose(); this.content.clear(); }

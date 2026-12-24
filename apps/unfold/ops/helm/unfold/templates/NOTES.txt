@@ -1,0 +1,30 @@
+{{- if not (include "unfold.installs" .) -}}
+install is false: this release checks the cluster and installs nothing. Run the check:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }} --logs
+Remove it afterwards:
+  helm uninstall {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- else -}}
+Unfold {{ .Chart.AppVersion }} runs in {{ .Values.mode }} mode as {{ include "unfold.name" . }} in namespace {{ .Release.Namespace }}.
+{{- if eq .Values.mode "demo" }}
+This is the deterministic demo: it makes no model calls and spends nothing.
+{{- end }}
+{{- if .Values.ploeg.enabled }}
+Ploeg runs beside it as {{ include "unfold.ploegFullname" . }}.
+{{- end }}
+{{- if include "unfold.workspaceUnsandboxed" . }}
+
+WARNING: agent workspaces run without a sandbox.
+{{ include "unfold.workspaceRuntimeClassValue" . }} is empty and workspaceAllowUnsandboxed is true, so
+code an agent writes or fetches runs on the node's default runtime, against the node's own kernel.
+Install Kata Containers or gVisor and set {{ include "unfold.workspaceRuntimeClassValue" . }}:
+https://github.com/unfold-hq/unfold/blob/development/docs/how-to/run-agent-code-in-a-sandbox-runtime.md
+{{- end }}
+{{- if include "unfold.storeKeyOnDataVolume" . }}
+
+WARNING: the store key is a file on the data volume.
+storeKey.allowFileOnDataVolume is true and no store key Secret is set, so the key that encrypts people's
+links, sign-in grants and relay credentials sits in unfold.sqlite.key beside the database: one copy of
+the volume or of a backup opens them. Set storeKey.existingSecret or externalSecrets.storeKey:
+https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/operations/storage.md#the-store-key
+{{- end }}
+{{- end }}

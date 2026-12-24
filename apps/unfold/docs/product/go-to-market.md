@@ -2,11 +2,17 @@
 
 **Status:** proposed commercial plan and publication-ready draft copy, 9 September 2026. Nothing has been published, no customer has been contacted, and no pilot has been sold. Features described as planned remain planned until their release is qualified.
 
-Read this alongside the [product and system design](../design/00-product-system-design.md), [78-ticket implementation backlog](../../backlog/README.md), [gap register](../design/gap-register.md) and [market research](../research/market-landscape.md). The [validation record](../validation.md) governs what a release can claim.
+Read this alongside the [product and system design](../design/00-product-system-design.md), [78-ticket implementation backlog](https://github.com/unfold-hq/unfold/blob/8be5e332ee3bad3fb5e39b640c99de9826ab41a3/apps/unfold/backlog/README.md), [gap register](../design/gap-register.md) and [market research](../research/market-landscape.md). The [validation record](../validation.md) governs what a release can claim.
 
 ## 1. The initial proposition
 
 **Ploeg helps teams turn approved engineering work into changes they can review and own. Unfold is the workbench for steering that work.**
+
+The opening that sets it apart is narrower than "tickets to pull requests":
+
+> The only product where an agency runs agent work for many clients on its own EU infrastructure, across each client's own forge, lets the client approve ready work, and bills per accepted ticket.
+
+Each part of that sentence carries weight, and none should be sold alone. Copilot, Devin, Rovo Dev, GitLab Duo and Tembo already turn tickets into review-ready pull requests; OpenHands already supports Forgejo; Claude Code, Cursor, Codex, Devin and Factory already run agents on the customer's own machines while keeping the control plane and transcripts in their cloud. What nobody else combines is many client tenants under one agency, each on its own forge, a control plane and execution the agency hosts, a Client Sign-off from the Agency's Client, and a price per accepted Work Item. Client Sign-off and per-Agency tenancy are designed, not built; the claim is a direction until they are. The evidence is in the [market research](../research/market-landscape.md#412-october-2026-consolidation-and-self-hosted-runners-added-29-october-2026).
 
 The intended result is consistent delivery across existing client toolchains: a ticket keeps its business context, execution happens remotely, a person can intervene, and the returned change carries evidence and attributable cost. The ambition is larger than the current prototype. The first sale should be a measured design-partner engagement that helps prove the missing delivery loop.
 
@@ -39,7 +45,7 @@ Deprioritize prospects who only need autocomplete, have no meaningful review pro
 
 **For product owners and client budget holders:** “Your ticket stays the place where scope and acceptance live. You can see progress, blockers and the proposed outcome without understanding an agent transcript.” The proof is accurate tracker state and a clear acceptance decision. A completed agent session must never be presented as a shipped business outcome.
 
-All three stories meet at one work item. Separate marketing promises for each audience will fail if the implementation creates disconnected histories or hides unresolved costs.
+All three stories meet at one Work Item. Separate marketing promises for each audience will fail if the implementation creates disconnected histories or hides unresolved costs.
 
 ## 4. Landing-page copy: safe to use with the release labels intact
 
@@ -61,7 +67,7 @@ Ploeg handles dispatch. Unfold gives people a place to inspect progress, answer 
 
 ### What you can try today
 
-The Unfold prototype includes durable operator sessions, reusable sequential crews, instructions, permission responses, pause/resume/cancel, changes and check evidence. It includes OpenCode and command-runner adapters, LiteLLM credential lifecycle code and Kubernetes workspace provisioning code, with integration-specific qualification limits.
+The Unfold prototype includes durable operator sessions, reusable sequential Teams, instructions, permission responses, pause/resume/cancel, changes and check evidence. It includes OpenCode and command-runner adapters, LiteLLM credential lifecycle code and Kubernetes workspace provisioning code, with integration-specific qualification limits.
 
 The included demonstration changes real code and runs real tests. It makes no AI calls. It is a reproducible way to inspect the operating workflow before connecting a model account or cluster.
 
@@ -93,7 +99,7 @@ Bring one repository, a named reviewer and a few well-scoped tickets. Together, 
 
 **Does it replace ClickUp, Forgejo or GitLab?** No. The design connects execution to their existing work and review authority.
 
-**Can we leave?** The project is Apache-2.0. A complete portable evidence/export contract is part of the implementation plan; source availability alone does not complete that exit path.
+**Can we leave?** The project is Apache-2.0, and an administrator exports everything Unfold holds for a Tenant through the API as JSON Lines with a JSON Schema per entity and a checksummed manifest, with no secrets ([Leaving Unfold: export a Tenant](../operations/leaving-unfold.md)). The export is behind a flag that is off by default. What Ploeg holds (Runs, Shifts, transcripts, spend, its audit log) is not in it: Ploeg serves those as team-scoped reads and has no bulk export yet, so the exit path is complete for Unfold's records only.
 
 ## 5. Public claims and required proof
 
@@ -116,13 +122,13 @@ Suggested scope: one organization, one isolated deployment boundary, one registe
 
 Deliver a deployment/configuration record, a supported-version list, retained evidence, a cost reconciliation, an operating walkthrough and an end-of-pilot recommendation. The customer receives exportable project materials and a clear continuation or removal path. Initial production changes remain outside the pilot unless separately and explicitly scoped.
 
-Before any paid agent work, complete the applicable prerequisite tickets. M0 enables supervised dogfooding; M1 establishes trustworthy candidates and mutations; M2 establishes the governed ticket loop; M3 adds shared identity and takeover; M4 qualifies the customer pilot. The [backlog](../../backlog/README.md) defines dependencies. A calendar date does not waive a gate.
+Before any paid agent work, complete the applicable prerequisite tickets. M0 enables supervised dogfooding; M1 establishes trustworthy candidates and mutations; M2 establishes the governed ticket loop; M3 adds shared identity and takeover; M4 qualifies the customer pilot. The [backlog](https://github.com/unfold-hq/unfold/blob/8be5e332ee3bad3fb5e39b640c99de9826ab41a3/apps/unfold/backlog/README.md) defines dependencies. A calendar date does not waive a gate.
 
 ### Success gates agreed before starting
 
 | Gate | Pass evidence |
 | --- | --- |
-| Work authority | Every attempt has one source work item, authorized revision and claimant |
+| Work authority | Every attempt has one source Work Item, authorized revision and claimant |
 | Candidate integrity | Reviewer sees exact base/head identity and complete change evidence |
 | Verification | Required independent checks run against the candidate being reviewed |
 | Operator control | Pause/cancel/takeover work without unexplained duplicate execution |
@@ -139,11 +145,11 @@ Test three commercial structures: paid installation plus support, an operated si
 
 A quote should separate discovery/setup, connector work, recurring platform operation, support assumptions, workspace infrastructure and inference. Where possible, inference uses the customer's gateway account with visible attribution. Define whether unused credits expire, who bears failed attempts and which support actions require authorization before they can create further paid work.
 
-For the customer, measure total cost per accepted work item:
+For the customer, measure total cost per accepted Work Item:
 
 ```text
 (all attempt inference + compute + storage + allocated platform operation
- + preparation + review + rework) / accepted work items
+ + preparation + review + rework) / accepted Work Items
 ```
 
 For the supplier, measure contribution after actual delivery labor, support, infrastructure, third-party licenses and the maintenance reserve. Source availability does not make any of these costs disappear. A pilot that requires a custom engineer for every new repository is a service business until onboarding becomes repeatable.
@@ -187,11 +193,11 @@ Record the observed workflow separately from proposed features. “We would like
 
 **“Why not Kandev?”** “You should evaluate it. It already offers a substantial multi-agent workbench, and its dedicated documentation includes Kubernetes execution. Our intended focus is a governed external-ticket, client-boundary and evidence workflow. If Kandev meets that workflow better, an integration may be the right outcome.” [Kandev Kubernetes](https://kandev.ai/docs/k8s), [feature status](https://kandev.ai/docs/feature-status).
 
-**“OpenHands already does this.”** “There is significant overlap. Canvas and Enterprise have different collaboration and isolation boundaries. We will compare the edition that meets your requirements, then justify any custom layer with your actual integration and operating needs.” [OpenHands edition comparison](https://docs.openhands.dev/enterprise/enterprise-vs-oss).
+**“OpenHands already does this.”** “There is significant overlap, and it supports Forgejo too. Canvas and Enterprise have different collaboration and isolation boundaries, and neither runs many agency clients as tenants or lets those clients approve ready work. We will compare the edition that meets your requirements, then justify any custom layer with your actual integration and operating needs.” [OpenHands edition comparison](https://docs.openhands.dev/enterprise/enterprise-vs-oss).
 
 **“We already have Coder.”** “Keep that investment in the comparison. Coder has its own agent and established workspaces. We would first test whether Ploeg needs only an adapter, or whether Coder's native workflow already covers the requirement.” [Coder Agents](https://coder.com/docs/ai-coder/agents).
 
-**“Why not our forge's agent?”** “If your delivery fits its workflow and terms, it may be simpler. GitHub supports self-hosted runners, and GitLab supports self-hosted models. The proposed value here is consistency across different client systems, with explicit evidence and operating boundaries.” [GitHub environment](https://docs.github.com/copilot/how-tos/use-copilot-agents/coding-agent/customize-the-agent-environment), [GitLab models](https://docs.gitlab.com/administration/gitlab_duo_self_hosted/).
+**“Why not our forge's agent?”** “If your delivery fits its workflow and terms, it may be simpler. Copilot now runs from issue to merge inside GitHub Enterprise, with credit caps and AI approvals, and GitLab Duo turns issues into merge requests inside self-managed GitLab. The proposed value here is consistency across different client forges, a control plane you host, approval by your client and a price per accepted ticket.” [GitHub environment](https://docs.github.com/copilot/how-tos/use-copilot-agents/coding-agent/customize-the-agent-environment), [GitLab models](https://docs.gitlab.com/administration/gitlab_duo_self_hosted/).
 
 **“Is this cheaper than Cursor, Devin or Factory?”** “We have not established that. We compare all-attempt cost and human review effort for your tasks. A polished commercial tool may win. We also evaluate source rights, deployment and exit requirements separately from price.” [Comparison method](../research/market-landscape.md).
 

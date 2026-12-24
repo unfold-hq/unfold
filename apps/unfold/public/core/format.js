@@ -107,6 +107,40 @@ export function compactCount(value) {
   return formatter('number', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
 
+/**
+ * The unit `tokens` uses for a count: `'M'` from a million, `'k'` from a thousand, `''` below. Pass the largest of
+ * several counts to show them in one unit.
+ */
+export function tokenUnit(value) {
+  if (!isAmount(value)) return '';
+  const size = Math.abs(value);
+  return size >= 999_950 ? 'M' : size >= 1000 ? 'k' : '';
+}
+
+/**
+ * Formats a token count short with a decimal comma: `9,06 M` (two decimals), `184,7 k` (one decimal), a plain count
+ * under 1.000. `unit` forces `'M'`, `'k'` or `''` so a pair reads in one unit; a missing count reads `—`.
+ */
+export function tokens(value, unit = tokenUnit(value)) {
+  if (!isAmount(value)) return '—';
+  if (unit === 'M') return `${formatter('number', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value / 1e6)} M`;
+  if (unit === 'k') return `${formatter('number', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value / 1e3)} k`;
+  return count(value);
+}
+
+const modelProviders = /^(?:fireworks_ai|fireworks|anthropic|openai|azure|bedrock|vertex_ai|groq|together_ai|together|openrouter|litellm|hetzner|ollama)[-_]/;
+
+/**
+ * A model name without its gateway path and provider prefix: `fireworks_ai/accounts/fireworks/models/glm-5p3-flash`
+ * and `fireworks-glm-5p3-flash` both read `glm-5p3-flash`, `anthropic/claude-haiku-5-5` reads `claude-haiku-5-5`.
+ */
+export function modelName(value) {
+  const full = String(value ?? '').trim();
+  const last = full.split('/').filter(Boolean).pop() || full;
+  const short = last.replace(modelProviders, '');
+  return short || last;
+}
+
 /** Formats a share (`0.5`) as a whole percentage (`50%` in nl-NL); a missing or non-finite share reads `—`. */
 export function percent(value) {
   if (!isAmount(value)) return '—';
@@ -134,6 +168,33 @@ export function date(value) {
   if (!locale) return formatter('date', { dateStyle: 'short' }).format(moment);
   const part = pieces(moment, { day: '2-digit', month: '2-digit', year: 'numeric' });
   return `${part.day}-${part.month}-${part.year}`;
+}
+
+/**
+ * Formats a date with its month named, so day and month never swap: `9 Nov 2026` (day, English month, year) in nl-NL,
+ * or the browser's medium date style. Empty for a missing or invalid value.
+ */
+export function namedDate(value) {
+  const moment = toDate(value);
+  if (!moment) return '';
+  if (!locale) return formatter('date', { dateStyle: 'medium' }).format(moment);
+  return `${moment.getDate()} ${new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(moment)} ${moment.getFullYear()}`;
+}
+
+/**
+ * Says in words how far a moment is from `now`: "just now", "5 minutes ago", "2 hours ago", "yesterday", "in 23 days".
+ * Empty for a missing or invalid value.
+ */
+export function relativeWords(value, now = Date.now()) {
+  const moment = toDate(value);
+  if (!moment) return '';
+  const seconds = (moment.getTime() - now) / 1000;
+  const span = Math.abs(seconds);
+  if (span < 45) return 'just now';
+  const words = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  if (span < 3570) return words.format(Math.round(seconds / 60), 'minute');
+  if (span < 84600) return words.format(Math.round(seconds / 3600), 'hour');
+  return words.format(Math.round(seconds / 86400), 'day');
 }
 
 /** Formats a wall-clock time as `21:30`, or `21:30:05` with `seconds`; empty for a missing or invalid value. */

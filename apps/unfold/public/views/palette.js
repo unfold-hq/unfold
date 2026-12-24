@@ -12,6 +12,7 @@ import { onCountsChange } from '../core/counts.js';
 import { parseHash, redirect } from '../core/route.js';
 import { attention, installAttention } from '../core/attention.js';
 import { chrome, showsSessions, closeTransientChrome } from '../shell.js';
+import { canStartWork } from './start-work.js';
 
 /** The localStorage key of the recently opened Work Items and sessions, newest first, stored per user. */
 export const recentKey = 'unfold.recent';
@@ -304,18 +305,25 @@ const pages = [
   { id: 'activity', label: 'Activity', icon: 'activity', keys: ['g', 'a'], keywords: 'audit events feed log history' },
   { id: 'insights', label: 'Insights', icon: 'insights', keys: ['g', 'i'], keywords: 'spend cost budget money throughput overview' },
   { id: 'tasks', label: 'Tasks', icon: 'tasks', keys: ['g', 't'], keywords: 'tracker import vikunja clickup issues tickets' },
-  { id: 'sessions', label: 'Sessions', icon: 'sessions', keys: ['g', 's'], keywords: 'workbench crews interactive', count: 'sessions', tone: 'attention', describe: n => `${n} need you`, sessions: true },
+  { id: 'take-on', label: 'Take on', icon: 'check-circle', keywords: 'approve hand back stop cancel phone proposals running queued taken over' },
+  { id: 'sessions', label: 'Sessions', icon: 'sessions', keys: ['g', 's'], keywords: 'workbench teams interactive', count: 'sessions', tone: 'attention', describe: n => `${n} need you`, sessions: true },
 ];
 const lanes = [
   { hash: 'work?lane=needs_human', label: 'Needs you', icon: 'alert', keywords: 'blocked stuck attention escalated human', count: 'needsYou', tone: 'attention', describe: n => `${n} need you` },
   { hash: 'work?lane=awaiting_review', label: 'Ready for review', icon: 'pull-request', keywords: 'pr pull request review awaiting merge', count: 'review', tone: 'review', describe: n => `${n} ready for review` },
   { hash: 'work?lane=leased', label: 'Running', icon: 'activity', keywords: 'leased working in progress busy', count: 'running', tone: 'live', describe: n => `${n} running` },
   { hash: 'work?lane=queued', label: 'Queued', icon: 'circle', keywords: 'waiting backlog next' },
-  { hash: 'work?lane=all', label: 'All Work Items', icon: 'list', keywords: 'everything every lane' },
+  { hash: 'work?lane=open', label: 'Open Work Items', icon: 'list', keywords: 'all everything every lane newest' },
+  { hash: 'work?lane=closed', label: 'Closed Work Items', icon: 'check-circle', keywords: 'done withdrawn finished archived history' },
 ];
 const settings = [
   { hash: 'settings/accounts', label: 'Linked accounts', icon: 'link', keywords: 'github gitlab clickup vikunja token credentials connect' },
+  { hash: 'settings/notifications', label: 'Notifications', icon: 'bell', keywords: 'ntfy web push alerts notify phone quiet hours' },
   { hash: 'settings/environment', label: 'Environment', icon: 'globe', keywords: 'health system configuration checks gateway status' },
+  { hash: 'settings/connections', label: 'Connections', icon: 'link', keywords: 'boards repositories webhooks wiring routing tracker forge ploeg connect' },
+  { hash: 'settings/task-setup', label: 'Connect a tracker', icon: 'link', keywords: 'clickup workspace space folder list board pick test connection setup add task source' },
+  { hash: 'projects', label: 'Projects', icon: 'folder', keywords: 'project goal brief context files repositories budget client labs' },
+  { hash: 'teams', label: 'Teams', icon: 'layers', keywords: 'team builder agents harness model skills permissions budget record assign gate labs' },
   { hash: 'design', label: 'Style guide', icon: 'grid', keywords: 'design system components tokens colours' },
 ];
 
@@ -375,8 +383,11 @@ export function paletteEntries(context) {
   if (context.theme !== 'system') entries.push({ id: 'theme-system', group: 'commands', label: 'Follow the system theme', keywords: 'theme appearance automatic os', icon: 'monitor', run: 'theme', value: 'system', restore: true });
   entries.push({ id: 'live', group: 'commands', primary: true, label: context.paused ? 'Resume auto-refresh' : 'Pause auto-refresh', keywords: 'live updates refresh automatically polling', icon: context.paused ? 'play' : 'pause', run: 'live', restore: true });
   entries.push({ id: 'refresh', group: 'commands', primary: true, label: 'Refresh this page', keywords: 'reload update fetch again', icon: 'refresh', run: 'refresh', restore: true });
-  if (context.canCreate) entries.push({ id: 'new-session', group: 'commands', primary: true, label: 'New session', keywords: 'create start crew objective', icon: 'plus', action: 'new', keys: context.view === 'sessions' ? ['n'] : null, single: true, restore: true });
+  if (context.canStartWork) entries.push({ id: 'start-work', group: 'commands', primary: true, label: 'Start work', keywords: 'new task idea ticket brief agent team create', icon: 'plus', action: 'start-work', restore: true });
+  if (context.canCreate) entries.push({ id: 'new-session', group: 'commands', primary: true, label: 'New session', keywords: 'create start team objective', icon: 'plus', action: 'new', keys: context.view === 'sessions' ? ['n'] : null, single: true, restore: true });
   entries.push({ id: 'shortcuts', group: 'commands', primary: true, label: 'Show keyboard shortcuts', keywords: 'keys help hotkeys', icon: 'keyboard', action: 'shortcuts-open', keys: ['?'], single: true, restore: true });
+  entries.push({ id: 'report', group: 'commands', label: 'Report a problem', keywords: 'bug issue feedback broken wrong screenshot file', icon: 'flag', action: 'report-open' });
+  if (state.bootstrap?.reports?.target && !state.bootstrap.reports.demo) entries.push({ id: 'report-mine', group: 'commands', label: 'Your reports', keywords: 'bug issue feedback status fixed reply follow', icon: 'inbox', action: 'report-mine' });
   entries.push({ id: 'preferences', group: 'commands', primary: true, label: 'Open preferences', keywords: 'prefs settings theme density format shortcuts options', icon: 'settings', hash: 'settings/preferences', run: 'go' });
   entries.push({ id: 'notify', group: 'commands', keywords: 'notifications desktop alerts bell notify', icon: 'bell', run: 'notify', restore: true, quiet: true, ...notificationCommand(context.notifications) });
   entries.push({ id: 'density', group: 'commands', label: context.density === 'compact' ? 'Use comfortable density' : 'Use compact density', keywords: 'density rows spacing compact comfortable', icon: 'list', run: 'density', restore: true });
@@ -601,6 +612,7 @@ function paletteContext() {
     current: recentFromHash(location.hash),
     sessionsShown,
     canCreate: sessionsShown && state.bootstrap?.user?.role !== 'viewer',
+    canStartWork: canStartWork(),
     demo: state.bootstrap?.mode === 'demo',
     view: state.view,
     theme,

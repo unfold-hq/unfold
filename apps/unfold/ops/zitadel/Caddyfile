@@ -1,0 +1,19 @@
+{
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+https://auth.localhost:8443 {
+	tls internal
+	handle /ui/v2/login* {
+		reverse_proxy zitadel-login:3000
+	}
+	handle {
+		reverse_proxy h2c://zitadel:8080
+	}
+}
+
+https://unfold.localhost:8443 {
+	tls internal
+	reverse_proxy unfold:4080
+}

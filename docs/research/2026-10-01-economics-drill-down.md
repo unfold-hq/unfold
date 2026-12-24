@@ -9,7 +9,7 @@ Status: research record, 2026-10-01. It checks the decided pricing model in [ADR
 | Decisions | ADR-0005 to ADR-0010 accepted 2026-09-29; ADR-0006 holds the full price table |
 | Research | [Agency pricing strategy](2026-09-29-agency-pricing-strategy.md), [fair credit pricing](2026-09-29-fair-credit-pricing.md) and their evidence folders. External figures came from search summaries |
 | Tickets | VIK-1468 to VIK-1501. The billing set (1487 to 1495, 1498, 1499) is all `phase/2-hosted` and `needs-refinement` |
-| Code | Ploeg authorizes and settles a Shift pool and per-Run caps in US$, from LiteLLM's settled spend (`pkg/store/shift.go` `ClaimRoleWithin`, `pkg/store/llm_accounts.go`). A merge sets the Work Item `done` (`pkg/shiftengine/review.go`). Vloer shows spend per Shift and Run. There are no Sizes, Quotes, credits, euros, markup, acceptance timer, tenants or billing |
+| Code | Ploeg authorizes and settles a Shift pool and per-Run caps in US$, from LiteLLM's settled spend (`pkg/store/shift.go` `ClaimRoleWithin`, `pkg/store/llm_accounts.go`). A merge sets the Work Item `done` (`pkg/shiftengine/review.go`). Unfold shows spend per Shift and Run. There are no Sizes, Quotes, credits, euros, markup, acceptance timer, tenants or billing |
 | Measurement | KPIs K2 (cost per ready pull request) and K5 (clean-merge rate) are on the Glide — Loop dashboard ([KPIs](../reference/kpis.md)). The only baseline ([2026-09-27](2026-09-27-loop-baseline.md)) could not compute cost per merged pull request |
 
 ## Findings
@@ -62,7 +62,7 @@ Taken by the owner on 2026-10-01, after this record's findings:
 * **Measurement:** Ploeg exports cost and outcome per Work Item on its operator API, so the baseline (VIK-1617) can be re-run without database access ([VIK-1686](https://vikunja.webgrip.dev/tasks/1686)).
 * **Client code:** only Mistral-hosted GLM 5.3 (France) may process employer or agency client code, once its DPA and EU terms are read in full (VIK-1651), through a LiteLLM alias ([VIK-1688](https://vikunja.webgrip.dev/tasks/1688)). Every other route is own-code only.
 * **Silver** moves from DeepSeek's own API to Fireworks DeepSeek V4.1 Flash.
-* **Bench:** bronze against Sonnet 5.5 and GPT-6.1 Sol, judged blind in Vloer (VIK-1621, [VIK-1687](https://vikunja.webgrip.dev/tasks/1687)).
+* **Bench:** bronze against Sonnet 5.5 and GPT-6.1 Sol, judged blind in Unfold (VIK-1621, [VIK-1687](https://vikunja.webgrip.dev/tasks/1687)).
 * **Size** comes from a tracker label on Vikunja and a custom field on ClickUp, both in VIK-1622.
 * **Markup:** a flat 25%; Markup Tiers are dropped (ADR-0006, dated entry). VIK-1491 is closed.
 * **Shift Budgets:** per model tier and Size from the measured p90 Shift cost; €4 / €10 / €20 until measured (ADR-0006).
@@ -79,16 +79,16 @@ Made in this record, because they only order work: phase 1 measures and does not
 | [VIK-1617](https://vikunja.webgrip.dev/tasks/1617) spike: measure cost and merge rate per Work Item since rc.16 | 1 | Whether the ADR-0006 planning numbers survive measured data | VIK-1686 |
 | [VIK-1621](https://vikunja.webgrip.dev/tasks/1621) spike: bench open-weight vs frontier Teams | 1 | Default model tier and Shift Budget per Size | VIK-1617 |
 | [VIK-1622](https://vikunja.webgrip.dev/tasks/1622) ploeg: K2 and K5 by Size from a size label | 1 | Size-split measurement | — |
-| [VIK-1272](https://vikunja.webgrip.dev/tasks/1272) vloer: report active review seconds (existing) | 1 | Review minutes, the largest agency cost | — |
+| [VIK-1272](https://vikunja.webgrip.dev/tasks/1272) unfold: report active review seconds (existing) | 1 | Review minutes, the largest agency cost | — |
 | [VIK-1623](https://vikunja.webgrip.dev/tasks/1623) spike: re-derive floor and Shift Budgets | 2 | Floor formula and per-tier Budgets as a proposed ADR-0006 amendment | VIK-1617, VIK-1621, VIK-1486 |
 | [VIK-1624](https://vikunja.webgrip.dev/tasks/1624) spike: agency break-even under the two-part price | 2 | Client price band and an interactive calculator for pilots | VIK-1617, VIK-1621, VIK-1272 |
 | [VIK-1625](https://vikunja.webgrip.dev/tasks/1625) billing: convert US$ to euro at settlement | 2 | Currency rule on every charge | — |
 | [VIK-1651](https://vikunja.webgrip.dev/tasks/1651) spike: choose the EU-resident inference route for client code | 1 | Which Teams may take client code, on which provider | — |
 | [VIK-1686](https://vikunja.webgrip.dev/tasks/1686) ploeg: report cost and outcome per Work Item | 1 | The data VIK-1617 reads | — |
-| [VIK-1687](https://vikunja.webgrip.dev/tasks/1687) vloer: hide the Team on bench pull requests | 1 | Blind judging for VIK-1621 | — |
+| [VIK-1687](https://vikunja.webgrip.dev/tasks/1687) unfold: hide the Team on bench pull requests | 1 | Blind judging for VIK-1621 | — |
 | [VIK-1688](https://vikunja.webgrip.dev/tasks/1688) litellm: add Mistral-hosted GLM 5.3 | 1 | The client-code route | VIK-1651 |
 | [VIK-1652](https://vikunja.webgrip.dev/tasks/1652) litellm: raise the Gemini 3.8 Flash price on 2027-01-01 | — | Spend stays correct after the promotion | due 2026-12-31 |
 
 ## Method
 
-Read on 2026-10-01: ADR-0005 and ADR-0006, the research notes and evidence above, the KPI page and 2026-09-27 baseline, the Glide board tickets VIK-1468 to VIK-1501, the Ploeg and Vloer source for budgets, settlement and spend display, and the Ploeg and LiteLLM desired state in `webgrip/homelab-cluster`. Production data was not read. Provider prices were read on the vendors' pages where they render, and are marked otherwise in the evidence notes.
+Read on 2026-10-01: ADR-0005 and ADR-0006, the research notes and evidence above, the KPI page and 2026-09-27 baseline, the Glide board tickets VIK-1468 to VIK-1501, the Ploeg and Unfold source for budgets, settlement and spend display, and the Ploeg and LiteLLM desired state in `webgrip/homelab-cluster`. Production data was not read. Provider prices were read on the vendors' pages where they render, and are marked otherwise in the evidence notes.

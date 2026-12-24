@@ -1,3 +1,1248 @@
+# Changelog
+
+> **This file is no longer updated.** It holds the commit-generated notes up to its last entry. Release notes are now written per change in [`apps/unfold/changes`](unfold/changes/README.md), lead every [GitHub release](https://github.com/unfold-hq/unfold/releases) and show in the workbench under *What's new*; see [Write release notes](unfold/docs/operations/release-notes.md).
+
+## [unfold-v0.4.0-rc.114](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.113...unfold-v0.4.0-rc.114) (2026-10-25)
+
+### Fixed
+
+* **ploeg:** update Ploeg to 0.2.0-rc.72 ([870fbc7](https://forgejo.webgrip.dev/webgrip/unfold/commit/870fbc7a753c81064253bad4650c3f8681edd198))
+
+## [unfold-v0.4.0-rc.113](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.112...unfold-v0.4.0-rc.113) (2026-10-25)
+
+### Fixed
+
+* **ploeg:** update Ploeg to 0.2.0-rc.69 ([b83565e](https://forgejo.webgrip.dev/webgrip/unfold/commit/b83565e82c2748f1f92254406d71b61a5766938a))
+* **ploeg:** update Ploeg to 0.2.0-rc.70 ([5e7fca1](https://forgejo.webgrip.dev/webgrip/unfold/commit/5e7fca18cf8bf151b1dc129444d3c566a934b7ea))
+* **ploeg:** update Ploeg to 0.2.0-rc.71 ([12f84cd](https://forgejo.webgrip.dev/webgrip/unfold/commit/12f84cdec9d85067363d1e062f09941807d3edcb))
+
+### Tests
+
+* **unfold:** scale the fixed deadlines that fail correct tests on slow runners ([d274b1a](https://forgejo.webgrip.dev/webgrip/unfold/commit/d274b1ae91a1670f9f96195e2ee7a3adac227cb4))
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.10 [skip ci] ([e079f4c](https://forgejo.webgrip.dev/webgrip/unfold/commit/e079f4ca5cccb4bb3403613eb0a2f69014e4a39e))
+* **renovate:** move the local e2e compose images with the nightly job's pins ([7abf94c](https://forgejo.webgrip.dev/webgrip/unfold/commit/7abf94c81ff18dd7ec7f8aad4455c1babee83af3)), references [#593](https://forgejo.webgrip.dev/webgrip/unfold/issues/593) [#597](https://forgejo.webgrip.dev/webgrip/unfold/issues/597)
+
+## [unfold-v0.4.0-rc.112](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.111...unfold-v0.4.0-rc.112) (2026-10-25)
+
+### Added
+
+* **deps:** update all non-major dependencies ([427a162](https://forgejo.webgrip.dev/webgrip/unfold/commit/427a1621bc955fbb6ad484fbdbe99d6732e6fc98))
+* **deps:** update all non-major dependencies ([0720254](https://forgejo.webgrip.dev/webgrip/unfold/commit/0720254f1237dc0f063bac1f2d1db57722485fa3))
+* **unfold:** fold quiet hours out of Ploeg and people and share a time cursor with the flight ([4e880c5](https://forgejo.webgrip.dev/webgrip/unfold/commit/4e880c5ca7b9a3ed1667218ca2420d1ca00bb4cd))
+* **unfold:** lay out the session page's Start a Work Item and Messages forms ([16c2867](https://forgejo.webgrip.dev/webgrip/unfold/commit/16c286799c31ba0eb74794e94dc39bc113aa95bc))
+* **unfold:** let a consumer move the workspace image and keep the released digest ([91104c2](https://forgejo.webgrip.dev/webgrip/unfold/commit/91104c2b4d72515708e001e9b3cd3bd0b26eb31f))
+* **unfold:** prove the person to Ploeg with a token exchanged from their sign-in ([64931ec](https://forgejo.webgrip.dev/webgrip/unfold/commit/64931ecd0dcf59b45ab2e2a407dd7acb3377c6fe))
+* **unfold:** put what the owner acts on beside a session's reference cards ([1c9dc4a](https://forgejo.webgrip.dev/webgrip/unfold/commit/1c9dc4a83edbaa628d7911cf9d9f50df7a3fe531))
+* **unfold:** refuse a Ploeg that does not serve the contract majors Unfold requires ([8155950](https://forgejo.webgrip.dev/webgrip/unfold/commit/81559504dc7ca31eb4796dd73a6b2ff08c54b81d))
+* **unfold:** stay ready on a Ploeg contract mismatch and pause calls behind a banner ([6f7135a](https://forgejo.webgrip.dev/webgrip/unfold/commit/6f7135a9d64df5e6cc07f505a4ed870cc5994602))
+* **unfold:** take control of a running Run and hand it back ([be74b84](https://forgejo.webgrip.dev/webgrip/unfold/commit/be74b849d2b8976de8824ad64e0d80370a0a9ce1))
+
+### Fixed
+
+* **e2e:** run the local Authentik at the version CI and the homelab run ([9779817](https://forgejo.webgrip.dev/webgrip/unfold/commit/9779817d8a564ad77c7c3ea8aac202328cc6ff13)), references [#593](https://forgejo.webgrip.dev/webgrip/unfold/issues/593)
+* **ploeg:** update Ploeg to 0.2.0-rc.53 ([60b0f7b](https://forgejo.webgrip.dev/webgrip/unfold/commit/60b0f7b115d630f1b94e718b8c3a26037bf97268))
+* **ploeg:** update Ploeg to 0.2.0-rc.55 ([755242c](https://forgejo.webgrip.dev/webgrip/unfold/commit/755242ccd9b5022c5de538c1715f9cf3cf35dc2b))
+* **ploeg:** update Ploeg to 0.2.0-rc.57 ([3d96bc5](https://forgejo.webgrip.dev/webgrip/unfold/commit/3d96bc5f056e5343d8d1e38907b7a3b7972f0093))
+* **ploeg:** update Ploeg to 0.2.0-rc.58 ([9d52bc2](https://forgejo.webgrip.dev/webgrip/unfold/commit/9d52bc2087a6cc42d824ba65ed0fefd7562df924))
+* **ploeg:** update Ploeg to 0.2.0-rc.61 ([10907f6](https://forgejo.webgrip.dev/webgrip/unfold/commit/10907f654d057d56188b060255b3277b362024a3))
+* **ploeg:** update Ploeg to 0.2.0-rc.62 ([0cc22d2](https://forgejo.webgrip.dev/webgrip/unfold/commit/0cc22d24940bd8cb92ca79659a6143c4f824108a))
+* **ploeg:** update Ploeg to 0.2.0-rc.63 ([378c6eb](https://forgejo.webgrip.dev/webgrip/unfold/commit/378c6eb04a86b729a037dcb51d5dff8f8d1352cf))
+* **ploeg:** update Ploeg to 0.2.0-rc.64 ([3c59719](https://forgejo.webgrip.dev/webgrip/unfold/commit/3c597190b68f295c8cc5f986ac513ca347b8c7de))
+* **ploeg:** update Ploeg to 0.2.0-rc.66 ([6ca981d](https://forgejo.webgrip.dev/webgrip/unfold/commit/6ca981dd1e5d3214cfd94e553437254008d62676))
+* **ploeg:** update Ploeg to 0.2.0-rc.67 ([151d77f](https://forgejo.webgrip.dev/webgrip/unfold/commit/151d77f1c8905b15a9925759b97c70e0a73d1c8b))
+* **ploeg:** update Ploeg to 0.2.0-rc.68 ([b3cb58d](https://forgejo.webgrip.dev/webgrip/unfold/commit/b3cb58dd69387892298ea6684e60d05d7cb4e684))
+* **site:** keep Prettier off the AGENTS.md that APM generates ([a2ae2f0](https://forgejo.webgrip.dev/webgrip/unfold/commit/a2ae2f04b2126cde263f430d5c33c184c15ddfb0)), references [#587](https://forgejo.webgrip.dev/webgrip/unfold/issues/587)
+* **site:** record pnpm 12.15.0 in the site lockfile ([377fe86](https://forgejo.webgrip.dev/webgrip/unfold/commit/377fe86f3904d8314c410626c3d314281c255e71)), references [#593](https://forgejo.webgrip.dev/webgrip/unfold/issues/593)
+* **unfold:** annotate a workspace volume before the retention sweep deletes it ([a66e0dc](https://forgejo.webgrip.dev/webgrip/unfold/commit/a66e0dc05e1e0a75533d4b9ae7e2a7f89bfe8c2a))
+* **unfold:** stop idle sessions colliding and name sessions in the collision warning ([ef3795c](https://forgejo.webgrip.dev/webgrip/unfold/commit/ef3795cdbeab827b8119a0bf191ffaf110702cc1))
+* **unfold:** word Ploeg's review.rework_refused and review.rework_capped audit actions ([bed972f](https://forgejo.webgrip.dev/webgrip/unfold/commit/bed972fe95cd4619cd4e9c9da8f584b093124eb5)), references [#571](https://forgejo.webgrip.dev/webgrip/unfold/issues/571)
+
+### Docs
+
+* **adr:** cite Ploeg ADR 0147 for the contract-version decision ([1ac413e](https://forgejo.webgrip.dev/webgrip/unfold/commit/1ac413eeff20b125bbe78b005920d2de549f4c8a))
+* run agent code under Kata or gVisor, and encrypt a self-hosted cluster ([54d71c0](https://forgejo.webgrip.dev/webgrip/unfold/commit/54d71c0dbf8fb689e135dbad3cfd4eaa1099f9c5))
+
+### Tests
+
+* **extension:** stamp the header test's task when the test runs ([ff43257](https://forgejo.webgrip.dev/webgrip/unfold/commit/ff43257a5c3d758e71138f6cc3dba1e65df73782))
+* **unfold:** scale the ACP proxy and notes-push deadlines with the runner's load ([ebbafea](https://forgejo.webgrip.dev/webgrip/unfold/commit/ebbafea661095a59a560b17ae68c7a4763d597db))
+* **unfold:** stamp the task header's update time when the header test runs ([d1d355d](https://forgejo.webgrip.dev/webgrip/unfold/commit/d1d355dac2b3457d03f572be9b9f3e6e32612c3b))
+
+### CI
+
+* **release:** release Unfold from an hourly train that checks the development head ([7cb23e7](https://forgejo.webgrip.dev/webgrip/unfold/commit/7cb23e7e20cfc9549d040ff1b9642761050cab0d))
+
+### Internal
+
+* **agents:** source every agent rule, skill and command in .apm (agent standard v0.2.0) ([d03f654](https://forgejo.webgrip.dev/webgrip/unfold/commit/d03f6547c038bde6286392264f7404cb666801ec))
+
+## [unfold-v0.4.0-rc.111](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.110...unfold-v0.4.0-rc.111) (2026-10-24)
+
+### Added
+
+* **unfold:** render agent messages and thoughts in a Run transcript as Markdown ([c6ff8b9](https://forgejo.webgrip.dev/webgrip/unfold/commit/c6ff8b989f993ae5d4f9631c33d38e22e5e1cb40))
+* **unfold:** say how long building, the pull request and your review took ([c0990b1](https://forgejo.webgrip.dev/webgrip/unfold/commit/c0990b15734b231e85dd1f0c57700f9342d853c0))
+
+### Fixed
+
+* **unfold:** keep concurrent writes to a Linked Session ([08f1643](https://forgejo.webgrip.dev/webgrip/unfold/commit/08f16439b38e859069a5cb6d96193d634332c4de))
+* **unfold:** say that only Claude Code sessions carry a cost ([be19fbd](https://forgejo.webgrip.dev/webgrip/unfold/commit/be19fbd634b82378118add4a527ba79153d2ba89))
+
+### Docs
+
+* **unfold:** record that a Linked Session's owner now acts on it from Unfold ([b387418](https://forgejo.webgrip.dev/webgrip/unfold/commit/b3874188ade6e7433b88cfff75d2a843e7a874c8))
+
+## [unfold-v0.4.0-rc.110](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.109...unfold-v0.4.0-rc.110) (2026-10-24)
+
+### Added
+
+* **unfold:** an open Work Item hides the Work heading at every width ([c291f8c](https://forgejo.webgrip.dev/webgrip/unfold/commit/c291f8ccc0521dba8d02dd6c4ef797c2c74c5a9c))
+* **unfold:** answer your own sessions' tool prompts from Unfold ([ed432b2](https://forgejo.webgrip.dev/webgrip/unfold/commit/ed432b200232a0b06a274ff2ed471c52961ec7b5))
+* **unfold:** bring Agent Trace attribution to the people who review ([3dc7c0c](https://forgejo.webgrip.dev/webgrip/unfold/commit/3dc7c0c1d9062b28864f4f3946353180b96c2e88))
+* **unfold:** link Linked Sessions by commit, mention and pull request ([7a06caf](https://forgejo.webgrip.dev/webgrip/unfold/commit/7a06caf5b82319e102679fb99c571c2d4f83a738))
+* **unfold:** move cost and work both ways between your own Claude Code sessions and Ploeg ([a87c8b9](https://forgejo.webgrip.dev/webgrip/unfold/commit/a87c8b99df7a5006b6d2493d457286c29054bfe1))
+* **unfold:** name Linked Sessions after /rename and report recorded pull requests ([3336d7c](https://forgejo.webgrip.dev/webgrip/unfold/commit/3336d7ccc71496a48106e45a113c45a3650f335b))
+* **unfold:** push messages and Work Item notices into linked Claude Code sessions ([3fb2aa2](https://forgejo.webgrip.dev/webgrip/unfold/commit/3fb2aa2b9c98b5043ec94448e53fe38581564b20))
+* **unfold:** release a finished session's workspace volume after seven idle days ([ecc8c1b](https://forgejo.webgrip.dev/webgrip/unfold/commit/ecc8c1b626921b748c429041b5b287be05fb5342))
+* **unfold:** report Agent Client Protocol sessions through an unfold-acp proxy ([75f887d](https://forgejo.webgrip.dev/webgrip/unfold/commit/75f887da11cef996060b43f5c9ab04fc48ff9560))
+* **unfold:** report OpenCode and Codex sessions as Linked Sessions ([021662e](https://forgejo.webgrip.dev/webgrip/unfold/commit/021662e17c77eef598f82c697ac2530c541ec74d))
+* **unfold:** show Ploeg and people as two tracks of one Work Item ([8bf36bb](https://forgejo.webgrip.dev/webgrip/unfold/commit/8bf36bbba9eb8f333db09ad7ebda41a4eae81eca))
+* **unfold:** show your waiting agent sessions in Now and the fleet, and warn when work collides ([ba93d62](https://forgejo.webgrip.dev/webgrip/unfold/commit/ba93d62785b4aeed4ea4c06535100b1041526291))
+* **unfold:** the Work Item page takes the whole Work area and the disagreement card shows only what differs ([430640d](https://forgejo.webgrip.dev/webgrip/unfold/commit/430640de7e88b7904f3797ab1fb444297ff7259d))
+
+### Fixed
+
+* **deps:** update dependency undici ( 6.29.0 ➔ 6.29.1 ) [security] ([4f95891](https://forgejo.webgrip.dev/webgrip/unfold/commit/4f95891f3ce556c6bf3cbe2c732e3bc3d523f405))
+* **ploeg:** update Ploeg to 0.2.0-rc.48 ([8a5fb44](https://forgejo.webgrip.dev/webgrip/unfold/commit/8a5fb44e73d3cf2d6449cefa6ec2a9c9477b248f))
+* **ploeg:** update Ploeg to 0.2.0-rc.50 ([2028ec9](https://forgejo.webgrip.dev/webgrip/unfold/commit/2028ec9c7507f659974ebea0615d788d588515d7))
+* **unfold:** an approved Work Item with an open pull request waits for your merge ([3cfa59b](https://forgejo.webgrip.dev/webgrip/unfold/commit/3cfa59b3c3960309c4d2e0e768b704ecde2caef3)), references [#840](https://forgejo.webgrip.dev/webgrip/unfold/issues/840)
+* **unfold:** show the ask's time and never cut off a flight path label ([acd17c9](https://forgejo.webgrip.dev/webgrip/unfold/commit/acd17c98dd4f307b23c03da12790c7f3cff56c05))
+
+### Docs
+
+* **unfold:** record what a desktop VS Code 1.143.1 showed of the extension ([463f7db](https://forgejo.webgrip.dev/webgrip/unfold/commit/463f7db314b2baba9155f6b8ca708b5b2087d30c))
+
+## [unfold-v0.4.0-rc.109](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.108...unfold-v0.4.0-rc.109) (2026-10-23)
+
+### Added
+
+* **unfold:** give agents in VS Code read-only Unfold tools ([cba22a7](https://forgejo.webgrip.dev/webgrip/unfold/commit/cba22a72a0342325450c3b45855b32dd4f5c4479))
+* **unfold:** make the Claude Code plugin an Agent Plugin too ([27cef35](https://forgejo.webgrip.dev/webgrip/unfold/commit/27cef35e4cfa6e314da4f78f7e2409263191df90))
+* **unfold:** run the extension in VS Code's Agents window and stay quiet there ([1dc115c](https://forgejo.webgrip.dev/webgrip/unfold/commit/1dc115c0231fccbcabc76f03679994d5cac2c0ec))
+* **unfold:** show what a Run printed and did as a console ([e307dec](https://forgejo.webgrip.dev/webgrip/unfold/commit/e307dec161e84c5fc0018b4c5a4f863e869114aa))
+
+### Fixed
+
+* **unfold:** give a cold OpenCode one deadline to open its session and name the timer that fired ([5f20c0b](https://forgejo.webgrip.dev/webgrip/unfold/commit/5f20c0b43c84877f45597b15ad0edcac4a743831))
+* **unfold:** name the relay and workspace-start timers and where the time went ([dc4ae93](https://forgejo.webgrip.dev/webgrip/unfold/commit/dc4ae939aa17866e291bfd8a394993e4c0a5e14d))
+
+### Docs
+
+* **unfold:** drop worktree disk usage from the 1.143 recommendations ([86e80fa](https://forgejo.webgrip.dev/webgrip/unfold/commit/86e80fa1f29824ebb6ed1b7e960f81bfcb2fdc68))
+* **unfold:** read VS Code 1.143 against the host and the extension ([8694409](https://forgejo.webgrip.dev/webgrip/unfold/commit/8694409cc4f95c6959f854b16c12d1c3ae7e624d))
+
+### Tests
+
+* **unfold:** count refused tasks in the palette's Now badge and search a Work Item only it matches ([aab5d78](https://forgejo.webgrip.dev/webgrip/unfold/commit/aab5d78905c91b06b81d28f85d29825d0012af28))
+
+## [unfold-v0.4.0-rc.108](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.107...unfold-v0.4.0-rc.108) (2026-10-23)
+
+### Fixed
+
+* **agent:** update opencode ( 1.19.3 ➔ 1.19.4 ) ([1350f40](https://forgejo.webgrip.dev/webgrip/unfold/commit/1350f40dfcc5f40428314d7982fa18003d43c739))
+* **ploeg:** update Ploeg to 0.2.0-rc.47 ([c46f38c](https://forgejo.webgrip.dev/webgrip/unfold/commit/c46f38c5ac9fecb220e058e165cf8db81c1eaec1))
+
+## [unfold-v0.4.0-rc.107](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.106...unfold-v0.4.0-rc.107) (2026-10-20)
+
+### Fixed
+
+* **ploeg:** update Ploeg to 0.2.0-rc.46 ([a541188](https://forgejo.webgrip.dev/webgrip/unfold/commit/a5411889c2ea92216d8ac56314ae5b4ad7cd3a16))
+
+## [unfold-v0.4.0-rc.106](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.105...unfold-v0.4.0-rc.106) (2026-10-20)
+
+### Added
+
+* **unfold:** the run health judge forecasts when a Run finishes ([9c6cf5c](https://forgejo.webgrip.dev/webgrip/unfold/commit/9c6cf5ce4f1bf044f85a93262920351931a16acc))
+
+### Fixed
+
+* **ploeg:** update Ploeg to 0.2.0-rc.45 ([990650b](https://forgejo.webgrip.dev/webgrip/unfold/commit/990650b59b5c73a23d4101abc9f02f6f591eee6d))
+* **unfold:** attribute the Claude Code plugin's edits in a repository reached through a symlink ([234f05e](https://forgejo.webgrip.dev/webgrip/unfold/commit/234f05e5cab39c83e9c66b13b7327a98b5d9ddc0))
+* **unfold:** pass a pool config to Ploeg's store.New in the unified demo ([11bc03e](https://forgejo.webgrip.dev/webgrip/unfold/commit/11bc03e14eeee9d4ff3273f6571db3554024b3e4))
+* **unfold:** rethrow the error that ended a transaction instead of a failed rollback ([0ef5947](https://forgejo.webgrip.dev/webgrip/unfold/commit/0ef59470d9ad97000efb5cdcfadd14c9320d356b))
+
+## [unfold-v0.4.0-rc.105](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.104...unfold-v0.4.0-rc.105) (2026-10-20)
+
+### Added
+
+* **unfold:** run SQLite with synchronous=NORMAL, keep planner statistics fresh and check integrity daily ([be21123](https://forgejo.webgrip.dev/webgrip/unfold/commit/be2112353694428f2b4d62df2111366308eb041c))
+
+### Fixed
+
+* **unfold:** recover the browser within seconds after a restart ([c0b16ff](https://forgejo.webgrip.dev/webgrip/unfold/commit/c0b16ff005c49f8a666bba0e9bfcdbc0a9786be5))
+* **unfold:** restart faster with one replica: 1 s probes, a 10 s shutdown deadline and 75 s keep-alive ([11938e4](https://forgejo.webgrip.dev/webgrip/unfold/commit/11938e4f60625e3bf1a93a1d413e2b4fa56fa01f))
+
+### Performance
+
+* **unfold:** bake a Node compile cache into the workbench image ([8844923](https://forgejo.webgrip.dev/webgrip/unfold/commit/88449233813be7b9c27c192c9fc5cb8d5420a984))
+
+## [unfold-v0.4.0-rc.104](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.103...unfold-v0.4.0-rc.104) (2026-10-19)
+
+### Fixed
+
+* **unfold:** give OpenCode two minutes to open a session, and say so when it does not ([7d91ab0](https://forgejo.webgrip.dev/webgrip/unfold/commit/7d91ab08bb58664a7e3552751bdbfd91925c8b1a))
+* **unfold:** say plainly why a Run stopped, and fold what the agent printed ([6d66068](https://forgejo.webgrip.dev/webgrip/unfold/commit/6d660684b5a9749b65e5d9de0bf2f30eb368b6f7))
+
+## [unfold-v0.4.0-rc.103](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.102...unfold-v0.4.0-rc.103) (2026-10-19)
+
+### Fixed
+
+* **unfold:** one count, folded lanes and a ranked Up next on the loop ([a123730](https://forgejo.webgrip.dev/webgrip/unfold/commit/a123730f87b25f26ae9a204c1cd26741e4927fd4))
+
+## [unfold-v0.4.0-rc.102](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.101...unfold-v0.4.0-rc.102) (2026-10-19)
+
+### Added
+
+* **unfold:** carry the pinned Ploeg chart as a dependency of the Unfold chart ([02c5b12](https://forgejo.webgrip.dev/webgrip/unfold/commit/02c5b12d970229c7006e95696749de99423dd34f))
+
+### Fixed
+
+* **ploeg:** update Ploeg to 0.2.0-rc.43 ([19df029](https://forgejo.webgrip.dev/webgrip/unfold/commit/19df029666885c9f9b1447eeb4470cec437fb0cf))
+
+## [unfold-v0.4.0-rc.101](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.100...unfold-v0.4.0-rc.101) (2026-10-19)
+
+### Fixed
+
+* **agent:** update opencode ( 1.19.2 ➔ 1.19.3 ) ([8cb1794](https://forgejo.webgrip.dev/webgrip/unfold/commit/8cb1794b9d2b565751290cafa0fec2094222293d))
+
+## [unfold-v0.4.0-rc.100](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.99...unfold-v0.4.0-rc.100) (2026-10-19)
+
+### Added
+
+* **unfold:** let the decider read what agents write and guess the kind of work ([6613993](https://forgejo.webgrip.dev/webgrip/unfold/commit/66139933f0a493feaeaed5f1b56ab161c326ac79))
+* **unfold:** show whether each board and repository Ploeg routes to is wired ([14e8f88](https://forgejo.webgrip.dev/webgrip/unfold/commit/14e8f882f7e5e91639ea44569a1e6d1de4f9002c))
+
+## [unfold-v0.4.0-rc.99](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.98...unfold-v0.4.0-rc.99) (2026-10-19)
+
+### Fixed
+
+* **ploeg:** update Ploeg to 0.2.0-rc.41 ([3c4fff4](https://forgejo.webgrip.dev/webgrip/unfold/commit/3c4fff4e3627360ef50790b6c3d0fe508bb4c026))
+* **ploeg:** update Ploeg to 0.2.0-rc.42 ([0a1dda9](https://forgejo.webgrip.dev/webgrip/unfold/commit/0a1dda95a613196738a9ad55311e7ba9aeefb113))
+
+## [unfold-v0.4.0-rc.98](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.97...unfold-v0.4.0-rc.98) (2026-10-19)
+
+### Added
+
+* **unfold:** judge a running Run against what its kind of work should look like ([8ae402c](https://forgejo.webgrip.dev/webgrip/unfold/commit/8ae402c2b4e27ec4564ffdfc238cd828eefb3ea0))
+* **unfold:** say how long fleet planes waited and which task Ploeg refused ([b06a07c](https://forgejo.webgrip.dev/webgrip/unfold/commit/b06a07c773808f996705a488908d2c805e7ec5fc))
+
+### Fixed
+
+* **unfold:** offer Cancel on the one Work Item page only when Ploeg would stop something ([194ad63](https://forgejo.webgrip.dev/webgrip/unfold/commit/194ad637618753f11f24ace6297cda9b9c926905))
+* **unfold:** open a Work Item before its detail loads without a script error ([349f793](https://forgejo.webgrip.dev/webgrip/unfold/commit/349f793d6526515edeada5bb5bd0991e00ac6328))
+* **unfold:** reach the nightly Authentik over loopback so the MCP client exchanges codes ([4dcda9e](https://forgejo.webgrip.dev/webgrip/unfold/commit/4dcda9ef3e7a74af67aaca72865f9bd62822e5a0))
+* **unfold:** say plainly when a Run spent its model allowance ([bd96647](https://forgejo.webgrip.dev/webgrip/unfold/commit/bd966474f4440138951cb0457bc4ea937f804d8d)), closes [#479](https://forgejo.webgrip.dev/webgrip/unfold/issues/479)
+
+## [unfold-v0.4.0-rc.97](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.96...unfold-v0.4.0-rc.97) (2026-10-18)
+
+### Added
+
+* **unfold:** estimate when a running Run's pull request lands ([c0efa01](https://forgejo.webgrip.dev/webgrip/unfold/commit/c0efa0155eae0d7b9e7b77c435327bcd8eef78d8))
+* **unfold:** show what a Run's calls do, by Activity, on the trace ([9c3411a](https://forgejo.webgrip.dev/webgrip/unfold/commit/9c3411a0a0200b74b42fc444262df7d8b5cc70be))
+* **unfold:** the loop and the fleet board share Now's switch ([1a71032](https://forgejo.webgrip.dev/webgrip/unfold/commit/1a7103203b81a9eb350d36c8ffcdba71558df3a2))
+* **unfold:** the loop on Now, with a hand-off sheet and Try again in place ([21d9afd](https://forgejo.webgrip.dev/webgrip/unfold/commit/21d9afd4668fb798cc16de5d9cdb845a1374823c))
+
+### Fixed
+
+* **unfold:** log every session failure and catch OpenCode permission breakage in CI ([261ad22](https://forgejo.webgrip.dev/webgrip/unfold/commit/261ad22fa92a7035475cc62fd6aa1b7925f5e115))
+
+## [unfold-v0.4.0-rc.96](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.95...unfold-v0.4.0-rc.96) (2026-10-18)
+
+### Added
+
+* **unfold:** add the decider and the shadow tripwire reader ([037cab5](https://forgejo.webgrip.dev/webgrip/unfold/commit/037cab55269af8740f86df12dcb8e99eb3485cd7))
+* **unfold:** call the one page the Unified Work Item page, flag work.unified ([4bdc89c](https://forgejo.webgrip.dev/webgrip/unfold/commit/4bdc89cdd851455993847fd92c75e18a7e8d4d28)), references [#456](https://forgejo.webgrip.dev/webgrip/unfold/issues/456)
+* **unfold:** float a paper plane over the fleet board under clear skies ([c108bda](https://forgejo.webgrip.dev/webgrip/unfold/commit/c108bda1da0717728f0bbc536fc7ccec6f553ddb))
+* **unfold:** Labs flags that exclude each other, starting with the live view and the one page ([6dbec5c](https://forgejo.webgrip.dev/webgrip/unfold/commit/6dbec5c004256662c77a7d4d75c1c2e182d0648a))
+* **unfold:** one page for a Work Item and the session that started it ([f976a62](https://forgejo.webgrip.dev/webgrip/unfold/commit/f976a626d535e35075f0fa0f20497d08411efad2))
+* **unfold:** pass the decider through the chart and record the tripwire in the replay ([02831a5](https://forgejo.webgrip.dev/webgrip/unfold/commit/02831a507d6c4039130254859cfd0088afb52a67))
+* **unfold:** pick a time range on Runs and Activity ([f340ddd](https://forgejo.webgrip.dev/webgrip/unfold/commit/f340dddb5b34cf0297eac9d7f5cc6cc573192f67))
+* **unfold:** show decider tripwire hits on the Run and in the live view ([4e8099e](https://forgejo.webgrip.dev/webgrip/unfold/commit/4e8099e36a0f6b13e636acbcfea0b03658fd41bf))
+
+### Fixed
+
+* **ploeg:** move the Go module to 0.2.0-rc.36 to match the pinned contract bundle ([ac15fde](https://forgejo.webgrip.dev/webgrip/unfold/commit/ac15fde4cd2892ecfaeb0c007d46522a7503c92e)), references [#460](https://forgejo.webgrip.dev/webgrip/unfold/issues/460)
+* **ploeg:** update ploeg ([31525c0](https://forgejo.webgrip.dev/webgrip/unfold/commit/31525c0eb8ba98aeeb71a2553f5fb040bb5b645f))
+* **ploeg:** update ploeg ([4e825cb](https://forgejo.webgrip.dev/webgrip/unfold/commit/4e825cbda7f0a03e73719fd35cf8789de3f36d41))
+* **ploeg:** update Ploeg to 0.2.0-rc.39 ([de05a54](https://forgejo.webgrip.dev/webgrip/unfold/commit/de05a540fc6408c5bffefacc7e1c26fc688b8d57))
+* **ploeg:** update Ploeg to 0.2.0-rc.40 ([dd71418](https://forgejo.webgrip.dev/webgrip/unfold/commit/dd714189c81013ade18795f6c0b9ff950f86195d))
+* **ploeg:** update Ploeg to 0.2.0-rc.40 ([a26dbee](https://forgejo.webgrip.dev/webgrip/unfold/commit/a26dbeec5016f3efd2462e553c2e0f43b6d050ff))
+* **unfold:** keep an OpenCode turn alive when its permission list cannot be read ([a9ffc29](https://forgejo.webgrip.dev/webgrip/unfold/commit/a9ffc291ea5aab4aba4386ad04e122c3649d8a80))
+* **unfold:** read a Linked Session's token and cost totals with max_over_time ([8b13f22](https://forgejo.webgrip.dev/webgrip/unfold/commit/8b13f22924bfe4b41e33ad606476762c72cd729d))
+* **unfold:** show an open pull request awaiting agent review as such on the Unified page ([4ab5856](https://forgejo.webgrip.dev/webgrip/unfold/commit/4ab5856ef8d49b10f44155774254107a0665fd7a)), references [#2238](https://forgejo.webgrip.dev/webgrip/unfold/issues/2238) [#817](https://forgejo.webgrip.dev/webgrip/unfold/issues/817)
+* **unfold:** word Ploeg's two CI close reasons ([75eb483](https://forgejo.webgrip.dev/webgrip/unfold/commit/75eb48350174b4e164169fddff543c7df4a63fab)), references [#464](https://forgejo.webgrip.dev/webgrip/unfold/issues/464)
+
+### Performance
+
+* **unfold:** let the tripwire reader skip writes for Runs with nothing new ([0bfb0f5](https://forgejo.webgrip.dev/webgrip/unfold/commit/0bfb0f55716ae1f2d0aa9065eb92a9ca613d0816))
+
+### Docs
+
+* **domain:** people see Work Items, a Shift is an Attempt, one Review ([14aac64](https://forgejo.webgrip.dev/webgrip/unfold/commit/14aac6467b20828bdfc7359489a7f82805fd1ccb))
+* **unfold:** document the decider tripwire and mark RFC-0008 step 1 built ([2e8e1e1](https://forgejo.webgrip.dev/webgrip/unfold/commit/2e8e1e1df68d4d37e90131296c6426d42e5a46af))
+* **unfold:** propose a review walkthrough a non-technical person can follow ([ba3699e](https://forgejo.webgrip.dev/webgrip/unfold/commit/ba3699e284d1672966121d2e5c867cf1fc18a77f)), references [#185](https://forgejo.webgrip.dev/webgrip/unfold/issues/185)
+
+### Tests
+
+* **unfold:** cover the decider, the tripwire reader and its routes ([b47750f](https://forgejo.webgrip.dev/webgrip/unfold/commit/b47750fffceb987e5fa398fb132e14be5bb62415))
+
+## [unfold-v0.4.0-rc.95](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.94...unfold-v0.4.0-rc.95) (2026-10-18)
+
+### Added
+
+* **unfold:** add a Grafana-style time picker to the workbench ([926f8d3](https://forgejo.webgrip.dev/webgrip/unfold/commit/926f8d38202e03fdef9058256b77b8e69f32bdd1))
+* **unfold:** attribute a Linked Session's lines per subagent and follow its worktrees ([844d045](https://forgejo.webgrip.dev/webgrip/unfold/commit/844d04555b3565135806fbd66a60021a88860fee))
+* **unfold:** let workspaces reach the forge through its in-cluster address ([4a48030](https://forgejo.webgrip.dev/webgrip/unfold/commit/4a48030d9d7aa7e09298a953256ff133be4e260b))
+
+### Fixed
+
+* **ploeg:** update ploeg ([7afb7c5](https://forgejo.webgrip.dev/webgrip/unfold/commit/7afb7c5d489b58fa13fd64d3cc9e906ed2e82629))
+* **unfold:** harden relay credentials after the security review ([a9a8a07](https://forgejo.webgrip.dev/webgrip/unfold/commit/a9a8a07f5611572a6f6f9ead1e75ee04b3cfe528))
+* **unfold:** have the Claude Code plugin learn the version and model after the session starts ([653a48a](https://forgejo.webgrip.dev/webgrip/unfold/commit/653a48a382667716e60c15855e025f243f81716d))
+* **unfold:** keep a running session alive through a workbench restart ([1b14a4a](https://forgejo.webgrip.dev/webgrip/unfold/commit/1b14a4ac6d3727acb1867cee967e07104451a838))
+* **unfold:** stop cutting relayed streams and retry a reset turn read ([4e39f92](https://forgejo.webgrip.dev/webgrip/unfold/commit/4e39f921ebe054acd76d0b585d8f81e8c61a5ff2))
+* **unfold:** try again or close a failed session's Work Item from its page ([49c4f9d](https://forgejo.webgrip.dev/webgrip/unfold/commit/49c4f9d83faa26f7c6bf6d40a5326003c5c9a9be))
+* **unfold:** word Ploeg rc.33's blocker and pre-start check audit actions ([7bc37d3](https://forgejo.webgrip.dev/webgrip/unfold/commit/7bc37d33001ec97c85590bce35129042ed5328dc))
+
+## [unfold-v0.4.0-rc.94](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.93...unfold-v0.4.0-rc.94) (2026-10-18)
+
+### Added
+
+* **unfold:** people answer questions and leave notes, and see reviewer disagreements ([6cbc792](https://forgejo.webgrip.dev/webgrip/unfold/commit/6cbc7922c9162d8eef3c9e741d063215d28c7057)), references [ploeg-hq/ploeg#180](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/180)
+
+### Fixed
+
+* **unfold:** drop the agent image's OpenVEX statements for fixed zlib and http-cache-semantics ([de7d023](https://forgejo.webgrip.dev/webgrip/unfold/commit/de7d023be6629612b4595239a977ac9e26ec4546))
+
+## [unfold-v0.4.0-rc.93](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.92...unfold-v0.4.0-rc.93) (2026-10-18)
+
+### Added
+
+* **unfold:** a unified Work Item page that opens with what the state needs ([66a4136](https://forgejo.webgrip.dev/webgrip/unfold/commit/66a4136d5b3762bb980bdc15d7eeb91904256658))
+* **unfold:** the cockpit's flight deck on the unified page, and runs that go wrong and recover ([052891f](https://forgejo.webgrip.dev/webgrip/unfold/commit/052891f74efcf1cc5e0de7b981e979c4d9c46096))
+
+## [unfold-v0.4.0-rc.92](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.91...unfold-v0.4.0-rc.92) (2026-10-18)
+
+### Added
+
+* **unfold:** five Work Item layouts behind the work.layouts Labs flag ([2dc8f1b](https://forgejo.webgrip.dev/webgrip/unfold/commit/2dc8f1bac75b067fb4b8f3e397ddf480d69e9360))
+
+## [unfold-v0.4.0-rc.91](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.90...unfold-v0.4.0-rc.91) (2026-10-18)
+
+### Added
+
+* **unfold:** run pod-provisioner workspaces under a RuntimeClass such as Kata ([f6f8a9f](https://forgejo.webgrip.dev/webgrip/unfold/commit/f6f8a9f57363b5e775b5e346075475c8378293b1))
+
+### Fixed
+
+* **unfold:** a pull request whose CI did not pass is not ready for review ([fb269d0](https://forgejo.webgrip.dev/webgrip/unfold/commit/fb269d0cdecf75d4d647521c371f262dc6eaf52f)), references [#N](https://forgejo.webgrip.dev/webgrip/unfold/issues/N)
+
+## [unfold-v0.4.0-rc.90](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.89...unfold-v0.4.0-rc.90) (2026-10-18)
+
+### Added
+
+* **unfold:** start an Unfold session in the Agents window with one click ([fe01c8b](https://forgejo.webgrip.dev/webgrip/unfold/commit/fe01c8bba233be59c00bdb378506af6c947da89a))
+
+### Fixed
+
+* **ploeg:** update Ploeg to 0.2.0-rc.30 ([e60941c](https://forgejo.webgrip.dev/webgrip/unfold/commit/e60941c50148ed1a59157555f18f31e65c54187b))
+
+## [unfold-v0.4.0-rc.89](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.88...unfold-v0.4.0-rc.89) (2026-10-18)
+
+### Added
+
+* **unfold:** show the whole fleet on Now behind the now.fleet Labs flag ([f874dc9](https://forgejo.webgrip.dev/webgrip/unfold/commit/f874dc9753085a4d9738a2a897d457b5ac881683))
+
+## [unfold-v0.4.0-rc.88](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.87...unfold-v0.4.0-rc.88) (2026-10-18)
+
+### Fixed
+
+* **unfold:** send a failed session's Work Item to its session, not a tracker ([c246b46](https://forgejo.webgrip.dev/webgrip/unfold/commit/c246b46ce73c007372cf1f4e0e8fafbb8c4009d1))
+
+## [unfold-v0.4.0-rc.87](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.86...unfold-v0.4.0-rc.87) (2026-10-18)
+
+### Fixed
+
+* **ploeg:** update ploeg ([507c4ce](https://forgejo.webgrip.dev/webgrip/unfold/commit/507c4ce50470bf161d3eefef105fb12db28a46b7))
+* **unfold:** drop git-http-push from the agent image and record CVE-2026-77214 as not affected ([e73cf68](https://forgejo.webgrip.dev/webgrip/unfold/commit/e73cf68ac523a9917e3d6eeb20baa9dcb6bd9be0))
+
+## [unfold-v0.4.0-rc.86](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.85...unfold-v0.4.0-rc.86) (2026-10-18)
+
+### Added
+
+* **unfold:** chat with Unfold in the Agents window, reading and acting on confirm ([b36b1d9](https://forgejo.webgrip.dev/webgrip/unfold/commit/b36b1d98fae9347e89214e8ed0eb30a5f4500213))
+* **unfold:** open a session's Work Item panel in VS Code from the Agents window ([bb06737](https://forgejo.webgrip.dev/webgrip/unfold/commit/bb06737fd5860154cb5fc9ccd6bbb2219008fe0e))
+* **unfold:** run health per RFC-0007, revised with what the live view taught ([eb85770](https://forgejo.webgrip.dev/webgrip/unfold/commit/eb85770286213abc1ede0f038c977b352680d798))
+* **unfold:** show a running Run's health and record a shadow judge's verdict ([446083e](https://forgejo.webgrip.dev/webgrip/unfold/commit/446083e7916a6cb160a973fb88dd0a29182568fa)), references [ploeg-hq/ploeg#160](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/160)
+
+### Fixed
+
+* **ploeg:** pin the contract bundle digest GHCR actually published for 0.2.0-rc.26 ([b6942c2](https://forgejo.webgrip.dev/webgrip/unfold/commit/b6942c2cbb91ca8826267f1fb70e5758142da11a))
+* **unfold:** keep the judge's answer from being spent on thinking ([c5db909](https://forgejo.webgrip.dev/webgrip/unfold/commit/c5db9092d3e58dcae72c4ccb1adb68ed958966f5))
+* **unfold:** keep the Work Item header inside a phone screen and name each browser error's flow and URL ([20715bb](https://forgejo.webgrip.dev/webgrip/unfold/commit/20715bb6f99dadda4d62fa218285259d00db9102))
+* **unfold:** let the hosted replay show a running demo Run's health ([7a1a7a5](https://forgejo.webgrip.dev/webgrip/unfold/commit/7a1a7a533493589e4f4e979347a71771366bb06f))
+* **unfold:** show why the Agents window's first message was refused ([afd65e1](https://forgejo.webgrip.dev/webgrip/unfold/commit/afd65e107b5ad1d77036f0d1ce1c8553194137e1))
+
+### Docs
+
+* **unfold:** record server-side Run health and the free shadow judge ([99ee6ae](https://forgejo.webgrip.dev/webgrip/unfold/commit/99ee6ae177e5821c214565e35446b6645b9db564))
+
+### Build
+
+* **ploeg:** depend on a released Ploeg instead of the submodule ([21aafda](https://forgejo.webgrip.dev/webgrip/unfold/commit/21aafda6c0899bddbe5658444009f5a540484e1d))
+* **ploeg:** update ploeg ( v0.2.0-rc.25 ➔ v0.2.0-rc.26 ) ([69776ab](https://forgejo.webgrip.dev/webgrip/unfold/commit/69776ab6f9451af51b7f79f4d7bec31255f53482))
+
+## [unfold-v0.4.0-rc.85](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.84...unfold-v0.4.0-rc.85) (2026-10-18)
+
+### Added
+
+* **unfold:** fold strip glyphs, a slimmer trace, a broken-word check and agent tripwires ([276b8af](https://forgejo.webgrip.dev/webgrip/unfold/commit/276b8afcb0c419f7ac723bd032bd87bb2ac6cc1c))
+* **unfold:** live Work Item components with stories and a constraint-checked workbench ([357110a](https://forgejo.webgrip.dev/webgrip/unfold/commit/357110ab68ac6e65398074f2627f5105c3c4d1c9))
+* **unfold:** redraw the flight path and make the workbench switch stories instantly ([538f122](https://forgejo.webgrip.dev/webgrip/unfold/commit/538f122ebe91dd9394dd6bc8059c0f3f5ab2b3c9))
+* **unfold:** run the real app in the workbench from recordings and fix what it found ([26f24a8](https://forgejo.webgrip.dev/webgrip/unfold/commit/26f24a82e2d6796a2ad4b8a582efc95c03826150))
+* **unfold:** the live view on the real page, a meaning ledger, and hijack and judge states ([052d756](https://forgejo.webgrip.dev/webgrip/unfold/commit/052d7560f1b2d4bdddda19d31e9c2d3858a9f553))
+
+### Fixed
+
+* **unfold:** keep the cause when an OpenCode turn fails ([8ce9c2d](https://forgejo.webgrip.dev/webgrip/unfold/commit/8ce9c2d4601da36ade65941e7a787f9f8f318aec))
+* **unfold:** serve the live view's modules, retire the flight profile, and open a Run from its hop ([d593c94](https://forgejo.webgrip.dev/webgrip/unfold/commit/d593c9439b1f94f194337e2a10ddb60f964e43a2))
+
+## [unfold-v0.4.0-rc.84](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.83...unfold-v0.4.0-rc.84) (2026-10-17)
+
+### Performance
+
+* **verify:** cut the CPU that verification spends and skip unchanged gates locally ([8029a38](https://forgejo.webgrip.dev/webgrip/unfold/commit/8029a3878ccd059941d7ef9020357cf201503c51))
+
+### Build
+
+* **ploeg:** update ploeg ( v0.2.0-rc.24 ➔ v0.2.0-rc.25 ) ([bba8c20](https://forgejo.webgrip.dev/webgrip/unfold/commit/bba8c207a4171acab7da8007b6f4a70bb85b6a94))
+
+## [unfold-v0.4.0-rc.83](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.82...unfold-v0.4.0-rc.83) (2026-10-17)
+
+### Added
+
+* **unfold:** act on work from unfold-mcp after the person confirms ([4ec75cc](https://forgejo.webgrip.dev/webgrip/unfold/commit/4ec75cc762d9fd83cbff4ac5c538e56c1db84fcb))
+* **unfold:** add a Claude Code plugin that reports sessions and writes Agent Trace per commit ([e132b71](https://forgejo.webgrip.dev/webgrip/unfold/commit/e132b71ff14b6f6e71d836b312bd22468efac8f1))
+* **unfold:** link people's own agent sessions to Work Items, with Agent Trace and telemetry ([7d7d1ef](https://forgejo.webgrip.dev/webgrip/unfold/commit/7d7d1ef271cff219a09698902e4a60f0a9bf6493))
+* **unfold:** turn Run card rarity off by default behind the cards.rarity flag ([4ad778f](https://forgejo.webgrip.dev/webgrip/unfold/commit/4ad778f538aa410349b6166899c83628368e39be))
+* **unfold:** word the pull request closures Ploeg records after a credential leak ([4611d80](https://forgejo.webgrip.dev/webgrip/unfold/commit/4611d8090130a609fdc1ab0b6e69ce05e62705da))
+* **unfold:** word the pull request closures Ploeg records after a credential leak ([33d8aa2](https://forgejo.webgrip.dev/webgrip/unfold/commit/33d8aa20152a2df299e58aa306b2cc046307ad62))
+* **unfold:** word the shared_budget_spent failure Ploeg rc.24 records ([4727f8c](https://forgejo.webgrip.dev/webgrip/unfold/commit/4727f8c82cea6dc678f2130c576a2377acb60a0f)), references [ploeg-hq#155](https://forgejo.webgrip.dev/ploeg-hq/issues/155)
+
+### Docs
+
+* **unfold:** propose Run health on the Run card (RFC-0007, ADR 0046) ([1995676](https://forgejo.webgrip.dev/webgrip/unfold/commit/1995676035737ee624b76616e959a9a12ec5c704))
+* **unfold:** record Linked Sessions in ADR 0047, the contract and a how-to ([92fcf6f](https://forgejo.webgrip.dev/webgrip/unfold/commit/92fcf6f797179afe4cf7ce8472c3eb746301c5e8))
+
+### Build
+
+* **ploeg:** pin Ploeg 0.2.0-rc.23 ([bf9124b](https://forgejo.webgrip.dev/webgrip/unfold/commit/bf9124baedab62b44eef12d7b4d7d4c3a7de34cd)), closes [#144](https://forgejo.webgrip.dev/webgrip/unfold/issues/144) [#152](https://forgejo.webgrip.dev/webgrip/unfold/issues/152), references [#151](https://forgejo.webgrip.dev/webgrip/unfold/issues/151) [#147](https://forgejo.webgrip.dev/webgrip/unfold/issues/147) [#150](https://forgejo.webgrip.dev/webgrip/unfold/issues/150)
+* **ploeg:** pin Ploeg 0.2.0-rc.24 ([6384090](https://forgejo.webgrip.dev/webgrip/unfold/commit/6384090c0cf6ad696a571dce0816a0ad900ba373)), references [#155](https://forgejo.webgrip.dev/webgrip/unfold/issues/155) [#142](https://forgejo.webgrip.dev/webgrip/unfold/issues/142) [#156](https://forgejo.webgrip.dev/webgrip/unfold/issues/156) [#153](https://forgejo.webgrip.dev/webgrip/unfold/issues/153)
+* **ploeg:** pin Ploeg v0.2.0-rc.23 ([3717181](https://forgejo.webgrip.dev/webgrip/unfold/commit/371718120f6796d1ae777f0bac2757cee2346861)), references [#152](https://forgejo.webgrip.dev/webgrip/unfold/issues/152)
+
+## [unfold-v0.4.0-rc.82](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.81...unfold-v0.4.0-rc.82) (2026-10-17)
+
+### Added
+
+* **unfold:** refuse to start in live mode without Ploeg execution ([ac6a166](https://forgejo.webgrip.dev/webgrip/unfold/commit/ac6a1667939d59c0a2d2a73766df7f4e15c13327))
+* **unfold:** show a running Run's transcript and pod logs in the Agents window ([cdeebec](https://forgejo.webgrip.dev/webgrip/unfold/commit/cdeebec686b7a1ac3b4bd5ea5fdeb90ae169f6f7))
+* **unfold:** show who did what on each Work Item and on an Activity page ([499f7fd](https://forgejo.webgrip.dev/webgrip/unfold/commit/499f7fd40a96a4434e52c8c54f07c2bc04e659bd))
+
+### Fixed
+
+* **agent:** update opencode ( 1.19.0 ➔ 1.19.2 ) ([d54b7cb](https://forgejo.webgrip.dev/webgrip/unfold/commit/d54b7cbf84e66e2666408ccfeb4990a1cb5794d6))
+* **unfold:** answer Terminal not found for a Run's pod-log terminal the person does not watch ([e22db33](https://forgejo.webgrip.dev/webgrip/unfold/commit/e22db33c54508d22036609cc8d398c4d53a81d21))
+* **unfold:** classify LiteLLM gateway errors by their body, not their status ([7e01e44](https://forgejo.webgrip.dev/webgrip/unfold/commit/7e01e4439489aeecb1a26f8396107cfb17ef55f1))
+* **unfold:** declare unfold_get_work's routingWarning in its output schema ([93f759b](https://forgejo.webgrip.dev/webgrip/unfold/commit/93f759b982747b58626952ef4c2378f02ed41b0d))
+* **unfold:** let the task-source example start live under Ploeg ([f685bff](https://forgejo.webgrip.dev/webgrip/unfold/commit/f685bff4d6df7bfbb623cb2a8ddec4036c33e1bb))
+* **unfold:** word the Ploeg values Unfold showed raw ([514ab3b](https://forgejo.webgrip.dev/webgrip/unfold/commit/514ab3bf337508ae13d3be074569a1db89b73bf9))
+
+### Docs
+
+* **adr:** record the Run card rules Unfold computes in Unfold ADR 0045 ([f546191](https://forgejo.webgrip.dev/webgrip/unfold/commit/f546191743847af28ff9f6726c13a856cd3630f7))
+* **unfold:** record the live Run transcript and pod-log terminal in the agent-host contract ([d55cf18](https://forgejo.webgrip.dev/webgrip/unfold/commit/d55cf18206b2859b65344ce6b2a7a33546335e4e))
+
+### Tests
+
+* **unfold:** drive unfold-mcp over HTTPS end to end through a real Authentik ([8ad67f8](https://forgejo.webgrip.dev/webgrip/unfold/commit/8ad67f85895cf15ebb444685a804b693f01ac65d))
+
+## [unfold-v0.4.0-rc.81](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.80...unfold-v0.4.0-rc.81) (2026-10-17)
+
+### Added
+
+* **unfold:** add Open in Agents Window to the extension's Now, Sessions and Ploeg rows ([1a112ed](https://forgejo.webgrip.dev/webgrip/unfold/commit/1a112edf188b26e20ce496514b187072d7d8b565))
+* **unfold:** build Agents window session links for the session's owner ([4c4ed26](https://forgejo.webgrip.dev/webgrip/unfold/commit/4c4ed264df6fab425a53992e3257c63f9500bc2b))
+* **unfold:** name the remote ploeg-mcp to editors in GET /api/mcp-servers ([d17ac81](https://forgejo.webgrip.dev/webgrip/unfold/commit/d17ac81af8d7fb4bf6f58e90bb9df5247e850ad7))
+* **unfold:** offer Open in Agents window on the session and Work Item pages ([8f21e79](https://forgejo.webgrip.dev/webgrip/unfold/commit/8f21e79a815602675f33ccaa3967c8d488cabfa1))
+* **unfold:** provide ploeg-mcp to VS Code chat by URL, without a stored secret ([85f7ff6](https://forgejo.webgrip.dev/webgrip/unfold/commit/85f7ff6584b046db84f0c3ae0060eab049a03840))
+* **unfold:** record unfold-mcp actions as mcp:<client> with the agreed confirmation ([d844d21](https://forgejo.webgrip.dev/webgrip/unfold/commit/d844d21baeac4c62d665bbbcdf2455b5a5cb7dda))
+* **unfold:** record who did what, through which channel, for every action ([e04f090](https://forgejo.webgrip.dev/webgrip/unfold/commit/e04f0907543842c52625bd543bfed39c756030bd))
+* **unfold:** serve unfold-mcp over Streamable HTTP as an OAuth resource server ([0fdc8fd](https://forgejo.webgrip.dev/webgrip/unfold/commit/0fdc8fd7f468b8991351e0eb83611b198afa9f5a))
+* **unfold:** tell signed-in editors apart and sign out unused ones ([5fa2e4d](https://forgejo.webgrip.dev/webgrip/unfold/commit/5fa2e4d52b34272e0a32759d394701d64ea0afb6))
+
+### Fixed
+
+* **unfold:** answer resourceResolve so VS Code 1.142's folder picker reaches the repositories ([1bb90e1](https://forgejo.webgrip.dev/webgrip/unfold/commit/1bb90e180c93ad7acf67cef988493d7af5854c8f))
+* **unfold:** fit the AHP host to VS Code 1.142.0 and tolerate AHP 1.1 ([09c9a1d](https://forgejo.webgrip.dev/webgrip/unfold/commit/09c9a1dce224004e0c75ac14465b3d359f78601e))
+* **unfold:** give a session's Agents window link to whoever the host lists it to ([ddb039e](https://forgejo.webgrip.dev/webgrip/unfold/commit/ddb039ec06a5c928254bd4d8cb233da1e4c80cf6))
+* **unfold:** give every chat an explicit changeset catalogue so VS Code stops showing a stale file count ([fcf640a](https://forgejo.webgrip.dev/webgrip/unfold/commit/fcf640acce43a2f85321528d6cbff97d250d2176))
+* **unfold:** map unfold-mcp tokens by subject only and cap their role and reach ([b687368](https://forgejo.webgrip.dev/webgrip/unfold/commit/b6873688a02f3b3c10abe26d08b51383324ae740))
+* **unfold:** show every refused chat action as a reply VS Code renders ([89c8009](https://forgejo.webgrip.dev/webgrip/unfold/commit/89c8009d4889fa3a5dc8c229fff7c07435f3a25a))
+* **unfold:** show Work Item questions as needing input and refuse host debug logs with a reason ([4be5240](https://forgejo.webgrip.dev/webgrip/unfold/commit/4be52403b7c49339a8bb8edd18874cbd692a8e9f))
+
+### Docs
+
+* **unfold:** align the 1.142 records with [#393](https://forgejo.webgrip.dev/webgrip/unfold/issues/393) and the rebased commits ([7834106](https://forgejo.webgrip.dev/webgrip/unfold/commit/78341061b938ba134dcc78052e60fc4a6c5812de))
+* **unfold:** place the Agents window link entry before the 1.142 negotiation note in ADR 0012 ([6264281](https://forgejo.webgrip.dev/webgrip/unfold/commit/6264281bbd78b0fb23983ada6afa654241522b20))
+* **unfold:** record every integration surface the full VS Code 1.142 crawl found ([6b296c2](https://forgejo.webgrip.dev/webgrip/unfold/commit/6b296c2b96c72697b614701ecf1502fc0c283e09))
+* **unfold:** record how the extension hands out ploeg-mcp, with source evidence ([dc502d5](https://forgejo.webgrip.dev/webgrip/unfold/commit/dc502d5899f86da5cf277be89a0135d1832f4088))
+* **unfold:** record the 1.142.0 replay, Needs attention for choices and AHP 1.1 tolerance ([3ea7700](https://forgejo.webgrip.dev/webgrip/unfold/commit/3ea7700c7f24bf665f1621ccd55d6fb270192cdf))
+* **unfold:** record the Agents window link format and the VIK-1660 routes ([7576064](https://forgejo.webgrip.dev/webgrip/unfold/commit/7576064cd63e540c67244ed2eb9afc076e618c45))
+* **unfold:** record what VS Code 1.142 unblocks for the agent host and MCP ([e3501fe](https://forgejo.webgrip.dev/webgrip/unfold/commit/e3501fe3cf2c98787546ff2754b117161e380e84))
+* **unfold:** record Work Item input-needed and the debug-log refusal ([0a7cdeb](https://forgejo.webgrip.dev/webgrip/unfold/commit/0a7cdeb829301ce9f64a1e187c3673de91cfee22))
+
+### Tests
+
+* **unfold:** let the browser flows pass on a slow machine and say where they are ([6f8bd8a](https://forgejo.webgrip.dev/webgrip/unfold/commit/6f8bd8a8227ca7ca33951467ff9bc593efdb2753))
+* **unfold:** run Microsoft's AHP client against the demo in every verify ([8d9ec37](https://forgejo.webgrip.dev/webgrip/unfold/commit/8d9ec3787ce5d1f361e260feadf73d856bba23f9))
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.9 [skip ci] ([18b5804](https://forgejo.webgrip.dev/webgrip/unfold/commit/18b58042e6a7aa20859edd561f5fc2c535830235))
+
+## [unfold-v0.4.0-rc.80](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.79...unfold-v0.4.0-rc.80) (2026-10-14)
+
+### Added
+
+* **unfold:** accept and send Team keys beside the retired crew keys ([60e281b](https://forgejo.webgrip.dev/webgrip/unfold/commit/60e281b0c9bbffdbc77170eda0f3116ecde52d27))
+
+## [unfold-v0.4.0-rc.79](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.78...unfold-v0.4.0-rc.79) (2026-10-14)
+
+### Added
+
+* **unfold:** open the Runs that finished since your last visit from Now ([ba15104](https://forgejo.webgrip.dev/webgrip/unfold/commit/ba151044dc9b3c0b749a54f9403c85fc79a6ba87))
+
+### Fixed
+
+* **agent:** update opencode ( 1.18.35 ➔ 1.19.0 ) ([96f99a0](https://forgejo.webgrip.dev/webgrip/unfold/commit/96f99a04ffa262564d24ce143e2198a3a38800e0))
+
+### Docs
+
+* **unfold:** plan sessions that ploeg-worker executes with a harness and model chosen per session ([60349ef](https://forgejo.webgrip.dev/webgrip/unfold/commit/60349efa8149441f1f3e35e7346e133dd08fa81b)), references [ploeg-hq/ploeg#135](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/135)
+
+### Tests
+
+* **unfold:** deep-link a withdrawn Work Item to Closed, and wait for each page ([04f1e43](https://forgejo.webgrip.dev/webgrip/unfold/commit/04f1e431a180e5c483efe6ee696deb5e801eaf16))
+
+### Build
+
+* **ploeg:** update ploeg ( v0.2.0-rc.20 ➔ v0.2.0-rc.21 ) ([b2a6e0d](https://forgejo.webgrip.dev/webgrip/unfold/commit/b2a6e0db401ff983445d230cd363d39f7d553628))
+
+## [unfold-v0.4.0-rc.78](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.77...unfold-v0.4.0-rc.78) (2026-10-13)
+
+### Added
+
+* **unfold:** list open and closed Work newest first ([fded27b](https://forgejo.webgrip.dev/webgrip/unfold/commit/fded27b0a1dd3b78dfacccb017973f047ae53831)), references [ploeg-hq/ploeg#121](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/121)
+
+## [unfold-v0.4.0-rc.77](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.76...unfold-v0.4.0-rc.77) (2026-10-13)
+
+### Added
+
+* **unfold:** speak Ploeg's vocabulary: Team, attempt, held and one cost status ([31a1530](https://forgejo.webgrip.dev/webgrip/unfold/commit/31a15305326561907bde63659ed4fa1f944e9802)), references [ploeg-hq/ploeg#131](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/131) [ploeg-hq/ploeg#131](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/131)
+
+### Fixed
+
+* **unfold:** carry the shared vocabulary into what landed since ([93bed78](https://forgejo.webgrip.dev/webgrip/unfold/commit/93bed78da25bca2d0541000cb6676cf9afed1899))
+* **unfold:** point the card designer at Unfold's own card style setting ([27986f7](https://forgejo.webgrip.dev/webgrip/unfold/commit/27986f797c8ab2f9570c214ebabd62fb34dc7c74))
+* **unfold:** read heldUsd before reservedUsd in every MCP tool ([0bd4a94](https://forgejo.webgrip.dev/webgrip/unfold/commit/0bd4a949aa826684a947eadf9044850319b57402))
+
+### Changed
+
+* **unfold:** name Run card types after the Run Card, not Ploeg ([b99ea0a](https://forgejo.webgrip.dev/webgrip/unfold/commit/b99ea0a481d0063b50a10548344d1ba89735bbef))
+
+### Docs
+
+* say Team, held and attempt where the docs said crew and reserved ([af68f56](https://forgejo.webgrip.dev/webgrip/unfold/commit/af68f5664e1d5266e17943b1f912c38674e74757))
+
+### Build
+
+* **ploeg:** pin Ploeg 0.2.0-rc.20 ([a36a3fb](https://forgejo.webgrip.dev/webgrip/unfold/commit/a36a3fb4bdce387a303ff6561d3569a713f162c4)), references [#131](https://forgejo.webgrip.dev/webgrip/unfold/issues/131) [#366](https://forgejo.webgrip.dev/webgrip/unfold/issues/366) [#128](https://forgejo.webgrip.dev/webgrip/unfold/issues/128)
+
+## [unfold-v0.4.0-rc.76](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.75...unfold-v0.4.0-rc.76) (2026-10-13)
+
+### Added
+
+* **unfold:** feature flags with Labs, and the Work Item flight profile behind one ([73c7a0f](https://forgejo.webgrip.dev/webgrip/unfold/commit/73c7a0fbe831604f2b8f608325cca8116b4713e7))
+* **unfold:** percentage rollouts, segments, ramps and OFREP for feature flags ([9852443](https://forgejo.webgrip.dev/webgrip/unfold/commit/985244377a87445e40e183e2c1209ca9c0a8b796))
+
+## [unfold-v0.4.0-rc.75](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.74...unfold-v0.4.0-rc.75) (2026-10-13)
+
+### Added
+
+* **unfold:** follow a filed report until it is fixed ([8b1b5db](https://forgejo.webgrip.dev/webgrip/unfold/commit/8b1b5dbef3ed71358eac887f05b65273eeec8f7c))
+* **unfold:** tell an AI client what changed since the last digest ([9dad671](https://forgejo.webgrip.dev/webgrip/unfold/commit/9dad67134fab68e624ded575bb0de706254c02f4))
+
+### Tests
+
+* **unfold:** check Ploeg's words against Unfold's screen words ([9470d06](https://forgejo.webgrip.dev/webgrip/unfold/commit/9470d063d4fae8e11e46e8bf8ccbff9a011465f3))
+
+## [unfold-v0.4.0-rc.74](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.73...unfold-v0.4.0-rc.74) (2026-10-13)
+
+### Added
+
+* **unfold:** explain every Ask failure and report errors to Sentry ([8c97d92](https://forgejo.webgrip.dev/webgrip/unfold/commit/8c97d92fab11a48d02ee4773e0c0251aa741f621))
+* **unfold:** report errors over OpenTelemetry as well as the Sentry protocol ([51c2e17](https://forgejo.webgrip.dev/webgrip/unfold/commit/51c2e17665712cd5f8d1bafce242fdd739d25c9c))
+* **unfold:** stream live command output into read-only terminals ([52961ad](https://forgejo.webgrip.dev/webgrip/unfold/commit/52961ad6ead95dc060cf8bf66a7d2618823b6410))
+
+### Fixed
+
+* **unfold:** photograph a scrolled page where it is scrolled to under reduced motion ([8438a9a](https://forgejo.webgrip.dev/webgrip/unfold/commit/8438a9a3ff9f9edba4a39155a2ccb4e3ccfd0e1b)), closes [#353](https://forgejo.webgrip.dev/webgrip/unfold/issues/353)
+* **unfold:** see dead clicks while the loading curtain is still flying ([e1c8ce3](https://forgejo.webgrip.dev/webgrip/unfold/commit/e1c8ce3322b6c256f8eee6ac4097d3dfae98e885))
+
+### Docs
+
+* **unfold:** survey protocol integration gaps across AHP, ACP, MCP and neighbours ([3f87b7c](https://forgejo.webgrip.dev/webgrip/unfold/commit/3f87b7ccf097d3b329ac0a39456796f8aa42e5bf))
+
+### Tests
+
+* **unfold:** bring the Insights and progress browser flows up to date ([a330a08](https://forgejo.webgrip.dev/webgrip/unfold/commit/a330a088fc59d24120c7853429155c887f0930e6))
+* **unfold:** drop the duplicate check that every top-level module is served ([83fcf68](https://forgejo.webgrip.dev/webgrip/unfold/commit/83fcf685979dda98b8e20db5f2421c8a2940113f))
+
+### Build
+
+* **ploeg:** pin Ploeg v0.2.0-rc.19 ([662b23f](https://forgejo.webgrip.dev/webgrip/unfold/commit/662b23f2e056d6552abb94f5434e6dc707da38b5)), references [ploeg-hq/ploeg#118](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/118) [#120](https://forgejo.webgrip.dev/webgrip/unfold/issues/120) [#121](https://forgejo.webgrip.dev/webgrip/unfold/issues/121)
+
+## [unfold-v0.4.0-rc.73](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.72...unfold-v0.4.0-rc.73) (2026-10-12)
+
+### Added
+
+* **unfold:** make Report a problem fast to fill and point at ([5c6d147](https://forgejo.webgrip.dev/webgrip/unfold/commit/5c6d147f945f9b35270af4f205bdac0bfb810d46))
+
+### Fixed
+
+* **unfold:** leave the loading curtain out of Report a problem's screenshot ([9c4b751](https://forgejo.webgrip.dev/webgrip/unfold/commit/9c4b751ad77aafc34be84f189701a2dd45a0166f))
+* **unfold:** serve run-log-view.js so the app loads again ([fc8f7f6](https://forgejo.webgrip.dev/webgrip/unfold/commit/fc8f7f6af41ebb8dc81237c99c6e097f0ce2bbaa)), references [#340](https://forgejo.webgrip.dev/webgrip/unfold/issues/340)
+* **unfold:** serve run-log-view.js so the browser workbench starts ([c3c0a49](https://forgejo.webgrip.dev/webgrip/unfold/commit/c3c0a491be36dc97183c3f18d851c2835019da1b)), references [#340](https://forgejo.webgrip.dev/webgrip/unfold/issues/340)
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.8 [skip ci] ([01faba7](https://forgejo.webgrip.dev/webgrip/unfold/commit/01faba768676624ad900eb8256ecc385351156de))
+
+## [unfold-v0.4.0-rc.72](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.71...unfold-v0.4.0-rc.72) (2026-10-12)
+
+### Added
+
+* **ploeg:** update all non-major dependencies ([51157ce](https://forgejo.webgrip.dev/webgrip/unfold/commit/51157ce70af96fc0ed061b68cc7bd9b0d21f6051))
+* **unfold:** ask about a Work Item over MCP, and name each sign-in ([d91746e](https://forgejo.webgrip.dev/webgrip/unfold/commit/d91746e008e8de5cf78a82593aeac6fe32b4e9cd))
+* **unfold:** lead the Problem and Solution card with plain words, fold the developer detail ([246cfcf](https://forgejo.webgrip.dev/webgrip/unfold/commit/246cfcf2d32345e53b710ba7843ab072eaa45064)), references [ploeg-hq/ploeg#116](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/116)
+* **unfold:** read pod logs like Grafana's log panel ([5fdb838](https://forgejo.webgrip.dev/webgrip/unfold/commit/5fdb8384ef174fcb946ebffc79fd54a2ff90ccea))
+* **unfold:** show what the agent did in each Run ([19297a0](https://forgejo.webgrip.dev/webgrip/unfold/commit/19297a08677abb78c28a36dea456a110028cf20c))
+
+### Fixed
+
+* **unfold:** give an Ask room to reason before it answers ([2b12411](https://forgejo.webgrip.dev/webgrip/unfold/commit/2b124111d92ae57f8acd2f66917611c8f62d884a))
+* **unfold:** let VS Code's Agent Merge never accept a candidate ([4aeae4d](https://forgejo.webgrip.dev/webgrip/unfold/commit/4aeae4dea5256a9afaf3be00d726863f59682dd5))
+* **unfold:** ship git in the workbench image for governed delivery ([054490b](https://forgejo.webgrip.dev/webgrip/unfold/commit/054490bf4eb06fc4ef4d0ffb401f5d962e34ae82))
+
+### Docs
+
+* **unfold:** list the Run pod logs route in the API contract ([4afaf1b](https://forgejo.webgrip.dev/webgrip/unfold/commit/4afaf1bce3fc24419166e0dc1edc4a9fad064d94))
+
+### Build
+
+* **ploeg:** update ploeg ( v0.2.0-rc.16 ➔ v0.2.0-rc.17 ) ([87d9061](https://forgejo.webgrip.dev/webgrip/unfold/commit/87d9061b32f4c57086413c885116a2c20ff4421d))
+
+## [unfold-v0.4.0-rc.71](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.70...unfold-v0.4.0-rc.71) (2026-10-11)
+
+### Added
+
+* **unfold:** lead the Work Item page with a status panel and give the card its own page ([6c751b3](https://forgejo.webgrip.dev/webgrip/unfold/commit/6c751b3bbfd0fb1a13734d4f819b6ef208eb9637))
+* **unfold:** show each Run's agent pod logs on the Work Item page ([b692da4](https://forgejo.webgrip.dev/webgrip/unfold/commit/b692da408c96888369c27dea2542228f18dc728e))
+
+### Fixed
+
+* **unfold:** make Work Item sessions in the Agents window read clearly ([6b2bc7e](https://forgejo.webgrip.dev/webgrip/unfold/commit/6b2bc7e6c3366c1bee719273cdcb94125fdb5ec4))
+* **unfold:** speak plainly in Trace this bug ([c5cd748](https://forgejo.webgrip.dev/webgrip/unfold/commit/c5cd748ddc2b6b8bf4bd761b99e314b4639c750b))
+
+### Docs
+
+* **unfold:** record that a client's own terminal is accepted read-only ([2fbf61e](https://forgejo.webgrip.dev/webgrip/unfold/commit/2fbf61eb239e2808f6c7572c19f33e761a34de5b))
+
+## [unfold-v0.4.0-rc.70](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.69...unfold-v0.4.0-rc.70) (2026-10-11)
+
+### Added
+
+* **unfold:** hand a task over in one move and follow it to the pull request ([94f2724](https://forgejo.webgrip.dev/webgrip/unfold/commit/94f27245ff4e6b036a8b44881960cac9cfa433dc))
+* **unfold:** show a Work Item's value stream as a Gantt chart ([3cdae4f](https://forgejo.webgrip.dev/webgrip/unfold/commit/3cdae4f2e3b51059001bd9c6f860425f936f87c0))
+
+### Fixed
+
+* **unfold:** give Report a problem a connection of its own ([338423e](https://forgejo.webgrip.dev/webgrip/unfold/commit/338423ec7b4bf72f0bf1b438daff08acec2c68b2))
+* **unfold:** keep three or more ticks on a seven-hour value stream in UTC ([9ac844c](https://forgejo.webgrip.dev/webgrip/unfold/commit/9ac844c8e28fdb7b2c1fa1bae634c5601383b92a))
+
+### Build
+
+* **ploeg:** update ploeg ( v0.2.0-rc.15 ➔ v0.2.0-rc.16 ) ([32d39e3](https://forgejo.webgrip.dev/webgrip/unfold/commit/32d39e39980b53e777afc7c421929619d2994a90))
+
+## [unfold-v0.4.0-rc.69](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.68...unfold-v0.4.0-rc.69) (2026-10-11)
+
+### Added
+
+* **unfold:** show budget a blocked Run still holds, and ask about spend over MCP ([762e340](https://forgejo.webgrip.dev/webgrip/unfold/commit/762e340c916f93db1a4287ddbfca48ec3731dbf4)), references [#105](https://forgejo.webgrip.dev/webgrip/unfold/issues/105)
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.7 [skip ci] ([6c4bf11](https://forgejo.webgrip.dev/webgrip/unfold/commit/6c4bf11e286e30de246327d77f1618fc265f112e))
+
+## [unfold-v0.4.0-rc.68](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.67...unfold-v0.4.0-rc.68) (2026-10-11)
+
+### Added
+
+* **unfold:** accept and open pull request from the Agents window ([fe0640e](https://forgejo.webgrip.dev/webgrip/unfold/commit/fe0640e6fc85428a6ab8894f5ae27e2a45609274))
+* **unfold:** accept and open pull request from the delivery gate ([682cd16](https://forgejo.webgrip.dev/webgrip/unfold/commit/682cd162b06644ec8c167819054e56a1209cb312))
+* **unfold:** accept and open pull request from the VS Code panels ([a68e203](https://forgejo.webgrip.dev/webgrip/unfold/commit/a68e203cf01302f8841a3ead76223de6dc551a89))
+* **unfold:** file Report a problem into Forgejo and Vikunja ([5a1b90e](https://forgejo.webgrip.dev/webgrip/unfold/commit/5a1b90e799babdb8e24c2b6513e24dfc1367b3bc))
+* **unfold:** Report a problem from the top bar, with a marked-up screenshot ([fb1b748](https://forgejo.webgrip.dev/webgrip/unfold/commit/fb1b7482ad4fc14ce9cb244da1eba5ef1ca758f1))
+
+### Fixed
+
+* **deps:** update dependency prettier ( 3.9.9 ➔ 3.9.10 ) ([e800786](https://forgejo.webgrip.dev/webgrip/unfold/commit/e8007860e9816fa49824056e61686520f3a606a8))
+* **unfold:** never file a report into a project Ploeg dispatches from ([0fa7360](https://forgejo.webgrip.dev/webgrip/unfold/commit/0fa7360858f95d62f5fd68f5feed45a882112862))
+
+## [unfold-v0.4.0-rc.67](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.66...unfold-v0.4.0-rc.67) (2026-10-11)
+
+### Added
+
+* **unfold:** verify delivery candidates in kata pods and configure delivery in the chart ([24db28e](https://forgejo.webgrip.dev/webgrip/unfold/commit/24db28eee8e25eeae672496bff4f843a722b6efb))
+
+### Docs
+
+* **site:** slim the agent rules and import AGENTS.md from CLAUDE.md ([c2261b8](https://forgejo.webgrip.dev/webgrip/unfold/commit/c2261b892575fa082195e37fc0231aea2119834b))
+* troubleshoot CI and releases from what actually broke ([7a18ea0](https://forgejo.webgrip.dev/webgrip/unfold/commit/7a18ea0abb6fd3f15fe196c4cd68e06ca6ba4a9e))
+* **unfold:** document the Kubernetes verifier and the chart's delivery values ([8ae6086](https://forgejo.webgrip.dev/webgrip/unfold/commit/8ae608614ed9e102a6f3f7d0c0f4327c476d3249))
+* write down how work on Unfold is done, for people and agents ([efd8db9](https://forgejo.webgrip.dev/webgrip/unfold/commit/efd8db9a77f4b402afe4303c5d20948df2c7a80c))
+
+### Tests
+
+* **unfold:** typecheck before the unit tests run ([0f0f266](https://forgejo.webgrip.dev/webgrip/unfold/commit/0f0f266d4cd7f41d05711e09977384233246a155))
+
+### Internal
+
+* **agents:** add path rules, link skills for every agent, fix the Unfold gate ([087b61d](https://forgejo.webgrip.dev/webgrip/unfold/commit/087b61d69129085eeffb435aea487166bb8eb8be))
+
+## [unfold-v0.4.0-rc.66](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.65...unfold-v0.4.0-rc.66) (2026-10-11)
+
+### Added
+
+* **unfold:** answer Dutch standing questions from the record ([ecad7bb](https://forgejo.webgrip.dev/webgrip/unfold/commit/ecad7bb866a753151ae8602f29c59a0a29610aa3))
+
+### Tests
+
+* **unfold:** expect the Now digest's start from the same moment, including yesterday ([406c9c7](https://forgejo.webgrip.dev/webgrip/unfold/commit/406c9c7eaff12e159e45909c9ccace9912cd13ee))
+
+## [unfold-v0.4.0-rc.65](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.64...unfold-v0.4.0-rc.65) (2026-10-11)
+
+### Fixed
+
+* **unfold:** start a turn's outcome on its own paragraph in VS Code ([a24170d](https://forgejo.webgrip.dev/webgrip/unfold/commit/a24170d4fd22cd7d834cdd3934f3884b04e9fa22))
+
+## [unfold-v0.4.0-rc.64](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.63...unfold-v0.4.0-rc.64) (2026-10-11)
+
+### Added
+
+* **unfold:** route messages to running Work Items as next-Round notes ([2ad5245](https://forgejo.webgrip.dev/webgrip/unfold/commit/2ad52453264fd10856f1cfaddc034bf6ef17eb0a))
+
+### Fixed
+
+* **unfold:** accept the automation catalogue as VS Code spells it ([bcdfbc6](https://forgejo.webgrip.dev/webgrip/unfold/commit/bcdfbc695b245dae04301d8c0813da36d258f51e))
+* **unfold:** never call a pull request on finished or withdrawn work open ([45e6d76](https://forgejo.webgrip.dev/webgrip/unfold/commit/45e6d763a7aeb65ab73210c545aa818f750990d8))
+* **unfold:** show Work Items whose Runs predate Shifts ([0156007](https://forgejo.webgrip.dev/webgrip/unfold/commit/0156007b5e48af2c8b505261610a4a1511da26d1))
+
+### Tests
+
+* **unfold:** wait on the host's grace timer in the dropped active-client test ([ca80173](https://forgejo.webgrip.dev/webgrip/unfold/commit/ca80173664c8fb84657b229dfcdc5e1d9c0f7fc6))
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.6 [skip ci] ([73e4372](https://forgejo.webgrip.dev/webgrip/unfold/commit/73e437253fe632c8f41d7fbe15624e7c973160d7))
+
+## [unfold-v0.4.0-rc.63](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.62...unfold-v0.4.0-rc.63) (2026-10-10)
+
+### Added
+
+* **deps:** update all non-major dependencies ([4eac4fe](https://forgejo.webgrip.dev/webgrip/unfold/commit/4eac4fed2a52250797ead5679729faaf8c1a4432))
+* **site:** pop the Vouwvlieger on tap and around the hero and guard marks ([3f74c3b](https://forgejo.webgrip.dev/webgrip/unfold/commit/3f74c3b6448b733c7fd10869228cab42a84aeca7))
+* **unfold:** answer what waits and why over MCP with unfold-mcp ([e9c48d8](https://forgejo.webgrip.dev/webgrip/unfold/commit/e9c48d894b06482dbd8329ed239f9809f67b3252))
+* **unfold:** approve, reject and confirmed Stop on Work Item sessions ([002aa77](https://forgejo.webgrip.dev/webgrip/unfold/commit/002aa770e304ac552bee1679949e07b9ee811a8d))
+* **unfold:** check out a Work Item's branch in a new worktree ([d7593e5](https://forgejo.webgrip.dev/webgrip/unfold/commit/d7593e5b28e32407de5d38e02917aa42d523e797))
+* **unfold:** project Ploeg Work Items as read-only Agents-window sessions ([b058de2](https://forgejo.webgrip.dev/webgrip/unfold/commit/b058de2e5d8c2d6f16091df3fd7b05b6bf7f69b8))
+* **unfold:** publish approved candidates through a trusted Forgejo publisher ([69c53cb](https://forgejo.webgrip.dev/webgrip/unfold/commit/69c53cb8ad8598589295d0d185b0abb1f0c8109f))
+* **unfold:** render GFM pipe tables in agent and tracker Markdown ([f250f37](https://forgejo.webgrip.dev/webgrip/unfold/commit/f250f37ddd766747da50ef7cb1b03cc1fe56599d))
+* **unfold:** show a whole Vouwvlieger flight on every load and pop it on tap ([24e70ad](https://forgejo.webgrip.dev/webgrip/unfold/commit/24e70adeda9af4ad6a531abb93fe679350779f67))
+* **unfold:** Try Again and restart-with-note for stopped Work Items ([2120913](https://forgejo.webgrip.dev/webgrip/unfold/commit/212091313645a23d9f2dc3930e4190179dfd8ee2))
+
+### Fixed
+
+* **unfold:** harden the Forgejo publisher against foreign branches and pull requests ([3666a7d](https://forgejo.webgrip.dev/webgrip/unfold/commit/3666a7d245f84039c942af9d15beb91712b83e59))
+* **unfold:** say each Work Item fact once and in plain words ([5013d94](https://forgejo.webgrip.dev/webgrip/unfold/commit/5013d947e296a93f10dc253f1e2a59d5c787308a))
+
+### Docs
+
+* **unfold:** accept ADR 0019 and record the trusted publisher as ADR 0040 ([494ad6b](https://forgejo.webgrip.dev/webgrip/unfold/commit/494ad6b9143c1e9c9a588048635d3df7287a6fcf))
+* **unfold:** accept ADR 0023 with command and steering amendments ([91415c9](https://forgejo.webgrip.dev/webgrip/unfold/commit/91415c941d9e08498f58fc80c5b5ba7e6787e45e))
+* **unfold:** describe the Work Item projection in the agent host contract ([fe21a66](https://forgejo.webgrip.dev/webgrip/unfold/commit/fe21a668e55eb7de2c1b52e059b45422316feb5d))
+* **unfold:** document publisher identity, binding and secret placement ([ed079ac](https://forgejo.webgrip.dev/webgrip/unfold/commit/ed079ac23a0b1fdf4d99b09cc9a5774cb0f7e25d))
+* **unfold:** document the publish route and publisher phases ([44be9a7](https://forgejo.webgrip.dev/webgrip/unfold/commit/44be9a7517d44b864300b9f460296e8d7c47823f))
+
+## [unfold-v0.4.0-rc.62](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.61...unfold-v0.4.0-rc.62) (2026-10-10)
+
+### Added
+
+* **unfold:** answer standing questions about a Work Item from the record before asking a model ([36675ec](https://forgejo.webgrip.dev/webgrip/unfold/commit/36675ecfa879f9b6040fba2eba952a98ca143ca6))
+* **unfold:** ask about a session's Work Item from the Agents window chat ([25d8a12](https://forgejo.webgrip.dev/webgrip/unfold/commit/25d8a127b5e9b10c5d914d5ed6d66c875f618c12))
+
+### Fixed
+
+* **unfold:** keep candidate feedback an instruction in a stopped session ([5de7f6f](https://forgejo.webgrip.dev/webgrip/unfold/commit/5de7f6fa292660007075585acbd353cea859ea13))
+
+### Docs
+
+* record steering and asking in the Agents window chat ([592d5ae](https://forgejo.webgrip.dev/webgrip/unfold/commit/592d5ae38445522e053e11065c9400cbd81aa962))
+
+### Build
+
+* **ploeg:** pin Ploeg v0.2.0-rc.15 ([c24be88](https://forgejo.webgrip.dev/webgrip/unfold/commit/c24be8806ef012780a9f9acac52a7c20a9bae62f)), references [ploeg#99](https://forgejo.webgrip.dev/ploeg/issues/99)
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.5 [skip ci] ([d970c5b](https://forgejo.webgrip.dev/webgrip/unfold/commit/d970c5b630751dbd374afdd61d6f32a0a8e37fca))
+
+## [unfold-v0.4.0-rc.61](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.60...unfold-v0.4.0-rc.61) (2026-10-10)
+
+### Added
+
+* **deps:** update all non-major dependencies ([74ca075](https://forgejo.webgrip.dev/webgrip/unfold/commit/74ca0754dc8462e9f5230941c5da266ab4c44f7f))
+
+### Fixed
+
+* **unfold:** serve the AHP automation catalogue to VS Code on every workbench ([731658c](https://forgejo.webgrip.dev/webgrip/unfold/commit/731658cb7a9cb76261381eb1578a42b197576888))
+* **unfold:** show a session's changes from its repository snapshot ([e10228d](https://forgejo.webgrip.dev/webgrip/unfold/commit/e10228ddfa07a10eb6048f9e29ed7b51a03d7341))
+
+### Tests
+
+* **unfold:** wait for the delivery report before checking Ploeg's commands ([816a573](https://forgejo.webgrip.dev/webgrip/unfold/commit/816a573a2c173228eb666b73cd7319c72df3cc45))
+
+### Build
+
+* **ploeg:** pin Ploeg v0.2.0-rc.14 ([fd6d0b2](https://forgejo.webgrip.dev/webgrip/unfold/commit/fd6d0b221c4c7e91dd6c41e099bb5a696d2e02c0)), references [ploeg#98](https://forgejo.webgrip.dev/ploeg/issues/98) [ploeg#95](https://forgejo.webgrip.dev/ploeg/issues/95)
+* **site:** record pnpm 12.10.1 in the site lockfile ([966dcdd](https://forgejo.webgrip.dev/webgrip/unfold/commit/966dcddc058e81832109c2d4437c9ccf7561a02d))
+
+## [unfold-v0.4.0-rc.60](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.59...unfold-v0.4.0-rc.60) (2026-10-10)
+
+### Added
+
+* **unfold:** admit Asks through Ploeg and show the Team's allowance ([135027e](https://forgejo.webgrip.dev/webgrip/unfold/commit/135027e221219252e3b90372617581f400ec8443))
+* **unfold:** answer Asks from the brief, stored apart from Session events ([ca6a626](https://forgejo.webgrip.dev/webgrip/unfold/commit/ca6a626b7af266cb89d8be424d7fadc9e55a3863))
+* **unfold:** ask about a Work Item from its page ([fb818e5](https://forgejo.webgrip.dev/webgrip/unfold/commit/fb818e5ba3c3b7be48f5020baac2e3e6f6cb19d1))
+* **unfold:** build the Client-safe Work Item Brief ([fe8fd3e](https://forgejo.webgrip.dev/webgrip/unfold/commit/fe8fd3efbb4818168e604741e7c27b6a318d615b))
+* **unfold:** list your recent questions on Now ([772e1b5](https://forgejo.webgrip.dev/webgrip/unfold/commit/772e1b52bbe89dab398ec3c93f1e4c40c32ac60d))
+* **unfold:** point from steering to Ask on a session's Work Item ([817a179](https://forgejo.webgrip.dev/webgrip/unfold/commit/817a1790ce0051bc566c5d67da3ac41a5b6c8c0e))
+* **vscode:** read a session's Work Item as one decision ([5cb624f](https://forgejo.webgrip.dev/webgrip/unfold/commit/5cb624f5335f51c9d7cb9293f6f753f2921ea399))
+
+### Fixed
+
+* **unfold:** close the Work Item stage rules so later styles apply again ([4b691a7](https://forgejo.webgrip.dev/webgrip/unfold/commit/4b691a7298d92f382c357dffed3a6d5cd6b708fa))
+* **unfold:** let the hosted replay answer the Ask lists ([8a7773f](https://forgejo.webgrip.dev/webgrip/unfold/commit/8a7773f2cd42cb37084e004ccd55a0b3ca6b9794))
+
+### Docs
+
+* **unfold:** name Ploeg's Ask decision ADR-0082 ([90feb58](https://forgejo.webgrip.dev/webgrip/unfold/commit/90feb5831fc0f3d05e3d12803ba3fdca6a3eb699))
+
+## [unfold-v0.4.0-rc.59](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.58...unfold-v0.4.0-rc.59) (2026-10-10)
+
+### Fixed
+
+* **unfold:** close a failed session's Work Item only after its execution has reported how it ended ([a087248](https://forgejo.webgrip.dev/webgrip/unfold/commit/a087248d3921c3cb6a963caab673f77582b2e9db))
+* **unfold:** kill a command bridge whose supervisor died before it reported the bridge ([930fe75](https://forgejo.webgrip.dev/webgrip/unfold/commit/930fe75f1b0b09728609dc6b560b17a0876482e3))
+* **unfold:** reconcile the Agents-window projections the parallel work left overlapping ([fee9b43](https://forgejo.webgrip.dev/webgrip/unfold/commit/fee9b431b1887f8b92c46b2bf87ce8c85d876c92))
+
+### Tests
+
+* **unfold:** read a command bridge's pid file only once the pid is in it ([f4bc06e](https://forgejo.webgrip.dev/webgrip/unfold/commit/f4bc06e31fda8d49ded93877165da52dd2781d83))
+* **unfold:** stop the local OpenCode launch test from racing the launch time limit ([0de89ae](https://forgejo.webgrip.dev/webgrip/unfold/commit/0de89aea7f174c2eb2340ccbe7ecbee5606e53af))
+* **unfold:** stop the workspace failure-detail test from racing the launch time limit ([95e010d](https://forgejo.webgrip.dev/webgrip/unfold/commit/95e010d6cf5f58a921eb1df6a06eab8bba608a1a))
+
+## [unfold-v0.4.0-rc.58](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.57...unfold-v0.4.0-rc.58) (2026-10-10)
+
+### Added
+
+* **unfold:** keep the AHP host's serverSeq, clients and active clients across a restart ([51a5502](https://forgejo.webgrip.dev/webgrip/unfold/commit/51a5502970fcd03965ec828b3439171b4bab6d85))
+* **unfold:** list Ploeg's tracker routes as a read-only AHP automation catalogue ([cd32a43](https://forgejo.webgrip.dev/webgrip/unfold/commit/cd32a431f46c4dc1a7c6dfae77d29e23d13e4ada))
+* **unfold:** negotiate AHP 1.0 and 0.9 per client ([c93e41b](https://forgejo.webgrip.dev/webgrip/unfold/commit/c93e41b426c02750a93d1a05cbf4311a5fff8b00))
+* **unfold:** notify the owner when a session needs them ([4cdd268](https://forgejo.webgrip.dev/webgrip/unfold/commit/4cdd268647c7c08f8ad08fe6b93417b8b6f03925))
+* **unfold:** offer Try Again, yes/no questions, declines and spend notices in the AHP host ([7612b48](https://forgejo.webgrip.dev/webgrip/unfold/commit/7612b486ed2c159afa993f89c495d937b7731eb9))
+* **unfold:** read a stopped session's change before delivering it ([2c8dd84](https://forgejo.webgrip.dev/webgrip/unfold/commit/2c8dd8448fa77e0bdcddd0a631b8c2f5f4cb70d6))
+* **unfold:** reject, request changes and comment on a candidate from VS Code's Changes view ([b3d6c19](https://forgejo.webgrip.dev/webgrip/unfold/commit/b3d6c196f15ceab1c1f99f1159ed726b411fca0d))
+* **unfold:** show a session's gateway MCP server in VS Code and refuse client plugins ([c3c6c07](https://forgejo.webgrip.dev/webgrip/unfold/commit/c3c6c07ea79c5387eaaea8d0a3b0858a32739703)), references [#255](https://forgejo.webgrip.dev/webgrip/unfold/issues/255)
+* **unfold:** show each Run as a VS Code subagent with its tool calls and file diffs ([f4d2186](https://forgejo.webgrip.dev/webgrip/unfold/commit/f4d218695923f8bcad2c19bc665cfc9e023c1b46))
+* **unfold:** show the crew's commands as read-only terminals in the Agents window ([1cf1d92](https://forgejo.webgrip.dev/webgrip/unfold/commit/1cf1d92da5b4a7340b4c39c7b88519b6ea475c00))
+* **unfold:** start Agents window sessions with VS Code's own config pickers ([49f59eb](https://forgejo.webgrip.dev/webgrip/unfold/commit/49f59ebe2f17b98e49adccd2341fc93cd2620802))
+* **unfold:** turn Agents window messages no crew reads into choices ([cab2b26](https://forgejo.webgrip.dev/webgrip/unfold/commit/cab2b260651ca6069f864f2ce9c4dea35e250b1a))
+* **vscode:** calm the Work Item panel and carry the Vouwvlieger mark ([9d6221d](https://forgejo.webgrip.dev/webgrip/unfold/commit/9d6221df507103a7d35cc7c885f514c94424b8c2))
+
+### Fixed
+
+* **unfold:** label AHP budgets in the shared money format and stop stamping turns with a model ([5542eff](https://forgejo.webgrip.dev/webgrip/unfold/commit/5542eff8d240ae4a89cf02f28a720a97cf7ce47a))
+* **unfold:** say what went wrong in plain words when a session stops ([12031ce](https://forgejo.webgrip.dev/webgrip/unfold/commit/12031ceebd86815d1803a3b2c14324cb1251a228))
+
+### Docs
+
+* **unfold:** record candidate review from VS Code in ADR 0012 ([8b8aded](https://forgejo.webgrip.dev/webgrip/unfold/commit/8b8aded689ebbb975659b4d94de0cf305fb87570))
+* **unfold:** record read-only crew terminals in ADR 0012 and the agent host contract ([a918c12](https://forgejo.webgrip.dev/webgrip/unfold/commit/a918c121937c1ad464ac29ced36756cdd0fb0c98))
+* **unfold:** record Try Again, boolean questions, the decline decision and spend notices ([29aeabc](https://forgejo.webgrip.dev/webgrip/unfold/commit/29aeabc60ab0957ac8061c284f174d53ca1b8acb))
+
+### Tests
+
+* **unfold:** remove the AHP answers fixture's data directory only after its server closes ([c9d3674](https://forgejo.webgrip.dev/webgrip/unfold/commit/c9d3674679f2361e683890552db9ac59e6135458))
+
+### Build
+
+* **ploeg:** pin Ploeg v0.2.0-rc.13 ([3400bc2](https://forgejo.webgrip.dev/webgrip/unfold/commit/3400bc29ce88c673b2a6e786b5b957162d3c3951)), references [ploeg#94](https://forgejo.webgrip.dev/ploeg/issues/94)
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.4 [skip ci] ([026edbf](https://forgejo.webgrip.dev/webgrip/unfold/commit/026edbfceab5794c915903dd42e1bfd3f5ccc6f8))
+
+## [unfold-v0.4.0-rc.57](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.56...unfold-v0.4.0-rc.57) (2026-10-10)
+
+### Added
+
+* **site:** pop the Vouwvlieger on hover ([2ba1e23](https://forgejo.webgrip.dev/webgrip/unfold/commit/2ba1e232091a7066f3f339ce07a7644952e1de65))
+* **unfold:** loop the Vouwvlieger while loading and pop it on hover ([9e519ef](https://forgejo.webgrip.dev/webgrip/unfold/commit/9e519ef9378956950152682e28c6ceff427da4c8))
+
+## [unfold-v0.4.0-rc.56](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.55...unfold-v0.4.0-rc.56) (2026-10-10)
+
+### Added
+
+* **unfold:** detect rage clicks, dead clicks, U-turns and link-out bursts ([39a4ac1](https://forgejo.webgrip.dev/webgrip/unfold/commit/39a4ac1131afa7b7b40c9f2cf733902ce3ced563))
+
+### Changed
+
+* **unfold:** drop the Run card fallback and the one-time import ([0077d3b](https://forgejo.webgrip.dev/webgrip/unfold/commit/0077d3b2591844897e14c461920d8ad1581a773d))
+
+### Docs
+
+* **unfold:** record that the card fallback and import went with Ploeg rc.12 ([80da61c](https://forgejo.webgrip.dev/webgrip/unfold/commit/80da61cf6f535c42afe3731b77c0b8e072680082))
+
+### Tests
+
+* **unfold:** mask a running clock's elapsed seconds in the card route comparison ([71e9a76](https://forgejo.webgrip.dev/webgrip/unfold/commit/71e9a7629524924a52a389b9875e66f1325ab929))
+
+### Build
+
+* **ploeg:** pin Ploeg v0.2.0-rc.12 ([05a6265](https://forgejo.webgrip.dev/webgrip/unfold/commit/05a62651ca008c0c19f3dceb1c34de8dca2c4271)), references [ploeg#93](https://forgejo.webgrip.dev/ploeg/issues/93)
+
+## [unfold-v0.4.0-rc.55](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.54...unfold-v0.4.0-rc.55) (2026-10-10)
+
+### Added
+
+* **unfold:** end Agents window turns with the outcome and answer messages no crew reads ([ed25f96](https://forgejo.webgrip.dev/webgrip/unfold/commit/ed25f9611f5ccec7d8d4f35c63708a554090ae1f))
+* **unfold:** read a session and its Work Item through one progress statechart ([a77a905](https://forgejo.webgrip.dev/webgrip/unfold/commit/a77a905b5a27108a24eb7e608d683486973ce1aa))
+* **unfold:** read recovery, halted Runs and Ploeg's stale Runs through the progress statechart ([76c5d6a](https://forgejo.webgrip.dev/webgrip/unfold/commit/76c5d6af68b549b6518da51b7959771a0225f586))
+* **vscode:** deliver or run again from the Work Item panel through the recovery API ([7e52e50](https://forgejo.webgrip.dev/webgrip/unfold/commit/7e52e50e0ece46d591c0ff742bbe24c103a132ab))
+* **vscode:** show what a session is doing in the Work Item panel, Now and the status bar ([922896e](https://forgejo.webgrip.dev/webgrip/unfold/commit/922896eb63c272f9560887fa9dbce362bc8aea6c))
+
+### Docs
+
+* **unfold:** record the landed recovery interface and the review outcomes in the progress design ([568059b](https://forgejo.webgrip.dev/webgrip/unfold/commit/568059b09a17a365f1a6765b766ab439acfa0e1e))
+* **unfold:** record the progress view design, its states, evidence and review ([7baa209](https://forgejo.webgrip.dev/webgrip/unfold/commit/7baa20986aee99d1184a89c1d693633c803e05c9))
+
+## [unfold-v0.4.0-rc.54](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.53...unfold-v0.4.0-rc.54) (2026-10-10)
+
+### Added
+
+* **unfold:** investigate a stopped session in one click ([959965e](https://forgejo.webgrip.dev/webgrip/unfold/commit/959965e943dc811201043bc696055b0a9f2f62f8))
+
+### Fixed
+
+* **unfold:** keep a streaming Run alive through a slow save ([c67dcc8](https://forgejo.webgrip.dev/webgrip/unfold/commit/c67dcc8a4122eddd04578bc57db11b9b417b7f86))
+* **unfold:** name reason codes Unfold does not know instead of hiding them ([d958f03](https://forgejo.webgrip.dev/webgrip/unfold/commit/d958f03d276641343078bfb65497ba0c5d066ad1))
+* **unfold:** never strand approved work behind a stopped Ploeg execution ([d86a0cf](https://forgejo.webgrip.dev/webgrip/unfold/commit/d86a0cf432cf8ba94127d3d9b17d9ce0f5fbdc41))
+
+## [unfold-v0.4.0-rc.53](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.52...unfold-v0.4.0-rc.53) (2026-10-10)
+
+### Added
+
+* **unfold:** narrate every workspace start-up step on the session page ([adfb1d9](https://forgejo.webgrip.dev/webgrip/unfold/commit/adfb1d9fe28ebb52c2752c75578dea6cb637d677))
+
+## [unfold-v0.4.0-rc.52](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.51...unfold-v0.4.0-rc.52) (2026-10-10)
+
+### Added
+
+* **unfold:** add an Agents window step to the extension walkthrough ([0fbf095](https://forgejo.webgrip.dev/webgrip/unfold/commit/0fbf095e198e8f628974cd14249312bdd72b34b2))
+* **unfold:** assemble Run cards from Ploeg's delivery facts ([2881fbd](https://forgejo.webgrip.dev/webgrip/unfold/commit/2881fbd88aa3392ca854fd10433be34b6f3fe6f3))
+* **unfold:** confirm that the Agents window attached ([5e730ad](https://forgejo.webgrip.dev/webgrip/unfold/commit/5e730ad2b7442de8bb29aa625a62c3a3dd03991f))
+* **unfold:** connect VS Code's Agents window in one click from the browser ([c529699](https://forgejo.webgrip.dev/webgrip/unfold/commit/c52969934c6f9caaa8cd493b0e6a12f4ab53ab81))
+* **unfold:** declare no protected resource on the agent host's agent ([3650e3c](https://forgejo.webgrip.dev/webgrip/unfold/commit/3650e3c248f67a9a1c949470309bb12b4de3c1a1))
+* **unfold:** keep crack, rarity and comment state in Unfold's store ([c1c2d57](https://forgejo.webgrip.dev/webgrip/unfold/commit/c1c2d57a20c8e288aab11958d3f817c2515cc94d))
+* **unfold:** name each Agents window entry after its workbench when there are several ([c5ff7b9](https://forgejo.webgrip.dev/webgrip/unfold/commit/c5ff7b94d99231cb604a9d2afa6b0871c929f693))
+* **unfold:** offer repositories in the Agents window's workspace picker ([e5a105c](https://forgejo.webgrip.dev/webgrip/unfold/commit/e5a105c0876020c83389003020a358454a20c59a))
+* **unfold:** port Run card gates and flow figures, at microsecond precision ([862b2a5](https://forgejo.webgrip.dev/webgrip/unfold/commit/862b2a55274f6f8b42e66ad78f5a00b67a955bf4))
+* **unfold:** port Run card rarity paths and play KPIs from Ploeg ([6fafb55](https://forgejo.webgrip.dev/webgrip/unfold/commit/6fafb55c7ce5dd31947a263aec3324eb8cdbe9ea))
+* **unfold:** port the Run card comment image and summary from Ploeg ([76cac5f](https://forgejo.webgrip.dev/webgrip/unfold/commit/76cac5f50cf86df0c3699b25ca41e240c2f22984))
+* **unfold:** read the board, admission, checkpoints and budget holds from Ploeg's facts ([617c82a](https://forgejo.webgrip.dev/webgrip/unfold/commit/617c82a2f7f175809a0bd5ef3de68b644e47132e)), references [#92](https://forgejo.webgrip.dev/webgrip/unfold/issues/92)
+* **unfold:** revoke one agent host token and retire it from the editor ([29b3326](https://forgejo.webgrip.dev/webgrip/unfold/commit/29b3326849a35db91de86acc154596079e954c4e))
+* **unfold:** serve Run cards and cracks from Ploeg's delivery facts ([9206cdb](https://forgejo.webgrip.dev/webgrip/unfold/commit/9206cdb585d56a08ee19b678c2244fc353ad3bf6))
+* **unfold:** set product events and their export from chart values ([4d52a34](https://forgejo.webgrip.dev/webgrip/unfold/commit/4d52a343e8a18901119728be60dec0444ffc3731))
+* **unfold:** show screen views and link-outs on the insight dashboard ([8d0f54d](https://forgejo.webgrip.dev/webgrip/unfold/commit/8d0f54dd58c111449ee4e4f301c03de0d5eeb38b))
+* **unfold:** tell the Agents window why a session failed ([69e4a37](https://forgejo.webgrip.dev/webgrip/unfold/commit/69e4a376c4d2ad2d014aae7a3f22c1a8fe0f94e2))
+
+### Fixed
+
+* **unfold:** keep old bindings and old actor keys working after an upgrade ([73f49bc](https://forgejo.webgrip.dev/webgrip/unfold/commit/73f49bcdf697cf0703fea06c66a1aa479248bd39)), references [#260](https://forgejo.webgrip.dev/webgrip/unfold/issues/260)
+* **unfold:** refuse the Agents window routes in the hosted replay ([daeb27d](https://forgejo.webgrip.dev/webgrip/unfold/commit/daeb27d20107e33c0db7ef41234726fbbc256e5e))
+* **unfold:** say plainly when an insight panel has nothing to show ([1f3ba5d](https://forgejo.webgrip.dev/webgrip/unfold/commit/1f3ba5d97eb76439c944a3bd264c7be4124f7477))
+* **unfold:** show a Work Item that changed team, and stop counting closed sessions ([c9e7384](https://forgejo.webgrip.dev/webgrip/unfold/commit/c9e7384dbfa06ae4383925cf79e75e8b7967bae0))
+
+### Changed
+
+* **unfold:** name the picked-folder lookup instead of documenting it ([0f58eae](https://forgejo.webgrip.dev/webgrip/unfold/commit/0f58eae741b2f885d7e69da46236907c53fab107))
+
+### Docs
+
+* **adr:** record Run cards as an Unfold domain on Ploeg's delivery facts ([b507ed1](https://forgejo.webgrip.dev/webgrip/unfold/commit/b507ed10c7a42e7147b770db9d01ca0336951100))
+* drop the last mentions of Vloer that nothing needs ([2c09c82](https://forgejo.webgrip.dev/webgrip/unfold/commit/2c09c826e57df210c5c42f4244673893b12aa484))
+* **unfold:** describe card routes served from Ploeg's facts and the card rules ([feee941](https://forgejo.webgrip.dev/webgrip/unfold/commit/feee9414483b5344045699575a3f81c7a69a197c))
+* **unfold:** explain where Run cards are computed and how to move them ([9c6b144](https://forgejo.webgrip.dev/webgrip/unfold/commit/9c6b144a88a69f4b1eee880e0df02be320c3ccaa))
+* **unfold:** note on the card ADRs that Unfold now computes Run cards ([dc10c6b](https://forgejo.webgrip.dev/webgrip/unfold/commit/dc10c6b79308b0ed887367fe86459bf921cee149))
+
+### Tests
+
+* **unfold:** cover the facts parser, the card service, the import and the comment ([0e50bb1](https://forgejo.webgrip.dev/webgrip/unfold/commit/0e50bb18ad9ab36901563d01cba6317c32968c47))
+* **unfold:** type the fixture's closed flag so development typechecks ([d665154](https://forgejo.webgrip.dev/webgrip/unfold/commit/d66515409f7906e2ef52489b8de0fb078f624ffd)), references [#261](https://forgejo.webgrip.dev/webgrip/unfold/issues/261)
+
+### Build
+
+* **ploeg:** pin Ploeg v0.2.0-rc.10 ([1398a41](https://forgejo.webgrip.dev/webgrip/unfold/commit/1398a414216a9d82cc996d2f73d669e28f25088e)), references [ploeg#91](https://forgejo.webgrip.dev/ploeg/issues/91)
+* **ploeg:** pin Ploeg v0.2.0-rc.11 ([d91ff42](https://forgejo.webgrip.dev/webgrip/unfold/commit/d91ff427a930f7e39d4fb963a1356c7826a3b0d6)), references [ploeg#90](https://forgejo.webgrip.dev/ploeg/issues/90)
+
+## [unfold-v0.4.0-rc.51](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.50...unfold-v0.4.0-rc.51) (2026-10-10)
+
+### Added
+
+* **unfold:** connect the VS Code Agents window after sign-in ([d79d35a](https://forgejo.webgrip.dev/webgrip/unfold/commit/d79d35aef5f847f943a74305bc2daa44317c9679))
+
+### Docs
+
+* **unfold:** describe the one-step Agents window connection ([3ca81b9](https://forgejo.webgrip.dev/webgrip/unfold/commit/3ca81b994291144b20bd619705d7097e33224919))
+
+## [unfold-v0.4.0-rc.50](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.49...unfold-v0.4.0-rc.50) (2026-10-10)
+
+### Added
+
+* **unfold:** Status follow-ups and separate workspace reservations ([a66cc73](https://forgejo.webgrip.dev/webgrip/unfold/commit/a66cc731ef317a8939186f73e0dae3ef6b78d8f7))
+
+### Fixed
+
+* **unfold:** close the Work Item of a failed session from its page ([3e9e8bb](https://forgejo.webgrip.dev/webgrip/unfold/commit/3e9e8bb7fa0c46c0aaf54ac348acf03c3303686e)), references [ploeg-hq/ploeg#89](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/89)
+* **unfold:** make the insight export reach a real collector ([520fa43](https://forgejo.webgrip.dev/webgrip/unfold/commit/520fa439bb2eb28f845e63fa2e630bb706538cbf)), references [#249](https://forgejo.webgrip.dev/webgrip/unfold/issues/249)
+* **unfold:** make the insight export reach a real collector ([a0a06e3](https://forgejo.webgrip.dev/webgrip/unfold/commit/a0a06e3f904fd88dceb9957040e68db1396bece8)), references [#249](https://forgejo.webgrip.dev/webgrip/unfold/issues/249)
+
+### Docs
+
+* **unfold:** record the AHP sign-in spike ([f7f9a27](https://forgejo.webgrip.dev/webgrip/unfold/commit/f7f9a27fe989cfa8784cc80c56c745cd59dea998))
+
+### Tests
+
+* **unfold:** declare the fake execution's closed flag ([4fe36bf](https://forgejo.webgrip.dev/webgrip/unfold/commit/4fe36bffb0153af19a6310158c331fced5128abb)), references [#261](https://forgejo.webgrip.dev/webgrip/unfold/issues/261) [#261](https://forgejo.webgrip.dev/webgrip/unfold/issues/261)
+
+### Build
+
+* **ploeg:** pin Ploeg v0.2.0-rc.8 ([554266d](https://forgejo.webgrip.dev/webgrip/unfold/commit/554266d997569ae9439238263046de19dcaffdaa)), references [ploeg#79](https://forgejo.webgrip.dev/ploeg/issues/79) [ploeg#80](https://forgejo.webgrip.dev/ploeg/issues/80)
+* **ploeg:** pin Ploeg v0.2.0-rc.9 ([8244a04](https://forgejo.webgrip.dev/webgrip/unfold/commit/8244a04e62545ffdfde6a7c6575b72009f36a7df)), references [#261](https://forgejo.webgrip.dev/webgrip/unfold/issues/261)
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.3 [skip ci] ([22f87bb](https://forgejo.webgrip.dev/webgrip/unfold/commit/22f87bb50f1bcb1455cda53a265f38d7cb3fa715))
+
+## [unfold-v0.4.0-rc.49](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.48...unfold-v0.4.0-rc.49) (2026-10-09)
+
+### Added
+
+* **deps:** update all non-major dependencies ([85f09c5](https://forgejo.webgrip.dev/webgrip/unfold/commit/85f09c54418cee86ac853a3ff06e26d9892e5eab))
+* **unfold:** export insight events to Faro or OTLP ([f62fbfd](https://forgejo.webgrip.dev/webgrip/unfold/commit/f62fbfdd678db09da782773b1164ec4faff76bc3))
+* **unfold:** jump from a Now digest count to the rows it counts ([d153982](https://forgejo.webgrip.dev/webgrip/unfold/commit/d15398247c17c0812e1d9d79cf7d42b357db731b))
+* **unfold:** post screen views and link-outs as product events ([6a8ad79](https://forgejo.webgrip.dev/webgrip/unfold/commit/6a8ad791d07ac08a7c6ed02a74bbc0ffe6cec49a))
+
+### Fixed
+
+* **ci:** adopt the pnpm 12.9.1, marked 18.1.0 and workflows v2.8.1 updates ([41434f2](https://forgejo.webgrip.dev/webgrip/unfold/commit/41434f29483461ffdfe470fd7500f412d4ebcd16))
+* **unfold:** acknowledge product events in the hosted replay without keeping them ([02c6138](https://forgejo.webgrip.dev/webgrip/unfold/commit/02c61388e75f96b9131dcf7840984b272d43271e))
+* **unfold:** suppress small groups in the median time to resolve panel ([046e012](https://forgejo.webgrip.dev/webgrip/unfold/commit/046e01208fa407883b8e3b90a5c43c3fa7497367))
+* **unfold:** type insight ids as integers and sign in to a live app in the route tests ([0ae6ee5](https://forgejo.webgrip.dev/webgrip/unfold/commit/0ae6ee51959dce57f5dc37668166b411b321a0de))
+
+### Docs
+
+* **unfold:** point the 1.141 dossier's open items at their tickets ([486e26c](https://forgejo.webgrip.dev/webgrip/unfold/commit/486e26ceff18b353ec8e409e3e7f7b764b40c3b6))
+
+### Tests
+
+* **unfold:** close the AHP action fixtures' servers before removing their data directories ([e5ca755](https://forgejo.webgrip.dev/webgrip/unfold/commit/e5ca755e5205aae76da127aee3842df627c5a3a9))
+
+## [unfold-v0.4.0-rc.48](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.47...unfold-v0.4.0-rc.48) (2026-10-09)
+
+### Fixed
+
+* **unfold:** hand a relay cancellation to the next poll without waiting ([bb5d5b1](https://forgejo.webgrip.dev/webgrip/unfold/commit/bb5d5b195aa58c7775aacaeadbc609caf1a405f2))
+
+### Tests
+
+* **unfold:** bound the pathological HTML tokenizing by its thread's CPU time ([598c8a4](https://forgejo.webgrip.dev/webgrip/unfold/commit/598c8a4942a2f6447957433dc6991814ea655da6))
+* **unfold:** bound the pathological Markdown render by its thread's CPU time ([c00d899](https://forgejo.webgrip.dev/webgrip/unfold/commit/c00d899b39b0462d7f081c0a67df2c2bb52a32ff)), references [#53](https://forgejo.webgrip.dev/webgrip/unfold/issues/53) [#64](https://forgejo.webgrip.dev/webgrip/unfold/issues/64)
+* **unfold:** close the question fixture's server before removing its data directory ([484dd92](https://forgejo.webgrip.dev/webgrip/unfold/commit/484dd926defe7f2c976c51909c185401538bc43c))
+* **unfold:** disarm the command runtime's time limit in the null-record test ([e2d714b](https://forgejo.webgrip.dev/webgrip/unfold/commit/e2d714bc09d70c9ad431aa19de7efec54b9512f9)), references [#107](https://forgejo.webgrip.dev/webgrip/unfold/issues/107)
+* **unfold:** freeze the heartbeat clock in the between-roles generation test ([392bc16](https://forgejo.webgrip.dev/webgrip/unfold/commit/392bc1687d0b29de78514dbee47a8ffde44a3e7d))
+* **unfold:** freeze the heartbeat clock while credential delivery is held ([ad21243](https://forgejo.webgrip.dev/webgrip/unfold/commit/ad212430f2425952a42bd368d67a5c285db0ff3d))
+* **unfold:** let the relay test fire the timed exec's limit on a signal ([41337b4](https://forgejo.webgrip.dev/webgrip/unfold/commit/41337b4e8ad348aff86f52cef16d73b42f937679)), references [#184](https://forgejo.webgrip.dev/webgrip/unfold/issues/184) [#191](https://forgejo.webgrip.dev/webgrip/unfold/issues/191) [#192](https://forgejo.webgrip.dev/webgrip/unfold/issues/192) [#207](https://forgejo.webgrip.dev/webgrip/unfold/issues/207) [#212](https://forgejo.webgrip.dev/webgrip/unfold/issues/212) [#213](https://forgejo.webgrip.dev/webgrip/unfold/issues/213)
+* **unfold:** plant the object-database symlink at a fan-out name the fixture left free ([3712999](https://forgejo.webgrip.dev/webgrip/unfold/commit/37129998d499ed7be2885771701ef410432cf632))
+
+## [unfold-v0.4.0-rc.47](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.46...unfold-v0.4.0-rc.47) (2026-10-09)
+
+### Added
+
+* **unfold:** scoped read-only gateway MCP tools per repository ([91b1c87](https://forgejo.webgrip.dev/webgrip/unfold/commit/91b1c87b9abe27e0796a04f94e8c6dc82c90c8b0))
+
+## [unfold-v0.4.0-rc.46](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.45...unfold-v0.4.0-rc.46) (2026-10-08)
+
+### Added
+
+* **unfold:** answer VS Code's getNetworkDiagnosticsInfo on the AHP host ([b4009da](https://forgejo.webgrip.dev/webgrip/unfold/commit/b4009da67d51e5a79e79978cb3ef95236e0b393f))
+* **unfold:** keep AHP read and archive state per person ([d91f8db](https://forgejo.webgrip.dev/webgrip/unfold/commit/d91f8db0a1bde5fb911a5b275e071a5bc026fa38))
+* **unfold:** let an AHP client accept a candidate, and drop the dead operation ([288c2bb](https://forgejo.webgrip.dev/webgrip/unfold/commit/288c2bb23e07bb1492cf01f26c794cddd2483223))
+* **unfold:** resume a known AHP client with reconnect on a new connection ([68e3da7](https://forgejo.webgrip.dev/webgrip/unfold/commit/68e3da765bac19cd0e0d4072511a018d640865ee))
+
+### Fixed
+
+* **unfold:** accept GHE.com API roots for GitHub task sources ([39a7e75](https://forgejo.webgrip.dev/webgrip/unfold/commit/39a7e7574fda64a5c01d706b9e05f0c78f09e6bb))
+* **unfold:** advertise the AHP candidate as a session changeset on the chat ([c2ee2f6](https://forgejo.webgrip.dev/webgrip/unfold/commit/c2ee2f6699059c58c5a1e1dc977b7825f5b24cdd))
+* **unfold:** announce AHP chat activity with chat/activityChanged ([2ad38a0](https://forgejo.webgrip.dev/webgrip/unfold/commit/2ad38a0cca2c4bfd8dfbcd1d6fd76592befd9cd3))
+* **unfold:** clear finished AHP activity with null in summary changes ([e1ed1dc](https://forgejo.webgrip.dev/webgrip/unfold/commit/e1ed1dc0f16f4dde3c8601c362db6b97eafb469e))
+* **unfold:** echo every accepted AHP client action in server order ([a921c21](https://forgejo.webgrip.dev/webgrip/unfold/commit/a921c2189cb39c446f6df170ccbbf25629294626))
+* **unfold:** honour createSession.activeClient on the AHP host ([18f908e](https://forgejo.webgrip.dev/webgrip/unfold/commit/18f908e51c25326370a29dbd6c62d85da367f3b3))
+* **unfold:** keep a dropped AHP active client through its reconnect ([b614313](https://forgejo.webgrip.dev/webgrip/unfold/commit/b614313b3ac10f20f98c92d96a7bef8631182fa2))
+* **unfold:** keep a resumed AHP client's session spelling ([2ee4ce5](https://forgejo.webgrip.dev/webgrip/unfold/commit/2ee4ce5a300b6c2dbfa20cfd9ae0a5644ea760ba))
+* **unfold:** keep every AHP input request inside a turn the client holds ([fd334a6](https://forgejo.webgrip.dev/webgrip/unfold/commit/fd334a68b23ece7bdd5e98d2ed5914b373fedc62))
+* **unfold:** keep GHE.com enterprises apart when matching checkout remotes ([1039e00](https://forgejo.webgrip.dev/webgrip/unfold/commit/1039e00e1ebd6b8dfe538060bc2deffcbc19c899))
+* **unfold:** negotiate the AHP protocol version by the 1.0 rule ([748ddf5](https://forgejo.webgrip.dev/webgrip/unfold/commit/748ddf5c3eff6dad0ee495a2d15b6c2be67b2875))
+* **unfold:** send AHP questions with a message, their choices and a real answer path ([3334a9e](https://forgejo.webgrip.dev/webgrip/unfold/commit/3334a9e0d1b11e5a355d60d9989889def62977ac))
+* **unfold:** send root/activeSessionsChanged to each AHP viewer ([eaf46e4](https://forgejo.webgrip.dev/webgrip/unfold/commit/eaf46e4c1130fa2ea029fb807387e4ef747de3a5))
+* **unfold:** serve each AHP candidate file whole on both sides ([78d9951](https://forgejo.webgrip.dev/webgrip/unfold/commit/78d995166e2e33c14e98da531c43d91244f4ac39))
+* **unfold:** spell AHP session URIs by VS Code's own host rule ([f087609](https://forgejo.webgrip.dev/webgrip/unfold/commit/f0876092b6467000a6f70fbe8252da71cfd282b1))
+* **unfold:** spell AHP session URIs the way each client asked ([f71edfb](https://forgejo.webgrip.dev/webgrip/unfold/commit/f71edfb512c6e74094f45149d04c85496a25f185))
+* **unfold:** stop doubling the first chunk of every streamed AHP markdown part ([a97a9ec](https://forgejo.webgrip.dev/webgrip/unfold/commit/a97a9ececc9983a9a3a1f2329e5e55fe21a0bb5b))
+
+### Docs
+
+* add LiteLLM agent() to the market landscape ([b6ddb52](https://forgejo.webgrip.dev/webgrip/unfold/commit/b6ddb527dbffa49e54ad6233827613b1b2c970da)), references [BerriAI/litellm#43885](https://forgejo.webgrip.dev/BerriAI/litellm/issues/43885)
+* record the VS Code 1.141 fit, AHP 1.0 and the two 1.142 host breaks ([1d0fef3](https://forgejo.webgrip.dev/webgrip/unfold/commit/1d0fef3e5271e60c3a66e3ea36b320584a2c1a01))
+* **unfold:** record the AHP host fixes and correct the Open VSX risk ([c9ec4f0](https://forgejo.webgrip.dev/webgrip/unfold/commit/c9ec4f0fb2f4df58bf287cecc32921c1ff55c4b3))
+* **unfold:** record the final AHP end-to-end run and reconnect fixes ([62d0e65](https://forgejo.webgrip.dev/webgrip/unfold/commit/62d0e6555692cce85e8984db79ee4a067548ed23))
+
+### Tests
+
+* **unfold:** replay VS Code main and 1.141 against the AHP host ([9b884ec](https://forgejo.webgrip.dev/webgrip/unfold/commit/9b884ecbb6191e0373a90c9880fb34f9c2fea708))
+
+## [unfold-v0.4.0-rc.45](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.44...unfold-v0.4.0-rc.45) (2026-10-08)
+
+### Added
+
+* **unfold:** chart values for workbench scheduling, pod metadata and extra env ([26fb8fc](https://forgejo.webgrip.dev/webgrip/unfold/commit/26fb8fc5bcd7bea87d7b71592a4a90a0a283c940))
+
+### Build
+
+* **ploeg:** pin Ploeg v0.2.0-rc.7 ([fa26d0a](https://forgejo.webgrip.dev/webgrip/unfold/commit/fa26d0aae3c9fb6563dd7899302aaced3f16361c))
+
+## [unfold-v0.4.0-rc.44](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.43...unfold-v0.4.0-rc.44) (2026-10-07)
+
+### Fixed
+
+* **agent:** update opencode ( 1.18.34 ➔ 1.18.35 ) ([437e7da](https://forgejo.webgrip.dev/webgrip/unfold/commit/437e7da24183a08cc0dbd4333f6d36c1e35210a6))
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.2 [skip ci] ([923f973](https://forgejo.webgrip.dev/webgrip/unfold/commit/923f973e62e8a86e14507889087ca938d1e83cb5))
+
+## [unfold-v0.4.0-rc.43](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.42...unfold-v0.4.0-rc.43) (2026-10-06)
+
+### Added
+
+* **actions:** Update all non-major dependencies ([ed00933](https://forgejo.webgrip.dev/webgrip/unfold/commit/ed009336fe77f424806121ee8b1943cdc7674c52))
+* **deps:** update all non-major dependencies ([41c3ba0](https://forgejo.webgrip.dev/webgrip/unfold/commit/41c3ba07be77273ac4e2650cd9baa9a6ae28515f))
+
+### Fixed
+
+* **ci:** repair development after Renovate [#247](https://forgejo.webgrip.dev/webgrip/unfold/issues/247) and [#248](https://forgejo.webgrip.dev/webgrip/unfold/issues/248) ([d033d22](https://forgejo.webgrip.dev/webgrip/unfold/commit/d033d227d95f76671ab765450a29160309971fa4))
+
+### Docs
+
+* add a Report a problem issue template ([91cd503](https://forgejo.webgrip.dev/webgrip/unfold/commit/91cd503bee5df55e01b48a34a55662cb2204c936))
+
+### Tests
+
+* **unfold:** probe writer liveness by signal where /proc does not exist ([4abc871](https://forgejo.webgrip.dev/webgrip/unfold/commit/4abc8717cd51686e0c03f37176224810086e7fc6))
+
+## [unfold-v0.4.0-rc.42](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.41...unfold-v0.4.0-rc.42) (2026-10-05)
+
+### Added
+
+* **unfold:** keep OIDC accounts across an issuer rename with auth.oidc.subjectNamespace ([1759708](https://forgejo.webgrip.dev/webgrip/unfold/commit/17597080c36919d5237bd67deb556527561e3aa8))
+
+### Fixed
+
+* **unfold:** let an OIDC sign-in through when another account holds its name ([78364ed](https://forgejo.webgrip.dev/webgrip/unfold/commit/78364ed83e59cb256dd2d9b1f579347c43a74819))
+
+## [unfold-v0.4.0-rc.41](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.40...unfold-v0.4.0-rc.41) (2026-10-05)
+
+### Added
+
+* **unfold:** add a Status page and report workspace capacity ([eee6799](https://forgejo.webgrip.dev/webgrip/unfold/commit/eee67996801b37e25b99bd7e9a89b28c9e387deb))
+
+### Fixed
+
+* **unfold:** keep Kubernetes service links out of the workbench environment ([1aeb1de](https://forgejo.webgrip.dev/webgrip/unfold/commit/1aeb1de72a0a94daf5d629dfb513559f981a5a1f))
+* **unfold:** list what waits on you on Now newest first ([cca480c](https://forgejo.webgrip.dev/webgrip/unfold/commit/cca480c9f3019a31f52f5728ba394f1717813858))
+
+### Docs
+
+* keep the name Vloer only where a reader must match it ([a8a175a](https://forgejo.webgrip.dev/webgrip/unfold/commit/a8a175aeaf1a74bfe622628502a93150f5240c5b))
+
+## [unfold-v0.4.0-rc.40](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.39...unfold-v0.4.0-rc.40) (2026-10-04)
+
+### Fixed
+
+* **unfold:** carry the database's encryption key when adopting the former name ([29513d9](https://forgejo.webgrip.dev/webgrip/unfold/commit/29513d9c09187f0539dd07f216b736bb450ec45c))
+
+### Build
+
+* **ploeg:** pin Ploeg v0.2.0-rc.5 ([080bef9](https://forgejo.webgrip.dev/webgrip/unfold/commit/080bef9199d45681770fbc1380ad11a9f49c562a))
+
+### Internal
+
+* **release:** unfold-site-v1.0.0-rc.1 [skip ci] ([952815d](https://forgejo.webgrip.dev/webgrip/unfold/commit/952815dfa4486bc743d95d05b7cf3cdb398483c7))
+
 ## [unfold-v0.4.0-rc.39](https://forgejo.webgrip.dev/webgrip/unfold/compare/unfold-v0.4.0-rc.38...unfold-v0.4.0-rc.39) (2026-10-04)
 
 ### ⚠ BREAKING CHANGES
@@ -46,17 +1291,17 @@
 
 ### Added
 
-* **vloer:** read Ploeg's budget held by unsettled runs close reason ([df1452f](https://forgejo.webgrip.dev/webgrip/unfold/commit/df1452f3708605c55d99b48ffb96c6fa43dee403)), references [ploeg-hq/ploeg#59](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/59)
-* **vloer:** show when a waiting pull request conflicts with its base ([21eb72d](https://forgejo.webgrip.dev/webgrip/unfold/commit/21eb72db68dffde87bcec7e41faf1fc58fff6e56)), references [ploeg-hq/ploeg#55](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/55)
+* **unfold:** read Ploeg's budget held by unsettled runs close reason ([df1452f](https://forgejo.webgrip.dev/webgrip/unfold/commit/df1452f3708605c55d99b48ffb96c6fa43dee403)), references [ploeg-hq/ploeg#59](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/59)
+* **unfold:** show when a waiting pull request conflicts with its base ([21eb72d](https://forgejo.webgrip.dev/webgrip/unfold/commit/21eb72db68dffde87bcec7e41faf1fc58fff6e56)), references [ploeg-hq/ploeg#55](https://forgejo.webgrip.dev/ploeg-hq/ploeg/issues/55)
 
 ### Fixed
 
-* **vloer:** drop the roadmap note from the VS Code task view too ([70db898](https://forgejo.webgrip.dev/webgrip/unfold/commit/70db898714259e46d0b960f86de52e90e8429c3d))
-* **vloer:** say when a budget stop was only held, and count work in Runs ([47849bc](https://forgejo.webgrip.dev/webgrip/unfold/commit/47849bc401a6ba2c52047f90ad6e2125653f08e5))
+* **unfold:** drop the roadmap note from the VS Code task view too ([70db898](https://forgejo.webgrip.dev/webgrip/unfold/commit/70db898714259e46d0b960f86de52e90e8429c3d))
+* **unfold:** say when a budget stop was only held, and count work in Runs ([47849bc](https://forgejo.webgrip.dev/webgrip/unfold/commit/47849bc401a6ba2c52047f90ad6e2125653f08e5))
 
 ### Docs
 
-* **vloer:** describe held budget stops, Run counts and when Cancel shows ([8932639](https://forgejo.webgrip.dev/webgrip/unfold/commit/8932639c4cd1057a748ff18038bad32e4b16e258))
+* **unfold:** describe held budget stops, Run counts and when Cancel shows ([8932639](https://forgejo.webgrip.dev/webgrip/unfold/commit/8932639c4cd1057a748ff18038bad32e4b16e258))
 
 ### Build
 

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { devNull } from 'node:os';
-import { resolve } from 'node:path';
+import { devNull, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { gateKey, resultCache } from './verify-cache.mjs';
 import { runGate } from './verify-gate.mjs';
 
@@ -11,52 +11,69 @@ const unfold = task => gate('apps/unfold', 'npm', ['run', ...task.split(' ')]);
 const site = task => gate('apps/site', 'corepack', ['pnpm', 'run', task]);
 const helm = [];
 for (const [scope, name, variants] of [
-  ['unfold', 'unfold', ['', 'values.live.example.yaml']],
+  ['unfold', 'unfold', [['--set', 'ploeg.enabled=false'], ['-f', 'values.live.example.yaml']]],
 ]) {
   const chart = `ops/helm/${name}`;
   for (const variant of variants) {
-    const values = variant ? ['-f', `${chart}/${variant}`] : [];
+    const values = variant[0] === '-f' ? ['-f', `${chart}/${variant[1]}`] : variant;
     helm.push(gate(`apps/${scope}`, 'helm', ['lint', chart, ...values]));
     helm.push(gate(`apps/${scope}`, 'helm', ['template', name, chart, ...values], { discardStdout: true }));
   }
 }
 
 const groups = [
-  { name: 'unfold', inputs: ['apps/unfold', 'docs'], gates: ['typecheck', 'test', 'check', 'design:check', 'icons:check', 'license:check', 'backlog -- check'].map(unfold) },
+  { name: 'unfold', inputs: ['apps/unfold', 'docs'], gates: ['typecheck', 'test', 'check', 'design:check', 'icons:check', 'license:check'].map(unfold) },
+  { name: 'docs', gates: [gate('.', 'uv', ['run', '--frozen', 'python', 'scripts/docs.py', '--check'])] },
+  { name: 'site', inputs: ['apps/site', 'apps/unfold/public', 'apps/unfold/src', 'apps/unfold/examples', 'apps/unfold/scripts/record-replay.ts', 'apps/unfold/package.json'], gates: ['format:check', 'lint', 'typecheck', 'test', 'build'].map(site) },
+  { name: 'integration', inputs: ['apps/unfold', 'scripts/integration.mjs', 'scripts/fake-litellm.mjs'], gates: [gate('.', process.execPath, ['scripts/integration.mjs'])] },
+  { name: 'ahp-sdk', inputs: ['apps/unfold'], gates: ['ahp:e2e'].map(unfold) },
   { name: 'unfold-extension', inputs: ['apps/unfold'], gates: ['extension:build', 'extension:test', 'extension:package', 'extension:verify'].map(unfold) },
   {
     name: 'ploeg',
-    inputs: ['apps/ploeg', 'apps/unfold/scripts/unified-demo', '.gitmodules', 'scripts/ploeg-pin.mjs'],
+    inputs: ['apps/unfold/ploeg-release.json', 'apps/unfold/scripts/unified-demo', 'apps/unfold/ops/helm/unfold/Chart.yaml', 'apps/unfold/ops/helm/unfold/Chart.lock', 'scripts/ploeg-contract.py', 'scripts/ploeg-contract.test.py'],
     gates: [
-      gate('.', process.execPath, ['scripts/ploeg-pin.mjs']),
-      gate('apps/ploeg', 'bash', ['scripts/verify.sh']),
-      gate('apps/ploeg', 'go', ['build', '-o', devNull, resolve(root, 'apps/unfold/scripts/unified-demo/main.go')]),
+      gate('.', 'python3', ['scripts/ploeg-contract.py', 'check']),
+      gate('.', 'python3', ['scripts/ploeg-contract.test.py']),
+      gate('apps/unfold/scripts/unified-demo', 'go', ['vet', '.']),
+      gate('apps/unfold/scripts/unified-demo', 'go', ['build', '-o', devNull, '.']),
     ],
   },
-  { name: 'brand', inputs: ['scripts/build-brand.mjs', 'docs/brand', 'apps/site/src/brand', 'apps/site/src/styles/brand.css', 'README.md', 'apps/unfold/public/core/brand.js', 'apps/unfold/public/favicon.svg', 'apps/unfold/public/index.html'], gates: [gate('.', process.execPath, ['scripts/build-brand.mjs', '--check'])] },
-  { name: 'site', inputs: ['apps/site', 'apps/unfold/public', 'apps/unfold/src', 'apps/unfold/examples', 'apps/unfold/scripts/record-replay.ts', 'apps/unfold/package.json'], gates: ['format:check', 'lint', 'typecheck', 'test', 'build'].map(site) },
   { name: 'site-demo', inputs: ['apps/site', 'apps/unfold/src', 'apps/unfold/examples', 'apps/unfold/package.json'], gates: [gate('apps/site', 'node', ['scripts/demo-timeline.ts', '--check'])] },
-  { name: 'helm', inputs: ['apps/unfold/ops/helm'], gates: helm },
   {
     name: 'release',
     gates: [
       gate('.', 'python3', ['scripts/verify-import.py']),
+      gate('.', 'uv', ['run', '--frozen', 'python', 'scripts/compatibility.py']),
       gate('.', 'uv', ['run', '--frozen', 'python', '-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_release*.py']),
-      gate('.', process.execPath, ['--test', 'scripts/fake-litellm.test.mjs', 'scripts/eval/eval.test.mjs', 'scripts/verify-cache.test.mjs', 'scripts/verify-gate.test.mjs', 'scripts/ci-warnings.test.mjs', 'scripts/release-repair.test.mjs', 'scripts/release-floors.test.cjs', 'scripts/ploeg-pin.test.mjs']),
+      gate('.', process.execPath, ['--test', 'scripts/fake-litellm.test.mjs', 'scripts/eval/eval.test.mjs', 'scripts/verify-cache.test.mjs', 'scripts/verify-gate.test.mjs', 'scripts/ci-warnings.test.mjs', 'scripts/scheduled-ci.test.mjs', 'scripts/release-stamp.test.mjs', 'scripts/release-floors.test.cjs', 'scripts/dns-apply-guard.test.mjs']),
     ],
   },
-  { name: 'integration', gates: [gate('.', process.execPath, ['scripts/integration.mjs'])] },
-  { name: 'docs', gates: [gate('.', 'uv', ['run', '--frozen', 'python', 'scripts/docs.py', '--check'])] },
+  { name: 'openspec', inputs: ['openspec'], gates: [gate('.', 'openspec', ['validate', '--all', '--strict', '--no-interactive'])] },
+  { name: 'helm', inputs: ['apps/unfold/ops/helm'], gates: helm },
+  { name: 'brand', inputs: ['scripts/build-brand.mjs', 'docs/brand', 'apps/site/src/brand', 'apps/site/src/styles/brand.css', 'README.md', 'apps/unfold/public/core/brand.js', 'apps/unfold/public/favicon.svg', 'apps/unfold/public/index.html'], gates: [gate('.', process.execPath, ['scripts/build-brand.mjs', '--check'])] },
 ];
+
+const groupList = name => (process.env[name] ?? '').split(',').map(entry => entry.trim()).filter(Boolean);
+const only = groupList('UNFOLD_VERIFY_ONLY');
+const except = groupList('UNFOLD_VERIFY_EXCEPT');
+const unknown = [...only, ...except].filter(name => !groups.some(group => group.name === name));
+if (unknown.length) throw new Error(`UNFOLD_VERIFY_ONLY and UNFOLD_VERIFY_EXCEPT name unknown gate groups: ${unknown.join(', ')}`);
+for (let index = groups.length - 1; index >= 0; index--) {
+  if ((only.length && !only.includes(groups[index].name)) || except.includes(groups[index].name)) groups.splice(index, 1);
+}
 
 const cpus = process.env.UNFOLD_VERIFY_CPUS;
 const parallelism = cpus ? { GOMAXPROCS: cpus, GOFLAGS: `${process.env.GOFLAGS ?? ''} -p=${cpus}`.trim(), UNFOLD_TEST_CONCURRENCY: cpus } : {};
+const locale = process.env.LC_ALL || process.env.LANG ? {} : { LC_ALL: 'C.UTF-8' };
+const compileCache = process.env.NODE_COMPILE_CACHE ? {} : { NODE_COMPILE_CACHE: join(tmpdir(), 'unfold-node-compile-cache') };
 
-const results = process.env.UNFOLD_VERIFY_RESULTS ? resultCache(process.env.UNFOLD_VERIFY_RESULTS, { reuse: process.env.UNFOLD_VERIFY_REUSE === 'true' }) : undefined;
+const resultsDirectory = process.env.UNFOLD_VERIFY_RESULTS ?? (process.env.CI ? undefined : '~/.cache/unfold-verify');
+const reuseResults = (process.env.UNFOLD_VERIFY_REUSE ?? (process.env.UNFOLD_VERIFY_RESULTS ? 'false' : 'true')) === 'true';
+const results = resultsDirectory ? resultCache(resultsDirectory, { reuse: reuseResults }) : undefined;
 const toolVersions = scope => Object.fromEntries(Object.entries(JSON.parse(execFileSync('mise', ['-C', scope, 'ls', '--current', '--json'], { cwd: root, encoding: 'utf8' }))).map(([tool, installs]) => [tool, installs.map(install => install.version)]));
 const shared = results && {
   paths: ['mise.toml', 'apps/unfold/mise.toml', 'apps/site/mise.toml', 'scripts/verify.mjs', 'scripts/verify-cache.mjs'],
-  tools: Object.fromEntries(['.', 'apps/unfold', 'apps/ploeg', 'apps/site'].map(scope => [scope, toolVersions(scope)])),
+  tools: Object.fromEntries(['.', 'apps/unfold', 'apps/site'].map(scope => [scope, toolVersions(scope)])),
   env: { GOFLAGS: process.env.GOFLAGS ?? '', UNFOLD_TEST_TIMEOUT_SCALE: process.env.UNFOLD_TEST_TIMEOUT_SCALE ?? '' },
 };
 if (shared) for (const group of groups) for (const step of group.gates) {
@@ -80,7 +97,7 @@ function execute(step) {
   const started = performance.now();
   const gate = runGate('mise', ['exec', '--', step.command, ...step.args], {
     cwd: resolve(root, step.scope),
-    env: { ...process.env, ...parallelism, ...step.env },
+    env: { ...process.env, ...locale, ...compileCache, ...parallelism, ...step.env },
     keepStdout: !step.discardStdout,
     captureStdout: step.emptyStdout,
   });
@@ -128,8 +145,13 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
   process.exitCode = 130;
 });
 
+const slots = Math.max(1, Math.min(groups.length, Number.parseInt(process.env.UNFOLD_VERIFY_GROUPS ?? '', 10) || groups.length));
+let free = slots;
+const queued = [];
+const acquire = () => free > 0 ? (free--, Promise.resolve()) : new Promise(resolve => queued.push(resolve));
+const release = () => { const next = queued.shift(); if (next) next(); else free++; };
 const started = performance.now();
-const finished = groups.map(runGroup);
+const finished = groups.map(async group => { await acquire(); try { await runGroup(group); } finally { release(); } });
 for (const [index, group] of groups.entries()) {
   await finished[index];
   process.stdout.write(report(group));

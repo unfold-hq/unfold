@@ -7,7 +7,7 @@ const now = new Date().toISOString();
 const ago = minutes => new Date(Date.now() - minutes * 60_000).toISOString();
 const theme = `:root{--vscode-font-family:Inter,Arial,sans-serif;--vscode-font-size:13px;--vscode-foreground:#d8dee9;--vscode-editor-background:#171c24;--vscode-descriptionForeground:#98a6b8;--vscode-widget-border:#343e4e;--vscode-button-secondaryForeground:#d8dee9;--vscode-button-secondaryBackground:#303b4e;--vscode-button-secondaryHoverBackground:#3c4c63;--vscode-button-background:#d37145;--vscode-button-foreground:#fff;--vscode-button-hoverBackground:#bc6039;--vscode-focusBorder:#dd9565;--vscode-textLink-foreground:#e4a177;--vscode-errorForeground:#ef9393;--vscode-badge-background:#354252;--vscode-badge-foreground:#d8dee9;--vscode-testing-iconPassed:#82bd9c;--vscode-list-warningForeground:#e5b26c;--vscode-textBlockQuote-background:#202731;--vscode-textCodeBlock-background:#111620;--vscode-list-hoverBackground:#26313e;--vscode-editor-font-family:monospace;--vscode-charts-purple:#b180d7;--vscode-charts-orange:#d18616;--vscode-charts-red:#f14c4c;--vscode-terminal-ansiCyan:#2aa198;}`;
 const unbreakable = `theme/unfold—[P1·impact-H·effort-M·time-days·unc-low]·researched-against-unfold-development@1e40700${'x'.repeat(160)}`;
-const description = `## Goal\n\nExplain how a Work Item becomes a pull request.\n\n${unbreakable}\n\n- [x] Read \`apps/ploeg/pkg/store/llm_accounts.go:303\` and \`${'apps/ploeg/pkg/store/'.repeat(6)}llm_accounts.go\`\n- [ ] Write the guide\n\n| Column | Another column | Third |\n|---|---|---|\n| ${'wide-cell-'.repeat(12)} | b | c |\n\nSee [the ADR](https://forgejo.example/webgrip/glide/src/branch/development/docs/adr/adr-0002.md) and <script>window.compromised=true</script> [bad](javascript:alert(1)).\n\n\`\`\`sh\nmise run verify && ${'echo very-long-command-line-without-breaks;'.repeat(4)}\n\`\`\``;
+const description = `## Goal\n\nExplain how a Work Item becomes a pull request.\n\n${unbreakable}\n\n- [x] Read \`apps/ploeg/pkg/store/llm_accounts.go:303\` and \`${'apps/ploeg/pkg/store/'.repeat(6)}llm_accounts.go\`\n- [ ] Write the guide\n\n| Column | Another column | Third |\n|---|---|---|\n| ${'wide-cell-'.repeat(12)} | b | c |\n\nSee [the ADR](https://forgejo.example/acme/unfold/src/branch/development/docs/adr/adr-0002.md) and <script>window.compromised=true</script> [bad](javascript:alert(1)).\n\n\`\`\`sh\nmise run verify && ${'echo very-long-command-line-without-breaks;'.repeat(4)}\n\`\`\``;
 const teams = [{ id: 'bronze', assignee: 'bronze', queueDepth: 2, paused: false, roles: ['engineer', 'reviewer', 'tester', 'writer', 'analyst'] }, { id: 'copper', assignee: 'copper', queueDepth: 0, paused: true, roles: ['', 'builder', 'devops', 'operator', 'reviewer'] }, { id: 'silver', assignee: 'silver', queueDepth: 0, paused: false, roles: ['engineer', 'reviewer', 'tester'] }];
 const view = (status = {}, task = {}, extra = {}) => ({
   kind: 'task',
@@ -21,7 +21,7 @@ const workItem = (state, extra = {}) => ({ id: '42', team: 'bronze', state, atte
 const shift = (extra = {}) => ({ id: '7', branch: 'unfold/42-one-total', round: 2, budgetUsd: 5, spentUsd: 0.4, reservedUsd: 0, openedAt: ago(40), closedAt: null, closeReason: '', ...extra });
 const run = (id, extra = {}) => ({ id, shiftId: '7', role: 'engineer', round: 1, writes: true, state: 'finished', startedAt: ago(38), finishedAt: ago(30), outcome: 'pr_opened', summary: '', stuckReason: '', links: [], findings: '', verdict: '', problem: '', solution: '', failureReason: null, authorizedUsd: 1, usage: { inputTokens: 41200, outputTokens: 5300, costUsd: 0.2141 }, costStatus: 'observed', ...extra });
 const detail = (state, extra = {}) => ({
-  item: { id: '42', title: 'unfold: show one provisional total and a cost per role on a Work Item', provider: 'vikunja', externalId: '1505', team: 'bronze', state, description: '', descriptionMarkdown: description, attempts: 2, target: { owner: 'webgrip', repo: 'glide' }, url: 'https://vikunja.example/tasks/1505', priority: 3, infraFailures: 0, createdAt: ago(90), updatedAt: ago(1), latestShift: null },
+  item: { id: '42', title: 'unfold: show one provisional total and a cost per role on a Work Item', provider: 'vikunja', externalId: '1505', team: 'bronze', state, description: '', descriptionMarkdown: description, attempts: 2, target: { owner: 'acme', repo: 'unfold' }, url: 'https://vikunja.example/tasks/1505', priority: 3, infraFailures: 0, createdAt: ago(90), updatedAt: ago(1), latestShift: null },
   shifts: [shift()], runs: [], checkpoints: [], events: [], fetchedAt: now, ...extra,
 });
 const reviewRuns = [
@@ -31,11 +31,12 @@ const reviewRuns = [
   run('103', { round: 2, startedAt: ago(21), finishedAt: ago(15), outcome: 'pr_updated' }),
   run('104', { role: 'reviewer', writes: false, round: 2, startedAt: ago(14), finishedAt: ago(10), outcome: 'no_change_needed', verdict: 'approve', usage: { inputTokens: 16000, outputTokens: 700, costUsd: 0.044 } }),
 ];
-const crew = [{ role: 'engineer', writes: true, runs: 3, costUsd: 0.4282, inputTokens: 82400, outputTokens: 10600 }, { role: '', writes: null, runs: 1 }, { role: 'reviewer', writes: false, runs: 2, costUsd: 0.095, inputTokens: 34000, outputTokens: 1600 }];
-const card = (extra = {}) => ({ workItemId: '42', state: 'in_review', crew, plays: [], totals: { costStatus: 'observed', usageComplete: true, costUsd: 0.5232, authorizedUsd: 5, runs: 5, failedRuns: 1, rounds: 2, shifts: 1 }, live: null, demo: false, ...extra });
-const play = { number: 77, url: 'https://forgejo.example/webgrip/glide/pulls/77', state: 'open', branch: 'unfold/42-one-total', mergedAt: null, additions: 214, deletions: 37, changedFiles: 6, ci: { state: 'success', checks: [{ context: 'verify', state: 'success' }] }, reviews: [] };
+const roles = [{ role: 'engineer', writes: true, runs: 3, costUsd: 0.4282, inputTokens: 82400, outputTokens: 10600 }, { role: '', writes: null, runs: 1 }, { role: 'reviewer', writes: false, runs: 2, costUsd: 0.095, inputTokens: 34000, outputTokens: 1600 }];
+const card = (extra = {}) => ({ workItemId: '42', state: 'in_review', roles, plays: [], totals: { costStatus: 'observed', usageComplete: true, costUsd: 0.5232, authorizedUsd: 5, runs: 5, failedRuns: 1, rounds: 2, shifts: 1 }, live: null, demo: false, ...extra });
+const play = { number: 77, url: 'https://forgejo.example/acme/unfold/pulls/77', state: 'open', branch: 'unfold/42-one-total', mergedAt: null, additions: 214, deletions: 37, changedFiles: 6, ci: { state: 'success', checks: [{ context: 'verify', state: 'success' }] }, reviews: [] };
 
-const files = { '/task.js': 'task.js', '/task.css': 'task.css', '/session.css': 'session.css', '/tokens.css': 'tokens.css', '/common.js': 'common.js', '/core/states.js': 'core/states.js', '/core/format.js': 'core/format.js', '/core/reasons.js': 'core/reasons.js' };
+const files = { '/task.js': 'task.js', '/task.css': 'task.css', '/session.css': 'session.css', '/tokens.css': 'tokens.css', '/common.js': 'common.js', '/core/states.js': 'core/states.js', '/core/format.js': 'core/format.js', '/core/reasons.js': 'core/reasons.js', '/core/checkout.js': 'core/checkout.js', '/core/progress.js': 'core/progress.js', '/core/terms.js': 'core/terms.js' };
+const fixture = JSON.parse(await readFile(new URL('../../../test/fixtures/session-059675b9.json', import.meta.url), 'utf8'));
 const surface = createServer(async (request, response) => {
   const file = files[request.url ?? ''];
   if (file) {
@@ -118,20 +119,20 @@ try {
   assert.doesNotMatch(await page.locator('#app').innerText(), /\$0\.00|US\$\s0,00/, 'unknown money never reads as zero');
   await both('running', () => page.getByRole('heading', { name: 'Team bronze is working on it.', exact: true }).waitFor());
 
-  const review = view({ assignedTeams: ['bronze'], workItems: [workItem('awaiting_review', { prUrl: 'https://forgejo.example/webgrip/glide/pulls/77' })] }, { assignees: [{ username: 'bronze' }] }, { workItemId: '42', detail: detail('awaiting_review', { runs: reviewRuns, shifts: [shift({ closedAt: ago(9), closeReason: 'review_approved' })] }), card: card({ plays: [play, { ...play, number: 76, state: 'closed', url: 'https://forgejo.example/webgrip/glide/pulls/76', ci: { state: 'failure', checks: [{ context: 'lint', state: 'failure' }] }, reviews: [{ reviewer: 'ryan', state: 'changes_requested' }] }] }) });
+  const review = view({ assignedTeams: ['bronze'], workItems: [workItem('awaiting_review', { prUrl: 'https://forgejo.example/acme/unfold/pulls/77' })] }, { assignees: [{ username: 'bronze' }] }, { workItemId: '42', detail: detail('awaiting_review', { runs: reviewRuns, shifts: [shift({ closedAt: ago(9), closeReason: 'review_approved' })] }), card: card({ plays: [play, { ...play, number: 76, state: 'closed', url: 'https://forgejo.example/acme/unfold/pulls/76', ci: { state: 'failure', checks: [{ context: 'lint', state: 'failure' }] }, reviews: [{ reviewer: 'ryan', state: 'changes_requested' }] }] }) });
   await post({ type: 'state', view: review });
   await page.getByRole('heading', { name: 'A pull request is waiting for your review.', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Problem → Solution' }).waitFor();
   await page.getByText('The agent’s own account: verify it against pull request #77.').waitFor();
-  assert.equal(await page.locator('.crew tbody tr').count(), 2, 'the cost per role lists named roles only');
+  assert.equal(await page.locator('.roles tbody tr').count(), 2, 'the cost per role lists named roles only');
   assert.match((await page.locator('.stat', { hasText: 'Cost' }).innerText()).replace(/\s+/g, ' '), /US\$ 0,52 observed, not settled/);
   await page.getByText('Agent review: approve').first().waitFor();
   await page.getByText('Human reviews: Changes requested by ryan').waitFor();
   await page.getByRole('button', { name: /^Review pull request ↗/ }).click();
-  assert.deepEqual(await lastMessage(), { type: 'open-url', url: 'https://forgejo.example/webgrip/glide/pulls/77' });
+  assert.deepEqual(await lastMessage(), { type: 'open-url', url: 'https://forgejo.example/acme/unfold/pulls/77' });
   await page.getByRole('link', { name: 'the ADR' }).focus();
   await page.keyboard.press('Enter');
-  assert.equal((await lastMessage()).url, 'https://forgejo.example/webgrip/glide/src/branch/development/docs/adr/adr-0002.md', 'description links open through the host by keyboard too');
+  assert.equal((await lastMessage()).url, 'https://forgejo.example/acme/unfold/src/branch/development/docs/adr/adr-0002.md', 'description links open through the host by keyboard too');
   await both('review', () => page.getByRole('heading', { name: 'A pull request is waiting for your review.', exact: true }).waitFor());
 
   const stuck = view({ assignedTeams: ['bronze'], workItems: [workItem('needs_human')] }, { assignees: [{ username: 'bronze' }] }, { workItemId: '42', detail: detail('needs_human', { shifts: [shift({ closedAt: ago(5), closeReason: 'run stuck: engineer round 2' })], runs: [reviewRuns[0], reviewRuns[1], run('106', { round: 2, outcome: 'stuck', stuckReason: `The task names ${'apps/ploeg/pkg/store/'.repeat(4)}llm_accounts.go:303 but the file does not have a cost-per-role query; I cannot tell which total is meant.` })] }), card: card({ totals: { costStatus: 'not_reported', usageComplete: null } }) });
@@ -160,9 +161,133 @@ try {
   assert.deepEqual(await lastMessage(), { type: 'open-ploeg', id: '58', team: undefined });
   await both('work-item', () => page.getByRole('heading', { name: 'Ploeg proposed this as follow-up work.' }).waitFor());
 
+  const stopped = { kind: 'work', workItemId: '184', host: 'unfold.example', loadedAt: now, detail: fixture.ploeg, card: fixture.card, linked: { session: fixture.session, events: fixture.events, viewer: false, live: false } };
+  await post({ type: 'state', view: stopped });
+  await page.getByRole('heading', { name: 'Reviewer approved the change · the session stopped before finishing', level: 2 }).waitFor();
+  assert.equal(await page.locator('.reason-chip, .progress-card .pill-state').count(), 0, 'the state is said once, in the header, not again as pills in the card');
+  assert.match(await page.locator('.progress-card .next').innerText(), /^At \d\d:\d\d Ploeg did not answer in time, so Unfold stopped the session\. Nothing runs again by itself\.$/, 'the stop reads in plain words');
+  const stoppedText = (await page.locator('#app').innerText()).replace(/\s+/g, ' ');
+  assert.doesNotMatch(stoppedText, /1 Run running|1 running|Ploeg stopped this Work Item without a reason/, 'a stopped Work Item never reads as running or as an unknown stop');
+  assert.match((await page.locator('.spend-line').innerText()).replace(/\s+/g, ' '), /^≈ US\$ 0,03 of US\$ [\d,]+ spent 2 agent runs /, 'spend is one approximate line against its budget, not a tile');
+  assert.equal(await page.locator('.stat').count(), 0, 'a session has no facts tiles');
+  assert.deepEqual((await page.locator('.gate-title').allInnerTexts()).map(entry => entry.replace(/\s+/g, ' ').replace(/ \(.*\)$/, '')), ['1 file changed +57 −45', 'Reviewer approved', 'git diff --check passed'], 'the checklist names the change, the verdict and the checks');
+  await page.locator('.gate', { hasText: 'Reviewer approved' }).getByText('Said in its last message, then it was interrupted before Unfold recorded the review.').waitFor();
+  await page.locator('.gate', { hasText: '1 file changed' }).getByText(/README\.md on unfold\/059675b9-clown-readme/).waitFor();
+  assert.equal(await page.locator('.eyebrow .brand-mark path').count(), 2, 'the eyebrow carries the Vouwvlieger: sheet and fold');
+  await page.locator('.step', { hasText: 'Reviewer' }).getByText('Interrupted', { exact: true }).waitFor();
+  await page.locator('.step', { hasText: 'Reviewer' }).getByText('Approved, not recorded').waitFor();
+  assert.equal(await page.locator('.change').count(), 0, 'the change is in the checklist, not a second card');
+  assert.equal(await page.locator('.details-fold').evaluate(node => node.open), false, 'the timeline, notes and Ploeg\'s record start folded');
+  assert.equal(await page.locator('.brief').count(), 0, 'a brief that only repeats the title is left out');
+  await page.locator('.details-fold > summary').click();
+  await page.locator('.fact-list').getByText(/Ploeg still lists its operator Run as running/).waitFor();
+  assert.equal(await page.locator('.fact-list').getByText(/no finished Run recorded that verdict/).count(), 0, 'what the checklist says is not repeated as a note');
+  assert.equal(await page.getByText('Cost per role').count(), 0, 'Ploeg\'s operator Run is not presented as the team');
+  await page.locator('.run-row').getByText('Stopped', { exact: true }).waitFor();
+  assert.match((await page.locator('#runs-heading').locator('..').innerText()), /As Ploeg records it/);
+  await page.locator('.details-fold > summary').click();
+  assert.equal(await page.getByRole('button', { name: 'Finish and review' }).count(), 0, 'nothing the server does not offer is shown');
+  await page.getByRole('button', { name: 'Investigate' }).focus();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await lastMessage(), { type: 'session-action', action: 'investigate', session: fixture.session.id }, 'the primary action works by keyboard');
+  await post({ type: 'idle' });
+  assert.match(await page.locator('#announcement').textContent(), /^Stopped\. Reviewer approved the change · the session stopped before finishing$/);
+  await both('stopped-059675b9', () => page.getByRole('heading', { name: 'Reviewer approved the change · the session stopped before finishing', level: 2 }).waitFor());
+
+  const longReport = `I inspected the working-tree \`README.md\` directly and cross-checked its factual claims against the repo. Findings:\n\n- **Tone/objective:** fully rewritten in clown voice with every section still present.\n- **Facts preserved:** commands match \`mise.toml\`.\n- **Links:** referenced files exist.\n\n${'Recorded evidence is git diff --check plus the implementer report. '.repeat(6)}VERDICT: approve`;
+  const requests = [{ roleId: fixture.session.runs[0].roleId, usd: 0.0198, inputTokens: 21400, outputTokens: 3100 }, { roleId: fixture.session.runs[1].roleId, usd: 0.0062, inputTokens: 9800, outputTokens: 640 }];
+  const reviewedSession = { ...fixture.session, requests, runs: fixture.session.runs.map((entry, index) => index === 1 ? { ...entry, summary: longReport } : entry) };
+  const recoverable = { ...stopped, linked: { ...stopped.linked, session: reviewedSession, recovery: { summary: 'Reviewer approved the work before Ploeg stopped the session. It will not run again on its own: deliver the approved work, or run it again as a new session.', actions: [{ id: 'deliver', label: 'Deliver the approved work', available: true }, { id: 'resume', label: 'Resume', available: false }, { id: 'run_again', label: 'Run again', available: true }] } } };
+  await post({ type: 'state', view: recoverable });
+  const deliver = page.getByRole('button', { name: 'Finish and review' });
+  const viewChange = page.locator('.progress-card').getByRole('button', { name: 'View change' });
+  await deliver.waitFor();
+  assert.match(await viewChange.getAttribute('class'), /primary/, 'reading the change leads until the panel has opened it');
+  assert.doesNotMatch(await deliver.getAttribute('class'), /primary/);
+  await page.locator('.outcome').getByText(/starts no model and spends nothing.*nothing is pushed or merged/).waitFor();
+  assert.equal(await page.locator('.more-actions').evaluate(node => node.open), false, 'Investigate, Open session, the browser and Cancel wait under More');
+  await page.locator('.more-actions > summary').click();
+  assert.deepEqual(await page.locator('.more-menu button').allInnerTexts(), ['Investigate', 'Open session', 'Open in browser ↗', 'Cancel session…']);
+  await page.locator('.more-actions > summary').click();
+  await both('stopped-recoverable', () => deliver.waitFor());
+  await viewChange.click();
+  assert.deepEqual(await lastMessage(), { type: 'session-action', action: 'view-change', session: fixture.session.id });
+  await post({ type: 'idle' });
+  assert.match(await deliver.getAttribute('class'), /primary/, 'once the change was opened, finishing leads');
+  assert.deepEqual((await page.evaluate(() => window.savedState)).viewed, [fixture.session.id], 'the panel remembers that the change was opened');
+  const report = page.locator('.step', { hasText: 'Reviewer' }).locator('.step-report');
+  assert.equal(await report.evaluate(node => node.open), false, 'a long report starts folded');
+  await report.locator('summary').click();
+  await report.locator('strong', { hasText: 'Facts preserved:' }).waitFor();
+  await post({ type: 'state', view: recoverable });
+  assert.equal(await page.locator('.step', { hasText: 'Reviewer' }).locator('.step-report').evaluate(node => node.open), true, 'an opened report stays open when the panel refreshes');
+  assert.deepEqual(await page.locator('.findings dt').allInnerTexts(), ['Tone/objective', 'Facts preserved', 'Links'], 'the reviewer\'s labelled findings read as a list');
+  if (!await page.locator('.details-fold').evaluate(node => node.open)) await page.locator('.details-fold > summary').click();
+  assert.match((await page.locator('.details .step-costs').innerText()).replace(/\s+/g, ' '), /Implementer ?writer 1 US\$ 0,02 21,4K 3,1K Reviewer ?reader 1 < US\$ 0,01/);
+  assert.match((await page.locator('.timeline-list').innerText()).replace(/\s+/g, ' '), /Implementer finished .*Reviewer started .*Unfold lost Ploeg's authority to run it/);
+  await page.locator('.details-fold > summary').click();
+  const headerLinks = () => page.locator('.task-header .toolbar').getByRole('button', { name: /^Open in / }).count();
+  const located = url => ({ ...recoverable, detail: { ...recoverable.detail, item: { ...recoverable.detail.item, url } } });
+  await post({ type: 'state', view: located('https://unfold.example/#sessions/059675b9') });
+  assert.equal(await headerLinks(), 0, 'a Work Item that lives in Unfold itself has one way to the browser, not two');
+  await post({ type: 'state', view: located('https://vikunja.example/tasks/184') });
+  assert.equal(await headerLinks(), 1, 'a tracker elsewhere keeps its own link');
+  await post({ type: 'state', view: recoverable });
+  await page.getByRole('button', { name: 'Run again' }).click();
+  assert.deepEqual(await lastMessage(), { type: 'session-action', action: 'run-again', session: fixture.session.id });
+  await post({ type: 'idle' });
+
+  const uncaptured = { ...recoverable, linked: { ...recoverable.linked, session: { ...reviewedSession, artifacts: reviewedSession.artifacts.filter(artifact => artifact.kind !== 'diff') }, recovery: { ...recoverable.linked.recovery, actions: [{ id: 'capture', label: 'Capture the change', available: true }, ...recoverable.linked.recovery.actions] } } };
+  await post({ type: 'state', view: uncaptured });
+  const capture = page.getByRole('button', { name: 'Capture and view change' });
+  await capture.waitFor();
+  assert.match(await capture.getAttribute('class'), /primary/, 'reading the change leads when it is not captured yet');
+  await capture.click();
+  assert.deepEqual(await lastMessage(), { type: 'session-action', action: 'capture', session: fixture.session.id });
+  await post({ type: 'idle' });
+  await both('stopped-uncaptured', () => capture.waitFor());
+
+  const workingSession = { ...fixture.session, status: 'running', blocker: undefined, execution: { ...fixture.session.execution, state: 'running', stopConfirmed: false }, runs: [{ ...fixture.session.runs[0], status: 'completed' }, { ...fixture.session.runs[1], startedAt: ago(2) }] };
+  const working = { ...stopped, detail: { ...fixture.ploeg, item: { ...fixture.ploeg.item, state: 'leased', latestShift: { ...fixture.ploeg.item.latestShift, round: 1 } } }, linked: { session: workingSession, events: fixture.events.filter(event => event.id <= 1010), viewer: false, live: true } };
+  await post({ type: 'state', view: working });
+  await page.getByRole('heading', { name: 'Reviewer is working · Round 1', level: 2 }).waitFor();
+  const clockText = await page.locator('[data-since]').innerText();
+  const ticked = await page.waitForFunction(before => document.querySelector('[data-since]')?.textContent !== before, clockText, { timeout: 4000 }).then(() => true, () => false);
+  assert.ok(ticked, `the elapsed clock ticks without a reload (stayed at ${clockText})`);
+  await page.locator('.live-tag', { hasText: 'Live' }).waitFor();
+  await both('working', () => page.getByRole('heading', { name: 'Reviewer is working · Round 1', level: 2 }).waitFor());
+
+  const completedSession = { ...fixture.session, status: 'completed', candidate: { status: 'ready', fileCount: 1 } };
+  const gatedReview = publication => ({ ...stopped, linked: { session: completedSession, events: fixture.events, viewer: false, live: false, ...(publication ? { publication } : {}) } });
+  await post({ type: 'state', view: gatedReview(undefined) });
+  const noteOnly = page.locator('.progress-card').getByRole('button', { name: 'Accept', exact: true });
+  await noteOnly.waitFor();
+  assert.equal(await noteOnly.getAttribute('title'), 'Records your decision in the session. Nothing is pushed or merged.', 'the note-only Accept says what it does');
+  await post({ type: 'state', view: gatedReview({ offered: true, binding: { candidateId: 'c'.repeat(32), receiptId: 'd'.repeat(32), policySha256: 'b'.repeat(64) }, state: 'ready', title: 'Opens after your decision', detail: 'Accepting pushes this exact commit to its own branch and opens one pull request. Merging it stays with you.' }) });
+  const publish = page.locator('.progress-card').getByRole('button', { name: 'Accept and open pull request' });
+  await publish.waitFor();
+  assert.match(await publish.getAttribute('class'), /primary/, 'Accept and open pull request is the primary action');
+  assert.equal(await page.locator('.progress-card').getByRole('button', { name: 'Accept', exact: true }).count(), 0);
+  await publish.click();
+  assert.deepEqual(await lastMessage(), { type: 'publish', session: fixture.session.id });
+  await post({ type: 'idle' });
+  await post({ type: 'state', view: gatedReview({ offered: false, state: 'published', title: 'Pull request #7', detail: 'Opened from unfold/wi-7/cccccccccccc.', pullRequest: { number: 7, url: 'https://forge.example/acme/orders/pulls/7' } }) });
+  const openPullRequest = page.locator('.progress-card').getByRole('button', { name: 'Open pull request #7 ↗' });
+  await openPullRequest.waitFor();
+  await page.locator('.gate', { hasText: 'Pull request #7' }).waitFor();
+  await openPullRequest.click();
+  assert.deepEqual(await lastMessage(), { type: 'open-url', url: 'https://forge.example/acme/orders/pulls/7' });
+  await post({ type: 'state', view: gatedReview({ offered: false, state: 'recovery', title: 'Needs recovery', detail: 'Publishing stopped before Unfold could confirm it was allowed to push. Nothing was pushed.' }) });
+  await page.locator('.gate', { hasText: 'Needs recovery' }).getByText(/Nothing was pushed\./).waitFor();
+  await both('gated-review', () => page.locator('.gate', { hasText: 'Needs recovery' }).waitFor());
+
+  await post({ type: 'state', view: { ...stopped, linked: { ...stopped.linked, viewer: true } } });
+  await page.getByRole('heading', { name: 'Reviewer approved the change · the session stopped before finishing', level: 2 }).waitFor();
+  assert.equal(await page.getByRole('button', { name: /Investigate|Cancel|Resume/ }).count(), 0, 'a viewer gets no mutating action');
+
   assert.deepEqual(await page.evaluate(() => window.violations), [], 'no Content Security Policy violation');
   assert.deepEqual(errors, []);
-  console.log(`PASS: task view rendered as an ES module under a nonce-only CSP with no violations; tracker facts, labels with colours, inert hostile description, team choice without empty roles, hand-off in flight, waiting, running with live cost, review with pull requests, CI, human reviews, agent verdicts, cost per role, problem and solution, Runs by Round, needs-you reason, problem and offline notices, older server and a Work Item without a tracker task, all without horizontal overflow at 1000px and 420px. Screenshots: ${taken.join(', ')}. This is browser webview validation, not a VS Code Extension Host test.`);
+  console.log(`PASS: task view rendered as an ES module under a nonce-only CSP with no violations; tracker facts, labels with colours, inert hostile description, team choice without empty roles, hand-off in flight, waiting, running with live cost, review with pull requests, CI, human reviews, agent verdicts, cost per role, problem and solution, Runs by Round, needs-you reason, problem and offline notices, the 059675b9 worst case as one stopped state with its steps, transcript verdict, change, facts and keyboard action, offered recovery, a working session with a ticking clock, Accept and open pull request on a gated review with its published and recovery states beside the note-only Accept, a viewer without actions, older server and a Work Item without a tracker task, all without horizontal overflow at 1000px and 420px. Screenshots: ${taken.join(', ')}. This is browser webview validation, not a VS Code Extension Host test.`);
 } finally {
   await browser?.close();
   surface.close();

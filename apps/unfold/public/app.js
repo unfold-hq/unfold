@@ -1,3 +1,4 @@
+import { setTrackers } from './core/trackers.js';
 import { state, disconnect, forgetUserData } from './core/state.js';
 import { api, onUnauthorized } from './core/api.js';
 import { $, notify } from './core/dom.js';
@@ -12,7 +13,16 @@ import { views } from './views/index.js';
 import { renderLogin, takeReturnHash } from './views/login.js';
 import { updateChrome, updateLiveState, closeTransientChrome, handleChromeClick, handleChromeFocusOut, dismissRailTip } from './shell.js';
 import { refreshCounts, onCountsChange } from './core/counts.js';
+import { refreshStatusSignal, onStatusSignal } from './core/status-signal.js';
+import { refreshReports, onReportUpdates } from './core/report-follow.js';
 import { linkFailure } from './views/account.js';
+import { insight, startInsight, linkOutTarget, screenFields } from './core/insight.js';
+import { createConfusionRules, startConfusionDetector } from './core/confusion.js';
+import { startCapture } from './core/report-capture.js';
+import { popOnHover } from './core/motion.js';
+import { followTimeCursor } from './core/time-cursor.js';
+import { flyWhileLoading } from './core/boot-flight.js';
+import { startWhatsNew, onWhatsNew } from './views/whats-new.js';
 
 const registry = createRegistry(views);
 const landing = 'now';
@@ -52,9 +62,14 @@ async function route() {
   state.ploegRequest++;
   try {
     const found = findRoute(registry, path);
-    if (found?.view.enter) return await found.view.enter({ ...found.params, query });
-    await openPage(found ? found.view.id : landing);
-    for (const page of registry.pages) if (page.load && state.view === page.id) await page.load();
+    if (found?.view.enter) await found.view.enter({ ...found.params, query });
+    else {
+      await openPage(found ? found.view.id : landing);
+      for (const page of registry.pages) if (page.load && state.view === page.id) await page.load();
+    }
+    const viewed = screenFields(state.view, path);
+    insight.track('screen.viewed', viewed);
+    confusion.viewed({ ...viewed, at: performance.now() });
   } catch (error) { if (error.status !== 401) notify(error.message, true); if (state.bootstrap) { state.view = landing; registry.views.get(landing).render(); } }
 }
 
@@ -69,22 +84,42 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const linkNotice = params.get('linked') ? `${({ gitlab: 'GitLab', clickup: 'ClickUp' })[params.get('linked')] || params.get('linked')} is linked to your account.` : params.get('link_error') ? linkFailure(params.get('link_error')) : '';
   if (linkNotice) history.replaceState(null, '', `${location.pathname}#settings/accounts`);
-  try { state.bootstrap = await api('/api/bootstrap'); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); }
+  try { state.bootstrap = await api('/api/bootstrap'); setTrackers(state.bootstrap.trackers); insight.configure(state.bootstrap.insight?.events); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); else if (state.bootstrap.onboarding?.land && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}#settings/connections`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); refreshStatusSignal().catch(() => {}); refreshReports().catch(() => {}); startWhatsNew(); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); }
   catch (error) { if (!state.bootstrap) renderLogin(error.message.includes('Sign in') ? '' : error.message); else notify(error.message, true); }
 }
 
 onUnauthorized(() => {
   const expired = Boolean(state.bootstrap);
-  disconnect(); state.bootstrap = null; state.sessionExpired = state.sessionExpired || expired; forgetUserData();
+  disconnect(); state.bootstrap = null; state.sessionExpired = state.sessionExpired || expired; forgetUserData(); insight.configure(false);
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   renderLogin();
 });
 onCountsChange(updateChrome);
+onStatusSignal(updateChrome);
+onReportUpdates(updateChrome);
+onWhatsNew(updateChrome);
 live.subscribe(updateLiveState);
 useNavigation({ render, boot });
 applyPreferences();
 live.start();
+startInsight();
+startCapture();
 
+function currentPlace() {
+  return screenFields(state.view, parseHash(location.hash).path);
+}
+
+const confusion = createConfusionRules({ track: insight.track, where: currentPlace });
+startConfusionDetector({ document, rules: confusion });
+
+function trackLinkOut(event) {
+  const link = event.target.closest?.('a[href]');
+  const target = link ? linkOutTarget(link.href, location.origin) : null;
+  if (target) insight.track('link_out.opened', { ...currentPlace(), props: { target } });
+}
+
+document.addEventListener('click', trackLinkOut, true);
+document.addEventListener('auxclick', event => { if (event.button === 1) trackLinkOut(event); }, true);
 document.addEventListener('click', async event => {
   handleChromeClick(event);
   if (event.target.closest('.skip-link')) { event.preventDefault(); $('#main')?.focus(); return; }
@@ -109,9 +144,13 @@ document.addEventListener('submit', async event => {
   finally { if (submit) submit.disabled = false; }
 });
 document.addEventListener('keydown', event => { if (globalKeys(event)) return; for (const binding of registry.keys) if (binding(event)) return; });
-document.addEventListener('visibilitychange', () => live.wake());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') live.recover(); else live.wake(); });
+window.addEventListener('online', () => live.recover());
 document.addEventListener('close', () => live.wake(), true);
 window.addEventListener('storage', preferencesChanged);
 window.addEventListener('hashchange', () => { closeTransientChrome(); state.focusHeading = true; void route(); });
 window.addEventListener('beforeunload', disconnect);
+popOnHover(document, '.app-brand, .signin-brand', { ink: 'brand-ink', fold: 'brand-fold' });
+followTimeCursor(document);
+flyWhileLoading(document.querySelector('#app > .boot'));
 void boot();

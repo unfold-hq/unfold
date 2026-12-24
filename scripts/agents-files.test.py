@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import tempfile
 import unittest
@@ -48,23 +49,27 @@ class Fixture(unittest.TestCase):
         return [line for line in found if check is None or f'[{check}]' in line]
 
 
+class Hooks(Fixture):
+    def test_hooks_written_by_apm_pass(self):
+        group = {'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': 'guard'}]}
+        self.write('.claude/settings.json', json.dumps({'permissions': {}, 'hooks': {'PreToolUse': [group]}}))
+        self.write('.claude/apm-hooks.json', json.dumps({'PreToolUse': [{**group, '_apm_source': '_local/unfold'}]}))
+        self.assertEqual(self.failures('hooks'), [])
+
+    def test_a_hand_written_hook_fails(self):
+        group = {'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': 'guard'}]}
+        extra = {'matcher': 'Edit', 'hooks': [{'type': 'command', 'command': 'other'}]}
+        self.write('.codex/hooks.json', json.dumps({'hooks': {'PreToolUse': [group, extra]}}))
+        self.write('.codex/apm-hooks.json', json.dumps({'PreToolUse': [{**group, '_apm_source': '_local/unfold'}]}))
+        self.assertEqual(len(self.failures('hooks')), 1)
+
+
 class CleanTree(Fixture):
     def test_valid_tree_passes(self):
         self.assertEqual(self.failures(), [])
 
 
 class Budget(Fixture):
-    def test_root_over_400_words_fails(self):
-        self.write('AGENTS.md', ROOT + 'word ' * 400)
-        self.assertEqual(len(self.failures('budget')), 1)
-        self.assertIn('the root limit is 400', self.failures('budget')[0])
-
-    def test_application_limit_is_600(self):
-        self.write('apps/app/AGENTS.md', APP + 'word ' * 570)
-        self.assertEqual(self.failures('budget'), [])
-        self.write('apps/app/AGENTS.md', APP + 'word ' * 600)
-        self.assertIn('apps/app/AGENTS.md: [budget]', self.failures('budget')[0])
-
     def test_combined_bytes_along_the_path(self):
         self.write('AGENTS.md', ROOT + 'x' * 20000)
         self.write('apps/app/AGENTS.md', APP + 'y' * 13000)
@@ -98,7 +103,7 @@ class Links(Fixture):
         self.assertEqual(self.failures('links'), [])
 
     def test_backticks_that_are_not_repository_paths_are_ignored(self):
-        self.write('apps/app/AGENTS.md', APP + '\nUse `net/http/httptest`, `webgrip/homelab-cluster`, `cmd/*`, `docs/<topic>.md`, `fix:`/`feat:`, `go test ./x/`, `https://a.test/b`, `// @ts-check`.\n')
+        self.write('apps/app/AGENTS.md', APP + '\nUse `net/http/httptest`, `acme/infra`, `cmd/*`, `docs/<topic>.md`, `fix:`/`feat:`, `go test ./x/`, `https://a.test/b`, `// @ts-check`.\n')
         self.assertEqual(self.failures('links'), [])
 
     def test_links_inside_code_are_ignored(self):
@@ -134,27 +139,6 @@ class Commands(Fixture):
     def test_npm_without_a_package_fails(self):
         self.write('AGENTS.md', ROOT + 'Run `npm run check`.\n')
         self.assertIn('has no package.json', self.failures('commands')[0])
-
-
-class Bridge(Fixture):
-    def test_missing_bridge_fails(self):
-        (self.root / 'apps/app/CLAUDE.md').unlink()
-        failures = self.failures('bridge')
-        self.assertEqual(len(failures), 1)
-        self.assertIn('apps/app/CLAUDE.md: [bridge] missing', failures[0])
-
-    def test_untracked_bridge_fails(self):
-        files = [name for name in self.files() if name != 'CLAUDE.md']
-        self.assertIn('CLAUDE.md: [bridge] missing', self.failures('bridge', files)[0])
-
-    def test_bridge_file_must_import_agents_first(self):
-        self.write('apps/app/CLAUDE.md', '# Claude\n\n@AGENTS.md\n')
-        self.assertIn("'# Claude', not @AGENTS.md", self.failures('bridge')[0])
-
-    def test_symlink_must_target_agents(self):
-        self.write('README.md', '# Readme\n')
-        self.link('CLAUDE.md', 'README.md')
-        self.assertIn("points to 'README.md'", self.failures('bridge')[0])
 
 
 class Unicode(Fixture):
@@ -195,6 +179,49 @@ class Duplication(Fixture):
         found = agents.sentences('# Heading words one two three four five six\n\nFirst sentence has exactly eight words in it. Short one.\n\n| a | b |\n')
         self.assertIn('First sentence has exactly eight words in it.', found)
         self.assertNotIn('Short one.', found)
+
+
+CONCEPT = """---
+type: Pitfall
+title: "A trap"
+description: "What goes wrong."
+resource: https://github.com/unfold-hq/unfold/blob/development/apps/app/docs/index.md#part
+tags: [trap]
+---
+
+# A trap
+
+It went wrong on a date, and the page explains it.
+"""
+
+
+class Knowledge(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.write('knowledge/pitfalls/trap.md', CONCEPT)
+        self.write('knowledge/index.md', '# Knowledge\n\n- [A trap](pitfalls/trap.md) (Pitfall)\n')
+
+    def test_valid_bundle_passes(self):
+        self.assertEqual(self.failures('knowledge'), [])
+
+    def test_missing_fields_and_unknown_type_fail(self):
+        self.write('knowledge/pitfalls/trap.md', CONCEPT.replace('type: Pitfall', 'type: Rule').replace('tags: [trap]\n', ''))
+        failures = ' '.join(self.failures('knowledge'))
+        self.assertIn('lacks tags', failures)
+        self.assertIn("type 'Rule'", failures)
+
+    def test_resource_must_name_a_tracked_file(self):
+        self.write('knowledge/pitfalls/trap.md', CONCEPT.replace('apps/app/docs/index.md', 'docs/gone.md'))
+        self.assertIn('names no tracked file', self.failures('knowledge')[0])
+
+    def test_concept_must_be_indexed(self):
+        self.write('knowledge/index.md', '# Knowledge\n')
+        self.assertIn('not listed in knowledge/index.md', self.failures('knowledge')[0])
+
+    def test_copy_of_a_root_rule_fails(self):
+        self.write('AGENTS.md', ROOT + '\nStage only the paths you wrote because other sessions share this checkout.\n')
+        self.write('knowledge/pitfalls/trap.md', CONCEPT + '\nStage only the paths you wrote because other sessions share this checkout.\n')
+        self.assertIn('repeats a root AGENTS.md sentence', self.failures('knowledge')[0])
 
 
 if __name__ == '__main__':

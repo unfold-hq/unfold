@@ -1,11 +1,12 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, safeUrl, renderHtml } from '../core/dom.js';
-import { money, plural } from '../core/format.js';
+import { dateTime, money, plural, relativeWords } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { refreshCounts } from '../core/counts.js';
-import { badge, button, callout, chip, demoNote, dl, skeleton } from '../core/ui.js';
-import { repoName, providerName, providerLabels } from '../core/lookup.js';
+import { badge, button, chip, demoNote, dl, skeleton } from '../core/ui.js';
+import { administratorSourcesText, repoName, providerName, providerLabels } from '../core/lookup.js';
+import { failureCallout, failureOf } from '../core/failure.js';
 import { shell } from '../shell.js';
 
 const looks = {
@@ -20,7 +21,7 @@ const toDo = ['setup', 'failing', 'unknown'];
 const dashboardNames = { spend: 'Spend, budgets and savings', reliability: 'Latency and reliability', finops: 'FinOps' };
 
 let loading = false;
-let failure = '';
+let failure = null;
 
 const act = (attribute, options) => button(options).replace('<button ', `<button ${attribute} `);
 const code = text => `<code>${escape(text)}</code>`;
@@ -75,11 +76,13 @@ function runtimeCheck() {
 function sourcesCheck() {
   const sources = state.bootstrap.taskSources || [];
   const how = act('data-action="connections"', { label: 'How connections work', size: 'sm' });
-  if (!sources.length) return { id: 'sources', title: 'Task connections', status: 'setup', label: 'None yet', detail: 'Tasks stays empty until a tracker project is connected.', next: isAdmin() ? `Add a ${code('taskSources')} entry for each tracker project. ${code('docs/operations/task-connections.md')} has examples for all five trackers.` : askAdmin, action: how };
+  const hidden = state.bootstrap.administratorTaskSources;
+  if (!sources.length && hidden) return { id: 'sources', title: 'Task connections', status: 'listed', label: plural(hidden, 'connection'), detail: administratorSourcesText(hidden), action: how };
+  if (!sources.length) return { id: 'sources', title: 'Task connections', status: 'setup', label: 'None yet', detail: 'Tasks stays empty until a tracker project is connected.', next: isAdmin() ? `Add a ${code('taskSources')} entry for each tracker project. ${code('docs/operations/task-connections.md')} has examples for every tracker.` : askAdmin, action: how };
   const list = sources.map(source => `${escape(source.name)} (${escape(providerName(source.provider))} to ${escape(repoName(source.repositoryId))})`).join(' · ');
   const unlinked = sources.filter(source => source.needsLink && state.links && !state.links.some(link => link.provider === source.needsLink && link.linked));
   if (unlinked.length) return { id: 'sources', title: 'Task connections', status: 'setup', label: 'Needs your link', detail: `${list}.`, next: `${unlinked.map(source => escape(source.name)).join(', ')} ${unlinked.length === 1 ? 'reads' : 'read'} tasks with your own ${escape(providerLabels[unlinked[0].needsLink] || unlinked[0].needsLink)} account. Link it once.`, action: button({ label: 'Open Linked accounts', href: '#settings/accounts', size: 'sm' }) };
-  return { id: 'sources', title: 'Task connections', status: 'ok', label: plural(sources.length, 'connection'), detail: `${list}.` };
+  return { id: 'sources', title: 'Task connections', status: 'ok', label: plural(sources.length, 'connection'), detail: `${list}.`, action: button({ label: 'Check the wiring', href: '#settings/connections', size: 'sm' }) };
 }
 
 function dashboardLinks() {
@@ -116,6 +119,12 @@ function checklist() {
   return `<header class="card-header health-summary"><div class="card-heading"><h2 class="card-title" id="health-title">Health checks</h2><p class="card-subtitle">${escape(summary)}.</p></div><div class="health-tally">${tally}</div></header><ol class="health-list">${checks.map(checkRow).join('')}</ol>`;
 }
 
+function moment(value, title) {
+  const when = dateTime(value);
+  if (!when) return null;
+  return `<time class="num" datetime="${escape(value)}" title="${escape(title)}">${escape(when)}</time> <span class="muted">(${escape(relativeWords(value))})</span>`;
+}
+
 function facts() {
   const boot = state.bootstrap;
   const policy = boot.gatewayPolicy;
@@ -123,6 +132,8 @@ function facts() {
   const rows = [
     ['Mode', boot.mode === 'demo' ? badge({ tone: 'attention', label: 'Demo', size: 'sm', title: 'A local demonstration: no model calls, no spend' }) : badge({ tone: 'success', label: 'Live', size: 'sm' })],
     ['Version', state.health?.version ? `<span class="num">${escape(state.health.version)}</span>` : null],
+    ['Released', moment(state.health?.releasedAt, 'When this release was published')],
+    ['Deployed', moment(state.health?.startedAt, 'When this server started: its last deploy or restart')],
     ['Session ceiling', `<span class="num">${escape(money(boot.maxBudgetUsd))}</span> per session`],
     ['Sessions at once', `<span class="num">${escape(boot.maxConcurrentSessions)}</span>`],
     ['Shared execution', boot.sharedExecution ? 'On: tasks continue Ploeg Work Items' : 'Off'],
@@ -141,30 +152,30 @@ function repositories() {
   return `<section class="card settings-card" aria-labelledby="repositories-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="repositories-title">Registered repositories <span class="count">${repos.length}</span></h2><p class="card-subtitle">Sessions and imported tasks work in these repositories only.</p></div></header><ul class="settings-items">${rows || '<li class="settings-item settings-item-empty">None registered.</li>'}</ul></section>`;
 }
 
-function crews() {
-  const list = state.bootstrap.crews || [];
-  const rows = list.map(crew => `<li class="settings-item"><span class="settings-item-icon" aria-hidden="true">${icon('bot')}</span><div class="settings-item-main"><p class="settings-item-title">${escape(crew.name)}</p>${crew.description ? `<p class="settings-item-text">${escape(crew.description)}</p>` : ''}<ul class="settings-item-meta" aria-label="Roles">${crew.roles.map(role => `<li>${chip({ label: role.name, icon: role.mode === 'write' ? 'code' : 'eye', title: role.mode === 'write' ? 'Changes code' : 'Reads only' })}</li>`).join('')}</ul></div></li>`).join('');
-  return `<section class="card settings-card" aria-labelledby="crews-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="crews-title">Crews <span class="count">${list.length}</span></h2><p class="card-subtitle">Reusable Roles for sessions. Their instructions are versioned with the configuration.</p></div></header><ul class="settings-items">${rows || '<li class="settings-item settings-item-empty">None configured.</li>'}</ul></section>`;
+function teams() {
+  const list = state.bootstrap.teams || [];
+  const rows = list.map(team => `<li class="settings-item"><span class="settings-item-icon" aria-hidden="true">${icon('bot')}</span><div class="settings-item-main"><p class="settings-item-title">${escape(team.name)}</p>${team.description ? `<p class="settings-item-text">${escape(team.description)}</p>` : ''}<ul class="settings-item-meta" aria-label="Roles">${team.roles.map(role => `<li>${chip({ label: role.name, icon: role.mode === 'write' ? 'code' : 'eye', title: role.mode === 'write' ? 'Changes code' : 'Reads only' })}</li>`).join('')}</ul></div></li>`).join('');
+  return `<section class="card settings-card" aria-labelledby="teams-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="teams-title">Teams <span class="count">${list.length}</span></h2><p class="card-subtitle">Reusable Roles for sessions. Their instructions are versioned with the configuration.</p></div></header><ul class="settings-items">${rows || '<li class="settings-item settings-item-empty">None configured.</li>'}</ul></section>`;
 }
 
 function renderSystem() {
-  const error = failure ? callout({ tone: 'danger', title: 'Could not read the workbench health', body: `<p>${escape(failure)}</p>`, actions: act('data-action="environment-refresh"', { label: 'Try again', icon: 'refresh', size: 'sm' }) }) : '';
+  const error = failure ? failureCallout({ title: 'Could not read the workbench health', failure, action: 'environment-refresh' }) : '';
   const demo = state.bootstrap.mode === 'demo' ? demoNote() : '';
-  const content = `<div class="settings-page">${error}${demo}<div class="environment-layout"><section class="card settings-card" aria-labelledby="health-title"${loading ? ' aria-busy="true"' : ''}>${checklist()}</section>${facts()}</div>${repositories()}${crews()}</div>`;
+  const content = `<div class="settings-page">${error}${demo}<div class="environment-layout"><section class="card settings-card" aria-labelledby="health-title"${loading ? ' aria-busy="true"' : ''}>${checklist()}</section>${facts()}</div>${repositories()}${teams()}</div>`;
   renderHtml(shell(content, { title: 'Environment', subtitle: 'What this workbench is connected to, and what to set up next.' }));
 }
 
 async function loadSystem() {
-  loading = true; failure = '';
+  loading = true; failure = null;
   if (state.view === 'system' && state.bootstrap) renderSystem();
   try { state.health = await api('/api/health'); }
-  catch (error) { failure = error.message || 'The workbench did not answer.'; if (error.status === 401) { loading = false; return; } }
+  catch (error) { failure = failureOf(error); if (error.status === 401) { loading = false; return; } }
   await Promise.allSettled([refreshCounts(), state.links ? Promise.resolve() : api('/api/links').then(result => { state.links = result.links; })]);
   loading = false;
   if (state.view === 'system' && state.bootstrap) renderSystem();
 }
 
-/** The Environment page (`#settings/environment`): health checks with next steps, the workbench limits, registered repositories and crews. */
+/** The Environment page (`#settings/environment`): health checks with next steps, the workbench limits, registered repositories and teams. */
 export default {
   id: 'system',
   match: hash => hash === 'settings/environment' ? {} : null,

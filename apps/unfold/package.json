@@ -1,48 +1,68 @@
 {
   "name": "@webgrip/unfold",
-  "version": "0.4.0-rc.39",
+  "version": "0.4.0-rc.114",
   "private": true,
-  "description": "A self-hosted operator workbench for remote agent crews",
+  "description": "A self-hosted operator workbench for remote agent teams",
   "type": "module",
   "engines": {
-    "node": ">=24.0.0 <25"
+    "node": ">=26.0.0 <27"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
     "demo": "node --env-file-if-exists=.env src/main.ts --demo",
     "demo:unified": "node scripts/unified-demo.ts",
+    "pretest": "tsc --noEmit",
     "test": "node --test ${UNFOLD_TEST_CONCURRENCY:+--test-concurrency=$UNFOLD_TEST_CONCURRENCY} --test-timeout=120000 --test-force-exit test/*.test.ts test/*.test.mjs",
     "check": "node scripts/check.mjs",
+    "config:build": "node scripts/config-reference.mjs",
+    "config:check": "node scripts/config-reference.mjs --check",
+    "proof-matrix": "node scripts/proof-matrix.mjs",
     "user:add": "node scripts/user-add.ts",
+    "mcp": "node scripts/mcp.ts",
     "smoke": "node scripts/smoke.mjs",
+    "ahp:e2e": "node test/sdk-e2e/ahp-e2e.mjs",
     "typecheck": "tsc --noEmit",
     "test:browser": "node scripts/browser-check.mjs",
+    "workbench": "node scripts/workbench.mjs",
+    "test:workbench": "node scripts/workbench-check.mjs",
+    "workbench:record": "node scripts/workbench-record.mjs",
+    "test:mcp-e2e": "node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/e2e/*.e2e.ts",
     "replay:record": "node scripts/record-replay.ts",
     "replay:conformance": "node scripts/replay-conformance.mjs",
-    "backlog": "node scripts/backlog.mjs",
-    "backlog:build": "node scripts/backlog.mjs build",
     "design:build": "node scripts/build-design.mjs",
     "design:check": "node scripts/build-design.mjs --check",
     "license:check": "node scripts/license-check.mjs",
+    "notice": "node scripts/notice.mjs --write",
     "license:reuse": "uvx --from 'reuse[charset-normalizer]==6.2.0' reuse lint",
     "extension:build": "npm --prefix extensions/vscode run compile",
     "extension:test": "npm --prefix extensions/vscode test",
     "extension:package": "npm --prefix extensions/vscode run package",
     "extension:verify": "node scripts/extension-verify.mjs",
     "vendor:three": "node scripts/vendor-three.mjs",
-    "vendor:check": "node scripts/vendor-three.mjs --check",
+    "vendor:check": "node scripts/vendor-three.mjs --check && node scripts/vendor-html-to-image.mjs --check",
     "icons:build": "node scripts/build-icons.mjs --png",
-    "icons:check": "node scripts/build-icons.mjs --check"
+    "icons:check": "node scripts/build-icons.mjs --check",
+    "vendor:html-to-image": "node scripts/vendor-html-to-image.mjs"
   },
   "license": "Apache-2.0",
   "devDependencies": {
-    "@types/node": "24.19.1",
+    "@microsoft/agent-host-protocol": "1.0.0",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/conformance": "0.1.16",
+    "@seriousme/openapi-schema-validator": "2.11.0",
+    "@types/node": "26.6.12",
     "@types/ws": "8.18.2",
-    "playwright": "1.63.0",
+    "ajv": "8.20.0",
+    "fast-check": "4.10.2",
+    "html-to-image": "1.11.13",
+    "hyparquet": "1.32.0",
+    "playwright": "1.64.1",
     "three": "0.186.1",
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "ws": "8.22.0"
+    "hyparquet-writer": "0.18.0",
+    "ws": "8.23.0",
+    "yaml": "2.9.1"
   }
 }

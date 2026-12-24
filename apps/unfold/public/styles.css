@@ -2,12 +2,15 @@
 @import url('styles/tokens.css') layer(tokens);
 @import url('styles/base.css') layer(base);
 @import url('styles/components.css') layer(components);
+@import url('styles/controls.css') layer(components);
 @import url('styles/shell.css') layer(shell);
 @import url('styles/now.css') layer(views);
 @import url('styles/work.css') layer(views);
 @import url('styles/trace.css') layer(views);
 @import url('styles/feeds.css') layer(views);
 @import url('styles/proposed.css') layer(views);
+@import url('styles/take-on.css') layer(views);
+@import url('styles/report.css') layer(views);
 @import url('styles/runs.css') layer(views);
 @import url('styles/activity.css') layer(views);
 @import url('styles/insights.css') layer(views);
@@ -21,6 +24,13 @@
 @import url('styles/collection.css') layer(views);
 @import url('styles/effects.css') layer(views);
 @import url('styles/designer.css') layer(views);
+@import url('styles/live.css') layer(views);
+@import url('styles/fleet.css') layer(views);
+@import url('styles/loop.css') layer(views);
+@import url('styles/live-work.css') layer(views);
+@import url('styles/tracks.css') layer(views);
+@import url('styles/teams.css') layer(views);
+@import url('styles/projects.css') layer(views);
 @font-face {
   font-family:Archivo;
   font-style:normal;
@@ -28,7 +38,7 @@
   font-stretch:110%;
   font-display:swap;
   src:url(fonts/archivo-latin-wght-wdth110.woff2) format("woff2");
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  unicode-range:U+0000-0023,U+0025-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 @font-face {
   font-family:Archivo;

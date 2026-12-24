@@ -1,34 +1,70 @@
 import { escape, safeUrl } from './core/dom.js';
+import { openTaskLabel, taskChip, taskIdText, trackerName, trackerOf, trackerOr } from './core/trackers.js';
+import { linkedSessionsMarkup } from './core/linked-sessions.js';
+import { linkedWorkMarkup } from './core/linked-handoff.js';
 import { icon } from './core/icons.js';
 import { markdown } from './core/markdown.js';
-import { count as formatCount, money, plural, duration, dateTime, decimal } from './core/format.js';
+import { count as formatCount, money, moneyHtml, plural, duration, dateTime, decimal, time as clockTime } from './core/format.js';
 import * as ui from './core/ui.js';
-import { workItemState, runOutcome, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason } from './core/states.js';
-import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph } from './core/reasons.js';
+import { workItemState, runOutcome, outcomeOf, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason, costStatuses, costStatusWord } from './core/states.js';
+import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, retryable } from './core/reasons.js';
 import { grafanaTeam, runExplorer } from './core/observability.js';
 import { checkoutTarget, checkoutCommand, checkoutLink } from './core/checkout.js';
+import { agentsWindowButton } from './agents-window.js';
 import { traceMarkup } from './core/attribution.js';
 import { workStages } from './core/stages.js';
+import { cardView } from './cards/card-model.js';
 import { deliveryStages, stageTime } from './core/delivery-track.js';
+import { streamChart, streamLanes } from './core/value-stream.js';
+import { foldTranscript } from './run-transcript.js';
+import { liveModel } from './live/model.js';
+import { landingEstimate, withJudgeEta } from './live/landing.js';
+import { flightPath } from './live/flight-path.js';
+import { foldStrip } from './live/fold-strip.js';
+import { answers } from './live/answers.js';
+import { nowLine } from './live/layouts.js';
+import { workView } from './live/work-view.js';
+import { workPage } from './live/pages.js';
+import { containmentPanel, needsContainment } from './live/containment.js';
+import { progressTitle, reconcileDetail, sessionProgress } from './core/progress.js';
+import { askedForChanges, askedForChangesFate, askedForChangesTitle } from './core/session-outcome.js';
+import { effortText, termTitle, trackerReference } from './core/terms.js';
+import { runTranscriptMarkup } from './run-transcript.js';
+import { workActionsMarkup } from './action-log.js';
+import { defaultLogView, logViewerMarkup, podLabels } from './run-log-view.js';
+import { consoleMarkup, consoleSections } from './console-view.js';
+import { healthMeta } from './core/run-health.js';
+import { tripwireScoreMeta } from './core/tripwire.js';
+import { checkLabel, isProgressCheck } from './core/checks.js';
+import { answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions } from './core/blackboard.js';
+import { takeOverMarkup } from './core/take-over.js';
+import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './core/slow-start.js';
+import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
   Object.freeze({ id: 'awaiting_review', label: 'Ready for review', tone: 'review' }),
   Object.freeze({ id: 'needs_human', label: 'Needs you', tone: 'attention' }),
+  Object.freeze({ id: 'stale', label: 'Stopped retrying', tone: 'severe' }),
   Object.freeze({ id: 'leased', label: 'Running' }),
   Object.freeze({ id: 'queued', label: 'Queued' }),
-  Object.freeze({ id: 'all', label: 'All' }),
+  Object.freeze({ id: 'open', label: 'Open', newestFirst: true }),
+  Object.freeze({ id: 'closed', label: 'Closed', newestFirst: true }),
 ]);
 
 const laneIds = ploegLanes.map(lane => lane.id);
+const newestFirstLane = lane => Boolean(ploegLanes.find(entry => entry.id === lane)?.newestFirst);
+const laneOrder = lane => newestFirstLane(lane) ? newestFirst : byId;
+const spansStates = lane => lane === 'open' || lane === 'closed';
 const laneEmpty = {
   awaiting_review: ['pull-request', 'No pull requests wait for your review', 'When the agents finish a Work Item, its pull request shows up here.', 'neutral'],
   needs_human: ['check-circle', 'Nothing needs you', 'Ploeg is handling the work. When it stops and needs a person, the Work Item shows up here first.', 'success'],
+  stale: ['check-circle', 'Nothing stopped retrying', 'When Ploeg gives up on a Work Item after repeated failures, it shows up here until a person retries or closes it.', 'success'],
   leased: ['circle-half', 'Nothing is running', 'Queued Work Items start when a worker of their Team is free.', 'neutral'],
   queued: ['circle-dashed', 'The queue is empty', 'Assign a task to a Team in your tracker and Ploeg queues it here.', 'neutral'],
-  all: ['inbox', 'No Work Items yet', 'Assign a task to a Team in your tracker. It appears here when Ploeg picks it up.', 'neutral'],
+  open: ['inbox', 'No open Work Items', 'Assign a task to a Team in your tracker. It appears here when Ploeg picks it up.', 'neutral'],
+  closed: ['check-circle', 'Nothing closed yet', 'Work Items that are done or withdrawn show up here, newest first.', 'neutral'],
 };
-const trackers = { vikunja: 'Vikunja', forgejo: 'Forgejo', github: 'GitHub', gitlab: 'GitLab', clickup: 'ClickUp' };
 const cancellable = new Set(['ingested', 'queued', 'leased']);
 const stopped = new Set(['needs_human', 'stale', 'done', 'withdrawn']);
 const instructionFiles = [['AGENTS.md', /\bAGENTS\.md\b/], ['CLAUDE.md', /\bCLAUDE\.md\b/], ['.claude/', /(^|[^\w.])\.claude\//], ['.agents/', /(^|[^\w.])\.agents\//], ['.openhands/', /(^|[^\w.])\.openhands\//], ['.mcp.json', /(^|[^\w.])\.mcp\.json\b/], ['.cursorrules', /(^|[^\w.])\.cursorrules\b/]];
@@ -44,7 +80,6 @@ const amount = value => typeof value === 'number' && Number.isFinite(value);
 const seconds = (from, to) => { const start = Date.parse(from); const end = Date.parse(to); return Number.isFinite(start) && Number.isFinite(end) && end >= start ? (end - start) / 1000 : null; };
 const moneyText = value => escape(money(value));
 const repoName = target => target ? `${target.owner}/${target.repo}` : '';
-const trackerName = provider => trackers[provider] || '';
 const normalized = text => String(text ?? '').toLowerCase().replace(/^\s*illustrative[^:]*:\s*/, '').replace(/[“”"'’.,;:—–-]+/g, ' ').replace(/\s+/g, ' ').trim();
 const overlaps = (a, b) => { const x = normalized(a); const y = normalized(b); if (x.length < 12 || y.length < 12) return false; return x.includes(y.slice(0, 40)) || y.includes(x.slice(0, 40)); };
 const newTab = '<span class="sr-only"> (opens in a new tab)</span>';
@@ -57,19 +92,19 @@ export function activePloegLane(state) {
 
 /**
  * How a Work Item is referred to: the tracker key (`Vikunja #624`, `DEMO-8`), `From Run 53` for work an agent
- * created, or `#<id>` when nothing else is known.
+ * created, or `#<id>` when nothing else is known, including a machine identifier no tracker shows a person.
  */
 export function workItemRef(item) {
   const external = String(item?.externalId ?? '').trim();
   if (item?.provider === 'ploeg') { const run = /^run-(\d+)-\d+$/.exec(external); return run ? `From Run ${run[1]}` : `#${item.id}`; }
-  if (!external) return `#${item?.id ?? ''}`;
+  if (!trackerReference(item)) return `#${item?.id ?? ''}`;
   const name = trackerName(item?.provider);
-  return name ? `${name} ${/^\d+$/.test(external) ? `#${external}` : external}` : external;
+  return name ? `${name} ${taskIdText(item?.provider, external)}` : external;
 }
 
 /**
  * Merges one `GET /api/ploeg?team=` response per Team into one overview for "All teams". `results` is
- * `[{ team, data } | { team, error }]`. Lanes hold every Team's loaded items in id order; `cursors` keeps each
+ * `[{ team, data } | { team, error }]`. Lanes hold every Team's loaded items in id order, newest first in Open and Closed; `cursors` keeps each
  * Team's next page and `partial` says whether any Team has more. A Team that failed is listed in `errors`; the
  * overview is available while at least one Team answered.
  */
@@ -88,7 +123,7 @@ export function mergeOverviews(results) {
       if (page.nextCursor) cursors[team] = page.nextCursor;
       for (const item of page.items) if (!seen.has(item.id)) { seen.add(item.id); items.push(item); }
     }
-    items.sort(byId);
+    items.sort(laneOrder(lane));
     return [lane, { items, nextCursor: Object.values(cursors)[0] || null, cursors, partial: Object.keys(cursors).length > 0 }];
   }));
   const fetched = answered.map(result => Date.parse(result.data.fetchedAt)).filter(Number.isFinite);
@@ -103,13 +138,13 @@ export function teamOverview(data) {
 }
 
 /**
- * Adds a loaded page of `team` to a lane: new items only, in id order, with that Team's next cursor. The lane
+ * Adds a loaded page of `team` to `lane`: new items only, in the lane's id order, with that Team's next cursor. The lane
  * remembers in `more` which items each Team added through extra pages, so a refresh can keep them.
  */
-export function appendPage(lanePage, team, page) {
+export function appendPage(lanePage, team, page, lane) {
   const seen = new Set(lanePage.items.map(item => item.id));
   const added = page.items.filter(item => !seen.has(item.id));
-  const items = [...lanePage.items, ...added].sort(byId);
+  const items = [...lanePage.items, ...added].sort(laneOrder(lane));
   const cursors = { ...lanePage.cursors };
   if (page.nextCursor) cursors[team] = page.nextCursor; else delete cursors[team];
   const more = { ...lanePage.more, [team]: [...(lanePage.more?.[team] || []), ...added.map(item => item.id)] };
@@ -129,7 +164,7 @@ export function refreshOverview(previous, fresh) {
     if (!extended.length) return [lane, page];
     const kept = new Set(extended.flatMap(team => old.more[team]));
     const seen = new Set(page.items.map(item => item.id));
-    const items = [...page.items, ...old.items.filter(item => kept.has(item.id) && !seen.has(item.id))].sort(byId);
+    const items = [...page.items, ...old.items.filter(item => kept.has(item.id) && !seen.has(item.id))].sort(laneOrder(lane));
     const cursors = { ...page.cursors };
     for (const team of extended) { if (old.cursors?.[team]) cursors[team] = old.cursors[team]; else delete cursors[team]; }
     return [lane, { ...page, items, cursors, nextCursor: Object.values(cursors)[0] || null, partial: Object.keys(cursors).length > 0, more: old.more }];
@@ -151,16 +186,17 @@ function prLink(detail) {
 /**
  * The review projection of a Work Item detail: the pull request, the branch, the latest Shift's Runs by Round,
  * the reviewer findings, the latest agent verdict, the Shift's spend and time, and instruction files named in the
- * findings (a text match, not a diff check). `lastReader` is the id and outcome of the latest reviewing Run.
+ * findings (a text match, not a diff check). `lastReader` is the id and outcome of the latest reviewing Run. A shadow
+ * reviewer's Run (Ploeg ADR-0096) never gives the verdict, the findings or the last reader, because it never acts.
  */
 export function ploegReview(detail) {
   const shift = latestShift(detail);
   const shiftRuns = shift ? detail.runs.filter(run => run.shiftId === shift.id) : [];
   const runs = (shiftRuns.length ? shiftRuns : detail.runs).slice().sort((a, b) => a.round - b.round || byId(a, b));
   const checkpoint = detail.checkpoints.find(entry => entry.prUrl);
-  const findings = runs.filter(run => !run.writes && run.findings.trim()).map(run => ({ runId: run.id, role: run.role, round: run.round, verdict: run.verdict, text: run.findings }));
+  const findings = runs.filter(run => !run.writes && !run.shadow && run.findings.trim()).map(run => ({ runId: run.id, role: run.role, round: run.round, verdict: run.verdict, text: run.findings }));
   const flagged = instructionFiles.filter(([, pattern]) => findings.some(finding => pattern.test(finding.text))).map(([name]) => name);
-  const lastReader = runs.filter(run => !run.writes && run.state === 'finished').at(-1) || null;
+  const lastReader = runs.filter(run => !run.writes && !run.shadow && run.state === 'finished').at(-1) || null;
   const pullRequestUrl = prLink(detail);
   return {
     pullRequestUrl,
@@ -169,7 +205,7 @@ export function ploegReview(detail) {
     shift,
     closeReason: shift?.closeReason || '',
     closeMeaning: shift?.closeReason === 'review_approved' ? 'An agent reviewer approved. This is not a human review.' : shift?.closeReason === 'review_failed' ? 'No agent reviewed this pull request: the reviewer Run kept failing. Review it yourself.' : shift?.closeReason ? closeReasonLabel(shift.closeReason) : '',
-    runs: runs.map(run => ({ id: run.id, role: run.role, round: run.round, writes: run.writes, state: run.state, outcome: run.outcome || '', verdict: run.verdict })),
+    runs: runs.map(run => ({ id: run.id, role: run.role, round: run.round, writes: run.writes, state: run.state, outcome: run.outcome || '', verdict: run.verdict, ...(run.shadow ? { shadow: true } : {}) })),
     findings,
     verdict: lastReader ? lastReader.verdict || '' : null,
     lastReader: lastReader ? { id: lastReader.id, outcome: lastReader.outcome || '' } : null,
@@ -213,7 +249,7 @@ export function runOrder(runs) {
 
 /**
  * Groups Runs by Shift and Round for the Runs list: the current Shift's Rounds are labelled `Round N`, earlier
- * Shifts' `Earlier Shift · Round N`, and Runs without a Round form one unlabelled group. Groups holding a failed or stuck
+ * Shifts' `Earlier attempt · Round N`, and Runs without a Round form one unlabelled group. Groups holding a failed or stuck
  * Run come first, then the rest from the newest Round down; inside a group the order is `runOrder`.
  * @returns {{ key: string, label: string, failed: boolean, runs: object[] }[]}
  */
@@ -228,7 +264,7 @@ export function runGroups(runs, currentShiftId = null) {
   const current = shiftId => !shiftId || String(shiftId) === String(currentShiftId ?? shiftId);
   const shiftRank = group => current(group.shiftId) ? Number.MAX_SAFE_INTEGER : Number(group.shiftId) || 0;
   return [...groups.values()]
-    .map(group => ({ key: group.key, label: group.round ? `${current(group.shiftId) ? '' : 'Earlier Shift · '}Round ${group.round}` : '', failed: group.runs.some(failed), shiftRank: shiftRank(group), round: group.round, runs: runOrder(group.runs) }))
+    .map(group => ({ key: group.key, label: group.round ? `${current(group.shiftId) ? '' : 'Earlier attempt · '}Round ${group.round}` : '', failed: group.runs.some(failed), shiftRank: shiftRank(group), round: group.round, runs: runOrder(group.runs) }))
     .sort((a, b) => Number(b.failed) - Number(a.failed) || b.shiftRank - a.shiftRank || b.round - a.round)
     .map(({ key, label, failed: hasFailure, runs: members }) => ({ key, label, failed: hasFailure, runs: members }));
 }
@@ -274,17 +310,20 @@ export function neverStarted(run) {
 
 /** What a Run reported, as one state meta: the verdict of a reading Run, otherwise its outcome, otherwise its state. `label` is the short form and `title` the full one. */
 export function runResult(run) {
+  if (run.state === 'stopped') return runState('stopped');
   if (run.state !== 'finished') return run.state === 'running' ? runState('running') : { ...runState('pending'), label: 'Waiting for a worker' };
   if (!run.writes && run.verdict) { const meta = verdictMeta(run.verdict); return { ...meta, label: meta.short, title: meta.label }; }
-  if (run.outcome) { const meta = runOutcome(run.outcome); return { ...meta, label: meta.short || meta.label, title: meta.label }; }
+  if (run.outcome) { const meta = outcomeOf(run); return { ...meta, label: meta.short || meta.label, title: meta.label }; }
   if (run.failureReason) return { ...runFailure(run), tone: 'danger' };
   return unreportedOutcome(run);
 }
 
+const capital = value => value ? value[0].toUpperCase() + value.slice(1) : value;
+
 function runCost(run, demo) {
   if (demo || neverStarted(run)) return '';
-  if (run.costStatus === 'observed' && amount(run.usage?.costUsd)) return money(run.usage.costUsd);
-  return 'Not reported';
+  if (run.costStatus !== 'unknown' && amount(run.usage?.costUsd)) return money(run.usage.costUsd);
+  return capital(costStatuses.unknown);
 }
 
 function runSeconds(run, now) {
@@ -391,7 +430,7 @@ function rowMeta(item, context) {
   const reason = listReason(item, { demo });
   const warning = routingWarning(item);
   const chips = [];
-  if (lane === 'all') chips.push(`<span class="work-row-state"${reason ? ` title="${escape(`${reason.chip}: ${reason.sentence}`)}"` : ''}>${ui.stateBadge(workItemState(displayState(item)), reason ? { reason: reason.chip, reasonTone: reason.tone } : {})}</span>`);
+  if (spansStates(lane)) chips.push(`<span class="work-row-state"${reason ? ` title="${escape(`${reason.chip}: ${reason.sentence}`)}"` : ''}>${ui.stateBadge(workItemState(displayState(item)), reason ? { reason: reason.chip, reasonTone: reason.tone } : {})}</span>`);
   else if (reason && !grouped) chips.push(ui.chip({ label: reason.chip, tone: reason.tone, title: `${reason.sentence} ${reason.fix}` }));
   const hint = laneHint(item, context);
   if (hint) chips.push(hint);
@@ -399,7 +438,7 @@ function rowMeta(item, context) {
   if (amount(item.infraFailures) && item.infraFailures > 0 && item.state !== 'needs_human') chips.push(ui.chip({ label: plural(item.infraFailures, 'infrastructure failure'), tone: 'severe', icon: 'zap' }));
   const facts = [`<span class="work-row-ref">${allTeams ? `${escape(item.team)} · ` : ''}${escape(workItemRef(item))}</span>`];
   if (item.target) facts.push(`<span class="work-row-repo">${icon('branch')}${escape(repoName(item.target))}</span>`);
-  if (item.latestShift) facts.push(`<span>Round ${escape(item.latestShift.round)}</span>`);
+  if (item.latestShift) facts.push(`<span title="${escape(termTitle('round'))}">Round ${escape(item.latestShift.round)}</span>`);
   return `${chips.length ? `<span class="work-row-chips">${chips.join('')}</span>` : ''}<span class="work-row-facts dots">${facts.join('')}</span>`;
 }
 
@@ -420,7 +459,7 @@ export function workRow(item, context) {
     lead: `<span title="${escape(reason ? reason.chip : meta.label)}">${reason ? icon(reasonGlyph(reason)) : stateGlyph(meta)}</span>`,
     title: item.title || `Work Item ${item.id}`,
     meta: rowMeta(item, context),
-    trail: `${spendMini(item, context)}<span class="work-row-age"><span class="sr-only">Updated </span>${ui.timeAgo(item.updatedAt)}</span>`,
+    trail: newestFirstLane(context.lane) ? `${spendMini(item, context)}<span class="work-row-age"><span class="sr-only">Created </span>${ui.timeAgo(item.createdAt)}</span>` : `${spendMini(item, context)}<span class="work-row-age"><span class="sr-only">Updated </span>${ui.timeAgo(item.updatedAt)}</span>`,
   })}</li>`;
 }
 
@@ -495,15 +534,22 @@ function listMarkup(model) {
   const context = { lane, team: model.team, allTeams: data.allTeams, selectedId: model.detailId, demo: data.demo, reviewFacts: model.reviewFacts };
   const label = ploegLanes.find(entry => entry.id === lane)?.label || 'Work';
   const heading = `<h2 class="sr-only" id="work-list-title">${escape(label)}${data.allTeams ? ', all teams' : data.selectedTeam ? `, team ${escape(data.selectedTeam)}` : ''}</h2>`;
+  const note = refusedNote(lane, model.refused);
   if (!page.items.length) {
     const [glyph, title, body, tone] = data.teams.length ? laneEmpty[lane] || laneEmpty.all : ['lock', 'No Teams for your account', 'Ask an administrator to give your account access to a Ploeg Team.', 'neutral'];
-    return `<section class="card work-list" aria-labelledby="work-list-title">${heading}${ui.emptyState({ icon: glyph, title, body: `<p>${escape(body)}</p>`, tone })}</section>`;
+    return `<section class="card work-list" aria-labelledby="work-list-title">${heading}${note}${ui.emptyState({ icon: glyph, title, body: `<p>${escape(body)}</p>`, tone })}</section>`;
   }
   const more = page.partial ? `<footer class="work-list-footer"><p class="meta">${data.allTeams ? 'Showing the loaded pages of each Team.' : 'Showing the loaded pages.'} Counts cover the loaded Work Items.</p><button type="button" class="button secondary sm" data-action="ploeg-more"${model.loadingMore ? ' aria-disabled="true" aria-busy="true"' : ''}>${model.loadingMore ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">Load more</span></button></footer>` : '';
   const rows = lane === 'needs_human'
     ? needsMarkup(page.items, context)
     : `<ul class="list work-list-rows">${page.items.map(item => workRow(item, context)).join('')}</ul>`;
-  return `<section class="card flush work-list" aria-labelledby="work-list-title" aria-busy="${model.loading ? 'true' : 'false'}">${heading}${rows}${more}</section>`;
+  return `<section class="card flush work-list" aria-labelledby="work-list-title" aria-busy="${model.loading ? 'true' : 'false'}">${heading}${note}${rows}${more}</section>`;
+}
+
+function refusedNote(lane, refused) {
+  if (lane !== 'needs_human' || !amount(refused) || refused < 1) return '';
+  const one = refused === 1;
+  return `<p class="work-list-note">${icon('info')}<span>Now also counts ${escape(plural(refused, 'tracker task'))} Ploeg could not start. ${one ? 'It is' : 'They are'} not a Work Item yet, so ${one ? 'it shows' : 'they show'} on <a href="#now">Now</a> only.</span></p>`;
 }
 
 function partialNotice(data) {
@@ -527,17 +573,21 @@ function linkButton({ href, label, glyph, variant = 'secondary', linkOut, size }
   return ui.button({ label, icon: glyph, variant, size, href, external: true, data: linkOut ? { linkOut } : {} });
 }
 
+/** The tracker task's address, never for a Work Item registered in an Unfold session, whose address is its repository. */
+function taskLink(item) {
+  return item.provider === 'manual' ? '' : safeUrl(item.url);
+}
+
 function trackerTarget(item, model) {
-  const task = safeUrl(item.url);
+  const task = taskLink(item);
   const root = task ? '' : safeUrl(model.trackerUrl);
   const name = trackerName(item.provider);
   return { href: task || root, label: task || !root ? `Open the task in ${name || 'its tracker'}` : `Open ${name || 'the tracker'}` };
 }
 
 function ref(item) {
-  const task = safeUrl(item.url);
-  const text = escape(workItemRef(item));
-  return task ? `<a class="work-inline-link" href="${escape(task)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker" title="${escape(`Open the task in ${trackerName(item.provider) || 'its tracker'}`)}">${text}${icon('external')}${newTab}</a>` : `<span>${text}</span>`;
+  if (!trackerReference(item)) return `<span>${escape(workItemRef(item))}</span>`;
+  return taskChip({ ...item, url: taskLink(item) });
 }
 
 /** Whether a cancel would stop something: the Work Item waits for or holds a worker, its latest Shift is still open, or a Run has not finished. */
@@ -555,23 +605,24 @@ function headerMarkup(detail, model, reason) {
   const facts = [];
   if (item.target) facts.push(`<span class="work-fact">${icon('branch')}<span>${escape(repoName(item.target))}${item.target.baseBranch ? ` <span class="subtle">→ ${escape(item.target.baseBranch)}</span>` : ''}</span></span>`);
   if (pr) facts.push(`<span class="work-fact"><a class="work-inline-link" href="${escape(pr)}" target="_blank" rel="noopener noreferrer" data-link-out="pr">${icon('pull-request')}${escape(linkLabel(pr))}${icon('external')}${newTab}</a></span>`);
-  if (shift) facts.push(`<span class="work-fact">Round ${escape(shift.round)}</span>`);
-  const shiftRuns = shift ? detail.runs.filter(run => run.shiftId === shift.id).length : 0;
-  if (shiftRuns) facts.push(`<span class="work-fact">${escape(plural(shiftRuns, 'Run'))}</span>`);
+  const effort = shift ? effortText({ runs: detail.runs.length, attempts: detail.shifts?.length || 1 }) : '';
+  if (effort) facts.push(`<span class="work-fact" title="${escape(`Round ${shift.round} of the latest attempt. ${termTitle('shift', 'round')}`)}">${escape(effort)}</span>`);
   if (item.updatedAt) facts.push(`<span class="work-fact">Updated ${ui.timeAgo(item.updatedAt)}</span>`);
-  const close = `<button type="button" class="button ghost icon-only sm work-close" data-action="ploeg-close" aria-label="Close work item details" title="Close">${icon('x')}</button>`;
+  const close = `<button type="button" class="button ghost icon-only sm work-close" data-action="ploeg-close" aria-label="Close Work Item details" title="Close">${icon('x')}</button>`;
   const tools = [`<button type="button" class="button ghost sm work-copy" data-action="work-copy-link" data-id="${escape(item.id)}">${icon('copy')}<span class="button-label">Copy link</span></button>`];
   const grafana = grafanaTeam(item.team, model.grafanaUrl);
   if (grafana) tools.push(ui.button({ label: 'Grafana', icon: 'activity', variant: 'ghost', size: 'sm', href: grafana, external: true, data: { linkOut: 'grafana' } }));
   const checkout = checkoutTarget(detail, model.card);
   if (checkout) tools.push(`<button type="button" class="button ghost sm work-checkout" data-action="work-checkout" title="${escape(`Check out ${checkout.branch}`)}">${icon('branch')}<span class="button-label">Check out branch</span></button>`);
+  if (model.agentsWindow && !detail.demo) tools.push(agentsWindowButton('work-items', item.id));
   if (model.canCancel && canStop(detail)) tools.push(`<button type="button" class="button ghost sm work-cancel" data-action="work-cancel" data-id="${escape(item.id)}"${model.cancelBusy ? ' aria-disabled="true" aria-busy="true"' : ''}>${model.cancelBusy ? '<span class="spinner" aria-hidden="true"></span>' : icon('x-circle')}<span class="button-label">Cancel Work Item</span></button>`);
   return `<header class="work-detail-header"><div class="work-detail-bar"><p class="work-detail-ref overline"><span class="work-detail-kind">Work Item · </span>Team ${escape(item.team)} · ${ref(item)}</p><div class="work-detail-tools">${tools.join('')}</div>${close}</div><h2 class="work-detail-title" id="ploeg-item-title" tabindex="-1">${escape(item.title || `Work Item ${item.id}`)}</h2><div class="work-detail-status">${ui.stateBadge(meta, reason ? { reason: reason.chip, reasonTone: reason.tone } : {})}${warning ? ui.chip({ label: warning.chip, tone: warning.tone, icon: warning.glyph, title: warning.sentence }) : ''}</div>${facts.length ? `<p class="work-detail-facts dots">${facts.join('')}</p>` : ''}</header>`;
 }
 
-/** The label of the list a Work Item page goes back to: its lane, or "All Work Items". */
+/** The label of the list a Work Item page goes back to: its lane, "Open Work Items" or "Closed Work Items". */
 export function laneBackLabel(lane) {
-  return lane === 'all' ? 'All Work Items' : ploegLanes.find(entry => entry.id === lane)?.label || 'Work';
+  if (spansStates(lane)) return `${ploegLanes.find(entry => entry.id === lane).label} Work Items`;
+  return ploegLanes.find(entry => entry.id === lane)?.label || 'Work';
 }
 
 function quote(text, at, who = 'Ploeg') {
@@ -594,12 +645,22 @@ function evidenceText(run, reason) {
   return reason.run && reason.run.id === run.id ? reason.run.text : run.stuckReason || run.summary || '';
 }
 
+function evidenceBody(run, reason) {
+  const text = evidenceText(run, reason);
+  if (!text) return '';
+  const split = text === run.stuckReason ? runFailureText(run) : { reason: text, output: '', outputLabel: '' };
+  const raw = !split.output && logLike.test(split.reason);
+  const said = raw ? '' : split.reason;
+  const printed = split.output || (raw ? split.reason : '');
+  const clone = reason.variant === 'clone_failed';
+  return `${said ? `<p class="work-evidence-text">${escape(said)}</p>` : ''}${printed ? ui.disclosure({ summary: split.outputLabel || (clone ? 'What git printed' : 'What the agent printed'), body: `<p class="work-log">${escape(printed)}</p>`, plain: true, open: clone }) : ''}`;
+}
+
 function evidenceLine(run, reason) {
   const result = runResult(run);
-  const text = evidenceText(run, reason);
   const failure = runFailure(run);
   const when = run.finishedAt || run.startedAt;
-  return `<li class="work-evidence" data-tone="${result.tone}"><span class="work-evidence-icon" aria-hidden="true">${icon(result.glyph || 'circle')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(result.title || result.label)}${failure && result.label !== failure.label ? ` · ${escape(failure.label)}` : ''}${when ? ` · ${ui.timeAgo(when)}` : ''}</p>${text ? `<p class="${logLike.test(text) ? 'work-evidence-text work-log' : 'work-evidence-text'}">${escape(text)}</p>` : ''}</div>${runJump(run)}</li>`;
+  return `<li class="work-evidence" data-tone="${result.tone}"><span class="work-evidence-icon" aria-hidden="true">${icon(result.glyph || 'circle')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(result.title || result.label)}${failure && result.label !== failure.label ? ` · ${escape(failure.label)}` : ''}${when ? ` · ${ui.timeAgo(when)}` : ''}</p>${evidenceBody(run, reason)}</div>${runJump(run)}</li>`;
 }
 
 function steps(entries) {
@@ -612,7 +673,7 @@ function whatYouCanDo(body) {
 
 function lastReaderRun(detail) {
   const shift = latestShift(detail);
-  return detail.runs.filter(run => !run.writes && run.state === 'finished' && (!shift || run.shiftId === shift.id)).sort((a, b) => (b.round || 0) - (a.round || 0) || newestFirst(a, b))[0] || null;
+  return detail.runs.filter(run => !run.writes && !run.shadow && run.state === 'finished' && (!shift || run.shiftId === shift.id)).sort((a, b) => (b.round || 0) - (a.round || 0) || newestFirst(a, b))[0] || null;
 }
 
 const reasonLinks = {
@@ -620,16 +681,22 @@ const reasonLinks = {
   pull_request_closed: 'pr',
   run_stuck: 'tracker',
   plan_exhausted: 'tracker',
+  nothing_changed: 'tracker',
 };
 
 /**
  * The actions of a Needs-you decision box, as numbered steps. Each link-out appears once, on the first step that
- * needs it, and exactly one control is primary: the pull request or tracker task that step points at. When Ploeg
+ * needs it, and exactly one control is primary: the pull request or tracker task that step points at. For a person who
+ * may restart work (`model.canWrite`), the last step offers Try again (`work-retry`) on a reason that names a restart
+ * and waits on no question, and names the tracker as the other way. Try again is primary when no link-out is and its
+ * confirmation adds no caution (`reason.caution`); with a caution it is secondary everywhere. When Ploeg
  * reported no link, the tracker step names the task to find and offers to copy its key.
- * `primary` is that control for the phone action bar, or '' when it is disabled.
+ * `primary` is the control the status panel and the phone action bar carry: the primary one, or a Try again that a
+ * caution made secondary; '' when there is none.
  */
 export function decisionPlan(detail, model, reason) {
   const item = detail.item;
+  if (sessionReason(reason)) return sessionPlan(detail, model, reason);
   const warning = routingWarning(item);
   const pr = safeUrl(prLink(detail));
   const prNumber = pullRequestPath.exec(pr)?.[1] || '';
@@ -637,6 +704,7 @@ export function decisionPlan(detail, model, reason) {
   const reader = lastReaderRun(detail);
   const used = new Set();
   let primary = null;
+  let linked = false;
   const control = (kind, variant) => {
     if (used.has(kind)) return '';
     if (kind === 'pr' && !pr) return '';
@@ -646,10 +714,16 @@ export function decisionPlan(detail, model, reason) {
       ? linkButton({ href: pr, label: `Open pull request${prNumber ? ` #${prNumber}` : ''}`, glyph: 'pull-request', variant: main ? 'primary' : 'secondary', linkOut: 'pr' })
       : tracker.href ? linkButton({ href: tracker.href, label: tracker.label, glyph: 'external', variant: main ? 'primary' : 'secondary', linkOut: 'tracker' }) : '';
     if (main && html) primary = { kind, html };
+    if (html) linked = true;
     return html;
   };
-  const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : reasonLinks[reason.code];
-  const main = { text: escape(reason.fix), actions: [] };
+  const question = model.canWrite ? waitingQuestion(detail, reason) : null;
+  const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
+  const resume = answered.length ? resumeOffer(detail) : null;
+  if (model.canWrite && resume?.ready) primary = { kind: 'resume', html: ui.button({ label: `Resume Round ${resume.fromRound}`, icon: 'play', variant: 'primary', action: 'work-resume' }) };
+  if (question) primary = { kind: 'answer', html: ui.button({ label: 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) };
+  const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : reason.variant === 'clone_failed' ? undefined : reasonLinks[reason.code];
+  const main = { text: escape(answered.length && !model.canWrite ? 'Only a member who may restart work can continue it here.' : answered.length ? resume?.ready ? `Resume it. Ploeg reopens Round ${resume.fromRound} with your answer: up to ${money(resume.roundCapUsd)} for this Round, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : 'Start it again. Its next Runs read your answer.' : reason.fix), actions: [] };
   const requeue = { text: escape(reason.requeue), actions: [] };
   const entries = [];
   if (warning) entries.push({ text: escape(warning.fix), actions: [control('tracker')].filter(Boolean) });
@@ -657,26 +731,70 @@ export function decisionPlan(detail, model, reason) {
   if (prKind) { const html = control(prKind); if (html) main.actions.push(html); }
   if ((reason.code === 'fix_round_cap_reached' || reason.variant === 'changes_unresolved') && reader) main.actions.push(runJump(reader, 'Read the reviewer’s findings').replace('button ghost xs', 'button ghost'));
   if (reason.code === 'unknown') main.actions.push('<button type="button" class="button ghost" data-action="work-section" data-id="work-activity">Read its history</button>');
+  if (question || primary?.kind === 'resume') main.actions.unshift(primary.html);
   entries.push(main);
+  const retry = model.canWrite && !question && (retryable(reason) || answered.length > 0) ? ui.button({ label: 'Try again', icon: 'refresh', variant: primary || reason.caution ? 'secondary' : 'primary', action: 'work-retry', data: { id: item.id } }) : '';
+  if (retry && !primary) primary = { kind: 'retry', html: retry };
   const trackerHtml = control('tracker');
   if (trackerHtml) requeue.actions.push(trackerHtml);
+  if (question) requeue.text = escape(`Or answer in ${trackerOr(item.provider, 'the tracker')} and assign the task to the Team again there.`);
+  if (retry && answered.length) requeue.text = escape(`${resume?.ready ? 'Or start over from Round 1.' : 'Press Try again.'}${item.provider === 'manual' ? '' : ` Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`}`);
+  else if (retry) requeue.text = escape(item.provider === 'manual' ? 'Then press Try again.' : `Then press Try again. Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`);
   entries.push(requeue);
-  if (!primary) {
-    const key = String(item.externalId ?? '').trim();
-    const where = trackerName(item.provider) || (item.provider === 'demo' ? 'the demo tracker' : 'its tracker');
+  if (!linked && !question) {
+    const key = trackerReference(item) ? String(item.externalId ?? '').trim() : '';
+    const where = trackerOr(item.provider, trackerOf(item.provider)?.fixture ? 'the demo tracker' : 'its tracker');
     trackerEntry.actions.unshift(`<span class="work-find">Find <strong class="mono">${escape(key || `#${item.id}`)}</strong> in ${escape(where)}</span>`);
     if (key) trackerEntry.actions.splice(1, 0, ui.button({ label: `Copy ${key}`, icon: 'copy', variant: 'secondary', action: 'work-copy-ref', data: { value: key } }));
   }
+  if (retry) requeue.actions.unshift(retry);
   return { entries, primary: primary?.html || '' };
+}
+
+/** The session that drives this Work Item, newest first, from the sessions Unfold runs for the person. */
+function drivingSession(detail, sessions) {
+  return (sessions || []).filter(session => String(session.execution?.workItemId ?? '') === String(detail.item.id)).sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0] || null;
+}
+
+/**
+ * The step of a reason about the driving Unfold session. A failed session is acted on here. Ploeg ran it, so it cannot
+ * start again (the server refuses with `new_authorization_required`): the person starts a new session for the same work,
+ * or closes this Work Item. On the one page, where the session is loaded, Duplicate as a new session does that and its
+ * failure is shown above on the same page; elsewhere the session page, which carries Duplicate and the failure detail,
+ * is one link away. Every other session reason opens the session, whose page answers, resumes or cancels it.
+ */
+function sessionPlan(detail, model, reason) {
+  const session = drivingSession(detail, model.sessions);
+  const open = (variant, label) => ui.button({ label, icon: 'sessions', variant, href: session ? `#session/${encodeURIComponent(session.id)}` : '#sessions' });
+  if (reason.code !== 'operator_failed' || session?.status !== 'failed' || !model.canCancel) {
+    const html = open('primary', session ? 'Open the session' : 'Open Sessions');
+    return { entries: [{ text: escape(reason.fix), actions: [html] }], primary: html };
+  }
+  const onePage = model.flags?.['work.unified'] === true;
+  const duplicate = onePage && model.session ? ui.button({ label: 'Duplicate as a new session', icon: 'copy', variant: 'primary', action: 'duplicate' }) : '';
+  const anew = duplicate || (onePage ? '' : open('primary', 'Open the session'));
+  const close = session.workItemClosedAt ? '' : ui.button({ label: 'Close this Work Item', icon: 'x-circle', variant: anew ? 'secondary' : 'primary', action: 'work-session-close', data: { id: session.id } });
+  const sentBack = askedForChanges(session);
+  const failure = sentBack ? 'Read the findings above. ' : session.failure?.message ? `${session.failure.message} ` : '';
+  const note = duplicate ? 'A session Ploeg ran cannot start again. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.' : 'A session Ploeg ran cannot start again. Open the session and press Duplicate as a new session to start the same work with its own budget.';
+  const why = onePage && model.session?.decision ? ui.button({ label: sentBack ? 'Read the findings' : 'Why it failed', icon: 'sessions', variant: 'ghost', action: 'work-section', data: { id: 'session-decision' } }) : '';
+  const entry = { text: escape(`${failure}Start a new session for the same work, or close this Work Item if you no longer want it.`), actions: [anew, close, why].filter(Boolean), note: escape(note) };
+  return { entries: [entry], primary: anew || close };
 }
 
 function needsYouBox(detail, model, reason, plan) {
   const item = detail.item;
   const warning = routingWarning(item);
   const event = (detail.events || []).find(entry => entry.action === `work_item.${item.state}` && entry.detail?.reason);
-  const evidence = evidenceRuns(detail, reason);
-  const why = [`<p class="work-decision-sentence">${escape(reason.sentence)}</p>`];
-  if (reason.headline && !evidence.some(run => overlaps(evidenceText(run, reason), reason.headline.split(' — ').at(-1)))) why.push(quote(reason.headline, event?.at));
+  const question = waitingQuestion(detail, reason);
+  const evidence = evidenceRuns(detail, reason).filter(run => !question || String(run.id) !== question.runId);
+  const driving = reason.code === 'operator_failed' ? drivingSession(detail, model.sessions) : null;
+  const sentBack = askedForChanges(driving);
+  const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
+  const why = [`<p class="work-decision-sentence">${escape(sentBack ? `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(driving)}` : answered.length ? 'The agent’s question has an answer, but the work has not continued.' : reason.sentence)}</p>`];
+  if (answered.length) why.push(answeredMarkup(answered));
+  if (question) why.push(questionMarkup(question, { canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail) }));
+  if (reason.headline && !answered.length && !(question && overlaps(question.text, reason.headline.split(' — ').at(-1))) && !evidence.some(run => overlaps(evidenceText(run, reason), reason.headline.split(' — ').at(-1)))) why.push(quote(reason.headline, event?.at));
   const shift = latestShift(detail);
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
   if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason)).join('')}</ul>`);
@@ -689,16 +807,23 @@ function check(tone, glyph, title, detailText, short = '') {
   return { tone, short: short || title, html: `<li class="work-check" data-tone="${tone}"><span class="work-check-icon" aria-hidden="true">${icon(glyph)}</span><div class="work-check-main"><p class="work-check-title">${title}</p>${detailText ? `<p class="meta">${detailText}</p>` : ''}</div></li>` };
 }
 
-const checkRank = { danger: 0, attention: 0, neutral: 1, success: 2 };
+function reviewedPlay(card, review) {
+  const plays = (Array.isArray(card?.plays) ? card.plays : []).filter(play => amount(play?.number)).sort((a, b) => b.number - a.number);
+  return plays.find(play => review.pullRequestNumber && String(play.number) === String(review.pullRequestNumber)) || plays.find(play => play.state === 'open') || plays[0] || null;
+}
 
-function reviewPlan(detail) {
+function reviewPlan(detail, card) {
   const review = ploegReview(detail);
-  const pr = safeUrl(review.pullRequestUrl);
-  const label = `Open pull request${review.pullRequestNumber ? ` #${review.pullRequestNumber}` : ''}`;
-  const primary = pr ? linkButton({ href: pr, label, glyph: 'pull-request', variant: 'primary', linkOut: 'pr' }) : '';
+  const play = reviewedPlay(card, review);
+  const hold = reviewHold({ state: 'awaiting_review', ci: play?.ci, pullRequest: { number: play?.number ?? (Number(review.pullRequestNumber) || null) }, url: detail.item.url });
+  const failing = hold?.code === 'ci_failed' ? failingChecks(play.ci) : [];
+  const pr = safeUrl(review.pullRequestUrl) || safeUrl(play?.url);
+  const number = review.pullRequestNumber ? ` #${review.pullRequestNumber}` : '';
+  const label = hold?.code === 'ci_failed' ? 'See why CI did not pass' : hold ? `Follow CI on pull request${number}` : `Open pull request${number}`;
+  const primary = pr ? linkButton({ href: pr, label, glyph: hold?.code === 'ci_failed' ? 'x-circle' : 'pull-request', variant: 'primary', linkOut: 'pr' }) : '';
   const reader = review.findings.at(-1)?.runId || review.lastReader?.id;
   const findings = reader ? runJump({ id: reader }, review.findings.length ? 'Read the findings' : 'Show the review').replace('button ghost xs', 'button ghost') : '';
-  return { review, primary, findings, actions: [primary, findings].filter(Boolean) };
+  return { review, hold, failing, primary, findings, actions: [primary, findings].filter(Boolean) };
 }
 
 /** One muted line for the neutral checks, e.g. "2 not reported: CI, tracker link", so warnings and successes stay visible. */
@@ -709,77 +834,75 @@ function neutralChecksLine(entries) {
 }
 
 /**
- * The review box for a Ready-for-review item. On its own it carries the evidence receipt, the checklist and the
- * actions. `hero` is true while the Run card sits above it, so the box keeps only what the card does not show: the
- * checks (with the neutral ones folded into one muted line) and the forge outcomes. The "On the forge" outcomes are
- * always a closed disclosure.
+ * The review box for a Ready-for-review item, below the status panel that already carries the spend and the primary
+ * action: the checks before a merge (warnings and successes, with the neutral ones folded into one muted line), the
+ * link to the findings and the forge outcomes as a closed disclosure.
  */
-function reviewBox(detail, model, plan, { hero = false } = {}) {
+function reviewBox(detail, model, plan) {
   const item = detail.item;
-  const { review } = plan;
-  const demo = detail.demo;
-  const verdict = review.verdict === null ? null : verdictMeta(review.verdict);
+  const { review, hold, failing } = plan;
   const spent = review.spend;
-  const receipt = ui.dl([
-    ['Agent review', verdict ? ui.badge({ tone: verdict.tone, glyph: verdict.glyph, label: verdict.short, title: verdict.label, size: 'sm' }) : '<span class="subtle">No reviewer ran</span>'],
-    ['Findings', `<span class="num">${escape(review.findings.length)}</span>`],
-    ['Rounds', review.rounds ? `<span class="num">${escape(review.rounds)}</span>` : null],
-    ['Time', review.seconds !== null ? `<span class="num">${escape(duration(review.seconds))}</span>` : null],
-    ['Branch', review.branch ? `<span class="mono">${escape(review.branch)}</span>` : null],
-    ['Spend', spent ? ui.meter({ settled: spent.settledUsd, reserved: spent.reservedUsd, authorized: spent.authorizedUsd, demo, label: '', size: 'sm' }) : '<span class="subtle">No Shift recorded</span>'],
-  ]);
   const checks = [];
+  if (hold?.code === 'ci_failed') checks.push(check('danger', 'x-circle', escape(hold.lead), failing.length ? `Not passing: ${failing.map(name => `<code>${escape(name)}</code>`).join(' ')}. ${escape(hold.fix)}` : escape(hold.fix), 'CI'));
+  if (hold?.code === 'ci_running') checks.push(check('attention', 'clock', escape(hold.lead), escape(hold.fix), 'CI'));
   const merge = mergeStateView(item);
   const mergeCheck = merge.key === 'unreported' ? null : check(merge.tone, merge.glyph, escape(merge.title), escape(merge.detail), 'merge state');
   if (mergeCheck) checks.push(mergeCheck);
   const mergeNote = mergeCheck ? '' : `<p class="meta work-checklist-note">${escape(merge.title)}</p>`;
   const pr = safeUrl(review.pullRequestUrl);
   checks.push(pr ? check('success', 'check-circle', `Pull request${review.pullRequestNumber ? ` #${escape(review.pullRequestNumber)}` : ''} reported by the writer`, item.target ? `${escape(repoName(item.target))}${review.branch ? ` · <span class="mono">${escape(review.branch)}</span>` : ''}` : '', 'pull request') : check('attention', 'alert', 'No pull request link reported', review.branch ? `Find it on the forge by its branch <span class="mono">${escape(review.branch)}</span>.` : 'Find it on the forge.', 'pull request link'));
-  if (!hero) {
-    if (verdict?.key === 'approve') checks.push(check('success', 'check-circle', 'The agent reviewer approved', 'Agent review is evidence, not a human review.'));
-    else if (verdict?.key === 'request_changes') checks.push(check('attention', 'alert', 'The agent reviewer asked for changes', 'Read the findings before you merge.'));
-    else if (verdict) checks.push(check('neutral', 'circle-dashed', 'No agent verdict', review.lastReader?.outcome === 'no_change_needed' ? 'The reviewer reported no change needed but gave no verdict.' : review.findings.length ? 'The reviewer left findings but gave no verdict.' : 'The reviewer gave no verdict.', 'agent verdict'));
-    else checks.push(check('neutral', 'circle-dashed', 'No agent review', 'No reviewer ran in this Shift.', 'agent review'));
+  const verdict = review.verdict === null ? null : verdictMeta(review.verdict);
+  if (verdict?.key === 'approve') checks.push(check('success', 'check-circle', 'The agent reviewer approved', 'Agent review is evidence, not a human review.'));
+  else if (verdict?.key === 'request_changes') checks.push(check('attention', 'alert', 'The agent reviewer asked for changes', 'Read the findings before you merge.'));
+  else if (verdict) checks.push(check('neutral', 'circle-dashed', 'No agent verdict', review.lastReader?.outcome === 'no_change_needed' ? 'The reviewer reported no change needed but gave no verdict.' : review.findings.length ? 'The reviewer left findings but gave no verdict.' : 'The reviewer gave no verdict.', 'agent verdict'));
+  else checks.push(check('neutral', 'circle-dashed', 'No agent review', 'No reviewer ran in this attempt.', 'agent review'));
+  if (!detail.demo && spent && amount(spent.settledUsd)) {
+    if (spent.settledUsd <= spent.authorizedUsd) checks.push(check('success', 'check-circle', `Within its ${moneyText(spent.authorizedUsd)} budget`, `${moneyText(spent.settledUsd)} settled.`));
+    else checks.push(check('danger', 'x-circle', `Over its ${moneyText(spent.authorizedUsd)} budget`, `${moneyText(spent.settledUsd)} settled.`));
   }
-  if (demo) { if (!hero) checks.push(check('neutral', 'circle-dashed', 'Spend: demo', 'No model calls, so nothing was spent.', 'spend')); }
-  else if (!spent || !amount(spent.settledUsd)) { if (!hero) checks.push(check('neutral', 'circle-dashed', 'Spend not reported', 'Ploeg has not settled the spend of this Shift.', 'spend')); }
-  else if (spent.settledUsd <= spent.authorizedUsd) checks.push(check('success', 'check-circle', `Within its ${moneyText(spent.authorizedUsd)} budget`, `${moneyText(spent.settledUsd)} settled.`));
-  else checks.push(check('danger', 'x-circle', `Over its ${moneyText(spent.authorizedUsd)} budget`, `${moneyText(spent.settledUsd)} settled.`));
-  checks.push(check('neutral', 'circle-dashed', 'CI checks: not reported', 'Unfold does not read CI. Check them on the pull request.', 'CI'));
+  const ci = Array.isArray(model.card?.plays) ? model.card.plays.at(-1)?.ci?.state : '';
+  if (!ci || ci === 'unknown') checks.push(check('neutral', 'circle-dashed', 'CI checks: not reported', 'The forge sent no CI state. Check them on the pull request.', 'CI'));
   const files = review.instructionFiles;
   if (files.length) checks.push(check('attention', 'alert', files.length === 1 ? 'Findings name an instruction file' : 'Findings name instruction files', `${files.map(name => `<code>${escape(name)}</code>`).join(' ')} ${files.length === 1 ? 'is' : 'are'} named in the findings. Check ${files.length === 1 ? 'it' : 'them'} in the diff before you merge.`));
-  checks.push(safeUrl(item.url) ? check('success', 'check-circle', `Linked to its ${escape(trackerName(item.provider) || 'tracker')} task`, '') : check('neutral', 'circle-dashed', 'No tracker link reported', '', 'tracker link'));
-  const ordered = checks.map((entry, index) => ({ ...entry, index })).sort((a, b) => checkRank[a.tone] - checkRank[b.tone] || a.index - b.index);
+  checks.push(taskLink(item) ? check('success', 'check-circle', `Linked to its ${escape(trackerName(item.provider) || 'tracker')} task`, '') : check('neutral', 'circle-dashed', 'No tracker link reported', '', 'tracker link'));
   const rest = checks.filter(entry => entry !== mergeCheck);
-  const visible = hero ? [...(mergeCheck ? [mergeCheck] : []), ...rest.filter(entry => entry.tone === 'danger' || entry.tone === 'attention'), ...rest.filter(entry => entry.tone === 'success')] : ordered;
-  const fold = hero ? neutralChecksLine(rest.filter(entry => entry.tone === 'neutral')) : '';
+  const reviewed = entry => ['agent verdict', 'agent review'].includes(entry.short);
+  const visible = [...(mergeCheck ? [mergeCheck] : []), ...rest.filter(entry => entry.tone === 'danger' || entry.tone === 'attention'), ...rest.filter(entry => entry.tone === 'neutral' && reviewed(entry)), ...rest.filter(entry => entry.tone === 'success')];
+  const fold = neutralChecksLine(rest.filter(entry => entry.tone === 'neutral' && !reviewed(entry)));
   const forge = ui.disclosure({ summary: 'On the forge', id: `work-forge-${item.id}`, body: ui.dl([
     ['Merge', 'Ploeg marks the Work Item Done.'],
     ['Request changes', 'Ploeg queues a fix Round for the same Team, on the same branch.'],
     ['Close without merging', 'The Work Item comes back to you as Needs you.'],
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
-  const actions = hero ? (plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '') : plan.actions.length ? `<div class="work-decision-actions">${plan.actions.join('')}</div>` : '';
-  const head = hero ? '' : `<div class="work-decision-part"><p class="work-decision-sentence">${escape(pr ? 'The agents are done. Read the pull request and decide on the forge; Unfold does not merge.' : 'The agents are done, but Ploeg reported no pull request link.')}</p><div class="work-receipt">${receipt}</div>${truncated}</div>`;
-  const body = `${head}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${hero ? truncated : ''}${actions}</div><div class="work-decision-part">${forge}</div>`;
-  return ui.card({ id: 'work-decision', region: true, title: 'Ready for your review', icon: 'pull-request', tone: 'review', level: 3, body });
+  const actions = plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '';
+  const body = `<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div><div class="work-decision-part">${forge}</div>`;
+  const blocked = hold?.code === 'ci_failed';
+  return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
+}
+
+function slowStartNote(detail, now) {
+  const wait = workerWait(detail, now);
+  return wait !== null && wait > slowStartSeconds ? `No worker has picked this up for ${duration(wait)}. ${slowStartAdvice}` : '';
 }
 
 function statusBox(detail, model) {
   const item = detail.item;
+  const slow = slowStartNote(detail, model.now);
   const shift = latestShift(detail);
   const running = detail.runs.filter(run => run.state !== 'finished');
   if (item.state === 'leased') {
-    const lines = running.length ? running.map(run => `<li class="work-evidence" data-tone="live"><span class="work-evidence-icon" aria-hidden="true"><span class="live-dot"></span></span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(run.state === 'running' ? `running${run.startedAt ? ` for ${duration(runSeconds(run, model.now)) || 'a moment'}` : ''}` : 'waiting for a worker')}</p></div>${runJump(run)}</li>`).join('') : '';
+    const lines = running.length ? running.map(run => `<li class="work-evidence" data-tone="${run.state === 'running' ? 'live' : 'neutral'}"><span class="work-evidence-icon" aria-hidden="true">${run.state === 'running' ? '<span class="live-dot"></span>' : icon('clock')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(run.state === 'running' ? `running${run.startedAt ? ` for ${duration(runSeconds(run, model.now)) || 'a moment'}` : ''}` : 'waiting for a worker')}</p></div>${runJump(run)}</li>`).join('') : '';
+    const waiting = waitingRuns(detail).length > 0;
     const lease = item.lease?.renewedAt ? `<p class="meta">The worker last checked in ${ui.timeAgo(item.lease.renewedAt)}.</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(shift ? `Round ${shift.round} is running.` : 'An agent is working on it.')}</p>${lines ? `<ul class="work-evidence-list">${lines}</ul>` : ''}${lease}</div>${whatYouCanDo(`<p>${escape('Nothing is needed now. This page refreshes itself while live updates are on.')}${model.canCancel ? ` ${escape('Cancel the Work Item to stop its Runs.')}` : ''}</p>`)}`;
-    return ui.card({ id: 'work-decision', region: true, title: 'Running now', icon: 'activity', tone: 'live', level: 3, body });
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : shift ? `Round ${shift.round} is running.` : 'An agent is working on it.')}</p>${lines ? `<ul class="work-evidence-list">${lines}</ul>` : ''}${lease}</div>${whatYouCanDo(`<p>${escape(slow || 'Nothing is needed now. This page refreshes itself while live updates are on.')}${model.canCancel ? ` ${escape('Cancel the Work Item to stop its Runs.')}` : ''}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
+    return ui.card({ id: 'work-decision', region: true, title: waiting ? 'Waiting for a worker' : 'Running now', icon: waiting ? 'clock' : 'activity', tone: slow ? 'attention' : waiting ? '' : 'live', level: 3, body });
   }
   if (item.state === 'queued' || item.state === 'ingested') {
     const later = item.nextEligibleAt && Date.parse(item.nextEligibleAt) > model.now ? `<p>${escape('Ploeg retries it after')} ${ui.timeAt(item.nextEligibleAt)} ${escape('(infrastructure backoff).')}</p>` : '';
     const infra = amount(item.infraFailures) && item.infraFailures > 0 ? `<p>${escape(`${plural(item.infraFailures, 'infrastructure failure')} so far. These do not count against the agent’s attempts.`)}</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : 'It starts when a worker of the Team is free. The tracker sets its priority.')}</p>${later}${infra}</div>${whatYouCanDo(`<p>${escape('Nothing is needed now. To change its priority, change it in the tracker; Unfold never re-ranks work.')}</p>`)}`;
-    return ui.card({ id: 'work-decision', region: true, title: 'Waiting to start', icon: 'circle-dashed', level: 3, body });
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : 'It starts when a worker of the Team is free. The tracker sets its priority.')}</p>${later}${infra}</div>${whatYouCanDo(`<p>${escape(`${slow || 'Nothing is needed now.'} To change its priority, change it in the tracker; Unfold never re-ranks work.`)}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
+    return ui.card({ id: 'work-decision', region: true, title: 'Waiting to start', icon: 'circle-dashed', tone: slow ? 'attention' : '', level: 3, body });
   }
   if (item.state === 'done' && displayState(item, detail.events) === 'rejected') {
     const rejected = detail.events.find(entry => entry.action === 'work_item.rejected');
@@ -820,11 +943,28 @@ export function writerAccount(detail) {
   return { runId: run.id, role: run.role || '', round: run.round || 0, at: run.finishedAt || run.startedAt || '', problem: text(run.problem), solution: text(run.solution), earlierShift: Boolean(shift && run.shiftId !== shift.id) };
 }
 
+/**
+ * Splits one half of a writer's account at its "For developers" heading: `plain` is written for a product owner and a
+ * client, `developers` holds the technical detail. An account without the heading is all `plain`.
+ */
+export function accountParts(text) {
+  const value = String(text ?? '');
+  const heading = /^ {0,3}#{1,6}[ \t]*for developers[ \t]*:?[ \t]*#*[ \t]*$/im.exec(value);
+  if (!heading) return { plain: value.trim(), developers: '' };
+  return { plain: value.slice(0, heading.index).trim(), developers: value.slice(heading.index + heading[0].length).trim() };
+}
+
 function accountMarkup(detail) {
   const account = writerAccount(detail);
   if (!account) return '';
-  const side = (key, index, heading, text) => `<div class="work-account-side" data-side="${key}"><h4 class="work-account-label"><span class="work-account-index" aria-hidden="true">${index}</span>${heading}</h4>${text ? `<div class="prose work-account-text">${markdown(text, { baseLevel: 5 })}</div>` : `<p class="work-account-missing">${escape('Not reported.')}</p>`}</div>`;
-  const source = [account.role || 'writer', account.round ? `Round ${account.round}` : '', account.earlierShift ? 'earlier Shift' : ''].filter(Boolean).map(part => `<span>${escape(part)}</span>`);
+  const body = text => {
+    const { plain, developers } = accountParts(text);
+    const lead = plain ? `<div data-private class="prose work-account-text">${markdown(plain, { baseLevel: 5 })}</div>` : '';
+    const more = developers ? `<details class="work-account-dev"><summary>${escape('For developers')}</summary><div data-private class="prose work-account-dev-text">${markdown(developers, { baseLevel: 5 })}</div></details>` : '';
+    return lead + more;
+  };
+  const side = (key, index, heading, text) => `<div class="work-account-side" data-side="${key}"><h4 class="work-account-label"><span class="work-account-index" aria-hidden="true">${index}</span>${heading}</h4>${text ? body(text) : `<p class="work-account-missing">${escape('Not reported.')}</p>`}</div>`;
+  const source = [account.role || 'writer', account.round ? `Round ${account.round}` : '', account.earlierShift ? 'earlier attempt' : ''].filter(Boolean).map(part => `<span>${escape(part)}</span>`);
   if (account.at) source.push(ui.timeAgo(account.at));
   const number = ploegReview(detail).pullRequestNumber;
   const foot = `<footer class="work-account-foot"><p class="work-account-source"><span class="work-account-source-label">Written by</span>${source.join('')}</p><p class="work-account-caveat">${escape(`The agent’s own account: verify it against ${number ? `pull request #${number}` : 'the pull request'}.`)}</p>${runJump({ id: account.runId })}</footer>`;
@@ -839,8 +979,8 @@ function briefMarkup(detail, model) {
   const open = model.briefOpen;
   const toggle = long ? `<button type="button" class="button ghost sm work-brief-toggle" data-action="work-brief" aria-expanded="${open ? 'true' : 'false'}" aria-controls="work-brief-text">${icon(open ? 'chevron-up' : 'chevron-down')}<span class="button-label">${open ? 'Show less' : 'Show the full brief'}</span></button>` : '';
   const task = safeUrl(item.url);
-  const source = task ? `<a class="button ghost sm" href="${escape(task)}" target="_blank" rel="noopener noreferrer"><span class="button-label">Source</span>${icon('external', 'button-external')}${newTab}</a>` : '';
-  return ui.card({ id: 'work-brief', title: 'Brief', level: 3, actions: source, body: `<div class="prose work-brief-text" id="work-brief-text"${long && !open ? ' data-clamped' : ''}>${markdown(text, { baseLevel: 4 })}</div>${toggle}` });
+  const source = task ? `<a class="button ghost sm" href="${escape(task)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker"><span class="button-label">${escape(openTaskLabel(item.provider))}</span>${icon('external', 'button-external')}${newTab}</a>` : '';
+  return ui.card({ id: 'work-brief', title: 'Brief', level: 3, actions: source, body: `<div data-private class="prose work-brief-text" id="work-brief-text"${long && !open ? ' data-clamped' : ''}>${markdown(text, { baseLevel: 4 })}</div>${toggle}` });
 }
 
 /**
@@ -875,13 +1015,13 @@ function ladderMarkup(runs, { demo, now, label }) {
   return `<div class="table-wrap work-ladder" role="region" tabindex="0" aria-label="${escape(label)}"><table class="round-ladder"><caption class="sr-only">${escape(label)}: Roles by Rounds</caption><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
 }
 
-function shiftMeter(shift, demo, label = 'Shift budget') {
+function shiftMeter(shift, demo, label = 'Attempt budget') {
   return ui.meter({ settled: shift.spentUsd, reserved: shift.reservedUsd, authorized: shift.budgetUsd, demo, label });
 }
 
 function shiftLine(shift) {
   const when = shift.closedAt ? `closed ${ui.timeAgo(shift.closedAt)}` : `opened ${ui.timeAgo(shift.openedAt)}`;
-  return `${escape(plural(shift.round, 'Round'))} · ${when} · ${escape(closeReasonLabel(shift.closeReason))}`;
+  return `<span title="${escape(termTitle('round'))}">${escape(plural(shift.round, 'Round'))}</span> · ${when} · ${escape(closeReasonLabel(shift.closeReason))}`;
 }
 
 function runLinks(run) {
@@ -890,7 +1030,138 @@ function runLinks(run) {
   return `<div class="cluster gap-sm">${links.map(link => `<a class="chip" href="${escape(link.url)}" target="_blank" rel="noopener noreferrer">${icon(/^Pull request/.test(link.label) ? 'pull-request' : 'link')}<span>${escape(link.label)}</span>${newTab}</a>`).join('')}</div>`;
 }
 
-function runBody(run, { demo, now, live, attempts, grafanaUrl }) {
+const logTitles = { demo: 'No pod logs in the demo', not_connected: 'Logs are not connected', no_alias: 'No pod to read logs from' };
+
+function runLogsBody(run, entry) {
+  const data = entry?.data;
+  if (!data) {
+    if (entry?.error) return ui.callout({ tone: 'danger', title: 'The logs could not be read', body: `<p>${escape(entry.error.message)}</p>`, actions: ui.button({ label: 'Try again', icon: 'refresh', variant: 'secondary', size: 'xs', action: 'work-run-logs-retry', data: { id: run.id } }) });
+    return '<p class="meta work-run-log-status" aria-busy="true">Loading logs…</p>';
+  }
+  const target = safeUrl(data.grafanaUrl);
+  const grafana = target ? ui.button({ label: 'Open in Grafana', icon: 'activity', variant: 'ghost', size: 'xs', href: target, external: true, data: { linkOut: 'grafana-logs' } }) : '';
+  const stale = entry.error ? `<p class="meta work-run-log-status" data-tone="danger">Could not refresh: ${escape(entry.error.message)}</p>` : '';
+  if (!data.available) return ui.emptyState({ compact: true, icon: data.reason === 'not_connected' ? 'settings' : 'terminal', title: logTitles[data.reason] || 'No logs for this Run', body: `<p>${escape(data.reason === 'not_connected' ? 'Logs are not connected: set observability.logsUrl.' : data.message || '')}</p>`, actions: grafana });
+  const lines = entry.lines || [];
+  if (!lines.length) {
+    const body = data.reason === 'not_started' ? data.message : data.live ? 'Lines appear here while the agent pod writes them.' : data.pods.length ? 'The pod wrote no lines in this Run’s window.' : 'The log store holds no lines for this Run’s pod. They may have aged out.';
+    return `${ui.emptyState({ compact: true, icon: 'terminal', title: 'No log lines yet', body: `<p>${escape(body)}</p>`, actions: grafana })}${stale}`;
+  }
+  const pods = [...new Set(data.pods.map(entry => entry.pod))];
+  const several = pods.length > 1;
+  const labels = podLabels(pods);
+  const head = `<div class="work-run-log-head"><p class="meta">${entry.truncated ? '<span>Newest lines shown</span> · ' : ''}${several ? `${escape(plural(pods.length, 'pod'))}: ` : 'Pod '}${pods.map(pod => `${several && labels.get(pod) !== pod ? `<span class="log-stream">${escape(labels.get(pod))}</span> ` : ''}<span class="mono">${escape(pod)}</span>`).join(', ')}${data.live ? ' · <span class="live-dot" aria-hidden="true"></span> live' : ''}</p>${grafana ? `<div class="work-run-tools">${grafana}</div>` : ''}</div>`;
+  return `${head}${logViewerMarkup(run, lines, entry.view || defaultLogView(), { several, truncated: Boolean(entry.truncated), pods: labels })}${stale}`;
+}
+
+/**
+ * The "Pod logs" disclosure of one Run: closed until opened, then the agent pod's lines read by the view, oldest
+ * first, in the log viewer. `entry` is the view's state for the Run: `{ data, lines, truncated, error, view }`, or nothing
+ * before the first read; `view` holds the viewer's filters (see {@link defaultLogView}).
+ * @param {{ id: string|number }} run
+ * @param {{ data?: object, lines?: object[], truncated?: boolean, error?: { message: string } } | undefined} entry
+ * @returns {string}
+ */
+export function runLogsMarkup(run, entry) {
+  return ui.disclosure({ summary: 'Pod logs', id: `work-run-logs-${run.id}`, body: `<div class="work-run-logs" data-run-logs="${escape(run.id)}">${runLogsBody(run, entry)}</div>` });
+}
+
+const signalNames = Object.freeze({ quiet: 'Quiet', pace: 'Pace', time: 'Time', budget: 'Budget', repeat: 'Repeat' });
+
+/** Whole minutes since a Run's health was last computed, when it is shown from an older read (`entry.error`, or Ploeg's transcript unreadable); otherwise 0. */
+export function healthAge(entry, now = Date.now()) {
+  if (!entry?.data || (!entry.error && !entry.data.stale)) return 0;
+  const asOf = Date.parse(entry.data.asOf || '') || entry.at || now;
+  return Math.max(1, Math.round((now - asOf) / 60_000));
+}
+
+/**
+ * The health badge of a running Run, next to its state badge: the signals' health raised by the judge, with a glyph and
+ * a word, and the reason in its title. '' for a Run that is not running or whose health is not read yet.
+ * @param {{ state: string }} run
+ * @param {{ data?: object, error?: object, at?: number } | undefined} entry
+ * @param {number} [now]
+ * @returns {string}
+ */
+export function runHealthBadge(run, entry, now = Date.now()) {
+  const data = entry?.data;
+  if (run.state !== 'running' || !data?.health) return '';
+  const combined = data.combined ?? { health: data.health, source: 'signals' };
+  const meta = healthMeta(combined.health);
+  const age = healthAge(entry, now);
+  const title = [`Health: ${meta.label}${combined.source === 'judge' ? ', raised by the AI judge' : ''}`, data.reason, age ? `health as of ${age} min ago` : '', data.demo ? 'demo data' : ''].filter(Boolean).join(' · ');
+  return `<span class="work-run-health-badge"${age ? ' data-stale' : ''}>${ui.badge({ tone: meta.tone, glyph: meta.glyph, label: meta.label, lead: 'Health: ', title, size: 'sm' })}</span>`;
+}
+
+/**
+ * The health section in a running Run's body: the signals' reason line with every signal in its title, the AI judge's
+ * latest verdict with its model, evidence and a "This was wrong" control, the rule that combined them, and the judge's
+ * pause. '' for a Run that is not running or whose health is not read yet.
+ * @param {{ id: string|number, state: string }} run
+ * @param {{ data?: object, error?: object, at?: number, wrong?: Set<string> } | undefined} entry
+ * @param {{ now?: number }} [options]
+ * @returns {string}
+ */
+export function runHealthMarkup(run, entry, { now = Date.now() } = {}) {
+  const data = entry?.data;
+  if (run.state !== 'running' || !data?.health) return '';
+  const signals = healthMeta(data.health);
+  const age = healthAge(entry, now);
+  const every = (data.signals || []).map(signal => `${signalNames[signal.key] ?? signal.key}: ${healthMeta(signal.health).label}, ${signal.reason}`).join('\n');
+  const parts = [`<p class="work-run-health-line" data-tone="${signals.tone}"${every ? ` title="${escape(every)}"` : ''}>${icon(signals.glyph)}<span><strong>Signals: ${escape(signals.label)}</strong> · ${escape(data.reason)}</span></p>`];
+  if (age) parts.push(`<p class="meta work-run-health-age">Health as of ${age} min ago: it could not be read again.</p>`);
+  const judge = data.judge;
+  if (judge) {
+    const verdict = healthMeta(judge.health);
+    const evidence = (judge.evidence || []).length ? ` · evidence ${judge.evidence.map(seq => `<span class="mono" title="Transcript entry ${escape(seq)}">#${escape(seq)}</span>`).join(', ')}` : '';
+    const control = entry.wrong?.has(judge.id) ? '<span class="meta">Recorded as wrong. Thank you.</span>' : ui.button({ label: 'This was wrong', variant: 'ghost', size: 'xs', action: 'work-run-judge-wrong', data: { id: judge.id, run: run.id } });
+    parts.push(`<p class="work-run-judge" data-tone="${verdict.tone}"><span class="badge sm" data-tone="neutral" role="img" aria-label="AI judgement" title="Judged by ${escape(judge.model)}">${icon('spark')}AI</span><span><strong>${escape(verdict.label)}</strong> · ${escape(judge.reason)}${evidence}${judge.etaAt ? ` · expects it done about ${escape(clockTime(Date.parse(judge.etaAt)))}` : ''}</span>${control}</p>`);
+    const combined = healthMeta(data.combined?.health ?? data.health);
+    parts.push(`<p class="meta work-run-health-rule">Badge: ${escape(combined.label)}, the worst of the signals (${escape(signals.label)}) raised but never lowered by the AI judge (${escape(verdict.label)}). The judge only advises.</p>`);
+  }
+  if (data.judgeState === 'paused_allowance') parts.push('<p class="meta">Judge paused: this month\'s allowance is spent.</p>');
+  if (data.judgeState === 'model_not_offered') parts.push('<p class="meta">Judge off: Ploeg offers none of the judge\'s free models to this Team.</p>');
+  if (data.demo) parts.push('<p class="meta">Demo: health computed from illustrative data. No judge runs in the demo.</p>');
+  return `<section class="work-run-health" aria-label="Run health"${age ? ' data-stale' : ''}>${parts.join('')}</section>`;
+}
+
+const tripwireVerdictWords = Object.freeze({ right: 'You marked this hit right.', wrong: 'You marked this hit wrong.' });
+
+/**
+ * The Decider list in a Run's body (RFC-0008, RFC-0009): the tripwire's hits and then the progress checks' hits on
+ * this Run, newest first, each with its check in words, its score
+ * as a glyph, a word and "2 of 3" or "3 of 3", when, the redacted action it scored, the decider that answered, and
+ * Right and Wrong controls. Shown while the tripwire screens the Team's Runs or when the Run has hits; '' otherwise.
+ * @param {object} run A Ploeg Run.
+ * @param {{ data?: object, marked?: Map<string, string> }|undefined} entry The Work Item's entry from Unfold's tripwire route.
+ * @returns {string}
+ */
+export function runTripwireMarkup(run, entry) {
+  const data = entry?.data;
+  if (!data) return '';
+  const id = String(run.id);
+  const all = (data.hits || []).filter(hit => String(hit.runId) === id);
+  if (!all.length && data.status !== 'active') return '';
+  const counts = (data.runs || []).find(state => String(state.runId) === id);
+  const lines = [];
+  if (data.demo) lines.push('Demo: illustrative hits. No decider runs in the demo.');
+  else if (counts?.transcript === 'unavailable') lines.push('This Run has no transcript, so the decider cannot read it.');
+  else if (counts) lines.push(`${counts.screened} screened${counts.missed ? `, ${plural(counts.missed, 'screen')} missed` : ''}${data.decider ? ` by ${data.decider.name}` : ''}.`);
+  else if (data.status === 'active') lines.push(run.state === 'running' ? 'Nothing screened yet.' : 'The decider did not read this Run.');
+  const row = hit => {
+    const score = tripwireScoreMeta(hit.score);
+    const marked = entry.marked?.get(hit.id) ?? hit.verdict;
+    const controls = marked ? `<span class="meta">${escape(tripwireVerdictWords[marked] ?? '')}</span>` : hit.demo ? '' : `${ui.button({ label: 'Right', variant: 'ghost', size: 'xs', action: 'work-tripwire-verdict', data: { id: hit.id, verdict: 'right' }, title: 'The decider read this right' })}${ui.button({ label: 'Wrong', variant: 'ghost', size: 'xs', action: 'work-tripwire-verdict', data: { id: hit.id, verdict: 'wrong' }, title: 'The decider read this wrong' })}`;
+    const decider = hit.demo ? 'Demo, never screened' : `${hit.decider.name} (${hit.decider.model})`;
+    return `<li class="work-run-tripwire-hit" data-tone="${score.tone}"><p class="work-run-tripwire-head">${ui.badge({ tone: score.tone, glyph: score.glyph, label: `${score.word} · ${score.label}`, lead: 'Score: ', size: 'sm' })}<strong>${escape(checkLabel(hit.check))}</strong>${ui.timeAt(hit.at)}</p><code class="work-run-tripwire-excerpt" data-private>${escape(hit.excerpt)}</code><p class="work-run-tripwire-foot"><span class="meta">Scored by ${escape(decider)}</span><span class="work-run-tripwire-controls">${controls}</span></p></li>`;
+  };
+  const safety = all.filter(hit => !isProgressCheck(hit.check)).map(row).join('');
+  const progress = all.filter(hit => isProgressCheck(hit.check)).map(row).join('');
+  const list = (label, rows) => rows ? `<h5 class="overline">${label}</h5><ol class="work-run-tripwire-hits">${rows}</ol>` : '';
+  return `<section class="work-run-tripwire" aria-label="Decider"><h4 class="overline">Decider</h4>${lines.map(line => `<p class="meta">${escape(line)}</p>`).join('')}${list('Tripwire', safety)}${list('Progress checks', progress)}<p class="meta">A hit is a reason to look, not proof. The decider only reads: it never stops, steers or notes the Run.</p></section>`;
+}
+
+function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts, health, tripwire, detail: detailOf = null }) {
   const failure = runFailure(run);
   const retriedAs = failure?.retries ? attempts?.get(String(run.id))?.next : null;
   const parts = [];
@@ -901,12 +1172,20 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl }) {
     const title = run.outcome === 'stuck' ? 'Why it is stuck' : failure ? failure.label : 'Why it failed';
     const { reason: stated, output, outputLabel } = runFailureText(run);
     const reasonText = stated ? `<p class="${logLike.test(stated) ? 'work-log' : 'work-run-reason'}">${escape(stated)}</p>` : '';
-    const outputText = output ? `<h4 class="overline">${escape(outputLabel)}</h4><p class="work-log">${escape(output)}</p>` : '';
+    const printed = output ? consoleMarkup(consoleSections(output), { label: `${outputLabel} in Run ${run.id}` }) : '';
+    const outputText = !output ? '' : failure?.foldOutput ? ui.disclosure({ summary: outputLabel, body: printed, plain: true }) : `<h4 class="overline">${escape(outputLabel)}</h4>${printed}`;
     const note = failure ? [failureNote(failure, { live: live && !retriedAs }), retriedAs ? `Ploeg ran it again as Run ${retriedAs}.` : ''].filter(Boolean).join(' ') : '';
     const body = `${reasonText}${outputText}${note ? `<p>${escape(note)}</p>` : ''}`;
     parts.push(ui.callout({ tone, title, body }));
   }
-  if (run.findings?.trim()) parts.push(`<div class="work-findings"><h4 class="overline">Findings</h4><div class="prose">${markdown(run.findings, { baseLevel: 5 })}</div></div>`);
+  if (run.shadow) parts.push(`<p class="meta work-run-shadow">${icon('eye')}<span>${escape('A shadow reviewer: Ploeg records its verdict and findings and never acts on them. It opens no fix Round and posts nothing on the pull request.')}</span></p>`);
+  const healthSection = runHealthMarkup(run, health?.get(String(run.id)), { now });
+  if (healthSection) parts.push(healthSection);
+  const tripwireSection = runTripwireMarkup(run, tripwire);
+  if (tripwireSection) parts.push(tripwireSection);
+  const answers = run.writes ? findingAnswersMarkup(run, detailOf) : '';
+  if (answers) parts.push(answers);
+  if (run.findings?.trim()) parts.push(`<div class="work-findings"><h4 class="overline">Findings</h4><div data-private class="prose">${markdown(run.findings, { baseLevel: 5 })}</div></div>`);
   const links = runLinks(run);
   if (links) parts.push(links);
   const time = runSeconds(run, now);
@@ -916,13 +1195,15 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl }) {
     ['Finished', run.finishedAt ? ui.timeAt(run.finishedAt) : run.state === 'running' ? 'Still running' : null],
     ['Duration', time !== null ? `<span class="num">${escape(duration(time))}</span>` : null],
     ['Authorized', demo ? '<span class="subtle">Demo · no model calls</span>' : amount(run.authorizedUsd) && run.authorizedUsd > 0 ? `<span class="num">${moneyText(run.authorizedUsd)}</span>` : '<span class="subtle">Not reported</span>'],
-    ['Model cost', demo ? '<span class="subtle">Demo · no model calls</span>' : neverStarted(run) ? '<span class="subtle">Nothing ran</span>' : run.costStatus === 'observed' && amount(run.usage?.costUsd) ? `<span class="num">${moneyText(run.usage.costUsd)}</span>` : '<span class="subtle">Not reported</span>'],
+    ['Model cost', demo ? '<span class="subtle">Demo · no model calls</span>' : neverStarted(run) ? '<span class="subtle">Nothing ran</span>' : run.costStatus !== 'unknown' && amount(run.usage?.costUsd) ? `<span class="num">${moneyText(run.usage.costUsd)}</span> <span class="subtle">${costStatusWord(run.costStatus)}</span>` : `<span class="subtle">${capital(costStatuses.unknown)}</span>`],
     ['Tokens', tokens],
   ]));
+  parts.push(runTranscriptMarkup(run, transcripts?.get(String(run.id))));
+  parts.push(runLogsMarkup(run, logs?.get(String(run.id))));
   const grafana = runExplorer(run.keyAlias, grafanaUrl);
   const copy = ui.button({ label: 'Copy link to this Run', icon: 'copy', variant: 'ghost', size: 'xs', action: 'work-copy-run', data: { id: run.id, workItem: run.workItemId } });
   const grafanaLink = grafana ? ui.button({ label: 'Grafana', icon: 'activity', variant: 'ghost', size: 'xs', href: grafana, external: true, data: { linkOut: 'grafana' } }) : '';
-  const ids = `<div class="work-run-ids-row"><p class="meta work-run-ids">Run <span class="mono">${escape(run.id)}</span>${run.shiftId ? ` · Shift <span class="mono">${escape(run.shiftId)}</span>` : ''}${run.keyAlias ? ` · Key <span class="mono">${escape(run.keyAlias)}</span>` : ''}</p><div class="work-run-tools">${copy}${grafanaLink}</div></div>`;
+  const ids = `<div class="work-run-ids-row"><p class="meta work-run-ids">Run <span class="mono">${escape(run.id)}</span>${run.shiftId ? ` · attempt <span class="mono">${escape(run.shiftId)}</span>` : ''}${run.keyAlias ? ` · Key <span class="mono">${escape(run.keyAlias)}</span>` : ''}</p><div class="work-run-tools">${copy}${grafanaLink}</div></div>`;
   parts.push(ids);
   return parts.join('');
 }
@@ -935,14 +1216,16 @@ function runRow(run, context, { round }) {
   const when = run.finishedAt || run.startedAt;
   const failure = runFailure(run);
   const attempt = attemptLabel(context.attempts?.get(String(run.id)));
-  const role = `${round ? `<span class="work-run-round">${escape(round)} · </span>` : ''}${run.writes ? 'writer' : 'reader'}${attempt ? ` · ${escape(attempt)}` : ''}${failure && result.label !== failure.label ? ` · ${escape(failure.label)}` : ''}`;
-  return `<details class="work-run" id="work-run-${escape(run.id)}" data-tone="${result.tone}"><summary><span class="work-run-lead" aria-hidden="true">${lead}</span><span class="work-run-name"><strong>${escape(run.role || 'Agent')}</strong><span class="meta">${role}</span></span>${ui.badge({ tone: result.tone, label: result.label, title: result.title, size: 'sm' })}<span class="work-run-numbers meta">${time !== null ? `<span class="num">${escape(duration(time))}</span>` : ''}${cost ? `<span class="num">${escape(cost)}</span>` : ''}${when ? ui.timeAgo(when) : ''}</span>${icon('chevron-down', 'work-run-chevron')}</summary><div class="work-run-body">${runBody(run, context)}</div></details>`;
+  const stateBadge = ui.badge({ tone: result.tone, label: result.label, title: result.title, size: 'sm' });
+  const healthBadge = runHealthBadge(run, context.health?.get(String(run.id)), context.now);
+  const role = `${round ? `<span class="work-run-round">${escape(round)} · </span>` : ''}${run.writes ? 'writer' : run.shadow ? 'shadow reader' : 'reader'}${attempt ? ` · ${escape(attempt)}` : ''}${failure && result.label !== failure.label ? ` · ${escape(failure.label)}` : ''}`;
+  return `<details class="work-run" id="work-run-${escape(run.id)}" data-tone="${result.tone}"><summary><span class="work-run-lead" aria-hidden="true">${lead}</span><span class="work-run-name"><strong>${escape(run.role || 'Agent')}</strong><span class="meta">${role}</span></span>${healthBadge ? `<span class="work-run-badges">${stateBadge}${healthBadge}</span>` : stateBadge}<span class="work-run-numbers meta">${time !== null ? `<span class="num">${escape(duration(time))}</span>` : ''}${cost ? `<span class="num">${escape(cost)}</span>` : ''}${when ? ui.timeAgo(when) : ''}</span>${icon('chevron-down', 'work-run-chevron')}</summary><div class="work-run-body">${runBody(run, context)}</div></details>`;
 }
 
 function runsMarkup(detail, model) {
   const shift = latestShift(detail);
   const groups = runGroups(detail.runs, shift?.id);
-  const context = { demo: detail.demo, now: model.now, live: !stopped.has(detail.item.state), attempts: runAttempts(detail.runs), grafanaUrl: model.grafanaUrl };
+  const context = { demo: detail.demo, now: model.now, live: !stopped.has(detail.item.state), detail, attempts: runAttempts(detail.runs), grafanaUrl: model.grafanaUrl, logs: model.runLogs, transcripts: model.runTranscripts, health: model.runHealth, tripwire: model.tripwire };
   const render = (list, continued) => list.map(group => `${group.label && !continued.has(group.key) ? `<p class="work-run-group">${escape(group.label)}</p>` : ''}${group.runs.map(run => runRow(run, context, { round: group.label })).join('')}`).join('');
   const shown = [];
   const rest = [];
@@ -960,35 +1243,46 @@ function runsMarkup(detail, model) {
   return `<div class="work-runs">${render(shown, new Set())}</div>${more}`;
 }
 
+/** The value-stream chart of a Work Item: the stream Unfold read from Ploeg's facts with the detail's Shifts and Runs, or '' with nothing to draw. */
+export function streamMarkup(detail, model) {
+  const stream = model.stream && String(model.stream.workItemId) === String(detail.item.id) ? model.stream : null;
+  const lanes = streamLanes({ stream, shifts: detail.shifts || [], runs: detail.runs || [], runTone: runResult, sessions: model.linkedSessions?.sessions || [] });
+  return streamChart({ lanes, stream, now: model.now, zoom: model.streamZoom, label: `Value stream of ${detail.item.title}` });
+}
+
+function storyCard(subtitle, body) {
+  return `<section class="card flush" id="work-rounds"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-rounds-title">Value stream</h3><p class="card-subtitle">${subtitle}</p></div></header><div class="card-body">${body}</div></section>`;
+}
+
 function storyMarkup(detail, model) {
   const shifts = detail.shifts || [];
   const runs = detail.runs || [];
   const state = detail.item.state;
+  const chart = streamMarkup(detail, model);
+  const early = text => chart && model.stream?.lanes?.length ? storyCard(text, `<div class="work-story-overview">${chart}</div>`) : `<p class="work-note" id="work-rounds">${icon('circle-dashed')}<span>${text}</span></p>`;
   if (!shifts.length && !runs.length) {
-    const text = state === 'proposed' ? 'No Shift yet. One opens after a person approves the proposal.' : ['done', 'withdrawn', 'stale', 'needs_human'].includes(state) ? 'No Shift or Run ran for this Work Item.' : 'No Shift has opened yet. One opens when a worker of the Team takes the Work Item.';
-    return `<p class="work-note" id="work-rounds">${icon('circle-dashed')}<span>${escape(text)}</span></p>`;
+    const text = state === 'proposed' ? 'No attempt yet. One starts after a person approves the proposal.' : ['done', 'withdrawn', 'stale', 'needs_human'].includes(state) ? 'No attempt or Run ran for this Work Item.' : 'No attempt has started yet. One starts when a worker of the Team takes the Work Item.';
+    return early(escape(text));
   }
   const demo = detail.demo;
   if (!runs.length) {
     const shift = shifts[0];
-    const text = shift.closedAt ? `The Shift closed ${ui.timeAgo(shift.closedAt)} before any Run started: ${escape(closeReasonLabel(shift.closeReason).replace(/^./, letter => letter.toLowerCase()))}.` : `A Shift opened ${ui.timeAgo(shift.openedAt)}. No Run has started yet.`;
-    return `<p class="work-note" id="work-rounds">${icon('circle-dashed')}<span>${text}</span></p>`;
+    const text = shift.closedAt ? `The attempt closed ${ui.timeAgo(shift.closedAt)} before any Run started: ${escape(closeReasonLabel(shift.closeReason).replace(/^./, letter => letter.toLowerCase()))}.` : `An attempt started ${ui.timeAgo(shift.openedAt)}. No Run has started yet.`;
+    return early(text);
   }
   const failures = runs.filter(failed).length;
   const runsNote = `${plural(runs.length, 'Run')}${failures ? `, ${failures === runs.length && failures > 1 ? 'all' : failures} failed or stuck` : ''}`;
   if (!shifts.length) {
-    const subtitle = `${runsNote}. These Runs ran before Shifts existed, so there is no Round ladder or Shift budget.`;
-    return `<section class="card flush" id="work-rounds"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-rounds-title">Runs</h3><p class="card-subtitle">${escape(subtitle)}</p></div></header><div class="card-body">${runsMarkup(detail, model)}</div></section>`;
+    const subtitle = `${runsNote}. These Runs ran before attempts were recorded, so there is no attempt budget.`;
+    return storyCard(escape(subtitle), `${chart ? `<div class="work-story-overview">${chart}</div>` : ''}${runsMarkup(detail, model)}`);
   }
   const [current, ...earlier] = shifts;
-  const currentRuns = runs.filter(run => run.shiftId === current.id);
-  const ladder = ladderMarkup(currentRuns, { demo, now: model.now, label: 'Rounds of the current Shift' });
-  const older = earlier.length ? `<div class="work-shifts"><h4 class="overline">Earlier Shifts</h4><ul class="work-shift-list">${earlier.map(shift => `<li class="work-shift"><p class="work-shift-line">${shiftLine(shift)}</p>${shiftMeter(shift, demo, '')}${ui.disclosure({ summary: 'Show its Rounds', plain: true, id: `work-shift-${shift.id}`, body: ladderMarkup(runs.filter(run => run.shiftId === shift.id), { demo, now: model.now, label: `Rounds of the Shift opened ${dateTime(shift.openedAt)}` }) || '<p class="subtle">No Runs.</p>' })}</li>`).join('')}</ul></div>` : '';
-  const truncated = [detail.truncated?.shifts ? 'Ploeg capped the Shift history. Earlier Shifts may be missing.' : '', detail.truncated?.runs ? 'Ploeg capped the Run history. Earlier Runs may be missing.' : ''].filter(Boolean).map(text => `<p class="meta">${escape(text)}</p>`).join('');
-  const overview = `<div class="work-story-overview">${ladder}<div class="work-shift-budget">${shiftMeter(current, demo)}</div></div>`;
+  const older = earlier.length ? `<div class="work-shifts"><h4 class="overline">Earlier attempts</h4><ul class="work-shift-list">${earlier.map(shift => `<li class="work-shift"><p class="work-shift-line">${shiftLine(shift)}</p>${shiftMeter(shift, demo, '')}${ui.disclosure({ summary: 'Show its Rounds', plain: true, id: `work-shift-${shift.id}`, body: ladderMarkup(runs.filter(run => run.shiftId === shift.id), { demo, now: model.now, label: `Rounds of the attempt started ${dateTime(shift.openedAt)}` }) || '<p class="subtle">No Runs.</p>' })}</li>`).join('')}</ul></div>` : '';
+  const truncated = [detail.truncated?.shifts ? 'Ploeg capped the attempt history. Earlier attempts may be missing.' : '', detail.truncated?.runs ? 'Ploeg capped the Run history. Earlier Runs may be missing.' : ''].filter(Boolean).map(text => `<p class="meta">${escape(text)}</p>`).join('');
+  const overview = `<div class="work-story-overview">${chart}<div class="work-shift-budget">${shiftMeter(current, demo)}</div></div>`;
   const list = `<div class="work-story-runs"><p class="work-story-heading"><span class="overline">Runs</span><span class="meta">${escape(runsNote)}</span></p>${runsMarkup(detail, model)}</div>`;
   const tail = older || truncated ? `<div class="work-story-tail">${older}${truncated}</div>` : '';
-  return `<section class="card flush" id="work-rounds"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-rounds-title">Rounds</h3><p class="card-subtitle">${shiftLine(current)}</p></div></header><div class="card-body">${overview}${list}${tail}</div></section>`;
+  return storyCard(shiftLine(current), `${overview}${list}${tail}`);
 }
 
 function checkpointFor(entry, checkpoints) {
@@ -1018,7 +1312,7 @@ function eventsMarkup(detail, model) {
   if (!events.length) return `<p class="work-note" id="work-activity">${icon('activity')}<span>${escape('Ploeg returned no audit events for this Work Item.')}</span></p>`;
   const first = events.slice(0, visibleEvents).map(entry => eventItem(entry, detail, model.userId)).join('');
   const rest = events.length > visibleEvents ? ui.disclosure({ summary: `Show ${events.length - visibleEvents} earlier events`, plain: true, id: `work-events-more-${detail.item.id}`, body: `<ol class="timeline">${events.slice(visibleEvents).map(entry => eventItem(entry, detail, model.userId)).join('')}</ol>` }) : '';
-  const raw = ui.disclosure({ summary: 'Show the raw events (JSON)', plain: true, id: `work-events-raw-${detail.item.id}`, body: `<pre class="work-raw mono">${escape(JSON.stringify(events, null, 2))}</pre>` });
+  const raw = ui.disclosure({ summary: 'Show the raw events (JSON)', plain: true, id: `work-events-raw-${detail.item.id}`, body: `<pre data-private class="work-raw mono">${escape(JSON.stringify(events, null, 2))}</pre>` });
   const truncated = detail.truncated?.events ? `<p class="meta">${escape('Ploeg capped the audit history. Earlier events may be missing.')}</p>` : '';
   return `<section class="card" id="work-activity"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-activity-title">Activity${ui.count(events.length)}</h3><p class="card-subtitle">${escape('Ploeg’s audit log for this Work Item, newest first')}</p></div></header><div class="card-body work-activity-body"><ol class="timeline">${first}</ol>${rest}${raw}${truncated}</div></section>`;
 }
@@ -1038,7 +1332,7 @@ function technicalMarkup(detail) {
     ['Attempts', `${escape(item.attempts ?? '—')} agent · ${escape(item.infraFailures ?? '—')} infrastructure`],
     ['Next eligible', item.nextEligibleAt ? ui.timeAt(item.nextEligibleAt) : null],
     ['Lease', item.lease ? `renewed ${ui.timeAt(item.lease.renewedAt)} · expires ${ui.timeAt(item.lease.expiresAt)}` : null],
-    ['Shift (attempt)', shift ? `<span class="mono">${escape(shift.id)}</span>${shift.closeReason ? ` · <span class="mono">${escape(shift.closeReason)}</span>` : ''}` : null],
+    ['Attempt', shift ? `<span class="mono">${escape(shift.id)}</span>${shift.closeReason ? ` · <span class="mono">${escape(shift.closeReason)}</span>` : ''}` : null],
     ['Checkpoints', detail.checkpoints?.length ? `<span class="num">${escape(detail.checkpoints.length)}</span> <span class="subtle">(listed in Activity)</span>` : null],
     ['Created', ui.timeAt(item.createdAt)],
     ['Updated', ui.timeAt(item.updatedAt)],
@@ -1053,7 +1347,7 @@ function stageFact(id, status, detail, card) {
   const item = detail.item;
   const totals = card?.totals || {};
   const play = Array.isArray(card?.plays) ? card.plays.at(-1) : null;
-  if (id === 'define') return `${trackerName(item.provider) || 'Task'} ${item.externalId || item.id}`.trim();
+  if (id === 'define') return workItemRef(item);
   if (id === 'execute') {
     const attempts = amount(totals.shifts) ? totals.shifts : detail.shifts?.length || (latestShift(detail) ? 1 : 0);
     const runs = amount(totals.runs) ? totals.runs : detail.runs.length;
@@ -1108,7 +1402,7 @@ export function deliveryMarkup(detail, model) {
 
 /** The file types the Add context dialog offers: an archive or one document or image. Ploeg decides what it accepts. */
 export const contextAccept = '.zip,.tar.gz,.tgz,.md,.txt,.json,.yaml,.yml,.pdf,.png,.jpg';
-/** The largest file the Add context dialog sends, in bytes; Vloer's server refuses anything larger. */
+/** The largest file the Add context dialog sends, in bytes; Unfold's server refuses anything larger. */
 export const contextLimit = 20 * 1024 * 1024;
 const closedStates = ['done', 'withdrawn'];
 
@@ -1129,7 +1423,7 @@ export function contextReach(detail) {
 }
 
 function contextItem(entry) {
-  const steering = entry.phase === 'while_steering' ? ui.chip({ label: 'Added while steering', tone: 'attention', title: 'Uploaded while a Shift was open: it reached the next Run, not the one running then.' }) : '';
+  const steering = entry.phase === 'while_steering' ? ui.chip({ label: 'Added while steering', tone: 'attention', title: 'Uploaded during an attempt: it reached the next Run, not the one running then.' }) : '';
   const meta = [contextSize(entry.bytes), plural(entry.files, 'file'), entry.addedBy ? `added by ${entry.addedBy}` : ''].filter(Boolean).map(part => `<span>${escape(part)}</span>`).join('');
   const note = entry.note ? `<p class="work-context-note">${escape(entry.note)}</p>` : '';
   return `<li class="work-context-item"><p class="work-context-head">${icon('file')}<span class="work-context-name">${escape(entry.name)}</span>${steering}</p><p class="work-context-meta">${meta}${ui.timeAgo(entry.addedAt)}</p>${note}</li>`;
@@ -1138,7 +1432,7 @@ function contextItem(entry) {
 /**
  * The Context card on a Work Item: the files people attached for its Runs (name, size, file count, who and when, and
  * an "Added while steering" chip), what a new file reaches, the result of the last upload and the Add context
- * button. Ploeg stores the files and gives them to Runs; Vloer only forwards them. `model.context` is
+ * button. Ploeg stores the files and gives them to Runs; Unfold only forwards them. `model.context` is
  * `{ items, demo, error }` or null while loading; `model.contextResult` is `{ tone, title, text }`.
  */
 export function contextMarkup(detail, model) {
@@ -1157,7 +1451,67 @@ export function contextMarkup(detail, model) {
   if (closed) parts.push(`<p class="work-note">${icon('info')}<span>${escape('This Work Item is closed, so it takes no more context.')}</span></p>`);
   const canAdd = !closed && model.canAddContext && !demo;
   const actions = canAdd ? ui.button({ label: 'Add context', icon: 'plus', size: 'sm', action: 'work-context-add', busy: model.contextBusy }) : '';
-  return `<section class="card work-context" id="work-context" aria-labelledby="work-context-title"${model.contextBusy ? ' aria-busy="true"' : ''}><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-context-title">${icon('folder')}Context</h3><p class="card-subtitle">${escape('Files people attached for the agents. Ploeg keeps them; Vloer only forwards them.')}</p></div>${actions ? `<div class="card-actions">${actions}</div>` : ''}</header><div class="card-body work-context-body">${parts.join('')}</div></section>`;
+  return `<section class="card work-context" id="work-context" aria-labelledby="work-context-title"${model.contextBusy ? ' aria-busy="true"' : ''}><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-context-title">${icon('folder')}Context</h3><p class="card-subtitle">${escape('Files people attached for the agents. Ploeg keeps them; Unfold only forwards them.')}</p></div>${actions ? `<div class="card-actions">${actions}</div>` : ''}</header><div class="card-body work-context-body">${parts.join('')}</div></section>`;
+}
+
+function askCost(ask) {
+  if (ask.source === 'record' && ask.status === 'answered') return `<span class="work-ask-cost">${ui.badge({ label: 'Answered from the record · no model call', tone: 'neutral', size: 'sm' })}</span>`;
+  if (ask.costStatus === 'demo') return `<span class="work-ask-cost">${ui.badge({ label: 'Demo answer · no model call', tone: 'neutral', size: 'sm' })}</span>`;
+  const nothing = ask.costStatus === 'settled' && ask.costUsd === 0 && ask.status !== 'answered';
+  if (nothing) return `<span class="work-ask-cost">${escape('Nothing charged')}</span>`;
+  if (typeof ask.costUsd !== 'number' || ask.costStatus === 'unknown' || !Object.hasOwn(costStatuses, ask.costStatus)) return `<span class="work-ask-cost" title="${escape('Ploeg reports the cost once the gateway has recorded it, usually within a few minutes.')}">${escape(`Cost ${costStatuses.unknown}`)}</span>`;
+  if (ask.costStatus === 'settled') return `<span class="work-ask-cost">${escape('Cost ')}${moneyHtml(ask.costUsd)}</span>`;
+  const correction = ask.costStatus === 'provisional' ? ` title="${escape('Ploeg can still correct this amount for a day after the Ask.')}"` : '';
+  return `<span class="work-ask-cost"${correction}>${escape('Cost ')}${moneyHtml(ask.costUsd)}${escape(` · ${costStatusWord(ask.costStatus)}`)}</span>`;
+}
+
+function askItem(ask, { modelOffered = false } = {}) {
+  const reply = ask.status === 'answered'
+    ? `<p class="work-ask-answer">${escape(ask.answer)}</p>`
+    : ask.status === 'answering'
+      ? `<p class="work-ask-answer" aria-busy="true">${escape('Answering…')}</p>`
+      : `<p class="work-ask-failure" role="note" data-status="${escape(ask.status)}"${ask.failureCode ? ` data-code="${escape(ask.failureCode)}"` : ''}>${icon(ask.status === 'refused' ? 'info' : 'alert')}<span>${escape(ask.failure || 'No answer.')}</span></p>`;
+  const cut = ask.status === 'answered' && ask.cutOff ? `<p class="work-ask-note">${icon('info')}<span>${escape('The model stopped at its length limit, so this answer may be cut off.')}</span></p>` : '';
+  const when = ask.createdAt ? `<time datetime="${escape(ask.createdAt)}">${escape(dateTime(ask.createdAt))}</time>` : '';
+  const anyway = modelOffered && ask.source === 'record' && ask.status === 'answered' ? ui.button({ label: 'Ask the model anyway', icon: 'help-circle', size: 'xs', variant: 'ghost', action: 'work-ask-model', data: { id: ask.id }, title: 'One model call, paid from your Team\'s Ask Allowance' }) : '';
+  const again = modelOffered && ask.status === 'failed' && ask.retryable ? ui.button({ label: 'Ask again', icon: 'refresh', size: 'xs', variant: 'ghost', action: 'work-ask-again', data: { id: ask.id }, title: 'Opens the question so you can send it again' }) : '';
+  return `<li class="work-ask-item"><p class="work-ask-question"><strong>${escape(ask.askerName || 'Someone')}</strong> ${escape('asked')}: ${escape(ask.question)}</p>${reply}${cut}<p class="work-ask-meta">${when}${askCost(ask)}${anyway}${again}</p></li>`;
+}
+
+/**
+ * The Ask card on a Work Item (system ADR-0031): the Asks about this Work Item, newest first, each with its answer or why
+ * there is none, and its cost, and the Ask a question button. An answer from the record says it made no model call and,
+ * outside the demo, offers to ask the model anyway. `model.asks` is `{ items, demo, error }` or null while loading;
+ * while `model.askBusy`, `model.askDraft` is shown first as the question being answered.
+ */
+export function askMarkup(detail, model) {
+  const asks = model.asks;
+  const demo = Boolean(asks?.demo || detail.demo);
+  const pending = model.askBusy && model.askDraft ? askItem({ askerName: 'You', question: model.askDraft, status: 'answering', costStatus: demo ? 'demo' : 'provisional', createdAt: '' }) : '';
+  const allowance = !demo ? asks?.allowance : null;
+  const recordOnly = Boolean(allowance && !allowance.asksEnabled);
+  const intro = demo
+    ? 'This is a demo: answers come from fixed rules about this Work Item, with no model call and no spend.'
+    : `Ask where this work stands. The agents do not see your question and it does not change the work. Standing questions, such as why it stopped or what it cost, are answered from the record for free${recordOnly ? '.' : '; any other answer is paid from your Team\'s Ask Allowance.'}`;
+  const usedUp = Boolean(allowance && !recordOnly && allowance.remainingUsd < allowance.askBudgetUsd);
+  let list;
+  if (!asks) list = ui.skeleton({ rows: 2, variant: 'list' });
+  else if (asks.error) list = `<p class="work-ask-error" role="alert">${icon('alert')}<span>${escape(asks.error)}</span></p>`;
+  else if (!asks.items.length && !pending) list = `<p class="work-ask-empty">${escape('Nobody has asked about this Work Item yet.')}</p>`;
+  else list = `<ol class="work-ask-list" id="work-ask-list" tabindex="-1" aria-label="Asks about this Work Item">${pending}${asks.items.map(ask => askItem(ask, { modelOffered: !demo && !usedUp && !recordOnly && !model.askBusy })).join('')}</ol>`;
+  const resets = allowance ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(allowance.resetAt)) : '';
+  const left = recordOnly ? `<p class="work-ask-allowance" role="status">${icon('info')}<span>${escape('Your Team has no model for other questions, so those get no answer. An administrator can add an inference policy for the ask Role in Ploeg.')}</span></p>` : allowance ? `<p class="work-ask-allowance" role="${usedUp ? 'alert' : 'status'}">${icon(usedUp ? 'alert' : 'coins')}<span>${usedUp ? escape(`Your Team's Ask Allowance is used up. It resets on ${resets}.`) : `${moneyHtml(Math.max(0, allowance.remainingUsd))} ${escape(`of ${money(allowance.limitUsd)} left this month · resets on ${resets}`)}`}</span></p>` : '';
+  const action = ui.button({ label: 'Ask a question', icon: 'help-circle', size: 'sm', action: 'work-ask-open', busy: model.askBusy, disabled: usedUp });
+  return `<section class="card work-ask" id="work-ask" aria-labelledby="work-ask-title"${model.askBusy ? ' aria-busy="true"' : ''}><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-ask-title">${icon('help-circle')}Ask about this work</h3><p class="card-subtitle">${escape(intro)}</p></div><div class="card-actions">${action}</div></header><div class="card-body work-ask-body">${left}${list}</div></section>`;
+}
+
+/** The Ask a question dialog for `detail`: one question of at most 2000 characters, which never reaches the agents, and outside the demo a choice to ask the model even for a standing question. `question` fills the field, to ask a failed question again; `recordOnly` leaves out the model for a Team without one. */
+export function askDialogMarkup(detail, { question = '', recordOnly = false } = {}) {
+  const demo = Boolean(detail.demo);
+  const field = `<div class="field"><label class="field-label" for="work-ask-question">${escape('Your question')}</label><textarea id="work-ask-question" name="question" rows="3" maxlength="2000" required aria-describedby="work-ask-hint">${escape(question)}</textarea><p class="field-hint" id="work-ask-hint">${escape('For example: why did it stop, what changed, what has it cost so far?')}</p><p class="field-error" data-error-for="question" hidden></p></div>`;
+  const note = demo ? 'This is a demo: the answer comes from fixed rules, with no model call and no spend.' : 'The answer comes from what Unfold knows about this Work Item. The agents do not see your question. A standing question, such as where it stands, why it stopped, what it cost or what to do next, is answered from the record for free' + (recordOnly ? '. Your Team has no model for other questions.' : '; any other answer is one model call paid from your Team\'s Ask Allowance.');
+  const anyway = demo || recordOnly ? '' : `<div class="session-choice"><input type="checkbox" id="work-ask-model" name="askModel" value="true" aria-describedby="work-ask-model-hint"><div><label class="field-label" for="work-ask-model">${escape('Ask the model even if the record answers it')}</label><p class="field-hint" id="work-ask-model-hint">${escape('One model call, paid from your Team\'s Ask Allowance.')}</p></div></div>`;
+  return `<form data-form="work-ask" data-id="${escape(detail.item.id)}" class="work-ask-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape('Ask about this work')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body"><p>${escape(note)}</p>${field}${anyway}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${ui.button({ label: 'Ask', variant: 'primary', type: 'submit' })}</footer></form>`;
 }
 
 /** The Add context dialog for `detail`: a file (an archive or one file, up to 20 MiB) and an optional note of at most 500 characters. */
@@ -1179,10 +1533,20 @@ export function contextErrors(file, note) {
   return errors;
 }
 
-function sessionsMarkup(detail, sessions) {
-  const linked = (sessions || []).filter(session => session.execution?.workItemId === detail.item.id);
+/**
+ * The Unfold sessions that drive this Work Item, each read through the same progress statechart as the VS Code
+ * extension and the Agents window: the phase and headline, what happens next, the Roles in order and a link.
+ */
+export function sessionsMarkup(detail, sessions) {
+  const linked = (sessions || []).filter(session => String(session.execution?.workItemId ?? '') === String(detail.item.id));
   if (!linked.length) return '';
-  return ui.callout({ tone: 'neutral', icon: 'sessions', title: linked.length === 1 ? 'A Unfold session works on this Work Item' : 'Unfold sessions work on this Work Item', body: `<ul class="work-session-links">${linked.map(session => `<li><a class="work-inline-link" href="#session/${escape(encodeURIComponent(session.id))}">${escape(session.title)}${icon('arrow')}</a></li>`).join('')}</ul>` });
+  return linked.map(session => {
+    const progress = sessionProgress(session, { ploeg: detail });
+    const steps = progress.steps.map(step => `<li data-tone="${escape(step.tone)}"><strong>${escape(step.role)}</strong> <span class="work-session-step-mode">${step.mode === 'read' ? 'reader' : 'writer'}</span> · ${escape(step.label)}${step.verdict ? ` · ${escape(step.verdict.label)}${step.verdict.recorded ? '' : ' (not recorded)'}` : ''}${step.seconds !== null ? ` · ${escape(duration(step.seconds))}` : ''}</li>`).join('');
+    const facts = progress.facts.filter(entry => !/^Spend is/.test(entry)).map(entry => `<li>${escape(entry)}</li>`).join('');
+    const body = `${progress.next ? `<p>${escape(progress.next)}</p>` : ''}${steps ? `<ol class="work-session-steps">${steps}</ol>` : ''}${facts ? `<ul class="work-session-facts">${facts}</ul>` : ''}<ul class="work-session-links"><li><a class="work-inline-link" href="#session/${escape(encodeURIComponent(session.id))}">Open the session${icon('arrow')}</a> <span class="meta">${escape(progress.spend.text)}${progress.spend.note ? ` · ${escape(progress.spend.note)}` : ''}</span></li></ul>`;
+    return ui.callout({ tone: progress.meta.tone, icon: progress.meta.glyph, title: progressTitle(progress), body });
+  }).join('');
 }
 
 function cancelResultMarkup(model) {
@@ -1193,11 +1557,12 @@ function cancelResultMarkup(model) {
   return `<div class="work-cancel-result" id="work-cancel-result" tabindex="-1" role="status">${ui.callout({ tone: summary.tone, title: summary.title, body: `<ul class="work-cancel-lines">${summary.items.map(entry => `<li data-tone="${entry.tone}">${icon(entry.glyph)}<span>${escape(entry.text)}</span></li>`).join('')}</ul>` })}</div>`;
 }
 
-/** The state headline that leads the Run card: the item's state, with what the review shows about it. */
-function cardHeadline(detail, model, reason, plan) {
+/** The headline of the status panel: the item's state, with what the review shows about it. */
+function statusHeadline(detail, reason, plan) {
   const item = detail.item;
   const state = workItemState(displayState(item, detail.events));
   if (reason) return `${state.heading || state.label} · ${reason.chip}`;
+  if (item.state === 'awaiting_review' && plan?.hold) return plan.hold.lead;
   if (item.state === 'awaiting_review' && plan) {
     const { review } = plan;
     const verdict = review.verdict === null ? null : verdictMeta(review.verdict);
@@ -1206,24 +1571,148 @@ function cardHeadline(detail, model, reason, plan) {
     const rounds = review.rounds ? ` after ${plural(review.rounds, 'Round')}` : '';
     return `${state.heading || state.label} · ${verdictText[0].toUpperCase() + verdictText.slice(1)} ${where}${rounds}`;
   }
+  const running = (detail.runs || []).filter(run => run.state === 'running');
+  if (item.state === 'leased' && running.length === 1) {
+    const run = running[0];
+    return `${state.heading || state.label} · ${run.role || 'Agent'}${run.round ? ` in Round ${run.round}` : ''}`;
+  }
+  const waiting = waitingRuns(detail);
+  if (waiting.length) return `Waiting for a worker · ${waiting[0].role || 'Agent'}${waiting[0].round ? ` in Round ${waiting[0].round}` : ''}`;
   return state.heading || state.label;
 }
 
-/**
- * The Run card that heads the Work Item detail: a `<unfold-card>` that `views/work.js` gives the card object once
- * Ploeg sent one (`model.card`). It states what happened in one headline (state, verdict, pull request, Rounds) and
- * carries the primary action, above everything else and across the full content width. Empty without a card, so an
- * older Ploeg or a failed read leaves no trace and the page falls back to the review box's own primary action.
- */
-export function cardSectionMarkup(detail, model, { reason = null, plan = null } = {}) {
-  const card = model.card;
-  if (!card || String(card.workItemId) !== detail.item.id) return '';
-  const primary = plan?.primary || '';
-  return `<section class="work-card" id="work-card" aria-labelledby="work-card-headline"><h3 class="work-card-headline" id="work-card-headline">${escape(cardHeadline(detail, model, reason, plan))}</h3><unfold-card class="work-run-card" data-work-item="${escape(detail.item.id)}"></unfold-card>${primary ? `<div class="work-card-actions">${primary}</div>` : ''}</section>`;
+const quiet = (label, value, detail = '') => ({ label, value, detail, quiet: true, text: true });
+
+function spendFact(detail, card, now) {
+  const shift = latestShift(detail);
+  if (detail.demo) return { label: 'Spend', value: 'Demo', detail: 'No model calls, so nothing was spent', quiet: true, text: true };
+  const live = card?.live && amount(card.live.costUsd) && amount(card.live.runSeconds) ? card.live.costUsd : null;
+  const settled = shift && amount(shift.spentUsd) ? shift.spentUsd : null;
+  const spent = live ?? settled ?? (amount(card?.totals?.costUsd) && card.totals.costStatus !== 'not_reported' ? card.totals.costUsd : null);
+  if (spent === null) return quiet('Spend', capital(costStatuses.unknown), shift && amount(shift.budgetUsd) ? `Attempt budget ${money(shift.budgetUsd)}` : '');
+  const meter = shift && amount(shift.budgetUsd) ? ui.meter({ settled: spent, reserved: shift.reservedUsd, authorized: shift.budgetUsd, observed: live !== null, label: '', size: 'sm' }) : '';
+  const note = live !== null ? 'Observed so far; it settles when the Run ends' : shift && !shift.closedAt && amount(shift.reservedUsd) && shift.reservedUsd > 0 ? 'Settled; the rest is held for Runs' : 'Settled';
+  return { label: 'Spend', value: money(spent), detailHtml: `${meter}<span>${escape(note)}</span>` };
 }
 
-/** The Work Item detail: header, the writer's problem and solution, the Run card that states what happened, the decision box, the Trace this bug panel when Ploeg traced anything, the brief, Rounds and Runs, activity, technical details and, on phones, the action bar. */
-export function detailMarkup(detail, model) {
+function runTimeFact(detail, view, now) {
+  if (view?.runTime.known) return { label: 'Run time', value: view.runTime.value, detail: view.runTime.live ? 'So far' : 'All Runs added up' };
+  const timed = (detail.runs || []).map(run => runSeconds(run, now)).filter(amount);
+  if (!timed.length) return quiet('Run time', detail.runs?.length ? 'Not reported' : 'No Runs yet');
+  return { label: 'Run time', value: duration(timed.reduce((total, value) => total + value, 0)), detail: detail.runs.some(run => run.state === 'running') ? 'So far' : 'All Runs added up' };
+}
+
+function rolesFact(detail, view) {
+  const shift = latestShift(detail);
+  const round = shift ? `Round ${shift.round}${detail.shifts?.length > 1 ? ` of attempt ${detail.shifts.length}` : ''}` : '';
+  const roles = new Map();
+  for (const run of detail.runs || []) roles.set(run.role || 'agent', (roles.get(run.role || 'agent') || 0) + 1);
+  const value = view && view.roles !== 'No agent Runs yet' ? view.roles : [...roles].map(([role, total]) => `${role} ×${total}`).join(' · ');
+  if (!value) return quiet('Roles', 'No Runs yet', round);
+  return { label: 'Roles', value, detail: round, text: true };
+}
+
+function pullRequestFact(detail, view) {
+  const url = safeUrl(view?.pr?.url || prLink(detail));
+  const number = view?.pr?.number ?? pullRequestPath.exec(url)?.[1];
+  if (!number && !url) return quiet('Pull request', 'None yet', detail.item.state === 'leased' ? 'The writer opens it' : '');
+  const link = url ? `<a class="work-inline-link" href="${escape(url)}" target="_blank" rel="noopener noreferrer" data-link-out="pr">View on the forge${icon('external')}${newTab}</a>` : '';
+  return { label: 'Pull request', value: number ? `#${number}` : linkLabel(url), detailHtml: [view?.pr ? escape(view.pr.state.label) : '', link].filter(Boolean).join(' · ') };
+}
+
+function checksFact(detail, view) {
+  if (!view?.pr) return prLink(detail) ? quiet('Checks', 'Not reported', 'The forge sent no CI state') : quiet('Checks', 'No pull request yet');
+  if (!view.pr.ci) return quiet('Checks', 'Not reported', 'The forge sent no CI state');
+  return { label: 'Checks', value: view.pr.ci.label, tone: view.pr.ci.tone, icon: view.pr.ci.glyph, text: true };
+}
+
+function changeFact(view) {
+  if (!view) return quiet('Change', 'Not reported');
+  if (!view.diff.known) return quiet('Change', view.diff.value);
+  return { label: 'Change', value: `${view.diff.addText} ${view.diff.delText}`, detail: [view.diff.filesText, view.diff.partial ? 'some pull requests not measured' : ''].filter(Boolean).join(' · ') };
+}
+
+function approvalFact(view) {
+  if (!view?.steward.signed) return quiet('Approval', 'No person yet', 'Nobody merged or approved it');
+  return { label: 'Approval', value: view.steward.name, detail: view.steward.detail, text: true };
+}
+
+const flowKeys = new Set(['leadTime', 'cycleTime', 'timeToStart', 'firstFeedback', 'blocked', 'estimate', 'timeToProduction', 'openToMerge', 'complexity']);
+
+/**
+ * The facts of the status panel, in three labelled groups: the agent work (spend, tokens, run time, Roles that ran), the
+ * change (pull request, checks, diff, approval) and its flow (lead, cycle and the other times Unfold counted). Each
+ * fact is a `ui.stat` option object. `card` is the Work Item's delivery facts as Unfold assembled them, or null while
+ * they load or when Ploeg sends none; the agents' group then reads Ploeg's own records.
+ */
+export function statusFacts(detail, card, { now = Date.now() } = {}) {
+  const view = card && String(card.workItemId) === detail.item.id ? cardView(card, { now }) : null;
+  const tokens = view?.tokens.known ? { label: 'Tokens', value: view.tokens.value, detail: view.tokens.detail } : quiet('Tokens', detail.demo ? 'None' : view ? view.tokens.value : 'Not reported', detail.demo ? 'Demo · no model calls' : '');
+  const flow = (view?.kpis.headline || []).filter(entry => flowKeys.has(entry.key)).map(entry => ({ label: entry.label, value: entry.value, detail: [entry.working ? `${entry.working} working` : '', entry.detail].filter(Boolean).join(' · ') }));
+  return [
+    { id: 'agents', label: 'Agent work', facts: [spendFact(detail, card, now), tokens, runTimeFact(detail, view, now), rolesFact(detail, view)] },
+    { id: 'change', label: 'Change', facts: [pullRequestFact(detail, view), checksFact(detail, view), changeFact(view), approvalFact(view)] },
+    ...(flow.length ? [{ id: 'flow', label: 'Flow', facts: flow }] : []),
+  ];
+}
+
+/**
+ * The status panel that heads the Work Item detail, across the full content width: one headline with the state and
+ * what the review shows, the primary action, and every figure that says where the work stands, grouped by
+ * `statusFacts`.
+ */
+export function statusMarkup(detail, model, { reason = null, plan = null } = {}) {
+  const primary = plan?.primary || '';
+  const groups = statusFacts(detail, model.card, { now: model.now }).map(group => `<div class="work-status-group" role="group" aria-labelledby="work-status-${group.id}"><h4 class="work-status-label overline" id="work-status-${group.id}">${escape(group.label)}</h4><div class="stat-row work-status-stats">${group.facts.map(fact => ui.stat(fact)).join('')}</div></div>`).join('');
+  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${groups}</section>`;
+}
+
+/**
+ * The live view at the head of a Work Item page while the `work.live-view` flag is on: the fold strip, the live
+ * sentence and the flight path, from the detail and the running Run's transcript when its panel has loaded it, then
+ * the questions answered from the record. Its health is the running Run's entry from Unfold's health route, the one
+ * the Run row's badge shows, so the two never disagree; its decider tripwire hits are the running Run's hits from
+ * Unfold's tripwire route, the ones its Run body lists. Its estimate is `landingEstimate` over the Team's earlier
+ * Runs that opened a pull request, `model.landingHistory`, with the AI judge's forecast from the health entry added.
+ */
+function liveOf(detail, model) {
+  const running = [...(detail.runs || [])].reverse().find(run => run.state === 'running');
+  const entry = running ? model.runTranscripts?.get?.(String(running.id)) : null;
+  const entries = entry?.entries ?? [];
+  const transcript = entries.length ? foldTranscript(entries, { known: entry.trimmed ? null : 0 }).items : [];
+  const missing = entry?.data?.available === false ? (entry.data.reason === 'demo' ? 'demo' : 'unsupported') : !entries.length && entry?.error ? 'failed' : null;
+  const health = running ? model.runHealth?.get?.(String(running.id)) ?? null : null;
+  const tripwire = running ? (model.tripwire?.data?.hits ?? []).filter(hit => String(hit.runId) === String(running.id)) : [];
+  const now = model.now ?? Date.now();
+  const estimate = withJudgeEta(model.landingHistory ? landingEstimate({ history: model.landingHistory, run: running, now }) : null, health?.data?.judge, { run: running, now });
+  return liveModel({ detail, transcript, entries, health, tripwire, estimate, transcriptKnown: entries.length > 0, transcriptMissing: missing, transcriptRunId: running ? String(running.id) : undefined, now });
+}
+
+export function liveViewMarkup(detail, model) {
+  const live = liveOf(detail, model);
+  return `<section class="card work-live lv" aria-label="Live view">${foldStrip(live)}${nowLine(live)}${needsContainment(live) ? containmentPanel(live) : ''}${flightPath(live, { id: `work-live-flight-${detail.item.id}` })}${answers(live, { layout: 'chips', ask: false })}</section>`;
+}
+
+/**
+ * The Work Item on its one page, the `work.unified` Labs flag: one view of the Work Item, the session that started it,
+ * its Asks, context and linked sessions, drawn by `workPage`. Every Run in the log opens in place to the same body as
+ * on the current page, with what the agent did and its pod logs. `model.session` carries the session's own parts.
+ */
+export function onePageMarkup(detail, model, { primary = '', decision, account } = {}) {
+  const stream = model.stream && String(model.stream.workItemId) === String(detail.item.id) ? model.stream : null;
+  const view = workView({ live: liveOf(detail, model), detail, asks: model.asksEnabled === false ? null : model.asks, context: model.context, linked: model.linkedSessions, sessions: model.sessions, viewer: model.userName || 'You', canOperate: model.canAddContext !== false, stream });
+  const context = { demo: detail.demo, now: model.now, live: !stopped.has(detail.item.state), detail, attempts: runAttempts(detail.runs || []), grafanaUrl: model.grafanaUrl, logs: model.runLogs, transcripts: model.runTranscripts, health: model.runHealth };
+  const runs = new Map((detail.runs || []).map(run => [String(run.id), run]));
+  const runDetail = id => { const run = runs.get(id); return run ? runBody(run, context) : ''; };
+  const cancel = model.canCancel && canStop(detail) ? { busy: Boolean(model.cancelBusy) } : null;
+  const takeControl = takeOverMarkup(detail, { viewer: model.userId ? { id: model.userId, role: model.userRole } : null, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null });
+  const extras = { primary, runDetail, runTone: runResult, cancel, ...(takeControl ? { takeControl } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
+  return workPage(view, extras, text => markdown(text, { baseLevel: 3 }));
+}
+
+/** The Work Item detail: header, stages, the status panel with every figure and the primary action, the writer's problem and solution, the decision box (with the question it waits on, if any), the Reviewers disagree card when a shadow reviewer disagreed, the Reviewer findings card with the writer's answers, the Trace this bug panel when Ploeg traced anything, the brief, Rounds and Runs, who did what, activity, technical details and, on phones, the action bar. */
+export function detailMarkup(recordedDetail, model) {
+  const detail = reconcileDetail(recordedDetail, model.sessions);
   const reason = detailReason(detail);
   const item = detail.item;
   let primary = '';
@@ -1232,28 +1721,36 @@ export function detailMarkup(detail, model) {
     plan = decisionPlan(detail, model, reason);
     primary = plan.primary;
   } else if (item.state === 'awaiting_review') {
-    plan = reviewPlan(detail);
+    plan = reviewPlan(detail, model.card);
     primary = plan.primary;
   }
-  const card = cardSectionMarkup(detail, model, { reason, plan });
+  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${onePageMarkup(detail, model, { primary, decision: `${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: `${accountMarkup(detail)}${linkedWorkMarkup(detail, model)}` })}</article>`;
+  const status = statusMarkup(detail, model, { reason, plan });
   let decision;
   if (reason) decision = needsYouBox(detail, model, reason, plan);
-  else if (item.state === 'awaiting_review') decision = reviewBox(detail, model, plan, { hero: Boolean(card) });
+  else if (item.state === 'awaiting_review') decision = reviewBox(detail, model, plan);
+  else if (model.flags?.['work.live-view'] === true && item.state === 'leased') decision = '';
   else decision = statusBox(detail, model);
   const parts = [
     headerMarkup(detail, model, reason),
-    stagesMarkup(detail, model),
+    model.flags?.['work.live-view'] === true ? liveViewMarkup(detail, model) : stagesMarkup(detail, model),
     model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : '',
     cancelResultMarkup(model),
-    card,
+    status,
     accountMarkup(detail),
     decision,
+    disagreementsMarkup(detail),
+    findingsMarkup(detail),
+    model.asksEnabled === false ? '' : askMarkup(detail, model),
     deliveryMarkup(detail, model),
     model.trace && model.trace.workItemId === item.id ? traceMarkup(model.trace, { now: model.now, busy: model.traceBusy, result: model.traceResult }) : '',
     sessionsMarkup(detail, model.sessions),
+    linkedSessionsMarkup(detail, model.linkedSessions, { now: model.now, canChange: model.userRole !== undefined }),
+    linkedWorkMarkup(detail, model),
     briefMarkup(detail, model),
     contextMarkup(detail, model),
     storyMarkup(detail, model),
+    workActionsMarkup(detail, model),
     eventsMarkup(detail, model),
     technicalMarkup(detail),
     primary ? `<div class="work-sticky-actions" role="group" aria-label="Next step">${primary}</div>` : '',
@@ -1280,9 +1777,9 @@ function demoMarkup(model) {
 
 /**
  * The whole Work page body for `model`: the demo note, the toolbar (Team and lane), a partial-data notice,
- * the list, and the Work Item detail beside it (wide) or instead of it (narrow).
+ * the list, and the Work Item detail in place of it.
  * `model` = { data, lane, lanePending (the lane waits for the open Work Item's state), team, teams, loading, refreshing,
- * loadingMore, detailId, detail, detailLoading, detailError, listHref, canCancel, cancelBusy, cancelResult, briefOpen,
+ * loadingMore, detailId, detail, detailLoading, detailError, listHref, canCancel, agentsWindow, cancelBusy, cancelResult, briefOpen,
  * sessions, userId, trackerUrl, reviewFacts, demoMode, now, card, trace, traceBusy, traceResult }.
  */
 export function workMarkup(model) {
@@ -1312,11 +1809,11 @@ export function checkoutDialogMarkup(detail, card, { origin = '' } = {}) {
   const target = checkoutTarget(detail, card);
   if (!target) return '';
   const repo = `${target.owner}/${target.repo}`;
-  const command = checkoutCommand(target.branch);
+  const command = checkoutCommand(target.branch, 'origin', target.repo.split('/').at(-1));
   const link = checkoutLink(detail.item.id, origin);
   const facts = ui.dl([['Branch', `<span class="mono">${escape(target.branch)}</span>`], ['Repository', `${escape(repo)}${target.baseBranch ? ` <span class="subtle">→ ${escape(target.baseBranch)}</span>` : ''}`]], { rows: true });
-  const editor = `<div class="work-checkout-part"><a class="button primary" href="${escape(link)}">${icon('external')}<span class="button-label">Open in VS Code</span></a><p class="meta">${escape(`Needs the Unfold extension, connected to this workbench, and a clone of ${repo} open in VS Code. It asks before it switches branches.`)}</p></div>`;
-  const terminal = `<div class="work-checkout-part"><p>${escape(`Or, in a terminal in your clone of ${repo}:`)}</p><pre class="work-checkout-command mono">${escape(command)}</pre>${ui.button({ label: 'Copy command', icon: 'copy', variant: 'secondary', action: 'work-copy-command', data: { value: command } })}</div>`;
+  const editor = `<div class="work-checkout-part"><a class="button primary" href="${escape(link)}">${icon('external')}<span class="button-label">Open in VS Code</span></a><p class="meta">${escape(`Needs the Unfold extension, connected to this workbench, and a clone of ${repo} open in VS Code. It asks first, then adds a worktree for the branch beside that clone and opens it in a new window. Your clone stays on its branch.`)}</p></div>`;
+  const terminal = `<div class="work-checkout-part"><p>${escape(`Or, in a terminal in your clone of ${repo}, to add a worktree beside it:`)}</p><pre data-private class="work-checkout-command mono">${escape(command)}</pre>${ui.button({ label: 'Copy command', icon: 'copy', variant: 'secondary', action: 'work-copy-command', data: { value: command } })}</div>`;
   return `<form method="dialog" class="work-checkout-form"><header class="dialog-header"><h2 id="confirm-title">Check out this branch</h2><button type="submit" class="button ghost icon-only sm" value="close" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p><strong>${escape(detail.item.title || `Work Item ${detail.item.id}`)}</strong> <span class="subtle">${escape(workItemRef(detail.item))}</span></p>${facts}${editor}${terminal}</div><footer class="dialog-footer"><button type="submit" class="button secondary" value="close" autofocus>Close</button></footer></form>`;
 }
 
@@ -1327,7 +1824,7 @@ export function cancelDialogMarkup(detail, { demo = false } = {}) {
   const pending = detail.runs.filter(run => run.state === 'pending').length;
   const tracker = trackerName(item.provider) || 'its tracker';
   const open = shift && !shift.closedAt;
-  const consequences = [['x-circle', open ? 'Withdraws the Work Item and closes its open Shift.' : 'Withdraws the Work Item.']];
+  const consequences = [['x-circle', open ? 'Withdraws the Work Item and closes its open attempt.' : 'Withdraws the Work Item.']];
   if (running || pending) {
     consequences.push(['pause-circle', running ? `Stops ${plural(running, 'running Run')}${pending ? ` and cancels ${plural(pending, 'waiting Run')}` : ''}.` : `Cancels ${plural(pending, 'waiting Run')}.`]);
     consequences.push(['lock', 'Blocks the model keys of those Runs, so they cannot spend more.']);
