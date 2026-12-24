@@ -242,8 +242,10 @@ for (const { path, unready } of [{ path: 'with a repository that needs a readine
   assert.equal(line(taken, 'first-pull-request').status, 'pending');
   Object.assign(task, { state: 'awaiting_review', pullRequest: { url: 'https://github.com/acme/shop/pull/3', openedAt: elapsed(840) } });
   const openPullRequest = { label: 'Open the pull request', href: 'https://github.com/acme/shop/pull/3', kind: 'link', external: true };
+  const clocks = await call('/api/onboarding/clocks?refresh=1');
+  const clock = (seconds: number) => ({ count: 1, p50: seconds, p90: seconds });
+  assert.deepEqual(clocks.body, { targetSeconds: 900, started: 1, waitingSince: null, agent: clock(unready ? 420 : 840), task: { ready: unready ? null : clock(840), afterReadiness: unready ? clock(840) : null } }, 'Insights stops the second clock itself, without a visit to the checklist');
   assert.deepEqual(line(await checklist(true), 'first-pull-request').action, openPullRequest, 'stage 11: its Run opened a pull request');
-  assert.deepEqual(line(await checklist(true), 'first-pull-request').action, openPullRequest, 'and a later read still links it');
 
   assert.deepEqual(world.vendorCalls, [], 'Unfold itself never called ClickUp: Ploeg holds the member token and reads the List');
 

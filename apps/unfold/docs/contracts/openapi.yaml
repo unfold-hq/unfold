@@ -4206,6 +4206,37 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/onboarding/clocks:
+    get:
+      tags: [Ploeg]
+      operationId: getOnboardingClocks
+      summary: 'How long onboarding took to a first pull request'
+      description: 'Seconds from the start of onboarding to the first agent pull request of any kind and to the first pull request for a tracker task, over the Tenants that got there, as a nearest-rank median and 90th percentile. The task clock is split by whether a readiness pull request, which a person reviews and merges, came first. A clock no Tenant stopped is null. While a clock still runs, the call reads the checklist once to see whether Ploeg opened the pull request since. Only for a person who manages the Tenant.'
+      x-unfold-role: admin
+      parameters:
+        - $ref: '#/components/parameters/Refresh'
+      responses:
+        '200':
+          description: '`{targetSeconds, started, waitingSince, agent, task}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [targetSeconds, started, waitingSince, agent, task]
+                properties:
+                  targetSeconds: { type: integer, description: 'The goal for the median time to the first agent pull request.' }
+                  started: { type: integer, description: 'Tenants that started onboarding.' }
+                  waitingSince: { type: [string, 'null'], description: 'When the Tenant that waits longest for its first agent pull request started.' }
+                  agent: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/ClockSpread' }] }
+                  task:
+                    type: object
+                    required: [ready, afterReadiness]
+                    properties:
+                      ready: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/ClockSpread' }] }
+                      afterReadiness: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/ClockSpread' }] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/onboarding/clickup:
     get:
       tags: [Ploeg]
@@ -9096,6 +9127,13 @@ components:
         prepareAvailable: { type: boolean }
         repository: { type: object, description: 'The stored repository, after a registration.' }
         waitsFor: { type: object, description: 'For a refusal a later Ploeg release lifts, such as GitLab''s `capability_missing`: the record and the release that adds it, null while unreleased.', properties: { record: { type: string }, release: { type: [string, 'null'] } } }
+    ClockSpread:
+      type: object
+      required: [count, p50, p90]
+      properties:
+        count: { type: integer, description: 'Tenants that stopped this clock.' }
+        p50: { type: integer, description: 'Seconds, nearest rank.' }
+        p90: { type: integer, description: 'Seconds, nearest rank.' }
     SpendCapConfirmation:
       type: object
       description: 'An Admin''s confirmation of a Team''s spend cap: the cap in US dollars per UTC period as Ploeg reported it, who confirmed it and when.'

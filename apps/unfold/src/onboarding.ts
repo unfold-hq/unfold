@@ -4,6 +4,7 @@ import { runtimeRepositories, type PloegWorkTarget } from './ploeg-connection-ap
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import type { ReadinessLines } from './readiness-prepare.ts';
 import type { FirstTaskLines } from './first-task.ts';
+import { onboardingClocks, type OnboardingClocks, type TenantClocks } from './onboarding-clocks.ts';
 import { defaultTenant } from './tenancy.ts';
 import type { AppConfig, InsightEvent, User } from './types.ts';
 
@@ -80,7 +81,7 @@ export type TeamBudget = { team: string; spendCap?: TeamSpendCap | null; confirm
 /** A confirmation as the checklist shows it: who confirmed it only to someone who manages the Tenant. */
 export type ShownConfirmation = Omit<CapConfirmation, 'by'> & { by?: CapConfirmation['by'] };
 
-type StepState = { startedAt?: string; lines: Record<string, LineStatus>; completed: string[]; refused: string[]; optIn: OptInRefusal[]; firstAgent?: { at: string; kind: 'readiness' | 'task' }; firstTask?: string; firstTaskItem?: string; caps?: Record<string, CapConfirmation> };
+type StepState = TenantClocks & { lines: Record<string, LineStatus>; completed: string[]; refused: string[]; optIn: OptInRefusal[]; firstTaskItem?: string; caps?: Record<string, CapConfirmation> };
 type StateStore = { getSecret<T>(id: string): T | undefined; setSecret(id: string, value: unknown): void };
 type PloegReads = {
   connections(user: User, fresh?: boolean): Promise<PloegConnections>;
@@ -284,6 +285,17 @@ export class Onboarding {
   clocks(): { startedAt?: string; firstTaskItem?: string } {
     const { startedAt, firstTaskItem } = this.read();
     return { ...(startedAt ? { startedAt } : {}), ...(firstTaskItem ? { firstTaskItem } : {}) };
+  }
+
+  /**
+   * The two clocks for Insights, for someone who manages the Tenant. While one still runs it reads the checklist once,
+   * so a pull request Ploeg opened since the last visit counts, at the time Ploeg recorded.
+   */
+  async measure(user: User, fresh = false): Promise<OnboardingClocks> {
+    if (!this.manages(user)) throw new PloegError(403, 'forbidden', 'Only an administrator reads how long onboarding took.');
+    const state = this.read();
+    if (state.startedAt && !state.firstTask) await this.checklist(user, fresh);
+    return onboardingClocks([this.read()]);
   }
 
   /**

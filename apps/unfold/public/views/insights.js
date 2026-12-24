@@ -37,6 +37,13 @@ async function loadEconomics(fresh) {
   if (ploegVisible('insights')) renderInsights();
 }
 
+async function loadOnboarding(fresh) {
+  if (state.bootstrap?.user?.role !== 'admin') return;
+  const view = state.ploegSummary;
+  try { view.onboarding = await api(`/api/onboarding/clocks${fresh ? '?refresh=1' : ''}`); } catch { return; }
+  if (ploegVisible('insights')) renderInsights();
+}
+
 async function loadDeliveries(fresh) {
   const view = state.ploegSummary;
   const window = view.window;
@@ -63,6 +70,7 @@ async function load(fresh) {
   renderInsights();
   void loadEconomics(fresh);
   void loadDeliveries(fresh);
+  void loadOnboarding(fresh);
   try {
     const data = await api(summaryPath(view, fresh));
     if (request !== state.ploegRequest) return;
