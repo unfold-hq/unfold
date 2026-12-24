@@ -1028,6 +1028,16 @@
           "mcp": "not exposed"
         },
         {
+          "value": "operator.note.added",
+          "label": "Left a note for the agents",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "operator.note.consumed",
+          "label": "A Run was briefed with the note",
+          "mcp": "not exposed"
+        },
+        {
           "value": "delivery.candidate_admitted",
           "ploegTerm": "Delivery Candidate",
           "label": "Delivery candidate admitted",

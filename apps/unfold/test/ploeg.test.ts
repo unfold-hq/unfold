@@ -1074,7 +1074,7 @@ test('context files go through an authenticated, CSRF-guarded, role- and team-sc
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
       calls.push({ method: req.method!, path: req.url!, actor: req.headers['x-ploeg-actor'] as string, acting: req.headers['x-ploeg-acting-user'] as string, type: req.headers['content-type'], body: Buffer.concat(chunks) });
-      if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ context: [contextItem({ phase: 'before_start' }), contextItem({ id: 'ctx_ff' })] })); return; }
+      if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ context: [contextItem({ phase: 'before_start' }), contextItem({ id: 'ctx_ff', addedBy: 'another-consumer' })] })); return; }
       if (answer.body === null) { res.writeHead(answer.status).end(); return; }
       res.writeHead(answer.status, { 'content-type': 'application/json' }).end(JSON.stringify(answer.body));
     });
@@ -1084,9 +1084,9 @@ test('context files go through an authenticated, CSRF-guarded, role- and team-sc
   t.after(() => server.close());
   const password = randomBytes(24).toString('hex');
   server.app.store.addUser({ id: 'watcher', name: 'watcher', role: 'viewer', passwordHash: await hashPassword(password) });
-  server.app.store.addUser({ id: 'op', name: 'op', role: 'operator', passwordHash: await hashPassword(password) });
+  server.app.store.addUser({ id: 'op', name: 'Robin', role: 'operator', passwordHash: await hashPassword(password) });
   const watcher = await login(server.url, 'watcher', password);
-  const op = await login(server.url, 'op', password);
+  const op = await login(server.url, 'Robin', password);
   const file = Buffer.from('# Notes\n\nThe API moved to v2.\n');
   const upload = async (id: string, query: Record<string, string>, session?: { cookie: string }, options: { body?: Uint8Array<ArrayBuffer>; type?: string; csrf?: boolean } = {}) => {
     const response = await fetch(`${server.url}/api/ploeg/work-items/${id}/context?${new URLSearchParams(query)}`, { method: 'POST', body: options.body ?? file, headers: { 'content-type': options.type ?? 'application/octet-stream', ...(options.csrf === false ? {} : { 'x-unfold-request': '1' }), ...(session ? { cookie: session.cookie } : {}) } });
@@ -1111,7 +1111,7 @@ test('context files go through an authenticated, CSRF-guarded, role- and team-sc
 
   const added = await upload('101', { name: 'brief notes.md', note: 'Use the new API & keep it' }, op);
   assert.equal(added.status, 201, JSON.stringify(added.body));
-  assert.deepEqual(added.body, { context: contextItem(), created: true, demo: false });
+  assert.deepEqual(added.body, { context: contextItem({ addedBy: 'Robin' }), created: true, demo: false }, 'the page names the person instead of the account id');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, 'POST');
   assert.equal(calls[0].path, '/api/v1/operator/work-items/101/context?name=brief%20notes.md&note=Use%20the%20new%20API%20%26%20keep%20it');
@@ -1129,7 +1129,7 @@ test('context files go through an authenticated, CSRF-guarded, role- and team-sc
   const listed = await request(server.url, '/api/ploeg/work-items/101/context', op);
   assert.equal(listed.status, 200, listed.text);
   assert.equal(listed.body.demo, false);
-  assert.deepEqual(listed.body.context.map((entry: { id: string; phase: string }) => [entry.id, entry.phase]), [['ctx_0a1b2c', 'before_start'], ['ctx_ff', 'while_steering']]);
+  assert.deepEqual(listed.body.context.map((entry: { id: string; phase: string; addedBy: string }) => [entry.id, entry.phase, entry.addedBy]), [['ctx_0a1b2c', 'before_start', 'Robin'], ['ctx_ff', 'while_steering', 'another-consumer']]);
   assert.equal(calls.at(-1)!.method, 'GET');
   assert.equal(calls.at(-1)!.actor, undefined, 'a read carries no acting user');
   assert.equal((await request(server.url, '/api/ploeg/work-items/101/context', watcher)).status, 200, 'a viewer in the Team can read the context');

@@ -37,7 +37,7 @@ import { PloegAttribution } from './ploeg-attribution.ts';
 import { CardService, importStatusLine } from './cards/service.ts';
 import { CardStore } from './cards/card-store.ts';
 import { rarityShown } from './cards/settings.ts';
-import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegDecision, type PloegState } from './ploeg.ts';
+import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegState } from './ploeg.ts';
 import type { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
 import { DeliveryService } from './delivery.ts';
 import { isEconomicsWindow, readDeliveryEconomics } from './delivery-economics.ts';
@@ -448,6 +448,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     admittedAccount(identity, () => fault(403, 'exchange_unknown_person', 'The identity provider turned this person\'s account off, so Unfold does not create one.'));
     console.log(JSON.stringify({ level: 'info', event: 'editor.provisioned', actor: identity.id, role: identity.role }));
   };
+  const namedContext = (item: PloegContextItem): PloegContextItem => ({ ...item, addedBy: store.getUser(item.addedBy)?.name ?? item.addedBy });
   const mcpPerson = (id: string) => { const record = store.getUser(id); return record && lifecycle.admit({ id }) ? signedInUser(record) : undefined; };
   const mcpEvents = new McpEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: user => flags.getBooleanValue('mcp.events', false, flagContext(user)), allowsTeam: (user, team) => ploeg.allows(user, team), findUser: mcpPerson, baseUrl: config.baseUrl });
   const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: tenant => flags.getBooleanValue('events.webhooks', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }), ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', sink: (event, source, facts, at) => mcpEvents.sink(event, source, facts, at) });
@@ -1360,7 +1361,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
                 const commandId = data.commandId === undefined ? randomUUID() : text(data.commandId, 'Command id', 128);
                 if (restart[2] === 'requeue') {
                   const expectedState = text(data.expectedState, 'Expected state', 32);
-                  if (!['needs_human', 'stale'].includes(expectedState)) fault(400, 'ploeg_requeue', 'Ploeg restarts only a Work Item that needs you or went stale.');
+                  if (!['needs_human', 'stale', 'awaiting_review'].includes(expectedState)) fault(400, 'ploeg_requeue', 'Ploeg restarts only a Work Item that needs you, went stale or waits for review.');
+                  if (expectedState === 'awaiting_review' && !(typeof data.note === 'string' && data.note.trim())) fault(400, 'ploeg_requeue', 'Say what is not right yet when you send work back.');
                   return json(res, 200, sanitize(await ploeg.requeue(user, restart[1], { commandId, expectedState: expectedState as PloegState, ...(typeof data.note === 'string' && data.note.trim() ? { note: data.note } : {}), ...(data.resume === true ? { resume: true } : {}) })));
                 }
                 const note = text(data.text, 'Note', 4096);
@@ -1371,7 +1373,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               if (context) {
                 const input = contextInput(url.searchParams.get('name'), url.searchParams.get('note') ?? undefined);
                 const added = await ploeg.addContext(user, context[1], input.name, input.note, await upload(req, contextUploadLimit, 'context_too_large'));
-                return json(res, added.created ? 201 : 200, sanitize(added));
+                return json(res, added.created ? 201 : 200, sanitize({ ...added, context: namedContext(added.context) }));
               }
               const data = await body(req);
               if (decision) return json(res, 200, sanitize(await ploeg.decide(user, decision[1], decision[2] as PloegDecision, typeof data.reason === 'string' ? data.reason : '')));
@@ -1433,7 +1435,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (candidates) return json(res, 200, sanitize(await ploeg.crackCandidates(user, candidates[1], fresh)));
             const cracks = /^\/api\/ploeg\/work-items\/([^/]+)\/cracks$/.exec(path);
             if (cracks) return json(res, 200, sanitize(await ploeg.cracks(user, cracks[1], fresh)));
-            if (context) return json(res, 200, sanitize(await ploeg.listContext(user, context[1], fresh)));
+            if (context) {
+              const listed = await ploeg.listContext(user, context[1], fresh);
+              return json(res, 200, sanitize({ ...listed, context: listed.context.map(namedContext) }));
+            }
             const match = /^\/api\/ploeg\/work-items\/([^/]+)$/.exec(path);
             if (match) return json(res, 200, sanitize(await ploeg.detail(user, match[1], fresh)));
             fault(404, 'not_found', 'Ploeg operator view not found.');

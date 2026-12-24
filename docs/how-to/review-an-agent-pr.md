@@ -86,9 +86,11 @@ Both paths need a forge provider (`PLOEG_FORGEJO_URL` or `PLOEG_GITLAB_URL`) and
 
 ## Send it back
 
-If the Team sets `forgeFollowUps.reworkOnChangesRequested`, submit a review on the forge that **requests changes** and put what you want in the review body. Ploeg queues the Work Item again. The new Shift works the same branch, and its writer receives your review body as a finding. With an empty body, the writer is told to read the review's line comments on the pull request instead ([forge_followup.go](../../apps/ploeg/pkg/httpapi/forge_followup.go)). If a Shift is still running, its plan finishes first and then runs a fix Round for your review. Only Forgejo reviews are classified today. A plain comment or an approval sends nothing back.
+From Unfold: open the Work Item, press **Send back** in **Ready for your review** and say what is not right yet. Ploeg starts a new attempt from Round 1, its Runs read what you wrote, and the writer continues on the same pull request. The attempt spends from the Team's budget. The button is there for an operator or administrator while a pull request waits for review.
 
-Without that switch, or on GitLab, ask for another attempt this way:
+On the forge: if the Team sets `forgeFollowUps.reworkOnChangesRequested`, submit a review on the forge that **requests changes** and put what you want in the review body. Ploeg queues the Work Item again. The new Shift works the same branch, and its writer receives your review body as a finding. With an empty body, the writer is told to read the review's line comments on the pull request instead ([forge_followup.go](../../apps/ploeg/pkg/httpapi/forge_followup.go)). If a Shift is still running, its plan finishes first and then runs a fix Round for your review. Only Forgejo reviews are classified today. A plain comment or an approval sends nothing back.
+
+In the tracker, ask for another attempt this way:
 
 1. Put the requested changes in the ticket description. The writer sees only the title, description and findings from earlier Rounds of the current Shift ([prompt.go](../../apps/ploeg/pkg/taskprompt/prompt.go)).
 2. Remove the assignee and assign it again. A new assignment of a `done`, `awaiting_review`, `needs_human` or `stale` Work Item re-queues it with its attempts reset ([store.go](../../apps/ploeg/pkg/store/store.go)). The new Shift reuses the branch, and the writer is told to push to the open pull request instead of opening a second one ([prompt.go](../../apps/ploeg/pkg/taskprompt/prompt.go)).

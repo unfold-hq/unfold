@@ -5966,8 +5966,8 @@ paths:
     post:
       tags: [Ploeg]
       operationId: requeueWorkItem
-      summary: 'Restart a Work Item that needs you or went stale'
-      description: '400 `ploeg_requeue` for another state; with `resume`, 409 `question_unanswered` or `nothing_to_resume`.'
+      summary: 'Restart a Work Item that needs you or went stale, or send one that waits for review back'
+      description: '400 `ploeg_requeue` for another state, or for `awaiting_review` without a `note`; with `resume`, 409 `question_unanswered` or `nothing_to_resume`.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -5982,7 +5982,7 @@ paths:
               required: [expectedState]
               properties:
                 commandId: { type: string, maxLength: 128 }
-                expectedState: { type: string, enum: [needs_human, stale] }
+                expectedState: { type: string, enum: [needs_human, stale, awaiting_review] }
                 note: { type: string }
                 resume: { type: boolean }
       responses:

@@ -431,6 +431,14 @@ async function clickupFixture(t: TestContext) {
   return { state, server, token, operator, status, revision, handOff, takeBack, writes };
 }
 
+test('a ClickUp task no Team has a tracker user for says to assign Ploeg’s own account there', { timeout: testTimeout(15_000) }, async t => {
+  const f = await clickupFixture(t);
+  f.state.teams = [['silver', []], ['bronze', []]];
+  const status = await f.status();
+  assert.deepEqual([status.teams, status.handoff.allowed], [[], false]);
+  assert.match(status.handoff.reason, /Assign the task to Ploeg’s own account in ClickUp instead\.$/);
+});
+
 test('a ClickUp source run by Ploeg hands off, and a List pinned to a team offers only that team', { timeout: testTimeout(15_000) }, async t => {
   const f = await clickupFixture(t);
   const sources = await request(f.server.url, '/api/task-sources', { cookie: f.operator.cookie });

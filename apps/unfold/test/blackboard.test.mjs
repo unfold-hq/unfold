@@ -172,7 +172,7 @@ test('the answer and note dialogs say what they do and cost, from what Ploeg rep
   const stuck = demoDetail('111');
   assert.match(answerDialogMarkup({ ...stuck, demo: false }, waitingQuestion(stuck, detailReason(stuck))), /Ploeg opens a new attempt/);
   assert.match(answerDialogMarkup(detail, [typed], { demo: true }), /Not available in the demo[^]*disabled/);
-  assert.match(noteDialogMarkup(detail), /data-form="work-note"[^]*The running Run does not see it/);
+  assert.match(noteDialogMarkup(detail), /data-form="work-note"[^]*The Run working now can read it before it finishes/);
   assert.equal(noteAction({ state: 'needs_human' }, { canWrite: true }), '');
   assert.equal(noteAction({ state: 'queued' }, { canWrite: false }), '');
   for (const state of ['queued', 'leased', 'active']) assert.match(noteAction({ state }, { canWrite: true }), /data-action="work-note-open"/);

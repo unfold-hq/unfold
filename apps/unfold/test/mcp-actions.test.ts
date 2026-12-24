@@ -92,7 +92,7 @@ const workCases = [
   { tool: 'unfold_reject_work', args: { id: '106', reason: 'Covered by DEMO-5 already' }, kind: 'reject', message: /^Reject Work Item 106 ".*"\? Ploeg withdraws the proposal with your reason; nothing runs and nothing is spent\. Reason: Covered by DEMO-5 already$/ },
   { tool: 'unfold_stop_work', args: { id: '102' }, kind: 'cancel', message: /^Stop Work Item 102 "Prepare a regression investigation", now leased\? Ploeg withdraws it, stops its running Runs and blocks their model keys, so nothing more is spent\. The \$\d+\.\d\d spent so far stays spent\.$/ },
   { tool: 'unfold_retry_work', args: { id: '101', note: 'Use the rounding fixture' }, kind: 'requeue', message: /^Restart Work Item 101 ".*" from Round 1 with your note\? Ploeg opens a new attempt that spends from Team delivery's budget, up to \$3\.00 like the last attempt\. Note: Use the rounding fixture$/ },
-  { tool: 'unfold_add_note', args: { id: '102', text: 'Check negative totals too' }, kind: 'notes', message: /^Leave this note on Work Item 102 ".*" for its next Run\? The running Run does not see it, and the note costs nothing by itself\. Note: Check negative totals too$/ },
+  { tool: 'unfold_add_note', args: { id: '102', text: 'Check negative totals too' }, kind: 'notes', message: /^Leave this note on Work Item 102 ".*" for its next Run\? The Run working now can read it before it finishes, and the note costs nothing by itself\. Note: Check negative totals too$/ },
 ] as const;
 
 test('each Work Item action over stdio calls Unfold\'s route only after the person accepts, and leaves an Action Record with the client and the agreed text', async t => {
@@ -336,6 +336,9 @@ test('POST /api/ploeg/work-items/:id/requeue and /notes call Ploeg as the person
   assert.deepEqual(ploeg.posted.at(-1)!.body, { commandId: 'cmd-1', expectedState: 'needs_human', note: 'Try the fixture' });
   const adminId = server.app.store.getUserByName('admin')!.id;
   assert.equal(ploeg.posted.at(-1)!.headers['x-ploeg-actor'], adminId);
+  const sentBack = await request(server.url, '/api/ploeg/work-items/101/requeue', { method: 'POST', body: { commandId: 'cmd-2', expectedState: 'awaiting_review', note: 'Show the percentage' }, ...admin });
+  assert.equal(sentBack.status, 200, sentBack.text);
+  assert.deepEqual(ploeg.posted.at(-1)!.body, { commandId: 'cmd-2', expectedState: 'awaiting_review', note: 'Show the percentage' });
 
   const noted = await request(server.url, '/api/ploeg/work-items/102/notes', { method: 'POST', body: { text: 'Check negative totals', expectedShiftId: '20' }, ...admin });
   assert.equal(noted.status, 201, noted.text);
@@ -346,6 +349,7 @@ test('POST /api/ploeg/work-items/:id/requeue and /notes call Ploeg as the person
   const posts = ploeg.posted.length;
   for (const [path, body, status] of [
     ['/api/ploeg/work-items/101/requeue', { expectedState: 'leased' }, 400],
+    ['/api/ploeg/work-items/101/requeue', { expectedState: 'awaiting_review', note: ' ' }, 400],
     ['/api/ploeg/work-items/101/requeue', {}, 400],
     ['/api/ploeg/work-items/102/notes', { text: '' }, 400],
     ['/api/ploeg/work-items/102/notes', { text: 'x'.repeat(4097) }, 400],

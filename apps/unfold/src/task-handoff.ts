@@ -5,7 +5,7 @@ import { PloegError, type PloegClient, type PloegItem, type PloegTeam } from './
 import { assigneeHandles, commentOnTask, findTrackerUser, getHandoffTask, handoffNoteFormat, handoffUnsupported, isFixtureSource, lookupProvider, isHeld, setTrackerAssignee, taskProject, TaskError, trackerName, type HeldSource, type TaskSnapshot, type TaskSourceConfig } from './tasks.ts';
 
 export type TaskPloegTeam = { id: string; assignee: string; queueDepth: number; paused: boolean | null; roles: string[]; spendCap?: TeamSpendCap | null };
-export type TaskPloegWorkItem = { id: string; team: string; state: string; attempts: number; updatedAt: string; prUrl?: string; branch?: string; spentUsd?: number; budgetUsd?: number };
+export type TaskPloegWorkItem = { id: string; team: string; state: string; attempts: number; updatedAt: string; closeReason?: string; prUrl?: string; branch?: string; spentUsd?: number; budgetUsd?: number };
 export type TaskPloegStatus = { available: boolean; message?: string; demo: boolean; handoff: { allowed: boolean; reason?: string }; teams: TaskPloegTeam[]; assignedTeams: string[]; workItems: TaskPloegWorkItem[]; fetchedAt: string; warnings?: string[] };
 
 const notStarted = ['queued', 'withdrawn', 'done', 'stale'];
@@ -76,7 +76,7 @@ export class TaskHandoff {
       const link = detail?.checkpoints.filter(checkpoint => checkpoint.prUrl).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.prUrl;
       if (link) links.set(entry.id, link);
     }));
-    const project = (entry: PloegItem): TaskPloegWorkItem => ({ id: entry.id, team: entry.team, state: entry.state, attempts: entry.attempts, updatedAt: entry.updatedAt, ...(links.has(entry.id) ? { prUrl: links.get(entry.id) } : {}), ...(entry.latestShift?.branch ? { branch: entry.latestShift.branch } : {}), ...(entry.latestShift ? { spentUsd: entry.latestShift.spentUsd, budgetUsd: entry.latestShift.budgetUsd } : {}) });
+    const project = (entry: PloegItem): TaskPloegWorkItem => ({ id: entry.id, team: entry.team, state: entry.state, attempts: entry.attempts, updatedAt: entry.updatedAt, ...(links.has(entry.id) ? { prUrl: links.get(entry.id) } : {}), ...(entry.latestShift?.branch ? { branch: entry.latestShift.branch } : {}), ...(entry.latestShift?.closeReason ? { closeReason: entry.latestShift.closeReason } : {}), ...(entry.latestShift ? { spentUsd: entry.latestShift.spentUsd, budgetUsd: entry.latestShift.budgetUsd } : {}) });
     return { items: ordered.map(project), supported: found.supported, ...(found.message ? { message: found.message } : {}) };
   }
 
@@ -90,7 +90,7 @@ export class TaskHandoff {
     const offer = routing.reported ? this.offered(user, source, routing) : { teams: [] };
     const teams = offer.teams;
     const assignedTeams = routing.teams.filter(team => team.assignees.length && onTask(team, task)).map(team => team.id);
-    const reason = user.role === 'viewer' ? 'Viewers cannot hand tasks to Ploeg.' : task.status !== 'open' ? 'Only an open task can be handed to Ploeg.' : !routing.reported ? olderTeams : offer.reason ?? (!teams.length ? 'None of your Ploeg teams has a tracker user to assign.' : undefined);
+    const reason = user.role === 'viewer' ? 'Viewers cannot hand tasks to Ploeg.' : task.status !== 'open' ? 'Only an open task can be handed to Ploeg.' : !routing.reported ? olderTeams : offer.reason ?? (!teams.length ? `None of your Ploeg teams has a tracker user Unfold can assign. Assign the task to Ploeg’s own account in ${trackerName(source)} instead.` : undefined);
     const active = found.items.find(entry => !['withdrawn', 'done', 'stale'].includes(entry.state));
     const message = found.message ?? (active ? `Ploeg team ${active.team} holds this task (${active.state.replace(/_/g, ' ')}).` : assignedTeams.length ? `Handed to Ploeg team ${assignedTeams.join(', ')}; Ploeg has not listed it yet.` : undefined);
     return { available: true, ...(message ? { message } : {}), demo: false, handoff: reason ? { allowed: false, reason } : { allowed: true }, teams: teams.map(team => ({ id: team.id, assignee: team.assignees[0], queueDepth: team.queueDepth, paused: team.paused, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })), assignedTeams, workItems: found.items, fetchedAt: new Date().toISOString() };
