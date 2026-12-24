@@ -1794,7 +1794,7 @@ export class PloegClient {
   async connections(user: User, fresh = false): Promise<PloegConnections> {
     this.connected(user);
     const fetchedAt = new Date().toISOString();
-    const handed = this.taskSources.filter(source => source.executionOwner === 'ploeg');
+    const handed = this.taskSources.filter(source => source.executionOwner === 'ploeg' && !source.held?.binding);
     const unrouted = (boards: PloegConnectionBoard[]) => handed.filter(source => !boards.some(board => board.tracker === source.provider && board.projectId === source.project)).map(source => ({ id: source.id, name: source.name, provider: source.provider, project: source.project }));
     if (this.demo) return { ...structuredClone(ploegDemo.connections), fetchedAt };
     let data: Record<string, unknown>;
