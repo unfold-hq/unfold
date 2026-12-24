@@ -56,11 +56,23 @@ function eventFromRow(row: Record<string, unknown>): Event {
  * A value that is set but malformed throws, so a workbench never silently falls back to a key file on its volume.
  */
 export function storeKeyFromEnvironment(env: Record<string, string | undefined> = process.env): Buffer | undefined {
-  const value = env.UNFOLD_STORE_KEY?.trim();
+  return parsedStoreKey('UNFOLD_STORE_KEY', env.UNFOLD_STORE_KEY);
+}
+
+function parsedStoreKey(variable: string, text: string | undefined): Buffer | undefined {
+  const value = text?.trim();
   if (!value) return undefined;
   const key = /^[0-9a-fA-F]{64}$/.test(value) ? Buffer.from(value, 'hex') : /^[A-Za-z0-9+/_-]{43}=?$/.test(value) ? Buffer.from(value.replace(/=$/, ''), 'base64url') : undefined;
-  if (key?.length !== 32) throw new Error('UNFOLD_STORE_KEY must be 32 bytes as base64 or 64 hex characters');
+  if (key?.length !== 32) throw new Error(`${variable} must be 32 bytes as base64 or 64 hex characters`);
   return key;
+}
+
+/** The keys a {@link Store} opens with: `UNFOLD_STORE_KEY` and, while the key is rotated, the one it replaces from `UNFOLD_STORE_KEY_PREVIOUS`. */
+export function storeKeysFromEnvironment(env: Record<string, string | undefined> = process.env): StoreOptions {
+  const key = storeKeyFromEnvironment(env);
+  const previousKey = parsedStoreKey('UNFOLD_STORE_KEY_PREVIOUS', env.UNFOLD_STORE_KEY_PREVIOUS);
+  if (previousKey && !key) throw new Error('UNFOLD_STORE_KEY_PREVIOUS is set without UNFOLD_STORE_KEY, the key that replaces it');
+  return { ...(key ? { key } : {}), ...(previousKey ? { previousKey } : {}) };
 }
 
 function seal(key: Buffer, id: string, plaintext: string): string {
@@ -83,8 +95,34 @@ function opens(key: Buffer, id: string, ciphertext: string): string | undefined 
   try { return open(key, id, ciphertext); } catch { return undefined; }
 }
 
-/** How a store gets the key that encrypts its internal state; without `key` it keeps one in a file next to the database. */
-export type StoreOptions = { key?: Buffer };
+const storageGuide = 'https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/operations/storage.md';
+
+/** How a store gets the key that encrypts its internal state; without `key` it keeps one in a file next to the database. What only `previousKey` opens is sealed again under `key`. */
+export type StoreOptions = { key?: Buffer; previousKey?: Buffer };
+
+/**
+ * Removes the internal secrets of the database at `path` that none of the keys open, for an installation whose store
+ * key is lost, and returns how many of each kind. The kind is the part of a secret's id before its colon.
+ */
+export function forgetUnreadableSecrets(path: string, options: StoreOptions): Record<string, number> {
+  const keyPath = `${path}.key`;
+  const keys = [options.key, options.previousKey, existsSync(keyPath) ? readFileSync(keyPath) : undefined].filter(key => key?.length === 32) as Buffer[];
+  if (!keys.length) throw new Error('No store key: set UNFOLD_STORE_KEY to the key Unfold uses from now on');
+  if (!existsSync(path)) throw new Error(`No database at ${path}`);
+  const db = new DatabaseSync(path);
+  try {
+    db.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
+    const forgotten: Record<string, number> = {};
+    for (const { id, ciphertext } of db.prepare('SELECT id, ciphertext FROM internal_state ORDER BY id').all() as { id: string; ciphertext: string }[]) {
+      if (keys.some(key => opens(key, id, ciphertext) !== undefined)) continue;
+      db.prepare('DELETE FROM internal_state WHERE id=?').run(id);
+      const kind = id.split(':')[0]!;
+      forgotten[kind] = (forgotten[kind] ?? 0) + 1;
+    }
+    db.exec('COMMIT');
+    return forgotten;
+  } finally { db.close(); }
+}
 
 export class Store {
   db: DatabaseSync;
@@ -162,7 +200,7 @@ export class Store {
     `);
     this.addEditorFamilyColumns();
     this.db.exec('PRAGMA optimize=0x10002');
-    if (options.key && path !== ':memory:') this.adoptKey(keyPath, fileKey);
+    if (options.key && path !== ':memory:') this.adoptKey(keyPath, fileKey, options.previousKey);
   }
 
   private addEditorFamilyColumns(): void {
@@ -170,7 +208,8 @@ export class Store {
     for (const column of ['family_id', 'family_expires_at', 'rotated_at']) if (!columns.has(column)) this.db.exec(`ALTER TABLE editor_credentials ADD COLUMN ${column} TEXT`);
   }
 
-  private adoptKey(keyPath: string, fileKey: Buffer | undefined): void {
+  private adoptKey(keyPath: string, fileKey: Buffer | undefined, previousKey: Buffer | undefined): void {
+    const formerKeys = [fileKey, previousKey].filter(key => key?.length === 32) as Buffer[];
     const rows = this.db.prepare('SELECT id, ciphertext FROM internal_state').all() as { id: string; ciphertext: string }[];
     const update = this.db.prepare('UPDATE internal_state SET ciphertext=? WHERE id=?');
     let resealed = 0;
@@ -178,13 +217,14 @@ export class Store {
     try {
       for (const row of rows) {
         if (opens(this.encryptionKey, row.id, row.ciphertext) !== undefined) continue;
-        const plaintext = fileKey && fileKey.length === 32 ? opens(fileKey, row.id, row.ciphertext) : undefined;
-        if (plaintext === undefined) throw new Error(`UNFOLD_STORE_KEY does not open the stored internal state${fileKey ? ', and neither does the key file' : ''}; start with the key this database was written with`);
+        const plaintext = formerKeys.map(key => opens(key, row.id, row.ciphertext)).find(text => text !== undefined);
+        if (plaintext === undefined) throw new Error(`UNFOLD_STORE_KEY does not open the stored internal state${previousKey ? ', and neither does UNFOLD_STORE_KEY_PREVIOUS' : ''}${fileKey ? ', and neither does the key file' : ''}; start with the key this database was written with, or see "When the key is lost" in ${storageGuide}`);
         update.run(seal(this.encryptionKey, row.id, plaintext), row.id);
         resealed++;
       }
       this.db.exec('COMMIT');
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    if (previousKey) console.error(JSON.stringify({ level: 'info', event: 'store.key_rotated', resealed, message: `Internal state is sealed with UNFOLD_STORE_KEY after resealing ${resealed} of ${rows.length} rows; UNFOLD_STORE_KEY_PREVIOUS is no longer needed.` }));
     if (!fileKey) return;
     this.db.exec('PRAGMA wal_checkpoint(FULL)');
     unlinkSync(keyPath);
