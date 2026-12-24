@@ -5,6 +5,7 @@ import { approvedToMerge, cloneFailure, closeReasonLabel, detailReason, listReas
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { waitingGroup } from '../public/core/reasons.js';
 import { waitingQuestion } from '../public/core/blackboard.js';
+import { runFailure, runFailureText } from '../public/core/states.js';
 
 const space = ' ';
 const shift = closeReason => ({ id: '9', round: 2, branch: 'agent/x', budgetUsd: 3, spentUsd: 2.97, reservedUsd: 0.1, openedAt: '2026-09-30T09:00:00Z', closedAt: '2026-09-30T10:00:00Z', closeReason });
@@ -78,6 +79,7 @@ test('prefixed close reasons are parsed for their numbers and Role', () => {
   assert.equal(listReason(item('Budget Exhausted: pool 1')).code, 'budget_exhausted');
   assert.deepEqual(parseStuckReason('run stuck: reviewer round 2'), { role: 'reviewer', round: 2 });
   assert.deepEqual(parseStuckReason('run stuck: implementer'), { role: 'implementer', round: null });
+  assert.deepEqual(parseStuckReason('run stuck:  round 1'), { role: null, round: 1 }, 'a Team without a plan has no Roles');
   assert.equal(listReason(item('run stuck: reviewer round 2')).sentence, 'The reviewer reported that it cannot finish in Round 2 without a person.');
   assert.equal(listReason(item('run stuck: ')).sentence, 'An agent reported that it cannot finish without a person.');
 });
@@ -460,6 +462,38 @@ test('a clone failure is told from Ploeg’s own words only, and its cause from 
   assert.equal(cloneFailure({ stuckReason: 'I tried to vendor the submodule but git clone failed with Could not resolve host. Should I skip it?', summary: 'The submodule cannot be fetched.' }, 'shift stopped: builder reported stuck in round 1 — The submodule cannot be fetched.'), null, 'an agent’s own prose about a clone stays a question');
   assert.equal(cloneFailure({ stuckReason: 'The acceptance criteria contradict each other.', summary: '' }), null);
   assert.equal(cloneFailure(null), null);
+});
+
+const brokenAgent = (summary, stuckReason, { role = 'builder', failureReason = 'agent_error' } = {}) => ({
+  item: item(`run stuck: ${role} round 1`),
+  shifts: [shift(`run stuck: ${role} round 1`)],
+  runs: [{ id: '52', shiftId: '9', role, round: 1, writes: true, state: 'finished', outcome: 'stuck', stuckReason, summary, failureReason }],
+  events: [{ id: '3', action: 'work_item.needs_human', detail: { reason: `shift stopped: ${role} reported stuck in round 1 — ${summary}` } }],
+});
+
+test('an agent that the system killed is no question to a person: it needs memory', () => {
+  const ploeg = 'The system killed the agent before it finished. The usual cause is memory.';
+  const detail = brokenAgent('openhands run was killed before it finished', `${ploeg}\n\nnpm test\nrunning 400 tests`);
+  const reason = detailReason(detail);
+  assert.deepEqual([reason.code, reason.chip, reason.variant, reason.headline], ['run_stuck', 'Agent is stuck', 'agent_failed', null]);
+  assert.equal(reason.sentence, 'The builder’s Run stopped in Round 1: the system killed the agent. It asks you nothing, and an answer cannot fix it.');
+  assert.match(reason.fix, /more memory: executor\.workerResources/);
+  assert.match(reason.caution, /until the agent may use more memory/);
+  assert.equal(waitingQuestion(detail, reason), null);
+  assert.deepEqual(runFailureText(detail.runs[0]), { reason: ploeg, output: 'npm test\nrunning 400 tests', outputLabel: 'Last lines it printed' });
+  assert.equal(runFailure({ ...detail.runs[0], summary: 'acp agent was killed before answering the prompt' }).label, 'The system killed the agent');
+});
+
+test('an agent that broke is no question to a person, and a Team without Roles reads right', () => {
+  const crashed = brokenAgent('exec run failed', 'Segmentation fault', { role: '' });
+  const reason = detailReason(crashed);
+  assert.equal(reason.sentence, 'The Run stopped in Round 1: the agent exited with an error. It asks you nothing, and an answer cannot fix it.');
+  assert.equal(reason.caution, '');
+  assert.equal(waitingQuestion(crashed, reason), null);
+  const silent = detailReason(brokenAgent('openhands run was stopped', 'no output for 10m', { failureReason: 'idle' }));
+  assert.match(silent.sentence, /the agent went silent/);
+  const asked = brokenAgent('Needs a decision.', 'Should the export include archived rows?', { failureReason: null });
+  assert.equal(waitingQuestion(asked, detailReason(asked)).text, 'Should the export include archived rows?');
 });
 
 test('a stuck Run whose clone failed says the Work Item is not at fault, names the cause and keeps the list’s chip', () => {

@@ -579,7 +579,7 @@ export function infraFault(reason, lastFailure = null) {
 /**
  * The one sentence that warns a person before Try again that a new attempt is likely to end the same way, for Now and
  * the Work Item page alike; empty when nothing says so. A failed clone (`variant` `clone_failed`) is worded by its
- * `cause`; a leaked credential and a spent shared budget, after which Ploeg never retries, say what has to happen first;
+ * `cause`; an agent the system killed says it needs more memory; a leaked credential and a spent shared budget, after which Ploeg never retries, say what has to happen first;
  * an infrastructure fault (`infraFault`) names the part that has to be healthy. A page that shows it makes
  * Try again the quieter button.
  * @param {{ code?: string, variant?: string | null, cause?: string | null } | null | undefined} reason
@@ -589,6 +589,7 @@ export function infraFault(reason, lastFailure = null) {
 export function retryCaution(reason, lastFailure = null) {
   if (reason?.variant === 'clone_failed') return retryCautions[reason.cause] || retryCautions.unknown;
   if (Object.hasOwn(parkedCautions, reason?.code ?? '')) return parkedCautions[reason.code];
+  if (reason?.run?.failure?.retryCaution) return reason.run.failure.retryCaution;
   const infra = infraFault(reason, lastFailure);
   return infra ? `Not the Work Item’s fault. Trying again is likely to fail the same way until ${infra.owner} is healthy, so check Status first.` : '';
 }
@@ -598,6 +599,12 @@ function cloneFailed(kind, run) {
   const who = run?.role ? `the ${run.role}’s Run` : 'the Run';
   const sentence = `Not the Work Item’s fault: ${cause}, so ${who} stopped${run?.round ? ` in Round ${run.round}` : ''} before any agent work was tried. It asks you nothing, and an answer cannot fix it.`;
   return { sentence, fix };
+}
+
+function agentFailed(failure, run) {
+  const who = run.role ? `The ${run.role}’s Run` : 'The Run';
+  const sentence = `${who} stopped${run.round ? ` in Round ${run.round}` : ''}: ${failure.label.replace(/^The /, 'the ')}. It asks you nothing, and an answer cannot fix it.`;
+  return { sentence, fix: failure.next || failure.action };
 }
 
 const budgetCodes = new Set(['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held']);
@@ -630,7 +637,8 @@ const killedWriters = (detail, shift) => (detail.runs || []).filter(entry => ent
  * whose every named check was cancelled it sets `variant` `ci_cancelled` and points the fix at re-running CI. For `run_stuck`
  * whose Run could not clone the repository (`cloneFailure`) it sets `variant` `clone_failed`: the sentence says the Work Item
  * is not at fault and no agent work was tried, and the fix points at the network or the bot's access; `cause` is then
- * `unreachable`, `access` or `unknown` (null for every other reason). `caution` is the `retryCaution` of a reason that
+ * `unreachable`, `access` or `unknown` (null for every other reason). A `run_stuck` Run that carries a failure reason did not
+ * ask for a person: its harness broke. It sets `variant` `agent_failed`, and the sentence and the fix come from that failure. `caution` is the `retryCaution` of a reason that
  * names a restart, read with the failed Runs of the latest Shift, and empty otherwise. Returns null unless the item is
  * `needs_human` or `stale`.
  */
@@ -683,6 +691,13 @@ export function detailReason(detail) {
     variant = 'clone_failed';
     headline = null;
     const refined = cloneFailed(clone, run);
+    reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
+  }
+  const failure = reason.code === 'run_stuck' && !clone ? runFailure(run) : null;
+  if (failure) {
+    variant = 'agent_failed';
+    headline = null;
+    const refined = agentFailed(failure, run);
     reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
   }
   if (reason.code === 'plan_exhausted') {

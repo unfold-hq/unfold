@@ -725,7 +725,7 @@ export function decisionPlan(detail, model, reason) {
   const resume = answered.length ? resumeOffer(detail) : null;
   if (model.canWrite && resume?.ready) primary = { kind: 'resume', html: ui.button({ label: `Resume Round ${resume.fromRound}`, icon: 'play', variant: 'primary', action: 'work-resume' }) };
   if (question) primary = { kind: 'answer', html: ui.button({ label: 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) };
-  const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : reason.variant === 'clone_failed' ? undefined : reasonLinks[reason.code];
+  const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : ['clone_failed', 'agent_failed'].includes(reason.variant) ? undefined : reasonLinks[reason.code];
   const main = { text: escape(answered.length && !model.canWrite ? 'Only a member who may restart work can continue it here.' : answered.length ? resume?.ready ? `Resume it. Ploeg reopens Round ${resume.fromRound} with your answer: up to ${money(resume.roundCapUsd)} for this Round, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : 'Start it again. Its next Runs read your answer.' : reason.fix), actions: [] };
   const requeue = { text: escape(heldByTracker(item) ? reason.requeue : ''), actions: [] };
   const entries = [];

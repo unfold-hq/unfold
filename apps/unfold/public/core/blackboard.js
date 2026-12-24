@@ -58,12 +58,14 @@ export function answeredNotResumed(detail) {
   return asked.length && asked.every(entry => !entry.waitingForPerson && entry.answer) ? asked : [];
 }
 
+const asksNothing = new Set(['clone_failed', 'agent_failed']);
+
 /**
  * The question a stopped Work Item waits on a person for, or null. In order: the oldest question to a person that
  * Ploeg marks `waitingForPerson` (it has an `id` to answer); the close message of a `question_for_person` Shift when
  * the detail lists no questions; and, for an older ploegd, the stuck reason of the Run that stopped the item, because
  * there an agent that needs a person says so. A stuck Run whose clone failed (`variant` `clone_failed`) asks nothing,
- * so its git output is never a question. Only a `needs_human` Work Item waits on a question, and not once its pull
+ * and neither does one whose agent broke (`agent_failed`), so their output is never a question. Only a `needs_human` Work Item waits on a question, and not once its pull
  * request merged. `reason` is the detail's `detailReason`.
  * @param {object | null | undefined} detail
  * @param {{ code?: string, variant?: string | null, headline?: string | null, run?: { id: string, role?: string, round?: number | null, text?: string } | null } | null} reason
@@ -81,7 +83,7 @@ export function waitingQuestion(detail, reason) {
     const headline = text(reason.headline, 4096);
     return headline ? { id: '', text: headline, typed: true, runId: '', role: '', round: null, at: null } : null;
   }
-  if (reason?.code !== 'run_stuck' || reason.variant === 'clone_failed' || !reason.run?.text) return null;
+  if (reason?.code !== 'run_stuck' || asksNothing.has(reason.variant) || !reason.run?.text) return null;
   return { id: '', text: reason.run.text, typed: false, runId: String(reason.run.id), role: reason.run.role || '', round: Number.isInteger(reason.run.round) ? reason.run.round : null, at: when(reason.run.id) };
 }
 
