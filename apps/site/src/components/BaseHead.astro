@@ -2,9 +2,11 @@
 import brandCss from '../styles/brand.css?raw';
 import { SITE_INDEXABLE, SITE_NAME, SITE_URL } from '../config/site.ts';
 import { OG_LOCALES, LOCALES, type Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
 import { absoluteUrl, alternatesFor, routePath, type RouteKey } from '../i18n/routes.ts';
 import { brandFontUrls, brandToken } from '../lib/brand.ts';
 import { softwareSchema } from '../lib/jsonld.ts';
+import { SHARE_IMAGE_SIZE, shareImagePath } from '../lib/share-image.ts';
 import { LOCALE_TAGS } from '../i18n/config.ts';
 
 interface Props {
@@ -54,7 +56,12 @@ const jsonLd = errorPage
 {otherOgLocales.map((ogLocale) => (
   <meta property="og:locale:alternate" content={ogLocale} />
 ))}
-<meta name="twitter:card" content="summary" />
+<meta property="og:image" content={absoluteUrl(shareImagePath(locale), SITE_URL)} />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content={String(SHARE_IMAGE_SIZE.width)} />
+<meta property="og:image:height" content={String(SHARE_IMAGE_SIZE.height)} />
+<meta property="og:image:alt" content={dictionary(locale).meta.ogImageAlt} />
+<meta name="twitter:card" content="summary_large_image" />
 
 <meta
   name="theme-color"

@@ -117,7 +117,9 @@ export const en = {
     problemDescription: 'The sign-up form could not save your details.',
     notFoundTitle: 'Page not found',
     notFoundDescription: 'This page does not exist.',
-    ogImageAlt: 'Unfold',
+    shareTitle: 'From task to pull request',
+    shareText: 'AI agents do the work within a budget you set first. You review the change.',
+    ogImageAlt: 'Unfold: from task to pull request',
     featuresTitle: 'Every feature, with its status',
     featuresDescription:
       'The full list of what Unfold and Ploeg do today and what is planned, tagged Available, In Labs, Experimental or Planned, and filterable by audience and category.',
