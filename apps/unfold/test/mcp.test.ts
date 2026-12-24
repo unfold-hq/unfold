@@ -365,7 +365,8 @@ test('unfold_ask over 2026-07-28 spends only after the person confirms through a
   assert.equal(unfold.posted.length, 0, 'asking for confirmation posts nothing');
 
   const accept = { confirm_spend: { action: 'accept', content: { confirm: true } } };
-  const tampered = `${pending.requestState.slice(0, -2)}AA`;
+  const [sealed, mac] = pending.requestState.split('.');
+  const tampered = `${sealed}.${mac.startsWith('A') ? 'B' : 'A'}${mac.slice(1)}`;
   assert.match((await ask(4, { inputResponses: accept, requestState: tampered }))?.result.content[0].text, /not one this server issued\. Nothing was asked or spent/);
   const other = createMcpServer({ url, token: `vle_${'f'.repeat(43)}`, principal: 'user-b', confirmations });
   assert.match((await ask(5, { inputResponses: accept, requestState: pending.requestState }, { elicitation: {} }, 'Is Firefox affected?', other))?.result.content[0].text, /given to someone else/);
