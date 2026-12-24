@@ -122,7 +122,7 @@ export class KubernetesClient {
         response.on('end', () => {
           if (allowMissing && response.statusCode === 404) { done(undefined); return; }
           if (!response.statusCode || response.statusCode < 200 || response.statusCode >= 300) {
-            reject(new RuntimeFailure('workspace_setup', 'workspace')); return;
+            reject(new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', response.statusCode, refusalDetail(method, path, response.statusCode, Buffer.concat(chunks).toString('utf8')))); return;
           }
           try { const value = Buffer.concat(chunks).toString('utf8'); done(raw ? value : chunks.length ? JSON.parse(value) : {}); }
           catch { reject(new Error('Kubernetes returned invalid JSON')); }
@@ -134,6 +134,13 @@ export class KubernetesClient {
       req.end(payload);
     });
   }
+}
+
+/** What the API server said when it refused a request. A refusal about a Secret keeps only its reason, because a validation message can quote the value it refuses. */
+function refusalDetail(method: string, path: string, status: number | undefined, body: string): string {
+  let said = '';
+  try { const { reason, message } = JSON.parse(body); said = String((/\/secrets(\/|$)/.test(path.split('?')[0]) ? reason : message) ?? ''); } catch {}
+  return `Kubernetes ${method} ${path.split('?')[0]} returned HTTP ${status}${said ? `: ${said}` : ''}`;
 }
 
 export const cloneProgram = `import{mkdirSync,existsSync}from'node:fs';import{spawnSync}from'node:child_process';
@@ -390,9 +397,9 @@ export class KubernetesWorkspaces {
         const existing = await this.client.request(this.path(object.kind, name), 'GET', undefined, true);
         if (existing && object.kind === 'PersistentVolumeClaim') continue;
         if (existing) {
-          object.metadata.resourceVersion = existing.metadata.resourceVersion;
-          if (object.kind === 'Service') object.spec.clusterIP = existing.spec.clusterIP;
-          await this.client.request(this.path(object.kind, name), 'PUT', object);
+          const replacement: KubernetesObject = { ...object, metadata: { ...object.metadata, resourceVersion: existing.metadata.resourceVersion } };
+          if (object.kind === 'Service') replacement.spec = { ...object.spec, clusterIP: existing.spec.clusterIP };
+          await this.client.request(this.path(object.kind, name), 'PUT', replacement);
         } else await this.client.request(this.path(object.kind), 'POST', object);
       }
       const limitMs = this.kube.provisionTimeoutMs ?? 180_000;

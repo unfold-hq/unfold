@@ -83,6 +83,28 @@ test('Kubernetes lifecycle provisions real API resource shapes and retains PVC o
   assert.ok(calls.some(call => call.startsWith('POST /apis/networking.k8s.io/')));
 });
 
+test('a resumed session starts its Pod again over the Secret, Service and policy its first start left behind', async () => {
+  const config = configuration();
+  const objects = new Map<string, any>();
+  let version = 0;
+  const strict = { async request(path: string, method = 'GET', body?: any) {
+    if (method === 'GET') return objects.get(path);
+    if (method === 'DELETE') { objects.delete(path); return {}; }
+    if (method === 'POST') assert.equal(body.metadata.resourceVersion, undefined, `the API server refuses a new ${body.kind} that carries a resourceVersion`);
+    else assert.equal(body.metadata.resourceVersion, objects.get(path).metadata.resourceVersion, `the API server refuses a stale ${body.kind}`);
+    const object = structuredClone(body);
+    object.metadata.resourceVersion = String(++version);
+    if (object.kind === 'Service') { if (method === 'PUT') assert.equal(object.spec.clusterIP, '10.0.0.7'); object.spec.clusterIP = '10.0.0.7'; }
+    if (object.kind === 'Pod') object.status = { phase: 'Running', conditions: [{ type: 'Ready', status: 'True' }] };
+    objects.set(method === 'POST' ? path + '/' + object.metadata.name : path, object); return object;
+  } };
+  const manager = new KubernetesWorkspaces(config, strict as any);
+  const first = await manager.prepare(session, repository, credential, new AbortController().signal, managedConfig(config));
+  const again = await manager.prepare({ ...session, workspace: first }, repository, credential, new AbortController().signal, managedConfig(config));
+  assert.equal(again.endpoint, first.endpoint);
+  assert.equal(objects.size, 5);
+});
+
 test('a linked forge token reaches only the clone container and leaves the workspace Secret once the clone finished', async () => {
   const config = configuration();
   const linked = { ...repository, access: { username: 'oauth2', password: 'link-token-never-agent' } };

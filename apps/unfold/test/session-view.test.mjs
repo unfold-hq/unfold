@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseDiff, changesSource, checkSummary, summaryFacts, remediationSteps, retryHold } from '../public/views/session.js';
+import { parseDiff, changesSource, checkSummary, summaryFacts, remediationSteps, retryHold, stoppedPath } from '../public/views/session.js';
 import { sessionGroup, sessionProgress, listStatus } from '../public/views/sessions.js';
 import { askedForChanges, askedForChangesFate, askedForChangesTitle } from '../public/core/session-outcome.js';
 import { deliveryGated, deliveryMarkup, deliveryStatus } from '../public/delivery.js';
@@ -276,4 +276,15 @@ test('a session its reviewer sent back says so, and no other failure does', () =
   assert.equal(askedForChanges(null), null);
   assert.equal(askedForChangesFate({ candidate: { status: 'ready' } }), 'The change is kept. Nothing was pushed or merged.');
   assert.equal(askedForChangesFate({ candidate: { status: 'unavailable' } }), 'Nothing was pushed or merged.', 'an uncaptured change is not called kept');
+});
+
+test('a stopped session offers Resume only while the server says it can resume', () => {
+  const answer = (available, stranded) => ({ settled: true, result: { stranded, actions: [{ id: 'resume', available }, { id: 'run_again', available: true }] } });
+  for (const status of ['paused', 'interrupted']) {
+    assert.equal(stoppedPath({ status }, answer(true, false)), 'resume');
+    assert.equal(stoppedPath({ status }, answer(false, true)), 'new_session', `a ${status} session with a locked key goes on as a new session`);
+    assert.equal(stoppedPath({ status }, { settled: false, result: null }), 'checking', 'no button before the server answered');
+    assert.equal(stoppedPath({ status }, { settled: true, result: null }), 'resume', 'without an answer the server decides on the press');
+  }
+  for (const status of ['queued', 'running', 'waiting_input', 'failed', 'completed', 'cancelled']) assert.equal(stoppedPath({ status }, answer(false, true)), null);
 });
