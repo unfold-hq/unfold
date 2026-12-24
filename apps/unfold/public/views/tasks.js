@@ -8,7 +8,7 @@ import { parseHash, buildHash } from '../core/route.js';
 import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
 import { sessionStatus, workItemState } from '../core/states.js';
 import { badge, budgetInput, button, callout, chip, count, demoNote, demoSessionsText, disclosure, emptyState, segmented, skeleton, stateBadge, timeAgo } from '../core/ui.js';
-import { repoName, taskSources, selectedTaskSource, providerName, providerLabels } from '../core/lookup.js';
+import { administratorSourcesText, repoName, taskSources, selectedTaskSource, providerName, providerLabels } from '../core/lookup.js';
 import { live } from '../core/live.js';
 import { onCountsChange } from '../core/counts.js';
 import { attention } from '../core/attention.js';
@@ -46,6 +46,8 @@ const act = (attribute, options) => button(options).replace('<button ', `<button
 const ownerLabel = source => source?.executionOwner === 'ploeg' ? 'Runs on Ploeg' : 'Sessions here';
 const ploegOwned = source => source?.executionOwner === 'ploeg';
 const settledStates = ['done', 'withdrawn', 'stale'];
+const assignmentDelay = 10_000;
+const awaitsAssignment = status => status.available && !status.workItems.length && selectedTaskSource()?.held?.binding?.state === 'active';
 const sessionFor = task => state.sessions.find(session => session.sourceTask?.sourceId === task.sourceId && session.sourceTask?.id === task.id);
 const briefText = task => typeof task.descriptionMarkdown === 'string' ? task.descriptionMarkdown : task.description || '';
 const importNote = where => `<p class="tasks-import-note" data-where="${where}">${icon('lock')}<span>Nothing runs until you press Start on the session. The task stays as it is in its tracker.</span></p>`;
@@ -398,7 +400,7 @@ function renderTasks() {
   const actions = act('data-action="connections"', { label: 'Connections', icon: 'link' });
   const page = { title: 'Tasks', subtitle: ploegOwned(source) ? 'Read a task from your tracker, then hand it to a Ploeg Team.' : 'Preview a task from your tracker, then import it as a session.', actions };
   if (!sources.length) {
-    const body = emptyState({ icon: 'link', title: 'No task connections yet', body: 'Pick a board by name, check that Unfold can read it, and see what it would import. An administrator then adds it, and its open tasks show up here.', actions: `${button({ label: 'Connect a tracker', href: '#settings/task-setup', variant: 'primary' })}${act('data-action="connections"', { label: 'How connections work' })}` });
+    const body = state.bootstrap.administratorTaskSources ? emptyState({ icon: 'lock', title: 'Administrators read these tasks for now', body: `${administratorSourcesText(state.bootstrap.administratorTaskSources)} Assign a task to Unfold in the tracker and Ploeg starts it; you follow it on Now.`, actions: button({ label: 'Open Now', href: '#now', variant: 'primary' }) }) : emptyState({ icon: 'link', title: 'No task connections yet', body: 'Pick a board by name, check that Unfold can read it, and see what it would import. An administrator then adds it, and its open tasks show up here.', actions: `${button({ label: 'Connect a tracker', href: '#settings/task-setup', variant: 'primary' })}${act('data-action="connections"', { label: 'How connections work' })}` });
     renderHtml(shell(`<div class="tasks-page"><section class="card tasks-first-run">${body}</section></div>`, page));
     return;
   }
@@ -434,6 +436,7 @@ function openConnections() {
   const sources = taskSources();
   const registered = sources.length
     ? `<ul class="connections-list">${sources.map(source => `<li class="connections-item"><span class="connections-main"><strong>${escape(source.name)}</strong><span class="connections-meta">${escape(providerName(source.provider))} ${icon('arrow')} ${escape(repoName(source.repositoryId))}</span></span>${badge({ label: ownerLabel(source), tone: 'neutral', size: 'sm' })}</li>`).join('')}</ul>`
+    : state.bootstrap.administratorTaskSources ? `<p class="connections-none">${administratorSourcesText(state.bootstrap.administratorTaskSources)}</p>`
     : '<p class="connections-none">None yet. Tasks stays empty until an administrator adds one.</p>';
   const steps = `<ol class="connections-steps"><li><strong>Open the checklist</strong><span>An administrator opens <a href="#settings/connections">Settings → Connections</a>. It checks the installation first and says, line by line, what is done and what to fix.</span></li><li><strong>Connect a tracker</strong><span><a href="#settings/task-setup">Connect a tracker</a> picks a board or List by name with your linked account, checks that Unfold can read it and saves it. Its open tasks then show up here.</span></li><li><strong>Let Ploeg route it</strong><span>Ploeg hands a board’s tasks to a Team and a repository. The checklist says whether this Ploeg can do that from the screen yet; until it can, the installation’s configuration routes it, and the checklist shows that entry as configured.</span></li><li><strong>Hand over a task</strong><span>Hand a task off from this page, or assign it to the Team in your tracker. Now shows the Work Item moving until its pull request opens.</span></li></ol><p class="connections-help">Prefer to keep it in the server configuration? <code>docs/operations/task-connections.md</code> has the entry for every tracker; the configuration always wins over what is added on screen.</p>`;
   dialog.className = 'dialog connections-dialog';
@@ -513,7 +516,7 @@ function takeStatus(status, { watched = true, moment = '' } = {}) {
     if (state.task) announce(trackSentence(state.task, track));
   }
   shownTrack = key;
-  const delay = followDelay(status);
+  const delay = followDelay(status) ?? (awaitsAssignment(status) ? assignmentDelay : null);
   nextFollow = delay === null ? 0 : Date.now() + delay;
 }
 

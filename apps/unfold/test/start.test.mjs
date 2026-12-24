@@ -388,3 +388,25 @@ test('the day line turns amber only when what waits got worse since the last vis
   const demo = loopMarkup({ data: { ...data, demo: true }, error: null, since: null, summary: { data: null, error: null } }, {}, at);
   assert.match(demo, /<p class="loop-day-facts">nothing running · no spend in the demo<\/p>/);
 });
+
+const bound = (state, extra = {}) => ({ id: 'sprint', name: 'Sprint 12', provider: 'clickup', repositoryId: 'shop', executionOwner: 'ploeg', handoff: false, held: { member: 'unfold', ...(state ? { binding: { team: 'delivery', state } } : {}) }, ...extra });
+
+test('a List Ploeg reads shows its tasks as startable without judging a brief nobody read', () => {
+  const row = task(1, { provider: 'clickup', description: '', titleOnly: true });
+  assert.deepEqual([readiness(row).state, readiness(row).facts.map(fact => fact.ok)], ['check', [null]], 'a title-only row is not “No brief”');
+  const queued = state => startQueue([{ sourceId: 'sprint', tasks: [row] }], new Map(), [], { sources: [bound(state)], connections })[0].blocker;
+  assert.equal(queued('active'), '', 'the binding routes it, although the connections read leaves it out');
+  assert.equal(queued('awaiting_webhook'), 'Ploeg hears nothing from Sprint 12 yet');
+  assert.equal(queued(''), 'Sprint 12 is not bound to a Team');
+  assert.match(queued('shadowed'), /routes no board for Sprint 12/, 'a List the configuration routes is judged by its board');
+});
+
+test('the hand-off sheet of a List Ploeg reads says whom to assign and opens the task there', () => {
+  const reason = 'In ClickUp, assign this task to “unfold”.';
+  const html = sheetMarkup({ task: task(1, { provider: 'clickup' }), source: bound('active'), repository: 'acme/shop', status: status({ teams: [], handoff: { allowed: false, reason } }) });
+  assert.match(html, /<p class="sheet-none">In ClickUp, assign this task to “unfold”\.<\/p>/);
+  assert.match(html, /<a[^>]*id="sheet-submit"[^>]*href="https:\/\/tracker\.test\/tasks\/1"|<a[^>]*href="https:\/\/tracker\.test\/tasks\/1"[^>]*id="sheet-submit"/);
+  assert.match(html, /You assign “unfold” to #1\. Unfold holds no ClickUp token/);
+  assert.match(html, /remove “unfold” from the task in ClickUp/);
+  assert.doesNotMatch(html, /type="submit"|leaves a comment/, 'Unfold claims no action it does not take');
+});

@@ -401,7 +401,7 @@ async function loadStart() {
 }
 
 const sheetDialog = () => $('#confirm-dialog');
-const sheetTask = sheet => start.lists.get(sheet.sourceId)?.tasks.find(task => String(task.id) === String(sheet.taskId));
+const sheetTask = sheet => sheet.task || start.lists.get(sheet.sourceId)?.tasks.find(task => String(task.id) === String(sheet.taskId));
 const statusPath = (sourceId, taskId, tail) => `/api/task-sources/${encodeURIComponent(sourceId)}/tasks/${encodeURIComponent(taskId)}/${tail}`;
 
 function renderSheet() {
@@ -425,9 +425,12 @@ async function loadSheet() {
   const week = Date.now() - start.weekAt > weekFor
     ? api('/api/ploeg/summary?window=7d').then(data => { start.week = data; start.weekAt = Date.now(); }).catch(() => {})
     : Promise.resolve();
+  const read = sheetTask(sheet)?.titleOnly
+    ? api(`/api/task-sources/${encodeURIComponent(sheet.sourceId)}/tasks/${encodeURIComponent(sheet.taskId)}`).then(task => { sheet.task = task; }).catch(() => {})
+    : Promise.resolve();
   try { sheet.status = await api(statusPath(sheet.sourceId, sheet.taskId, 'ploeg')); }
   catch (error) { sheet.statusError = error.message || 'Ploeg did not answer.'; }
-  await week;
+  await Promise.all([week, read]);
   if (start.sheet === sheet) renderSheet();
 }
 

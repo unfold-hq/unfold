@@ -34,11 +34,12 @@ export function briefFacts(text) {
  * What Unfold can tell about a task before anyone spends on it, from the task alone: its ready or not-ready label,
  * whether it has a brief and whether that brief names acceptance conditions. Each fact is `ok` true, false or null
  * (not found, which is not a failure). `state` is `ready` only when a person labelled it ready and every fact holds,
- * `blocked` when a fact fails, else `check`.
+ * `blocked` when a fact fails, else `check`. A list row that carries only a title (`titleOnly`) is not judged.
  * @param {object} task A task snapshot from `GET /api/task-sources/:source/tasks`.
  * @returns {{ state: 'ready'|'check'|'blocked', label: string, tone: string, facts: { ok: boolean|null, text: string }[] }}
  */
 export function readiness(task) {
+  if (task?.titleOnly) return { state: 'check', label: 'Brief not read yet', tone: 'neutral', facts: [{ ok: null, text: 'The list names only its title. Its brief and labels are not read yet' }] };
   const labels = labelsOf(task);
   const brief = String(task?.description ?? '').trim();
   const marked = labels.find(label => readyLabels.includes(label));
@@ -73,13 +74,19 @@ export function priorityOf(task) {
 /**
  * Whether Ploeg routes a task to a repository an agent can work in, from `GET /api/ploeg/connections`: the board
  * that shows the connection, a Team of yours on it, the task's one `repo/` label (or the board's repository or
- * default) and that repository's readiness. Without the connections read, a connection that names a repository routes.
+ * default) and that repository's readiness. A List whose connection Ploeg holds (`source.held`) routes by its
+ * binding, which that read leaves out. Without the connections read, a connection that names a repository routes.
  * @param {object} task
  * @param {{ id: string, name?: string, repositoryId?: string } | undefined} source
  * @param {object|null} connections
  * @returns {{ ok: true, repository: string } | { ok: false, reason: string }}
  */
 export function routeOf(task, source, connections) {
+  const binding = source?.held?.binding;
+  if (source?.held && binding?.state !== 'shadowed') {
+    if (binding?.state === 'active') return { ok: true, repository: source.repositoryId };
+    return { ok: false, reason: binding?.state === 'awaiting_webhook' ? `Ploeg hears nothing from ${source.name || 'this List'} yet` : `${source.name || 'This List'} is not bound to a Team` };
+  }
   if (!connections?.supported) return source?.repositoryId ? { ok: true, repository: source.repositoryId } : { ok: false, reason: 'This connection names no repository for agents to work in' };
   const board = (connections.boards || []).find(entry => (entry.sources || []).some(item => item.id === source?.id));
   if (!board) return { ok: false, reason: `Ploeg routes no board for ${source?.name || 'this connection'}` };
@@ -330,7 +337,8 @@ export function suggestedTeam(teams, remembered, labelled = '') {
 /**
  * The hand-off sheet: whether the task is ready, the Teams on offer with their roles, queue and last 7 days, what
  * handing it over does, and one button. While Ploeg's answer is loading, the Team list is a skeleton; when Ploeg
- * refuses a hand-off, its reason replaces the button.
+ * refuses a hand-off, its reason replaces the button. For a List whose connection Ploeg holds, a person assigns the
+ * task in the tracker, so the button opens it there.
  * @param {{ task: object, source: object, repository?: string, status: object|null, statusError?: string, summary?: object|null, team?: string, remembered?: string, busy?: boolean, error?: string, errorCode?: string, room?: object|null, singleKeys?: boolean }} input
  * @returns {string}
  */
@@ -351,18 +359,19 @@ export function sheetMarkup({ task, source, repository = '', status, statusError
   const allowed = Boolean(status?.available && status.handoff?.allowed && chosen && !status.assignedTeams?.length);
   const held = status?.assignedTeams?.length ? `Already handed to ${status.assignedTeams.join(', ')}.` : status?.message && !status.handoff?.allowed ? status.message : '';
   const refusal = status && !statusError && !allowed && teams.length ? `<p class="sheet-none">${escape(held || status.handoff?.reason || 'Ploeg does not take this task right now.')}</p>` : '';
+  const member = source.held?.member ? `“${source.held.member}”` : 'the member Unfold works as';
   const terms = [
     ['Where', repository ? `A branch of ${repository}, then a pull request for your review. Nothing merges without you.` : 'A branch, then a pull request for your review. Nothing merges without you.'],
     ['Budget', chosen ? `${spendCapLine(chosen.spendCap, { demo: Boolean(status.demo) })}. What this task alone may spend is set by the Team’s plan; the Work Item shows it once a Run starts.` : 'Set by the Team in Ploeg. The Work Item shows it once a Run starts.'],
-    ['In ' + tracker, chosen?.assignee ? `Assigns “${chosen.assignee}” to ${ref} in ${tracker} and leaves a comment there. Assigning that user in ${tracker} yourself does the same.` : `Assigns the Team’s user in ${tracker} and leaves a comment there.`],
+    ['In ' + tracker, source.held ? `You assign ${member} to ${ref}. Unfold holds no ${tracker} token, so it changes nothing there.` : chosen?.assignee ? `Assigns “${chosen.assignee}” to ${ref} in ${tracker} and leaves a comment there. Assigning that user in ${tracker} yourself does the same.` : `Assigns the Team’s user in ${tracker} and leaves a comment there.`],
     ['Next', 'Ploeg queues it for the Team. A worker starts it when one is free; you follow it on Now and on its Work Item page.'],
-    ['Take back', `Free until a worker starts it: Take back on Now or Tasks, which removes ${chosen?.assignee ? `“${chosen.assignee}”` : 'the Team’s user'} in ${tracker} again. After a worker starts it, Cancel on its Work Item page stops it.`],
+    ['Take back', source.held ? `Free until a worker starts it: remove ${member} from the task in ${tracker}. After a worker starts it, Cancel on its Work Item page stops it.` : `Free until a worker starts it: Take back on Now or Tasks, which removes ${chosen?.assignee ? `“${chosen.assignee}”` : 'the Team’s user'} in ${tracker} again. After a worker starts it, Cancel on its Work Item page stops it.`],
   ].map(([term, value]) => `<dt>${escape(term)}</dt><dd>${escape(value)}</dd>`).join('');
   const roomWarn = room?.full ? callout({ tone: 'attention', title: `${plural(room.used, 'pull request')} already ${room.used === 1 ? 'waits' : 'wait'} for you`, body: '<p>This queues behind your review. Hand it off anyway, or decide on those first.</p>' }) : '';
   const failure = error ? callout({ tone: 'danger', title: 'Ploeg did not take the hand-off', body: `<p>${escape(error)} Nothing changed in ${escape(tracker)}.</p>${errorCodeNote(errorCode)}` }) : '';
-  const submit = button({ type: 'submit', variant: 'primary', icon: 'arrow', label: busy ? 'Handing over…' : chosen ? `Hand to ${chosen.id}` : 'Hand off', busy, disabled: busy || !allowed, id: 'sheet-submit', kbd: allowed && !busy ? '↵' : undefined });
+  const submit = source.held ? (task.url ? button({ label: openTaskLabel(source.provider), href: task.url, external: true, variant: 'primary', id: 'sheet-submit' }) : '') : button({ type: 'submit', variant: 'primary', icon: 'arrow', label: busy ? 'Handing over…' : chosen ? `Hand to ${chosen.id}` : 'Hand off', busy, disabled: busy || !allowed, id: 'sheet-submit', kbd: allowed && !busy ? '↵' : undefined });
   const demo = trackerOf(source.provider)?.fixture ? demoNote('Fixture task · Ploeg cannot receive it, so nothing is handed over') : '';
-  return `<form data-form="start-handoff" class="sheet" novalidate aria-labelledby="sheet-title"><input type="hidden" name="source" value="${escape(source.id)}"><input type="hidden" name="task" value="${escape(task.id)}"><header class="dialog-header sheet-header"><div class="sheet-heading"><p class="sheet-eyebrow">Hand off · ${escape(ref)}${source.name ? ` · ${escape(source.name)}` : ''}</p><h2 id="sheet-title">${escape(task.title || `Task ${task.id}`)}</h2></div><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body sheet-body">${demo}<section class="sheet-section" aria-labelledby="sheet-ready"><h3 class="sheet-label" id="sheet-ready">Ready? ${readyBadge(state)}</h3>${facts}${task.url ? `<p class="sheet-open"><a href="${escape(task.url)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker">${escape(`${openTaskLabel(source.provider)} to edit the brief`)}${icon('external')}<span class="sr-only"> (opens in a new tab)</span></a></p>` : ''}</section><section class="sheet-section" aria-labelledby="sheet-team"><h3 class="sheet-label" id="sheet-team">Team</h3>${teamBody}${refusal}</section><section class="sheet-section" aria-labelledby="sheet-terms"><h3 class="sheet-label" id="sheet-terms">What happens</h3><dl class="sheet-terms">${terms}</dl></section>${roomWarn}${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${submit}</footer></form>`;
+  return `<form data-form="start-handoff" class="sheet" novalidate aria-labelledby="sheet-title"><input type="hidden" name="source" value="${escape(source.id)}"><input type="hidden" name="task" value="${escape(task.id)}"><header class="dialog-header sheet-header"><div class="sheet-heading"><p class="sheet-eyebrow">Hand off · ${escape(ref)}${source.name ? ` · ${escape(source.name)}` : ''}</p><h2 id="sheet-title">${escape(task.title || `Task ${task.id}`)}</h2></div><button type="button" class="button ghost icon-only" data-action="close-dialog" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body sheet-body">${demo}<section class="sheet-section" aria-labelledby="sheet-ready"><h3 class="sheet-label" id="sheet-ready">Ready? ${readyBadge(state)}</h3>${facts}${task.url ? `<p class="sheet-open"><a href="${escape(task.url)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker">${escape(`${openTaskLabel(source.provider)} to edit the brief`)}${icon('external')}<span class="sr-only"> (opens in a new tab)</span></a></p>` : ''}</section><section class="sheet-section" aria-labelledby="sheet-team"><h3 class="sheet-label" id="sheet-team">${source.held ? 'Hand over' : 'Team'}</h3>${teamBody}${refusal}</section><section class="sheet-section" aria-labelledby="sheet-terms"><h3 class="sheet-label" id="sheet-terms">What happens</h3><dl class="sheet-terms">${terms}</dl></section>${roomWarn}${failure}</div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog', variant: 'ghost' })}${submit}</footer></form>`;
 }
 
 const retryForms = { 'loop-retry': '<form data-form="loop-retry"', 'work-retry': '<form data-form="work-retry"' };
