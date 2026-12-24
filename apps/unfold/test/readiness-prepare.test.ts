@@ -10,6 +10,7 @@ import type { AppConfig, User } from '../src/types.ts';
 import { Store } from '../src/store.ts';
 import { InsightService } from '../src/insight.ts';
 import { PloegClient, PloegError } from '../src/ploeg.ts';
+import { HttpPloegConnectionApi } from '../src/ploeg-connection-api.ts';
 import { Onboarding, ploegSteps, type ChecklistLine } from '../src/onboarding.ts';
 import { ReadinessPrepare } from '../src/readiness-prepare.ts';
 import { application, configuration, request } from './api-support.ts';
@@ -23,6 +24,7 @@ type Repository = { key: string; owner: string; repo: string; readiness: 'ready'
 type WorkItem = { id: string; state: string; pullRequest: string | null; requestId: string };
 type Fake = {
   repositories: Repository[]; cap: number; workItems: WorkItem[]; posts: { path: string; body: Record<string, unknown>; acting: string }[];
+  registered: Repository[];
   refuse?: { status: number; code: string }; closeOnCancel: boolean; dropAnswer?: boolean;
 };
 
@@ -35,7 +37,7 @@ function itemOf(entry: WorkItem) {
 }
 
 async function fakePloeg(t: TestContext, initial: Partial<Fake> = {}) {
-  const fake: Fake = { repositories: [repository('site')], cap: 20, workItems: [], posts: [], closeOnCancel: true, ...initial };
+  const fake: Fake = { repositories: [repository('site')], registered: [], cap: 20, workItems: [], posts: [], closeOnCancel: true, ...initial };
   const env = `UNFOLD_PREPARE_TEST_${randomBytes(6).toString('hex').toUpperCase()}`;
   process.env[env] = randomBytes(24).toString('hex');
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -66,6 +68,7 @@ async function fakePloeg(t: TestContext, initial: Partial<Fake> = {}) {
         return reply(res, 404, { error: { code: 'not_found', message: 'no' } });
       }
       if (path === 'connections') return reply(res, 200, { checkedAt: at, eventWindowDays: 30, boards: [], repositories: fake.repositories.map(entry => ({ label: null, forge: 'github', baseBranch: 'main', lastForgeEventAt: null, boards: [], ...entry })) });
+      if (path === 'targets') return reply(res, 200, { targets: fake.registered.map(entry => ({ key: entry.key, source: 'runtime', state: 'active', invalidReason: null, connection: 'github-acme', forge: 'github', repository: `${entry.owner}/${entry.repo}`, branch: 'main', label: entry.key, revision: 1, readiness: { state: entry.readiness, reasons: entry.readiness === 'ready' ? [] : ['instruction_file_missing'], reason: entry.reason, prepareAvailable: entry.prepareAvailable === true } })) });
       if (path === 'teams') return reply(res, 200, { teams: [{ id: 'delivery', paused: false, queueDepth: 0, roles: [], assignees: [], pinnedScopes: [], spendCap: { usd: fake.cap, period: 'day', periodEnd: '2026-11-19T00:00:00Z', remainingUsd: fake.cap } }] });
       const detail = /^work-items\/(\d+)$/.exec(path);
       const entry = detail && fake.workItems.find(item => item.id === detail[1]);
@@ -89,9 +92,11 @@ async function setup(t: TestContext, initial: Partial<Fake> = {}, pinned = ploeg
   const ploeg = new PloegClient({ ...configuration('/unused', 'live'), ploeg: upstream.config });
   const insight = new InsightService(store, { mode: 'live' } as AppConfig, '9.9.9', clock, { schedule: false });
   t.after(() => insight.stop());
+  const api = new HttpPloegConnectionApi((user, path, options) => ploeg.operatorCall(user, path, options));
+  const targets = (user: User) => api.targets(user);
   const build = () => {
-    const onboarding = new Onboarding({ store, ploeg, insight, now: clock, pinned, config: { repositories: [], taskSources: [], ...config } });
-    const prepare = new ReadinessPrepare({ store, ploeg, onboarding, now: clock });
+    const onboarding = new Onboarding({ store, ploeg, insight, targets, now: clock, pinned, config: { repositories: [], taskSources: [], ...config } });
+    const prepare = new ReadinessPrepare({ store, ploeg, onboarding, targets, now: clock });
     onboarding.useReadiness(prepare);
     return { onboarding, prepare };
   };
@@ -248,6 +253,38 @@ test('after the merge the repository shows Level 2, names the next Level 3 check
   assert.match(ready.text, /Next for Level 3: required checks on the base branch/);
   assert.equal(line(stages, 'review-and-merge')?.status, 'ok');
   assert.match(line(stages, 'bind-lists')!.text, /Ready for a List now that its readiness pull request merged: acme\/site/);
+});
+
+test('a repository registered at runtime, which Ploeg’s connections read leaves out, is offered, prepared and followed to its merge', async t => {
+  const { fake, onboarding, prepare } = await setup(t, { repositories: [], registered: [repository('docs'), repository('shop', { readiness: 'ready', reason: '', prepareAvailable: false })] });
+  await onboarding.confirmCap(admin, { team: 'delivery', usd: 20, period: 'day' });
+  const before = (await onboarding.checklist(admin, true)).stages;
+  assert.deepEqual(line(before, 'prepare:docs')?.actions, [{ label: 'Prepare this repository · USD 20.00 on delivery', kind: 'prepare', data: { target: 'docs', team: 'delivery', usd: '20' } }]);
+  assert.equal(line(before, 'prepare:shop'), undefined, 'a ready repository needs no readiness pull request');
+  const waiting = line(before, 'review-and-merge')!;
+  assert.deepEqual([waiting.status, waiting.text], ['pending', 'Waits for the readiness pull request of acme/docs, or for an AGENTS.md you add yourself.']);
+  assert.equal(line(before, 'register-repositories')?.configured, undefined, 'a runtime repository is not shown as configured by the installation');
+  const started = await prepare.start(admin, { target: 'docs', team: 'delivery', usd: 20 });
+  assert.equal(started.prepare.workItemId, '41');
+  assert.deepEqual([admissions(fake)[0].body.kind, admissions(fake)[0].body.target], ['prepare_repository', 'docs']);
+  await assert.rejects(prepare.start(admin, { target: 'shop', team: 'delivery', usd: 20 }), refusedWith(409, 'target_already_ready'));
+  fake.workItems[0].pullRequest = 'https://github.com/acme/docs/pull/7';
+  fake.workItems[0].state = 'awaiting_review';
+  assert.equal(line((await onboarding.checklist(admin, true)).stages, 'review:docs')?.action?.href, 'https://github.com/acme/docs/pull/7');
+  fake.workItems[0].state = 'done';
+  fake.registered = fake.registered.map(entry => ({ ...entry, readiness: 'ready', reason: '', prepareAvailable: false }));
+  const after = (await onboarding.checklist(admin, true)).stages;
+  assert.equal(line(after, 'review-and-merge')?.status, 'ok');
+  assert.match(line(after, 'bind-lists')!.text, /Ready for a List now that its readiness pull request merged: acme\/docs/);
+});
+
+test('when Ploeg’s registered repositories cannot be read, the Prepare line says so instead of saying none needs one', async () => {
+  const targets = async () => { throw new PloegError(503, 'ploeg_unavailable', 'down'); };
+  const unread = new Onboarding({ store: { getSecret: () => undefined, setSecret: () => undefined }, targets, now: clock, pinned: ploegSteps.steps.find(step => step.id === 'prepare-repository')!.release!, config: { repositories: [], taskSources: [] }, ploeg: { connections: async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: [], boards: [], unrouted: [], fetchedAt: at }), routing: async () => ({ all: [] }), serves: async () => true } });
+  unread.useReadiness(new ReadinessPrepare({ store: { getSecret: () => undefined, setSecret: () => undefined }, ploeg: {} as PloegClient, onboarding: unread, targets }));
+  const shown = line((await unread.checklist(admin, true)).stages, 'prepare-repository')!;
+  assert.deepEqual([shown.status, shown.action?.kind], ['unknown', 'refresh']);
+  assert.match(shown.text, /could not be read/);
 });
 
 test('the HTTP routes need a signed-in Admin, and the demo says it is a demo and sends nothing', async t => {

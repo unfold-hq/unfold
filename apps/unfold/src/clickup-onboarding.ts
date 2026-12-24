@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { PloegError, PloegOperatorRefusal, type PloegConnections, type PloegTeam } from './ploeg.ts';
-import type { PloegBinding, PloegBindingCheck, PloegConnectionApi, PloegScopeLevel, PloegTrackerConnection, PloegWorkTarget } from './ploeg-connection-api.ts';
+import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import { optInRefusals, pinnedRelease, ploegSteps, unavailableText, type ChecklistLine, type OptInRefusal, type PloegStep, type StepId } from './onboarding.ts';
 import { findTaskProvider, type ServiceAccountGuide } from './task-providers/index.ts';
 import { apiRoot, type TaskTarget } from './tasks.ts';
@@ -257,12 +257,7 @@ export class ClickUpOnboarding {
     const repositories = this.connections.repositoriesOf(defaultTenant);
     const ready: BindableRepository[] = [];
     const waiting: string[] = [];
-    const reported = new Set(connections.repositories.map(target => target.key));
-    const runtime = registered.filter(target => target.state === 'active' && !reported.has(target.key)).map(target => {
-      const [owner, ...rest] = target.repository.split('/');
-      return { key: target.key, forge: target.forge, owner: owner ?? '', repo: rest.join('/'), baseBranch: target.branch, readiness: target.readiness };
-    });
-    for (const target of [...connections.repositories, ...runtime]) {
+    for (const target of [...connections.repositories, ...runtimeRepositories(registered, connections.repositories)]) {
       const path = `${target.owner}/${target.repo}`.toLowerCase();
       const own = repositories.find(repository => repositoryPath(repository.url) === path && repository.baseBranch === target.baseBranch);
       if (!own) continue;
