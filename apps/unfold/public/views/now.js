@@ -21,6 +21,7 @@ import { permissionsChangedEvent } from '../core/linked-permissions.js';
 import { taskStandings } from '../handoff.js';
 import { acceptedPreferences, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, subscribeBrowser } from './notifications.js';
+import { startWorkButton } from './start-work.js';
 import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
 
 const baselineKey = 'unfold.nowSince';
@@ -208,7 +209,7 @@ function renderNow() {
     : nowMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
-  renderHtml(shell(`${pushOfferMarkup(offerKind(), { busy: offer.busy })}${content}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}` }));
+  renderHtml(shell(`${pushOfferMarkup(offerKind(), { busy: offer.busy })}${content}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${startWorkButton()}` }));
   restoreFocus(keep);
 }
 

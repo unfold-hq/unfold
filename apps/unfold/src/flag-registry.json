@@ -117,6 +117,22 @@
         "labs": true
       }
     },
+    "work.start": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "off",
+      "targeting": { "$ref": "labs-choice" },
+      "metadata": {
+        "kind": "release",
+        "owner": "Ryan Grippeling",
+        "created": "2026-12-24",
+        "expires": "2027-03-01",
+        "title": "Start work without a ticket",
+        "description": "Adds Start work to Now, Work and the command palette for operators and administrators. Say what should be done, add files, and see before anything is sent which Team and repository take it, what the agents get, what is left of the Team's budget and what happens next. Ploeg queues it as a Work Item under your name, with no tracker task behind it. A draft stays while you look around.",
+        "client": true,
+        "labs": true
+      }
+    },
     "teams.builder": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },

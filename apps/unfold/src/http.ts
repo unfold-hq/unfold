@@ -80,6 +80,7 @@ import { TaskReferenceResolver } from './linked-references.ts';
 import { LinkedUsage, linkedWorkCharges, ploegRunUsage } from './linked-usage.ts';
 import { ploegTrackerReference } from './task-providers/index.ts';
 import { LinkedHandoff, handoffRoute as serveLinkedHandoff, isHandoffRoute } from './linked-handoff.ts';
+import { StartWork, isStartWorkRoute, startWorkRoute } from './start-work.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
 import { LinkedInbox } from './linked-inbox.ts';
@@ -319,6 +320,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const linkedUsage = new LinkedUsage(store.db, config, { jobs });
   const linked = new LinkedSessions(store.db, config, ploeg, { resolveTasks: references.resolve, usage: linkedUsage });
   const linkedHandoff = new LinkedHandoff(linked, ploeg, store, config);
+  const startWork = new StartWork(ploeg, tenants);
   const chatStore = new ChatStore(store.db);
   const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
   const takeOver = new TakeOver(ploeg);
@@ -1144,6 +1146,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const person = user.role === 'admin' ? url.searchParams.get('userId') || undefined : user.id;
           const actions = store.actionRecords({ userId: person, target, outcome: outcome as 'done' | 'refused' | 'failed' | undefined, channel, before: Number.isInteger(before) && before > 0 ? before : undefined, limit: limit + 1 });
           return json(res, 200, sanitize({ actions: actions.slice(0, limit), nextBefore: actions.length > limit ? actions[limit - 1].id : null }));
+        }
+        if (isStartWorkRoute(method, path)) {
+          const answer = await startWorkRoute(startWork, { method, path, user, body: () => body(req) });
+          return json(res, answer.status, sanitize(answer.body));
         }
         if (isHandoffRoute(path)) {
           const answer = await serveLinkedHandoff(linkedHandoff, { method, path, query: url.searchParams, user, base: config.baseUrl ?? `http://${req.headers.host}`, body: () => body(req) });

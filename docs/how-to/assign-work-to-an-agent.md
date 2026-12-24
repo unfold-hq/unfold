@@ -62,6 +62,16 @@ ClickUp is only registered when `PLOEG_CLICKUP_SECRET` or `PLOEG_CLICKUP_TOKEN` 
 
 With **The loop on Now** turned on under Settings › Labs, Now ends in an **Up next** lane: the next five open tasks of the boards Ploeg runs that no Team holds yet, ones labelled `ready` first and epics left out, with a switch per board. Press `h` on one, or click it, to open the hand-off sheet. It shows what Unfold reads from the task (a ready or not-ready label, a brief, acceptance conditions), each Team you may use with its Roles, queue and last 7 days, and what handing it over does: Unfold assigns the Team's tracker user and leaves a comment, exactly as in step 2. The hand-off then shows under **Just handed over** with **Take back** until a worker starts it. When four agent pull requests already wait for you, the lane says to decide first, but still lets you hand off.
 
+## Start it without a ticket
+
+When the work has no ticket, an operator or administrator can start it from Unfold. This is behind the Labs flag `work.start` (**Settings › Labs › Start work without a ticket**).
+
+1. On **Now** or **Work**, choose **Start work**, or search for it in the command palette.
+2. Say what should be done and when it is done. This text and its title are all the agents read from you, next to the repository and the files you add.
+3. Check the Team, the repository and what is left of the Team's spend cap, then choose **Start work**.
+
+Ploeg queues a Work Item under your name; no task is made in the tracker. Unfold sends your files right after that. If a Run had already started, Unfold says which files it did not get; the next Run gets them.
+
 ## Watch progress and spend
 
 - **ploegd log:** `work item queued`, `target resolved`, `shift opened`, `round opened`, `shift closed`, `work item withdrawn`.

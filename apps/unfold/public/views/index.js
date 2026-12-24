@@ -43,8 +43,9 @@ import linkedSessions from './linked-sessions.js';
 import usage from './usage.js';
 import linkedPermissions from './linked-permissions.js';
 import teams from './teams.js';
+import startWork from './start-work.js';
 import whatsNew from './whats-new.js';
 import { chrome } from '../shell.js';
 
 /** Every view descriptor. The order is the dispatch order for key bindings and page loaders. */
-export const views = [login, session, now, sessions, tasks, work, proposed, takeOn, runs, activity, actions, insights, ploegFeeds, account, system, webhooks, scim, connections, connectGithub, connectGitlab, taskSetup, connectClickUp, intake, billing, admin, status, preferences, cardIdentity, editors, labs, teams, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, binder, card, packs, season, palette, chrome, whatsNew, dialogs, report, design, designer];
+export const views = [login, session, now, sessions, tasks, work, startWork, proposed, takeOn, runs, activity, actions, insights, ploegFeeds, account, system, webhooks, scim, connections, connectGithub, connectGitlab, taskSetup, connectClickUp, intake, billing, admin, status, preferences, cardIdentity, editors, labs, teams, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, binder, card, packs, season, palette, chrome, whatsNew, dialogs, report, design, designer];
