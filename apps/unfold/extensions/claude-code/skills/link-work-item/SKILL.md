@@ -1,6 +1,6 @@
 ---
 name: link-work-item
-description: Links this agent session to an Unfold Work Item, or unlinks it, and adds the Unfold-Session trailer to commits. Use when the person names a Work Item, a VIK-<id> ticket or an Unfold link (…/#work/<id>) as what this session works on, asks to link or unlink this session, or asks which Work Item this session belongs to.
+description: Links this agent session to an Unfold Work Item, or unlinks it, and marks its commits as the start-up text asks. Use when the person names a Work Item, a VIK-<id> ticket or an Unfold link (…/#work/<id>) as what this session works on, asks to link or unlink this session, or asks which Work Item this session belongs to.
 ---
 
 # Link this session to a Work Item
@@ -13,6 +13,6 @@ Without that line, for example in GitHub Copilot, Cursor or VS Code chat, Unfold
 2. Call `unfold_link_session` with `session_id` and `id`. To undo a link, call it with `unlink: true`; the branch name will not link that Work Item again.
 3. Say which Work Item the session is now linked to, with the link the tool returned.
 
-When you write a commit message in this session, end it with the trailer lines `Assisted-by: <harness>:<your model id>` and `Unfold-Session: <the session's Unfold page>`, next to any `VIK-<id>` trailer the repository asks for. The session's start-up text gives the exact lines, and the two lines that start a pull request description ([AI output marking](../../../../docs/contracts/ai-marking.md)).
+When you write a commit message in this session, end it with exactly the trailer lines the session's start-up text gives, next to any `VIK-<id>` trailer the repository asks for. That text also gives the two lines that start a pull request description ([AI output marking](../../../../docs/contracts/ai-marking.md)). When it gives no `Unfold-Session` line, do not add one: the people who run Unfold have not chosen to show its address in that repository.
 
 `unfold_linked_sessions` with a Work Item id shows every session linked to it, including other people's.

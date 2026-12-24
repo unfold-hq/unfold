@@ -25,6 +25,6 @@ It supports OpenCode 1.x (`opencode-ai`). A real OpenCode 1.18.33 server loaded 
 | `tool.execute.after` on `bash` | `commit` for each new commit, and pull request addresses a `pr create` command printed | Builds the Agent Trace record, writes it to `refs/notes/agent-trace` and sends it to `POST /api/linked-sessions/<id>/traces` |
 | `session.idle` | New commits, then `idle` | |
 | `session.deleted`, plugin `dispose` | `end` (after new commits on `dispose`) | |
-| `experimental.chat.system.transform` | Nothing | Adds Unfold's start-up text (the session's page and the `Unfold-Session:` trailer) to the system prompt |
+| `experimental.chat.system.transform` | Nothing | Adds Unfold's start-up text (the session's page and the [commit trailers](../../docs/contracts/ai-marking.md#commit-trailers)) to the system prompt |
 
 Reports run one after another off OpenCode's event path, each with a 3-second timeout (`UNFOLD_HOOK_TIMEOUT_MS`), so a slow or absent Unfold never holds a session up. Errors are silent unless `UNFOLD_HOOK_DEBUG=1`. The session title is never sent, because OpenCode writes it from the first prompt.

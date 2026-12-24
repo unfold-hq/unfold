@@ -11,11 +11,26 @@ Everything an AI agent writes that Unfold puts on a forge carries two markings. 
 | Run card comment on a Work Item's pull request | [`cards/service.ts`](../../src/cards/service.ts) | The sentence, from the pull request's reviews | Marker |
 | Agent Trace comment on a Work Item's pull request | [`agent-trace-comments.ts`](../../src/agent-trace-comments.ts) | The sentence, from the pull request's reviews | Marker with `agent-trace=` record ids |
 | Client Sign-off comment on a Work Item's pull request | [`client-sign-off.ts`](../../src/client-sign-off.ts) | The sentence, from the pull request's reviews | Marker |
-| Commits and pull requests of a Linked Session | [`linked-sessions.ts`](../../src/linked-sessions.ts) | The session is told to write the sentence | The session is told to write the trailers and the marker |
+| Commits and pull requests of a Linked Session | [`linked-sessions.ts`](../../src/linked-sessions.ts) | The session is told to write the sentence | The session is told to write `Assisted-by` and the marker; also `Unfold-Session` and `session=` where [`sessionLinks`](#session-addresses-in-a-repository) is on |
 
 The three keyed comments go through Ploeg's keyed comment ([Ploeg ADR-0079](../../../ploeg/docs/adrs/0079-run-cards-belong-to-the-consumer-and-ploeg-supplies-delivery-facts.md)). Ploeg's workers open those pull requests, so the comments also bring the sentence and the marker to pull requests whose bodies Ploeg writes. A comment shows the review as it stood when Unfold last wrote it. Unfold rewrites a comment when its text changes, and a new approval changes the text.
 
 A Linked Session runs in a person's own editor, so Unfold asks it to mark its work. It cannot enforce that. The start-up text the plugin gives the session ([API](api.md)) names the trailers and the two pull request lines. The session page shows which commits carry the `Unfold-Session` trailer.
+
+## Session addresses in a repository
+
+The address of a session page names the host Unfold runs on. A commit keeps it for good, and in a public repository everybody can read it. So a Linked Session writes that address only where you chose it: set `sessionLinks: true` on the [registered repository](../operations/configuration.md).
+
+```yaml
+repositories:
+  - id: application
+    url: https://forge.example.com/organization/application.git
+    sessionLinks: true
+```
+
+Unfold compares the host and path of the repository the session reports with that `url`. For a repository without the setting, and for one Unfold does not know, the start-up text gives the marking without the address and asks the session to keep the address out of commits, pull requests and comments. A repository somebody added on screen has no such setting yet, so it counts as not chosen.
+
+The setting covers Linked Sessions only. A change the trusted publisher delivers still names its session in the commit and the pull request.
 
 ## The sentence
 
@@ -42,7 +57,7 @@ The marker is a single HTML comment. Forges keep it in the stored body and do no
 | `review` | `approved`, `merged` or `pending`, as in the sentence. |
 | `reviewer` | Repeated once per named person, percent-encoded. |
 | `agent-trace` | Comma-separated [Agent Trace](https://agent-trace.dev/) record ids (UUIDs) that attribute the change's lines, at most 20. Agent Trace 0.1 links a record to a commit through `vcs.revision` and leaves storage open; Unfold stores the records Linked Sessions send and exports them as JSON Lines ([API](api.md)). |
-| `session` | The Unfold page of the session that wrote the change. |
+| `session` | The Unfold page of the session that wrote the change. A Linked Session leaves it out unless the repository has [`sessionLinks`](#session-addresses-in-a-repository). |
 
 Every value is percent-encoded, so no value can contain a space or `>` and close the comment early. `readAiMarking` in `src/ai-marking.ts` reads a marker back. To find marked pull requests without code, search for the label, or for `unfold:ai-generated` in bodies and comments.
 
@@ -60,7 +75,7 @@ Unfold writes these [git trailers](https://git-scm.com/docs/git-interpret-traile
 | --- | --- | --- |
 | `Assisted-by` | `<agent>` or `<agent>:<model>`, such as `opencode:qwen3-coder` | The Linux kernel's [guidelines for AI coding assistants](https://docs.kernel.org/process/coding-assistants.html) define `Assisted-by` as the tag that records AI involvement in a contribution, and other projects follow them. It is the most widely documented AI trailer. |
 | `Agent-Trace-Id` | The Run's trace alias, when the commit has one; a delivery commit has none | Ploeg already asks its workers for this trailer on every commit ([Ploeg contracts](../../../ploeg/docs/contracts/README.md), `run.trace`). |
-| `Unfold-Session` | The session's Unfold page | Linked Sessions already write it ([ADR 0047](../adrs/0047-people-link-their-own-agent-sessions-through-a-plugin-agent-trace-and-telemetry-never-a-claude-sign-in.md)). |
+| `Unfold-Session` | The session's Unfold page; from a Linked Session only with [`sessionLinks`](#session-addresses-in-a-repository) | It leads from a commit to the session that made it ([ADR 0047](../adrs/0047-people-link-their-own-agent-sessions-through-a-plugin-agent-trace-and-telemetry-never-a-claude-sign-in.md)). |
 
 Unfold never writes `Signed-off-by` or `Co-authored-by` for an agent. The kernel's guidelines say an AI agent must not add `Signed-off-by`, because only a person can certify the Developer Certificate of Origin. GitHub's [`Co-authored-by`](https://docs.github.com/en/pull-requests/committing-changes-to-your-project/creating-and-editing-commits/creating-a-commit-with-multiple-authors) names a person by email address, and an agent run through Unfold has no address of its own. A harness that adds its own `Co-authored-by`, as Claude Code does, keeps it.
 

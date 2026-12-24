@@ -156,12 +156,39 @@ test('path: the Agent Trace comment carries the marker with the record ids it co
   assert.match(puts[0].markdown, new RegExp(`^<!-- unfold:ai-generated v=1 subject=pull-request review=approved reviewer=dev-ann agent-trace=${traceId} -->\\n_Written by an AI agent and reviewed by dev-ann\\._\\n\\n### Which lines agents wrote`));
 });
 
-test('path: a linked agent session is told the commit trailers and the pull request marking to write', async () => {
+const startUpText = async (repository: string, repositories?: Partial<AppConfig['repositories'][number]>[]) => {
   const owner: User = { id: 'u-ryan', name: 'ryan', role: 'operator' };
   const at = new Date('2026-10-24T10:00:00.000Z');
   const ploeg: LinkedPloeg = { async detail(_user, id) { return { item: { id, title: 'Fix login', provider: 'vikunja', externalId: '2051' } }; }, async trackerItems() { return { items: [] }; } };
-  const linked = new LinkedSessions(new DatabaseSync(':memory:'), {} as AppConfig, ploeg, { now: () => at });
-  const reported = await linked.report(owner, parseLinkedEvent({ harness: 'claude-code', sessionId: 'aimark-1', event: 'start', model: 'claude-opus-5-5' }, at), 'https://unfold.example.org');
-  assert.match(reported.context, /end the message with the trailer lines "Assisted-by: claude-code:claude-opus-5-5" and "Unfold-Session: https:\/\/unfold\.example\.org\/#linked-session\/aimark-1"\./);
-  assert.match(reported.context, /start its description with these two lines: "<!-- unfold:ai-generated v=1 subject=pull-request review=pending session=https:\/\/unfold\.example\.org\/#linked-session\/aimark-1 -->" and "_Written by an AI agent and awaiting review by a person\._"\./);
+  const linked = new LinkedSessions(new DatabaseSync(':memory:'), { repositories } as AppConfig, ploeg, { now: () => at });
+  return (await linked.report(owner, parseLinkedEvent({ harness: 'claude-code', sessionId: 'aimark-1', event: 'start', model: 'claude-opus-5-5', repository }, at), 'https://unfold.example.org')).context;
+};
+
+test('path: a linked session on a repository with sessionLinks is told to write its page into commits and pull requests', async () => {
+  const chosen = [{ url: 'https://forge.example.org/acme/shop.git', sessionLinks: true }];
+  for (const remote of ['https://forge.example.org/Acme/shop', 'git@forge.example.org:acme/shop.git', 'ssh://git@forge.example.org:2222/acme/shop.git', 'ssh://git@forge.example.org/acme/shop.git']) {
+    const context = await startUpText(remote, chosen);
+    assert.match(context, /end the message with the trailer lines "Assisted-by: claude-code:claude-opus-5-5" and "Unfold-Session: https:\/\/unfold\.example\.org\/#linked-session\/aimark-1"\./, remote);
+    assert.match(context, /start its description with these two lines: "<!-- unfold:ai-generated v=1 subject=pull-request review=pending session=https:\/\/unfold\.example\.org\/#linked-session\/aimark-1 -->" and "_Written by an AI agent and awaiting review by a person\._"\./, remote);
+    assert.doesNotMatch(context, /Keep the address/, remote);
+  }
+});
+
+test('path: a linked session on any other repository is told to mark its work without this installation\'s address', async () => {
+  const url = 'https://forge.example.org/acme/shop.git';
+  const cases: [string, string, Partial<AppConfig['repositories'][number]>[] | undefined][] = [
+    ['registered without a choice', url, [{ url }]],
+    ['registered and turned off', url, [{ url, sessionLinks: false }]],
+    ['a repository of the same name on another forge', 'https://github.example/acme/shop', [{ url, sessionLinks: true }]],
+    ['a repository Unfold does not know', 'https://forge.example.org/acme/other', [{ url, sessionLinks: true }]],
+    ['no repository reported', '', [{ url, sessionLinks: true }]],
+    ['no repositories configured', url, undefined],
+  ];
+  for (const [name, remote, repositories] of cases) {
+    const context = await startUpText(remote, repositories);
+    assert.match(context, /end the message with the trailer line "Assisted-by: claude-code:claude-opus-5-5"\./, name);
+    assert.match(context, /start its description with these two lines: "<!-- unfold:ai-generated v=1 subject=pull-request review=pending -->" and/, name);
+    assert.match(context, /Keep the address of that session page out of commits, pull requests and comments on this repository\./, name);
+    assert.equal(context.split('https://unfold.example.org').length, 2, `${name}: the address appears once, where the session is told its own page`);
+  }
 });
