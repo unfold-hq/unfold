@@ -100,6 +100,14 @@ a repository MUST be refused while a List still sends tasks to it.
 - **THEN** Unfold starts Ploeg's flow for that connection, and its projects
   work again without being added again
 
+#### Scenario: Another group while the only connection is broken
+
+- **WHEN** Ploeg reports the only GitLab connection `invalid` and an Admin
+  wants to connect another group
+- **THEN** the page opens no form by itself, offers **Reconnect** and
+  **Connect another group**, and sends the token for the other group to Ploeg
+  without the broken connection's id
+
 #### Scenario: A List still uses the repository
 
 - **WHEN** an Admin removes a repository that a bound List sends its tasks to

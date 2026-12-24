@@ -3,13 +3,13 @@ const refusal = (code, message) => [409, { error: { code, message } }];
 
 /** A stand-in for Unfold's GitHub or GitLab onboarding routes that keeps what a person connected and records every write. */
 async function standIn(page, kind) {
-  const held = { connected: false, repositories: [], refuseOnce: true };
+  const held = { connected: false, broken: false, repositories: [], refuseOnce: true };
   const sent = [];
   const account = kind === 'gitlab' ? 'unfold-acme' : 'acme';
   const own = kind === 'gitlab'
     ? { gitlabUrl: 'https://gitlab.com', tokenPage: 'https://gitlab.com/-/user_settings/personal_access_tokens', serviceAccountDocs: 'https://docs.gitlab.com', methods: ['gitlab_service_account', 'token'].map(method => ({ method, served: true, refused: null })) }
     : { callbackUrl: 'https://unfold.example/callback', apps: held.connected ? [{ id: 'app-1', slug: 'unfold-acme', owner: 'acme' }] : [] };
-  const view = () => ({ demo: false, manage: true, served: { connect: true, register: true }, secondForge: null, refused: null, ...own, repositories: held.repositories, connections: held.connected ? [{ id: 'c1', kind, instance: kind, method: 'gitlab_service_account', source: 'runtime', state: 'active', invalidReason: null, account, app: 'app-1', canMint: true }] : [], accounts: [] });
+  const view = () => ({ demo: false, manage: true, served: { connect: true, register: true }, secondForge: null, refused: null, ...own, repositories: held.repositories, connections: [...held.broken ? [{ id: 'c0', kind, instance: kind, method: 'gitlab_service_account', source: 'runtime', state: 'invalid', invalidReason: 'credential_refused', account: 'unfold-old', app: null, canMint: null }] : [], ...held.connected ? [{ id: 'c1', kind, instance: kind, method: 'gitlab_service_account', source: 'runtime', state: 'active', invalidReason: null, account, app: 'app-1', canMint: true }] : []], accounts: [] });
   const answer = (method, path, body) => {
     if (method === 'GET' && path === '') return [200, view()];
     if (method === 'GET' && path === '/connections/c1/repositories') return [200, { connection: 'c1', repositories: ['acme/shop', 'acme/website', 'other/shop'].map(name => repository(name, { stored: held.repositories.some(entry => entry.repository === name) })).concat(repository('acme/handbook', { canWrite: false })) }];
@@ -98,6 +98,31 @@ export async function run({ app, page, assert, screenshot }) {
       await heading('Give Unfold access to GitLab').waitFor();
       assert.deepEqual(gitlab.sent.map(([method, path]) => `${method} ${path}`), ['POST /connections', 'POST /connections', 'POST /targets', 'POST /targets', 'POST /targets', 'DELETE /targets/second-shop', 'DELETE /targets/acme-shop', 'DELETE /connections/c1']);
       assert.deepEqual([gitlab.sent[2][2], gitlab.sent[4][2].key], [{ connection: 'c1', repository: 'acme/shop', key: 'acme-shop', dryRun: false }, 'second-shop']);
+
+      Object.assign(gitlab.held, { broken: true, refuseOnce: true });
+      gitlab.sent.length = 0;
+      await page.goto(`${origin}/#now`);
+      await page.goto(`${origin}/#settings/connections/gitlab`);
+      await page.getByText('GitLab no longer accepts Unfold’s token', { exact: true }).waitFor();
+      assert.equal(await page.locator('form[data-form="forge-token"]').count(), 0, 'a broken connection opens a form nobody asked for');
+      await fits('A broken connection');
+      await screenshot(`connect-gitlab-broken-${width}`);
+      await press('Reconnect unfold-old');
+      await heading('Reconnect unfold-old').waitFor();
+      await page.getByLabel('Your GitLab group', { exact: true }).fill('old');
+      await token.fill('glpat-STANDINTOKENSTANDIN');
+      await page.locator('form[data-form="forge-token"]').getByRole('button', { name: 'Reconnect', exact: true }).click();
+      await page.locator('#forge-error').waitFor();
+      await press('Connect another group');
+      await heading('Connect another group').waitFor();
+      assert.equal(await page.getByLabel('Your GitLab group', { exact: true }).inputValue(), '', 'the group of the broken connection is filled in for the new one');
+      await screenshot(`connect-gitlab-another-${width}`);
+      await page.getByLabel('Your GitLab group', { exact: true }).fill('acme');
+      await token.fill('glpat-STANDINTOKENSTANDIN');
+      await press('Connect');
+      await heading('Choose where agents may work').waitFor();
+      assert.deepEqual(gitlab.sent.map(([, , body]) => [body.group, body.connection]), [['old', 'c0'], ['acme', undefined]], 'the token for another group went to the broken connection');
+      await fits('A new connection beside a broken one');
       await gitlab.remove();
 
       const github = await standIn(page, 'github');

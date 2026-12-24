@@ -136,7 +136,7 @@ const githubFlowWords: Record<string, string> = {
   ...sharedFlowWords,
   unknown_flow: 'This attempt is over. Connect GitHub again.',
   flow_expired: 'The connection attempt expired before GitHub sent you back. Start Connect GitHub again.',
-  account_mismatch: 'GitHub answered for another account than the connection was made with, so nothing changed.',
+  account_mismatch: 'That is another GitHub account than this connection uses, so nothing changed. For another organisation, choose Connect another organisation.',
   already_connected: 'This GitHub organisation is already connected.',
   kind_not_allowed: 'The installation does not allow GitHub connections from the screen: connections.allow names no GitHub forge.',
   method_not_allowed: 'The installation does not allow this way of connecting GitHub: connections.allow does not list it.',
