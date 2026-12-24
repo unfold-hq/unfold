@@ -62,6 +62,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | System | [0064](../adr/adr-0064-a-pull-request-is-held-to-the-cve-findings-it-adds-and-a-release-to-the-absolute-budget.md) | A pull request is held to the CVE findings it adds, and a release to the absolute budget | 2026-12-03 | — |
 | System | [0065](../adr/adr-0065-unfold-delivery-depends-on-github-ghcr-and-cloudflare-and-on-no-operator-cluster.md) | Unfold's delivery depends on GitHub, GHCR and Cloudflare, and on no cluster the operator runs | 2026-12-19 | — |
 | System | [0066](../adr/adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md) | A stable Unfold release is a candidate that ran for days, promoted by a workflow | 2026-12-24 | — |
+| System | [0067](../adr/adr-0067-unfold-warns-in-a-stable-release-before-something-people-build-on-disappears.md) | Unfold warns in a stable release before something people build on disappears | 2026-12-24 | — |
 | Ploeg | [0001](../../apps/ploeg/docs/adrs/0001-adrs-are-the-decision-ledger.md) | ADRs in docs/adrs/ are the single decision ledger | 2026-07-29 | — |
 | Ploeg | [0002](../../apps/ploeg/docs/adrs/0002-go-as-the-implementation-language.md) | Go is the implementation language | 2026-07-29 | — |
 | Ploeg | [0003](../../apps/ploeg/docs/adrs/0003-apache-2-0-license.md) | Ploeg ships under Apache-2.0 | 2026-07-29 | — |

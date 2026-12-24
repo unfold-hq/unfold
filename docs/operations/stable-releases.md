@@ -29,7 +29,7 @@ Tick a gate in the issue when it holds:
 | It did real work for the whole soak | Work Items went from request to reviewed pull request on the pinned installation, without a manual repair. |
 | The upgrade works, and going back works | Upgrade an installation from the previous stable release, check it, and return to that release. For the first stable release, use the candidate the installation ran before. |
 | A new installation works | Follow the documentation on an empty environment, with this candidate. |
-| The notes are complete | Somebody who runs Unfold can decide from them whether and how to upgrade. |
+| The notes are complete | Somebody who runs Unfold can decide from them whether and how to upgrade. They open with every break since the previous stable release, which `uv run --frozen python scripts/compatibility.py unfold-v0.<previous>` lists, and name what is newly [deprecated](compatibility.md). |
 
 An urgent fix may skip the soak. Write why under **Reason to skip the soak**. The other gates still apply.
 

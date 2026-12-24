@@ -184,8 +184,8 @@ Each role may make at most `runtime.maxToolCalls` tool calls, eighty by default,
 The migration has three steps:
 
 1. Accept both names and prefer the new one (this release). Stored sessions are not rewritten: a session read from the store with only `crewId` gets `teamId` in memory, and saving it writes both, so the previous release can still read every row.
-2. Rewrite the stored sessions once: a SQLite migration that takes a backup first and sets `$.teamId` from `$.crewId` with `json_set`. The Helm chart warns when its values still set `config.crews`.
-3. Drop the deprecated names once the VS Code extension in use reads only the new ones: the API stops accepting and sending `crewId`, `crews` and the card's `crew`, and configuration refuses `crews`. Unfold's admission request to Ploeg keeps `crewId` until Ploeg renames that field.
+2. Rewrite the stored sessions once: a SQLite migration that takes a backup first and sets `$.teamId` from `$.crewId` with `json_set`. Until then Unfold logs `config.deprecated` at every start with a configuration that still sets `crews`.
+3. Drop the deprecated names in the minor after the first stable release that warned about them ([compatibility](../../../../docs/operations/compatibility.md)), once the VS Code extension in use reads only the new ones: the API stops accepting and sending `crewId`, `crews` and the card's `crew`, and configuration refuses `crews`. Unfold's admission request to Ploeg keeps `crewId` until Ploeg renames that field.
 
 ### The human review
 

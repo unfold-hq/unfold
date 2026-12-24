@@ -98,3 +98,4 @@ Chosen option: "The rules of Ploeg ADR 0158, with a workflow that tags the candi
 * Follows [Ploeg ADR 0158](../../apps/ploeg/docs/adrs/0158-a-stable-release-is-a-soaked-candidate-promoted-by-fast-forwarding-main.md) in its rules and differs in its mechanism.
 * Refines [ADR-0043](adr-0043-an-unfold-release-is-one-chart-that-carries-the-ploeg-it-was-tested-with.md) and [ADR-0046](adr-0046-an-hourly-release-train-versions-unfold-from-a-checked-development-head.md): the train keeps cutting candidates only.
 * 2026-12-24 — Accepted by the owner. No stable release exists yet.
+* 2026-12-24 — Refined by [ADR-0067](adr-0067-unfold-warns-in-a-stable-release-before-something-people-build-on-disappears.md): what a stable release may take away, and when.
