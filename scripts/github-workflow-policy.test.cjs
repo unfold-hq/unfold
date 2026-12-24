@@ -395,6 +395,8 @@ test('publication signs keyless only in on_release_published.yml at a release ta
   }
   const merge = at(step => step.id === 'merge');
   assert.ok(merge < digest, 'the index is tagged before its digest is resolved, gated and signed');
+  assert.match(images.steps[digest].run, /digest="\$\(python3 scripts\/published_digest\.py "\$NAME" "\$VERSION"\)"/, 'GHCR can answer "not found" for a tag it accepted a moment ago, so the digest is read by the script that waits for it');
+  assert.doesNotMatch(JSON.stringify(images), /imagetools inspect \\"\$IMAGE:\$VERSION/, 'no step reads the new tag without waiting');
   assert.match(images.steps[merge].run, /docker buildx imagetools create \\\n\s+--annotation index:org\.opencontainers\.image\.source="\$SOURCE"/);
   assert.equal(images.steps[merge].env.SOURCE, 'https://github.com/unfold-hq/unfold');
   const signing = images.steps[sign].run;

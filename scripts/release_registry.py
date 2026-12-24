@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -23,6 +24,11 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
 
 READ_ATTEMPTS = 3
 COMMAND_TIMEOUT = 600
+SHOWN_ATTEMPTS = 10
+SHOWN_INTERVAL = 15
+MANIFEST_NOT_SHOWN = r'^GET \S+ returned HTTP 404'
+PUSHED_MANIFEST_NOT_SHOWN = r'failed to perform "Tag" on destination: sha256:[0-9a-f]{64}: not found'
+SIGNATURE_NOT_SHOWN = r'no signatures found'
 TRANSIENT_STATUS = {429, 500, 502, 503, 504}
 TRANSIENT_ERRORS = (http.client.IncompleteRead, http.client.RemoteDisconnected, ConnectionError, TimeoutError, urllib.error.URLError)
 GITHUB_SOURCE = 'https://github.com/unfold-hq/unfold'
@@ -79,6 +85,23 @@ def digest(data):
 def require_same(actual, expected, label):
     if actual != expected:
         raise RuntimeError(f'{label}: expected {expected}, got {actual}; existing versions are immutable')
+
+
+def await_shown(attempt, refusal, label):
+    for remaining in reversed(range(SHOWN_ATTEMPTS)):
+        try:
+            return attempt()
+        except RuntimeError as error:
+            if not re.search(refusal, str(error)):
+                raise
+            if not remaining:
+                raise RuntimeError(f'The registry accepted {label} but still does not show it after {SHOWN_ATTEMPTS} attempts, {SHOWN_INTERVAL} seconds apart: {error}') from error
+        print(f'The registry accepted {label} but does not show it yet; trying again in {SHOWN_INTERVAL} seconds', file=sys.stderr)
+        time.sleep(SHOWN_INTERVAL)
+
+
+def published_manifest(registry, repository, reference):
+    return await_shown(lambda: registry.manifest(repository, reference), MANIFEST_NOT_SHOWN, f'{registry.host}/{repository}:{reference}')
 
 
 class Registry:
@@ -157,7 +180,7 @@ def sign_keyless_once(reference):
     except RuntimeError:
         pass
     command('cosign', 'sign', '--yes', reference)
-    verify_keyless(reference)
+    await_shown(lambda: verify_keyless(reference), SIGNATURE_NOT_SHOWN, f'the signature of {reference}')
     return True
 
 
