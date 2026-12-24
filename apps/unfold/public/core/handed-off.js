@@ -84,7 +84,7 @@ function rowMarkup(row, { now, demo }) {
   const href = item?.id ? `#work/${encodeURIComponent(item.id)}` : row.origin?.kind === 'task' ? '#tasks' : '#settings/agent-sessions';
   const title = titleOf(row);
   const actions = [
-    standing === 'needs' && item ? button({ id: `now-handed-open-${row.id}`, label: reason?.code === 'person_question' ? 'Answer' : 'Open', icon: reason?.code === 'person_question' ? 'send' : 'arrow', size: 'sm', href, ariaLabel: `${reason?.code === 'person_question' ? 'Answer the question on' : 'Open'} “${title}”` }) : '',
+    standing === 'needs' && item ? button({ id: `now-handed-open-${row.id}`, label: reason?.code === 'person_question' ? 'Answer' : 'Open', icon: reason?.code === 'person_question' ? 'send' : 'arrow', size: 'sm', href: reason?.code === 'person_question' ? `${href}?answer=open` : href, ariaLabel: `${reason?.code === 'person_question' ? 'Answer the question on' : 'Open'} “${title}”` }) : '',
     pr ? button({ id: `now-handed-pr-${row.id}`, label: 'Pull request', icon: 'pull-request', size: 'sm', variant: standing === 'review' ? 'secondary' : 'ghost', href: pr, external: true, ariaLabel: `Open the pull request for “${title}” (opens in a new tab)` }) : '',
   ].filter(Boolean);
   const actionRow = actions.length ? `<div class="now-item-actions" data-primary><span class="now-action-primary">${actions.join('')}</span></div>` : '';
