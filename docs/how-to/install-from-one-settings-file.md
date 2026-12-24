@@ -100,7 +100,7 @@ Add your own file after it when you have one: `-f values.yaml -f more.yaml`.
 
 ## 5. Connect your repositories and boards
 
-Sign in at `url` as a member of the administrators' group and open **Settings → Connections**. The checklist there goes from connecting GitHub or GitLab through the first List to the first pull request, and says what each step still needs ([how it works](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection)).
+Sign in at `url` as a member of the administrators' group and open **Settings → Connections**. **Set up Unfold** there takes you from connecting GitHub or GitLab to the first pull request, one step at a time ([how it works](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection)).
 
 Until you say which Teams they may use, only administrators can start work. After a person's first sign-in, add their Unfold user id to `config.ploeg.userTeams` in your second values file ([Set up sign-in](self-host-the-whole-stack.md#5-set-up-sign-in), step 5).
 

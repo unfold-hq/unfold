@@ -58,6 +58,7 @@ export function clickupMarkdown(text: string): string {
 export const clickup: TaskProviderAdapter = {
   name: 'clickup',
   label: 'ClickUp',
+  connectPage: '#settings/connect-clickup',
   descriptionFormat: 'markdown',
   idMark: '#',
   commentsAnswerQuestions: true,

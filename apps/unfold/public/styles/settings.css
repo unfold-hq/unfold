@@ -1572,7 +1572,7 @@
   max-width: 48rem;
 }
 
-.connect-page .card-title:focus-visible {
+.connect-page :is(.card-title, .setup-title):focus-visible {
   outline: 0;
 }
 
@@ -1624,6 +1624,131 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
+}
+
+.setup-count {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.setup-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-step {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.setup-step[data-state="now"] {
+  padding-block: var(--space-4);
+}
+
+.setup-mark {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-full);
+  background: var(--neutral-bg);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.setup-step[data-state="now"] > .setup-mark {
+  background: var(--accent-solid);
+  color: var(--accent-on-solid);
+}
+
+.setup-step[data-state="done"] > .setup-mark {
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.setup-mark > svg.icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.setup-main {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.setup-main p {
+  max-width: var(--prose-max);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: 1.75rem;
+}
+
+.setup-step[data-state="now"] .setup-title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.setup-step:not([data-state="now"]) .setup-title,
+.setup-main .setup-note {
+  color: var(--text-muted);
+}
+
+.setup-repositories {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-repositories > li {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.setup-repository {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.setup-gaps {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.setup-more {
+  justify-content: flex-start;
+  gap: var(--space-1) var(--space-2);
+}
+
+.setup-more > .settings-card-note {
+  flex: 0 0 auto;
+}
+
+.setup-more > .button {
+  margin-inline-start: 0;
+}
+
+.setup-checks {
+  display: grid;
+  gap: var(--space-4);
 }
 
 .connect-lists {

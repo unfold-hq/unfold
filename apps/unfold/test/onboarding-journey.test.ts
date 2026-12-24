@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hashPassword } from '../src/auth.ts';
+import type { ConnectedTool } from '../src/connected-tools.ts';
 import { application, login, request } from './api-support.ts';
 import { testTimeout } from './timeframes.ts';
 
@@ -141,6 +142,7 @@ for (const { path, unready } of [{ path: 'with a repository that needs a readine
   const browser: string[] = [];
   const navigate = async (path: string) => { const answer = await fetch(`${api.url}${path}`, { headers: { cookie }, redirect: 'manual' }); browser.push(`${answer.headers.get('location') ?? ''} ${await answer.text()}`); return answer; };
   const checklist = async (fresh = false) => flat((await call(`/api/onboarding${fresh ? '?refresh=1' : ''}`)).body.stages as Line[]);
+  const wiring = async () => { const { tools, connections } = (await call('/api/onboarding')).body; return { tools: tools.map((tool: ConnectedTool) => [tool.name, tool.state, tool.reaches]), unrouted: connections.unrouted }; };
   const line = (lines: Line[], id: string) => lines.find(entry => entry.id === id)!;
   const writes = () => world.calls.filter(entry => entry.method !== 'GET').map(entry => `${entry.method} ${entry.path}`);
 
@@ -149,6 +151,8 @@ for (const { path, unready } of [{ path: 'with a repository that needs a readine
   const first = await checklist();
   assert.equal(line(first, 'sign-in').status, 'ok');
   assert.equal(line(first, 'connect-github').status, 'pending');
+  assert.equal(line(first, 'install-proof').status, 'problem', 'this Unfold has no single sign-on with a token exchange');
+  assert.deepEqual((await wiring()).tools, [['GitHub', 'absent', []], ['GitLab', 'absent', []], ['ClickUp', 'absent', []]], 'every tool a person can connect is listed before one is');
   assert.equal(line(first, 'install-spend-cap').status, 'ok', 'stage 1: the Team’s cap comes from Ploeg’s Teams read');
 
   const started = await call('/api/onboarding/github/flows', { method: 'POST', body: { method: 'manifest', owner: 'acme' } });
@@ -160,7 +164,9 @@ for (const { path, unready } of [{ path: 'with a repository that needs a readine
   assert.equal(created.headers.get('location'), `https://github.com/apps/ploeg-acme/installations/new?state=${installState}`);
   const installed = await navigate(`/api/onboarding/github/callback?installation_id=${installationId}&setup_action=install&state=${installState}`);
   assert.equal(installed.headers.get('location'), '/?github=connected#settings/connections/github', 'stage 2: GitHub sends the person back with the installation');
-  assert.equal(line(await checklist(), 'connect-github').status, 'ok');
+  const joined = await checklist();
+  assert.equal(line(joined, 'connect-github').status, 'ok');
+  assert.equal(line(joined, 'install-proof').status, 'ok', 'a connection Ploeg accepted is the proof');
 
   const granted = await call('/api/onboarding/github/connections/github-acme/repositories');
   assert.deepEqual(granted.body.repositories.map((entry: { repository: string }) => entry.repository), ['acme/shop', 'acme/docs']);
@@ -221,7 +227,7 @@ for (const { path, unready } of [{ path: 'with a repository that needs a readine
   assert.equal(bound.body.binding.state, 'awaiting_webhook');
   const unheard = await checklist();
   assert.equal(line(unheard, 'bind-lists').status, 'warning', 'awaiting_webhook is not done');
-  assert.match(line(unheard, 'first-task').text, /hears nothing from Sprint 12 yet/, 'stage 10 waits for the List');
+  assert.match(line(unheard, 'first-task').text, /does not hear about tasks in Sprint 12 yet/, 'stage 10 waits for the List');
   world.bindings[0].state = 'active';
   assert.equal(line(await checklist(true), 'bind-lists').status, 'ok', 'Check again reads the binding from Ploeg');
   const checked = await call(`/api/onboarding/clickup/bindings/${bound.body.source.id}/check`, { method: 'POST' });
@@ -231,10 +237,12 @@ for (const { path, unready } of [{ path: 'with a repository that needs a readine
   const done = await checklist();
   assert.equal(line(done, 'bind-lists').status, 'ok', 'stage 9 is done only once Ploeg reports the binding active');
 
+  assert.deepEqual(await wiring(), { tools: [['GitHub', 'works', unready ? ['acme/shop', 'acme/docs'] : ['acme/shop']], ['GitLab', 'absent', []], ['ClickUp', 'works', ['Sprint 12']]], unrouted: [] }, 'the tools say what they reach, and a bound List is not called unrouted');
+
   const sources = await call('/api/task-sources');
   const saved = sources.body.find((source: { id: string }) => source.id === bound.body.source.id);
   assert.deepEqual(saved?.ploeg, { target: { forge: 'github', owner: 'acme', repo: 'shop', baseBranch: 'main' } }, 'the saved source takes the binding’s target');
-  assert.equal(line(done, 'first-task').text, 'In ClickUp, assign a small task in Sprint 12 to unfold. Ploeg starts it for Team delivery on acme/shop, within the Team’s spend cap.', 'stage 10 names the List, the member and what happens');
+  assert.equal(line(done, 'first-task').text, 'In ClickUp, assign a small task in Sprint 12 to unfold. Team delivery then works on it in acme/shop, within its spend cap, and opens a pull request.', 'stage 10 names the List, the member and what happens');
   assert.equal(line(done, 'first-pull-request').status, 'pending');
   assert.deepEqual([saved.needsLink, saved.held], [null, { member: 'unfold', binding: { team: 'delivery', state: 'active' } }], 'the List needs no linked account');
   const listed = await call(`/api/task-sources/${saved.id}/tasks`);

@@ -9,14 +9,23 @@ per board and repository, each with a state computed from live Ploeg and
 vendor reads, and every line that is not green MUST name what failed and
 offer the action that fixes it. An Admin SHALL land on it after signing in
 only while the Tenant has no source and no repository at all, stored or
-configured.
+configured. The page SHALL open with the one step to take next, what is
+connected and what is broken, and SHALL keep the lines one click away under
+**All checks**.
+
+#### Scenario: The next step
+
+- **WHEN** an Admin opens the page of a Tenant with a forge connection and no
+  registered repository
+- **THEN** the page shows four steps with only **Connect your code** open and
+  offers to choose repositories, and no other step has an action
 
 #### Scenario: A new Admin signs in
 
 - **WHEN** an Admin signs in to a Tenant that has no source and no
   repository, stored or configured
-- **THEN** Unfold opens Settings → Connections with every stage grey and the
-  first stage's action offered
+- **THEN** Unfold opens Settings → Connections with every step grey and the
+  first step's action offered
 
 #### Scenario: A configured installation signs in
 

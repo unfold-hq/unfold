@@ -4342,12 +4342,12 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, manage, onboarding, pinnedBundle, stages, installValues, storedRepositories, connections, reads, fetchedAt, budget}`'
+          description: '`{demo, manage, onboarding, pinnedBundle, stages, installValues, storedRepositories, connections, reads, fetchedAt, budget, tools}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, onboarding, pinnedBundle, stages, installValues, storedRepositories, connections, reads, fetchedAt, budget]
+                required: [demo, manage, onboarding, pinnedBundle, stages, installValues, storedRepositories, connections, reads, fetchedAt, budget, tools]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
@@ -4390,6 +4390,20 @@ paths:
                         confirmed: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/SpendCapConfirmation' }] }
                         changed: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/SpendCapConfirmation' }] }
                         bindable: { type: boolean }
+                  tools:
+                    type: array
+                    description: 'The forges (`role: code`) and trackers (`role: tasks`) of this installation: each one people can connect from the screen, connected or not, and each one the configuration connects (`configured`). `state` comes from the connections Ploeg reports now, `unknown` when it did not say or only the configuration connects the tool. `reaches` names its repositories, or its Lists and boards; `href` is the page that connects it, null when only the configuration can.'
+                    items:
+                      type: object
+                      required: [kind, name, role, state, configured, reaches, href]
+                      properties:
+                        kind: { type: string }
+                        name: { type: string }
+                        role: { type: string, enum: [code, tasks] }
+                        state: { type: string, enum: [works, waiting, broken, unknown, absent] }
+                        configured: { type: boolean }
+                        reaches: { type: array, items: { type: string } }
+                        href: { type: [string, 'null'] }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }

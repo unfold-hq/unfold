@@ -224,7 +224,7 @@ Unfold and Ploeg each need the repository and the board, in their own configurat
 3. **Ploeg's routing.** Register repositories under `ploeg.config.targets` and boards under `ploeg.config.trackers` ([Route a board that serves several repositories](../../apps/ploeg/docs/how-to/route-a-multi-repo-board.md)).
 4. **Ploeg's tracker.** For Vikunja set `ploeg.tracker.url`, `ploeg.tracker.tokenSecret` and the webhook secret under `ploeg.webhook.existingSecret`; for ClickUp or GitHub Issues the `ploeg.tracker.clickup` or `ploeg.tracker.github` block ([configuration reference](../../apps/ploeg/docs/reference/configuration.md#helm-values)).
 
-Once installed, **Settings → Connections** in Unfold shows each board and repository with its checks.
+Once installed, **Settings → Connections** in Unfold shows what is connected and what to fix, and each board and repository with its checks under **All checks**.
 
 ## 8. Add knowledge (optional)
 
