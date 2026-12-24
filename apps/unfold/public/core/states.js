@@ -116,6 +116,8 @@ export const failureReasons = table({
 });
 
 const stoppedResponding = Object.freeze({ ...failureReasons.agent_error, label: 'The agent stopped responding', glyph: 'clock', owner: 'the agent harness', action: 'Read the last lines it printed to see where it stopped.', cause: 'The agent stopped responding', next: 'Its reason names the watchdog that stopped it. A hung command or a long silent model call is the usual cause.', outputLabel: 'Last lines it printed' });
+const killedAgent = Object.freeze({ ...failureReasons.agent_error, label: 'The system killed the agent', glyph: 'zap', owner: 'whoever runs Ploeg', action: 'Give the harness container more memory, then retry.', cause: 'The agent most likely needed more memory than its container may use', next: 'Give the harness container more memory: executor.workerResources in Ploeg’s chart, or workerResources of one Role.', outputLabel: 'Last lines it printed', outputAfter: '\n\n', retryCaution: 'Trying again is likely to end the same way until the agent may use more memory.' });
+const killedSummary = /^(?:\S+ run|acp agent) was killed before\b/;
 const watchdogSummary = /^acp (?:agent stopped responding|idle watchdog stopped the agent|prompt wall stopped the agent)\b/;
 const stderrPart = /(?:^| \| )stderr: /;
 const forgeFault = (label, owner, cause, check) => Object.freeze({ ...failureReasons.infra_node, label, owner, cause, action: `It retries automatically. If it keeps happening, ${check}`, next: `If it keeps happening, ${check}`, remedy: `${check[0].toUpperCase()}${check.slice(1)}` });
@@ -139,7 +141,7 @@ const sharedSpent = Object.freeze({ ...failureReasons.shared_budget_spent, outpu
 
 /**
  * The failure meta of a Run, or null when it did not fail. A Run whose summary says an ACP watchdog stopped it reads
- * as an agent that stopped responding. An `infra_node` Run whose summary names the forge reads as the forge's fault, not
+ * as an agent that stopped responding, and one whose summary says the system killed it as a killed agent. An `infra_node` Run whose summary names the forge reads as the forge's fault, not
  * the machine's. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
  * answer reads as a Run that spent its own allowance (its key's budget) or as a spent shared budget, with `foldOutput`
  * set so the raw harness output stays folded. Every other Run reads as its `failureReason`, whose key it keeps.
@@ -149,6 +151,7 @@ const sharedSpent = Object.freeze({ ...failureReasons.shared_budget_spent, outpu
 export function runFailure(run) {
   if (!run?.failureReason) return null;
   if (run.failureReason === 'agent_error' && watchdogSummary.test(run.summary || '')) return stoppedResponding;
+  if (run.failureReason === 'agent_error' && killedSummary.test(run.summary || '')) return killedAgent;
   if (run.failureReason === 'infra_node' && forgeSilentSummary.test(run.summary || '')) return forgeSilent;
   if (run.failureReason === 'infra_node' && forgeClosedSummary.test(run.summary || '')) return forgeClosed;
   if (run.failureReason === 'agent_error' || run.failureReason === 'budget') {
@@ -171,6 +174,10 @@ export function runFailureText(run) {
   const meta = runFailure(run);
   if (meta?.explain) return { reason: meta.explain(text), output: text, outputLabel: meta.outputLabel };
   const label = meta?.outputLabel || '';
+  if (meta?.outputAfter) {
+    const [reason, ...output] = text.split(meta.outputAfter);
+    return { reason, output: output.join(meta.outputAfter), outputLabel: label };
+  }
   const match = label ? stderrPart.exec(text) : null;
   if (!label) return { reason: text, output: '', outputLabel: '' };
   if (!match) return { reason: text, output: '', outputLabel: label };
@@ -393,9 +400,9 @@ export function parseBudgetReason(text) {
 
 /** Reads `run stuck: <role> round <n>` into the Role and Round; missing parts are null. */
 export function parseStuckReason(text) {
-  const match = /^run stuck:\s*(.*?)(?:\s+round\s+(\d+))?\s*$/i.exec(String(text ?? '').trim());
+  const match = /^run stuck:(.*?)(?:\s+round\s+(\d+))?\s*$/i.exec(String(text ?? '').trim());
   if (!match) return { role: null, round: null };
-  return { role: match[1] || null, round: match[2] ? Number(match[2]) : null };
+  return { role: match[1].trim() || null, round: match[2] ? Number(match[2]) : null };
 }
 
 const closeLabels = {
