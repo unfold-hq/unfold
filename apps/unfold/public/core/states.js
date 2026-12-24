@@ -408,6 +408,7 @@ export function parseStuckReason(text) {
 const closeLabels = {
   review_approved: ['An agent reviewer approved', 'success'],
   pull_request_closed: ['The pull request was closed without merging', 'neutral'],
+  pull_request_merged: ['A person merged the pull request', 'success'],
   plan_exhausted: ['Every planned Round ran', 'neutral'],
   nothing_changed: ['The writer changed nothing', 'attention'],
   question_for_person: ['An agent asked a person a question', 'attention'],
@@ -556,6 +557,7 @@ export function auditEvent(entry) {
     case 'created_work_item.rejected': return event('Proposed work was refused by policy', 'neutral', 'x', said);
     case 'follow_up.created': return event('Follow-up created from the forge', 'neutral', 'plus', said);
     case 'follow_up.skipped': return event('Follow-up skipped', 'neutral', 'minus', said);
+    case 'review.commented': return event('A person commented on the pull request', 'neutral', 'user', 'A comment alone starts no work. The next agent that writes reads it.');
     case 'review.changes_requested': return event('Changes requested on the pull request', 'attention', 'alert', said);
     case 'review.rework_capped': return event('Request for changes kept for later: this Work Item reached its rework cap', 'attention', 'alert', said);
     case 'review.rework_refused': return event('Request for changes ignored: the reviewer may not send work back', 'neutral', 'x', said);

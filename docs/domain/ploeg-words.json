@@ -364,6 +364,13 @@
           "mcp": "pull_request_closed"
         },
         {
+          "value": "pull_request_merged",
+          "ploegSource": "pkg/shiftengine/settledpullrequest.go",
+          "label": "A person merged the pull request",
+          "chip": null,
+          "mcp": "pull_request_merged"
+        },
+        {
           "value": "plan_exhausted",
           "ploegSource": "pkg/shiftengine/reviewloop.go",
           "label": "Every planned Round ran",
@@ -924,6 +931,12 @@
           "value": "follow_up.skipped",
           "ploegTerm": "Follow-Up",
           "label": "Follow-up skipped",
+          "mcp": "not exposed"
+        },
+        {
+          "value": "review.commented",
+          "ploegTerm": "Verdict",
+          "label": "A person commented on the pull request",
           "mcp": "not exposed"
         },
         {
