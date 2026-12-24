@@ -27,6 +27,11 @@ export function actsFor(user: User, owner: Ownership): boolean {
   return (user.memberships ?? []).some(held => held.kind === 'tenant' && held.tenant === owner.tenant && held.role !== 'viewer');
 }
 
+/** Whether `user` administers what `owner` owns: an administrator, and while tenancy is enforced an Admin of its Tenant. */
+export function administers(user: User, owner: Ownership, enforced: boolean): boolean {
+  return user.role === 'admin' && (!enforced || (user.memberships ?? []).some(held => held.kind === 'tenant' && held.tenant === owner.tenant && held.role === 'admin'));
+}
+
 const targetKey = (forge: string, owner: string, repo: string) => JSON.stringify([forge, owner.toLowerCase(), repo.toLowerCase()]);
 const pathOf = (key: string) => key.startsWith('path:') ? key : key.slice(key.indexOf('/') + 1);
 
@@ -67,8 +72,15 @@ export class TenantScope {
   repositories(user: User): Repository[] { return this.enforced ? this.repositoryList.filter(entry => reaches(user, ownership(entry))) : this.repositoryList; }
   /** The registered repository `id`, or undefined when there is none or `user` does not reach it. */
   repository(user: User, id: string): Repository | undefined { return this.repositories(user).find(entry => entry.id === id); }
-  /** The task sources `user` reaches, in configuration order. */
-  sources(user: User): TaskSourceConfig[] { return this.enforced ? this.sourceList.filter(entry => reaches(user, ownership(entry))) : this.sourceList; }
+  /**
+   * The task sources `user` reaches, in configuration order. A source Ploeg holds reads with the organisation's own
+   * tracker account, not the person's, so only its administrators reach it until Unfold knows what each person may
+   * see in the tracker.
+   */
+  sources(user: User): TaskSourceConfig[] { return this.owned(user).filter(entry => !entry.held || administers(user, ownership(entry), this.enforced)); }
+  /** How many task sources of `user`'s own Tenants and Clients only an administrator reads. */
+  administratorSources(user: User): number { return this.owned(user).length - this.sources(user).length; }
+  private owned(user: User): TaskSourceConfig[] { return this.enforced ? this.sourceList.filter(entry => reaches(user, ownership(entry))) : this.sourceList; }
   /** The task source `id`, or undefined when there is none or `user` does not reach it, so both answer the same 404. */
   source(user: User, id: string): TaskSourceConfig | undefined { return this.sources(user).find(entry => entry.id === id); }
   /** Whether `user` may import or hand off from `entry`, a source they reach. Always true while not enforced. */

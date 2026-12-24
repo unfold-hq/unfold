@@ -109,8 +109,11 @@ function failure(error) {
 
 async function load() {
   view.error = '';
+  const sources = api('/api/task-sources').catch(() => null);
   try { view.data = await api('/api/onboarding/clickup'); if (!view.connection) view.connection = view.data.connections[0]?.id ?? ''; }
   catch (error) { if (error.status !== 401) view.error = error.message; }
+  const listed = await sources;
+  if (listed && state.bootstrap) state.bootstrap.taskSources = listed;
   const params = new URLSearchParams(globalThis.location?.search ?? '');
   if (params.get('clickup') === 'connected') notify('ClickUp is connected through Ploeg. Unfold keeps no token.');
   if (params.get('clickup_error')) notify(`ClickUp was not connected (${params.get('clickup_error')}).`, true);

@@ -154,6 +154,7 @@ async function credentialed(source: TaskSourceConfig, fresh: boolean): Promise<T
 
 /** Sends one request with the source's credential; an app source whose token the tracker no longer accepts mints a new one and asks once more. */
 async function send(source: TaskSourceConfig, url: URL, init: Omit<RequestInit, 'headers'>, extra: Record<string, string> = {}): Promise<Response> {
+  if (source.held) throw new TaskError(409, 'source_read_by_ploeg', `Ploeg holds the connection of ${source.name}, so Unfold does not call its tracker.`);
   const response = await fetch(url, { ...init, headers: { ...headers(await credentialed(source, false)), ...extra } });
   if (response.status !== 401 || !source.app) return response;
   await response.body?.cancel();

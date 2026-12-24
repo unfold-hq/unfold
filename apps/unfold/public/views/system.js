@@ -5,7 +5,7 @@ import { dateTime, money, plural, relativeWords } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { refreshCounts } from '../core/counts.js';
 import { badge, button, chip, demoNote, dl, skeleton } from '../core/ui.js';
-import { repoName, providerName, providerLabels } from '../core/lookup.js';
+import { administratorSourcesText, repoName, providerName, providerLabels } from '../core/lookup.js';
 import { failureCallout, failureOf } from '../core/failure.js';
 import { shell } from '../shell.js';
 
@@ -76,6 +76,8 @@ function runtimeCheck() {
 function sourcesCheck() {
   const sources = state.bootstrap.taskSources || [];
   const how = act('data-action="connections"', { label: 'How connections work', size: 'sm' });
+  const hidden = state.bootstrap.administratorTaskSources;
+  if (!sources.length && hidden) return { id: 'sources', title: 'Task connections', status: 'listed', label: plural(hidden, 'connection'), detail: administratorSourcesText(hidden), action: how };
   if (!sources.length) return { id: 'sources', title: 'Task connections', status: 'setup', label: 'None yet', detail: 'Tasks stays empty until a tracker project is connected.', next: isAdmin() ? `Add a ${code('taskSources')} entry for each tracker project. ${code('docs/operations/task-connections.md')} has examples for every tracker.` : askAdmin, action: how };
   const list = sources.map(source => `${escape(source.name)} (${escape(providerName(source.provider))} to ${escape(repoName(source.repositoryId))})`).join(' · ');
   const unlinked = sources.filter(source => source.needsLink && state.links && !state.links.some(link => link.provider === source.needsLink && link.linked));

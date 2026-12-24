@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import type { AppConfig } from './types.ts';
 import type { Links } from './links.ts';
 import { findLinkProvider } from './link-providers/index.ts';
+import { handOverGuide } from './held-tasks.ts';
+import { PloegError } from './ploeg.ts';
 import { findTaskProvider, taskProviders, type ScopeDescription, type ScopeEntry, type TaskProviderAdapter } from './task-providers/index.ts';
 import type { TaskRequest } from './task-providers/registry.ts';
 import { request, TaskError } from './task-providers/shared.ts';
-import { apiRoot, handoffUnsupported, listTasks, presentTask, type TaskSnapshot, type TaskSourceConfig } from './tasks.ts';
+import { apiRoot, handoffUnsupported, listTasks, memberName, presentTask, trackerName, type HeldSource, type TaskPage, type TaskSnapshot, type TaskSourceConfig } from './tasks.ts';
 
 /** How to make the tracker account Unfold acts as, in plain steps, when people may add a connection from the screen. */
 export type SetupServiceAccount = { noun: string; steps: string[]; docs: string; tokenLabel: string };
@@ -16,7 +18,7 @@ export type SetupConnection = { id: string; tenant: string; account?: string; to
 /** One finding of a connection check, worded for a person: `ok`, `warning` (works, but read this) or `problem` (does not work), with the fix under a problem. */
 export type SetupCheck = { id: 'account' | 'project' | 'tasks' | 'handoff' | 'service'; status: 'ok' | 'warning' | 'problem'; title: string; text: string; fix?: string; code?: string };
 /** A task as the check previews it: what an import would read. */
-export type PreviewTask = { id: string; reference: string; title: string; url: string; excerpt: string; assignees: string[]; labels: string[]; dueAt?: string; descriptionTruncated?: true };
+export type PreviewTask = { id: string; reference: string; title: string; url: string; excerpt: string; assignees: string[]; labels: string[]; dueAt?: string; descriptionTruncated?: true; titleOnly?: true };
 /** The result of a connection check. `ok` is true when no check is a problem. */
 export type SetupResult = { ok: boolean; checks: SetupCheck[]; project?: ScopeDescription & { id: string }; preview: { tasks: PreviewTask[]; more: boolean }; account?: string };
 /** A checked project before it is registered: the check, the task sources already reading it, the connection it would be saved under, and a `taskSources` entry an administrator adds instead. */
@@ -84,6 +86,7 @@ function preview(source: TaskSourceConfig, task: TaskSnapshot): PreviewTask {
     labels: (task.labels ?? []).map(label => label.name),
     ...(task.dueAt ? { dueAt: task.dueAt } : {}),
     ...(task.descriptionTruncated ? { descriptionTruncated: true as const } : {}),
+    ...(task.titleOnly ? { titleOnly: true as const } : {}),
   };
 }
 
@@ -135,6 +138,29 @@ async function check(source: TaskSourceConfig, adapter: TaskProviderAdapter, plo
     checks.push(blocked ? { id: 'handoff', status: 'warning', title: 'Hand to Ploeg', text: blocked } : { id: 'handoff', status: 'ok', title: 'Hand to Ploeg', text: `Tasks here can be handed to a Ploeg Team. Ploeg must route this ${adapter.setup?.levels.at(-1)!.label ?? 'project'} too; Settings › Connections shows whether it does.` });
   }
   result.ok = !checks.some(entry => entry.status === 'problem');
+  return result;
+}
+
+/** Test connection for a source whose tracker connection Ploeg holds: whom it reads as, its first page of open tasks, and what a hand-over needs. */
+export async function testHeldSource(source: HeldSource, list: () => Promise<TaskPage>): Promise<SetupResult> {
+  const tracker = trackerName(source);
+  const checks: SetupCheck[] = [];
+  const result: SetupResult = { ok: false, checks, preview: { tasks: [], more: false }, ...(source.held.member ? { account: source.held.member } : {}) };
+  try {
+    const page = await list();
+    result.preview = { tasks: page.tasks.slice(0, previewSize).map(task => preview(source, task)), more: page.tasks.length > previewSize || Boolean(page.nextPage) };
+    const text = `Ploeg reads this List as ${memberName(source.held)}; Unfold holds no ${tracker} token.`;
+    checks.push(page.tasks.length
+      ? { id: 'tasks', status: 'ok', title: 'Open tasks', text: `${page.nextPage ? `${page.tasks.length} or more open tasks` : page.tasks.length === 1 ? 'One open task' : `${page.tasks.length} open tasks`} on the first page. ${text}` }
+      : { id: 'tasks', status: 'warning', title: 'Open tasks', text: `There are no open tasks yet. ${text}`, fix: `Add a task in ${tracker}, then check again.` });
+  } catch (error) {
+    if (!(error instanceof PloegError || error instanceof TaskError)) throw error;
+    checks.push({ id: 'tasks', status: 'problem', title: 'Open tasks', text: error.message, code: error.code });
+    return result;
+  }
+  const guide = handOverGuide(source, 'a task');
+  checks.push({ id: 'handoff', status: guide.ready ? 'ok' : 'warning', title: 'Hand to Ploeg', text: guide.text });
+  result.ok = true;
   return result;
 }
 

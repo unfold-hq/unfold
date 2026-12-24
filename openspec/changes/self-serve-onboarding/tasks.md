@@ -128,7 +128,7 @@ configured Lists.
 
 ## 8. S8 First task to first pull request, measured
 
-- [x] 8.1 Guided last step: assign to the Unfold member or hand off from Tasks. Built for assigning in ClickUp; handing off a List bound during onboarding from Tasks comes with 10.1
+- [x] 8.1 Guided last step: assign to the Unfold member or hand off from Tasks. Built for assigning in ClickUp; Tasks and Up next show a List bound during onboarding and say to whom to assign the task
 - [x] 8.2 Time to first agent pull request and time to first task pull request (split by whether a readiness pull request came first), p50 and p90, in Insights
 - [x] 8.3 End-to-end onboarding test against fakes of Ploeg, GitHub and ClickUp (ADR-0059 Confirmation): `apps/unfold/test/onboarding-journey.test.ts`, on both paths
 - [ ] 8.4 **[owner]** Buy the ClickUp seat and create the GitHub organisation for the dogfood trial
@@ -141,9 +141,9 @@ configured Lists.
 
 ## 10. S10 Remove Unfold's tracker credentials and direct reads
 
-- [ ] 10.0 Check that the pinned Ploeg serves the Scope read and the hand-over for a tracker connection an installation configured, and that the owner's installation's Ploeg covers each List its `taskSources` name; raise what is missing in ploeg-hq
+- [ ] 10.0 Check that the pinned Ploeg serves the Scope read and the hand-over for a tracker connection an installation configured, and that the owner's installation's Ploeg covers each List its `taskSources` name; raise what is missing in ploeg-hq. Found 2026-12-24 on 0.2.0-rc.161: the Scope and item reads (Ploeg ADR-0196) serve a connection the installation configured and one a person made, to a consumer with `readTrackers`; no route hands a tracker item over, and Ploeg's scope freeze (its ADR-0210) takes no new one now. Still open: whether the owner's installation covers each List
 - [ ] 10.0a **[owner]** Remove Unfold's own ClickUp token, the `taskSources` tokens and the ClickUp link client from the owner's installation in the cluster repository, once 10.1 runs there
-- [ ] 10.1 The Tasks page reads every source's tasks through Ploeg's Scope read; hand-off is a Ploeg action for every source
+- [ ] 10.1 The Tasks page reads every source's tasks through Ploeg's Scope read; hand-off is a Ploeg action for every source. Done for Lists bound during onboarding: Tasks, Up next, the task lookup and Test connection read them through Ploeg, for administrators only until P1 ([user-journeys.md](user-journeys.md#6-slices)). Still open: `taskSources` in the configuration, which read with their own token, and the hand-off action, which waits for Ploeg
 - [ ] 10.2 A migration deletes ADR-0064 sealed tracker tokens and people's linked tracker and forge tokens from `internal_state`, once the pinned Ploeg serves the reads
 - [ ] 10.3 Remove the legacy adapters in `src/task-providers` and `src/link-providers` and the GitHub App reader `github-app.ts` for installations whose Ploeg serves the reads; the demo keeps answering from fixtures
 - [ ] 10.4 **[owner]** Register the hosted offer's ClickUp OAuth app, configured in Ploeg (Ploeg ADR-0195)

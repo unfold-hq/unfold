@@ -487,6 +487,7 @@ paths:
                   reports: { type: object }
                   repositories: { type: array, items: { type: object } }
                   taskSources: { type: array, items: { type: object } }
+                  administratorTaskSources: { type: integer, description: 'How many task connections of the person''s own Tenants and Clients only an administrator reads, because Ploeg reads them with the organisation''s tracker account.' }
                   trackers:
                     type: array
                     description: 'Every registered tracker: its provider key, product name, the mark it shows before a non-numeric task id, and whether a task is handed off by assigning the Team''s tracker user.'
@@ -1482,7 +1483,7 @@ paths:
       tags: [Tasks]
       operationId: listTaskSources
       summary: 'Task connections the person may use'
-      description: 'Public connection records with `handoff` and `needsLink`; never connector credentials.'
+      description: 'Public connection records with `handoff` and `needsLink`; never connector credentials. A List whose connection Ploeg holds carries `held` (`member`, the tracker account Ploeg works as, and the `binding` with its Team and state) and is listed only for an administrator.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -1600,7 +1601,7 @@ paths:
       tags: [Tasks]
       operationId: checkTaskSource
       summary: 'Test a registered task connection'
-      description: 'Test connection: reads with the connection''s own token, or the person''s link when it has none, and changes nothing. Checks the account and project where the adapter can describe them, reads the first page of open tasks and previews five, and says whether tasks can be handed to Ploeg. A failed step is a `problem` check, not an error answer. 404 `source_not_found`; 409 `source_unlinked`.'
+      description: 'Test connection: reads with the connection''s own token, or the person''s link when it has none, and changes nothing. Checks the account and project where the adapter can describe them, reads the first page of open tasks and previews five, and says whether tasks can be handed to Ploeg. A List whose connection Ploeg holds is read through Ploeg. A failed step is a `problem` check, not an error answer. 404 `source_not_found`; 409 `source_unlinked`.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -1987,7 +1988,7 @@ paths:
       tags: [Tasks]
       operationId: listTasks
       summary: 'One page of a connection''s tasks'
-      description: '404 `source_not_found`; 409 `source_unlinked` when the connection reads with the person''s link and they have none.'
+      description: 'A List whose connection Ploeg holds answers its open tasks with `titleOnly: true` and no description, labels or assignees, for the first 20 pages (400 `task_page_invalid` past them). 404 `source_not_found`; 409 `source_unlinked` when the connection reads with the person''s link and they have none.'
       x-unfold-role: viewer
       parameters:
         - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
@@ -2079,6 +2080,7 @@ paths:
       tags: [Tasks]
       operationId: getTaskPloegStatus
       summary: 'Ploeg''s Teams, the task''s hand-off and its Work Items'
+      description: 'For a List whose connection Ploeg holds, `teams` is empty and `handoff.reason` says which tracker account to assign the task to.'
       x-unfold-role: viewer
       security:
         - sessionCookie: []

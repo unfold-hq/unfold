@@ -59,9 +59,11 @@ export function previewList(preview) {
   const rows = preview.tasks.map(task => {
     const href = safeUrl(task.url);
     const title = href ? `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(task.title)}<span class="sr-only"> (opens in a new tab)</span></a>` : escape(task.title);
+    const name = `<p class="setup-task-title"><span class="num">${escape(task.reference)}</span> ${title}</p>`;
+    if (task.titleOnly) return `<li class="setup-task">${name}</li>`;
     const facts = [task.assignees.length ? `Assigned to ${task.assignees.join(', ')}` : 'Nobody assigned', task.labels.length ? task.labels.join(', ') : '', task.dueAt ? `Due ${date(task.dueAt)}` : ''].filter(Boolean).map(escape).join(' · ');
     const excerpt = task.excerpt ? `<p class="setup-excerpt">${escape(task.excerpt)}</p>` : '<p class="setup-excerpt meta">No description. An agent gets only the title.</p>';
-    return `<li class="setup-task"><p class="setup-task-title"><span class="num">${escape(task.reference)}</span> ${title}</p><p class="meta">${facts}</p>${excerpt}</li>`;
+    return `<li class="setup-task">${name}<p class="meta">${facts}</p>${excerpt}</li>`;
   }).join('');
   return `<h3 class="overline">What Unfold reads${preview.more ? ', the first few' : ''}</h3><ul class="setup-tasks">${rows}</ul>`;
 }
@@ -283,6 +285,7 @@ async function copy() {
 async function refreshLists() {
   const [sources, connections] = await Promise.all([api('/api/task-sources'), api('/api/tracker-connections')]);
   view.sources = sources;
+  if (state.bootstrap) state.bootstrap.taskSources = sources;
   view.connections = connections.connections;
   view.manageTenants = connections.manageTenants;
   if (!view.manageTenants.includes(view.tenant)) view.tenant = view.manageTenants[0] || '';

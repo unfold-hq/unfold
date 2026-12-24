@@ -10,14 +10,15 @@ import { FirstTask } from './first-task.ts';
 import { GitlabConnections } from './gitlab-connections.ts';
 import { ClaudeRoutines } from './claude-routines.ts';
 import { clickUpRoute, isClickUpRoute } from './clickup-onboarding-http.ts';
+import { HeldTasks } from './held-tasks.ts';
 import { HttpPloegConnectionApi } from './ploeg-connection-api.ts';
 import { ReadinessPrepare } from './readiness-prepare.ts';
 import { Auth, signedInUser, editorCredentialDays, editorLabel, localLoginEnabled, localLoginOff, type EditorRequestView } from './auth.ts';
 import type { Engine } from './engine.ts';
 import { publicSession, type Store } from './store.ts';
-import { setupProject, setupProviders, setupScopes, testSource } from './task-setup.ts';
+import { setupProject, setupProviders, setupScopes, testHeldSource, testSource } from './task-setup.ts';
 import { TrackerConnections } from './tracker-connections.ts';
-import { getTask, listTasks, presentTask, publicTaskSource, sourceLinkProvider, TaskError, trackerName, withLinkedToken } from './tasks.ts';
+import { getTask, isHeld, listTasks, presentTask, publicTaskSource, sourceLinkProvider, TaskError, trackerName, withLinkedToken } from './tasks.ts';
 import { readCandidate, unavailableCandidate } from './candidates.ts';
 import { placements } from './config.ts';
 import type { WorkerRelay } from './runtime/relay.ts';
@@ -304,10 +305,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   delivery.useContract(ploegCompatibility);
   delivery.usePersonProof(proof, attribution);
   void delivery.reconcileAll().catch(() => undefined);
-  const handoff = new TaskHandoff(config, ploeg);
+  const connectionApi = new HttpPloegConnectionApi((user, path, options) => ploeg.operatorCall(user, path, options));
+  const heldTasks = new HeldTasks(connectionApi);
+  const handoff = new TaskHandoff(config, ploeg, heldTasks);
   const tenants = new TenantScope(config);
   trackerConnections.onSync(() => tenants.rebuild());
-  const references = new TaskReferenceResolver(async user => (await Promise.all(tenants.sources(user).map(async source => {
+  const references = new TaskReferenceResolver(async user => (await Promise.all(tenants.sources(user).filter(source => !isHeld(source)).map(async source => {
     const provider = sourceLinkProvider(source);
     if (!provider) return source;
     const token = links ? await links.token(user.id, provider).catch(() => undefined) : undefined;
@@ -339,7 +342,6 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const cardArt = new CardArtGenerator(config);
   const upkeep = new StoreUpkeep(store, errors);
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
-  const connectionApi = new HttpPloegConnectionApi((user, path, options) => ploeg.operatorCall(user, path, options));
   const targets = (user: User) => connectionApi.targets(user);
   const onboarding = new Onboarding({ store, ploeg, config, insight, targets, stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
   const clickup = new ClickUpOnboarding({
@@ -885,6 +887,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           reports: { target: reports.publicTarget(), demo: config.mode === 'demo' },
           repositories: tenants.repositories(user).map(({ id, name, description, baseBranch, trackerUrl, executionOwner }) => ({ id, name, description, baseBranch, trackerUrl, executionOwner: executionOwner ?? 'interactive' })),
           taskSources: tenants.sources(user).map(source => ({ ...publicTaskSource(source, config.ploeg), needsLink: sourceLinkProvider(source) ?? null })),
+          administratorTaskSources: tenants.administratorSources(user),
           trackers: trackerDisplay(),
           teams: config.teams, crews: config.teams, models: config.models,
           runtimes: runtimeKinds.map(id => ({ id, name: id === 'demo' ? 'Demonstration' : id === 'opencode' ? 'OpenCode' : 'Command bridge', available: true })),
@@ -1025,7 +1028,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (method === 'GET' && checkRoute) {
           const source = tenants.source(user, checkRoute[1]);
           if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');
-          return json(res, 200, sanitize(await testSource(await withUserToken(source!), config.ploeg)));
+          return json(res, 200, sanitize(isHeld(source!) ? await testHeldSource(source, () => heldTasks.list(user, source, 1)) : await testSource(await withUserToken(source!), config.ploeg)));
         }
         const handoffRoute = path.match(/^\/api\/task-sources\/([a-z0-9-]+)\/tasks\/([a-zA-Z0-9_-]+)\/(ploeg|handoff)$/);
         if (handoffRoute) {
@@ -1041,16 +1044,17 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           }
           fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
         }
-        if (method === 'GET' && path === '/api/tasks/lookup') return json(res, 200, sanitize(await handoff.lookup(url.searchParams.get('provider'), url.searchParams.get('id'), tenants.sources(user))));
+        if (method === 'GET' && path === '/api/tasks/lookup') return json(res, 200, sanitize(await handoff.lookup(user, url.searchParams.get('provider'), url.searchParams.get('id'), tenants.sources(user))));
         const taskRoute = path.match(/^\/api\/task-sources\/([a-z0-9-]+)\/tasks(?:\/([a-zA-Z0-9_-]+))?$/);
         if (method === 'GET' && taskRoute) {
           const source = tenants.source(user, taskRoute[1]);
           if (!source) fault(404, 'source_not_found', 'There is no such task connection. Choose one from the Tasks page.');
           const resolved = await withUserToken(source!);
+          if (taskRoute[2] && isHeld(resolved)) return json(res, 200, sanitize(presentTask(resolved, await heldTasks.task(user, resolved, taskRoute[2]))));
           if (taskRoute[2]) return json(res, 200, sanitize(presentTask(resolved, await engine.previewTask(await getTask(resolved, taskRoute[2], url.searchParams.get('truncate') === '1'), user))));
           const page = Number(url.searchParams.get('page') ?? 1);
           if (!Number.isSafeInteger(page) || page < 1 || page > 1000) fault(400, 'page', 'Choose a page between 1 and 1000.');
-          return json(res, 200, sanitize(await listTasks(resolved, page)));
+          return json(res, 200, sanitize(isHeld(resolved) ? await heldTasks.list(user, resolved, page) : await listTasks(resolved, page)));
         }
         if (method === 'POST' && path === '/api/task-imports') {
           if (user.role === 'viewer') fault(403, 'forbidden', 'Viewers cannot import tasks.');
