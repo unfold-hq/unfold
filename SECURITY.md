@@ -12,7 +12,7 @@ A vulnerability in Ploeg, which Unfold pins at [apps/ploeg](apps/ploeg/), goes t
 
 ## What happens next
 
-The maintainer aims to acknowledge a report within seven days, agree on severity with you, fix it, and credit you in the release notes and the advisory once a fixed release is out. These are targets, not guarantees: Unfold has one maintainer.
+A [maintainer](MAINTAINERS.md) aims to acknowledge a report within seven days, agree on severity with you, fix it, and credit you in the release notes and the advisory once a fixed release is out. These are targets, not guarantees: Unfold has one maintainer, and [nobody else can read a private report yet](GOVERNANCE.md#continuity).
 
 ## Verify what you run
 
