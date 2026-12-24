@@ -98,6 +98,30 @@ export class ClickUpOnboarding {
     };
   }
 
+  /** Ploeg's adapter kind of this tracker. */
+  get kind(): string { return provider; }
+
+  /** The ClickUp connections that work in Ploeg now. */
+  async usableConnections(user: User): Promise<{ id: string; account: string }[]> {
+    const held = this.held();
+    const read = held.length ? await this.options.api.trackerConnections(user).catch(() => []) : [];
+    return held.filter(connection => read.find(entry => entry.id === connection.ploeg.connection)?.state === 'active').map(connection => ({ id: connection.id, account: connection.account ?? '' }));
+  }
+
+  /** The Lists of one Client Project with how each fares in Ploeg now, and the member people assign their tasks to. */
+  async projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; paused: boolean; line: ChecklistLine }[]> {
+    const held = new Map(this.held().map(connection => [connection.id, connection]));
+    const own = () => this.connections.sources().filter(source => source.clientProject === project && held.has(source.connection));
+    if (!own().length) return [];
+    const [read] = await Promise.all([this.options.api.trackerConnections(user).catch(() => null), this.refresh(user).catch(() => undefined)]);
+    const manage = this.options.steps.manages(user);
+    return own().map(source => {
+      const connection = held.get(source.connection)!;
+      const state = read?.find(entry => entry.id === connection.ploeg.connection)?.state ?? (read ? 'removed' : 'active');
+      return { id: source.id, list: source.project, connection: source.connection, name: source.name, member: connection.account ?? '', repository: source.binding ? `${source.binding.target.owner}/${source.binding.target.repo}` : '', paused: state !== 'active', line: sourceLine(source, manage) };
+    });
+  }
+
   /** ClickUp as a tool people connect from the screen: how its connections fare in Ploeg now, and the Lists bound through them. */
   async tool(user: User): Promise<ScreenTool> {
     const held = this.held();

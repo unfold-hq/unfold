@@ -230,6 +230,24 @@ export class StoredRepositories {
     return this.publicRepository(user, repository);
   }
 
+  /** Grants a stored repository to a Client Project of its own Tenant, next to Own work. A grant that exists changes nothing. */
+  grant(user: User, id: string, project: ClientProject): void {
+    const repository = this.owned(user, id);
+    if (repository.tenant !== project.tenant) throw new TaskError(400, 'repository_invalid', 'A repository goes to a project of its own Tenant only.');
+    const added = this.db.prepare('INSERT OR IGNORE INTO repository_grants(client_project_id,repository_id,granted_at,granted_by) VALUES(?,?,?,?)').run(project.id, id, this.access.now(), user.name);
+    if (Number(added.changes)) for (const listener of this.listeners) listener({ action: 'create', repository, project, user });
+  }
+
+  /** Takes a Client Project's grant of one stored repository back, or all its grants without `id`. The repository itself and its grant to Own work stay. */
+  revoke(user: User, project: ClientProject, id?: string): void {
+    if (project.isDefault) return;
+    const held = (this.db.prepare('SELECT repository_id FROM repository_grants WHERE client_project_id=?').all(project.id) as { repository_id: string }[]).map(row => row.repository_id);
+    for (const granted of held.filter(entry => id === undefined || entry === id)) {
+      this.db.prepare('DELETE FROM repository_grants WHERE client_project_id=? AND repository_id=?').run(project.id, granted);
+      for (const listener of this.listeners) listener({ action: 'delete', repository: this.repository(granted)!, project, user });
+    }
+  }
+
   /** Removes a stored repository and its Repository Grants. Refused while `usedBy` names something that still uses it. */
   remove(user: User, id: string, usedBy: (id: string) => string[]): void {
     const repository = this.owned(user, id);

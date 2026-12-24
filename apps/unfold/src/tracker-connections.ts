@@ -8,7 +8,7 @@ import { canHandOff, validateTaskSources, type TaskSourceConfig, type TaskTarget
 import { setupTarget } from './task-setup.ts';
 import { defaultTenant, ownership, validTenancyId } from './tenancy.ts';
 import { reaches } from './tenant-scope.ts';
-import { ClientProjects, ensureIntegrationSchema, mirrorTrackerConnection, unmirrorTrackerConnection } from './integration-store.ts';
+import { ClientProjects, ensureIntegrationSchema, mirrorTrackerConnection, unmirrorTrackerConnection, type ClientProject } from './integration-store.ts';
 import { StoredRepositories } from './stored-repositories.ts';
 
 /** A tracker account Unfold acts as on one tracker origin for one Tenant: an ADR-0048 Integration Account with role `tracker`. Its token is kept apart, encrypted. */
@@ -231,6 +231,16 @@ export class TrackerConnections {
     this.db.prepare('UPDATE tracker_connection_sources SET body=? WHERE id=?').run(JSON.stringify(updated), source.id);
     this.sync();
     return { ...updated, ...(source.clientProject ? { clientProject: source.clientProject } : {}) };
+  }
+
+  /** Moves a saved source to a Client Project of its Tenant. A source of a Client stays with that Client. */
+  placeSource(user: User, sourceId: string, project: ClientProject): ConnectionSource {
+    const source = this.sources().find(entry => entry.id === sourceId);
+    if (!source) throw new TaskError(404, 'source_not_found', 'There is no such task source. Reload the page to see the ones there are.');
+    if (!this.manages(user, source.tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.options.enforced ? ` of Tenant ${source.tenant}` : ''} moves task sources.`);
+    if (source.client || source.tenant !== project.tenant) throw new TaskError(400, 'connection_invalid', `${source.name} belongs to another Client or Tenant than ${project.name}.`);
+    this.db.prepare('UPDATE tracker_connection_sources SET client_project_id=? WHERE id=?').run(project.id, source.id);
+    return { ...source, clientProject: project.id };
   }
 
   private guide(provider: string): { adapter: TaskProviderAdapter; guide: ServiceAccountGuide; root: string } {

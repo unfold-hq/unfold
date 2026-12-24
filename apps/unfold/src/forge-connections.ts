@@ -355,6 +355,15 @@ export class ForgeConnections {
   /** How many connections of this forge made from this screen Ploeg last reported usable. */
   usable(): number { return this.accounts().filter(entry => entry.state === 'active' || entry.state === 'awaiting_consent').length; }
 
+  /** Ploeg's adapter kind of this forge. */
+  get kind(): string { return this.forge.kind; }
+
+  /** The connections of this forge made from the screen that Ploeg can use now. */
+  async usableConnections(user: User): Promise<{ id: string; account: string }[]> {
+    const held = this.accounts().length ? await this.held(user) : null;
+    return held && 'connections' in held ? this.liveAccounts(held.connections).filter(entry => entry.state === 'active').map(entry => ({ id: entry.connection, account: entry.account ?? '' })) : [];
+  }
+
   /** This forge as a tool people connect from the screen: how its connections fare in Ploeg now, and the repositories Ploeg registered through them. */
   async tool(user: User): Promise<ScreenTool> {
     const accounts = this.accounts();

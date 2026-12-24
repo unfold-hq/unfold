@@ -118,12 +118,14 @@ export class ProjectDesk {
   private readonly tenants: Pick<TenantScope, 'workItemOwner'>;
   private readonly ploeg: ProjectPloeg;
   private readonly now: () => string;
-  constructor({ projects, reach, tenants, ploeg, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; now?: () => string }) {
+  private readonly release: (user: User, project: ClientProject) => void;
+  constructor({ projects, reach, tenants, ploeg, release, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; now?: () => string }) {
     this.projects = projects;
     this.reach = reach;
     this.tenants = tenants;
     this.ploeg = ploeg;
     this.now = now;
+    this.release = release;
   }
 
   private mayEdit(user: User, tenant: string): boolean { return user.role !== 'viewer' && (!this.reach.enforced || actsFor(user, { tenant })); }
@@ -144,6 +146,15 @@ export class ProjectDesk {
     this.confirmEditor(user, project.tenant);
     return project;
   }
+
+  /** A project the person may read, as Unfold stores it. */
+  held(user: User, id: string): ClientProject { return this.found(user, id); }
+
+  /** A project the person may change, as Unfold stores it. */
+  editableProject(user: User, id: string): ClientProject { return this.editable(user, id); }
+
+  /** A project the person may read, as the screens show it. */
+  shown(user: User, id: string): PublicProject { return this.present(this.found(user, id)); }
 
   private present(project: ClientProject): PublicProject { return presented(project, this.projects.files(project.id)); }
 
@@ -170,14 +181,20 @@ export class ProjectDesk {
     return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []), started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '' };
   }
 
-  /** Creates a project in the Tenant the input names, or the default one. */
-  create(user: User, input: Record<string, unknown>): PublicProject {
+  /** Refuses what {@link create} would refuse, and changes nothing: the Tenant, the person, a setting or a name that is taken. */
+  admitNew(user: User, input: Record<string, unknown>): { tenant: string; name: string; chosen: Partial<ProjectSettings> } {
     const tenant = input.tenant === undefined || input.tenant === null || input.tenant === '' ? defaultTenant : String(input.tenant);
     if (!validTenancyId(tenant) || !this.reach.reachedTenants(user).includes(tenant)) return invalid('Choose a Tenant from the list.');
     this.confirmEditor(user, tenant);
     const name = projectName(input.name);
     const chosen = settings(input);
     this.freeName(tenant, name);
+    return { tenant, name, chosen };
+  }
+
+  /** Creates a project in the Tenant the input names, or the default one. */
+  create(user: User, input: Record<string, unknown>): PublicProject {
+    const { tenant, name, chosen } = this.admitNew(user, input);
     return this.present(this.projects.create(tenant, name, chosen, user.name, this.now()));
   }
 
@@ -197,8 +214,8 @@ export class ProjectDesk {
   remove(user: User, id: string): void {
     const project = this.editable(user, id);
     if (project.isDefault) throw new TaskError(409, 'project_own_work', `${project.name} is where work without a Client belongs, so it cannot be removed.`);
-    const { sources, grants } = this.projects.holds(id);
-    if (sources || grants) throw new TaskError(409, 'project_in_use', 'Task sources or repositories still belong to this project. Remove them first.');
+    if (this.projects.holds(id).sources) throw new TaskError(409, 'project_in_use', 'Tasks still come in through the Lists of this project. Take the Lists off first.');
+    this.release(user, project);
     this.projects.remove(id);
   }
 
@@ -289,7 +306,6 @@ export async function clientProjectRoute(desk: ProjectDesk, { method, path, quer
   }
   const id = projectRoute.exec(path)?.[1] ?? notFound();
   if (method === 'GET') return { status: 200, body: await desk.detail(user, id) };
-  if (method === 'PATCH') return { status: 200, body: { project: desk.change(user, id, await body()) } };
   if (method === 'DELETE') { desk.remove(user, id); return { status: 200, body: { removed: id } }; }
   throw new TaskError(405, 'method', 'Read a project with GET, change it with PATCH or remove it with DELETE.');
 }

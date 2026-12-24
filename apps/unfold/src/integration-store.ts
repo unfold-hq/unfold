@@ -11,8 +11,10 @@ export type IntegrationRole = 'tracker' | 'forge';
  * may spend, which can only lower what Ploeg allows.
  */
 export type ProjectSettings = { goal?: string; brief?: string; targets?: string[]; team?: string; budgetUsd?: number };
+/** A List a person chose for a Client Project whose repository was not ready yet, so Ploeg does not know it. It is linked when a person finishes the project. */
+export type WaitingList = { tracker: string; connection: string; id: string; name: string };
 /** A Client Project (system ADR-0048): a grouping inside one Client, or inside the Tenant's own work when it has no Client. */
-export type ClientProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; createdAt: string; createdBy: string; updatedAt?: string; updatedBy?: string } & ProjectSettings;
+export type ClientProject = { id: string; tenant: string; client?: string; slug: string; name: string; isDefault: boolean; createdAt: string; createdBy: string; updatedAt?: string; updatedBy?: string; waiting?: WaitingList[] } & ProjectSettings;
 /** A file kept on a Client Project, without its content. */
 export type ProjectFile = { id: string; name: string; bytes: number; sha256: string; addedAt: string; addedBy: string };
 /** A Work Item started from a Client Project. */

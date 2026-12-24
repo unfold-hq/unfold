@@ -109,6 +109,12 @@ export class ReadinessPrepare {
     });
   }
 
+  /** The readiness Work Item Unfold remembers for one repository, followed in Ploeg when it is live, or undefined when it never had one. */
+  async standing(user: User, target: string): Promise<PrepareRecord | undefined> {
+    const record = this.records()[target];
+    return record?.state === 'admitted' && record.workItemId ? this.follow(user, record, true, this.onboarding.manages(user)) : record;
+  }
+
   private async registered(user: User, target: string): Promise<PloegConnectionRepository | undefined> {
     const configured = (await this.ploeg.connections(user, true)).repositories;
     return configured.find(entry => entry.key === target) ?? runtimeRepositories(await this.targets(user), configured).find(entry => entry.key === target);
