@@ -340,6 +340,19 @@ test('the cost of an attempt counts what the agent at work spent, and nothing of
   assert.match(line([working, ended], 0.02), /0,05 so far of/, 'an older running total never lowers the amount');
 });
 
+test('a reviewer that left no review reads as no review, and an earlier reader’s findings are not taken for one', () => {
+  const box = last => {
+    const shown = detail();
+    const [reviewer, builder] = shown.runs;
+    const html = detailMarkup({ ...shown, runs: [{ ...reviewer, verdict: '', findings: '', ...last }, builder, { ...reviewer, id: '11', role: 'tests', round: 0, verdict: '', findings: 'No test covers the rounding.' }] }, model({ detailId: '50', lane: 'awaiting_review' }));
+    return html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
+  };
+  assert.match(box({}), /data-tone="attention">[^]*?No agent reviewed this change[^]*?The reviewer finished without leaving a review\. Look at the change yourself/);
+  assert.match(box({}), /data-action="work-run" data-id="14">Show what the reviewer did/);
+  assert.match(box({ outcome: 'failed' }), /No agent reviewed this change[^]*?The reviewer kept failing\./);
+  assert.match(box({ findings: 'Looks right.' }), /The reviewer reported no change needed but gave no verdict\.[^]*data-id="14">Read the findings/);
+});
+
 test('a ready-for-review item whose CI did not pass says it is not ready, lists the checks and leads with them, not the review', () => {
   const play = ci => ({ number: 9, state: 'open', url: 'https://forge.test/acme/shop/pulls/9', branch: 'agent/50', ci, reviews: [] });
   const cancelled = { state: 'failure', checks: [{ context: 'e2e / flux-local', state: 'failure' }, { context: 'e2e / kubeconform', state: 'failure' }], headSha: 'abc', capturedAt: '2026-10-11T12:00:00Z' };

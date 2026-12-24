@@ -70,6 +70,13 @@ test('an agent that asked a person says so in its step', () => {
   assert.deepEqual([asking.status, asking.note], ['attention', 'Asked a question']);
 });
 
+test('a reader that left neither findings nor a verdict gets no tick', () => {
+  const step = extra => workSteps(detail('awaiting_review', [run(1, 'reviewer', 5, 60, extra)], { shifts: [shift({ closedAt: at(60) })] }), null, now(90)).steps.find(entry => entry.kind === 'agent');
+  assert.deepEqual([step({ findings: '' }).status, step({ findings: '' }).note], ['attention', 'No report']);
+  assert.equal(step({ findings: 'No test covers this.' }).status, 'done');
+  assert.equal(step({ findings: '', verdict: 'approve' }).status, 'done');
+});
+
 test('a wait names another task or the budget when that is what it is for', () => {
   const waits = extra => { const queued = detail('queued', [], { shifts: [] }); return workSteps({ ...queued, item: { ...queued.item, ...extra } }, null, now(5)).steps[0].note; };
   assert.equal(waits({}), 'For a worker');

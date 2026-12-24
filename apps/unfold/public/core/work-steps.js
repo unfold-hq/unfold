@@ -45,6 +45,7 @@ function ending(run) {
     return { status: run.verdict === 'approve' ? 'done' : 'attention', note: meta.short || meta.label };
   }
   if (run.outcome === 'stuck' || run.askedPerson) return { status: 'attention', note: outcomeOf(run).short || outcomeOf(run).label };
+  if (!run.writes && run.findings === '') return { status: 'attention', note: 'No report' };
   return { status: 'done', note: '' };
 }
 

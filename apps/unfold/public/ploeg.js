@@ -823,6 +823,11 @@ function reviewedPlay(card, review) {
   return plays.find(play => review.pullRequestNumber && String(play.number) === String(review.pullRequestNumber)) || plays.find(play => play.state === 'open') || plays[0] || null;
 }
 
+/** Whether the last reviewing Run ended without a verdict and without findings, so that no agent judged the change. */
+function leftNoReview(review) {
+  return review.verdict === '' && !review.findings.some(entry => entry.runId === review.lastReader.id);
+}
+
 function reviewPlan(detail, card) {
   const review = ploegReview(detail);
   const play = reviewedPlay(card, review);
@@ -832,8 +837,9 @@ function reviewPlan(detail, card) {
   const number = review.pullRequestNumber ? ` #${review.pullRequestNumber}` : '';
   const label = hold?.code === 'ci_failed' ? 'See why CI did not pass' : hold ? `Follow CI on pull request${number}` : `Open pull request${number}`;
   const primary = pr ? linkButton({ href: pr, label, glyph: hold?.code === 'ci_failed' ? 'x-circle' : 'pull-request', variant: 'primary', linkOut: 'pr' }) : '';
-  const reader = review.findings.at(-1)?.runId || review.lastReader?.id;
-  const findings = reader ? runJump({ id: reader }, review.findings.length ? 'Read the findings' : 'Show the review').replace('button ghost xs', 'button ghost') : '';
+  const reader = leftNoReview(review) ? review.lastReader.id : review.findings.at(-1)?.runId || review.lastReader?.id;
+  const readerLabel = leftNoReview(review) ? 'Show what the reviewer did' : review.findings.length ? 'Read the findings' : 'Show the review';
+  const findings = reader ? runJump({ id: reader }, readerLabel).replace('button ghost xs', 'button ghost') : '';
   return { review, hold, failing, primary, findings, actions: [primary, findings].filter(Boolean) };
 }
 
@@ -882,6 +888,7 @@ function reviewBox(detail, model, plan) {
   const verdict = review.verdict === null ? null : verdictMeta(review.verdict);
   if (verdict?.key === 'approve') checks.push(check('success', 'check-circle', 'The agent reviewer approved', 'Agent review is evidence, not a human review.'));
   else if (verdict?.key === 'request_changes') checks.push(check('attention', 'alert', 'The agent reviewer asked for changes', 'Read the findings before you merge.'));
+  else if (leftNoReview(review)) checks.push(check('attention', 'alert', 'No agent reviewed this change', `${review.lastReader.outcome === 'failed' ? 'The reviewer kept failing.' : 'The reviewer finished without leaving a review.'} Look at the change yourself, or send it back for another attempt.`, 'agent verdict'));
   else if (verdict) checks.push(check('neutral', 'circle-dashed', 'No agent verdict', review.lastReader?.outcome === 'no_change_needed' ? 'The reviewer reported no change needed but gave no verdict.' : review.findings.length ? 'The reviewer left findings but gave no verdict.' : 'The reviewer gave no verdict.', 'agent verdict'));
   else checks.push(check('neutral', 'circle-dashed', 'No agent review', 'No reviewer ran in this attempt.', 'agent review'));
   if (!detail.demo && spent && amount(spent.settledUsd)) {
