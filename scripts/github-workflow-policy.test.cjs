@@ -405,6 +405,7 @@ test('publication signs keyless only in on_release_published.yml at a release ta
   assert.deepEqual(images.needs, ['parse-release-tag', 'unfold-release-build']);
   assert.deepEqual(platforms.permissions, { contents: 'read', packages: 'write' }, 'a platform build pushes one platform and signs nothing');
   assert.deepEqual(platforms.strategy.matrix.name, images.strategy.matrix.name);
+  assert.equal(images.strategy['max-parallel'], undefined, 'no image waits for the scan and signature of another');
   assert.deepEqual(platforms.strategy.matrix.arch, ['amd64', 'arm64']);
   const buildStep = platforms.steps.find(step => step.id === 'build');
   assert.match(buildStep.run, /docker buildx build --builder default /);
