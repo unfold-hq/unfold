@@ -82,3 +82,4 @@ Use MADR 4.0 for new system decisions. Application decisions remain in their exi
 | [ADR-0066](adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md) | A stable Unfold release is a candidate that ran for days, promoted by a workflow | accepted | 2026-12-24 |
 | [ADR-0067](adr-0067-unfold-warns-in-a-stable-release-before-something-people-build-on-disappears.md) | Unfold warns in a stable release before something people build on disappears | accepted | 2026-12-24 |
 | [ADR-0068](adr-0068-unfolds-credentials-belong-to-the-project-and-its-cloudflare-account-moves-once-to-an-organisation.md) | Unfold's credentials belong to the project, and its Cloudflare account moves once, to an organisation | accepted | 2026-12-24 |
+| [ADR-0069](adr-0069-a-project-is-the-one-thing-a-person-makes-to-set-unfold-up.md) | A project is the one thing a person makes to set Unfold up | proposed | 2026-12-24 |
