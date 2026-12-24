@@ -9,7 +9,7 @@ import { workItemRef, reasonBand, mergeStateView } from './ploeg.js';
 import { taskChip, trackerName } from './core/trackers.js';
 import { blockerNames } from './core/blockers.js';
 import { budgetSentence } from './core/budget-wait.js';
-import { trackerReference } from './core/terms.js';
+import { heldByTracker, trackerReference } from './core/terms.js';
 import { grafanaTeam } from './core/observability.js';
 import { badge, button, callout, count, disclosure, emptyState, iconButton, kbd, listRow, meter, skeleton, stat, demoNote, ploegUnconfigured } from './core/ui.js';
 import { sortOut, snoozeKey } from './core/snoozes.js';
@@ -305,7 +305,7 @@ function waitingActions(entry, context, reason) {
   if (stopped && pr && pullRequestCodes.has(reason?.code)) more.push(secondary({ id: `now-pr-${entry.id}`, label: 'Open pull request', icon: 'pull-request', href: pr, external: true, ariaLabel: `Open the pull request for “${title}” (opens in a new tab)` }));
   const closing = reason?.code === 'pull_request_closed' || reason?.code === 'merged_untracked';
   const live = Boolean(entry.latestShift && !entry.latestShift.closedAt) || Boolean(context.leftover?.has(String(entry.id)));
-  if (stopped && context.canCancel && !session && live) more.push(secondary({ id: `now-cancel-${entry.id}`, label: closing ? 'Close Work Item' : 'Cancel', icon: 'x-circle', action: 'now-cancel', data: { id: entry.id }, ariaLabel: `${closing ? 'Close' : 'Cancel'} “${title}”: withdraw it from Ploeg` }));
+  if (stopped && context.canCancel && !session && (live || !heldByTracker(entry))) more.push(secondary({ id: `now-cancel-${entry.id}`, label: closing ? 'Close Work Item' : 'Cancel', icon: 'x-circle', action: 'now-cancel', data: { id: entry.id }, ariaLabel: `${closing ? 'Close' : 'Cancel'} “${title}”: withdraw it from Ploeg` }));
   const tracker = safeUrl(entry.url);
   if (tracker) {
     const name = trackerName(entry.provider);

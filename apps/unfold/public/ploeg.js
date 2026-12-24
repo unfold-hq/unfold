@@ -71,6 +71,7 @@ const laneEmpty = {
 };
 const cancellable = new Set(['ingested', 'queued', 'leased']);
 const stopped = new Set(['needs_human', 'stale', 'done', 'withdrawn']);
+const waitsOnAPerson = new Set(['needs_human', 'awaiting_review', 'stale']);
 const instructionFiles = [['AGENTS.md', /\bAGENTS\.md\b/], ['CLAUDE.md', /\bCLAUDE\.md\b/], ['.claude/', /(^|[^\w.])\.claude\//], ['.agents/', /(^|[^\w.])\.agents\//], ['.openhands/', /(^|[^\w.])\.openhands\//], ['.mcp.json', /(^|[^\w.])\.mcp\.json\b/], ['.cursorrules', /(^|[^\w.])\.cursorrules\b/]];
 const pullRequestPath = /\/(?:pulls?|merge_requests)\/(\d+)\/?$/;
 const logLike = /\n|log tail|exit(?:ed)? (?:with )?(?:status|code)|traceback|stack trace|^\s*[[{$>#]/i;
@@ -600,10 +601,13 @@ function ref(item) {
   return taskChip({ ...item, url: taskLink(item) });
 }
 
-/** Whether a cancel would stop something: the Work Item waits for or holds a worker, its latest Shift is still open, or a Run has not finished. */
+/**
+ * Whether a cancel would change something: the Work Item waits for or holds a worker, its latest Shift is still open, a
+ * Run has not finished, or it waits on a person while no tracker holds a task that could be closed instead.
+ */
 export function canStop(detail) {
   const shift = latestShift(detail);
-  return cancellable.has(detail.item.state) || Boolean(shift && !shift.closedAt) || (detail.runs || []).some(run => run.state !== 'finished');
+  return cancellable.has(detail.item.state) || (waitsOnAPerson.has(detail.item.state) && !heldByTracker(detail.item)) || Boolean(shift && !shift.closedAt) || (detail.runs || []).some(run => run.state !== 'finished');
 }
 
 function headerMarkup(detail, model, reason) {
@@ -1920,7 +1924,9 @@ export function cancelDialogMarkup(detail, { demo = false } = {}) {
   const shift = latestShift(detail);
   const running = detail.runs.filter(run => run.state === 'running').length;
   const pending = detail.runs.filter(run => run.state === 'pending').length;
+  const held = heldByTracker(item);
   const tracker = trackerName(item.provider) || 'its tracker';
+  const again = held ? `take the task off the Team in ${tracker} and assign it again` : 'start it as new work';
   const open = shift && !shift.closedAt;
   const consequences = [['x-circle', open ? 'Withdraws the Work Item and closes its open attempt.' : 'Withdraws the Work Item.']];
   if (running || pending) {
@@ -1930,12 +1936,12 @@ export function cancelDialogMarkup(detail, { demo = false } = {}) {
   } else if (['ingested', 'queued', 'leased'].includes(item.state)) {
     consequences.push(['lock', 'Stops any Run that starts before Ploeg handles the cancel, blocks its model key and revokes its forge token.']);
   }
-  consequences.push(['send', `Comments on the task in ${tracker} that the work was cancelled.`]);
-  if (item.state === 'awaiting_review') consequences.push(['pull-request', 'Leaves the pull request on the forge. Close it there if you do not want it.']);
+  if (held) consequences.push(['send', `Comments on the task in ${tracker} that the work was cancelled.`]);
+  if (item.state === 'awaiting_review' || safeUrl(prLink(detail))) consequences.push(['pull-request', 'Leaves the pull request on the forge. Close it there if you do not want it.']);
   const list = `<ul class="work-consequences">${consequences.map(([glyph, text]) => `<li>${icon(glyph)}<span>${escape(text)}</span></li>`).join('')}</ul>`;
   const spend = shift ? ui.dl([['Spend so far', shiftMeter(shift, demo, '')]], { rows: true }) : '';
   const note = demo
     ? ui.callout({ tone: 'neutral', title: 'Not available in the demo', body: `<p>${escape('Nothing runs here, so there is nothing to cancel. In a live workbench this button asks Ploeg to do the above.')}</p>` })
-    : ui.callout({ tone: 'attention', title: 'This cannot be undone', body: `<p>${escape(`The Work Item becomes Withdrawn. To try again later, take the task off the Team in ${tracker} and assign it again.`)}</p>` });
+    : ui.callout({ tone: 'attention', title: 'This cannot be undone', body: `<p>${escape(`The Work Item becomes Withdrawn. To try again later, ${again}.`)}</p>` });
   return `<form method="dialog" class="work-cancel-form"><header class="dialog-header"><h2 id="confirm-title">Cancel this Work Item?</h2><button type="submit" class="button ghost icon-only sm" value="keep" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p><strong>${escape(item.title || `Work Item ${item.id}`)}</strong> <span class="subtle">${escape(workItemRef(item))}</span></p><p>${escape('Ploeg then:')}</p>${list}${spend}${note}</div><footer class="dialog-footer"><button type="submit" class="button secondary" value="keep" autofocus>Keep it</button><button type="submit" class="button danger" value="cancel"${demo ? ' disabled' : ''}>Cancel Work Item</button></footer></form>`;
 }
