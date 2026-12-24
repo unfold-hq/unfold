@@ -28,11 +28,21 @@ export function workItemBranch(detail, card) {
   return candidates.map(text).find(checkoutableBranch) || '';
 }
 
-/** What a person needs to check out a Work Item's branch: the branch and `owner/repo`, or null when either is missing or it is a demo. */
+/**
+ * Whether no agent can have pushed Ploeg's own branch yet. Ploeg names it when an attempt opens, but only a writer pushes it:
+ * without a pull request it is missing until a writer starts, and still when each writer changed nothing.
+ */
+function branchIsOnlyAName(branch, detail, card) {
+  if (!branch.startsWith('agent/') || !Array.isArray(detail?.runs) || detail.truncated?.runs) return false;
+  if (detail.item?.pullRequest || card?.plays?.length || (detail.checkpoints || []).some(entry => entry.prUrl)) return false;
+  return detail.runs.every(run => !run.writes || run.state === 'pending' || run.outcome === 'no_change_needed');
+}
+
+/** What a person needs to check out a Work Item's branch: the branch and `owner/repo`, or null when either is missing, no agent pushed it or it is a demo. */
 export function checkoutTarget(detail, card) {
   const target = detail?.item?.target;
   const branch = workItemBranch(detail, card);
-  if (detail?.demo || card?.demo || !branch || !text(target?.owner) || !text(target?.repo)) return null;
+  if (detail?.demo || card?.demo || !branch || !text(target?.owner) || !text(target?.repo) || branchIsOnlyAName(branch, detail, card)) return null;
   return { branch, owner: text(target.owner), repo: text(target.repo), baseBranch: text(target.baseBranch) };
 }
 

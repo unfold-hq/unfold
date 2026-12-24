@@ -50,3 +50,18 @@ test('there is nothing to check out in the demo, without a target repository or 
   assert.equal(checkoutTarget({ ...live, item: { ...live.item, target: null } }), null);
   assert.equal(checkoutTarget({ ...live, item: { ...live.item, latestShift: null } }), null);
 });
+
+test('a branch no agent can have pushed is not offered', () => {
+  const live = runs => ({ item: item({ latestShift: { branch: 'agent/vik-50' } }), shifts: [], checkpoints: [], runs });
+  const reader = { writes: false, state: 'finished', outcome: 'no_change_needed' };
+  const writer = extra => ({ writes: true, state: 'finished', outcome: 'pr_opened', ...extra });
+  assert.equal(checkoutTarget(live([])), null, 'nothing started');
+  assert.equal(checkoutTarget(live([reader, writer({ state: 'pending', outcome: '' })])), null, 'the writer waits for a worker');
+  assert.equal(checkoutTarget(live([reader, writer({ outcome: 'no_change_needed' })])), null, 'the writer changed nothing');
+  assert.ok(checkoutTarget(live([writer({ state: 'running', outcome: '' })])), 'a running writer may have pushed');
+  assert.ok(checkoutTarget(live([writer({ outcome: 'failed' })])), 'a failed writer may have pushed');
+  assert.ok(checkoutTarget(live([writer({ outcome: 'no_change_needed' }), writer({})])), 'an earlier writer pushed');
+  assert.ok(checkoutTarget({ ...live([reader]), checkpoints: [{ id: '1', prUrl: 'https://forge.example/pr/1' }] }), 'its pull request holds the branch');
+  assert.ok(checkoutTarget({ ...live([]), item: item({ latestShift: { branch: 'claude/vik-9' } }) }), 'a person brought this branch');
+  assert.ok(checkoutTarget({ ...live([reader]), truncated: { runs: true } }), 'Ploeg left out Runs');
+});
