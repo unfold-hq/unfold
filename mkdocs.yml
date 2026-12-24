@@ -103,6 +103,7 @@ nav:
       - CI and releases: operations/ci.md
       - Promote a candidate to a stable release: operations/stable-releases.md
       - Credentials: operations/credentials.md
+      - Move Unfold to its own Cloudflare account: operations/move-cloudflare-account.md
       - Troubleshoot CI and releases: operations/ci-troubleshooting.md
       - Source and artifacts: operations/artifacts.md
       - Migration: migration.md
