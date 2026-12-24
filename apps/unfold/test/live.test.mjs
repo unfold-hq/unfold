@@ -39,6 +39,22 @@ function fakeEnvironment() {
   return env;
 }
 
+test('a view that sets its own pace is asked for it after every refresh and every load', async () => {
+  const env = fakeEnvironment();
+  const scheduler = createLive(env);
+  const calls = [];
+  let pace = 30000;
+  scheduler.register('activity', { interval: () => pace, refresh: async () => { calls.push(env.clock); if (calls.length === 1) pace = 3000; if (calls.length === 3) pace = 30000; } });
+  scheduler.start();
+  await env.advance(70000);
+  assert.deepEqual(calls, [30000, 33000, 36000, 66000]);
+  pace = 3000;
+  scheduler.touch('activity');
+  await env.advance(3000);
+  assert.equal(calls.at(-1), 73000);
+  assert.throws(() => scheduler.register('runs', { interval: () => 0, refresh: async () => {} }), /positive interval/);
+});
+
 test('one timer runs a view’s refresh on its interval while that view is current', async () => {
   const env = fakeEnvironment();
   const scheduler = createLive(env);

@@ -5,6 +5,7 @@ import { linkedWorkMarkup } from './core/linked-handoff.js';
 import { icon } from './core/icons.js';
 import { markdown } from './core/markdown.js';
 import { count as formatCount, money, moneyHtml, plural, duration, dateTime, decimal, time as clockTime } from './core/format.js';
+import { elapsedTag } from './core/elapsed.js';
 import * as ui from './core/ui.js';
 import { workItemState, runOutcome, outcomeOf, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason, costStatuses, costStatusWord } from './core/states.js';
 import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, retryable } from './core/reasons.js';
@@ -331,6 +332,12 @@ function runCost(run, demo) {
 function runSeconds(run, now) {
   if (run.state === 'running') return seconds(run.startedAt, new Date(now).toISOString());
   return seconds(run.startedAt, run.finishedAt);
+}
+
+function runTime(run, now) {
+  if (run.state === 'running') return elapsedTag(run.startedAt, now);
+  const time = runSeconds(run, now);
+  return time === null ? '' : `<span class="num">${escape(duration(time))}</span>`;
 }
 
 /** A readable label for a Run link: the pull request, merge request, issue or commit it points at, otherwise its host. */
@@ -950,7 +957,7 @@ function statusBox(detail, model) {
   const shift = latestShift(detail);
   const running = detail.runs.filter(run => run.state !== 'finished');
   if (item.state === 'leased') {
-    const lines = running.length ? running.map(run => `<li class="work-evidence" data-tone="${run.state === 'running' ? 'live' : 'neutral'}"><span class="work-evidence-icon" aria-hidden="true">${run.state === 'running' ? '<span class="live-dot"></span>' : icon('clock')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(run.state === 'running' ? `running${run.startedAt ? ` for ${duration(runSeconds(run, model.now)) || 'a moment'}` : ''}` : 'waiting for a worker')}</p></div>${runJump(run)}</li>`).join('') : '';
+    const lines = running.length ? running.map(run => `<li class="work-evidence" data-tone="${run.state === 'running' ? 'live' : 'neutral'}"><span class="work-evidence-icon" aria-hidden="true">${run.state === 'running' ? '<span class="live-dot"></span>' : icon('clock')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${run.state === 'running' ? `running${run.startedAt ? ` for ${elapsedTag(run.startedAt, model.now)}` : ''}` : 'waiting for a worker'}</p></div>${runJump(run)}</li>`).join('') : '';
     const waiting = waitingRuns(detail).length > 0;
     const between = betweenRuns(detail);
     const starts = failedStarts(detail);
@@ -1251,12 +1258,11 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts
   if (run.findings?.trim()) parts.push(`<div class="work-findings"><h4 class="overline">Findings</h4><div data-private class="prose">${markdown(run.findings, { baseLevel: 5 })}</div></div>`);
   const links = runLinks(run);
   if (links) parts.push(links);
-  const time = runSeconds(run, now);
   const tokens = run.usage && (amount(run.usage.inputTokens) || amount(run.usage.outputTokens)) ? `${escape(formatCount(run.usage.inputTokens))} in · ${escape(formatCount(run.usage.outputTokens))} out` : null;
   parts.push(ui.dl([
     ['Started', run.startedAt ? ui.timeAt(run.startedAt) : '<span class="subtle">Not started</span>'],
     ['Finished', run.finishedAt ? ui.timeAt(run.finishedAt) : run.state === 'running' ? 'Still running' : null],
-    ['Duration', time !== null ? `<span class="num">${escape(duration(time))}</span>` : null],
+    ['Duration', runTime(run, now) || null],
     ['Authorized', demo ? '<span class="subtle">Demo · no model calls</span>' : amount(run.authorizedUsd) && run.authorizedUsd > 0 ? `<span class="num">${moneyText(run.authorizedUsd)}</span>` : '<span class="subtle">Not reported</span>'],
     ['Model cost', demo ? '<span class="subtle">Demo · no model calls</span>' : neverStarted(run) ? '<span class="subtle">Nothing ran</span>' : run.costStatus !== 'unknown' && amount(run.usage?.costUsd) ? `<span class="num">${moneyText(run.usage.costUsd)}</span> <span class="subtle">${costStatusWord(run.costStatus)}</span>` : `<span class="subtle">${capital(costStatuses.unknown)}</span>`],
     ['Tokens', tokens],
@@ -1273,7 +1279,6 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts
 
 function runRow(run, context, { round }) {
   const result = runResult(run);
-  const time = runSeconds(run, context.now);
   const cost = runCost(run, context.demo);
   const lead = result.live ? '<span class="live-dot" aria-hidden="true"></span>' : icon(result.glyph || 'circle');
   const when = run.finishedAt || run.startedAt;
@@ -1282,7 +1287,7 @@ function runRow(run, context, { round }) {
   const stateBadge = ui.badge({ tone: result.tone, label: result.label, title: result.title, size: 'sm' });
   const healthBadge = runHealthBadge(run, context.health?.get(String(run.id)), context.now);
   const role = `${round ? `<span class="work-run-round">${escape(round)} · </span>` : ''}${run.writes ? 'writer' : run.shadow ? 'shadow reader' : 'reader'}${attempt ? ` · ${escape(attempt)}` : ''}${failure && result.label !== failure.label ? ` · ${escape(failure.label)}` : ''}`;
-  return `<details class="work-run" id="work-run-${escape(run.id)}" data-tone="${result.tone}"><summary><span class="work-run-lead" aria-hidden="true">${lead}</span><span class="work-run-name"><strong>${escape(run.role || 'Agent')}</strong><span class="meta">${role}</span></span>${healthBadge ? `<span class="work-run-badges">${stateBadge}${healthBadge}</span>` : stateBadge}<span class="work-run-numbers meta">${time !== null ? `<span class="num">${escape(duration(time))}</span>` : ''}${cost ? `<span class="num">${escape(cost)}</span>` : ''}${when ? ui.timeAgo(when) : ''}</span>${icon('chevron-down', 'work-run-chevron')}</summary><div class="work-run-body">${runBody(run, context)}</div></details>`;
+  return `<details class="work-run" id="work-run-${escape(run.id)}" data-tone="${result.tone}"><summary><span class="work-run-lead" aria-hidden="true">${lead}</span><span class="work-run-name"><strong>${escape(run.role || 'Agent')}</strong><span class="meta">${role}</span></span>${healthBadge ? `<span class="work-run-badges">${stateBadge}${healthBadge}</span>` : stateBadge}<span class="work-run-numbers meta">${runTime(run, context.now)}${cost ? `<span class="num">${escape(cost)}</span>` : ''}${when ? ui.timeAgo(when) : ''}</span>${icon('chevron-down', 'work-run-chevron')}</summary><div class="work-run-body">${runBody(run, context)}</div></details>`;
 }
 
 function runsMarkup(detail, model) {

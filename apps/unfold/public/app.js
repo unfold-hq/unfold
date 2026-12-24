@@ -5,6 +5,7 @@ import { $, notify } from './core/dom.js';
 import { configureFormat } from './core/format.js';
 import { prefs, prefsKey, applyAppearance } from './core/prefs.js';
 import { live } from './core/live.js';
+import { mayTick, tickElapsed } from './core/elapsed.js';
 import { createGlobalKeys } from './core/keys.js';
 import { useNavigation, openPage } from './core/navigation.js';
 import { createRegistry, findRoute } from './core/registry.js';
@@ -103,6 +104,9 @@ live.subscribe(updateLiveState);
 useNavigation({ render, boot });
 applyPreferences();
 live.start();
+setInterval(() => {
+  if (mayTick({ visible: document.visibilityState !== 'hidden', paused: live.paused, lastUpdated: live.lastUpdated })) tickElapsed($('#app'));
+}, 1000);
 startInsight();
 startCapture();
 

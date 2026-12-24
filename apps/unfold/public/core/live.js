@@ -31,7 +31,7 @@ export function createLive(env) {
   const record = view => { lastUpdated = env.now(); updatedView = view; };
   const notify = () => { for (const listener of listeners) { try { listener(); } catch {} } };
   const eligible = job => !job.running && (env.visible() || job.hidden) && env.signedIn() && !env.paused() && !env.blocked() && (job.scope === 'global' || env.currentView() === job.id);
-  const backoff = (job, error) => Math.min(job.interval * 2 ** job.failures, restartLike(error) ? restartBackoff : Math.max(maxBackoff, job.interval));
+  const backoff = (job, error) => Math.min(job.interval() * 2 ** job.failures, restartLike(error) ? restartBackoff : Math.max(maxBackoff, job.interval()));
   const recover = () => {
     const now = env.now();
     for (const job of jobs.values()) if (job.failures > 0) { job.failures = 0; job.due = Math.min(job.due, now); }
@@ -48,7 +48,7 @@ export function createLive(env) {
 
   async function run(job) {
     job.running = true;
-    try { const read = await job.refresh(); recover(); job.failures = 0; job.due = env.now() + job.interval; if (read !== false && job.scope !== 'global') record(job.id); }
+    try { const read = await job.refresh(); recover(); job.failures = 0; job.due = env.now() + job.interval(); if (read !== false && job.scope !== 'global') record(job.id); }
     catch (error) { job.failures += 1; job.due = env.now() + backoff(job, error); }
     finally { job.running = false; notify(); schedule(); }
   }
@@ -63,14 +63,16 @@ export function createLive(env) {
 
   return {
     /**
-     * Registers `refresh` for the view `id` every `interval` ms. `scope: 'global'` runs it on every view; `hidden`
+     * Registers `refresh` for the view `id` every `interval` ms; a function is asked again after every refresh, for a
+     * page that reads more often while its work moves. `scope: 'global'` runs it on every view; `hidden`
      * lets it run while the tab is hidden too (browsers throttle hidden timers to about once a minute). A refresh
      * that resolves to `false` read nothing, without failing: it neither backs off nor counts as an update.
      * Registering the same id again replaces the job.
      */
     register(id, { interval, refresh, scope = 'view', hidden = false }) {
-      if (typeof refresh !== 'function' || !(interval > 0)) throw new Error(`The live job "${id}" needs a refresh function and a positive interval.`);
-      jobs.set(id, { id, interval, refresh, scope, hidden, due: env.now() + interval, failures: 0, running: false });
+      const every = typeof interval === 'function' ? interval : () => interval;
+      if (typeof refresh !== 'function' || !(every() > 0)) throw new Error(`The live job "${id}" needs a refresh function and a positive interval.`);
+      jobs.set(id, { id, interval: every, refresh, scope, hidden, due: env.now() + every(), failures: 0, running: false });
       schedule();
     },
     /** Removes the job `id`. */
@@ -94,7 +96,7 @@ export function createLive(env) {
       record(id);
       recover();
       const job = jobs.get(id);
-      if (job && job.scope !== 'global' && !job.running) { job.due = lastUpdated + job.interval; job.failures = 0; }
+      if (job && job.scope !== 'global' && !job.running) { job.due = lastUpdated + job.interval(); job.failures = 0; }
       notify(); schedule();
     },
     /** Switches live updates on or off and returns whether they are now paused. */

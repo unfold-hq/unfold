@@ -1288,6 +1288,9 @@ class HttpPloegPort implements PloegPort {
   }
 }
 
+const cacheMs = 5000;
+const workItemCacheMs = 2000;
+
 export class PloegClient {
   private readonly config?: AppConfig['ploeg'];
   private readonly taskSources: TaskSourceConfig[];
@@ -1401,7 +1404,7 @@ export class PloegClient {
       envelope(data, options.versions);
       if (process.env[this.config!.tokenEnv!] !== token) throw new PloegError(503, 'ploeg_credential_changed', 'The Ploeg operator credential changed while reading this snapshot. Refresh to use the current access.');
       if (this.cache.size >= 200) this.cache.delete(this.cache.keys().next().value!);
-      if (!post && token === this.cachedToken) this.cache.set(path, { until: Date.now() + 5000, value: data });
+      if (!post && token === this.cachedToken) this.cache.set(path, { until: Date.now() + (path.startsWith('work-items/') ? workItemCacheMs : cacheMs), value: data });
       return structuredClone(data);
     } catch (error) {
       if (error instanceof PloegError) throw error;

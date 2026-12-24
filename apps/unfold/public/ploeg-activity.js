@@ -1,4 +1,5 @@
 import * as ui from './core/ui.js';
+import { elapsedTag } from './core/elapsed.js';
 import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, modelName, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
 import { auditActor, auditEvent, outcomeOf, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
 import { markdown } from './core/markdown.js';
@@ -549,7 +550,7 @@ function runTiming(run, now, escape) {
   if (run.state === 'pending') return { started: '<span class="subtle">Waiting for a worker</span>', took: '' };
   const start = run.startedAt ? new Date(run.startedAt) : null;
   if (!start || Number.isNaN(start.getTime())) return { started: '<span class="subtle">Never started</span>', took: '' };
-  if (run.state === 'running') return { started: `<time class="num" datetime="${start.toISOString()}" title="Started ${escape(dateTime(start))}">Running for ${escape(span((now - start.getTime()) / 1000))}</time>`, took: '' };
+  if (run.state === 'running') return { started: `<span class="num">Running for ${elapsedTag(run.startedAt, now)}</span>`, took: '' };
   return { started: timeHtml(start, { now }), took: isNumber(run.durationSeconds) ? `Took ${span(run.durationSeconds)}` : '' };
 }
 
