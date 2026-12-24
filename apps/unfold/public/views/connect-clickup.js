@@ -145,6 +145,13 @@ function typeLink(typing) {
   focus(typing ? 'clickup-link' : 'clickup-picker');
 }
 
+/** Where the tasks of a List just added move to while agents work, in the order they do. */
+export function movesText(statuses = {}) {
+  const names = ['active', 'awaiting_review', 'needs_human', 'done'].map(state => statuses[state]).filter(Boolean).map(name => name[0].toUpperCase() + name.slice(1));
+  if (!names.length) return 'Its tasks keep their own status in ClickUp.';
+  return `Its tasks move to ${new Intl.ListFormat('en', { type: 'disjunction' }).format(names)} by themselves.`;
+}
+
 async function bind() {
   const { form } = view;
   view.busy = 'bind'; form.problems = []; form.error = ''; render();
@@ -154,7 +161,7 @@ async function bind() {
     if (result.dryRun) form.problems = result.checks.filter(check => check.status === 'problem').map(check => check.text || check.id);
     else {
       view.form = freshForm();
-      const text = `${result.source?.name ?? 'The List'} is added.`;
+      const text = `${result.source?.name ?? 'The List'} is added. ${movesText(result.statuses)}`;
       notify(text); announce(text);
     }
   } catch (error) {
