@@ -40,6 +40,7 @@ import { answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions } fr
 import { takeOverMarkup } from './core/take-over.js';
 import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './core/slow-start.js';
 import { blockersOf } from './core/blockers.js';
+import { budgetAdvice, budgetSentence } from './core/budget-wait.js';
 import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
@@ -912,8 +913,22 @@ function blockerList(blockers) {
   return rows ? `<ul class="work-evidence-list">${rows}</ul>` : '';
 }
 
+function unfundedSentence(detail) {
+  return blockersOf(detail.item).length || detail.runs.some(run => run.state === 'running') ? '' : budgetSentence(detail.item);
+}
+
+function budgetBox(detail, model) {
+  const { item } = detail;
+  const sentence = unfundedSentence(detail);
+  if (!sentence) return '';
+  const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(sentence)}</p></div>${whatYouCanDo(`<p>${escape(budgetAdvice(item))}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
+  return ui.card({ id: 'work-decision', region: true, title: 'Waiting for budget', icon: 'clock', tone: 'attention', level: 3, body });
+}
+
 function statusBox(detail, model) {
   const item = detail.item;
+  const unfunded = budgetBox(detail, model);
+  if (unfunded) return unfunded;
   const slow = slowStartNote(detail, model.now);
   const shift = latestShift(detail);
   const running = detail.runs.filter(run => run.state !== 'finished');
@@ -1607,6 +1622,7 @@ function statusHeadline(detail, reason, plan) {
     const run = running[0];
     return `${state.heading || state.label} · ${run.role || 'Agent'}${run.round ? ` in Round ${run.round}` : ''}`;
   }
+  if (unfundedSentence(detail)) return 'Waiting for budget';
   const waiting = waitingRuns(detail);
   if (waiting.length) return `Waiting for a worker · ${waiting[0].role || 'Agent'}${waiting[0].round ? ` in Round ${waiting[0].round}` : ''}`;
   if (betweenRuns(detail)) return 'Between Runs';
