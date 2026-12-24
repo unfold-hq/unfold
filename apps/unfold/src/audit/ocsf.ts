@@ -34,12 +34,18 @@ export type AuditOrigin = { ip?: string; userAgent?: string; method?: string; ch
 
 export type AuditOutcome = 'success' | 'failure';
 
+const accountActivities = {
+  enable: { activity: 2, activityName: 'Enable', message: 'was turned on' },
+  password_reset: { activity: 4, activityName: 'Password Reset', message: 'got a new password' },
+  disable: { activity: 5, activityName: 'Disable', message: 'was turned off' },
+} as const;
+
 /** What happened, in Unfold's words. Each kind maps to one OCSF class and activity in {@link ocsfEvent}. */
 export type AuditFact =
   | { kind: 'sign_in'; method: 'password' | 'oidc'; user: AuditPerson; outcome: AuditOutcome; reason?: string }
   | { kind: 'sign_out'; user: AuditPerson; credential: 'browser' | 'editor' }
   | { kind: 'credential'; credential: 'editor' | 'agents_window' | 'linked_account'; action: 'issue' | 'deny' | 'revoke'; user: AuditPerson; uid?: string; name?: string; outcome: AuditOutcome; reason?: string }
-  | { kind: 'account'; action: 'create' | 'rename'; user: AuditPerson; previousName?: string }
+  | { kind: 'account'; action: 'create' | 'rename' | keyof typeof accountActivities; user: AuditPerson; previousName?: string }
   | { kind: 'role'; user: AuditPerson; role: string; previous: string }
   | { kind: 'membership'; action: 'add' | 'remove' | 'role'; user: AuditPerson; tenant: string; client?: string; role?: string; previous?: string }
   | { kind: 'entity'; action: 'create' | 'update' | 'delete' | 'deactivate'; entity: { type: string; uid?: string; name?: string; data?: Record<string, unknown> }; outcome: AuditOutcome; reason?: string }
@@ -89,7 +95,12 @@ function shape(fact: AuditFact): Shape {
       const denied = fact.action === 'deny';
       return { type: 'entity_management', activity: 1, activityName: 'Create', outcome: denied ? 'failure' : fact.outcome, ...(denied ? { statusCode: 'denied', detail: 'The person denied it in the browser.' } : fact.reason ? { statusCode: fact.reason, detail: fact.reason } : {}), message: `${named(fact.user)} ${denied ? 'denied' : 'approved'} a new ${type.toLowerCase()}${fact.name ? ` for ${fact.name}` : ''}.`, fields: { entity } };
     }
-    case 'account': return fact.action === 'create'
+    case 'account':
+      if (fact.action !== 'create' && fact.action !== 'rename') {
+        const { activity, activityName, message } = accountActivities[fact.action];
+        return { type: 'account_change', activity, activityName, outcome: 'success', message: `The account ${named(fact.user)} ${message}.`, fields: { user: ocsfUser(fact.user) } };
+      }
+      return fact.action === 'create'
       ? { type: 'account_change', activity: 1, activityName: 'Create', outcome: 'success', message: `The account ${named(fact.user)} was created.`, fields: { user: ocsfUser(fact.user) } }
       : { type: 'account_change', activity: 99, activityName: 'Rename', outcome: 'success', message: `The account ${fact.previousName ?? ''} is now named ${named(fact.user)}.`, fields: { user: ocsfUser(fact.user), unmapped: { previous_name: fact.previousName ?? null } } };
     case 'role': return { type: 'user_access', activity: 3, activityName: 'Assign Role', outcome: 'success', message: `${named(fact.user)} now has the ${fact.role} role (was ${fact.previous}).`, fields: { user: ocsfUser(fact.user), iam_role: { name: fact.role }, unmapped: { previous_role: fact.previous } } };

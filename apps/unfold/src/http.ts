@@ -614,7 +614,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         try {
           if (denied) throw Object.assign(new Error(denied), { code: denied.replace(/[^a-z_]/gi, '').slice(0, 40) || 'denied' });
           const identity = await oidc.complete(url.searchParams.get('code') ?? '', url.searchParams.get('state') ?? '', auth.browserBinding(req), url.searchParams.get('iss') ?? undefined);
-          const name = admittedAccount(identity, () => { throw Object.assign(new Error('The identity provider turned this account off.'), { code: 'account_disabled' }); });
+          const name = admittedAccount(identity, () => { throw Object.assign(new Error('This account is turned off.'), { code: 'account_disabled' }); });
           const issued = auth.issue({ id: identity.id, name, role: identity.role, memberships: identity.memberships });
           if (proof && identity.tokens) proof.remember(issued.signIn, identity.id, identity.subject, identity.tokens);
           if (identity.editor) auth.claimEditor(identity.editor, issued.user);

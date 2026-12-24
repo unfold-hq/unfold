@@ -261,6 +261,7 @@ export class Auth {
     const record = this.store.getUserByName(name);
     const valid = verifyPassword(password, record?.passwordHash || `scrypt$00000000000000000000000000000000$${'00'.repeat(64)}`);
     if (!record || !valid) throw Object.assign(new Error('Name or password is incorrect.'), { status: 401, code: 'invalid_credentials' });
+    if (accountDisabled(this.store.db, record.id)) throw Object.assign(new Error('This account is turned off. Ask an administrator of this Unfold.'), { status: 403, code: 'account_disabled' });
     this.attempts.delete(address);
     const token = randomBytes(32).toString('base64url');
     const seconds = this.config.auth.sessionHours * 3600;

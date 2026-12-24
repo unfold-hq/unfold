@@ -35,6 +35,9 @@ const facts: Array<[string, AuditFact, keyof typeof ocsfClasses, number]> = [
   ['candidate download', { kind: 'download', activity: 'export', resource: { type: 'Candidate export', uid: 's-1', name: 'Candidate bundle of session s-1' }, outcome: 'success' }, 'web_resources_activity', 7],
   ['Action', { kind: 'api', service: 'unfold-api', operation: 'POST /api/ploeg/work-items/:id/approve', method: 'POST', status: 200, outcome: 'success', target: { kind: 'work-item', id: '42' }, inputs: { reason: 'ok' } }, 'api_activity', 1],
   ['unfold-mcp request', { kind: 'api', service: 'unfold-mcp', operation: 'tools/call unfold_approve_work', method: 'POST', status: 200, outcome: 'success', agent: { name: 'claude-code', uid: 'claude-code' }, delegation: { uid: 'c'.repeat(32), issuer: 'https://id.example.test', createdAt: at.getTime() } }, 'api_activity', 1],
+  ['account turned off', { kind: 'account', action: 'disable', user: ada }, 'account_change', 5],
+  ['account turned on', { kind: 'account', action: 'enable', user: ada }, 'account_change', 2],
+  ['password reset', { kind: 'account', action: 'password_reset', user: ada }, 'account_change', 4],
 ];
 
 test('each Unfold audit fact maps to its OCSF class and activity and validates against the vendored 1.9.0 schema', () => {

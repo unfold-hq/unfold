@@ -23,6 +23,7 @@ Every record has `class_uid`, `activity_id`, `type_uid`, `time` (milliseconds), 
 | Agents-window connection token issued or revoked | Entity Management (3004) | Create (1) or Delete (4) | `entity.type` `Agents window token` |
 | GitLab or ClickUp account linked with a pasted token, or unlinked | Entity Management (3004) | Create (1) or Delete (4) | `entity.type` `Linked account` |
 | Account created or renamed | Account Change (3001) | Create (1), Other (99, `Rename`) | From single sign-on, the bootstrap administrator or `npm run user:add` |
+| Account turned on or off, or its password replaced, by an administrator | Account Change (3001) | Enable (2), Password Reset (4), Disable (5) | From `npm run user:on`, `user:password` and `user:off` |
 | Account role changed | User Access Management (3005) | Assign Role (3) | `iam_role.name` is the new role, `unmapped.previous_role` the old one |
 | Tenant or Client membership added, removed or given another role | Group Management (3006) | Add User (3), Remove User (4), Assign Roles (12) | `group.type` is `Tenant` or `Client` |
 | Feature flag override, rollout or segment changed | Entity Management (3004) | Update (3) or Delete (4) | `entity.data` holds the change, the variant and the reason |

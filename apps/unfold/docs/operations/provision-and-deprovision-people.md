@@ -28,7 +28,7 @@ When the identity provider deactivates or deletes a person, Unfold turns their a
 | Kept sign-in tokens (access and refresh token for [person proof](live.md)) | Until the refresh token stops | Deleted, so no new Ploeg person token can be minted |
 | Editor sign-in approved but not yet collected | 10 minutes | Dropped |
 
-A turned-off account cannot sign in again: the single sign-on callback answers `/?login_error=account_disabled`, MCP over HTTP refuses its access token, and an Agents-window token that survived a restart is refused at its next use. The account turns back on only through the channel that turned it off: SCIM `active: true` undoes a SCIM deactivation or deletion, and RISC `account-enabled` undoes a Shared Signals disable.
+A turned-off account cannot sign in again: the single sign-on callback answers `/?login_error=account_disabled`, MCP over HTTP refuses its access token, and an Agents-window token that survived a restart is refused at its next use. The account turns back on only through the channel that turned it off: SCIM `active: true` undoes a SCIM deactivation or deletion, RISC `account-enabled` undoes a Shared Signals disable, and `user:on` undoes an administrator's `user:off` ([account commands](live.md#local-sign-in)).
 
 Memberships and roles read from the store on every request, so a Group change applies to the very next request. An open Agents-window connection picks up a role change at its next message or its once-a-minute check.
 
