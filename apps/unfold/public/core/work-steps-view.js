@@ -2,7 +2,8 @@ import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { compactDuration, dateTime, dayKey, duration, plural, time as clockTime } from './format.js';
 import { elapsedTag } from './elapsed.js';
-import { stepWidths } from './work-steps.js';
+import { starting } from './latest-output.js';
+import { capital, stepWidths } from './work-steps.js';
 
 const marks = { done: 'check', attention: 'alert', failed: 'x-circle', stopped: 'alert' };
 const waitsForPerson = new Set(['review', 'approval', 'stopped']);
@@ -38,6 +39,31 @@ export function stepsMarkup({ steps, agents }, now) {
   const widths = stepWidths(steps);
   const brief = agents.seconds !== null && agents.seconds < 3600;
   return `<ol class="step-row" aria-label="The steps of this Work Item">${steps.map((step, index) => stepMarkup(step, steps[index - 1], widths[index], { now, brief })).join('')}</ol>`;
+}
+
+function doingLine(run, doing, several, now) {
+  const { step, output } = doing;
+  const at = step ? `<span class="work-doing-step" data-private>${escape(`${step.number} of ${step.of}: ${step.text}`)}</span>` : '';
+  const named = output && !(step && output.what === starting) ? `<span class="work-doing-output" data-private>${escape(output.what)}</span>` : '';
+  const last = output ? `${named}<span class="work-doing-age">${elapsedTag(output.at, now, 'Came')} since its last output</span>` : '';
+  if (!at && !last) return '';
+  return `<p class="work-doing">${several ? `<strong>${escape(capital(run.role || 'Agent'))}</strong>` : ''}${at}${last}</p>`;
+}
+
+/**
+ * What each working agent is at, from the health Unfold computed for its Run: the step of its own plan and its last
+ * output, with a clock that runs on, so a silent agent shows as one. Empty while Unfold cannot read what they do.
+ * @param {object[]} runs The Runs of the Work Item.
+ * @param {Map<string, { data: object|null, error: object|null }>|null|undefined} health
+ * @param {number} now
+ * @returns {string}
+ */
+export function doingMarkup(runs, health, now) {
+  const working = runs.filter(run => run.state === 'running' && !run.shadow);
+  return working.map(run => {
+    const entry = health?.get(String(run.id));
+    return entry?.data?.doing && !entry.error ? doingLine(run, entry.data.doing, working.length > 1, now) : '';
+  }).join('');
 }
 
 /** How long the agents took from the hand-over to their last result, or have taken so far. Empty before the first one is asked. */

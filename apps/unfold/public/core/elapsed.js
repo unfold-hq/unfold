@@ -14,13 +14,31 @@ const secondsSince = (start, now) => Math.max(0, Math.floor((now - start) / 1000
  * The time since `since`, as a `<time>` that `tickElapsed` keeps current. Empty for a missing or invalid moment.
  * @param {string|number|null|undefined} since
  * @param {number} [now]
+ * @param {string} [began] What happened at `since`, for the title.
  * @returns {string}
  */
-export function elapsedTag(since, now = Date.now()) {
+export function elapsedTag(since, now = Date.now(), began = 'Started') {
   const start = typeof since === 'number' ? since : Date.parse(since ?? '');
   if (!Number.isFinite(start)) return '';
   const seconds = secondsSince(start, now);
-  return `<time class="num" datetime="${machineDuration(seconds)}" data-elapsed-since="${start}" title="${escape(`Started ${dateTime(start)}`)}">${escape(elapsed(seconds))}</time>`;
+  return `<time class="num" datetime="${machineDuration(seconds)}" data-elapsed-since="${start}" title="${escape(`${began} ${dateTime(start)}`)}">${escape(elapsed(seconds))}</time>`;
+}
+
+/**
+ * What this page waits for after a person pressed a button, and for how long already. The page itself knows that wait,
+ * so `tickWaits` keeps its time current whatever else the page heard from the server.
+ * @param {string} text
+ * @param {number} since
+ * @param {number} [now]
+ * @returns {string}
+ */
+export function waitNote(text, since, now = Date.now()) {
+  return `<p class="wait-note"><span role="status">${escape(text)}</span> <span aria-hidden="true">${elapsedTag(since, now)}</span></p>`;
+}
+
+/** Writes the current time into every `waitNote` under `root`. */
+export function tickWaits(root, now = Date.now()) {
+  for (const note of root?.querySelectorAll('.wait-note') ?? []) tickElapsed(note, now);
 }
 
 /** Writes the current time into every `elapsedTag` under `root`. */

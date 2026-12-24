@@ -55,6 +55,19 @@ test('a view that sets its own pace is asked for it after every refresh and ever
   assert.throws(() => scheduler.register('runs', { interval: () => 0, refresh: async () => {} }), /positive interval/);
 });
 
+test('a job that turns to a faster pace is read at the next heartbeat, not after the wait it began with', async () => {
+  const env = fakeEnvironment();
+  const scheduler = createLive(env);
+  const calls = [];
+  let pace = 30000;
+  scheduler.register('health', { interval: () => pace, scope: 'global', refresh: async () => { calls.push(env.clock); } });
+  scheduler.start();
+  await env.advance(1000);
+  pace = 3000;
+  await env.advance(8000);
+  assert.deepEqual(calls, [5000, 8000]);
+});
+
 test('one timer runs a view’s refresh on its interval while that view is current', async () => {
   const env = fakeEnvironment();
   const scheduler = createLive(env);

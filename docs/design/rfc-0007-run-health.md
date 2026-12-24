@@ -57,7 +57,7 @@ Rules that come from the product UX floor, not from taste:
 
 ## The signals
 
-Computed by Unfold's server, plus the Run's limits, from the Run and a tail of its transcript the server reads incrementally from Ploeg; the browser polls the result every 30 seconds while a Run runs. One shared pure function ([`public/core/run-health.js`](../../apps/unfold/public/core/run-health.js)) does the arithmetic, so every viewer sees one answer and the judge's triggers do not depend on an open browser (owner decision 2026-10-18; it was "in the browser" when this RFC was written). Free, deterministic and testable with fixtures.
+Computed by Unfold's server, plus the Run's limits, from the Run and a tail of its transcript the server reads incrementally from Ploeg; the browser polls the result every 3 seconds while a Run runs (every 30 until 2026-12-24), and a trigger starts no judgement within 30 seconds of the last. One shared pure function ([`public/core/run-health.js`](../../apps/unfold/public/core/run-health.js)) does the arithmetic, so every viewer sees one answer and the judge's triggers do not depend on an open browser (owner decision 2026-10-18; it was "in the browser" when this RFC was written). Free, deterministic and testable with fixtures.
 
 | Signal | Input | Watch when | Off track when |
 | --- | --- | --- | --- |

@@ -64,23 +64,38 @@ test('the chart refuses live workspaces without a sandbox RuntimeClass unless th
   assert.equal(demo.status, 0, 'the demo starts no workspace pods');
 });
 
-test('the install notes warn when workspaces run without a sandbox', { skip }, () => {
+function installNotes(args: string[]): string {
   const copy = mkdtempSync(join(tmpdir(), 'unfold-chart-notes-'));
   try {
     cpSync(chart, copy, { recursive: true });
     writeFileSync(join(copy, 'templates/_notes-preview.tpl'), `{{- define "notes-preview" -}}\n${readFileSync(join(chart, 'templates/NOTES.txt'), 'utf8')}{{- end -}}\n`);
     writeFileSync(join(copy, 'templates/notes-preview.yaml'), 'notes: |\n{{ include "notes-preview" . | indent 2 }}\n');
-    const notes = (args: string[]) => {
-      const rendered = helm([...args, '--show-only', 'templates/notes-preview.yaml'], copy);
-      assert.equal(rendered.status, 0, rendered.stderr);
-      return rendered.stdout.replace(/^ {2}/gm, '');
-    };
-    const unsandboxed = notes([...live, '--set', 'workspacePodRuntimeClassName=', '--set', 'workspaceAllowUnsandboxed=true']);
-    assert.match(unsandboxed, /WARNING: agent workspaces run without a sandbox\.\nworkspacePodRuntimeClassName is empty and workspaceAllowUnsandboxed is true/);
-    assert.match(unsandboxed, /Ploeg runs beside it as ploeg\./);
-    assert.doesNotMatch(notes(live), /WARNING/);
-    assert.match(notes(['--set', 'ploeg.enabled=false']), /This is the deterministic demo: it makes no model calls and spends nothing\./);
+    const rendered = helm([...args, '--show-only', 'templates/notes-preview.yaml'], copy);
+    assert.equal(rendered.status, 0, rendered.stderr);
+    return rendered.stdout.replace(/^ {2}/gm, '');
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
+}
+
+test('the install notes warn when workspaces run without a sandbox', { skip }, () => {
+  const unsandboxed = installNotes([...live, '--set', 'workspacePodRuntimeClassName=', '--set', 'workspaceAllowUnsandboxed=true']);
+  assert.match(unsandboxed, /WARNING: agent workspaces run without a sandbox\.\nworkspacePodRuntimeClassName is empty and workspaceAllowUnsandboxed is true/);
+  assert.match(unsandboxed, /Ploeg runs beside it as ploeg\./);
+  assert.doesNotMatch(installNotes(live), /WARNING/);
+  assert.match(installNotes(['--set', 'ploeg.enabled=false']), /This is the deterministic demo: it makes no model calls and spends nothing\./);
+});
+
+test('the install notes say how to see that Unfold is ready, where it is and what to do first', { skip }, () => {
+  const address = ['--set', 'baseUrl=https://unfold.example.com/'];
+  const installed = installNotes([...live, ...address]);
+  assert.match(installed, /Follow it until it is ready:\n {2}kubectl rollout status deployment\/unfold --namespace unfold\n/);
+  assert.match(installed, /connect your repositories and boards:\n {2}https:\/\/unfold\.example\.com\/#settings\/connections\n/);
+  assert.doesNotMatch(installed, /port-forward/);
+  const upgraded = installNotes([...live, ...address, '--is-upgrade']);
+  assert.match(upgraded, /answers again at the same address, and a page that is open goes on by itself:\n {2}https:\/\/unfold\.example\.com\n/);
+  assert.doesNotMatch(upgraded, /connect your repositories/);
+  const demo = installNotes(['--set', 'ploeg.enabled=false']);
+  assert.match(demo, /kubectl port-forward service\/unfold 4080 --namespace unfold\nThen open:\n {2}http:\/\/127\.0\.0\.1:4080\n/);
+  assert.match(installNotes(['--set', 'ploeg.enabled=false', '--set', 'ingress.enabled=true', '--set', 'ingress.host=demo.example.com']), /Then open:\n {2}https:\/\/demo\.example\.com\n/);
 });

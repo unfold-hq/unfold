@@ -9,7 +9,7 @@ const workingStepsShown = 6;
 
 const moment = value => { const ms = Date.parse(String(value ?? '')); return Number.isFinite(ms) ? ms : null; };
 const secondsBetween = (from, to) => from === null || to === null ? null : Math.max(0, (to - from) / 1000);
-const capital = value => `${value[0].toUpperCase()}${value.slice(1)}`;
+export const capital = value => `${value[0].toUpperCase()}${value.slice(1)}`;
 
 const waitsToStart = state => state === 'queued' || state === 'ingested';
 

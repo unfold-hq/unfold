@@ -3,6 +3,8 @@ export const movingPace = 3000;
 /** The same for Now while work it lists moves, and while none does: new work starts elsewhere, so Now looks for it more often. */
 export const nowMovingPace = 5000;
 export const nowRestingPace = 10000;
+/** How often it reads what the agents spent, while the Work Item moves. */
+export const spendPace = 10000;
 /** The same while nothing on the page moves. */
 export const restingPace = 30000;
 /** How long after its last change work still counts as moving: its next step, its checks and its cost follow within minutes. */

@@ -14,7 +14,7 @@ import { checkoutTarget, checkoutCommand, checkoutLink } from './core/checkout.j
 import { agentsWindowButton } from './agents-window.js';
 import { traceMarkup } from './core/attribution.js';
 import { workSteps } from './core/work-steps.js';
-import { stepsMarkup, totalTime } from './core/work-steps-view.js';
+import { doingMarkup, stepsMarkup, totalTime } from './core/work-steps-view.js';
 import { cardView } from './cards/card-model.js';
 import { deliveryStages, stageTime } from './core/delivery-track.js';
 import { streamChart, streamLanes } from './core/value-stream.js';
@@ -1618,26 +1618,33 @@ function statusHeadline(detail, reason, plan) {
   return state.heading || state.label;
 }
 
-function spentSoFar(detail) {
+const reportedCost = runs => runs.reduce((total, run) => total + (run.costStatus !== 'unknown' && amount(run.usage?.costUsd) ? run.usage.costUsd : 0), 0);
+
+/**
+ * What the attempt cost so far. Ploeg's running total counts every attempt of the Work Item, so what its finished
+ * Runs reported comes off it: the rest is what the agents at work spent and no Run reports yet.
+ */
+function spentSoFar(detail, card) {
   const shift = latestShift(detail);
   if (!shift) return null;
   const runs = detail.runs.filter(run => run.shiftId === shift.id && run.startedAt);
-  const reported = runs.reduce((total, run) => total + (run.costStatus !== 'unknown' && amount(run.usage?.costUsd) ? run.usage.costUsd : 0), 0);
-  return { usd: Math.max(amount(shift.spentUsd) ? shift.spentUsd : 0, reported), growing: runs.some(run => run.state !== 'finished' || run.costStatus === 'unknown'), budgetUsd: shift.budgetUsd };
+  const unreported = runs.some(run => run.state === 'running') && amount(card?.live?.costUsd) ? Math.max(0, card.live.costUsd - reportedCost(detail.runs)) : 0;
+  return { usd: Math.max(amount(shift.spentUsd) ? shift.spentUsd : 0, reportedCost(runs) + unreported), growing: runs.some(run => run.state !== 'finished' || run.costStatus === 'unknown'), budgetUsd: shift.budgetUsd };
 }
 
-function spentText(detail) {
+function spentText(detail, card) {
   if (detail.demo) return 'Demo · no model calls';
-  const spent = spentSoFar(detail);
+  const spent = spentSoFar(detail, card);
   if (!spent || (spent.usd === 0 && detail.item.state !== 'done')) return '';
   return `${money(spent.usd)}${spent.growing ? ' so far' : ''}${amount(spent.budgetUsd) && spent.budgetUsd > 0 ? ` of ${money(spent.budgetUsd)}` : ''}`;
 }
 
 function keyFacts(detail, card, now) {
-  const view = card && String(card.workItemId) === detail.item.id ? cardView(card, { now }) : null;
+  const own = card && String(card.workItemId) === detail.item.id ? card : null;
+  const view = own ? cardView(own, { now }) : null;
   const ci = view?.pr?.ci;
   const facts = [
-    escape(spentText(detail)),
+    escape(spentText(detail, own)),
     ci ? `<span class="work-fact-checks" data-tone="${escape(ci.tone)}">${icon(ci.glyph)}${escape(ci.label)}</span>` : '',
     view?.pr && view.diff.known ? escape(`${view.diff.addText} ${view.diff.delText} in ${view.diff.filesText}`) : '',
     view?.steward.signed ? escape(`${view.steward.name}, ${view.steward.detail}`) : '',
@@ -1730,7 +1737,7 @@ export function statusMarkup(detail, model, { reason = null, plan = null } = {})
   const groups = statusFacts(detail, model.card, { now: model.now }).map(group => `<div class="work-status-group" role="group" aria-labelledby="work-status-${group.id}"><h4 class="work-status-label overline" id="work-status-${group.id}">${escape(group.label)}</h4><div class="stat-row work-status-stats">${group.facts.map(fact => ui.stat(fact)).join('')}</div></div>`).join('');
   const steps = workSteps(detail, model.card && String(model.card.workItemId) === detail.item.id ? model.card : null, model.now);
   const row = model.flags?.['work.live-view'] === true ? '' : stepsMarkup(steps, model.now);
-  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${ui.disclosure({ summary: 'All figures', id: `work-figures-${detail.item.id}`, plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
+  return `<section class="work-status" id="work-status" aria-labelledby="work-status-headline"><div class="work-status-head"><div class="work-status-title"><h3 class="work-status-headline" id="work-status-headline">${escape(statusHeadline(detail, reason, plan))}</h3>${totalTime(steps, model.now)}</div>${primary ? `<div class="work-status-actions">${primary}</div>` : ''}</div>${keyFacts(detail, model.card, model.now)}${row}${row ? doingMarkup(detail.runs, model.runHealth, model.now) : ''}${ui.disclosure({ summary: 'All figures', id: `work-figures-${detail.item.id}`, plain: true, body: `<div class="work-figures">${groups}</div>` })}</section>`;
 }
 
 /**

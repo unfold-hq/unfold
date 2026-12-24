@@ -23,7 +23,7 @@ export type JudgeOutcome = { state: JudgeState; judgement: RunJudgement | null; 
 export type JudgeOptions = { gatewayUrl: string; models: readonly string[]; secrets: readonly string[]; fetch?: typeof fetch; now?: () => Date; log?: (line: string) => void };
 
 /** The judge's bounds: verdicts per Run, minutes between unprompted judgements, the transcript window and the reply's limits. */
-export const judgeLimits = Object.freeze({ perRun: 9, intervalMs: 600_000, windowEntries: 40, windowBytes: 8192, entryText: 600, description: 4000, reason: 160, evidence: 5, etaMinutes: 600, outputTokens: 1500, timeoutMs: 60_000 });
+export const judgeLimits = Object.freeze({ perRun: 9, intervalMs: 600_000, restMs: 30_000, windowEntries: 40, windowBytes: 8192, entryText: 600, description: 4000, reason: 160, evidence: 5, etaMinutes: 600, outputTokens: 1500, timeoutMs: 60_000 });
 /** Hetzner's free, EU-hosted experimental inference through the gateway. The judge never falls back to another model. */
 export const defaultJudgeModels: readonly string[] = Object.freeze(['hetzner-qwen3-8-27b', 'hetzner-qwen3-6-35b-a3b']);
 const healths: readonly JudgeHealth[] = ['on_track', 'watch', 'off_track'];
