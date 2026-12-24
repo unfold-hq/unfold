@@ -2,8 +2,8 @@
 type: tutorial
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-10-29
-verified_by: "Read src/config.ts (refuseDemoCredentials), src/ploeg.ts (validatePloeg), src/auth.ts (the demo operator) and ops/helm/unfold/templates/config.yaml for the credentials section. On 2026-10-01 read scripts/record-replay.ts, public/replay/ and the root mise demo-record task for the hosted replay section; Read apps/unfold/package.json (demo, smoke), src/config.ts (demo repository, Team, port 4080, UNFOLD_DATA_DIR), src/runtime/demo.ts, scripts/smoke.mjs and examples/order-service; on 2026-09-30 the landing page, Demo badge, Sessions item, session start, evidence tabs and demo budget label were re-read in apps/unfold/public/app.js, shell.js, views/sessions.js and views/session.js at 68c90cf on feat/unfold-redesign"
+last_verified: 2026-12-24
+verified_by: "On 2026-12-24 the docker command was run with 0.4.0-rc.219 and scripts/smoke.mjs passed against it. Read src/config.ts (refuseDemoCredentials), src/ploeg.ts (validatePloeg), src/auth.ts (the demo operator) and ops/helm/unfold/templates/config.yaml for the credentials section. On 2026-10-01 read scripts/record-replay.ts, public/replay/ and the root mise demo-record task for the hosted replay section; Read apps/unfold/package.json (demo, smoke), src/config.ts (demo repository, Team, port 4080, UNFOLD_DATA_DIR), src/runtime/demo.ts, scripts/smoke.mjs and examples/order-service; on 2026-09-30 the landing page, Demo badge, Sessions item, session start, evidence tabs and demo budget label were re-read in apps/unfold/public/app.js, shell.js, views/sessions.js and views/session.js at 68c90cf on feat/unfold-redesign"
 ---
 
 # A ten-minute coworker walkthrough
@@ -12,7 +12,13 @@ Purpose: show a consistent way to supervise work and judge its evidence. The dem
 
 ## Before the meeting
 
-Use Node 26 and Git. From the Unfold root, run `mise run demo`; from `apps/unfold`, run:
+With Docker, start the released image, which needs no clone:
+
+```sh
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.219
+```
+
+Stopping that container discards its sessions. From a clone, use Node 26 and Git. From the Unfold root, run `mise run demo`; from `apps/unfold`, run:
 
 ```sh
 npm run demo

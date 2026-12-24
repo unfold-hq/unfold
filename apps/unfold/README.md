@@ -8,7 +8,13 @@ Unfold sits beside [Ploeg](https://github.com/ploeg-hq/ploeg). The tracker owns 
 
 ## Try it in ten minutes
 
-Requirements: Node **24**, Git and a modern browser. `mise install` selects the pinned tools if you use mise. No provider account or Kubernetes cluster is needed for this demonstration. `npm ci --omit=dev` installs the server's runtime dependencies, `ws` and `hyparquet-writer`.
+With Docker, start the released image:
+
+```sh
+docker run --rm -p 127.0.0.1:4080:4080 -e UNFOLD_MODE=demo ghcr.io/unfold-hq/unfold:0.4.0-rc.219
+```
+
+From a clone you need Node **26**, Git and a modern browser. `mise install` selects the pinned tools if you use mise. No provider account or Kubernetes cluster is needed for this demonstration. `npm ci --omit=dev` installs the server's runtime dependencies, `ws` and `hyparquet-writer`.
 
 ```sh
 npm ci --omit=dev
@@ -19,7 +25,7 @@ Open **http://127.0.0.1:4080**; it lands on **Now**, marked **Demo** in the stat
 
 This is an explicitly labeled deterministic demo. It copies an isolated Git fixture, modifies real source and executes real Node tests. It makes **zero AI calls** and records **zero model spend**. It demonstrates the operating workflow, not model quality.
 
-To test the shared execution with real Ploeg and PostgreSQL, use `mise exec -- npm run demo:unified`. Keep the matching Ploeg checkout beside this one and follow the [local shared execution guide](../../docs/workflows/local-demo.md) for prerequisites and cleanup. The launcher prints a browser URL and prepares a session you can start, pause and supervise.
+To test the shared execution with real Ploeg and PostgreSQL, use `mise exec -- npm run demo:unified`. It builds the Ploeg release this repository pins; the [local shared execution guide](../../docs/workflows/local-demo.md) lists prerequisites and cleanup. The launcher prints a browser URL and prepares a session you can start, pause and supervise.
 
 With the server running, a second terminal can verify the full demonstration:
 
@@ -57,7 +63,7 @@ The portable model interface is the configured LiteLLM gateway. Use API-backed m
 
 Task management and code hosting are independent choices. For example, a Vikunja project can map to a repository hosted on Forgejo, or a ClickUp List can map to GitLab. Repository registration fixes the clone URL and branch; a task cannot choose its own execution endpoint. A source marked for Ploeg remains available for context, while standalone execution is restricted to repositories assigned to Unfold. Shared execution uses an explicit Ploeg registration. [Vikunja and ClickUp binding](docs/contracts/ploeg-tracker-binding.md) adopts an existing unstarted Ploeg Work Item after source, scope and routing checks.
 
-Connection registration in this iteration is administrator configuration. OAuth installation, a graphical connection-management wizard, bidirectional task updates and unattended intake are roadmap items.
+An administrator connects GitHub, GitLab and ClickUp from **Settings › Connections**, once the installation [lets Unfold do so](docs/operations/task-connections.md#connect-github-and-register-repositories). The other providers are connected in the configuration.
 
 ## Use it from VS Code
 
@@ -76,7 +82,7 @@ The [validation matrix](docs/validation.md) records actual-server integration, b
 
 ## Improve Unfold with Unfold
 
-The [0.2.0 iteration](docs/operations/iteration-0.2.0.md) connects task selection to an interactive session and retained review evidence. The earlier [implementation increment](docs/operations/implementation-progress.md) added keyboard evidence navigation, stable reading/draft behavior and actionable failures. Cross-service qualification is recorded in the [real cross-service baseline](../../docs/workflows/managed-execution.md#reproduce-qualification). Ploeg's source now lives in this monorepo under `apps/ploeg`.
+The [0.2.0 iteration](docs/operations/iteration-0.2.0.md) connects task selection to an interactive session and retained review evidence. The earlier [implementation increment](docs/operations/implementation-progress.md) added keyboard evidence navigation, stable reading/draft behavior and actionable failures. Cross-service qualification is recorded in the [real cross-service baseline](../../docs/workflows/managed-execution.md#reproduce-qualification). Ploeg's source lives in [ploeg-hq/ploeg](https://github.com/ploeg-hq/ploeg); `apps/ploeg` holds the unpacked contract bundle of the pinned release.
 
 Run the stable service separately from the candidate checkout, register the Unfold repository, and connect the task source that holds its backlog. Preview one bounded task, import it, authorize a small LiteLLM budget and start the Team. Export and independently verify the candidate before a human publishes the proposal and reviews the merge. The [iteration guide](docs/operations/iteration-0.2.0.md) records the 0.2.0 loop; the [self-improvement design](docs/design/self-improvement.md) specifies its planned automation.
 
@@ -94,11 +100,11 @@ helm lint ops/helm/unfold
 helm template unfold ops/helm/unfold
 ```
 
-`npm run check` verifies erasable source syntax, relative source imports, JSON and basic committed-secret hygiene without executing application entrypoints. It is not a security audit. GitHub and Forgejo quality jobs make the checks fatal. The Forgejo runner must supply the `ubuntu-latest` label with a compatible Linux environment and access to the pinned tool downloads.
+`npm run check` verifies erasable source syntax, relative source imports, JSON and basic committed-secret hygiene without executing application entrypoints. It is not a security audit. The pull request gate in GitHub Actions makes the checks fatal ([CI](../../docs/operations/ci.md)).
 
-Releases, images, the chart and the extension ship from one Forgejo train; see [releases](docs/operations/release.md). Read [architecture](docs/architecture.md), [decisions](docs/adrs/README.md), the [HTTP contract](docs/contracts/api.md) and [source research](docs/research/conventions-and-alternatives.md). The [operator skill](skills/operate-agent-session/SKILL.md) is portable procedure; its [local contract](.agents/contracts/operate-agent-session.md) contains repository facts. Copying it does not install client hooks.
+Releases, images, the chart and the extension ship from one release train in GitHub Actions; see [releases](docs/operations/release.md). Read [architecture](docs/architecture.md), [decisions](docs/adrs/README.md), the [HTTP contract](docs/contracts/api.md) and [source research](docs/research/conventions-and-alternatives.md). The [operator skill](skills/operate-agent-session/SKILL.md) is portable procedure; its [local contract](.agents/contracts/operate-agent-session.md) contains repository facts. Copying it does not install client hooks.
 
-The [Forgejo repository](https://github.com/unfold-hq/unfold) is the source home. Release-specific walkthroughs and screenshots retain the version they actually demonstrate.
+The [GitHub repository](https://github.com/unfold-hq/unfold) is the source home. Release-specific walkthroughs and screenshots retain the version they actually demonstrate.
 
 Trunk: `development`. License: [Apache-2.0](LICENSE).
 
