@@ -18,7 +18,7 @@ const dayMs = 86_400_000;
 const freshFailureMs = 2 * 3_600_000;
 const repeated = 2;
 const order: Record<TicketStartState, number> = { down: 0, degraded: 1, budget: 2, idle: 3, ok: 4 };
-const workersAdvice = 'An administrator checks the Team’s workers in the cluster. A missing Secret, an image that cannot be pulled, a full cluster or a suspended CronJob keeps them from starting.';
+const workersAdvice = 'An administrator checks the Team’s workers in the cluster. A missing Secret, an image that cannot be pulled, a full cluster, a suspended CronJob or a KEDA scaler that cannot read Ploeg’s database keeps them from starting. A worker pod from before the repair holds the Team’s place, so delete it.';
 
 const time = (value: string | null) => value === null ? 0 : Date.parse(value);
 
