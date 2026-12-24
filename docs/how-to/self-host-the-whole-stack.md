@@ -290,6 +290,14 @@ A cluster moves one version: the Unfold chart. Each release carries the Ploeg ch
 5. Ploeg migrates its own database when `ploegd` starts. Unfold runs one replica with the `Recreate` strategy, so it is down for the few seconds of its restart. When the new version does not become ready, the release before it comes back after the timeout of step 3. Sessions on the pull transport reconnect.
 6. Check the Status page and `ploegContract` again. While Unfold reports `incompatible`, it pauses every managed action until the pair matches.
 
+When `helm upgrade` itself is cut off, for example because your connection dropped, the next one says `another operation (install/upgrade/rollback) is in progress`. That is the record of the interrupted upgrade, not somebody else at work. Once you know nobody is upgrading, remove that record and run the same upgrade again:
+
+```sh
+kubectl delete secret -n unfold -l owner=helm,name=unfold,status=pending-upgrade
+```
+
+To return to the version before instead, run `helm rollback unfold -n unfold --wait`.
+
 If Ploeg's migration fails, follow [Recover from a failed upgrade](../../apps/ploeg/docs/how-to/recover-from-a-failed-upgrade.md): roll back one release, or restore the pre-upgrade backup.
 
 Since Ploeg 0.2.0-rc.166 the chart refuses an executor whose forge cannot give each writing Run its own push token: set `botPasswordSecret` for Forgejo, an App for GitHub or `mintPerRun` for GitLab before you upgrade ([what to set](../../apps/ploeg/docs/how-to/recover-from-a-failed-upgrade.md)). An installation that connects its forge on the screen, as [the settings file](install-from-one-settings-file.md) sets it up, needs nothing.

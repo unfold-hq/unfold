@@ -44,7 +44,7 @@ test('work that waits while nothing ran for ten minutes means that no worker sta
   const found = starts({ waiting });
   assert.deepEqual([found.state, found.reason, found.last], ['down', 'A ticket waits, but no worker has started.', { event: 'waited', at: ago(25) }]);
   assert.deepEqual(found.items, [{ id: '7', title: 'Fix the total' }]);
-  assert.match(found.next, /missing Secret/);
+  assert.match(found.next, /missing Secret.*on a node that is gone/);
   assert.equal(starts({ waiting, finished: [run('6', 5)] }).state, 'ok', 'a busy Team makes work wait too');
   assert.deepEqual(starts({ waiting, finished: [run('6', 15)] }).last, { event: 'waited', at: ago(15) });
   assert.equal(starts({ waiting, running: [run('6', 60, '', 'running')] }).state, 'ok');

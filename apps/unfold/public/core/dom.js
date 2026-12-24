@@ -44,11 +44,28 @@ export function download(filename, content, type = 'text/plain') {
   link.href = url; link.download = filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Shows `message` in the toast for a few seconds, styled as an error when `error` is true. */
+let toast;
+
+/**
+ * Shows `message` in the toast for a few seconds, styled as an error when `error` is true. While a dialog is open the
+ * toast lives inside it, because everything outside an open dialog is dimmed, inert and silent to a screen reader.
+ */
 export function notify(message, error = false) {
-  const toast = $('#toast');
+  toast ??= $('#toast');
+  raiseToast();
   toast.textContent = message; toast.className = `toast visible ${error ? 'error' : ''}`;
   clearTimeout(state.toastTimer); state.toastTimer = setTimeout(() => { toast.className = 'toast'; }, 5500);
+}
+
+function raiseToast() {
+  const dialog = [...document.querySelectorAll('dialog:modal')].at(-1);
+  const host = dialog ?? document.body;
+  if (toast.parentElement !== host) {
+    host.append(toast);
+    dialog?.addEventListener('close', () => { if (toast.parentElement === dialog) raiseToast(); }, { once: true });
+  }
+  toast.hidePopover?.();
+  toast.showPopover?.();
 }
 
 /** Speaks `message` through the polite live region. */
