@@ -496,6 +496,19 @@ test('an agent that broke is no question to a person, and a Team without Roles r
   assert.equal(waitingQuestion(asked, detailReason(asked)).text, 'Should the export include archived rows?');
 });
 
+test('a repository Ploeg refuses is no question to a person: the page says what is wrong with it', () => {
+  const detail = brokenAgent('target not ready', 'target "app" is not ready: acme/app is archived', { role: 'reviewer', failureReason: null });
+  const reason = detailReason(detail);
+  assert.deepEqual([reason.code, reason.chip, reason.variant, reason.headline], ['run_stuck', 'Agent is stuck', 'repository_refused', null]);
+  assert.equal(reason.sentence, 'Ploeg did not start the reviewer in Round 1: acme/app is archived. It asks you nothing, and an answer cannot fix it.');
+  assert.match(reason.fix, /Repair the repository on the forge/);
+  assert.match(reason.caution, /until the repository is repaired/);
+  assert.equal(waitingQuestion(detail, reason), null);
+  const quoted = brokenAgent('Needs a decision.', 'target "app" is not ready: should I wait?', { failureReason: null });
+  assert.equal(detailReason(quoted).variant, null);
+  assert.match(waitingQuestion(quoted, detailReason(quoted)).text, /should I wait/);
+});
+
 test('a stuck Run whose clone failed says the Work Item is not at fault, names the cause and keeps the list’s chip', () => {
   const unreachable = detailReason(cloneDetail(cloneOutput));
   assert.deepEqual([unreachable.code, unreachable.chip, unreachable.variant], ['run_stuck', 'Agent is stuck', 'clone_failed']);
