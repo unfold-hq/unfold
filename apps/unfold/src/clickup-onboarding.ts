@@ -132,9 +132,18 @@ export class ClickUpOnboarding {
     const token = input.token;
     if (typeof token !== 'string' || token.length > 4096 || /[^\x21-\x7e]/.test(token) || !guide?.tokenPattern.test(token)) throw fail(400, 'connection_token_invalid', `That is not ${guide?.tokenShape ?? 'a ClickUp token'}. Copy the whole token again from ClickUp.`);
     await this.options.steps.admit(user, 'connect-clickup');
-    const flow = await this.ploeg(user, 'connect-clickup', () => this.options.api.startFlow(user, { kind: provider, instance: ploegSteps.pair.tracker, method: 'token', label: 'Unfold member' }));
-    const done = await this.complete(user, { state: flow.flow.state, token });
-    return this.keep(user, done, 'token');
+    return this.keep(user, await this.handOver(user, token), 'token');
+  }
+
+  /** Gives Ploeg the pasted token; when Ploeg already holds a connection for that account, the token replaces the one that connection uses and its id stays. */
+  private async handOver(user: User, token: string, connection?: string): Promise<PloegTrackerConnection> {
+    const { flow } = await this.ploeg(user, 'connect-clickup', () => this.options.api.startFlow(user, { kind: provider, instance: ploegSteps.pair.tracker, method: 'token', label: 'Unfold member', ...(connection ? { connection } : {}) }));
+    try { return (await this.ploeg(user, 'connect-clickup', () => this.options.api.completeFlow(user, { state: flow.state, token }))).connection; }
+    catch (error) {
+      const held = connection ? '' : alreadyConnected(error);
+      if (!held) throw error;
+      return this.handOver(user, token, held);
+    }
   }
 
   /** Starts Ploeg's OAuth flow for the installation's ClickUp OAuth application and remembers its `state` for this person's sign-in only, as a hash, for ten minutes. */
@@ -164,7 +173,7 @@ export class ClickUpOnboarding {
     if (!pending || !fresh || pending.user !== user.id || !signIn || pending.signIn !== signIn) throw fail(400, 'onboarding_state_invalid', 'This ClickUp sign-in was not started by you in this browser in the last ten minutes, so Unfold relayed nothing. Start it again.');
     if (!/^[\x21-\x7e]{1,1024}$/.test(code)) { this.options.store.deleteSecret(id); throw fail(400, 'onboarding_code_invalid', 'ClickUp sent back no usable code. Start the sign-in again.'); }
     let done: PloegTrackerConnection;
-    try { done = await this.complete(user, { state, code }); }
+    try { done = await this.exchange(user, state, code); }
     catch (error) {
       if (error instanceof PloegError && error.status >= 400 && error.status < 500 && error.code !== 'flow_in_progress') this.options.store.deleteSecret(id);
       throw error;
@@ -173,11 +182,11 @@ export class ClickUpOnboarding {
     return this.keep(user, done, 'oauth');
   }
 
-  /** Completes a flow; `409 already_connected` names the live connection Ploeg already holds for that account, which is adopted instead. */
-  private async complete(user: User, input: { state: string; token: string } | { state: string; code: string }): Promise<PloegTrackerConnection> {
-    try { return (await this.ploeg(user, 'connect-clickup', () => this.options.api.completeFlow(user, input))).connection; }
+  /** Completes an OAuth flow; `409 already_connected` names the live connection Ploeg already holds for that account, which is adopted instead, because the code is spent. */
+  private async exchange(user: User, state: string, code: string): Promise<PloegTrackerConnection> {
+    try { return (await this.ploeg(user, 'connect-clickup', () => this.options.api.completeFlow(user, { state, code }))).connection; }
     catch (error) {
-      const named = error instanceof PloegOperatorRefusal && error.code === 'already_connected' ? existingId(error.detail.connection) : '';
+      const named = alreadyConnected(error);
       if (!named) throw error;
       const found = (await this.options.api.trackerConnections(user)).find(entry => entry.id === named);
       if (!found) throw error;
@@ -414,6 +423,7 @@ export class ClickUpOnboarding {
 }
 
 const existingId = (value: unknown): string => typeof value === 'string' ? value : value && typeof value === 'object' && typeof (value as { id?: unknown }).id === 'string' ? (value as { id: string }).id : '';
+const alreadyConnected = (error: unknown): string => error instanceof PloegOperatorRefusal && error.code === 'already_connected' ? existingId(error.detail.connection) : '';
 
 /** A bound List's line: green only when Ploeg reports the binding `active`; `awaiting_webhook` amber with **Check again**; removed or invalid red with **Bind again**. */
 export function sourceLine(source: ConnectionSource, manage: boolean): ChecklistLine {

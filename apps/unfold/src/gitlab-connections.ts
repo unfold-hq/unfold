@@ -43,6 +43,10 @@ export const gitlabRefusalTable = [
 ] as const;
 
 const methodsId = 'onboarding:gitlab-methods';
+const alreadyConnected = (error: unknown): string => {
+  if (!(error instanceof PloegOperatorRefusal) || error.code !== 'already_connected') return '';
+  return typeof error.detail.connection === 'string' ? error.detail.connection : short(object(error.detail.connection).id, 128);
+};
 const connectGitlabHref = '#settings/connections/gitlab';
 const tokenPattern = /^[\x21-\x7e]{20,4096}$/;
 const groupPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}(?:\/[A-Za-z0-9_.-]{1,255}){0,19}$/;
@@ -183,18 +187,23 @@ export class GitlabConnections extends ForgeConnections {
     await this.options.steps.admit(user, steps[method]);
     await this.admitSecondForge(user);
     const label = group ? `Unfold service account for ${group}`.slice(0, 200) : 'Unfold service account';
-    let started: Record<string, unknown>;
-    try { started = await this.call(user, 'connection-flows', { port: 'forge', kind: this.forge.kind, instance, method, label }); }
-    catch (error) { return this.refused(user, error, instance, method, token); }
-    const state = short(object(started.flow).state, 512);
-    if (!state) throw new PloegError(502, 'ploeg_response', 'Ploeg answered the start of the connection in a form this Unfold cannot read.');
+    const handOver = async (connection?: string): Promise<Record<string, unknown>> => {
+      const started = await this.call(user, 'connection-flows', { port: 'forge', kind: this.forge.kind, instance, method, label, ...(connection ? { connection } : {}) });
+      const state = short(object(started.flow).state, 512);
+      if (!state) throw new PloegError(502, 'ploeg_response', 'Ploeg answered the start of the connection in a form this Unfold cannot read.');
+      return this.call(user, 'connection-flows/complete', { state, token, ...(group ? { group } : {}) }, true);
+    };
     let answer: Record<string, unknown>;
-    try { answer = await this.call(user, 'connection-flows/complete', { state, token, ...(group ? { group } : {}) }, true); }
-    catch (error) {
-      const adopted = await this.alreadyConnected(user, error);
-      if (!adopted) return this.refused(user, error, instance, method, token);
-      answer = { connection: adopted };
-    }
+    try {
+      answer = await handOver().catch(async (error: unknown) => {
+        const existing = alreadyConnected(error);
+        if (!existing) throw error;
+        if (method === 'token') return handOver(existing);
+        const adopted = await this.heldConnection(user, existing);
+        if (!adopted) throw error;
+        return { connection: adopted };
+      });
+    } catch (error) { return this.refused(user, error, instance, method, token); }
     const connection = forgeConnection(object(answer.connection));
     if (!connection.id || connection.kind && connection.kind !== this.forge.kind) throw new PloegError(502, 'ploeg_response', 'Ploeg answered the connection in a form this Unfold cannot read.');
     this.remember(instance, method, false);
@@ -224,10 +233,7 @@ export class GitlabConnections extends ForgeConnections {
     return { removed: connection, leftAtVendor };
   }
 
-  private async alreadyConnected(user: User, error: unknown): Promise<Record<string, unknown> | null> {
-    if (!(error instanceof PloegOperatorRefusal) || error.code !== 'already_connected') return null;
-    const named = typeof error.detail.connection === 'string' ? error.detail.connection : short(object(error.detail.connection).id, 128);
-    if (!named) return null;
+  private async heldConnection(user: User, named: string): Promise<Record<string, unknown> | null> {
     const held = await this.held(user);
     if (!('connections' in held)) return null;
     const found = held.connections.find(entry => entry.id === named);
