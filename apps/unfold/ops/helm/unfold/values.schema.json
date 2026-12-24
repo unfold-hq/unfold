@@ -1,10 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
   "type": "object",
+  "additionalProperties": false,
+  "patternProperties": { "^x-": { "description": "Free for YAML anchors; the chart reads none." } },
   "properties": {
+    "global": { "type": "object", "description": "Helm passes a parent chart's global values down; this chart reads none." },
     "install": { "const": false, "description": "false installs nothing and runs the preflight instead: one Job that compares these values with the cluster (README.md#check-the-cluster-first). Leave it out to install; the chart refuses true." },
     "image": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "repository": { "type": "string", "minLength": 1 },
         "tag": { "type": "string" },
@@ -1839,8 +1843,23 @@
         }
       }
     },
+    "baseUrl": { "type": "string", "description": "The address people open Unfold at; empty when Ingress and links are not set up yet." },
+    "imagePullSecrets": { "type": "array", "description": "Pull secrets of the workbench pod, as [{name: <Secret>}]." },
+    "resources": { "type": "object", "description": "Resources of the workbench container." },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "port": { "type": ["integer", "string"] } }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The volume that holds Unfold's database and evidence.",
+      "properties": { "size": { "type": "string" }, "className": { "type": "string" } }
+    },
     "ingress": {
       "type": "object",
+      "additionalProperties": false,
       "properties": { "enabled": { "type": "boolean" }, "host": { "type": "string" }, "className": { "type": "string" }, "tlsSecret": { "type": "string" } }
     },
     "tests": {
