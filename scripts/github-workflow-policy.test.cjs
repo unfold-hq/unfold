@@ -113,8 +113,8 @@ test('no workflow, action or image build pulls from Docker Hub, so CI needs neit
   }
 });
 
-test('the workflows use only the repository secrets the move names, the Cloudflare deploy token only in the site and documentation deploy jobs, the DNS write token only in the apply job of the dns environment, and the Renovate App only in Renovate', () => {
-  const allowed = ['AGENT_STANDARDS_MODEL_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_DNS_READ_TOKEN', 'CLOUDFLARE_DNS_WRITE_TOKEN', 'RENOVATE_APP_ID', 'RENOVATE_APP_PRIVATE_KEY'];
+test('the workflows use only the repository secrets the move names, the Cloudflare deploy token only in the site and documentation deploy jobs, the DNS write token only in the apply job of the dns environment, the Renovate App only in Renovate, and the pin App only in the pin auto-merge job', () => {
+  const allowed = ['AGENT_STANDARDS_MODEL_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_DNS_READ_TOKEN', 'CLOUDFLARE_DNS_WRITE_TOKEN', 'PLOEG_PIN_APP_CLIENT_ID', 'PLOEG_PIN_APP_PRIVATE_KEY', 'RENOVATE_APP_ID', 'RENOVATE_APP_PRIVATE_KEY'];
   const used = new Set();
   for (const { file, name, job } of allJobs()) {
     const secrets = [...JSON.stringify(job).matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]);
@@ -122,6 +122,7 @@ test('the workflows use only the repository secrets the move names, the Cloudfla
     if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy'), `${file}: ${name} holds the deploy token`);
     if (secrets.includes('CLOUDFLARE_DNS_WRITE_TOKEN')) assert.ok(file === 'on_dns_change.yml' && name === 'apply' && job.environment === 'dns', `${file}: ${name} holds the DNS write token outside the dns environment's apply job`);
     if (secrets.some(secret => secret.startsWith('RENOVATE_APP_'))) assert.ok(file === 'on_renovate.yml' && name === 'renovate', `${file}: ${name} holds the Renovate App key`);
+    if (secrets.some(secret => secret.startsWith('PLOEG_PIN_APP_'))) assert.ok(file === 'on_ploeg_pin.yml' && name === 'auto-merge', `${file}: ${name} holds the pin's App key`);
   }
   assert.deepEqual([...used].filter(secret => !allowed.includes(secret)), []);
 });
@@ -531,15 +532,19 @@ test('only a push to development applies the zone, from the dns environment, aft
   assert.deepEqual(tokenCheck({ TOKEN: 'set' }).outputs, { present: 'true' });
 });
 
-test('Ploeg\'s pin pull request merges itself once green: the newest gets auto-merge and the older ones close', () => {
+test('Ploeg\'s pin pull request merges itself once green: the newest gets auto-merge as a GitHub App, never as GITHUB_TOKEN, and the older ones close', () => {
   const pin = workflows['on_ploeg_pin.yml'];
   assert.deepEqual(pin.on.pull_request.branches, ['development']);
   const job = pin.jobs['auto-merge'];
-  assert.deepEqual(job.permissions, { contents: 'write', 'pull-requests': 'write' });
+  assert.deepEqual(job.permissions, { contents: 'read' }, 'the job token writes nothing; the App token arms the merge');
+  const mint = job.steps.find(step => step.uses?.startsWith('actions/create-github-app-token@'));
+  assert.ok(mint, 'auto-merge armed by GITHUB_TOKEN never joins the merge queue');
+  assert.deepEqual([mint.id, mint.with.repositories, mint.with['permission-contents'], mint.with['permission-pull-requests']], ['app', 'unfold', 'write', 'write']);
   const step = job.steps.at(-1);
   assert.equal(step.run, 'python3 scripts/release_train_pin.py');
   assert.equal(step.env.GITHUB_REPOSITORY_API, '${{ github.api_url }}/repos/${{ github.repository }}');
-  assert.equal(step.env.PIN_MERGE_TOKEN, '${{ github.token }}');
+  assert.equal(step.env.PIN_MERGE_TOKEN, '${{ steps.app.outputs.token }}');
+  assert.doesNotMatch(JSON.stringify(job), /github\.token|secrets\.GITHUB_TOKEN/);
   const pull = (head_ref, full_name) => ({ github: { event_name: 'pull_request', head_ref, event: { pull_request: { head: { repo: { full_name } } } } } });
   const condition = job.if.replace(/github\.repository(?! ==)/g, "'unfold-hq/unfold'");
   assert.equal(evaluate(condition, pull('ploeg/0.2.0-rc.80', 'unfold-hq/unfold')), true);
