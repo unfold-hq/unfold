@@ -51,6 +51,14 @@ export function runtimeRepositories(targets: PloegWorkTarget[], reported: PloegC
   });
 }
 
+/** Reads the Work Targets registered in Ploeg as `user`. */
+export type RegisteredTargets = (user: User) => Promise<PloegWorkTarget[]>;
+
+/** The repositories people registered at runtime, which Ploeg's connections read leaves out. A Ploeg that serves no runtime registration has none. */
+export async function registeredRepositories(user: User, reported: PloegConnectionRepository[], registered: RegisteredTargets): Promise<PloegConnectionRepository[]> {
+  return runtimeRepositories(await registered(user).catch(() => []), reported);
+}
+
 /**
  * Ploeg's connection, Scope read and binding routes, as one interface so the onboarding can be built and tested
  * before Ploeg serves them. The live adapter's routes are those of Ploeg ADR-0195 and ADR-0186; the Scope read is
