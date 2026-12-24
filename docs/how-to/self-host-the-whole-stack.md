@@ -3,7 +3,7 @@ type: how-to
 audience: [operator]
 owner: unfold
 last_verified: 2026-12-24
-verified_by: "Rendered and linted apps/unfold/ops/helm/unfold at 0.4.0-rc.114 with its vendored Ploeg chart 0.2.0-rc.94 (helm 3.19.0 through mise) using the values on this page, with and without ploeg.fullnameOverride, with ploeg.operator.attribution proven (refused) and with the knowledgeGraph values. Read the chart README, values.yaml, values.live.example.yaml and templates; Ploeg's values.yaml, configuration reference, support matrix, threat model, network policies, managed workers, compatibility, quickstart and recovery pages at the pinned release; apps/unfold/src/config.ts (gatewayPolicy) and src/tenancy.ts; Unfold's live operation, storage and task connection pages. On 2026-12-24 the first administrator was read in src/config.ts and src/auth.ts and signed in to a workbench started from these values, and the GitLab and name collision gaps were reread against the chart and the pinned 0.2.0-rc.163 bundle. The cluster check of step 9 was run on a k3s 1.33 cluster on 2026-12-24 with helm 4.3.1 and 3.19.0. No install, upgrade, backup or restore on this page was executed."
+verified_by: "Rendered and linted apps/unfold/ops/helm/unfold at 0.4.0-rc.114 with its vendored Ploeg chart 0.2.0-rc.94 (helm 3.19.0 through mise) using the values on this page, with and without ploeg.fullnameOverride, with ploeg.operator.attribution proven (refused) and with the knowledgeGraph values. Read the chart README, values.yaml, values.live.example.yaml and templates; Ploeg's values.yaml, configuration reference, support matrix, threat model, network policies, managed workers, compatibility, quickstart and recovery pages at the pinned release; apps/unfold/src/config.ts (gatewayPolicy) and src/tenancy.ts; Unfold's live operation, storage and task connection pages. On 2026-12-24 the first administrator was read in src/config.ts and src/auth.ts and signed in to a workbench started from these values, and the GitLab and name collision gaps were reread against the chart and the pinned 0.2.0-rc.163 bundle. The cluster check of step 9 was run on a k3s 1.33 cluster on 2026-12-24 with helm 4.3.1 and 3.19.0. On 2026-12-24 an install, an upgrade with a Run in progress, an uninstall, a reinstall and the full removal of step 12 were run with chart 0.4.0-rc.226 and helm 4.3.1 on a kind cluster with Kubernetes 1.36, against a stand-in agent. No backup or restore on this page was executed."
 ---
 
 # Self-host the whole stack in the EU
@@ -294,6 +294,25 @@ If Ploeg's migration fails, follow [Recover from a failed upgrade](../../apps/pl
 Since Ploeg 0.2.0-rc.166 the chart refuses an executor whose forge cannot give each writing Run its own push token: set `botPasswordSecret` for Forgejo, an App for GitHub or `mintPerRun` for GitLab before you upgrade ([what to set](../../apps/ploeg/docs/how-to/recover-from-a-failed-upgrade.md)). An installation that connects its forge on the screen, as [the settings file](install-from-one-settings-file.md) sets it up, needs nothing.
 
 Ploeg chart 0.3.0 changes two defaults. An empty `operator.attribution` resolves to `proven`, which this chart's `asserted` default keeps off, and under `supportProfile: P1` an empty `networkPolicy.ploegd.ingressFrom` refuses the render, which step 4's values already set.
+
+## 12. Remove it
+
+```sh
+helm uninstall unfold -n unfold
+```
+
+This stops Unfold, Ploeg and the workers. A Run in progress ends as an infrastructure failure and its Work Item waits in Ploeg's database. Ploeg revokes that Run's model key and push token before it stops, or at its next start. Helm keeps Unfold's data volume `unfold-data` and the namespace `unfold-workspaces`. Your Secrets, Ploeg's PostgreSQL, the branches and pull requests on the forge and the bot accounts are not Helm's, so they stay too.
+
+To start again, install with the same release name, namespace and values. People, history and waiting work come back, and since Ploeg 0.2.0-rc.173 so do Vikunja tasks that were assigned in the meantime. Another release name does not work while `unfold-workspaces` exists, because Helm then refuses to take over that namespace.
+
+To remove everything, uninstall first and then delete what Helm kept. This cannot be undone:
+
+```sh
+kubectl delete pvc unfold-data -n unfold
+kubectl delete namespace unfold-workspaces unfold
+```
+
+Deleting the namespaces without `helm uninstall` leaves Ploeg's cluster-wide admission policy behind. Then drop Ploeg's database, delete the bot accounts' tokens on the forge and the tracker (also any left with a name that starts with `ploeg-run-`), remove the tracker's webhook, and revoke the keys you made for Unfold and Ploeg at the model gateway.
 
 ## Known gaps
 
