@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from publish_release import HOME_NAMESPACE, HOME_REGISTRY, publishable_tag
-from release_registry import Registry, command, digest, require_same, sign_keyless_once
+from release_registry import PUSHED_MANIFEST_NOT_SHOWN, Registry, await_shown, command, digest, published_manifest, require_same, sign_keyless_once
 
 IMAGES = f'{HOME_REGISTRY}/{HOME_NAMESPACE}'
 IMAGE_DIGESTS = {'unfold': 'UNFOLD_IMAGE_DIGEST', 'unfold-agent': 'UNFOLD_AGENT_IMAGE_DIGEST'}
@@ -79,6 +79,10 @@ def package_release_chart(staged, destination, version):
     return Path(destination) / f'{Path(staged).name}-{version}.tgz'
 
 
+def push_chart(packaged, destination):
+    return await_shown(lambda: command('helm', 'push', packaged, destination), PUSHED_MANIFEST_NOT_SHOWN, f'the manifest of {Path(packaged).name}')
+
+
 def publish(application, version):
     publishable_tag(application, version)
     chart = 'unfold'
@@ -100,16 +104,16 @@ def publish(application, version):
         require_same(shown, metadata, 'packaged chart metadata')
         require_complete(packaged, archive, version, digests, locked_ploeg(staged))
         if existing is None:
-            command('helm', 'push', packaged, f'oci://{registry.host}/{HOME_NAMESPACE}/charts')
-    published_manifest = registry.manifest(repository, version)
-    manifest = json.loads(published_manifest)
+            push_chart(packaged, f'oci://{registry.host}/{HOME_NAMESPACE}/charts')
+    pushed = published_manifest(registry, repository, version)
+    manifest = json.loads(pushed)
     config = json.loads(registry.blob(repository, manifest['config']['digest']))
     require_same(config['version'], version, 'published chart version')
     require_same(config['appVersion'], version, 'published chart appVersion')
     layer = next(layer for layer in manifest['layers'] if layer['mediaType'] == 'application/vnd.cncf.helm.chart.content.v1.tar+gzip')
     published = registry.blob(repository, layer['digest'])
     require_same(chart_files(published), chart_files(archive), 'published chart contents')
-    reference = f'{registry.host}/{repository}@{digest(published_manifest)}'
+    reference = f'{registry.host}/{repository}@{digest(pushed)}'
     signed = sign_keyless_once(reference)
     print(f'{"Signed" if signed else "Kept the existing signature of"} {reference}')
     print(f'Published {repository}:{version} with {", ".join(f"{name}@{value}" for name, value in digests.items())}')

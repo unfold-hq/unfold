@@ -794,7 +794,7 @@
       }
     },
     {
-      "description": "A watched agent standard is not a dependency: its pull request asks whether a radar ring moves, so it never merges on its own, needs no soak, and stays one pull request per standard. The docs type keeps it from cutting a release.",
+      "description": "A watched agent standard is not a dependency: its pull request asks whether a radar ring moves, so it never merges on its own, needs no soak, and stays one pull request per standard. The docs type keeps it from cutting a release. The catalogue's pages are rendered from standards.yaml and docs-check refuses stale ones, so the bump renders them with the command of mise run agent-standards. The catalogue names decisions in Ploeg's contract bundle, which Git ignores, so the bundle is unpacked first.",
       "matchDepTypes": ["agent-standard"],
       "automerge": false,
       "minimumReleaseAge": null,
@@ -804,6 +804,17 @@
       "semanticCommitType": "docs",
       "semanticCommitScope": "research",
       "commitMessageTopic": "agent standard {{depName}}",
+      "postUpgradeTasks": {
+        "commands": [
+          "install-tool uv",
+          "uv run --frozen python scripts/ploeg-contract.py fetch",
+          "uv run --frozen python scripts/agent-standards.py render"
+        ],
+        "fileFilters": [
+          "apps/unfold/docs/research/agent-standards/*.md"
+        ],
+        "executionMode": "branch"
+      },
       "prBodyNotes": ["This bumps a watched standard in apps/unfold/docs/research/agent-standards/standards.yaml. Before merging, read the release notes, update latest, status and reviewed, decide whether the radar ring moves, re-read the decisions the entry names, then run mise run agent-standards and commit the regenerated pages. The procedure is docs/how-to/keep-the-agent-standards-catalogue-current.md."]
     }
   ],

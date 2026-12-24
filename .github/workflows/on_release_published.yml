@@ -214,13 +214,14 @@ jobs:
             --annotation index:org.opencontainers.image.url="$SOURCE" \
             --tag "$IMAGE:$VERSION" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
 
-      - name: Resolve the published digest
+      - name: Wait until GHCR shows the tag, then resolve its digest
         id: digest
         env:
           NAME: ${{ matrix.name }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          digest="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{ .Manifest.Digest }}')"
+          digest="$(python3 scripts/published_digest.py "$NAME" "$VERSION")"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "no digest resolved for $IMAGE:$VERSION" >&2; exit 1; }
           {
             echo "digest=$digest"
