@@ -2,6 +2,7 @@ import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { icon } from './icons.js';
 import { listPicker } from './list-picker.js';
+import { andList } from './setup.js';
 import { button, callout, demoNote, skeleton } from './ui.js';
 import { capWording } from '../connections.js';
 
@@ -62,6 +63,7 @@ const leave = (tool, label, variant = 'secondary') => button({ label, size: 'sm'
 
 function repair(tool, what) {
   if (tool.state === 'waiting') return callout({ tone: 'attention', title: `An owner still has to approve Unfold on ${tool.name}`, body: `<p>After that you choose ${what} here.</p>` });
+  if (tool.lost?.length) return callout({ tone: 'neutral', title: `Unfold can no longer reach ${tool.name} as ${andList(tool.lost)}`, body: `<p>You can choose ${what} of your other ${tool.accounts.length === 1 ? 'account' : 'accounts'} here.</p>`, actions: leave(tool, `Repair ${tool.name}`) });
   return tool.state === 'broken' ? callout({ tone: 'attention', title: `Unfold can no longer reach ${tool.name}`, body: `<p>Repair the connection to choose ${what} from it.</p>`, actions: leave(tool, `Repair ${tool.name}`, 'primary') }) : '';
 }
 

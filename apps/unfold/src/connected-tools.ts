@@ -6,8 +6,10 @@ import { findTaskProvider } from './task-providers/index.ts';
 export type ToolRole = 'code' | 'tasks';
 /** `works`, `waiting` for someone at the tool to approve it, `broken` until a person repairs it, `absent`, or `unknown` when Ploeg did not say, as for a tool only the installation's configuration connects. */
 export type ToolState = 'works' | 'waiting' | 'broken' | 'unknown' | 'absent';
-/** A forge or tracker people connect from the screen: its state, and the repositories or Lists it reaches. */
-export type ScreenTool = { kind: string; role: ToolRole; state: ToolState; reaches: string[] };
+/** An account of a tool as Ploeg reports it: the name people know it by and the state of its connection. */
+export type ToolAccount = { account: string; state: string };
+/** A forge or tracker people connect from the screen: its state, the repositories or Lists it reaches, and in `lost` the accounts that need a repair while another account works. */
+export type ScreenTool = { kind: string; role: ToolRole; state: ToolState; reaches: string[]; lost: string[] };
 /** One tool on Settings → Connections with the page that connects it, null when only the installation's configuration can. `configured` when that configuration connects it. */
 export type ConnectedTool = ScreenTool & { name: string; href: string | null; configured: boolean };
 
@@ -19,6 +21,11 @@ export function toolState(states: string[]): ToolState {
   if (states.some(state => needsRepair.has(state))) return 'broken';
   if (states.includes('active')) return 'works';
   return states.includes('awaiting_consent') ? 'waiting' : 'unknown';
+}
+
+/** The accounts of a tool that need a repair while another one works; empty when none does or the whole tool does. */
+export function lostAccounts(accounts: ToolAccount[]): string[] {
+  return accounts.some(entry => entry.state === 'active') ? accounts.filter(entry => needsRepair.has(entry.state)).map(entry => entry.account) : [];
 }
 
 const adapterOf = (role: ToolRole, kind: string) => role === 'code' ? findDeliveryPublisher(kind) : findTaskProvider(kind);
@@ -49,6 +56,6 @@ export function connectedTools(screen: ScreenTool[], connections: Pick<PloegConn
     return { ...tool, state, name: nameOf(tool.role, tool.kind), href: adapterOf(tool.role, tool.kind)?.connectPage ?? null, configured: Boolean(held), reaches: [...new Set([...held?.reaches ?? [], ...tool.reaches])] };
   });
   const known = new Set(screen.map(tool => `${tool.role}:${tool.kind}`));
-  const others = [...configured].filter(([key]) => !known.has(key)).map(([, tool]) => ({ ...tool, name: nameOf(tool.role, tool.kind), href: null, state: 'unknown' as const, configured: true }));
+  const others = [...configured].filter(([key]) => !known.has(key)).map(([, tool]) => ({ ...tool, name: nameOf(tool.role, tool.kind), href: null, state: 'unknown' as const, configured: true, lost: [] }));
   return [...offered, ...others];
 }

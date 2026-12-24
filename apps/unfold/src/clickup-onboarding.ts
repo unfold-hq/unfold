@@ -3,7 +3,7 @@ import { PloegError, PloegOperatorRefusal, type PloegConnections, type PloegTeam
 import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText, type Availability, type ChecklistAction, type ChecklistLine, type OptInRefusal, type ShownRefusal, type StepId } from './onboarding.ts';
 import { findDeliveryPublisher } from './delivery-publishers/index.ts';
-import { toolState, type ScreenTool } from './connected-tools.ts';
+import { lostAccounts, toolState, type ScreenTool } from './connected-tools.ts';
 import type { HandOverList } from './first-task.ts';
 import { matchListStatuses, type ListStatuses } from './list-statuses.ts';
 import { findTaskProvider, type ServiceAccountGuide } from './task-providers/index.ts';
@@ -127,8 +127,8 @@ export class ClickUpOnboarding {
     const held = this.held();
     const ids = new Set(held.map(connection => connection.id));
     const read = held.length ? await this.options.api.trackerConnections(user).catch(() => null) : null;
-    const states = held.map(connection => read ? read.find(entry => entry.id === connection.ploeg.connection)?.state ?? 'removed' : 'unknown');
-    return { kind: provider, role: 'tasks', state: toolState(states), reaches: this.connections.sources().filter(source => ids.has(source.connection)).map(source => source.name) };
+    const live = held.map(connection => ({ account: connection.account || connection.ploeg.connection, state: read ? read.find(entry => entry.id === connection.ploeg.connection)?.state ?? 'removed' : 'unknown' }));
+    return { kind: provider, role: 'tasks', state: toolState(live.map(entry => entry.state)), reaches: this.connections.sources().filter(source => ids.has(source.connection)).map(source => source.name), lost: lostAccounts(live) };
   }
 
   /** The checklist lines of Connect ClickUp and Add your Lists, from what Unfold holds, for a Ploeg that serves the steps. */

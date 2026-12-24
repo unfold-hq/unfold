@@ -54,6 +54,12 @@ test('a forge that cannot be read says so with a way to try again, and a broken 
   assert.match(show({ ...empty, forges: [forge('gitlab', 'GitLab', { state: 'broken' })] }), /Unfold can no longer reach GitLab[\s\S]*Repair GitLab/);
 });
 
+test('one broken account of two keeps no repository from being chosen', () => {
+  const html = show({ ...connected, forges: [{ ...gitlab, state: 'broken', lost: ['unfold-old'] }] }, {}, { reached });
+  assert.match(html, /Unfold can no longer reach GitLab as unfold-old[\s\S]*You can choose repositories of your other account here\.[\s\S]*Repair GitLab[\s\S]*project-pick-repository/);
+  assert.doesNotMatch(html, /Repair the connection to choose/);
+});
+
 test('the tasks come from a List or from the person, and only an administrator is asked', () => {
   const html = open(show(connected, { repository: code }));
   assert.match(html, /tasks you assign to <strong>Unfold Bot<\/strong>[\s\S]*Without a List: I start work in Unfold/);

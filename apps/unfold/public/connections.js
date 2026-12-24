@@ -24,10 +24,13 @@ const repoName = repository => `${repository.owner}/${repository.repo}`;
 const branchName = repository => repository.baseBranch || 'its default branch';
 const list = items => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
+const noConnection = 'no runtime forge connection acts on the repository';
+
 function readinessCheck(repository) {
   if (repository.readiness === 'ready') return { id: 'ready', title: 'Ready for agents', status: 'ok', text: `Not archived, not a mirror, and ${repoName(repository)} has an AGENTS.md on ${branchName(repository)}.` };
   if (repository.readiness === 'not_ready') return { id: 'ready', title: 'Ready for agents', status: 'problem', text: `Ploeg refuses every task routed here: ${repository.reason || 'it gave no reason'}.`, fix: `Add an AGENTS.md at the root of ${branchName(repository)}, or unarchive the repository. Ploeg checks again on the next task, so no restart is needed.` };
   if (!repository.reason) return { id: 'ready', title: 'Ready for agents', status: 'unknown', text: 'Ploeg has not asked the forge yet.' };
+  if (repository.reason.includes(noConnection)) return { id: 'ready', title: 'Ready for agents', status: 'problem', text: `No working connection reaches ${repoName(repository)}, so no agent starts on it.`, fix: 'Repair or connect the account that can reach it. If no agent has to work there, ask the person who installed Unfold to take it out of the configuration.' };
   return { id: 'ready', title: 'Ready for agents', status: 'problem', text: `Ploeg cannot read ${repoName(repository)}, so no agent starts on it: ${repository.reason}.`, fix: 'Check that the forge is up, that its certificate is valid and that Ploeg’s bot can read the repository. Ploeg asks again each time you open this page.' };
 }
 

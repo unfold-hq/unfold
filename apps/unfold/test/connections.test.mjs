@@ -59,6 +59,14 @@ test('a repository Ploeg cannot read is a problem to fix with the forge’s own 
   assert.equal(ready({ readiness: 'unknown' }).status, 'unknown');
 });
 
+test('a repository no working connection reaches says so without Ploeg’s own error', () => {
+  const reason = 'could not read acme/old from forge "gitlab": worktarget: no runtime forge connection acts on the repository: acme/old on gitlab';
+  const ready = connectionsModel(data({ repositories: [repository('old', { readiness: 'unknown', reason })] }), at).repositories[0].checks.find(check => check.id === 'ready');
+  assert.equal(ready.status, 'problem');
+  assert.equal(ready.text, 'No working connection reaches acme/old, so no agent starts on it.');
+  assert.match(ready.fix, /Repair or connect the account that can reach it\./);
+});
+
 test('a task source that sends work elsewhere than the board routes is flagged', () => {
   const model = connectionsModel(data({ boards: [board('Unfold', { sources: [{ id: 'u', name: 'Unfold tasks', target: 'acme/other@main', routed: false }] })] }), at);
   const check = model.boards[0].checks.find(entry => entry.id === 'unfold');
