@@ -307,6 +307,7 @@ test('the digest counts what changed since the last visit and welcomes a first v
   assert.match(html, /id="now-caught-up"[^>]*data-action="now-caught-up"/);
   const welcome = nowMarkup(view({ since: null }), options, nowAt);
   assert.match(welcome, /Welcome to Unfold<\/h2> <p class="now-digest-body">From your next visit, this line sums up what changed while you were away\.<\/p>/);
+  assert.match(welcome, /id="now-tour" data-action="guide-start" data-id="tour">.*Show me around/);
   const quiet = nowMarkup(view({ since: '2026-09-20T09:59:00Z' }), options, nowAt);
   assert.match(quiet, /Nothing new since <time[^>]*>\d\d:\d\d<\/time>/);
   assert.match(quiet, /5 Work Items still wait on you\./);

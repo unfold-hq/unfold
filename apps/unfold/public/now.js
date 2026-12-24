@@ -760,7 +760,7 @@ function digestFrame(kind, glyph, title, body, action = '') {
 function digestMarkup(view, since, now) {
   const data = view.data;
   const waiting = data.errors?.waiting ? null : data.waiting.length;
-  if (since === null) return digestFrame('welcome', 'spark', 'Welcome to Unfold', '<p class="now-digest-body">From your next visit, this line sums up what changed while you were away.</p>');
+  if (since === null) return digestFrame('welcome', 'spark', 'Welcome to Unfold', '<p class="now-digest-body">From your next visit, this line sums up what changed while you were away.</p>', button({ id: 'now-tour', label: 'Show me around', icon: 'help-circle', size: 'sm', action: 'guide-start', data: { id: 'tour' } }));
   const start = moment(since);
   const counts = digestCounts(data, since);
   const items = [

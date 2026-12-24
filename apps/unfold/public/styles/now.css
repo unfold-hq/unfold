@@ -679,12 +679,20 @@
     display: none;
   }
 
-  .now-digest-actions > .button {
+  .now-digest[data-kind="welcome"] {
+    flex-wrap: wrap;
+  }
+
+  .now-digest[data-kind="welcome"] > .now-digest-text {
+    flex-basis: 100%;
+  }
+
+  .now-digest:not([data-kind="welcome"]) > .now-digest-actions > .button {
     width: var(--button-h);
     padding: 0;
   }
 
-  .now-digest-actions .button-label {
+  .now-digest:not([data-kind="welcome"]) > .now-digest-actions .button-label {
     position: absolute;
     width: var(--space-px);
     height: var(--space-px);
