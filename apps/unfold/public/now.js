@@ -211,7 +211,8 @@ function shiftSpend(entry, demo) {
 
 function latestVerdict(entry, runs) {
   const run = byFinish(runs).find(candidate => candidate.workItemId === entry.id && !candidate.shadow && candidate.verdict && candidate.verdict !== 'none');
-  return run ? verdictMeta(run.verdict) : null;
+  const said = run?.verdict || entry.pullRequest?.agentVerdict;
+  return said ? verdictMeta(said) : null;
 }
 
 function chipMarkup({ label, tone, glyph, title, secondary = false }) {
