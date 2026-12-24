@@ -28,6 +28,7 @@
 {{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "namesConsumers" (or (not (empty (get (default (dict) (get $ploeg "operator")) "consumers"))) (hasKey (default (dict) (get $ploeg "env")) "PLOEG_OPERATOR_CONSUMERS")) "executorTypes" (fromJsonArray (include "unfold.ploegExecutorTypes" .)) "runtimeClasses" (fromJsonArray (include "unfold.ploegRuntimeClasses" .)) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
 {{- $_ := set $picked "secrets" (fromJsonArray (include "unfold.preflightSecrets" .)) -}}
 {{- $_ := set $picked "reach" (fromJson (include "unfold.preflightReach" .)) -}}
+{{- if eq .Values.mode "live" -}}{{- $_ := set $picked "standIn" (fromJson (include "unfold.preflightStandIn" .)) -}}{{- end -}}
 {{- $_ := set $picked "operatorTokenEnv" (get (default (dict) .Values.config.ploeg) "tokenEnv") -}}
 {{- $_ := set $picked "passwordSignIn" (and .Values.auth.localLogin (not (hasKey (default (dict) .Values.config.auth) "oidc")) (not (has "UNFOLD_ADMIN_PASSWORD" (fromJsonArray (include "unfold.extraEnvNames" .))))) -}}
 {{- toJson $picked -}}
@@ -214,4 +215,45 @@ executor:
 {{- $_ := set $reach "issuers" $issuers -}}
 {{- end -}}
 {{- toJson $reach -}}
+{{- end -}}
+
+{{- define "unfold.preflightName" -}}
+{{- printf "%s-check" (include "unfold.name" .) -}}
+{{- end -}}
+
+{{- define "unfold.preflightStandIn" -}}
+{{- $standIn := dict "namespace" .Release.Namespace "name" (printf "%s-workspace-%d" (include "unfold.preflightName" .) (int .Release.Revision)) -}}
+{{- $class := get .Values (include "unfold.workspaceRuntimeClassValue" .) -}}
+{{- if and $class (lookup "node.k8s.io/v1" "RuntimeClass" "" $class) -}}{{- $_ := set $standIn "runtimeClassName" $class -}}{{- end -}}
+{{- toJson $standIn -}}
+{{- end -}}
+
+{{- define "unfold.preflightPod" -}}
+{{- with .Values.imagePullSecrets }}
+imagePullSecrets: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.nodeSelector }}
+nodeSelector: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.tolerations }}
+tolerations: {{- toYaml . | nindent 2 }}
+{{- end }}
+enableServiceLinks: false
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+{{- end -}}
+
+{{- define "unfold.preflightContainer" -}}
+image: {{ include "unfold.image" . | quote }}
+imagePullPolicy: {{ .Values.image.pullPolicy }}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+resources: {{- toYaml .Values.tests.resources | nindent 2 }}
 {{- end -}}

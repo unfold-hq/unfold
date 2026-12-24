@@ -249,7 +249,7 @@ helm test unfold-preflight -n unfold --logs
 helm uninstall unfold-preflight -n unfold
 ```
 
-The report has one line per value and per Secret: what the cluster has, and what to set or create when that does not fit. The check also calls the model gateway, the forge, the identity provider, your repositories and PostgreSQL from inside the cluster, with the credentials your values name. Correct every `FAIL` and run it again. Before you have a values file, replace `-f values.live.local.yaml --set install=false` with `--set mode=live,install=false` to see what this cluster offers. [Check the cluster first](../../apps/unfold/ops/helm/unfold/README.md#check-the-cluster-first) lists what it compares, and the report ends with what it leaves to you.
+The report has one line per value and per Secret: what the cluster has, and what to set or create when that does not fit. The check also calls the model gateway, the forge, the identity provider, your repositories and PostgreSQL from inside the cluster, with the credentials your values name, and it starts one empty pod to see whether your sandbox runtime starts and your network plugin enforces NetworkPolicy. Correct every `FAIL` and run it again. Before you have a values file, replace `-f values.live.local.yaml --set install=false` with `--set mode=live,install=false` to see what this cluster offers. [Check the cluster first](../../apps/unfold/ops/helm/unfold/README.md#check-the-cluster-first) lists what it compares, and the report ends with what it leaves to you.
 
 Then install:
 
