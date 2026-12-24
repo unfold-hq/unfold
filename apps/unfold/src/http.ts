@@ -6,6 +6,7 @@ import { trackerDisplay } from './tracker-display.ts';
 import { Onboarding, pinnedRelease, ploegSteps } from './onboarding.ts';
 import { GithubConnections, invalidStatePage, manifestPage } from './forge-connections.ts';
 import { ClickUpOnboarding } from './clickup-onboarding.ts';
+import { FirstTask } from './first-task.ts';
 import { GitlabConnections } from './gitlab-connections.ts';
 import { ClaudeRoutines } from './claude-routines.ts';
 import { clickUpRoute, isClickUpRoute } from './clickup-onboarding-http.ts';
@@ -349,6 +350,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   agentHost?.automations.useBoundLists(clickup);
   const readinessPrepare = new ReadinessPrepare({ store, ploeg, onboarding, targets });
   onboarding.useReadiness(readinessPrepare);
+  onboarding.useFirstTask(new FirstTask({ ploeg, onboarding, lists: () => clickup.handOverLists() }));
   const reports = new ReportService(store, config, applicationVersion, undefined, { jobs });
   const secrets = knownSecrets(config);
   trackerConnections.onSecret(secret => { if (!secrets.includes(secret)) secrets.push(secret); engine.redact(secret); });
@@ -873,7 +875,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (method === 'DELETE') return json(res, 200, sanitize(await claudeRoutines.remove(user, claudeRoutine[1])));
           fault(405, 'method', 'Connect your Claude routine for a Team with PUT, or remove it with DELETE.');
         }
-        if (method === 'GET' && path === '/api/onboarding') { await storedRepositories(); return json(res, 200, sanitize(await onboarding.checklist(user, url.searchParams.get('refresh') === '1'))); }
+        if (method === 'GET' && path === '/api/onboarding') { await storedRepositories(); if (onboarding.manages(user)) await clickup.refresh(user).catch(() => undefined); return json(res, 200, sanitize(await onboarding.checklist(user, url.searchParams.get('refresh') === '1'))); }
         if (method === 'GET' && path === '/api/bootstrap') return json(res, 200, sanitize({
           user, mode: config.mode, version: applicationVersion, onboarding: onboarding.landing(user), sharedExecution: Boolean(config.execution), agentHost: Boolean(agentHost), deliveryRepositories: config.delivery?.policies.map(policy => policy.repositoryId) ?? [], deliveryPublisher: Boolean(config.delivery?.publisher), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined,
           gatewayPolicy: config.gatewayPolicy ?? null,

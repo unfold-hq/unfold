@@ -3,6 +3,7 @@ import { PloegError, type PloegConnectionRepository, type PloegConnections, type
 import { runtimeRepositories, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import type { ReadinessLines } from './readiness-prepare.ts';
+import type { FirstTaskLines } from './first-task.ts';
 import { defaultTenant } from './tenancy.ts';
 import type { AppConfig, InsightEvent, User } from './types.ts';
 
@@ -79,7 +80,7 @@ export type TeamBudget = { team: string; spendCap?: TeamSpendCap | null; confirm
 /** A confirmation as the checklist shows it: who confirmed it only to someone who manages the Tenant. */
 export type ShownConfirmation = Omit<CapConfirmation, 'by'> & { by?: CapConfirmation['by'] };
 
-type StepState = { startedAt?: string; lines: Record<string, LineStatus>; completed: string[]; refused: string[]; optIn: OptInRefusal[]; firstAgent?: { at: string; kind: 'readiness' | 'task' }; firstTask?: string; caps?: Record<string, CapConfirmation> };
+type StepState = { startedAt?: string; lines: Record<string, LineStatus>; completed: string[]; refused: string[]; optIn: OptInRefusal[]; firstAgent?: { at: string; kind: 'readiness' | 'task' }; firstTask?: string; firstTaskItem?: string; caps?: Record<string, CapConfirmation> };
 type StateStore = { getSecret<T>(id: string): T | undefined; setSecret(id: string, value: unknown): void };
 type PloegReads = {
   connections(user: User, fresh?: boolean): Promise<PloegConnections>;
@@ -92,6 +93,7 @@ type Recorder = { ingest(events: InsightEvent[], user: User): number };
 /** The line a later slice shows for a step this Ploeg serves, from what Unfold holds; none keeps the step's "Unfold adds its screen" line. */
 export type StepLines = (manage: boolean, context: { otherForges: string[]; user: User }) => Partial<Record<StepId, ChecklistLine>>;
 type Readiness = { lines(user: User, input: { repositories: PloegConnectionRepository[]; unread: boolean; teams: PloegTeam[] | null; budget: TeamBudget[]; manage: boolean; fresh: boolean }): Promise<ReadinessLines> };
+type FirstTaskStages = { lines(user: User, input: { manage: boolean; fresh: boolean }): Promise<FirstTaskLines> };
 type Options = { pinned?: string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines; targets?: (user: User) => Promise<PloegWorkTarget[]> };
 
 const stateId = (tenant: string) => `onboarding:${tenant}`;
@@ -143,6 +145,7 @@ export class Onboarding {
   private readonly targets: (user: User) => Promise<PloegWorkTarget[]>;
   private stepLines: StepLines | undefined;
   private readiness: Readiness | undefined;
+  private firstTask: FirstTaskStages | undefined;
 
   constructor(options: Options) {
     this.store = options.store; this.ploeg = options.ploeg; this.config = options.config; this.insight = options.insight;
@@ -157,6 +160,9 @@ export class Onboarding {
   useStepLines(lines: StepLines): void { this.stepLines = lines; }
   /** Shows the readiness pull request (slice S7) on the Prepare and Review-and-merge stages once Ploeg serves the step. */
   useReadiness(readiness: Readiness): void { this.readiness = readiness; }
+
+  /** Reads the First task and First pull request stages (slice S8) from Ploeg instead of only naming the next action. */
+  useFirstTask(firstTask: FirstTaskStages): void { this.firstTask = firstTask; }
 
   /** Whether `user` connects accounts and adds repositories and Lists: an administrator, and under `tenancy.enforce` an Admin of the Tenant. */
   manages(user: User, tenant = defaultTenant): boolean {
@@ -274,15 +280,24 @@ export class Onboarding {
     this.refused(user, step, this.pinned, code);
   }
 
-  /** Records the Tenant's first agent pull request and its first task pull request, each at most once, with the seconds since onboarding started. */
-  pullRequestOpened(user: User, kind: 'readiness' | 'task'): void {
+  /** When onboarding started, and the Work Item whose pull request was the Tenant's first for a task once one opened. */
+  clocks(): { startedAt?: string; firstTaskItem?: string } {
+    const { startedAt, firstTaskItem } = this.read();
+    return { ...(startedAt ? { startedAt } : {}), ...(firstTaskItem ? { firstTaskItem } : {}) };
+  }
+
+  /**
+   * Records the Tenant's first agent pull request and its first task pull request, each at most once, with the seconds
+   * from the start of onboarding to `opened.at`, when Ploeg says the pull request opened; without it, to now.
+   */
+  pullRequestOpened(user: User, kind: 'readiness' | 'task', opened: { at?: string | undefined; workItemId?: string } = {}): void {
     const state = this.read();
     if (!state.startedAt) return;
-    const at = this.now().toISOString();
+    const at = opened.at ?? this.now().toISOString();
     const seconds = Math.max(0, Math.round((Date.parse(at) - Date.parse(state.startedAt)) / 1000));
     const events: [string, Record<string, string | number | boolean>][] = [];
     if (!state.firstAgent) { state.firstAgent = { at, kind }; events.push(['onboarding.first_agent_pr_opened', { seconds, kind }]); }
-    if (kind === 'task' && !state.firstTask) { state.firstTask = at; events.push(['onboarding.first_task_pr_opened', { seconds, readiness_first: state.firstAgent.kind === 'readiness' }]); }
+    if (kind === 'task' && !state.firstTask) { state.firstTask = at; if (opened.workItemId) state.firstTaskItem = opened.workItemId; events.push(['onboarding.first_task_pr_opened', { seconds, readiness_first: state.firstAgent.kind === 'readiness' }]); }
     if (!events.length) return;
     this.write(state);
     for (const [name, props] of events) this.record(user, name, props);
@@ -304,14 +319,15 @@ export class Onboarding {
     const registered = served['register-repositories'] === true && !connections?.demo ? await this.targets(user).catch(() => null) : [];
     const runtime = runtimeRepositories(registered ?? [], connections?.repositories ?? []);
     const readiness = served['prepare-repository'] === true && this.readiness && !connections?.demo ? await this.readiness.lines(user, { repositories: [...connections?.repositories ?? [], ...runtime], unread: registered === null, teams, budget, manage, fresh }).catch(() => null) : null;
-    if (readiness) Object.assign(state, this.read());
-    const stages = this.stages({ user, connections, runtime, teams, served, state, manage, storedRepositories, budget, readiness });
+    const firstTask = this.firstTask && connections && !connections.demo ? await this.firstTask.lines(user, { manage, fresh }) : null;
+    if (readiness || firstTask) Object.assign(state, this.read());
+    const stages = this.stages({ user, connections, runtime, teams, served, state, manage, storedRepositories, budget, readiness, firstTask });
     this.track(user, state, stages);
     return { demo: Boolean(connections?.demo), manage, onboarding: Boolean(state.startedAt) && this.empty(), pinnedBundle: this.pinned, stages, installValues: manage ? installValues : [], storedRepositories, connections, reads, fetchedAt: this.now().toISOString(), budget };
   }
 
-  private stages(input: { user: User; connections: PloegConnections | null; runtime: PloegConnectionRepository[]; teams: PloegTeam[] | null; served: Record<StepId, boolean | null>; state: StepState; manage: boolean; storedRepositories: ReturnType<StoredEntries['repositories']>; budget: TeamBudget[]; readiness: ReadinessLines | null }): ChecklistLine[] {
-    const { user, connections, runtime, teams, served, state, manage, storedRepositories, budget, readiness } = input;
+  private stages(input: { user: User; connections: PloegConnections | null; runtime: PloegConnectionRepository[]; teams: PloegTeam[] | null; served: Record<StepId, boolean | null>; state: StepState; manage: boolean; storedRepositories: ReturnType<StoredEntries['repositories']>; budget: TeamBudget[]; readiness: ReadinessLines | null; firstTask: FirstTaskLines | null }): ChecklistLine[] {
+    const { user, connections, runtime, teams, served, state, manage, storedRepositories, budget, readiness, firstTask } = input;
     const step = (id: StepId) => this.steps.steps.find(entry => entry.id === id)!;
     const repositories = connections?.repositories ?? [];
     const boards = connections?.boards ?? [];
@@ -396,8 +412,8 @@ export class Onboarding {
     lines.push(prepared && !bind.text.includes(prepared) ? { ...bind, text: `${bind.text}${prepared}` } : bind);
 
     lines.push(notServed('connect-claude', 'Connect Claude', 'Ploeg: carrier: routine on the Team’s claude-environment Role, PLOEG_CLAUDE_ROUTINES and the credential gateway (Ploeg ADR-0197). Until then the Team runs on unattended: api.'));
-    lines.push({ id: 'first-task', stage: 10, title: 'First task', status: 'pending', text: 'Assign a task in a routed board to the Team’s tracker user, or hand one off from Tasks.', ...(manage || sources.length ? { action: { label: 'Open Tasks', href: '#tasks', kind: 'link' as const } } : {}) });
-    lines.push({ id: 'first-pull-request', stage: 11, title: 'First pull request', status: 'pending', text: 'Nothing to do: Now shows the Work Item moving until its Run opens a pull request.' });
+    lines.push(firstTask?.task ?? { id: 'first-task', stage: 10, title: 'First task', status: 'pending', text: 'Assign a task in a routed board to the Team’s tracker user, or hand one off from Tasks.', ...(manage || sources.length ? { action: { label: 'Open Tasks', href: '#tasks', kind: 'link' as const } } : {}) });
+    lines.push(firstTask?.pullRequest ?? { id: 'first-pull-request', stage: 11, title: 'First pull request', status: 'pending', text: 'Nothing to do: Now shows the Work Item moving until its Run opens a pull request.' });
     return lines;
   }
 

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { PloegError, type PloegAdmitted, type PloegCancellation, type PloegClient, type PloegConnectionRepository, type PloegPrepareAdmission, type PloegTeam } from './ploeg.ts';
+import { pullRequestOpenedAt } from './first-task.ts';
 import { runtimeRepositories, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import type { ChecklistAction, ChecklistLine, Onboarding, TeamBudget } from './onboarding.ts';
 import { defaultTenant } from './tenancy.ts';
@@ -215,7 +216,7 @@ export class ReadinessPrepare {
     if (url && !current.pullRequest) current = { ...current, pullRequest: { url, state: 'open' } };
     if (!running.has(detail.item.state) && detail.item.state !== 'awaiting_review' && detail.item.state !== 'needs_human') current = { ...current, state: 'ended', ...(url ? { pullRequest: { url, state: detail.item.state === 'done' ? 'closed' : 'unknown' } } : {}) };
     if (!persist) return current;
-    if (url) this.onboarding.pullRequestOpened(user, 'readiness');
+    if (url) this.onboarding.pullRequestOpened(user, 'readiness', { at: pullRequestOpenedAt(detail) });
     if (current !== record) this.save(record.target, current);
     return current;
   }
