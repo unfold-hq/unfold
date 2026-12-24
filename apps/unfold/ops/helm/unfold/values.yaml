@@ -244,6 +244,9 @@ ingress:
   className: ""
   host: ""
   tlsSecret: ""
+  # Settings your ingress controller or cert-manager reads from the Ingress. People upload files of up to 20 MiB,
+  # and an nginx controller accepts 1 MiB until nginx.ingress.kubernetes.io/proxy-body-size says otherwise.
+  annotations: {}
 # The Helm test hook `helm test` and Flux spec.test.enable run after an install or upgrade: one pod in the
 # workbench image checks /readyz and its version, /healthz's Ploeg contract and /api/auth/methods through the
 # Service (README.md#smoke-test). networkPolicy.enabled adds a NetworkPolicy, only while the test runs, that

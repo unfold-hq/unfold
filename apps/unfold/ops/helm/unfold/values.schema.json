@@ -1860,7 +1860,7 @@
     "ingress": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "enabled": { "type": "boolean" }, "host": { "type": "string" }, "className": { "type": "string" }, "tlsSecret": { "type": "string" } }
+      "properties": { "enabled": { "type": "boolean" }, "host": { "type": "string" }, "className": { "type": "string" }, "tlsSecret": { "type": "string" }, "annotations": { "type": "object", "additionalProperties": { "type": "string" } } }
     },
     "tests": {
       "type": "object",

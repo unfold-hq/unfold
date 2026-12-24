@@ -97,6 +97,8 @@ ingress:
   className: nginx
   host: unfold.example.com
   tlsSecret: unfold-tls
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 20m   # people attach files of up to 20 MiB
 workspacePodRuntimeClassName: kata          # or gvisor
 workspaceStorageClass: encrypted            # a StorageClass whose volumes are encrypted
 workspaceGitSecretName: repository-readonly
@@ -164,6 +166,7 @@ What each part does:
 * **Ploeg's name.** The chart names Ploeg's Deployment, Service and ServiceAccount `ploeg`, whatever the release is called, so Ploeg answers at `http://ploeg.<namespace>.svc:8080`, which `config.ploeg.url` names. Do not call the release `ploeg` ([chart README](../../apps/unfold/ops/helm/unfold/README.md#names)).
 * **Sandbox.** `workspacePodRuntimeClassName` puts each workspace and export pod under the RuntimeClass; it is empty by default, which runs them on the node's default runtime. `ploeg.executor.runtimeClassName` does the same for Ploeg's worker pods under every executor, and `security.workerAdmission.runtimeClassNames` makes Ploeg's admission policy refuse a worker pod without it. The delivery verifier's check pods, when you enable it, take `delivery.verifier.runtimeClassName`, `kata` by default ([chart README](../../apps/unfold/ops/helm/unfold/README.md#candidate-delivery)).
 * **Ploeg's inbound traffic.** `ploeg.networkPolicy.ploegd.ingressFrom` empty admits every pod in the cluster to Ploeg's port. Once you name your ingress controller's namespace, as above, only that namespace, Unfold and Ploeg's own pods get through; the chart admits the workbench itself ([chart README](../../apps/unfold/ops/helm/unfold/README.md#network-policy)).
+* **Upload size.** `ingress.annotations` goes on the Ingress as written. People attach files of up to 20 MiB, and an nginx controller refuses more than 1 MiB until you raise it; another controller has its own setting, or none. cert-manager reads its issuer from the same place.
 * **Workspace network.** `workspaceEgress` must allow the gateway and the forge, and nothing else is reachable. `workspaceGitRewrites` sends git to the forge's in-cluster Service, so no ingress gateway needs opening.
 
 [Running Unfold live](../../apps/unfold/docs/operations/live.md#kubernetes) explains every workspace setting, and the [chart README](../../apps/unfold/ops/helm/unfold/README.md#live-mode) lists what live mode needs. Ploeg's values go under `ploeg:` unchanged from its own chart ([configuration reference](../../apps/ploeg/docs/reference/configuration.md#helm-values)).
@@ -267,6 +270,16 @@ Then:
 1. Open `<baseUrl>`, sign in, and open the Status page. The workspaces, gateway and Ploeg checks should be `ok` or `idle`. `GET /healthz` carries `ploegContract`, which says whether this Ploeg serves the contracts this Unfold needs ([API contract](../../apps/unfold/docs/contracts/api.md)).
 2. Start one session on the registered repository with a small budget, and follow [First managed session](../../apps/unfold/docs/operations/live.md#first-managed-session) to its end, including the final spend.
 3. Check the sandbox: `kubectl run probe --image=busybox --labels=app.kubernetes.io/name=unfold-agent --dry-run=server -- true` is refused once the sandbox admission policy is on.
+4. Get told when something breaks. Ploeg's alerts are off by default. With the Prometheus Operator in the cluster, add this, with the label your Prometheus selects on, and upgrade:
+
+    ```yaml
+    ploeg:
+      monitoring:
+        serviceMonitor: {enabled: true, labels: {release: kube-prometheus-stack}}
+        prometheusRule: {enabled: true, labels: {release: kube-prometheus-stack}}
+    ```
+
+    They fire when tickets wait too long, when Runs keep failing and when spend jumps, and [Metrics and alerts](../../apps/ploeg/docs/ops/alerts.md) says what to check first for each. Add the namespace of your Prometheus to `ploeg.networkPolicy.ploegd.ingressFrom` when you named namespaces there, or it cannot read Ploeg. The alerts are silent while Ploeg itself is down, so also alert on `up{job="ploeg",namespace="unfold"} == 0`. Unfold has no metrics of its own; probe `<baseUrl>/readyz` from outside.
 
 ## 10. Back up
 
