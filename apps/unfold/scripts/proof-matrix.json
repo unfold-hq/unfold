@@ -201,7 +201,7 @@
         { "file": "test/api-oidc.test.ts", "names": ["a person signs in through the identity provider, gets the role their groups grant", "an authorization response whose iss is not exactly the discovered issuer is refused"] }
       ],
       "runs": [],
-      "live": [{ "task": "npm:test:mcp-e2e", "note": "real Authentik in Docker Compose; signs in on Authentik's own login page; no model call" }],
+      "live": [{ "task": "npm:test:mcp-e2e", "note": "real Authentik and real Zitadel in Docker Compose; signs in on their own login pages, and through Zitadel proves the person to a real Ploeg; no model call" }],
       "desktop": [],
       "gap": ""
     },
