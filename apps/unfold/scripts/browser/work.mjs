@@ -134,7 +134,9 @@ export async function run({ page, app, assert, screenshot }) {
     const statusBox = await status.boundingBox();
     const detailBox = await page.locator('.work-detail').boundingBox();
     assert(Math.abs(statusBox.width - detailBox.width) < 4, 'the status panel spans the content width');
-    assert.match(await status.locator('.stat', { hasText: 'Spend' }).innerText(), /Demo/, 'the demo invents no spend');
+    assert.match(await status.locator('.work-known').innerText(), /Demo · no model calls/, 'the demo invents no spend');
+    await status.getByText('All figures').click();
+    assert.match(await status.locator('.stat', { hasText: 'Spend' }).innerText(), /Demo/, 'the figures open under the steps');
     assert.equal(await page.locator('unfold-card').count(), 0, 'the Work Item page shows no card');
     const tryAgain = page.locator('#work-decision [data-action="work-retry"]');
     assert.equal(await tryAgain.count(), 1, 'a stopped Work Item offers Try again in What you can do');

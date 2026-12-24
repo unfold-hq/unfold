@@ -355,6 +355,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0073](../../apps/unfold/docs/adrs/0073-the-plugin-carries-the-opentelemetry-headers-helper-that-signs-usage-metrics-with-the-identity-provider.md) | The plugin carries the OpenTelemetry headers helper that signs usage metrics with the identity provider | 2026-11-18 | unknown | — |
 | Unfold | [0074](../../apps/unfold/docs/adrs/0074-the-editor-sends-access-gateway-headers-a-person-stores-for-one-workbench.md) | The editor sends access gateway headers a person stores for one workbench | 2026-11-18 | unknown | — |
 | Unfold | [0077](../../apps/unfold/docs/adrs/0077-one-settings-file-becomes-the-helm-values-of-a-fresh-installation.md) | One settings file becomes the Helm values of a fresh installation | 2026-12-24 | unknown | — |
+| Unfold | [0078](../../apps/unfold/docs/adrs/0078-the-work-item-page-opens-with-one-row-of-timed-steps.md) | The Work Item page opens with one row of timed steps | 2026-12-24 | unknown | — |
 
 ## Other statuses
 

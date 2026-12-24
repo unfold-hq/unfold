@@ -1,0 +1,150 @@
+import { workStages } from './stages.js';
+import { plural } from './format.js';
+import { blockersOf } from './blockers.js';
+import { budgetWaitOf } from './budget-wait.js';
+import { runFailure, outcomeOf, verdict as verdictMeta, workItemState } from './states.js';
+
+const longPause = 60;
+const workingStepsShown = 6;
+
+const moment = value => { const ms = Date.parse(String(value ?? '')); return Number.isFinite(ms) ? ms : null; };
+const secondsBetween = (from, to) => from === null || to === null ? null : Math.max(0, (to - from) / 1000);
+const capital = value => `${value[0].toUpperCase()}${value.slice(1)}`;
+
+const waitsToStart = state => state === 'queued' || state === 'ingested';
+
+function lastEvent(detail, action, before = Infinity) {
+  const times = (detail.events || []).filter(entry => entry.action === action).map(entry => moment(entry.at)).filter(at => at !== null && at <= before);
+  return times.length ? Math.max(...times) : null;
+}
+
+function attemptRuns(detail, shift) {
+  if (!shift || (waitsToStart(detail.item.state) && shift.closedAt)) return [];
+  return (detail.runs || [])
+    .filter(run => run.shiftId === shift.id && !run.shadow && !(run.state === 'finished' && !run.startedAt))
+    .sort((a, b) => (moment(a.startedAt) ?? Infinity) - (moment(b.startedAt) ?? Infinity) || Number(a.id) - Number(b.id));
+}
+
+function sameJob(group, run) {
+  const last = group?.at(-1);
+  return Boolean(last) && last.role === run.role && last.round === run.round && last.state === 'finished';
+}
+
+function groupByJob(runs) {
+  const groups = [];
+  for (const run of runs) if (sameJob(groups.at(-1), run)) groups.at(-1).push(run); else groups.push([run]);
+  return groups;
+}
+
+function ending(run) {
+  if (run.state === 'stopped') return { status: 'failed', note: 'Stopped' };
+  const failure = runFailure(run);
+  if (failure) return { status: 'failed', note: failure.label };
+  if (!run.writes && run.verdict) {
+    const meta = verdictMeta(run.verdict);
+    return { status: run.verdict === 'approve' ? 'done' : 'attention', note: meta.short || meta.label };
+  }
+  if (run.outcome === 'stuck') return { status: 'attention', note: outcomeOf(run).short || outcomeOf(run).label };
+  return { status: 'done', note: '' };
+}
+
+function agentStep(group) {
+  const run = group.at(-1);
+  const base = { id: `run-${run.id}`, kind: 'agent', label: capital(run.role || 'agent'), runId: String(run.id), tries: group.length, startedAt: moment(group[0].startedAt) };
+  if (run.state === 'finished' || run.state === 'stopped') return { ...base, ...ending(run), endedAt: moment(run.finishedAt) };
+  if (run.state === 'running') return { ...base, status: 'current', note: '', endedAt: null };
+  return { ...base, status: 'current', note: 'Waiting for a worker', endedAt: null };
+}
+
+function withPauses(steps) {
+  const out = [];
+  for (const step of steps) {
+    const previous = out.at(-1);
+    const pause = previous ? secondsBetween(previous.endedAt, step.startedAt) : null;
+    if (pause !== null && pause >= longPause) out.push({ id: `pause-${step.id}`, kind: 'wait', label: 'Waiting', status: 'done', note: '', startedAt: previous.endedAt, endedAt: step.startedAt });
+    out.push(step.startedAt === null && previous ? { ...step, startedAt: previous.endedAt } : step);
+  }
+  return out;
+}
+
+function foldEarlier(steps) {
+  if (steps.length <= workingStepsShown) return steps;
+  const from = steps.length - workingStepsShown + 1;
+  const folded = steps.slice(0, from);
+  return [{ id: 'earlier', kind: 'earlier', label: plural(folded.filter(step => step.kind === 'agent').length, 'earlier agent'), status: 'done', note: '', startedAt: folded[0].startedAt, endedAt: folded.at(-1).endedAt }, ...steps.slice(from)];
+}
+
+function waitsFor(item) {
+  if (blockersOf(item).length) return 'For another task';
+  if (budgetWaitOf(item)) return 'For budget';
+  return 'For a worker';
+}
+
+function workingSteps(detail, shift) {
+  const { item } = detail;
+  const runs = attemptRuns(detail, shift);
+  const firstStart = moment(runs[0]?.startedAt);
+  const asked = lastEvent(detail, 'work_item.queued', firstStart ?? Infinity) ?? moment(runs.length ? shift.openedAt : item.updatedAt) ?? moment(item.createdAt);
+  const waits = waitsToStart(item.state) || item.state === 'leased';
+  const waiting = { id: 'waiting', kind: 'wait', label: 'Waiting', status: firstStart === null ? waits ? 'current' : 'done' : 'done', note: firstStart === null && waits ? waitsFor(item) : '', startedAt: asked, endedAt: firstStart };
+  if (firstStart === null) return waits ? [waiting] : [];
+  const steps = withPauses(groupByJob(runs).map(agentStep));
+  if (waits && runs.every(run => run.state === 'finished' || run.state === 'stopped')) steps.push({ id: 'next', kind: 'wait', label: 'Waiting', status: 'current', note: 'For the next agent', startedAt: steps.at(-1).endedAt, endedAt: null });
+  return foldEarlier([waiting, ...steps]);
+}
+
+const ahead = (id, label) => ({ id, kind: id, label, status: 'ahead', note: '', startedAt: null, endedAt: null });
+
+function closingSteps(detail, shift, card, stages) {
+  const { item } = detail;
+  const { current, stopped } = stages;
+  const status = Object.fromEntries(stages.stages.map(stage => [stage.id, stage.status]));
+  const play = Array.isArray(card?.plays) ? card.plays.at(-1) ?? null : null;
+  const handedOver = lastEvent(detail, 'work_item.awaiting_review') ?? moment(shift?.closedAt) ?? moment(item.updatedAt);
+  const ended = moment(shift?.closedAt) ?? moment(item.updatedAt);
+  if (stopped) {
+    const stop = { id: 'stopped', kind: 'stopped', label: workItemState(stopped).label, status: 'stopped', note: '', startedAt: lastEvent(detail, `work_item.${stopped}`) ?? ended, endedAt: null };
+    return stopped === 'withdrawn' ? [stop] : [stop, ahead('review', 'Your review'), ahead('merged', 'Merged')];
+  }
+  if (status.deliver === 'skipped') return [{ id: 'finished', kind: 'finished', label: 'Done', status: 'done', note: 'No change to deliver', startedAt: null, endedAt: moment(item.updatedAt) }];
+  const merged = moment(play?.mergedAt) ?? (item.state === 'done' ? moment(item.updatedAt) : null);
+  const review = { id: 'review', kind: 'review', label: 'Your review', status: status.review === 'done' ? 'done' : status.review, note: '', startedAt: status.review === 'ahead' ? null : handedOver, endedAt: status.review === 'done' ? merged : null };
+  if (current === 'deliver') return [review, { id: 'merged', kind: 'merged', label: 'Merged', status: 'done', note: '', startedAt: null, endedAt: merged }];
+  if (status.deliver === 'done') return [review, { id: 'merged', kind: 'merged', label: 'Merged', status: 'done', note: card?.release?.environment ? `Live in ${card.release.environment}` : '', startedAt: null, endedAt: merged }];
+  return [review, ahead('merged', 'Merged')];
+}
+
+const measured = (step, now) => ({ ...step, seconds: step.startedAt === null ? null : secondsBetween(step.startedAt, step.endedAt ?? (['current', 'stopped'].includes(step.status) ? now : null)) });
+
+/**
+ * The latest attempt of a Work Item as the steps it went through, each with the time it took: the wait for a worker,
+ * every agent in the order it worked, then your review and the merge. Times come from Ploeg's records only; a step
+ * without one has `seconds: null`. Runs of one job after each other are one step with its number of `tries`, a pause of a
+ * minute or longer is a step of its own, and more than six steps up to the last agent fold the oldest into one.
+ * @param {object} detail A Ploeg Work Item detail.
+ * @param {object | null} card The delivery facts of the Work Item, when they loaded.
+ * @param {number} now
+ * @returns {{ steps: { id: string, kind: string, label: string, status: 'done'|'attention'|'failed'|'current'|'stopped'|'ahead', note: string, startedAt: number|null, endedAt: number|null, seconds: number|null, runId?: string, tries?: number }[], agents: { startedAt: number|null, endedAt: number|null, seconds: number|null } }}
+ */
+export function workSteps(detail, card, now) {
+  const { item } = detail;
+  const shift = detail.shifts?.[0] || item.latestShift || null;
+  if (item.state === 'proposed') return { steps: [measured({ id: 'approval', kind: 'approval', label: 'Your approval', status: 'current', note: '', startedAt: moment(item.createdAt), endedAt: null }, now), ahead('agents', 'Agents'), ahead('review', 'Your review'), ahead('merged', 'Merged')].map(step => ({ seconds: null, ...step })), agents: { startedAt: null, endedAt: null, seconds: null } };
+  const working = workingSteps(detail, shift).map(step => measured(step, now));
+  const none = !working.some(step => step.kind === 'agent' || step.kind === 'earlier');
+  const closing = closingSteps(detail, shift, card, workStages(item, card)).map(step => measured(step, now));
+  const moving = working.some(step => step.status === 'current');
+  const startedAt = working[0]?.startedAt ?? null;
+  const endedAt = moving ? null : working.at(-1)?.endedAt ?? null;
+  return {
+    steps: [...working, ...(none && moving ? [measured(ahead('agents', 'Agents'), now)] : []), ...closing],
+    agents: { startedAt, endedAt, seconds: secondsBetween(startedAt, moving ? now : endedAt) },
+  };
+}
+
+/** The width of every step in twelfths of the longest one, so a long step looks long and a short one stays readable. The time a person takes counts for nothing: it would push every agent aside. */
+export function stepWidths(steps) {
+  const weight = step => ['agent', 'wait', 'earlier'].includes(step.kind) ? step.seconds ?? 0 : 0;
+  const longest = Math.max(0, ...steps.map(weight));
+  return steps.map(step => longest ? Math.max(1, Math.round(weight(step) / longest * 12)) : 1);
+}
