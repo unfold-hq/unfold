@@ -308,7 +308,7 @@ function waitingActions(entry, context, reason) {
   } else if (retry) primary = retryButton('secondary');
   else if (infra && !primary && !session) primary = button({ id: `now-status-${entry.id}`, label: 'Check Status', icon: 'monitor', size: 'sm', href: '#status', ariaLabel: `Check Status for “${title}”` });
   if (stopped && pr && pullRequestCodes.has(reason?.code)) more.push(secondary({ id: `now-pr-${entry.id}`, label: 'Open pull request', icon: 'pull-request', href: pr, external: true, ariaLabel: `Open the pull request for “${title}” (opens in a new tab)` }));
-  const closing = reason?.code === 'pull_request_closed';
+  const closing = reason?.code === 'pull_request_closed' || reason?.code === 'merged_untracked';
   const live = Boolean(entry.latestShift && !entry.latestShift.closedAt) || Boolean(context.leftover?.has(String(entry.id)));
   if (stopped && context.canCancel && !session && live) more.push(secondary({ id: `now-cancel-${entry.id}`, label: closing ? 'Close Work Item' : 'Cancel', icon: 'x-circle', action: 'now-cancel', data: { id: entry.id }, ariaLabel: `${closing ? 'Close' : 'Cancel'} “${title}”: withdraw it from Ploeg` }));
   const tracker = safeUrl(entry.url);

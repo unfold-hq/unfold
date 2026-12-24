@@ -338,6 +338,7 @@ test('every Unstick row offers the buttons its reason names, and an infrastructu
       item('61', { latestShift: { round: 1, branch: 'unfold/61', closeReason: '', closedAt: null, reservedUsd: 0.4 } }),
       item('62', { pullRequestUrl: 'https://forge.test/pulls/62', pullRequestState: 'closed', latestShift: { round: 2, branch: 'unfold/62', closeReason: 'review_approved', closedAt: '2026-10-27T06:30:00Z' } }),
       item('63', { latestShift: { round: 0, branch: 'operator/s-1', closeReason: 'operator_interrupted', closedAt: '2026-10-27T06:30:00Z' } }),
+      item('64', { pullRequestUrl: 'https://forge.test/pulls/64', pullRequest: { mergedAt: '2026-10-27T07:30:00Z' }, latestShift: { round: 2, branch: 'unfold/64', closeReason: 'run stuck: builder round 2', closedAt: '2026-10-27T06:30:00Z' } }),
     ],
     recent: [failed('72', '60', 'infra_node', 'pod evicted: the node ran out of memory. Kubelet said more.\nstack'), failed('71', '60', 'lease_lost', ''), failed('73', '61', 'agent_error', 'exit status 1')],
   };
@@ -367,6 +368,9 @@ test('every Unstick row offers the buttons its reason names, and an infrastructu
   assert.doesNotMatch(row('62'), /now-cancel|>Open in Vikunja</);
   const open = loopMarkup({ ...input, data: { ...data, waiting: [{ ...data.waiting[2], closeReason: 'review_approved', latestShift: { ...data.waiting[2].latestShift, closedAt: null } }] } }, { canCancel: true }, at);
   assert.match(open, /data-action="now-cancel" data-id="62"[\s\S]*?Close Work Item/, 'with its attempt still open, Close Work Item cancels it in Ploeg');
+
+  assert.doesNotMatch(row('64'), /loop-retry|>Answer</, 'a merged pull request leaves nothing to try again');
+  assert.match(links('64'), /href="https:\/\/tracker\.test\/tasks\/64"[^>]*>[\s\S]*?Close in Vikunja/, 'closing the task finishes merged work');
 
   assert.match(primary('63'), /href="#session\/s-1"[\s\S]*Open session/, 'a session-driven Work Item opens its session');
   assert.doesNotMatch(row('63'), /loop-retry|now-cancel/, 'its session, not Now, retries or cancels it');

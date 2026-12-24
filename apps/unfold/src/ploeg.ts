@@ -36,8 +36,8 @@ export type PloegAdmitted = { id: string; team: string; state: string; shiftId: 
 export type PloegClientClaim = { run: { id: string; workItemId: string; shiftId: string; team: string; role: string; round: number; writes: boolean; actsFor: string }; dispatch: { environmentId: string; ref: string; branch: string; baseBranch: string; repository: { forge: string; owner: string; repo: string }; title: string; reference: string; prompt: string }; credential: { runToken: string; controlToken: string | null; workerId: string | null; deadline: string } };
 /** Whether a Work Item's pull request merges into its base branch, as Ploeg's review poll last confirmed it (Ploeg ADR-0040). */
 export type PloegMergeState = 'clean' | 'conflicted' | 'unknown';
-/** A Work Item's pull request as Ploeg reports it. `mergeState` is null when Ploeg did not report one; `number`, `baseBranch` and `checkedAt` are null when unknown. */
-export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null };
+/** A Work Item's pull request as Ploeg reports it. `mergeState` is null when Ploeg did not report one; `number`, `baseBranch` and `checkedAt` are null when unknown. `mergedAt` is there once it merged. */
+export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null; mergedAt?: string };
 export type PloegRun = { id: string; workItemId: string; shiftId: string | null; team: string; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; expiresAt: string | null; outcome: string | null; summary: string; stuckReason: string; links: string[]; findings: string; verdict: string; problem: string; solution: string; failureReason: string | null; authorizedUsd: number; usage: { inputTokens?: number; outputTokens?: number; costUsd?: number; cacheReadInputTokens?: number; models?: string[] } | null; costStatus: PloegCostStatus; keyAlias: string | null; limits?: PloegRunLimits; harness?: string | null } & PloegBlackboardRun;
 /** A shadow reviewer's Run (Ploeg ADR-0096) carries `shadow: true`; any other Run leaves it out. */
 export type PloegBlackboardRun = { shadow?: true };
@@ -388,7 +388,7 @@ function pullRequest(value: unknown): PloegPullRequest {
   const number = data.number === undefined || data.number === null ? null : numeric(data.number, true);
   if (number === 0) throw invalid();
   const mergeState = data.mergeState === undefined ? null : field(data.mergeState, 32);
-  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt) };
+  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt), ...(data.mergedAt === undefined || data.mergedAt === null ? {} : { mergedAt: timestamp(data.mergedAt) }) };
 }
 function provenance(data: Record<string, unknown>): Pick<PloegItem, 'sourceWorkItemId' | 'createdKind' | 'ready'> {
   const source = data.sourceWorkItemId ?? data.source_work_item_id;

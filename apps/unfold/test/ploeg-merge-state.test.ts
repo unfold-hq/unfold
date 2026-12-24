@@ -87,6 +87,12 @@ test('the parsed pull request tells a Ploeg that reported no merge state apart f
   assert.equal(detail.item.pullRequest?.mergeState, null);
 });
 
+test('a merged pull request carries when it merged', async t => {
+  const { client } = await ploegWith(t, { 105: { ...conflicted, mergedAt: '2026-10-03T10:00:00Z' } });
+  const page = await client.items(admin, 'delivery', 'all', '0');
+  assert.equal(page.items.find(entry => entry.id === '105')?.pullRequest?.mergedAt, '2026-10-03T10:00:00Z');
+});
+
 test('an unsupported merge state is read as not reported, and a malformed pull request is refused', async t => {
   const { client } = await ploegWith(t, { 105: { ...conflicted, mergeState: 'mergeable-ish' } });
   const page = await client.items(admin, 'delivery', 'all', '0');

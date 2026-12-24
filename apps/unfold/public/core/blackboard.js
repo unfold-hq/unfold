@@ -63,15 +63,15 @@ export function answeredNotResumed(detail) {
  * Ploeg marks `waitingForPerson` (it has an `id` to answer); the close message of a `question_for_person` Shift when
  * the detail lists no questions; and, for an older ploegd, the stuck reason of the Run that stopped the item, because
  * there an agent that needs a person says so. A stuck Run whose clone failed (`variant` `clone_failed`) asks nothing,
- * so its git output is never a question. Only a `needs_human` Work Item waits on a question. `reason` is the
- * detail's `detailReason`.
+ * so its git output is never a question. Only a `needs_human` Work Item waits on a question, and not once its pull
+ * request merged. `reason` is the detail's `detailReason`.
  * @param {object | null | undefined} detail
  * @param {{ code?: string, variant?: string | null, headline?: string | null, run?: { id: string, role?: string, round?: number | null, text?: string } | null } | null} reason
  * @returns {{ id: string, text: string, typed: boolean, runId: string, role: string, round: number | null, at: string | null } | null}
  */
 export function waitingQuestion(detail, reason) {
   const item = detail?.item;
-  if (item?.state !== 'needs_human') return null;
+  if (item?.state !== 'needs_human' || reason?.code === 'merged_untracked') return null;
   const runs = detail.runs || [];
   const when = runId => { const run = runs.find(entry => String(entry.id) === String(runId)); return run?.finishedAt || run?.startedAt || null; };
   const waiting = detailQuestions(detail).find(entry => entry.to === 'person' && entry.waitingForPerson);

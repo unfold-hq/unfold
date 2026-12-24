@@ -682,6 +682,7 @@ const reasonLinks = {
   run_stuck: 'tracker',
   plan_exhausted: 'tracker',
   nothing_changed: 'tracker',
+  merged_untracked: 'tracker',
 };
 
 /**
