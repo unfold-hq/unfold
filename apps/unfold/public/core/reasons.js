@@ -514,6 +514,18 @@ export function cloneFailure(run, headline = '') {
   return 'unknown';
 }
 
+const refusedTarget = /^target "[^"]*" is not ready: (.+)$/s;
+
+/**
+ * Why Ploeg refused to start a Run on its repository, such as one that is archived, has no `AGENTS.md` or was renamed,
+ * or '' when the Run stopped for another reason. Ploeg writes this itself before the agent starts.
+ * @param {{ outcome?: string | null, summary?: string | null, stuckReason?: string | null } | null | undefined} run
+ * @returns {string}
+ */
+export function refusedRepository(run) {
+  return run?.summary === 'target not ready' ? refusedTarget.exec(String(run.stuckReason ?? ''))?.[1] ?? '' : '';
+}
+
 const cloneCauses = {
   unreachable: {
     cause: 'the cluster could not reach the repository’s host',
@@ -588,6 +600,7 @@ export function infraFault(reason, lastFailure = null) {
  */
 export function retryCaution(reason, lastFailure = null) {
   if (reason?.variant === 'clone_failed') return retryCautions[reason.cause] || retryCautions.unknown;
+  if (reason?.variant === 'repository_refused') return 'Ploeg refuses it again until the repository is repaired.';
   if (Object.hasOwn(parkedCautions, reason?.code ?? '')) return parkedCautions[reason.code];
   if (reason?.run?.failure?.retryCaution) return reason.run.failure.retryCaution;
   const infra = infraFault(reason, lastFailure);
@@ -599,6 +612,12 @@ function cloneFailed(kind, run) {
   const who = run?.role ? `the ${run.role}’s Run` : 'the Run';
   const sentence = `Not the Work Item’s fault: ${cause}, so ${who} stopped${run?.round ? ` in Round ${run.round}` : ''} before any agent work was tried. It asks you nothing, and an answer cannot fix it.`;
   return { sentence, fix };
+}
+
+function repositoryRefused(why, run) {
+  const who = run.role ? `the ${run.role}` : 'the agent';
+  const sentence = `Ploeg did not start ${who}${run.round ? ` in Round ${run.round}` : ''}: ${why.replace(/[.\s]+$/, '')}. It asks you nothing, and an answer cannot fix it.`;
+  return { sentence, fix: 'Repair the repository on the forge, or correct it in Ploeg’s configuration.' };
 }
 
 function agentFailed(failure, run) {
@@ -638,7 +657,8 @@ const killedWriters = (detail, shift) => (detail.runs || []).filter(entry => ent
  * whose Run could not clone the repository (`cloneFailure`) it sets `variant` `clone_failed`: the sentence says the Work Item
  * is not at fault and no agent work was tried, and the fix points at the network or the bot's access; `cause` is then
  * `unreachable`, `access` or `unknown` (null for every other reason). A `run_stuck` Run that carries a failure reason did not
- * ask for a person: its harness broke. It sets `variant` `agent_failed`, and the sentence and the fix come from that failure. `caution` is the `retryCaution` of a reason that
+ * ask for a person: its harness broke. It sets `variant` `agent_failed`, and the sentence and the fix come from that failure. A Run
+ * Ploeg refused to start on its repository (`refusedRepository`) sets `variant` `repository_refused`, and the sentence says why. `caution` is the `retryCaution` of a reason that
  * names a restart, read with the failed Runs of the latest Shift, and empty otherwise. Returns null unless the item is
  * `needs_human` or `stale`.
  */
@@ -693,7 +713,14 @@ export function detailReason(detail) {
     const refined = cloneFailed(clone, run);
     reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
   }
-  const failure = reason.code === 'run_stuck' && !clone ? runFailure(run) : null;
+  const refusal = reason.code === 'run_stuck' && !clone ? refusedRepository(run) : '';
+  if (refusal) {
+    variant = 'repository_refused';
+    headline = null;
+    const refined = repositoryRefused(refusal, run);
+    reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
+  }
+  const failure = reason.code === 'run_stuck' && !clone && !refusal ? runFailure(run) : null;
   if (failure) {
     variant = 'agent_failed';
     headline = null;
