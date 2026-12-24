@@ -168,9 +168,9 @@ class DecidingRuntime extends DemoRuntime {
 
 test('VS Code 1.142.0 attaches: 1.0.0, the session catalog, "Needs attention" for every decision, an envelope for every confirmed dispatch, and a reconnect', { timeout: testTimeout(90_000) }, async t => {
   const dataDir = await mkdtemp(join(tmpdir(), 'unfold-ahp-1142-'));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
   const server = await application('demo', undefined, new Map<RuntimeKind, AgentRuntime>([['demo', new DecidingRuntime({ dataDir, delayMs: 10 })]]));
   t.after(() => server.close());
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
   const issued = await request(server.url, '/api/agent-host/tokens', { method: 'POST', body: { label: 'VS Code 1.142.0' } });
   const address = `${server.url.replace(/^http/, 'ws')}/?tkn=${issued.body.token}`;
   const clientId = randomUUID();

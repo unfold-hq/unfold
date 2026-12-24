@@ -147,9 +147,9 @@ test('four session/isArchivedChanged dispatched back to back on four sessions ar
 
 test('a client\'s published remote-session and Dev Container tools are stored as its active client and never offered to a Team', { timeout: testTimeout(60_000) }, async t => {
   const dataDir = await mkdtemp(join(tmpdir(), 'unfold-ahp-1-148-'));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
   const runtime = new CapturingRuntime({ dataDir, delayMs: 5 });
   const { client, clientId, dispatch } = await attached(t, runtime);
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
   const session = await provisional(client, 'Published tools');
   const chat = defaultChatOf(session);
   await client.rpc('subscribe', { channel: session });
