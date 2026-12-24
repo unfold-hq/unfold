@@ -13,8 +13,10 @@ export const capital = value => `${value[0].toUpperCase()}${value.slice(1)}`;
 
 const waitsToStart = state => state === 'queued' || state === 'ingested';
 
-function lastEvent(detail, action, before = Infinity) {
-  const times = (detail.events || []).filter(entry => entry.action === action).map(entry => moment(entry.at)).filter(at => at !== null && at <= before);
+const queuedAgain = ['work_item.queued', 'work_item.requeued'];
+
+function lastEvent(detail, actions, before = Infinity) {
+  const times = (detail.events || []).filter(entry => actions.includes(entry.action)).map(entry => moment(entry.at)).filter(at => at !== null && at <= before);
   return times.length ? Math.max(...times) : null;
 }
 
@@ -85,7 +87,7 @@ function workingSteps(detail, shift) {
   const { item } = detail;
   const runs = attemptRuns(detail, shift);
   const firstStart = moment(runs[0]?.startedAt);
-  const asked = lastEvent(detail, 'work_item.queued', firstStart ?? Infinity) ?? moment(runs.length ? shift.openedAt : item.updatedAt) ?? moment(item.createdAt);
+  const asked = lastEvent(detail, queuedAgain, firstStart ?? Infinity) ?? moment(runs.length ? shift.openedAt : item.updatedAt) ?? moment(item.createdAt);
   const waits = waitsToStart(item.state) || item.state === 'leased';
   const waiting = { id: 'waiting', kind: 'wait', label: 'Waiting', status: firstStart === null ? waits ? 'current' : 'done' : 'done', note: firstStart === null && waits ? waitsFor(item) : '', startedAt: asked, endedAt: firstStart };
   if (firstStart === null) return waits ? [waiting] : [];
@@ -101,10 +103,10 @@ function closingSteps(detail, shift, card, stages) {
   const { current, stopped } = stages;
   const status = Object.fromEntries(stages.stages.map(stage => [stage.id, stage.status]));
   const play = Array.isArray(card?.plays) ? card.plays.at(-1) ?? null : null;
-  const handedOver = lastEvent(detail, 'work_item.awaiting_review') ?? moment(shift?.closedAt) ?? moment(item.updatedAt);
+  const handedOver = lastEvent(detail, ['work_item.awaiting_review']) ?? moment(shift?.closedAt) ?? moment(item.updatedAt);
   const ended = moment(shift?.closedAt) ?? moment(item.updatedAt);
   if (stopped) {
-    const stop = { id: 'stopped', kind: 'stopped', label: workItemState(stopped).label, status: 'stopped', note: '', startedAt: lastEvent(detail, `work_item.${stopped}`) ?? ended, endedAt: null };
+    const stop = { id: 'stopped', kind: 'stopped', label: workItemState(stopped).label, status: 'stopped', note: '', startedAt: lastEvent(detail, [`work_item.${stopped}`]) ?? ended, endedAt: null };
     return stopped === 'withdrawn' ? [stop] : [stop, ahead('review', 'Your review'), ahead('merged', 'Merged')];
   }
   if (status.deliver === 'skipped') return [{ id: 'finished', kind: 'finished', label: 'Done', status: 'done', note: 'No change to deliver', startedAt: null, endedAt: moment(item.updatedAt) }];

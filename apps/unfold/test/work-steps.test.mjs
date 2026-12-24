@@ -46,6 +46,14 @@ test('a new attempt starts its own row, without the Runs of the closed one', () 
   assert.deepEqual(brief(workSteps(again, null, now(105))).slice(0, 2), ['Waiting:current:5', 'Agents:ahead']);
 });
 
+test('work that was sent back waits from that moment, not from the first time it was queued', () => {
+  const events = [{ action: 'work_item.queued', at: at(0) }, { action: 'work_item.awaiting_review', at: at(60) }, { action: 'work_item.requeued', at: at(600) }];
+  const sentBack = { shifts: [shift({ closedAt: at(60) })], events };
+  assert.deepEqual(brief(workSteps(detail('queued', [run(1, 'builder', 5, 60)], sentBack), null, now(610))).slice(0, 1), ['Waiting:current:10']);
+  const again = { shifts: [shift({ id: '2', openedAt: at(600) }), shift({ closedAt: at(60) })], events };
+  assert.deepEqual(brief(workSteps(detail('leased', [run(2, 'builder', 604, null, { shiftId: '2' }), run(1, 'builder', 5, 60)], again), null, now(610))).slice(0, 2), ['Waiting:done:4', 'Builder:current:6']);
+});
+
 test('tries of one job are one step, and a shadow reviewer or a Run that never started is none', () => {
   const work = workSteps(detail('leased', [run(1, 'builder', 1, 4, { round: 1, outcome: null, failureReason: 'lease_expired' }), run(2, 'builder', 8, 40, { round: 1 }), run(3, 'reviewer', 41, 50, { round: 2, shadow: true }), run(4, 'reviewer', null, 41, { round: 2 })]), null, now(60));
   const builder = work.steps.find(step => step.label === 'Builder');
