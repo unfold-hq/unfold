@@ -35,7 +35,7 @@ docker compose up --wait
 
 1. Open `https://unfold.localhost:8443` in Chrome, Edge or Firefox. The example makes its own certificate, so the browser warns twice: once for Unfold and once for Zitadel.
 2. Choose **Continue with Zitadel** and sign in as `ada@example.com` with password `Example-only-1`.
-3. Open **Settings › Connections › Connect GitHub**, choose **Create the GitHub App** and then **Continue to GitHub**. GitHub's own form opens with the App filled in. Stop there: this example has no secret store to keep the App's key in, and no address GitHub can reach.
+3. Open **Settings › Connections › Connect GitHub**, choose **Continue to GitHub**, and choose it again on the page that follows. GitHub's own form opens with the App filled in. Stop there: this example has no secret store to keep the App's key in, and no address GitHub can reach.
 4. See that Ploeg recorded who asked:
 
     ```sh

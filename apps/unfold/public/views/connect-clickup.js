@@ -40,7 +40,10 @@ async function load() {
   returnedFromClickUp();
   const sources = api('/api/task-sources').catch(() => null);
   try { view.data = await api(base); }
-  catch (error) { if (error.status !== 401) view.error = error.message; }
+  catch (error) {
+    if (error.code === 'static_demo') view.data = { demo: true, connections: [] };
+    else if (error.status !== 401) view.error = error.message;
+  }
   const listed = await sources;
   if (listed && state.bootstrap) state.bootstrap.taskSources = listed;
   render();

@@ -147,7 +147,7 @@ test('an Admin pastes a service account’s token; Ploeg gets it once and Unfold
   responses.push(dry.text);
   assert.equal(dry.body.outcome, 'refused');
   assert.equal(dry.body.reason, 'capability_missing');
-  assert.match(dry.body.message, /cannot give each Run its own GitLab credential through this connection/);
+  assert.match(dry.body.message, /cannot give each agent its own GitLab access through this connection/);
   assert.match(dry.body.message, /Ploeg says: GitLab connections mint no per-Run credential yet\./, 'Ploeg’s own reason is shown');
   assert.deepEqual(dry.body.waitsFor, ploegSteps.gitlab.mint, 'the refusal names what it waits for');
   assert.equal((api.app.store.db.prepare('SELECT count(*) AS n FROM repositories').get() as { n: number }).n, 0, 'nothing is stored');
@@ -246,8 +246,8 @@ test('with a Ploeg that serves gitlab_service_account, the Owner token and group
       },
     },
     steps: { manages: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
-    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, repositories: () => [] },
-    stored: async () => true, audit: (_user, fact) => { facts.push(fact); }, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
+    stored: async () => true, usedBy: () => [], audit: (_user, fact) => { facts.push(fact); }, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
   });
   const admin = { id: 'admin-1', name: 'Admin', role: 'admin' as const };
   const done = await gitlab.connect(admin, { method: 'service_account', token: ownerToken, group: '/acme/' });
@@ -287,8 +287,8 @@ async function pinnedTo(t: TestContext, pinned: string, otherForge = false) {
       },
     },
     steps,
-    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, repositories: () => [] },
-    stored: async () => true, audit: () => undefined, pinned, plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
+    stored: async () => true, usedBy: () => [], audit: () => undefined, pinned, plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
   });
   return { gitlab, sent, store };
 }
@@ -332,6 +332,14 @@ test('a token pasted for a GitLab account Ploeg already holds replaces that conn
   const flows = ploeg.writes();
   assert.deepEqual(flows.map(call => call.body.connection ?? null), [null, null, 'gitlab-acme', null]);
   assert.equal(flows[3].body.token, serviceToken);
+});
+
+test('a token pasted to repair a connection names that connection from the first call', async t => {
+  const { api, cookie, ploeg } = await live(t, { alreadyHeld: true });
+  const done = await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token: serviceToken, connection: 'gitlab-acme' } });
+  assert.equal(done.status, 201, done.text);
+  assert.deepEqual(ploeg.writes().map(call => call.body.connection ?? null), ['gitlab-acme', null]);
+  assert.equal((await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token: serviceToken, connection: '../x' } })).status, 400);
 });
 
 test('a GitLab project refused for its webhook or the account’s role is shown with the fix', async t => {
@@ -391,8 +399,8 @@ test('listing a connection’s repositories asks Ploeg with the slow timeout, be
       },
     },
     steps: { manages: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
-    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, repositories: () => [] },
-    stored: async () => true, audit: () => undefined, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
+    stored: async () => true, usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
   });
   const listed = await gitlab.granted({ id: 'admin-1', name: 'Admin', role: 'admin' as const }, 'gitlab-acme');
   assert.deepEqual(listed.repositories.map(entry => entry.repository), ['acme/web/shop']);

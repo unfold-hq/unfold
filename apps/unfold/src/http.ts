@@ -395,13 +395,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   };
   const storedRepositoryWrites = async (): Promise<void> => { if (!await storedRepositories()) fault(404, 'repositories_off', 'Adding repositories from the screen is off: turn on the repositories.stored flag.'); };
   void storedRepositories();
+  const usesRepository = (id: string) => trackerConnections.sources().filter(source => source.repositoryId === id).map(source => source.name);
   const github = new GithubConnections({
-    db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, stored: storedRepositories,
+    db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, stored: storedRepositories, usedBy: usesRepository,
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
     baseUrl: config.baseUrl, pinned: pinnedRelease(), plan: ploegSteps,
   });
   const gitlab = new GitlabConnections({
-    db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, stored: storedRepositories,
+    db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, stored: storedRepositories, usedBy: usesRepository,
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
     gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', pinned: pinnedRelease(), plan: ploegSteps,
   });
@@ -845,6 +846,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (method === 'POST') return json(res, 201, sanitize(await github.start(user, auth.scope(req) === 'browser' ? auth.signIn(req) : undefined, await body(req))));
           fault(405, 'method', 'Start a GitHub connection with POST.');
         }
+        const githubConnection = path.match(/^\/api\/onboarding\/github\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})$/);
+        if (githubConnection) {
+          if (method === 'DELETE') return json(res, 200, sanitize(await github.remove(user, githubConnection[1])));
+          fault(405, 'method', 'Remove a GitHub connection with DELETE.');
+        }
         const grantedRoute = path.match(/^\/api\/onboarding\/github\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\/repositories$/);
         if (grantedRoute) {
           if (method === 'GET') return json(res, 200, sanitize(await github.granted(user, grantedRoute[1])));
@@ -855,6 +861,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const outcome = await github.register(user, await body(req));
           if (outcome.repository) { await storedRepositories(); trackerConnections.sync(); }
           return json(res, outcome.repository ? 201 : 200, sanitize(outcome));
+        }
+        const githubAdded = path.match(/^\/api\/onboarding\/github\/targets\/([a-z0-9][a-z0-9-]{0,63})$/);
+        if (githubAdded) {
+          if (method !== 'DELETE') fault(405, 'method', 'Remove a repository with DELETE.');
+          await storedRepositoryWrites();
+          const removed = await github.unregister(user, githubAdded[1]);
+          trackerConnections.sync();
+          return json(res, 200, removed);
         }
         if (path === '/api/onboarding/gitlab') {
           if (method === 'GET') return json(res, 200, sanitize(await gitlab.overview(user)));
@@ -879,6 +893,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const outcome = await gitlab.register(user, await body(req));
           if (outcome.repository) { await storedRepositories(); trackerConnections.sync(); }
           return json(res, outcome.repository ? 201 : 200, sanitize(outcome));
+        }
+        const gitlabAdded = path.match(/^\/api\/onboarding\/gitlab\/targets\/([a-z0-9][a-z0-9-]{0,63})$/);
+        if (gitlabAdded) {
+          if (method !== 'DELETE') fault(405, 'method', 'Remove a GitLab project with DELETE.');
+          await storedRepositoryWrites();
+          const removed = await gitlab.unregister(user, gitlabAdded[1]);
+          trackerConnections.sync();
+          return json(res, 200, removed);
         }
         if (path === '/api/claude-routines') {
           if (method === 'GET') return json(res, 200, sanitize(await claudeRoutines.overview(user)));
@@ -1029,7 +1051,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (repositoryRoute) {
           const repositoryId = repositoryRoute[1];
           if (method === 'PATCH') { await storedRepositoryWrites(); const repository = trackerConnections.repositories.update(user, repositoryId, await body(req)); trackerConnections.sync(); return json(res, 200, sanitize({ repository })); }
-          if (method === 'DELETE') { await storedRepositoryWrites(); trackerConnections.repositories.remove(user, repositoryId, id => trackerConnections.sources().filter(source => source.repositoryId === id).map(source => source.name)); trackerConnections.sync(); return json(res, 200, { removed: repositoryId }); }
+          if (method === 'DELETE') { await storedRepositoryWrites(); trackerConnections.repositories.remove(user, repositoryId, usesRepository); trackerConnections.sync(); return json(res, 200, { removed: repositoryId }); }
           fault(405, 'method', 'Change a stored repository with PATCH or remove it with DELETE.');
         }
         if (isClientProjectRoute(path)) {
