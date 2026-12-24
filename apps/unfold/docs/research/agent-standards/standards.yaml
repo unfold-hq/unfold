@@ -6235,11 +6235,11 @@ standards:
   governance: foundation
   status: stabilising
   latest:
-    version: v0.7.0
-    date: '2026-09-17'
-    url: https://github.com/kubernetes-sigs/inference-perf/releases/tag/v0.7.0
+    version: v0.7.1
+    date: '2026-11-28'
+    url: https://github.com/kubernetes-sigs/inference-perf/releases/tag/v0.7.1
   watch:
-  - {kind: github-releases, ref: kubernetes-sigs/inference-perf, current: "v0.7.0"}
+  - {kind: github-releases, ref: kubernetes-sigs/inference-perf, current: "v0.7.1"}
   adoption:
   - 'Verified for vLLM, SGLang, TGI; any OpenAI-compatible endpoint: https://github.com/kubernetes-sigs/inference-perf'
   relations:
@@ -6286,7 +6286,7 @@ standards:
   - docs/adr/adr-0042-a-self-hosted-decider-reads-what-agents-do-and-starts-as-a-shadow-tripwire.md
   - docs/research/2026-10-20-high-availability-and-scaling.md
   watchlist: []
-  reviewed: '2026-11-04'
+  reviewed: '2026-12-24'
 - id: otel-genai-semconv
   name: OpenTelemetry Semantic Conventions for Generative AI (client, agent, MCP, A2A, provider-specific)
   disambiguation: Since semconv v1.42.0 (2026-06-12) every gen_ai.*, openai.* and mcp.* definition in open-telemetry/semantic-conventions
@@ -7192,11 +7192,11 @@ standards:
   governance: foundation
   status: stabilising
   latest:
-    version: 5.2.2 (also 4.14.7); 5.0.0 GA 2026-06-07
-    date: '2026-11-18'
-    url: https://github.com/DependencyTrack/dependency-track/releases/tag/5.2.2
+    version: 5.2.3 (also 4.14.8); 5.0.0 GA 2026-06-07
+    date: '2026-12-09'
+    url: https://github.com/DependencyTrack/dependency-track/releases/tag/5.2.3
   watch:
-  - {kind: github-releases, ref: DependencyTrack/dependency-track, current: "5.2.2"}
+  - {kind: github-releases, ref: DependencyTrack/dependency-track, current: "5.2.3"}
   adoption:
   - '"CycloneDX 1.7.1 proto (https://github.com/DependencyTrack/dependency-track/pull/6237)"'
   - '"5.0.0 release (https://github.com/DependencyTrack/dependency-track/releases/tag/5.0.0)"'
@@ -7248,7 +7248,7 @@ standards:
   - apps/ploeg/docs/adrs/0145-a-release-publishes-no-image-over-its-cve-budget-and-attaches-signed-openvex-to-every-digest.md
   - apps/unfold/docs/adrs/0010-one-release-train-with-zero-cve-images.md
   watchlist: []
-  reviewed: '2026-11-19'
+  reviewed: '2026-12-24'
 - id: openssf-model-signing
   name: OpenSSF Model Signing (OMS) specification and sigstore/model-transparency (model_signing)
   disambiguation: A detached signature over a manifest of every file in a model directory, using Sigstore keyless, bare keys
@@ -10519,13 +10519,13 @@ standards:
   governance: community
   status: draft
   latest:
-    version: core 0.0.9 (UCP 2026-08-25 schemas; 0.0.9 adds platform policy and discovery bounds)
-    date: '2026-11-10'
+    version: core 0.0.10 (0.0.9 carries the UCP 2026-08-25 schemas; 1.0.0-rc1 followed on 2026-12-14)
+    date: '2026-11-26'
     url: https://packagist.org/packages/ucp-php-sdk/core
   watch:
-  - {kind: github-tags, ref: agentic-commerce-alliance/ucp-php-sdk-core, current: "0.0.9"}
+  - {kind: github-tags, ref: agentic-commerce-alliance/ucp-php-sdk-core, current: "0.0.10"}
   adoption:
-  - 21k downloads but 1 GitHub star. The download count may be inflated (https://github.com/agentic-commerce-alliance/ucp-php-sdk-core).
+  - 50k downloads but 1 GitHub star. The download count may be inflated (https://packagist.org/packages/ucp-php-sdk/core).
   - tcgunel/ucp-laravel v0.3.0 (2026-05-21), 0 downloads (https://packagist.org/packages/tcgunel/ucp-laravel).
   relations:
     complements:
@@ -10562,11 +10562,11 @@ standards:
     effort: S
     value: Keeps the door open.
   radar: hold
-  radar_reason: 'Maturity decided it: 0.0.x, unknown maintainer and download counts that may be inflated.'
+  radar_reason: 'Maturity decided it: 0.0.x with a 1.0.0 candidate, unknown maintainer and download counts that may be inflated.'
   flip_trigger: UCP publishes an official PHP SDK or a known maintainer takes these over.
   decisions: []
   watchlist: []
-  reviewed: '2026-11-11'
+  reviewed: '2026-12-24'
 - id: laravel-x402-mpp-packages
   name: Laravel agent-payment middleware (sandermuller/laravel-x402, square1/laravel-mpp)
   disambiguation: Community Laravel middleware for x402 and MPP.

@@ -270,7 +270,7 @@ Not to be confused with: kubernetes-sigs model-server-agnostic GenAI benchmark (
 | --- | --- |
 | Steward | Kubernetes (repo tagged k8s-sig-scalability; origin wg-serving) (foundation) |
 | Status | stabilising |
-| Latest | [v0.7.0 2026-09-17](https://github.com/kubernetes-sigs/inference-perf/releases/tag/v0.7.0) |
+| Latest | [v0.7.1 2026-11-28](https://github.com/kubernetes-sigs/inference-perf/releases/tag/v0.7.1) |
 | Radar | **assess**: Fit decided it: pre-1.0 but works against any OpenAI-compatible endpoint, which matches the LiteLLM path. |
 | Moves when | Trial when ADR-0177's spike starts or when Run volume approaches the HA record's first ceiling. |
 | Competes with | — |
@@ -279,7 +279,7 @@ Not to be confused with: kubernetes-sigs model-server-agnostic GenAI benchmark (
 | Superseded by | — |
 | Decisions | [0177-ploeg-reaches-models-through-a-gateway-contract-with-litellm-and-envoy-ai-gateway-as-implementations](../../../../../apps/ploeg/docs/adrs/0177-ploeg-reaches-models-through-a-gateway-contract-with-litellm-and-envoy-ai-gateway-as-implementations.md), [0135-a-bake-off-runs-one-work-item-on-several-configurations-and-a-shadow-judge-recommends-while-a-person-picks](../../../../../apps/ploeg/docs/adrs/0135-a-bake-off-runs-one-work-item-on-several-configurations-and-a-shadow-judge-recommends-while-a-person-picks.md), [adr-0042-a-self-hosted-decider-reads-what-agents-do-and-starts-as-a-shadow-tripwire](../../../../../docs/adr/adr-0042-a-self-hosted-decider-reads-what-agents-do-and-starts-as-a-shadow-tripwire.md), [2026-10-20-high-availability-and-scaling](../../../../../docs/research/2026-10-20-high-availability-and-scaling.md) |
 | Watchlist | — |
-| Reviewed | 2026-11-04 |
+| Reviewed | 2026-12-24 |
 
 | Use case | Where | How | Effort | Value |
 | --- | --- | --- | --- | --- |
@@ -293,7 +293,7 @@ Not to be confused with: kubernetes-sigs model-server-agnostic GenAI benchmark (
 
 **Open problems:** Pre-1.0: https://github.com/kubernetes-sigs/inference-perf
 
-**Watched:** github-releases `kubernetes-sigs/inference-perf` at v0.7.0
+**Watched:** github-releases `kubernetes-sigs/inference-perf` at v0.7.1
 
 ## kagent { #kagent }
 
