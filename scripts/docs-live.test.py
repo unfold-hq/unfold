@@ -18,6 +18,8 @@ class LivePublication(unittest.TestCase):
         manifest = json.dumps({'revision': 'a' * 40, 'sources': [{'path': 'index.md'}]}).encode()
         (self.staging / 'docs-sources.json').write_bytes(manifest)
         (self.staging / 'index.md').write_bytes(b'# Unfold')
+        (self.staging / 'processes').mkdir()
+        (self.staging / 'processes/process-map.json').write_text(json.dumps({'groups': [{'processes': ['start']}, {'processes': ['build']}]}))
         self.responses = {
             'docs-sources.json': manifest,
             'index.md': b'# Unfold',
@@ -26,6 +28,9 @@ class LivePublication(unittest.TestCase):
             'llms-full.txt': b'a' * 40,
             'search.json': b'{"items":[{"location":""}]}',
             'pagefind/pagefind-entry.json': b'{"languages":{"en":{"page_count":1}}}',
+            'processes/map/': b'<a href="processes/start.html"></a><a href="processes/build.html"></a>',
+            'processes/map/processes/start': b'<h1>Get work started</h1>',
+            'processes/map/processes/build': b'<h1>From ticket to pull request</h1>',
         }
 
     def verify(self, base='https://example.test/unfold/'):
@@ -40,6 +45,12 @@ class LivePublication(unittest.TestCase):
             self.verify()
         self.responses['contracts/event.v1.schema.json'] = schema
         self.assertEqual(self.verify()['schemas'], 1)
+
+    def test_the_process_map_must_show_every_process_of_this_checkout(self):
+        self.assertEqual(self.verify()['processes'], 2)
+        self.responses['processes/map/'] = b'<a href="processes/start.html"></a>'
+        with self.assertRaisesRegex(AssertionError, 'does not link to build'):
+            self.verify()
 
     def test_staging_serves_the_schemas_that_production_identifies(self):
         schema = json.dumps({'$id': 'https://example.test/unfold/contracts/event.v1.schema.json'}).encode()
