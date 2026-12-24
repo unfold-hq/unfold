@@ -1,4 +1,4 @@
-import { workMarkup, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
+import { workMarkup, ploegReview, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { api, unauthorized } from '../core/api.js';
 import { $, renderHtml, notify, announce, safeUrl, download } from '../core/dom.js';
@@ -20,7 +20,7 @@ import { linkedChangedEvent } from './linked-sessions.js';
 import { answerDialogMarkup, answerField, noteDialogMarkup, noteLimit, resumeDialogMarkup } from '../blackboard-view.js';
 import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions, writeError } from '../core/blackboard.js';
 import { detailReason, retryable } from '../core/reasons.js';
-import { retryMarkup, retryNotice } from '../start.js';
+import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../start.js';
 import { attachSession, sessionParts } from './session.js';
 import { startWorkButton } from './start-work.js';
 import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
@@ -1338,13 +1338,41 @@ function openRetry(control) {
   dialog.addEventListener('close', () => { (control?.isConnected ? control : $('[data-action="work-retry"]'))?.focus({ preventScroll: true }); }, { once: true });
 }
 
-async function submitRetry(data, form) {
+function sendBackDialog(detail) {
+  const entry = { ...detail.item, latestShift: detail.shifts?.[0] ?? detail.item.latestShift ?? null };
+  const number = ploegReview(detail).pullRequestNumber;
+  const options = { demo: Boolean(detail.demo || state.bootstrap?.mode === 'demo'), pullRequest: number ? `#${number}` : '' };
+  return { entry, markup: extra => sendBackMarkup(entry, { ...options, ...extra }) };
+}
+
+function openSendBack(control) {
+  const detail = currentDetail();
+  if (!detail || !canSendBack(detail, { canWrite: canAddContext() }) || work.writeBusy) return;
+  const dialog = openPloegDialog(sendBackDialog(detail).markup());
+  dialog.querySelector('#work-send-back-note')?.focus();
+  dialog.addEventListener('close', () => { (control?.isConnected ? control : $('[data-action="work-send-back"]'))?.focus({ preventScroll: true }); }, { once: true });
+}
+
+function submitSendBack(data, form) {
+  const detail = currentDetail();
+  if (detail && data.id === detail.item.id && !String(data.note || '').trim()) {
+    const dialog = form.closest('dialog');
+    dialog.innerHTML = sendBackDialog(detail).markup({ missing: 'Write what is not right yet. The agents have nothing else to go on.' });
+    dialog.querySelector('#work-send-back-note')?.focus();
+    return;
+  }
+  return requeueFrom(data, form, { dialogOf: sendBackDialog, field: '#work-send-back-note', event: 'work.send_back', notice: sendBackNotice });
+}
+
+const submitRetry = (data, form) => requeueFrom(data, form, { dialogOf: retryDialog, field: '#loop-retry-note', event: 'work.retry', notice: retryNotice });
+
+async function requeueFrom(data, form, { dialogOf, field: noteField, event, notice }) {
   const detail = currentDetail();
   const dialog = form.closest('dialog');
   if (!detail || data.id !== detail.item.id) { dialog?.close(); return; }
   if (work.writeBusy) return;
   const id = detail.item.id;
-  const { entry, markup } = retryDialog(detail);
+  const { entry, markup } = dialogOf(detail);
   const note = String(data.note || '').trim();
   work.writeBusy = true;
   dialog.innerHTML = markup({ busy: true });
@@ -1354,14 +1382,14 @@ async function submitRetry(data, form) {
   } catch (error) {
     work.writeBusy = false;
     dialog.innerHTML = markup({ error: error.message || 'Ploeg did not answer.' });
-    const field = dialog.querySelector('#loop-retry-note');
+    const field = dialog.querySelector(noteField);
     if (field) { field.value = note; field.focus(); }
     return;
   }
   work.writeBusy = false;
   dialog.close();
-  track('work.retry');
-  notify(retryNotice(entry, result));
+  track(event);
+  notify(notice(entry, result));
   if (!visible() || work.detailId !== id) return;
   await Promise.all([loadOverview({ fresh: true, quiet: true }).catch(() => {}), loadDetail(id, { fresh: true, quiet: true }).catch(() => {})]);
   renderWork();
@@ -1622,7 +1650,7 @@ export default {
     'work-ask-open': () => openAsk(),
     'work-answer-open': () => openAnswer(),
     'work-resume': control => openResume(control),
-    'work-retry': openRetry,
+    'work-retry': openRetry, 'work-send-back': openSendBack,
     'work-note-open': () => openNote(),
     'work-take-control': () => openTakeControl(),
     'work-fire-routine': fireRoutine,
@@ -1636,7 +1664,7 @@ export default {
     'trace-dispute': openCrackStep('dispute'),
     'trace-resolve': openCrackStep('resolve'),
   },
-  forms: { 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-note': submitNote, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
+  forms: { 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
   inputs: { '[data-run-log-search]': searchRunLog },
   changes: {
     '#ploeg-team': changeTeam,

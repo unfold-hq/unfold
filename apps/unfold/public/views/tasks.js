@@ -6,7 +6,7 @@ import { icon } from '../core/icons.js';
 import { markdown } from '../core/markdown.js';
 import { parseHash, buildHash } from '../core/route.js';
 import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
-import { sessionStatus, workItemState } from '../core/states.js';
+import { sessionStatus, withdrawnReason, workItemState } from '../core/states.js';
 import { badge, budgetInput, button, callout, chip, count, demoNote, demoSessionsText, disclosure, emptyState, segmented, skeleton, stateBadge, timeAgo } from '../core/ui.js';
 import { administratorSourcesText, repoName, taskSources, selectedTaskSource, providerName, providerLabels } from '../core/lookup.js';
 import { live } from '../core/live.js';
@@ -16,7 +16,7 @@ import { popMark, prefersStill } from '../core/motion.js';
 import { markSvg } from '../core/brand.js';
 import { spendCapMarkup, spendCapShort } from '../core/spend-cap.js';
 import { shell } from '../shell.js';
-import { currentWorkItem, followDelay, followTarget, handoffTrack, notifyOffer, offersNotify, passesFilter, standingBadge, standingFromStatus, taskFilters, taskStandings, trackKey, trackMarkup } from '../handoff.js';
+import { currentWorkItem, followDelay, followTarget, handoffTrack, notifyOffer, offersNotify, passesFilter, standingBadge, standingFromStatus, stoppedWhileAssigned, taskFilters, taskStandings, trackKey, trackMarkup } from '../handoff.js';
 
 export { currentWorkItem };
 
@@ -41,12 +41,14 @@ let arrival = '';
 let nextFollow = 0;
 let notifyBusy = false;
 let flight = null;
+let handedOver = { taskId: '', until: 0 };
 
 const act = (attribute, options) => button(options).replace('<button ', `<button ${attribute} `);
 const ownerLabel = source => source?.executionOwner === 'ploeg' ? 'Runs on Ploeg' : 'Sessions here';
 const ploegOwned = source => source?.executionOwner === 'ploeg';
 const settledStates = ['done', 'withdrawn', 'stale'];
 const assignmentDelay = 10_000;
+const pickUpWindow = 60_000;
 const awaitsAssignment = status => status.available && !status.workItems.length && selectedTaskSource()?.held?.binding?.state === 'active';
 const sessionFor = task => state.sessions.find(session => session.sourceTask?.sourceId === task.sourceId && session.sourceTask?.id === task.id);
 const briefText = task => typeof task.descriptionMarkdown === 'string' ? task.descriptionMarkdown : task.description || '';
@@ -121,11 +123,12 @@ export function ploegSituation(status, task) {
       default: return { tone: workItemState(item.state).tone, headline: `${workItemState(item.state).label} in team ${team}.`, next: '' };
     }
   }
-  if (status.assignedTeams.length) return { tone: 'neutral', headline: `Assigned to ${status.assignedTeams.join(', ')}. Waiting for Ploeg to queue it.`, next: 'Ploeg normally queues an assigned task within seconds. If this stays, check the board’s webhook and routing in Ploeg.' };
+  const held = stoppedWhileAssigned(status) ? `The task is still assigned to ${status.assignedTeams.join(', ')}, so take it back first and then hand it over again.` : '';
+  if (status.assignedTeams.length && !held) return { tone: 'neutral', headline: `Assigned to ${status.assignedTeams.join(', ')}. Waiting for Ploeg to queue it.`, next: 'Ploeg normally queues an assigned task within seconds. If this stays, check the board’s webhook and routing in Ploeg.' };
   const again = canHandOff(status, task);
   if (item?.state === 'done') return { tone: 'success', headline: `Done by team ${item.team}.`, next: task.status === 'open' && again ? 'The task is still open in the tracker. Hand it over again if more work is needed.' : '' };
-  if (item?.state === 'withdrawn') return { tone: 'neutral', headline: `Withdrawn from team ${item.team}.`, next: again ? 'Hand it over again when it is ready.' : '' };
-  if (item?.state === 'stale') return { tone: 'severe', headline: `Stopped retrying in team ${item.team}.`, next: 'Open the Work Item to read why. Hand it over again once the cause is fixed.' };
+  if (item?.state === 'withdrawn') return { tone: 'neutral', headline: `Withdrawn from team ${item.team}.`, next: held ? `${withdrawnReason(item.closeReason) ?? 'Ploeg stopped the work.'} ${held}` : again ? 'Hand it over again when it is ready.' : '' };
+  if (item?.state === 'stale') return { tone: 'severe', headline: `Stopped retrying in team ${item.team}.`, next: held ? `Open the Work Item to read why. ${held}` : 'Open the Work Item to read why. Hand it over again once the cause is fixed.' };
   if (task.status !== 'open') return { tone: 'neutral', headline: 'This task is closed in the tracker.', next: 'Reopen it there before you hand it to Ploeg.' };
   return { tone: 'neutral', headline: 'Not with Ploeg yet.', next: again ? 'Choose a team to hand it over. Ploeg works on a branch and opens a pull request for your review; nothing merges without you.' : '' };
 }
@@ -506,7 +509,8 @@ function resetPloeg() {
 
 const ploegPath = (sourceId, id, tail) => `/api/task-sources/${encodeURIComponent(sourceId)}/tasks/${encodeURIComponent(id)}/${tail}`;
 
-function takeStatus(status, { watched = true, moment = '' } = {}) {
+function takeStatus(received, { watched = true, moment = '' } = {}) {
+  const status = { ...received, justHanded: handedOver.taskId === requestedId && Date.now() < handedOver.until };
   ploegStatus = status; ploegError = null;
   const track = handoffTrack(status);
   const key = trackKey(track);
@@ -621,6 +625,7 @@ async function changePloeg(kind, team) {
       ? await api(ploegPath(sourceId, id, 'handoff'), { method: 'POST', body: JSON.stringify({ team, revision: task.revision }) })
       : await api(`${ploegPath(sourceId, id, 'handoff')}?team=${encodeURIComponent(team)}`, { method: 'DELETE' });
     if (request !== ploegRequest) return;
+    handedOver = kind === 'handoff' ? { taskId: id, until: Date.now() + pickUpWindow } : { taskId: '', until: 0 };
     takeStatus(status, { watched: false, moment: kind === 'handoff' ? 'pop' : '' });
     if (kind === 'handoff') { rememberTeam(sourceId, team); nextFollow = Date.now() + 2000; flight = { from: launchFrom, taskId: id }; }
     announce(kind === 'handoff' ? `Handed to ${team}. Ploeg picks it up in a moment.` : `Taken back from ${team}.`);
