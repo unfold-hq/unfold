@@ -2,7 +2,7 @@
   "@context": "https://openvex.dev/ns/v0.2.0",
   "@id": "https://openvex.dev/docs/public/vex-56acf8dfcebae832039a5371d6d1780a93db287816b5be00728b846537445480",
   "author": "https://github.com/unfold-hq/unfold",
-  "version": 3,
+  "version": 4,
   "statements": [
     {
       "vulnerability": {
@@ -594,7 +594,7 @@
     },
     {
       "vulnerability": {
-        "name": "CVE-2026-146837"
+        "name": "CVE-2026-127109"
       },
       "products": [
         {
@@ -603,9 +603,23 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "CVE-2026-146837 (glibc advisory GLIBC-SA-2026-0035) lets whoever sets LANG make glibc's catopen load a message catalog from an arbitrary path; glibc ignores such entries for setuid and setgid programs. In the agent image the environment comes from Unfold's session pod, and the only other party that can set LANG is the agent or a person in that session's container, as uid 1000 with a read-only root, all capabilities dropped and no privilege escalation, who already runs any command as that user. A crafted catalog gives them nothing they do not have. No fixed glibc build exists in Wolfi (read 2026-12-19). Expires 2027-01-18: re-review then, and remove this statement as soon as Wolfi publishes a fixed glibc-2.44.",
-      "timestamp": "2026-12-19T09:00:00Z"
+      "impact_statement": "The only copy of promzard in this image is promzard 4.0.0 at /usr/lib/node_modules/npm/node_modules/promzard, which npm 12.2.3 bundles for npm init. The flaw is that promzard writes the property names of the context its caller passes into the parameter list of a function it then compiles, so whoever chooses a property name can inject code. npm has one caller, init-package-json, and it passes an object literal with six fixed names (yes, config, filename, dirname, basename and package); promzard adds seven fixed names of its own. What a repository, a package.json or an npm setting contains reaches the values of that object, never its names. Checked on 2026-12-24 by running init-package-json from npm 12.2.3 on a package.json and a configuration whose own property names carry an injection: the compiled parameter list held only the thirteen fixed names. No fixed promzard exists: 4.0.0 is the newest release and the advisory lists no patched version. Remove this statement as soon as npm bundles a fixed promzard.",
+      "timestamp": "2026-12-24T13:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-fc4x-77cm-c82f"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/unfold-agent"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The only copy of promzard in this image is promzard 4.0.0 at /usr/lib/node_modules/npm/node_modules/promzard, which npm 12.2.3 bundles for npm init. The flaw is that promzard writes the property names of the context its caller passes into the parameter list of a function it then compiles, so whoever chooses a property name can inject code. npm has one caller, init-package-json, and it passes an object literal with six fixed names (yes, config, filename, dirname, basename and package); promzard adds seven fixed names of its own. What a repository, a package.json or an npm setting contains reaches the values of that object, never its names. Checked on 2026-12-24 by running init-package-json from npm 12.2.3 on a package.json and a configuration whose own property names carry an injection: the compiled parameter list held only the thirteen fixed names. No fixed promzard exists: 4.0.0 is the newest release and the advisory lists no patched version. Remove this statement as soon as npm bundles a fixed promzard.",
+      "timestamp": "2026-12-24T13:00:00Z"
     }
   ],
-  "timestamp": "2026-12-22T12:00:00Z"
+  "timestamp": "2026-12-24T13:00:00Z"
 }

@@ -35,7 +35,8 @@ ARG OPENCODE_VERSION
 ARG IMAGE_CREATED=1970-01-01T00:00:00Z
 ARG IMAGE_VERSION=dev
 ARG IMAGE_REVISION=unknown
-RUN apk add --no-cache bash git ca-certificates-bundle ripgrep \
+RUN apk add --no-cache bash git libcurl-minimal ca-certificates-bundle ripgrep \
+ && ! apk info -e sqlite-libs \
  && rm /usr/libexec/git-core/git-http-push \
  && rm -rf /usr/lib/node_modules/node-gyp /usr/bin/node-gyp \
  && ! command -v node-gyp \
@@ -48,6 +49,7 @@ RUN --mount=type=bind,from=fetch,source=/npm-patches,target=/tmp/npm-patches \
     --mount=type=bind,source=patch-bundled-npm.mjs,target=/tmp/patch-bundled-npm.mjs \
     node /tmp/patch-bundled-npm.mjs /tmp/npm-patches
 USER node
+RUN git ls-remote https://127.0.0.1:1/ 2>&1 | grep 'Failed to connect'
 RUN node --check /usr/local/lib/unfold/relay-worker.mjs
 RUN opencode --version | grep -F "${OPENCODE_VERSION}"
 WORKDIR /workspace
