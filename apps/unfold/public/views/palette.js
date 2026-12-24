@@ -12,6 +12,7 @@ import { onCountsChange } from '../core/counts.js';
 import { parseHash, redirect } from '../core/route.js';
 import { attention, installAttention } from '../core/attention.js';
 import { chrome, showsSessions, closeTransientChrome } from '../shell.js';
+import { canStartWork } from './start-work.js';
 
 /** The localStorage key of the recently opened Work Items and sessions, newest first, stored per user. */
 export const recentKey = 'unfold.recent';
@@ -381,6 +382,7 @@ export function paletteEntries(context) {
   if (context.theme !== 'system') entries.push({ id: 'theme-system', group: 'commands', label: 'Follow the system theme', keywords: 'theme appearance automatic os', icon: 'monitor', run: 'theme', value: 'system', restore: true });
   entries.push({ id: 'live', group: 'commands', primary: true, label: context.paused ? 'Resume auto-refresh' : 'Pause auto-refresh', keywords: 'live updates refresh automatically polling', icon: context.paused ? 'play' : 'pause', run: 'live', restore: true });
   entries.push({ id: 'refresh', group: 'commands', primary: true, label: 'Refresh this page', keywords: 'reload update fetch again', icon: 'refresh', run: 'refresh', restore: true });
+  if (context.canStartWork) entries.push({ id: 'start-work', group: 'commands', primary: true, label: 'Start work', keywords: 'new task idea ticket brief agent team create', icon: 'plus', action: 'start-work', restore: true });
   if (context.canCreate) entries.push({ id: 'new-session', group: 'commands', primary: true, label: 'New session', keywords: 'create start team objective', icon: 'plus', action: 'new', keys: context.view === 'sessions' ? ['n'] : null, single: true, restore: true });
   entries.push({ id: 'shortcuts', group: 'commands', primary: true, label: 'Show keyboard shortcuts', keywords: 'keys help hotkeys', icon: 'keyboard', action: 'shortcuts-open', keys: ['?'], single: true, restore: true });
   entries.push({ id: 'report', group: 'commands', label: 'Report a problem', keywords: 'bug issue feedback broken wrong screenshot file', icon: 'flag', action: 'report-open' });
@@ -609,6 +611,7 @@ function paletteContext() {
     current: recentFromHash(location.hash),
     sessionsShown,
     canCreate: sessionsShown && state.bootstrap?.user?.role !== 'viewer',
+    canStartWork: canStartWork(),
     demo: state.bootstrap?.mode === 'demo',
     view: state.view,
     theme,

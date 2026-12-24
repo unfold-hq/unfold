@@ -96,6 +96,15 @@ test('an OIDC subject namespace is kept without its trailing slash, and an empty
   await assert.rejects(load(t, { auth: { oidc: { ...oidc, subjectNamespace: ' ' } } }), /auth.oidc.subjectNamespace must be a non-empty string/);
 });
 
+test('auth.oidc.scopes takes any OAuth scope name an identity provider defines and refuses two names in one entry', async t => {
+  const scopesOf = async (...scopes: string[]) => (await load(t, { auth: { oidc: { issuer: 'https://auth.example', clientId: 'unfold', scopes } } })).auth.oidc!.scopes;
+  const zitadelProjectAudience = 'urn:zitadel:iam:org:project:id:401443788855181315:aud';
+  const microsoftGraphPermission = 'https://graph.microsoft.com/User.Read';
+  assert.deepEqual(await scopesOf('openid', zitadelProjectAudience, microsoftGraphPermission), ['openid', zitadelProjectAudience, microsoftGraphPermission]);
+  for (const malformed of ['openid admin', 'say"hi"', 'back\\slash', 'caf\u00e9', '', 'x'.repeat(201)]) await assert.rejects(scopesOf('openid', malformed), /auth.oidc.scopes|\/auth\/oidc\/scopes/, JSON.stringify(malformed));
+  await assert.rejects(scopesOf(zitadelProjectAudience), /auth.oidc.scopes must list scope names including openid/);
+});
+
 test('auth.oidc.exchange.provision is off unless set, must be a boolean, and needs match subject', async t => {
   const oidc = { issuer: 'https://auth.example/application/o/unfold/', clientId: 'unfold' };
   const exchange = (value: Record<string, unknown>) => load(t, { auth: { oidc: { ...oidc, exchange: { audiences: ['machine-helper'], ...value } } } });

@@ -138,6 +138,7 @@ Two entry points with one outcome: a person hands work over, or Ready work start
 | Check readiness | Tasks | missing |
 | See the terms | Tasks | missing: size, cap and reviewer are not shown before the hand-off |
 | Hand over | Tasks | works: one Team, refuses when another holds it; pull request #326 on the previous forge adds team pills, `h` and a live track |
+| Start without a ticket | Now, Work, command palette | behind the `work.start` Labs flag: one text with files; Team, repository and spend cap shown before the start |
 | Start by policy | Ploeg | missing: only Run-created follow-ups can start themselves |
 | See it move | Tasks, Now | partly: In flight on Now in PR #326 |
 
