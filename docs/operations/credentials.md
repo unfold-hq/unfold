@@ -3,14 +3,14 @@ type: reference
 audience: [operator, contributor]
 owner: unfold
 last_verified: 2026-12-24
-verified_by: "Written on 2026-12-24 against every secrets.* reference in .github/workflows, scripts/github-workflow-policy.test.cjs, the site deploy guide, the documentation publishing page and ADR-0065. Which end dates and Cloudflare account the tokens have was not read: no value or setting in GitHub or Cloudflare was opened for this page."
+verified_by: "Written on 2026-12-24 against every secrets.* reference in .github/workflows, scripts/github-workflow-policy.test.cjs, the site deploy guide, the documentation publishing page and ADR-0065. The end dates of the Cloudflare tokens come from the configuration of the jobs that make them, and the missing DNS write token from the last run of the apply job: no value or setting in GitHub or Cloudflare was opened for this page."
 ---
 
 # Credentials
 
 Every secret that Unfold's workflows read has one section here. It says what stops without the secret, who can replace it, when it ends and how to replace it. No value is ever in this repository.
 
-Two checks keep the page true. [The workflow policy test](../../scripts/github-workflow-policy.test.cjs) fails when a workflow reads a secret that has no section, when a section names a secret that no workflow reads, or when a section misses a line. [The weekly CI overview](ci.md#the-weekly-ci-overview) lists a secret from 30 days before its end date, and every week while its end date is `unknown`. `never` means the provider gives the value no end date, and `not set` means nobody has set this optional secret.
+Two checks keep the page true. [The workflow policy test](../../scripts/github-workflow-policy.test.cjs) fails when a workflow reads a secret that has no section, when a section names a secret that no workflow reads, or when a section misses a line. [The weekly CI overview](ci.md#the-weekly-ci-overview) lists a secret from 30 days before its end date, and every week while its end date is `unknown`. `never` means the provider gives the value no end date, and `not set` means nobody has set the secret yet.
 
 Before you add a secret, use the first of these that works:
 
@@ -21,6 +21,8 @@ Before you add a secret, use the first of these that works:
 Never use a token that belongs to a person's own account. In Cloudflare, that means an [account-owned API token](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) instead of a user token.
 
 Today the Cloudflare account itself is the maintainer's. It [moves once](move-cloudflare-account.md), when an organisation can hold it ([ADR-0068](../adr/adr-0068-unfolds-credentials-belong-to-the-project-and-its-cloudflare-account-moves-once-to-an-organisation.md)); until then nobody else can replace a Cloudflare token.
+
+The values of `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_DNS_READ_TOKEN` still come from the maintainer's own cluster, although [ADR-0065](../adr/adr-0065-unfold-delivery-depends-on-github-ghcr-and-cloudflare-and-on-no-operator-cluster.md) ended that on paper. That cluster replaces the first on the first day of each month and the third 30 days before it ends, sets them here, and applies the DNS config every hour. While it does, a value you set by hand can be overwritten, and when it stops, the old value ends on the date below. Setting new tokens by hand and then stopping those jobs is still to be done.
 
 What the project holds besides these secrets, such as the domain and the marketplace accounts, is in [GOVERNANCE.md](../../GOVERNANCE.md#what-the-project-holds).
 
@@ -42,7 +44,7 @@ After a leak, revoke the old value first, and accept that its job fails until st
 - **Without it:** the published site and documentation stay up, and no change to them goes live.
 - **Issued by:** Cloudflare, under Manage Account, Account API Tokens. Account: Workers Scripts Edit, Account Settings Read, D1 Edit. Zone `unfoldhq.dev`: Workers Routes Edit.
 - **Who can replace it:** an owner of `unfold-hq` who can sign in to the Cloudflare account. One person today.
-- **Ends:** unknown
+- **Ends:** 2027-01-01
 - **Set it:** `gh secret set CLOUDFLARE_API_TOKEN --repo unfold-hq/unfold`
 - **Check it:** `gh workflow run on_docs_change.yml --repo unfold-hq/unfold --ref development`
 
@@ -62,7 +64,7 @@ After a leak, revoke the old value first, and accept that its job fails until st
 - **Without it:** the daily check fails and opens its issue, and a DNS change is not applied, because `apply` waits for `dns`.
 - **Issued by:** Cloudflare, under Manage Account, Account API Tokens. Zone `unfoldhq.dev`: Zone Read, DNS Read, Dynamic URL Redirects Read.
 - **Who can replace it:** an owner of `unfold-hq` who can sign in to the Cloudflare account. One person today.
-- **Ends:** unknown
+- **Ends:** 2027-03-04
 - **Set it:** `gh secret set CLOUDFLARE_DNS_READ_TOKEN --repo unfold-hq/unfold`
 - **Check it:** `gh workflow run on_dns_change.yml --repo unfold-hq/unfold --ref development`
 
@@ -72,7 +74,7 @@ After a leak, revoke the old value first, and accept that its job fails until st
 - **Without it:** `apply` says so and passes, and the zone keeps its old records until someone changes them in Cloudflare.
 - **Issued by:** Cloudflare, under Manage Account, Account API Tokens. Zone `unfoldhq.dev`: Zone Read, DNS Edit, Dynamic URL Redirects Edit.
 - **Who can replace it:** an owner of `unfold-hq` who can sign in to the Cloudflare account. One person today.
-- **Ends:** unknown
+- **Ends:** not set
 - **Set it:** `gh secret set CLOUDFLARE_DNS_WRITE_TOKEN --env dns --repo unfold-hq/unfold`
 - **Check it:** the `apply` job of the next push that changes `apps/site/ops/dns/`. It has no manual run.
 

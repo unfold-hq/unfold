@@ -16,7 +16,7 @@ You need Super Administrator rights in both accounts, access to the registrar of
 
 1. Look up where `unfoldhq.dev` is registered. If that is Cloudflare, read [moving a registration](https://developers.cloudflare.com/registrar/faq/) first: the registration moves by a separate request, the zone must already exist in the new account, and the domain cannot move again for 30 days.
 2. Create the account in the organisation's name, with a mailbox of the organisation. Require a second factor. Add every owner of `unfold-hq` as Super Administrator, and put the recovery codes in the shared vault.
-3. List what the old account holds for Unfold that this page does not name, and add it here.
+3. List what the old account holds for Unfold that this page does not name, and add it here. Check that nothing outside this repository still sets the Cloudflare secrets or writes the zone: [Credentials](credentials.md) says what does today, and it would put the old account's tokens back after the move.
 4. Export the zone's records in the old account, and add `unfoldhq.dev` to the new account with them. It stays pending until step 2.3, and serves nothing yet. The [DNS config](../../apps/site/ops/dns/dnsconfig.js) is the reference; Email Routing's own records are not in it and must not be copied.
 5. Create both sign-up databases in the new account, in the EU. The jurisdiction can only be set now ([ADR-0016](../adr/adr-0016-site-sign-ups-are-stored-in-cloudflare-d1-in-the-eu.md)):
 
