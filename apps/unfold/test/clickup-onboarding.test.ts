@@ -27,13 +27,13 @@ const repository = (key: string, repo: string, readiness: 'ready' | 'not_ready')
 const wiring = (): PloegConnections => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: [repository('shop', 'shop', 'ready'), repository('docs', 'docs', 'not_ready')], boards: [], unrouted: [], fetchedAt: clock().toISOString() });
 
 type Seen = { method: string; path: string; body: Record<string, unknown> | null };
-type Fake = { seen: Seen[]; states: string[]; answers: Map<string, { status: number; body?: unknown }>; bindings: Record<string, unknown>[]; targets: Record<string, unknown>[] | null; config: { url: string; tokenEnv: string } };
+type Fake = { seen: Seen[]; states: string[]; answers: Map<string, { status: number; body?: unknown }>; bindings: Record<string, unknown>[]; targets: Record<string, unknown>[] | null; alreadyHeld: boolean; config: { url: string; tokenEnv: string } };
 
 /** A fake Ploeg serving the connection and binding routes of Ploeg ADR-0195 and ADR-0186; `answers` overrides one `METHOD path` with a status and body. */
 async function fakePloeg(t: TestContext): Promise<Fake> {
   const env = `UNFOLD_CLICKUP_TEST_${randomBytes(6).toString('hex').toUpperCase()}`;
   process.env[env] = randomBytes(24).toString('hex');
-  const fake: Fake = { seen: [], states: [], answers: new Map(), bindings: [], targets: null, config: { url: '', tokenEnv: env } };
+  const fake: Fake = { seen: [], states: [], answers: new Map(), bindings: [], targets: null, alreadyHeld: false, config: { url: '', tokenEnv: env } };
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
@@ -46,6 +46,8 @@ async function fakePloeg(t: TestContext): Promise<Fake> {
     if (override) return reply(override.status, override.body);
     if (req.method === 'POST' && path === 'connection-flows') { fake.states.push(`state-${randomBytes(12).toString('hex')}`); return reply(201, { flow: { id: 'flow-1', method: body?.method, expiresAt: '2026-11-18T10:15:00Z', state: fake.states.at(-1) }, next: body?.method === 'oauth' ? { authorizeUrl: 'https://app.clickup.com/api?client_id=x&state=s' } : {} }); }
     if (req.method === 'POST' && path === 'connection-flows/complete') {
+      const replacing = fake.seen.findLast(entry => entry.path === 'connection-flows')?.body?.connection;
+      if (fake.alreadyHeld && !replacing) return reply(409, { error: { code: 'already_connected', message: 'That account is already a live connection.', connection: { id: 'clickup-unfold' } } });
       const own = body?.token === adaToken;
       return reply(201, { connection: { id: own ? 'clickup-ada' : 'clickup-unfold', kind: 'clickup', instance: 'clickup', method: body?.token ? 'token' : 'oauth', source: 'runtime', state: 'active', account: own ? { id: '7', login: 'Ada', email: 'ada@agency.example' } : { id: '42', login: 'unfold', email: 'unfold@agency.example' } } });
     }
@@ -360,12 +362,32 @@ test('a connection Ploeg holds but Unfold never recorded is listed with Adopt an
   assert.deepEqual(writes(fake).at(-1), { method: 'DELETE', path: 'tracker-connections/clickup-unfold', body: {} });
 });
 
-test('a connect Ploeg answers with 409 already_connected adopts the connection Ploeg names', async t => {
+test('a token pasted for an account Ploeg already holds replaces that connection’s token and keeps its id', async t => {
   const { clickup, fake } = await setup(t);
-  fake.answers.set('POST connection-flows/complete', { status: 409, body: { error: { code: 'already_connected', message: 'This account is already a live connection.', connection: { id: 'clickup-unfold' } } } });
+  fake.alreadyHeld = true;
   const kept = await clickup.connectWithToken(admin, { token: memberToken });
   assert.equal(kept.ploeg?.connection, 'clickup-unfold');
   assert.equal(kept.account, 'unfold');
+  const sent = writes(fake);
+  assert.deepEqual(sent.map(entry => entry.path), ['connection-flows', 'connection-flows/complete', 'connection-flows', 'connection-flows/complete']);
+  assert.equal(sent[2].body?.connection, 'clickup-unfold');
+  assert.deepEqual(sent[3].body, { state: fake.states[1], token: memberToken });
+});
+
+test('a token Ploeg will not put in place of the one it holds is refused, not reported as connected', async t => {
+  const { clickup, fake, connections } = await setup(t);
+  fake.answers.set('POST connection-flows/complete', { status: 409, body: { error: { code: 'already_connected', message: 'This account is already a live connection.', connection: { id: 'clickup-unfold' } } } });
+  await assert.rejects(clickup.connectWithToken(admin, { token: memberToken }), rejects('already_connected', 409));
+  assert.deepEqual(connections.connections(), []);
+});
+
+test('a ClickUp sign-in for an account Ploeg already holds adopts that connection, because its code is spent', async t => {
+  const { clickup, fake } = await setup(t);
+  fake.alreadyHeld = true;
+  await clickup.startOAuth(admin, 'sign-in-1');
+  const kept = await clickup.completeOAuth(admin, 'sign-in-1', 'code-1', fake.states[0]);
+  assert.equal(kept.ploeg?.connection, 'clickup-unfold');
+  assert.equal(writes(fake).length, 2);
 });
 
 test('the own-account check also matches the linked account’s immutable id when Unfold knows it', async t => {

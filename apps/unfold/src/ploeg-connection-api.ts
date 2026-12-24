@@ -9,8 +9,8 @@ export type PloegTrackerConnection = {
 };
 /** What starting a connection flow returns (Ploeg ADR-0195 section 3): the flow's `state`, kept by Unfold's server only, and where an OAuth flow sends the person. */
 export type PloegFlowStart = { flow: { id: string; method: string; expiresAt: string; state: string }; authorizeUrl?: string };
-/** One flow start: a pasted-token flow, or an OAuth flow that returns to `redirectUri`. */
-export type PloegFlowInput = { kind: string; instance: string; method: 'token' | 'oauth'; label: string; redirectUri?: string };
+/** One flow start: a pasted-token flow, or an OAuth flow that returns to `redirectUri`. With `connection` it replaces the credential of that connection, for the same account only (Ploeg ADR-0195 section 4). */
+export type PloegFlowInput = { kind: string; instance: string; method: 'token' | 'oauth'; label: string; redirectUri?: string; connection?: string };
 /**
  * One container a tracker connection reaches (Ploeg ADR-0196): ClickUp's Workspace, Space, Folder or List. `ref` is
  * what a deeper read takes as `parent`; only a `bindable` one can be bound. Its name is the tracker's text, kept under
@@ -138,7 +138,7 @@ export class HttpPloegConnectionApi implements PloegConnectionApi {
   }
 
   async startFlow(user: User, input: PloegFlowInput): Promise<PloegFlowStart> {
-    const data = object(await this.call(user, 'connection-flows', { method: 'POST', body: { port: 'tracker', kind: input.kind, instance: input.instance, method: input.method, label: input.label, ...(input.redirectUri ? { redirectUri: input.redirectUri } : {}) } }));
+    const data = object(await this.call(user, 'connection-flows', { method: 'POST', body: { port: 'tracker', kind: input.kind, instance: input.instance, method: input.method, label: input.label, ...(input.redirectUri ? { redirectUri: input.redirectUri } : {}), ...(input.connection ? { connection: input.connection } : {}) } }));
     const flow = object(data.flow);
     const next = data.next && typeof data.next === 'object' ? data.next as Record<string, unknown> : {};
     return { flow: { id: text(flow.id, 128), method: text(flow.method, 64), expiresAt: text(flow.expiresAt, 64), state: text(flow.state, 512) }, ...(typeof next.authorizeUrl === 'string' ? { authorizeUrl: text(next.authorizeUrl, 4096) } : {}) };

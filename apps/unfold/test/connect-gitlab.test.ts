@@ -21,7 +21,7 @@ const flowState = `st${randomBytes(16).toString('hex')}`;
 const secrets = [serviceToken, ownerToken, flowState];
 
 type Call = { method: string; url: string; body: Record<string, unknown> };
-type FakeOptions = { served?: boolean; refuseMethod?: string; refuseComplete?: string; mints?: boolean; refuseTarget?: string; inUse?: boolean };
+type FakeOptions = { served?: boolean; refuseMethod?: string; refuseComplete?: string; mints?: boolean; refuseTarget?: string; inUse?: boolean; alreadyHeld?: boolean };
 
 async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
   const calls: Call[] = [];
@@ -47,6 +47,7 @@ async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
     }
     if (req.method === 'POST' && path === 'connection-flows/complete') {
       if (options.refuseComplete) return refuse(422, options.refuseComplete, `GitLab refused ${String(body.token)}`);
+      if (options.alreadyHeld && !calls.findLast(call => call.url.endsWith('/connection-flows'))?.body.connection) return refuse(409, 'already_connected', 'That account is already a live connection.', { connection: { id: 'gitlab-acme' } });
       if (body.state === flowState && body.token === serviceToken) return send(200, { connection, replayed: false });
       return refuse(404, 'unknown_flow');
     }
@@ -321,6 +322,16 @@ test('from Ploeg 0.2.0-rc.131, an installation on another forge connects GitLab 
   const done = await gitlab.connect(gitlabAdmin, { method: 'token', token: serviceToken });
   assert.equal(done.connection.id, 'gitlab-acme');
   assert.deepEqual(sent, ['connection-flows', 'connection-flows/complete']);
+});
+
+test('a token pasted for a GitLab account Ploeg already holds replaces that connection’s token', async t => {
+  const { api, cookie, ploeg } = await live(t, { alreadyHeld: true });
+  const done = await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token: serviceToken } });
+  assert.equal(done.status, 201);
+  assert.equal(done.body.connection.id, 'gitlab-acme');
+  const flows = ploeg.writes();
+  assert.deepEqual(flows.map(call => call.body.connection ?? null), [null, null, 'gitlab-acme', null]);
+  assert.equal(flows[3].body.token, serviceToken);
 });
 
 test('a GitLab project refused for its webhook or the account’s role is shown with the fix', async t => {
