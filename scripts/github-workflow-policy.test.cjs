@@ -8,6 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { readYaml } = require('./yaml-documents.cjs');
+const { CREDENTIALS, CREDENTIAL_FIELDS, credentials } = require('./credentials.mjs');
 
 const root = path.resolve(__dirname, '..');
 const read = relative => readYaml(path.join(root, relative));
@@ -113,17 +114,22 @@ test('no workflow, action or image build pulls from Docker Hub, so CI needs neit
   }
 });
 
-test('the workflows use only the repository secrets the move names, the Cloudflare deploy token only in the site and documentation deploy jobs, the DNS write token only in the apply job of the dns environment, and the Renovate App only in Renovate', () => {
-  const allowed = ['AGENT_STANDARDS_MODEL_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_DNS_READ_TOKEN', 'CLOUDFLARE_DNS_WRITE_TOKEN', 'RENOVATE_APP_ID', 'RENOVATE_APP_PRIVATE_KEY'];
-  const used = new Set();
+test('the workflows read exactly the secrets the credentials page describes, the Cloudflare deploy token only in the site and documentation deploy jobs, the DNS write token only in the apply job of the dns environment, and the Renovate App only in Renovate', () => {
+  const secretsIn = value => [...JSON.stringify(value).matchAll(/secrets\.(\w+)/g)].map(match => match[1]);
+  assert.deepEqual([...new Set(secretsIn(workflows))].sort(), credentials(text(CREDENTIALS)).map(({ name }) => name).sort());
   for (const { file, name, job } of allJobs()) {
-    const secrets = [...JSON.stringify(job).matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]);
-    secrets.forEach(secret => used.add(secret));
+    const secrets = secretsIn(job);
     if (secrets.includes('CLOUDFLARE_API_TOKEN')) assert.ok((file === 'on_release_published.yml' && name.startsWith('site-')) || (file === 'on_docs_change.yml' && name === 'deploy'), `${file}: ${name} holds the deploy token`);
     if (secrets.includes('CLOUDFLARE_DNS_WRITE_TOKEN')) assert.ok(file === 'on_dns_change.yml' && name === 'apply' && job.environment === 'dns', `${file}: ${name} holds the DNS write token outside the dns environment's apply job`);
     if (secrets.some(secret => secret.startsWith('RENOVATE_APP_'))) assert.ok(file === 'on_renovate.yml' && name === 'renovate', `${file}: ${name} holds the Renovate App key`);
   }
-  assert.deepEqual([...used].filter(secret => !allowed.includes(secret)), []);
+});
+
+test('every secret on the credentials page says what it is for, what stops without it, who can replace it, how, and when it ends', () => {
+  for (const { name, fields } of credentials(text(CREDENTIALS))) {
+    assert.deepEqual(Object.keys(fields), CREDENTIAL_FIELDS, name);
+    assert.match(fields.Ends, /^(\d{4}-\d{2}-\d{2}|unknown|never|not set)$/, name);
+  }
 });
 
 test('Renovate runs on a schedule in GitHub Actions, on this repository alone, with a token scoped to it and a digest-pinned image', () => {

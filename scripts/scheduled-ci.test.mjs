@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { credentialExpiries, credentials } from './credentials.mjs';
 import { budgetExpiries, dueWithin, failureTitle, githubClient, issueAction, notGreen, overview, OVERVIEW_TITLE, report, repositoryExpiries, scheduledWorkflows, staleRenovate, vexExpiries, workflowFile } from './scheduled-ci.mjs';
 
 const repoUrl = 'https://github.com/unfold-hq/unfold';
@@ -142,15 +143,29 @@ test('only dates within thirty days, or already passed, are due', () => {
 test('the repository\'s own expiry files parse, and each date found is a real date', () => {
   const found = repositoryExpiries(root);
   assert.ok(found.some(expiry => expiry.file.endsWith('cve-budgets.yaml')), 'the budget file still has an until date, or this test should learn it has none');
-  for (const expiry of found) assert.ok(!Number.isNaN(new Date(`${expiry.date}T00:00:00Z`).getTime()), expiry.date);
+  for (const { date } of found.filter(expiry => expiry.date)) assert.ok(!Number.isNaN(new Date(`${date}T00:00:00Z`).getTime()), date);
 });
 
-function fixtureRepository(t) {
+test('a secret with an end date is due like any other date, one with an unknown end date is always due, and one that never ends or is not set is not', () => {
+  const page = '## The secrets\n\n### `A_TOKEN`\n\n- **For:** a: b\n- **Ends:** 2027-01-02\n\n### `B_TOKEN`\n\n- **Ends:** unknown\n\n### `C_ID`\n\n- **Ends:** never\n\n### `D_KEY`\n\n- **Ends:** not set\n';
+  assert.deepEqual(credentials(page)[0], { name: 'A_TOKEN', fields: { For: 'a: b', Ends: '2027-01-02' } });
+  const expiries = credentialExpiries(page, 'c.md');
+  assert.deepEqual(expiries, [
+    { file: 'c.md', date: '2027-01-02', what: 'the secret `A_TOKEN` ends' },
+    { file: 'c.md', what: 'the end date of the secret `B_TOKEN` is not on record' },
+  ]);
+  assert.deepEqual(dueWithin(expiries, new Date('2026-12-04T00:00:00Z')).map(expiry => expiry.what), ['the end date of the secret `B_TOKEN` is not on record', 'the secret `A_TOKEN` ends']);
+  assert.deepEqual(dueWithin(expiries, new Date('2026-12-02T00:00:00Z')).map(expiry => expiry.what), ['the end date of the secret `B_TOKEN` is not on record']);
+});
+
+function fixtureRepository(t, secretsPage = '### `A_ID`\n\n- **Ends:** never\n') {
   const directory = mkdtempSync(join(tmpdir(), 'scheduled-ci-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   mkdirSync(join(directory, '.github/workflows'), { recursive: true });
   mkdirSync(join(directory, 'apps/unfold/ops/security'), { recursive: true });
   mkdirSync(join(directory, 'apps/unfold/ops/vex/statements'), { recursive: true });
+  mkdirSync(join(directory, 'docs/operations'), { recursive: true });
+  writeFileSync(join(directory, 'docs/operations/credentials.md'), secretsPage);
   writeFileSync(join(directory, '.github/workflows/on_nightly.yml'), "name: '[Workflow] On Nightly'\n\non:\n  schedule:\n    - cron: '23 2 * * *'\n");
   writeFileSync(join(directory, '.github/workflows/on_push.yml'), "name: Push\n\non:\n  push:\n");
   writeFileSync(join(directory, 'apps/unfold/ops/security/cve-budgets.yaml'), 'images:\n  unfold-agent:\n    until: 2027-01-31\n');
@@ -175,6 +190,18 @@ test('the weekly overview opens its issue the first time and lists what needs at
   assert.match(created.body.body, /\[#12\]\(https:\/\/pr\/12\) chore\(deps\): update all \(20 days\)/);
   assert.match(created.body.body, /2027-01-02: 1 OpenVEX statement needs a re-review \(CVE-9\)/);
   assert.doesNotMatch(created.body.body, /2027-01-31/, 'a date 41 days out is not due yet');
+});
+
+test('the weekly overview lists a secret whose end date is not on record', async t => {
+  const directory = fixtureRepository(t, '### `A_TOKEN`\n\n- **Ends:** unknown\n');
+  const github = fakeGithub([
+    [/^GET \/actions\/workflows/, { workflow_runs: [{ conclusion: 'success' }] }],
+    [/^GET \/(pulls|issues)/, []],
+    [/^POST \/issues$/, { number: 41 }],
+  ]);
+  const result = await overview({ request: github.request, repoUrl, root: directory, now: new Date('2026-11-01T07:00:00Z') });
+  assert.deepEqual(result, { action: 'open', number: 41, attention: 1 });
+  assert.match(github.writes()[0].body.body, /- No date: the end date of the secret `A_TOKEN` is not on record, in \[`docs\/operations\/credentials\.md`\]/);
 });
 
 test('the weekly overview updates its one open issue, comments only when something needs attention, and lists a workflow GitHub does not know yet', async t => {

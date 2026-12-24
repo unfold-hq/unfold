@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { CREDENTIALS, credentialExpiries } from './credentials.mjs';
 
 export const OVERVIEW_TITLE = 'Weekly CI overview';
 export const RENOVATE_STALE_DAYS = 7;
@@ -117,12 +118,13 @@ export function repositoryExpiries(root) {
   return [
     ...budgetExpiries(readFileSync(join(root, CVE_BUDGETS), 'utf8')),
     ...readdirSync(vexDirectory).filter(file => file.endsWith('.json')).sort().flatMap(file => vexExpiries(readFileSync(join(vexDirectory, file), 'utf8'), relative(root, join(vexDirectory, file)))),
+    ...credentialExpiries(readFileSync(join(root, CREDENTIALS), 'utf8')),
   ];
 }
 
 export function dueWithin(expiries, now, days = EXPIRY_WINDOW_DAYS) {
   const limit = now.getTime() + days * DAY_MS;
-  return expiries.filter(expiry => new Date(`${expiry.date}T00:00:00Z`).getTime() <= limit).sort((a, b) => a.date.localeCompare(b.date));
+  return expiries.filter(({ date }) => !date || new Date(`${date}T00:00:00Z`).getTime() <= limit).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
 }
 
 const isoDay = date => date.toISOString().slice(0, 10);
@@ -133,8 +135,8 @@ export function overviewBody({ repoUrl, now, failing, renovate, expiring, runUrl
   lines.push(...(failing.length ? failing.map(item => `- **${item.name}** (\`${item.file}\`): ${item.url ? `[${item.conclusion}](${item.url}) on ${isoDay(new Date(item.at))}` : item.conclusion}`) : ['None.']), '');
   lines.push(`## Renovate pull requests open for more than ${RENOVATE_STALE_DAYS} days`, '');
   lines.push(...(renovate.length ? renovate.map(pull => `- [#${pull.number}](${pull.url}) ${pull.title} (${pull.ageDays} days)`) : ['None.']), '');
-  lines.push(`## Dates in the repository due within ${EXPIRY_WINDOW_DAYS} days`, '');
-  lines.push(...(expiring.length ? expiring.map(expiry => `- ${expiry.date}${expiry.date < isoDay(now) ? ' (passed)' : ''}: ${expiry.what}, in [\`${expiry.file}\`](${repoUrl}/blob/development/${expiry.file})`) : ['None.']), '');
+  lines.push(`## Dates in the repository due within ${EXPIRY_WINDOW_DAYS} days, or missing`, '');
+  lines.push(...(expiring.length ? expiring.map(expiry => `- ${expiry.date ?? 'No date'}${expiry.date < isoDay(now) ? ' (passed)' : ''}: ${expiry.what}, in [\`${expiry.file}\`](${repoUrl}/blob/development/${expiry.file})`) : ['None.']), '');
   return lines.join('\n');
 }
 
