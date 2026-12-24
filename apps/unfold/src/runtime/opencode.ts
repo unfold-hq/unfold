@@ -387,7 +387,8 @@ export class OpenCodeRuntime implements AgentRuntime {
     const name = error && typeof error === 'object' && 'name' in error ? error.name : undefined;
     const message = error && typeof error === 'object' && 'message' in error ? String(error.message ?? '') : '';
     const gateway = ['APIError', 'APICallError', 'ProviderAuthError', 'ModelNotFoundError'].includes(String(name));
-    const exhausted = gatewayError(0, `${String(name ?? '')}: ${message}`).kind === 'budget_exceeded';
+    const reported = message || (error as { data?: { message?: unknown } } | null)?.data?.message;
+    const exhausted = gatewayError(0, `${String(name ?? '')}: ${String(reported ?? '')}`).kind === 'budget_exceeded';
     return new RuntimeFailure(exhausted ? 'budget_exhausted' : gateway ? 'gateway_rejected' : 'harness_rejected', 'execution', 'accepted', undefined, message ? `${String(name ?? 'error')}: ${message.slice(0, 300)}` : undefined);
   }
 

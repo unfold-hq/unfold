@@ -13,6 +13,7 @@ const cases = [
   ['missing', 'missing_executable', 'workspace', 'not_submitted'],
   ['workspace-timeout', 'timeout', 'workspace', 'not_submitted'],
   ['provider', 'gateway_rejected', 'execution', 'accepted'],
+  ['budget', 'budget_exhausted', 'execution', 'accepted'],
   ['harness', 'harness_rejected', 'prompt', 'rejected'],
   ['connectivity', 'connectivity', 'runtime', 'not_submitted'],
   ['preflight-timeout', 'timeout', 'runtime', 'not_submitted'],
@@ -77,7 +78,8 @@ test('live failures persist actionable safe evidence, survive authenticated repl
         if (scenario === 'poll-disconnect') throw disconnected();
         return json({});
       }
-      if (path.endsWith('/message')) return json(submitted ? [{ info: { id: 'answer', role: 'assistant', error: { name: 'APIError', data: { message: privateText, responseBody: privateText, headers: { authorization: privateText } } } }, parts: [] }] : []);
+      const reported = scenario === 'budget' ? `Budget has been exceeded! Key=ploeg-run (sk-...3oOg) Current cost: 3.28, Max budget: 1.0. ${privateText}` : privateText;
+      if (path.endsWith('/message')) return json(submitted ? [{ info: { id: 'answer', role: 'assistant', error: { name: 'APIError', data: { message: reported, responseBody: privateText, headers: { authorization: privateText } } } }, parts: [] }] : []);
       return json([]);
     }) as typeof fetch;
     const runtime = new OpenCodeRuntime(config, workspaces, fetcher);
