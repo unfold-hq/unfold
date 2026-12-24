@@ -1,12 +1,17 @@
-/** Live sign-in and sign-out against the live-mode server, whose bootstrap account uses `password`: a failed attempt that keeps the account name, the phone layout, a session that expires mid-use, and a sign-out after which the next person never sees the previous person's Now page. */
+/** Live sign-in and sign-out against the live-mode server, whose bootstrap account uses `password`: a refused single sign-on that says why, a failed attempt that keeps the account name, the phone layout, a session that expires mid-use, and a sign-out after which the next person never sees the previous person's Now page. */
 export async function run({ page, live, password, assert, screenshot }) {
   const signIn = async () => {
     await page.getByRole('textbox', { name: 'Account name' }).fill('browser-operator');
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   };
-  await page.goto(`http://127.0.0.1:${live.server.address().port}`);
+  const address = `http://127.0.0.1:${live.server.address().port}`;
+  await page.goto(`${address}/?login_error=oidc_not_entitled`, { waitUntil: 'networkidle' });
+  assert.match(await page.getByRole('alert').innerText(), /in none of the groups this workbench admits/, 'the reason single sign-on refused somebody disappeared from the sign-in page');
+  assert.equal(new URL(page.url()).search, '');
+  await page.goto(address);
   await page.getByRole('heading', { name: 'Welcome back.' }).waitFor();
+  assert.equal(await page.getByRole('alert').count(), 0, 'an old refusal is still on the sign-in page');
   await screenshot('login');
   const reveal = page.getByRole('button', { name: 'Show password', exact: true });
   await page.getByLabel('Password', { exact: true }).fill('visible');

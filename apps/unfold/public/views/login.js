@@ -12,6 +12,7 @@ const returnKey = 'unfold.returnTo';
 
 let accountName = '';
 let invalid = false;
+let refusal = '';
 
 const act = (attribute, options) => button(options).replace(/^<(a|button) /, `<$1 ${attribute} `);
 
@@ -69,12 +70,13 @@ export function formPanel(error) {
   return `<section class="signin-panel"><div class="signin-card"><header class="signin-header"><h1 class="signin-title">Welcome back.</h1><p class="signin-subtitle">Sign in to your team’s workbench.</p></header>${expired}${sso}${form}</div></section>`;
 }
 
-/** Draws the sign-in page, with single sign-on first when configured, `error` when a sign-in failed and a note when the session expired. */
+/** Draws the sign-in page, with single sign-on first when configured, `error` when a sign-in failed and a note when the session expired. The reason single sign-on came back without a session stays until the person signs in, however often the page is drawn. */
 export async function renderLogin(error = '') {
   if (!state.authMethods) { try { state.authMethods = await (await fetch('/api/auth/methods', { credentials: 'same-origin' })).json(); } catch { state.authMethods = { local: true, oidc: null }; } }
   document.title = 'Sign in · Unfold';
   const params = new URLSearchParams(location.search);
-  if (params.get('login_error')) { error = error || loginFailure(params.get('login_error')); invalid = false; history.replaceState(null, '', `${location.pathname}${location.hash}`); }
+  if (params.get('login_error')) { refusal = loginFailure(params.get('login_error')); invalid = false; history.replaceState(null, '', `${location.pathname}${location.hash}`); }
+  error = error || refusal;
   if (!error) invalid = false;
   $('#app').innerHTML = `<main class="signin" id="main" tabindex="-1">${brandPanel()}${formPanel(error)}</main>`;
   const target = invalid || accountName ? $('#login-password') : state.authMethods.oidc ? null : $('#login-name');
@@ -83,6 +85,7 @@ export async function renderLogin(error = '') {
 
 async function signIn(data) {
   accountName = String(data.name || '');
+  refusal = '';
   try { await api('/api/login', { method: 'POST', body: JSON.stringify(data) }); state.sessionExpired = false; invalid = false; accountName = ''; await boot(); }
   catch (error) { invalid = error.status === 401 || error.status === 400; renderLogin(error.message); }
 }
