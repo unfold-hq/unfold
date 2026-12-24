@@ -612,7 +612,7 @@ test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled
   assert.match(html, /<th scope="row"><a href="#work\/41">Round &#60;totals&#62;<\/a>/);
   assert.match(html, /<td>Merged<\/td><td>05-10-2026<\/td><td class="num">US\$\s1,25<\/td><td class="num"><span class="subtle">—<\/span><\/td>/);
   assert.match(html, /<td>Accepted by silence<\/td><td>17-10-2026<\/td><td class="num">US\$\s2,25<\/td><td class="num">1 Run not reported<\/td>/);
-  assert.match(html, /<td>Open<\/td><td>Silent on 10-11-2026<\/td><td class="num">US\$\s0,00<\/td><td class="num">US\$\s0,20 · 1 Run<\/td>/);
+  assert.match(html, /<td>Open<\/td><td>10-11-2026 if nobody decides<\/td><td class="num">US\$\s0,00<\/td><td class="num">US\$\s0,20 · 1 Run<\/td>/);
   assert.match(html, /1 merged · 1 accepted by silence · 1 open · Token Charge base US\$\s3,50 · US\$\s0,20 unsettled/);
   assert.match(html, /Monday to Friday, less 1 configured date\./);
   assert.match(html, /nothing is charged, and Credits, the Delivery Fee and invoices are not built/);

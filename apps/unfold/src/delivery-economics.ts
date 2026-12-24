@@ -44,6 +44,9 @@ const amount = (value: unknown): value is number => typeof value === 'number' &&
 const rounded = (value: number): number => Math.round(value * 1e6) / 1e6;
 const changeRequested = (state: string | null | undefined): boolean => ['changes_requested', 'request_changes'].includes(String(state ?? '').toLowerCase());
 
+/** A Run that was cancelled while it waited for a worker. It cost nothing, so no figure counts it or asks for its cost. */
+export const neverStarted = (run: FactsRun): boolean => run.state === 'finished' && run.startedAt === null && !amount(run.usage?.costUsd);
+
 /**
  * A Run's spend: settled with its reported cost once it finished and holds no budget; unsettled while it runs or holds
  * budget, with the latest observed or reported cost; unknown when it finished without reporting a cost.
@@ -109,7 +112,7 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
     merged++; entry.merged++;
     if (item.truncated.runs) runsTruncated++;
     for (const run of item.runs) {
-      if (run.shiftId === null) continue;
+      if (run.shiftId === null || neverStarted(run)) continue;
       const spend = runSpend(run, item);
       if (spend.status === 'settled') { settled += spend.usd!; entry.settled += spend.usd!; continue; }
       if (spend.status === 'unsettled') { unsettledRuns++; entry.unsettled++; if (spend.usd !== null) unsettledUsd += spend.usd; }
