@@ -2,7 +2,7 @@ import { escape, safeUrl } from './dom.js';
 import { icon } from './icons.js';
 import { trackerName, trackerOr, taskIdText } from './tracker-registry.js';
 
-export { setTrackers, trackerOf, trackerName, trackerOr, taskIdText, openTaskLabel } from './tracker-registry.js';
+export { setTrackers, trackerOf, trackerName, trackerOr, taskIdText, openTaskLabel, commentsAnswerQuestions } from './tracker-registry.js';
 
 /**
  * The task a Work Item came from, as one chip: the tracker's name and the task's id, and, when `href` is allowed and

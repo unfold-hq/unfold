@@ -23,6 +23,9 @@ const internalProviders = new Set(['manual', 'ploeg']);
 const humanKey = /^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/;
 const machineKey = /^(?=[0-9a-f-]*[a-f])[0-9a-f-]{12,}$/i;
 
+/** Whether a tracker holds the task of `item`. Manual and agent-proposed Work Items exist only in Ploeg. */
+export function heldByTracker(item) { return !internalProviders.has(String(item?.provider ?? '').trim()); }
+
 /**
  * The tracker ticket a Work Item came from, as Ploeg's `work.Reference` writes it: `VIK-<id>` for a numbered Vikunja
  * task, `<provider>-<id>` for another numbered tracker, the key itself when it already is one (`DEMO-8`). Empty for

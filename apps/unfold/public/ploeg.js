@@ -1,5 +1,5 @@
 import { escape, safeUrl } from './core/dom.js';
-import { openTaskLabel, taskChip, taskIdText, trackerName, trackerOf, trackerOr } from './core/trackers.js';
+import { commentsAnswerQuestions, openTaskLabel, taskChip, taskIdText, trackerName, trackerOf, trackerOr } from './core/trackers.js';
 import { linkedSessionsMarkup } from './core/linked-sessions.js';
 import { linkedWorkMarkup } from './core/linked-handoff.js';
 import { icon } from './core/icons.js';
@@ -28,7 +28,7 @@ import { workPage } from './live/pages.js';
 import { containmentPanel, needsContainment } from './live/containment.js';
 import { progressTitle, reconcileDetail, sessionProgress } from './core/progress.js';
 import { askedForChanges, askedForChangesFate, askedForChangesTitle } from './core/session-outcome.js';
-import { effortText, termTitle, trackerReference } from './core/terms.js';
+import { effortText, heldByTracker, termTitle, trackerReference } from './core/terms.js';
 import { runTranscriptMarkup } from './run-transcript.js';
 import { workActionsMarkup } from './action-log.js';
 import { defaultLogView, logViewerMarkup, podLabels } from './run-log-view.js';
@@ -666,7 +666,7 @@ function evidenceLine(run, reason) {
 }
 
 function steps(entries) {
-  return `<ol class="work-steps">${entries.map(entry => `<li><p>${entry.text}</p>${entry.actions.length ? `<div class="work-step-actions">${entry.actions.join('')}</div>` : ''}${entry.note ? `<p class="meta work-step-note">${entry.note}</p>` : ''}</li>`).join('')}</ol>`;
+  return `<ol class="work-steps">${entries.map(entry => `<li>${entry.text ? `<p>${entry.text}</p>` : ''}${entry.actions.length ? `<div class="work-step-actions">${entry.actions.join('')}</div>` : ''}${entry.note ? `<p class="meta work-step-note">${entry.note}</p>` : ''}</li>`).join('')}</ol>`;
 }
 
 function whatYouCanDo(body) {
@@ -727,7 +727,7 @@ export function decisionPlan(detail, model, reason) {
   if (question) primary = { kind: 'answer', html: ui.button({ label: 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) };
   const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : reason.variant === 'clone_failed' ? undefined : reasonLinks[reason.code];
   const main = { text: escape(answered.length && !model.canWrite ? 'Only a member who may restart work can continue it here.' : answered.length ? resume?.ready ? `Resume it. Ploeg reopens Round ${resume.fromRound} with your answer: up to ${money(resume.roundCapUsd)} for this Round, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : 'Start it again. Its next Runs read your answer.' : reason.fix), actions: [] };
-  const requeue = { text: escape(reason.requeue), actions: [] };
+  const requeue = { text: escape(heldByTracker(item) ? reason.requeue : ''), actions: [] };
   const entries = [];
   if (warning) entries.push({ text: escape(warning.fix), actions: [control('tracker')].filter(Boolean) });
   const trackerEntry = warning ? entries[0] : prKind === 'tracker' ? main : requeue;
@@ -740,18 +740,18 @@ export function decisionPlan(detail, model, reason) {
   if (retry && !primary) primary = { kind: 'retry', html: retry };
   const trackerHtml = control('tracker');
   if (trackerHtml) requeue.actions.push(trackerHtml);
-  if (question) requeue.text = escape(`Or answer in ${trackerOr(item.provider, 'the tracker')} and assign the task to the Team again there.`);
-  if (retry && answered.length) requeue.text = escape(`${resume?.ready ? 'Or start over from Round 1.' : 'Press Try again.'}${item.provider === 'manual' ? '' : ` Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`}`);
-  else if (retry) requeue.text = escape(item.provider === 'manual' ? 'Then press Try again.' : `Then press Try again. Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`);
+  if (question) requeue.text = commentsAnswerQuestions(item.provider) ? escape(`Or answer in a comment in ${trackerOr(item.provider)} and assign the task to the Team again there.`) : '';
+  if (retry && answered.length) requeue.text = escape(`${resume?.ready ? 'Or start over from Round 1.' : 'Press Try again.'}${!heldByTracker(item) ? '' : ` Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`}`);
+  else if (retry) requeue.text = escape(!heldByTracker(item) ? 'Then press Try again.' : `Then press Try again. Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`);
   entries.push(requeue);
-  if (!linked && !question) {
+  if (!linked && !question && heldByTracker(item)) {
     const key = trackerReference(item) ? String(item.externalId ?? '').trim() : '';
     const where = trackerOr(item.provider, trackerOf(item.provider)?.fixture ? 'the demo tracker' : 'its tracker');
     trackerEntry.actions.unshift(`<span class="work-find">Find <strong class="mono">${escape(key || `#${item.id}`)}</strong> in ${escape(where)}</span>`);
     if (key) trackerEntry.actions.splice(1, 0, ui.button({ label: `Copy ${key}`, icon: 'copy', variant: 'secondary', action: 'work-copy-ref', data: { value: key } }));
   }
   if (retry) requeue.actions.unshift(retry);
-  return { entries, primary: primary?.html || '' };
+  return { entries: entries.filter(entry => entry.text || entry.actions.length), primary: primary?.html || '' };
 }
 
 /** The session that drives this Work Item, newest first, from the sessions Unfold runs for the person. */
@@ -796,7 +796,7 @@ function needsYouBox(detail, model, reason, plan) {
   const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
   const why = [`<p class="work-decision-sentence">${escape(sentBack ? `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(driving)}` : answered.length ? 'The agent’s question has an answer, but the work has not continued.' : reason.sentence)}</p>`];
   if (answered.length) why.push(answeredMarkup(answered));
-  if (question) why.push(questionMarkup(question, { canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail) }));
+  if (question) why.push(questionMarkup(question, { canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail), commentsIn: commentsAnswerQuestions(detail.item.provider) ? trackerOr(detail.item.provider) : '' }));
   if (reason.headline && !answered.length && !(question && overlaps(question.text, reason.headline.split(' — ').at(-1))) && !evidence.some(run => overlaps(evidenceText(run, reason), reason.headline.split(' — ').at(-1)))) why.push(quote(reason.headline, event?.at));
   const shift = latestShift(detail);
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);

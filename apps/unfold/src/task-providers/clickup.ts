@@ -60,6 +60,7 @@ export const clickup: TaskProviderAdapter = {
   label: 'ClickUp',
   descriptionFormat: 'markdown',
   idMark: '#',
+  commentsAnswerQuestions: true,
   markPrefix: 'CU-',
   priorities: { names: ['', 'urgent', 'high', 'normal', 'low'], oneIsHighest: true },
   linkedAccount: 'clickup',
