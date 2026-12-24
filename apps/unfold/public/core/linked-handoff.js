@@ -158,11 +158,11 @@ export function digestMarkup(digest) {
   return `<div class="stat-row linked-digest-stats">${tiles}</div>${digest.truncated ? '<p class="meta">Only your most recent sessions are counted.</p>' : ''}`;
 }
 
-/** The live check under a brief: its length and whether it names acceptance conditions, as the Start lane judges a task. */
-export function briefCheck(brief) {
+/** The live check under a brief: its length and whether it names acceptance conditions, as the Start lane judges a task. `action` is what Add a Done when list runs. */
+export function briefCheck(brief, { action } = { action: 'linked-start-done-when' }) {
   const glyph = fact => fact.ok === true ? icon('check') : fact.ok === false ? icon('x-circle') : icon('help-circle');
   const facts = briefFacts(brief);
-  const doneWhen = facts.some(fact => fact.ok === null) ? ` ${button({ label: 'Add a Done when list', icon: 'plus', variant: 'ghost', size: 'xs', action: 'linked-start-done-when' })}` : '';
+  const doneWhen = facts.some(fact => fact.ok === null) ? ` ${button({ label: 'Add a Done when list', icon: 'plus', variant: 'ghost', size: 'xs', action })}` : '';
   return `<ul class="sheet-facts">${facts.map(fact => `<li data-ok="${fact.ok === null ? 'unknown' : fact.ok}"><span class="sheet-fact-mark" aria-hidden="true">${glyph(fact)}</span><span>${escape(fact.text)}</span></li>`).join('')}</ul>${doneWhen}`;
 }
 

@@ -22,6 +22,7 @@ import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuesti
 import { detailReason, retryable } from '../core/reasons.js';
 import { retryMarkup, retryNotice } from '../start.js';
 import { attachSession, sessionParts } from './session.js';
+import { startWorkButton } from './start-work.js';
 import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
 import { tracksRangeEvent } from '../core/time-cursor.js';
@@ -138,7 +139,7 @@ function shellOptions(current) {
   const title = 'Work';
   const subtitle = 'Work Items of your Teams by lane. Open one to see why it waits and what to do.';
   const actions = workRefreshButton(current);
-  if (!current.detailId) return { title, subtitle, actions };
+  if (!current.detailId) return { title, subtitle, actions: `${actions}${startWorkButton()}` };
   const item = current.detail?.item;
   return { title, subtitle, actions, documentTitle: item ? tabTitle(item) : undefined, back: { label: laneBackLabel(current.lanePending ? '' : current.lane), href: current.listHref }, breadcrumbs: [{ label: 'Work', href: current.listHref }, { label: item ? workItemRef(item) : `#${current.detailId}` }] };
 }

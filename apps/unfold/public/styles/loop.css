@@ -503,3 +503,37 @@
   margin: 0;
   min-width: 0;
 }
+
+.start-work :is(input:not([type="file"]), select, textarea) {
+  width: 100%;
+}
+
+.start-work-facts {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.start-work > #start-work-failure:not(:empty) {
+  padding: 0 var(--space-5) var(--space-3);
+}
+
+.start-work-files {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.start-work-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.start-work-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
