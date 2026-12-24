@@ -114,7 +114,7 @@ export type PloegConnectionRepository = { key: string; label: string | null; for
 /** An Unfold task source that shows a board's tasks, and whether its Ploeg target is one the board routes to. */
 export type PloegConnectionSource = { id: string; name: string; target: string; routed: boolean };
 /** A tracker board Ploeg routes (Ploeg ADR-0129), with its tracker webhook, whether each Team's tracker user can see it, and the Unfold task sources that show it. */
-export type PloegConnectionBoard = { tracker: string; name: string; projectId: string | null; team: string | null; repository: string | null; default: string | null; allow: string[]; webhook: 'present' | 'missing' | 'unreadable' | 'unresolved' | 'unchecked'; teams: { team: string; assignees: { username: string; shared: boolean | null }[] }[]; sources: PloegConnectionSource[] };
+export type PloegConnectionBoard = { tracker: string; name: string; projectId: string | null; team: string | null; repository: string | null; default: string | null; allow: string[]; webhook: 'present' | 'undelivered' | 'missing' | 'unreadable' | 'unresolved' | 'unchecked'; teams: { team: string; assignees: { username: string; shared: boolean | null }[] }[]; sources: PloegConnectionSource[] };
 /** How every board and repository is wired. `supported` is false for a Ploeg that predates the connections read; `unrouted` lists the Unfold task sources that hand work to Ploeg on a board Ploeg does not route. */
 export type PloegConnections = { demo: boolean; supported: boolean; checkedAt: string | null; eventWindowDays: number; repositories: PloegConnectionRepository[]; boards: PloegConnectionBoard[]; unrouted: { id: string; name: string; provider: string; project: string }[]; fetchedAt: string };
 /** A board Ploeg routes from its static file, with the repositories it routes to: the pinned or default one first, then the allowed ones. */
@@ -350,7 +350,7 @@ function routeRefusal(value: unknown): Omit<PloegRefusal, 'board' | 'url' | 'lin
   return { provider: field(data.provider, 128), externalId: field(data.externalId, 256), externalScope: field(data.externalScope, 512), team: field(data.team, 128), title: field(data.title, 4096), labels: array(data.labels, entry => field(entry, 512), 200), code: (refusalCodes as string[]).includes(code) || (refusalCodesAhead as string[]).includes(code) ? code as PloegRefusalCode : 'unclassified', reason: field(data.reason, 4096), allowedLabels: array(data.allowedLabels, entry => field(entry, 512), 200), refusedAt: timestamp(data.refusedAt) };
 }
 const readinessValues: PloegConnectionRepository['readiness'][] = ['ready', 'not_ready', 'unknown'];
-const webhookValues: PloegConnectionBoard['webhook'][] = ['present', 'missing', 'unreadable', 'unresolved', 'unchecked'];
+const webhookValues: PloegConnectionBoard['webhook'][] = ['present', 'undelivered', 'missing', 'unreadable', 'unresolved', 'unchecked'];
 function known<T extends string>(value: unknown, values: T[], fallback: T): T { const text = field(value, 64); return (values as string[]).includes(text) ? text as T : fallback; }
 function connectionRepository(value: unknown): PloegConnectionRepository {
   const data = record(value);
