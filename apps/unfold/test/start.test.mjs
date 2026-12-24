@@ -349,7 +349,7 @@ test('every Unstick row offers the buttons its reason names, and an infrastructu
   const primary = id => row(id).match(/<span class="now-action-primary"[^>]*>([\s\S]*?)<\/span><span class="now-action-links"/)[1];
   const links = id => row(id).match(/<span class="now-action-links"[^>]*>([\s\S]*?)<\/span><\/div>$/)[1];
 
-  assert.match(row('60'), /Last Run: The machine running the Run failed \(builder, Round 1\) · 2 failed Runs lately/);
+  assert.match(row('60'), /Last Run: Infrastructure stopped the Run \(builder, Round 1\) · 2 failed Runs lately/);
   assert.match(row('60'), /<span class="now-why now-wrap now-fail-why" data-private>pod evicted: the node ran out of memory\.<\/span>/, 'one sentence of why it failed, wrapped');
   assert.match(primary('60'), /href="#status"[\s\S]*Check Status/, 'infrastructure failures lead with Status');
   assert.match(links('60'), /class="button ghost sm"[^>]*data-action="loop-retry" data-id="60"/, 'Try again stays, as a secondary button');

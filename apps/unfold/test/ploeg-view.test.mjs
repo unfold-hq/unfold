@@ -516,6 +516,22 @@ test('a Work Item whose Runs all wait for a worker never reads as running', () =
   assert.doesNotMatch(decisionBox(html), /Round 1 is running|Running now/);
 });
 
+test('a waiting Work Item says what its earlier attempts failed on, and stops saying that nothing is needed once they repeat', () => {
+  const [waiting, view] = waitingDetail('leased', 2);
+  const [pending] = waiting.runs;
+  const refused = id => ({ ...pending, id, state: 'finished', outcome: 'failed', failureReason: 'infra_node', summary: 'could not mint a push credential', startedAt: '2026-09-20T09:50:00Z', finishedAt: `2026-09-20T09:5${id}:00Z` });
+  const boxAfter = (...runs) => decisionBox(detailMarkup({ ...waiting, runs: [pending, ...runs] }, view));
+  assert.match(boxAfter(refused('1')), /The last attempt failed\. Cause: no access to the forge\. Ploeg retries it automatically\./);
+  assert.match(boxAfter(refused('1')), /Nothing is needed now\./);
+  assert.match(boxAfter(refused('1'), refused('2'), refused('3')), /3 attempts failed\. Cause: /);
+  assert.doesNotMatch(boxAfter(refused('1'), refused('2'), refused('3')), /Nothing is needed now/);
+  assert.doesNotMatch(boxAfter({ ...refused('1'), role: 'implementer' }), /attempt failed/, 'another Role’s failure is not this Run’s');
+  const between = detailMarkup({ ...waiting, runs: [refused('1'), refused('2'), refused('3')] }, view);
+  assert.match(between, /id="work-status-headline">Between Runs</);
+  assert.match(decisionBox(between), /No Run works on this right now\. Ploeg opens the next one by itself\.[\s\S]*3 attempts failed\. Cause: /);
+  assert.doesNotMatch(decisionBox(between), /is running|Running now/);
+});
+
 test('work no worker picks up says how long it waits and who can help, instead of that nothing is needed', () => {
   for (const state of ['leased', 'queued']) {
     const box = decisionBox(detailMarkup(...waitingDetail(state, 25)));

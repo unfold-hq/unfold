@@ -615,6 +615,8 @@ function heldDetail(detail, shift, reason) {
   return { sentence: parts.join(' '), fix, action: `${fix} ${reason.requeue}` };
 }
 
+const killedWriters = (detail, shift) => (detail.runs || []).filter(entry => entry.writes && (!shift?.id || entry.shiftId === shift.id) && failureReason(entry.failureReason)?.infra).length;
+
 /**
  * The detail-level reason: the list reason, with the same `code` and `chip` as every list shows, refined with what the
  * detail shows. It carries Ploeg's own sentence from the latest `work_item.needs_human` event as a quote (`headline`,
@@ -643,7 +645,7 @@ export function detailReason(detail) {
   const closeReason = shift?.closeReason ?? '';
   const run = relevantRun(detail, reason, closeReason);
   if (reason.code === 'writing_run_killed_repeatedly' && !(number(item.infraFailures) && item.infraFailures > 0)) {
-    const killed = (detail.runs || []).filter(entry => entry.writes && (!shift?.id || entry.shiftId === shift.id) && failureReason(entry.failureReason)?.infra).length;
+    const killed = killedWriters(detail, shift);
     if (killed > 1) reason = { ...reason, sentence: sentenceFor(reason.code, '', { ...item, infraFailures: killed }) };
   }
   if ((reason.code === 'unknown' || reason.code === 'operator_stopped') && headline) {
@@ -663,6 +665,13 @@ export function detailReason(detail) {
   }
   if (reason.code === 'budget_held') reason = { ...reason, ...heldDetail(detail, shift, reason) };
   let variant = null;
+  const fault = reason.code === 'writing_run_killed_repeatedly' ? runFailure(run) : null;
+  if (fault?.remedy) {
+    variant = 'forge_fault';
+    headline = null;
+    const count = number(item.infraFailures) && item.infraFailures > 0 ? item.infraFailures : killedWriters(detail, shift);
+    reason = { ...reason, sentence: `Not the Work Item’s fault: ${fault.label.replace(/^The /, 'the ')}${count > 1 ? ` ${count} times` : ''}, so the work was never really tried.`, fix: fault.remedy, action: `${fault.remedy} ${reason.requeue}` };
+  }
   const cancelled = reason.code === 'ci_not_passed' ? ciCancelled(headline) : null;
   if (cancelled) {
     variant = 'ci_cancelled';
@@ -690,7 +699,7 @@ export function detailReason(detail) {
     variant,
     cause: clone,
     headline,
-    run: run ? { id: run.id, role: run.role, round: run.round, text: run.stuckReason || run.summary || '', failure: failureReason(run.failureReason) } : null,
+    run: run ? { id: run.id, role: run.role, round: run.round, text: run.stuckReason || run.summary || '', failure: runFailure(run) } : null,
   };
   const attempt = (detail.runs || []).filter(entry => !shift?.id || !entry.shiftId || entry.shiftId === shift.id).sort(newestFirst);
   return { ...refined, caution: retryable(refined) ? retryCaution(refined, failedRunsFault(attempt)) : '' };

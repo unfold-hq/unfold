@@ -888,6 +888,22 @@ function slowStartNote(detail, now) {
   return wait !== null && wait > slowStartSeconds ? `No worker has picked this up for ${duration(wait)}. ${slowStartAdvice}` : '';
 }
 
+const repeatedFailures = 3;
+
+function betweenRuns(detail) {
+  return detail.item.state === 'leased' && detail.runs.length > 0 && detail.runs.every(run => run.state === 'finished');
+}
+
+function failedStarts(detail) {
+  const finished = detail.runs.filter(run => run.state === 'finished').sort(newestFirst);
+  const next = waitingRuns(detail)[0] ?? (betweenRuns(detail) ? finished[0] : null);
+  if (!next) return { count: 0, note: '' };
+  const tried = finished.filter(run => run.shiftId === next.shiftId && run.round === next.round && run.role === next.role);
+  const failed = tried.filter(run => runFailure(run)?.infra);
+  if (!failed.length || failed[0] !== tried[0]) return { count: 0, note: '' };
+  return { count: failed.length, note: `${failed.length === 1 ? 'The last attempt failed' : `${failed.length} attempts failed`}. ${failureNote(runFailure(failed[0]))}` };
+}
+
 function blockerList(blockers) {
   const rows = blockers.map(blocker => {
     const title = escape(blocker.title || blocker.externalId);
@@ -904,9 +920,12 @@ function statusBox(detail, model) {
   if (item.state === 'leased') {
     const lines = running.length ? running.map(run => `<li class="work-evidence" data-tone="${run.state === 'running' ? 'live' : 'neutral'}"><span class="work-evidence-icon" aria-hidden="true">${run.state === 'running' ? '<span class="live-dot"></span>' : icon('clock')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(run.state === 'running' ? `running${run.startedAt ? ` for ${duration(runSeconds(run, model.now)) || 'a moment'}` : ''}` : 'waiting for a worker')}</p></div>${runJump(run)}</li>`).join('') : '';
     const waiting = waitingRuns(detail).length > 0;
+    const between = betweenRuns(detail);
+    const starts = failedStarts(detail);
+    const alarming = Boolean(slow) || starts.count >= repeatedFailures;
     const lease = item.lease?.renewedAt ? `<p class="meta">The worker last checked in ${ui.timeAgo(item.lease.renewedAt)}.</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : shift ? `Round ${shift.round} is running.` : 'An agent is working on it.')}</p>${lines ? `<ul class="work-evidence-list">${lines}</ul>` : ''}${lease}</div>${whatYouCanDo(`<p>${escape(slow || 'Nothing is needed now. This page refreshes itself while live updates are on.')}${model.canCancel ? ` ${escape('Cancel the Work Item to stop its Runs.')}` : ''}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
-    return ui.card({ id: 'work-decision', region: true, title: waiting ? 'Waiting for a worker' : 'Running now', icon: waiting ? 'clock' : 'activity', tone: slow ? 'attention' : waiting ? '' : 'live', level: 3, body });
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : between ? 'No Run works on this right now. Ploeg opens the next one by itself.' : shift ? `Round ${shift.round} is running.` : 'An agent is working on it.')}</p>${lines ? `<ul class="work-evidence-list">${lines}</ul>` : ''}${starts.note ? `<p>${escape(starts.note)}</p>` : ''}${lease}</div>${whatYouCanDo(`<p>${escape(slow || `${alarming ? '' : 'Nothing is needed now. '}This page refreshes itself while live updates are on.`)}${model.canCancel ? ` ${escape('Cancel the Work Item to stop its Runs.')}` : ''}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
+    return ui.card({ id: 'work-decision', region: true, title: waiting ? 'Waiting for a worker' : between ? 'Between Runs' : 'Running now', icon: waiting || between ? 'clock' : 'activity', tone: alarming ? 'attention' : waiting || between ? '' : 'live', level: 3, body });
   }
   if (item.state === 'queued' || item.state === 'ingested') {
     const blockers = blockersOf(item);
@@ -1590,6 +1609,7 @@ function statusHeadline(detail, reason, plan) {
   }
   const waiting = waitingRuns(detail);
   if (waiting.length) return `Waiting for a worker · ${waiting[0].role || 'Agent'}${waiting[0].round ? ` in Round ${waiting[0].round}` : ''}`;
+  if (betweenRuns(detail)) return 'Between Runs';
   return state.heading || state.label;
 }
 

@@ -593,8 +593,8 @@ test('the infrastructure step is said once per Work Item, naming each failure wh
   const runs = [run({ id: '40', outcome: 'failed', failureReason: 'lease_lost' }), run({ id: '39', outcome: 'failed', failureReason: 'infra_node' }), run({ id: '38', outcome: 'failed', failureReason: 'lease_lost' })];
   const html = runsMarkup({ runs, filter: {}, demo: false }, [], helpers, now);
   assert.equal([...html.matchAll(/Not the agent’s fault/g)].length, 2, 'once in the table and once in the cards');
-  assert.match(html, /<span class="runs-next">Not the agent’s fault: the worker stopped responding \(2 Runs\), the machine running the Run failed \(1 Run\)\. It retries automatically\. If it keeps happening, check the nodes and images\.<\/span>/);
-  assert.equal([...html.matchAll(/<span class="runs-note" data-tone="severe">The machine running the Run failed<\/span>/g)].length, 2, 'each failed row and card keeps its short label');
+  assert.match(html, /<span class="runs-next">Not the agent’s fault: the worker stopped responding \(2 Runs\), infrastructure stopped the Run \(1 Run\)\. It retries automatically\. If it keeps happening, read what the Run reported: it names the machine, the image or the forge\.<\/span>/);
+  assert.equal([...html.matchAll(/<span class="runs-note" data-tone="severe">Infrastructure stopped the Run<\/span>/g)].length, 2, 'each failed row and card keeps its short label');
 });
 
 test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled spend, and the demo shows no amounts', () => {

@@ -126,7 +126,7 @@ test('a failure reads as its cause, and only a live Work Item is said to retry',
   assert.equal(failureNote('timeout'), 'Cause: the harness time limit. Split the ticket or raise the timeout.', 'agent-side failures never promise a retry');
   assert.equal(failureNote('idle'), 'Cause: the harness printed nothing and made no model call for its idle timeout. Read its log tail. A hung command or an unanswered prompt is the usual cause. Raising the idle timeout only delays the stop.', 'silence is not advised as a time limit');
   assert.equal(failureNote(null), '');
-  assert.equal(failureReasons.infra_node.action, 'It retries automatically. If it keeps happening, check the nodes and images.', 'owner and action stay for existing callers');
+  assert.equal(failureReasons.infra_node.action, 'It retries automatically. If it keeps happening, read what the Run reported: it names the machine, the image or the forge.', 'owner and action stay for existing callers');
   assert(Object.values(failureReasons).every(meta => meta.cause && typeof meta.retries === 'boolean' && meta.next));
   assert(Object.values(failureReasons).every(meta => meta.retries === meta.infra), 'only infrastructure failures are retried by Ploeg');
 });
@@ -143,6 +143,21 @@ test('a Run an ACP watchdog stopped reads as an agent that stopped responding, w
   }
   assert.deepEqual(runFailureText({ failureReason: 'agent_error', summary: 'acp idle watchdog stopped the agent: no protocol activity for 10m0s', stuckReason: tail }), { reason: 'no protocol activity for 10m0s after 29 events | last agent message: still reading', output: 'npm WARN deprecated', outputLabel: 'Last lines it printed' });
   assert.deepEqual(runFailureText({ failureReason: 'agent_error', summary: 'acp prompt wall stopped the agent: the turn ran past 45m0s', stuckReason: 'prompt ran past 45m0s' }), { reason: 'prompt ran past 45m0s', output: '', outputLabel: 'Last lines it printed' });
+});
+
+test('a Run the forge kept from starting names the forge, not the machine', () => {
+  const read = summary => runFailure({ failureReason: 'infra_node', summary });
+  const silent = read("could not clone the repository, because the forge did not answer: fatal: unable to access 'http://forge.example/acme/shop.git/'");
+  assert.equal(silent.label, 'The forge did not answer');
+  for (const summary of ['could not mint a push credential', 'could not mint a read credential: HTTP 401', 'could not record a push credential', 'could not check target readiness: could not read acme/shop from forge "forgejo": HTTP 401']) {
+    const closed = read(summary);
+    assert.equal(closed.label, 'Ploeg could not get into the forge', summary);
+    assert.match(failureNote(closed), /Ploeg retries it automatically\. If it keeps happening, check that the forge is up and still accepts the password, token or App/);
+    assert.doesNotMatch(failureNote(closed), /node|image/);
+  }
+  assert.deepEqual([silent.key, silent.infra], ['infra_node', true], 'the failure reason stays infra_node');
+  assert.equal(read('exec run was terminated mid-run (pod shutdown)'), failureReason('infra_node'));
+  assert.equal(runFailure({ failureReason: 'agent_error', summary: 'could not mint a push credential' }), failureReason('agent_error'));
 });
 
 test('other agent_error Runs and other failures keep their table wording', () => {
