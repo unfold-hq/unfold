@@ -116,7 +116,7 @@ Then set up [backups](self-host-the-whole-stack.md#10-back-up) before you rely o
 | Connecting accounts, registering repositories and binding Lists | On, for the administrators' group only | They are what an administrator does on the screen |
 | Credentials people connect | In the namespace `unfold-connections`, or in OpenBao | Ploeg writes them; neither Unfold nor an agent reads them |
 | Spending | One budget per task and one cap per day for the Team | Ploeg starts nothing over it |
-| Workers | A CronJob that looks for work every two minutes | It needs no KEDA |
+| Workers | A CronJob that looks for work every minute | It needs no KEDA |
 | Network | Agents reach the gateway and the forge. With a forge on the internet, that is every public address on its port | A NetworkPolicy knows no host names. A Service or an IP address in the file gives a rule for that one alone |
 
 Every other value keeps the chart's default. [ADR 0077](../../apps/unfold/docs/adrs/0077-one-settings-file-becomes-the-helm-values-of-a-fresh-installation.md) records the reasons.
