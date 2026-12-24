@@ -42,7 +42,7 @@ test('Settings shows three sections, and the pages of the section a person is in
 
 test('a page that opens from another page keeps that section marked', () => {
   const current = view => settingsNavMarkup(view, { admin: true, intake: false }).match(/aria-current="true">([^<]+)</)?.[1];
-  assert.deepEqual(['connect-clickup', 'connect-github', 'connect-gitlab', 'task-setup'].map(current), Array(4).fill('Connections'));
+  assert.deepEqual(['connect-clickup', 'connect-forge', 'task-setup'].map(current), Array(3).fill('Connections'));
   assert.deepEqual(['card-identity', 'designer'].map(current), Array(2).fill('You'));
 });
 

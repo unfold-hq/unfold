@@ -11,8 +11,8 @@ import type { User } from './types.ts';
 export type FlowMethod = 'github_app_manifest' | 'github_app_installation';
 /** A connection app Ploeg holds (Ploeg ADR-0195 section 1): a GitHub App it created from a manifest. Never a secret. */
 export type ConnectionApp = { id: string; slug: string; owner: string | null };
-/** A forge connection as Ploeg reports it, with the vendor account by its display login only, and whether Ploeg can mint a Run's credential through it (null when Ploeg does not say). */
-export type ForgeConnection = { id: string; kind: string; instance: string; method: string; source: 'runtime' | 'static'; state: string; invalidReason: string | null; account: string | null; canMint: boolean | null };
+/** A forge connection as Ploeg reports it, with the vendor account by its display login only, the connection app it was installed from, and whether Ploeg can mint a Run's credential through it (null when Ploeg does not say). */
+export type ForgeConnection = { id: string; kind: string; instance: string; method: string; source: 'runtime' | 'static'; state: string; invalidReason: string | null; account: string | null; app: string | null; canMint: boolean | null };
 /** One repository a forge connection's grant reaches (Ploeg ADR-0193 section 3), and whether Ploeg already registered it. */
 export type GrantedRepository = { repository: string; private: boolean; canWrite: boolean; registered: boolean; key: string | null; stored: boolean };
 /** One check of a dry run or a registration, as Ploeg reported it. */
@@ -27,14 +27,18 @@ export type TargetOutcome = {
 /** Whether an installation that already pushes to another forge blocks this one, and the Ploeg record and release that lift it. */
 export type SecondForge = { forges: string[]; unread: boolean; waitsFor: { record: string; release: string | null } } | null;
 /** An Integration Account Unfold stored for a forge connection made from the screen: the Ploeg connection id and the state Ploeg last reported. */
-export type ForgeAccount = { id: string; connection: string; account: string | null; state: string; createdAt: string; createdBy: string };
+export type ForgeAccount = { id: string; connection: string; account: string | null; group?: string; state: string; createdAt: string; createdBy: string };
+/** A repository of this forge people added from the screen, by its path on the forge, and the Ploeg connection it goes through. */
+export type AddedRepository = { id: string; repository: string; connection: string };
+/** One thing Ploeg left at the forge when it removed a connection (Ploeg ADR-0195 `leftAtVendor`), such as a service account, a token it could not revoke or an App installation. */
+export type LeftAtForge = { kind: string; id: string; url: string | null };
 /** `GET /api/onboarding/github`: whether this Ploeg serves the steps, the apps and connections it holds, and what Unfold stored. */
 export type GithubOverview = {
   demo: boolean; manage: boolean; served: { connect: boolean | null; register: boolean | null };
   secondForge: SecondForge;
   refused: ShownRefusal | null;
   callbackUrl: string | null; apps: ConnectionApp[]; connections: ForgeConnection[];
-  accounts: ForgeAccount[];
+  accounts: ForgeAccount[]; repositories: AddedRepository[];
 };
 
 type PloegCalls = {
@@ -52,14 +56,15 @@ type Steps = {
 type Repositories = {
   admitRegistration(user: User, url: string): void;
   register(user: User, input: { url: string; baseBranch: string; integrationAccount?: string }, registration: PloegRegistration): PublicRepository;
-  repositories(): { key: string; tenant: string; name: string; ploeg?: PloegRegistration }[];
+  remove(user: User, id: string, usedBy: (id: string) => string[]): void;
+  repositories(): { id: string; key: string; url: string; tenant: string; name: string; ploeg?: PloegRegistration }[];
 };
 type StateStore = { getSecret<T>(id: string): T | undefined; setSecret(id: string, value: unknown): void };
 type EntityFact = { action: 'create' | 'update' | 'delete'; type: string; uid: string; name: string; data?: Record<string, unknown> };
 /** What every forge flow needs: Unfold's store, Ploeg, the checklist backbone, the repository store and the audit chain. */
 export type ForgeOptions = {
   db: DatabaseSync; store: StateStore; ploeg: PloegCalls; steps: Steps; repositories: Repositories;
-  stored: () => Promise<boolean>; audit: (user: User, fact: EntityFact) => void;
+  stored: () => Promise<boolean>; usedBy: (repositoryId: string) => string[]; audit: (user: User, fact: EntityFact) => void;
   pinned: string; plan: PloegSteps; now?: () => Date;
 };
 type Options = ForgeOptions & { baseUrl: string | undefined };
@@ -113,48 +118,51 @@ export const githubRefusalTable = [
   { status: 409, code: 'github_flow_refused' },
   { status: 503, code: 'connection_unavailable' },
   { status: 422, code: 'target_refused' },
+  { status: 409, code: 'connection_in_use' },
+  { status: 409, code: 'repository_in_use' },
+  { status: 404, code: 'repository_not_found' },
 ] as const;
 const optInStatus: Record<string, number> = { connections_not_accepted: 422, registration_not_accepted: 422, bindings_not_accepted: 422, permission_required: 403, person_claim_required: 403 };
 
 const optIn: ReadonlySet<string> = new Set(Object.keys(optInRefusals));
 /** The words for Ploeg's flow refusals every forge shares. */
 export const sharedFlowWords: Record<string, string> = {
-  flow_in_progress: 'Ploeg is already completing this connection. Reload the page in a moment.',
+  flow_in_progress: 'Unfold is already finishing this connection. Reload the page in a moment.',
   flow_limit: 'Too many connection attempts are open. Wait 15 minutes for them to expire, then start again.',
-  id_taken: 'Ploeg already uses this connection name, now or before. Pick another one.',
-  connection_limit: 'Ploeg holds as many runtime connections as the installation allows (connections.max).',
+  id_taken: 'Another connection already has this name, now or before. Pick another one.',
+  connection_limit: 'This installation allows no more connections (connections.max). Disconnect one first, or ask the person who installed Unfold to raise it.',
 };
 const githubFlowWords: Record<string, string> = {
   ...sharedFlowWords,
-  unknown_flow: 'Ploeg does not know this connection attempt any more. Start Connect GitHub again.',
+  unknown_flow: 'This attempt is over. Connect GitHub again.',
   flow_expired: 'The connection attempt expired before GitHub sent you back. Start Connect GitHub again.',
-  account_mismatch: 'GitHub answered for another account than the connection was made with, so Ploeg changed nothing.',
-  already_connected: 'Ploeg already holds a live connection for this installation.',
+  account_mismatch: 'GitHub answered for another account than the connection was made with, so nothing changed.',
+  already_connected: 'This GitHub organisation is already connected.',
   kind_not_allowed: 'The installation does not allow GitHub connections from the screen: connections.allow names no GitHub forge.',
   method_not_allowed: 'The installation does not allow this way of connecting GitHub: connections.allow does not list it.',
-  redirect_uri_not_allowed: 'Ploeg does not list Unfold’s callback among the consumer’s connectionRedirectUris.',
-  webhook_base_missing: 'Ploeg has no PLOEG_PUBLIC_WEBHOOK_BASE, so GitHub could not reach it with events.',
-  capability_missing: 'This Ploeg’s GitHub adapter cannot make connections from the screen yet.',
-  probe_failed: 'Ploeg checked the new connection and it did not work, so Ploeg stored nothing.',
-  unknown_app: 'Ploeg holds no such GitHub App.',
+  redirect_uri_not_allowed: 'The installation does not list Unfold’s address among its connectionRedirectUris, so GitHub could not send you back.',
+  webhook_base_missing: 'The installation has no public address GitHub can send events to (PLOEG_PUBLIC_WEBHOOK_BASE). The person who installed Unfold sets it.',
+  capability_missing: 'This version cannot connect GitHub from the screen yet.',
+  probe_failed: 'GitHub was asked with the new connection and did not accept it, so nothing was saved.',
+  unknown_app: 'This installation has no such GitHub App any more.',
 };
 /** The words for Ploeg's registration refusals every forge shares. */
 export const sharedTargetWords: Record<string, string> = {
-  probe_failed: 'A check failed; the checks below say which.',
-  target_not_ready: 'Ploeg refuses this repository as it is; the checks below say why.',
-  conflicts_with_static: 'The installation’s configuration already names this repository or key, and the configuration wins.',
-  key_taken: 'Another repository already has this key. Pick another one.',
-  target_exists: 'Ploeg already registered this repository with other settings.',
-  target_limit: 'Ploeg holds as many runtime repositories as the installation allows (targetRegistration.max).',
+  probe_failed: 'A check failed, so the repository was not added.',
+  target_not_ready: 'Agents cannot work in this repository as it is.',
+  conflicts_with_static: 'The installation’s own configuration already names this repository or its short name, and the configuration wins.',
+  key_taken: 'Another repository already has this short name. Pick another one.',
+  target_exists: 'This repository was already added with other settings.',
+  target_limit: 'This installation allows no more repositories (targetRegistration.max). Remove one first, or ask the person who installed Unfold to raise it.',
 };
 const githubTargetWords: Record<string, string> = {
   ...sharedTargetWords,
-  not_granted: 'The GitHub App is not installed on this repository. Add it to the installation on GitHub first.',
-  grant_insufficient: 'The installation may only read this repository; Ploeg needs to push branches and open pull requests.',
-  repository_not_found: 'GitHub has no such repository, or the App cannot see it.',
-  connection_unusable: 'The GitHub connection does not work right now. Reinstall the App or check it on GitHub.',
-  unknown_connection: 'Ploeg holds no such GitHub connection.',
-  capability_missing: 'This Ploeg’s GitHub adapter cannot register repositories at runtime yet.',
+  not_granted: 'Unfold may not open this repository. Give it access on GitHub first.',
+  grant_insufficient: 'Unfold may only read this repository. Agents need to push branches and open pull requests.',
+  repository_not_found: 'GitHub has no such repository, or Unfold may not see it.',
+  connection_unusable: 'The GitHub connection does not work right now. Install Unfold on GitHub again.',
+  unknown_connection: 'This GitHub connection no longer exists. Reload the page.',
+  capability_missing: 'This version cannot add GitHub repositories from the screen yet.',
 };
 
 function checksOf(value: unknown): TargetCheck[] {
@@ -187,7 +195,7 @@ function githubUrl(value: unknown): string | undefined {
 /** A forge connection as Ploeg reports it, read field by field. */
 export function forgeConnection(entry: Record<string, unknown>): ForgeConnection {
   const account = object(entry.account);
-  return { id: short(entry.id, 128), kind: short(entry.kind, 64), instance: short(entry.instance, 128), method: short(entry.method, 64), source: entry.source === 'static' ? 'static' : 'runtime', state: short(entry.state, 64) || 'unknown', invalidReason: short(entry.invalidReason, 64) || null, account: short(account.login ?? account.username, 200) || null, canMint: typeof entry.canMint === 'boolean' ? entry.canMint : null };
+  return { id: short(entry.id, 128), kind: short(entry.kind, 64), instance: short(entry.instance, 128), method: short(entry.method, 64), source: entry.source === 'static' ? 'static' : 'runtime', state: short(entry.state, 64) || 'unknown', invalidReason: short(entry.invalidReason, 64) || null, account: short(account.login ?? account.username, 200) || null, app: short(entry.app, 128) || null, canMint: typeof entry.canMint === 'boolean' ? entry.canMint : null };
 }
 
 /**
@@ -209,8 +217,8 @@ export class ForgeConnections {
       this.options.steps.notOptedIn(user, step, error.code as OptInRefusal);
       throw new PloegError(optInStatus[error.code] ?? 422, error.code, `Ploeg serves this step, but the installation has not opted in (${error.code}). The person who installed Ploeg sets: ${optInRefusals[error.code as OptInRefusal].value}.`);
     }
-    if (error.code === 'secret_store_unavailable' || error.code === 'vendor_unavailable') throw new PloegError(503, 'connection_unavailable', error.code === 'secret_store_unavailable' ? 'Ploeg’s secret store did not answer, so Ploeg stored nothing. The person who installed Ploeg checks its SecretStore; then try again.' : `${this.forge.name} did not answer Ploeg. Try again in a minute.`);
-    if (['person_token_required', 'ploeg_person_unproven'].includes(error.code)) throw new PloegError(403, 'person_claim_required', 'Ploeg makes this change only for a person it can prove. Sign out and in again so Unfold can exchange your sign-in for Ploeg.');
+    if (error.code === 'secret_store_unavailable' || error.code === 'vendor_unavailable') throw new PloegError(503, 'connection_unavailable', error.code === 'secret_store_unavailable' ? 'The installation’s secret store did not answer, so nothing was saved. The person who installed Unfold checks it; then try again.' : `${this.forge.name} did not answer. Try again in a minute.`);
+    if (['person_token_required', 'ploeg_person_unproven'].includes(error.code)) throw new PloegError(403, 'person_claim_required', 'Ploeg makes this change only for a person it can prove. Sign out and in again, then try once more.');
     throw new PloegError(fallback.status, fallback.code, `${words[error.code] ?? (error.message || 'Ploeg refused it.')} (Ploeg: ${error.code})`);
   }
 
@@ -318,7 +326,7 @@ export class ForgeConnections {
       this.options.steps.optedIn(this.forge.register);
       const target = object(answer.target);
       const { readiness, reasons, prepareAvailable } = readinessOf(answer, target);
-      return { dryRun, outcome: 'accepted', reason: null, message: dryRun ? 'Ploeg would register this repository.' : 'Ploeg registered this repository.', checks: checksOf(answer.checks ?? target.checks), target: { key: short(target.key, 128) || String(body.key), repository: short(target.repository, 300) || String(body.repository), branch: short(target.branch, 255), state: short(target.state, 64) || (dryRun ? 'not_registered' : 'active') }, readiness, reasons, prepareAvailable };
+      return { dryRun, outcome: 'accepted', reason: null, message: dryRun ? 'This repository can be added.' : 'The repository is added.', checks: checksOf(answer.checks ?? target.checks), target: { key: short(target.key, 128) || String(body.key), repository: short(target.repository, 300) || String(body.repository), branch: short(target.branch, 255), state: short(target.state, 64) || (dryRun ? 'not_registered' : 'active') }, readiness, reasons, prepareAvailable };
     } catch (error) {
       if (!(error instanceof PloegOperatorRefusal) || optIn.has(error.code) || ['secret_store_unavailable', 'vendor_unavailable', 'person_token_required', 'ploeg_person_unproven'].includes(error.code)) return this.refuse(user, this.forge.register, error, this.forge.targetWords, { status: 422, code: 'target_refused' });
       const { readiness, reasons, prepareAvailable } = readinessOf(error.detail, object(error.detail.target));
@@ -331,9 +339,9 @@ export class ForgeConnections {
 
   protected accounts(): ForgeAccount[] {
     return (this.options.db.prepare("SELECT body FROM integration_accounts WHERE tenant=? AND role='forge' AND provider=? ORDER BY created_at, id").all(defaultTenant, this.forge.kind) as { body: string }[])
-      .map(row => JSON.parse(row.body) as { id: string; ploegConnection?: string; account?: string | null; state?: string; createdAt: string; createdBy: string })
+      .map(row => JSON.parse(row.body) as { id: string; ploegConnection?: string; account?: string | null; group?: string; state?: string; createdAt: string; createdBy: string })
       .filter(entry => entry.ploegConnection)
-      .map(entry => ({ id: entry.id, connection: entry.ploegConnection!, account: entry.account ?? null, state: entry.state ?? 'unknown', createdAt: entry.createdAt, createdBy: entry.createdBy }));
+      .map(entry => ({ id: entry.id, connection: entry.ploegConnection!, account: entry.account ?? null, ...(entry.group ? { group: entry.group } : {}), state: entry.state ?? 'unknown', createdAt: entry.createdAt, createdBy: entry.createdBy }));
   }
 
   /** Forgets the Integration Account of a connection Ploeg removed, audited as deleted. */
@@ -353,8 +361,54 @@ export class ForgeConnections {
     const held = accounts.length ? await this.held(user) : null;
     const states = held && 'connections' in held ? this.liveAccounts(held.connections).map(entry => entry.state) : accounts.map(() => 'unknown');
     const ids = new Set(accounts.map(entry => entry.connection));
-    const reaches = this.options.repositories.repositories().filter(entry => entry.tenant === defaultTenant && entry.ploeg && ids.has(entry.ploeg.connection)).map(entry => entry.name);
+    const reaches = this.added().filter(entry => ids.has(entry.connection)).map(entry => entry.repository);
     return { kind: this.forge.kind, role: 'code', state: toolState(states), reaches };
+  }
+
+  /** The repositories of this forge people added from the screen, oldest first. */
+  protected added(): AddedRepository[] {
+    return this.options.repositories.repositories().flatMap(entry => entry.tenant === defaultTenant && entry.ploeg && entry.url.startsWith(`${this.forge.origin}/`) ? [{ id: entry.id, repository: entry.url.slice(this.forge.origin.length + 1), connection: entry.ploeg.connection }] : []);
+  }
+
+  /**
+   * Takes a repository people added from the screen out of Ploeg (Ploeg ADR-0193 section 6) and out of Unfold.
+   * Refused with `409 repository_in_use` while a List still sends its tasks there. One Ploeg no longer has is
+   * forgotten; nothing changes at the forge.
+   */
+  async unregister(user: User, id: string): Promise<{ removed: string }> {
+    if (!this.options.steps.manages(user)) throw new PloegError(403, 'forbidden', 'Only an administrator connects accounts and adds repositories and Lists.');
+    const found = this.options.repositories.repositories().find(entry => entry.id === id && entry.ploeg && this.added().some(added => added.id === id));
+    if (!found) throw new PloegError(404, 'repository_not_found', 'This repository is no longer here. Reload the page to see the ones there are.');
+    const using = this.options.usedBy(id);
+    if (using.length) throw new PloegError(409, 'repository_in_use', `${using.join(', ')} still ${using.length === 1 ? 'sends' : 'send'} tasks to this repository. Remove ${using.length === 1 ? 'that List' : 'those Lists'} first.`);
+    await this.options.steps.admit(user, this.forge.register);
+    try { await this.options.ploeg.operatorCall(user, `targets/${encodeURIComponent(found.ploeg!.target)}`, { method: 'DELETE' }); }
+    catch (error) {
+      if (error instanceof PloegOperatorRefusal && error.code === 'target_in_use') throw new PloegError(409, 'repository_in_use', 'A List still sends tasks to this repository. Remove that List first.');
+      if (!(error instanceof PloegOperatorRefusal && error.status === 404)) return this.refuse(user, this.forge.register, error, this.forge.targetWords, { status: 422, code: 'target_refused' });
+    }
+    this.options.repositories.remove(user, id, () => []);
+    return { removed: id };
+  }
+
+  /**
+   * Removes a connection of this forge in Ploeg and forgets its Integration Account. Ploeg answers what it left at the
+   * forge, such as a service account or a token it could not revoke, and the page shows it. One Ploeg no longer holds
+   * is forgotten as removed; one a repository or binding still uses is refused with `409 connection_in_use`.
+   */
+  async remove(user: User, connection: string): Promise<{ removed: string; leftAtVendor: LeftAtForge[] }> {
+    if (!this.options.steps.manages(user)) throw new PloegError(403, 'forbidden', 'Only an administrator connects accounts and adds repositories and Lists.');
+    if (!connectionId.test(connection)) throw new PloegError(400, 'invalid_input', `Name a ${this.forge.name} connection Ploeg holds.`);
+    await this.options.steps.admit(user, this.forge.connect);
+    let answer: Record<string, unknown> = {};
+    try { answer = object(await this.options.ploeg.operatorCall(user, `forge-connections/${encodeURIComponent(connection)}`, { method: 'DELETE' })); }
+    catch (error) {
+      if (error instanceof PloegOperatorRefusal && error.code === 'connection_in_use') throw new PloegError(409, 'connection_in_use', `Repositories still go through this ${this.forge.name} connection. Remove them first, then disconnect.`);
+      if (!(error instanceof PloegOperatorRefusal && error.status === 404)) return this.refuse(user, this.forge.connect, error, this.forge.flowWords, this.forge.flowRefused);
+    }
+    const leftAtVendor = (Array.isArray(answer.leftAtVendor) ? answer.leftAtVendor.slice(0, 50) : []).map(object).map(entry => ({ kind: short(entry.kind, 64), id: short(entry.id, 255), url: short(entry.url, 2048) || null })).filter(entry => entry.kind);
+    this.forgetAccount(user, connection);
+    return { removed: connection, leftAtVendor };
   }
 
   private accountFor(connection: string): string | undefined { return this.accounts().find(entry => entry.connection === connection)?.id; }
@@ -363,7 +417,8 @@ export class ForgeConnections {
     const at = this.now().toISOString();
     const existing = this.accounts().find(entry => entry.connection === connection.id);
     const id = existing?.id ?? `ia-${randomBytes(6).toString('hex')}`;
-    const body = { id, tenant: defaultTenant, role: 'forge', provider: this.forge.kind, baseUrl: this.forge.origin, ploegConnection: connection.id, account: connection.account, state: connection.state, createdAt: existing?.createdAt ?? at, createdBy: existing?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
+    const group = data.group ?? existing?.group;
+    const body = { id, tenant: defaultTenant, role: 'forge', provider: this.forge.kind, baseUrl: this.forge.origin, ploegConnection: connection.id, account: connection.account, ...(group ? { group } : {}), state: connection.state, createdAt: existing?.createdAt ?? at, createdBy: existing?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
     this.options.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,account_id,created_at,body) VALUES(?,?,'forge',?,?,?,?,?) ON CONFLICT(tenant,provider,base_url,account_id) DO UPDATE SET body=excluded.body").run(id, defaultTenant, body.provider, this.forge.origin, connection.id, body.createdAt, JSON.stringify(body));
     this.options.steps.optedIn(this.forge.connect);
     this.options.audit(user, { action: existing ? 'update' : 'create', type: 'Integration Account', uid: id, name: `${this.forge.name} connection ${connection.id}${connection.account ? ` (${connection.account})` : ''}`, data: { role: 'forge', provider: body.provider, ploegConnection: connection.id, state: connection.state, ...data } });
@@ -419,7 +474,7 @@ export class GithubConnections extends ForgeConnections {
    */
   async overview(user: User): Promise<GithubOverview> {
     const manage = this.options.steps.manages(user);
-    const base = { manage, callbackUrl: manage ? this.callbackUrl() : null, accounts: this.accounts(), refused: null };
+    const base = { manage, callbackUrl: manage ? this.callbackUrl() : null, accounts: this.accounts(), repositories: this.added(), refused: null };
     if (this.options.ploeg.isDemo) return { demo: true, served: { connect: false, register: false }, secondForge: null, apps: [], connections: [], ...base };
     const [connect, register] = await Promise.all([this.options.steps.available(user, 'connect-github', true), this.options.steps.available(user, 'register-repositories', true)]);
     const served = { connect: connect.served, register: register.served };
@@ -459,7 +514,8 @@ export class GithubConnections extends ForgeConnections {
   }
 
   /**
-   * Starts a Ploeg flow for `user`: the App manifest flow, or installing an App Ploeg already holds. Ploeg issues the
+   * Starts a Ploeg flow for `user`: the App manifest flow, or installing an App Ploeg already holds, again for
+   * `connection` to repair that connection or change the repositories it reaches. Ploeg issues the
    * `state`; Unfold ties its hash to this sign-in for ten minutes and answers a one-time address on Unfold that sends
    * the person on to GitHub. Refused before anything is sent for someone who is not an Admin, a Ploeg that does not
    * serve the step, an installation that serves another forge, or an Unfold without a `baseUrl`.
@@ -471,13 +527,15 @@ export class GithubConnections extends ForgeConnections {
     const method: FlowMethod = data.method === 'install' ? 'github_app_installation' : 'github_app_manifest';
     const app = typeof data.app === 'string' && connectionId.test(data.app) ? data.app : undefined;
     const owner = typeof data.owner === 'string' && data.owner !== '' ? data.owner : undefined;
+    const connection = data.connection === undefined ? undefined : typeof data.connection === 'string' && connectionId.test(data.connection) ? data.connection : null;
     if (method === 'github_app_installation' && !app) throw new PloegError(400, 'invalid_input', 'Name the GitHub App Ploeg holds to install it: {method: "install", app}.');
+    if (connection === null || connection && method === 'github_app_manifest') throw new PloegError(400, 'invalid_input', 'Name the GitHub connection to install again as {method: "install", app, connection}.');
     if (owner !== undefined && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner)) throw new PloegError(400, 'invalid_input', 'owner must be a GitHub organisation login, or left out for your own account.');
     const callback = this.callbackUrl();
     if (!callback) throw new PloegError(409, 'onboarding_base_url_missing', 'Unfold has no baseUrl, so GitHub could not send you back. The person who installed Unfold sets baseUrl to its public address.');
     await this.admitSecondForge(user);
     let answer: Record<string, unknown>;
-    try { answer = await this.call(user, 'connection-flows', { port: 'forge', kind: this.forge.kind, instance: this.forge.kind, method, redirectUri: callback, ...(app && method === 'github_app_installation' ? { app } : {}), ...(owner && method === 'github_app_manifest' ? { owner } : {}) }); }
+    try { answer = await this.call(user, 'connection-flows', { port: 'forge', kind: this.forge.kind, instance: this.forge.kind, method, redirectUri: callback, ...(app && method === 'github_app_installation' ? { app } : {}), ...(connection ? { connection } : {}), ...(owner && method === 'github_app_manifest' ? { owner } : {}) }); }
     catch (error) { return this.refuse(user, 'connect-github', error, this.forge.flowWords, this.forge.flowRefused); }
     const flow = object(answer.flow);
     const state = short(flow.state, 512);
@@ -556,11 +614,11 @@ export class GithubConnections extends ForgeConnections {
 /** The page that posts the App manifest to GitHub: one button, no script, its only form target GitHub. */
 export function manifestPage(action: string, manifest: string): { html: string; csp: string } {
   const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Create the GitHub App</title><link rel="stylesheet" href="/styles.css"></head><body><main><h1>Create the GitHub App</h1><p>GitHub opens with the App’s name, permissions and webhook filled in by Ploeg. Check them and create the App; GitHub then sends you back to Unfold to install it.</p><form method="post" action="${escapeHtml(action)}"><input type="hidden" name="manifest" value="${escapeHtml(manifest)}"><button type="submit" class="button">Continue to GitHub</button></form><p><a href="/#settings/connections/github">Back to Connect GitHub</a></p></main></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Continue to GitHub</title><link rel="stylesheet" href="/styles.css"></head><body><main><h1>Continue to GitHub</h1><p>Everything is filled in there. Choose Create GitHub App, and GitHub sends you back to Unfold.</p><form method="post" action="${escapeHtml(action)}"><input type="hidden" name="manifest" value="${escapeHtml(manifest)}"><button type="submit" class="button">Continue to GitHub</button></form><p><a href="/#settings/connections/github">Back to Unfold</a></p></main></body></html>`;
   return { html, csp: `default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action ${githubOrigin}` };
 }
 
 /** The page a callback Unfold cannot match to the person's sign-in answers with: nothing was relayed. */
 export function invalidStatePage(): string {
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Start Connect GitHub again</title><link rel="stylesheet" href="/styles.css"></head><body><main><h1>Start Connect GitHub again</h1><p>Unfold could not match this return from GitHub to a connection you started in this sign-in within the last ten minutes, so it sent Ploeg nothing (onboarding_state_invalid).</p><p><a href="/#settings/connections/github">Back to Connect GitHub</a></p></main></body></html>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect GitHub again</title><link rel="stylesheet" href="/styles.css"></head><body><main><h1>Connect GitHub again</h1><p>That took longer than ten minutes, or it started in another browser. Nothing was changed (onboarding_state_invalid).</p><p><a href="/#settings/connections/github">Back to Unfold</a></p></main></body></html>';
 }
