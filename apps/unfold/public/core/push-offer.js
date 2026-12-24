@@ -35,6 +35,15 @@ export function acceptedPreferences(preferences = {}) {
   return { channels: union(preferences.channels, ['web-push']), triggers: union(preferences.triggers, offeredTriggers), handedOff: preferences.handedOff !== false, quietHours: preferences.quietHours ?? null };
 }
 
+/**
+ * The moments the Notifications page shows ticked: the ones a person chose, or the offered ones while they chose
+ * neither a channel nor a moment. Nothing is sent before they save a channel.
+ */
+export function proposedTriggers(preferences = {}) {
+  const chosen = preferences.triggers ?? [];
+  return chosen.length || (preferences.channels ?? []).length ? chosen : [...offeredTriggers];
+}
+
 /** The offer as Now shows it: what it sends, in plain words, a button that does it, and **Not now**. */
 export function pushOfferMarkup(kind, { busy = false } = {}) {
   if (!kind) return '';

@@ -30,7 +30,9 @@ A hand-off made in the tracker itself, such as a label or an assignment set ther
 1. Open Unfold in your phone's browser. On iPhone and iPad, add it to the Home Screen first (Share, then **Add to Home Screen**) and open it from there; Web Push only works for an installed web app on iOS.
 2. Go to **Settings › Notifications**. If it says notifications are not on for you, ask an administrator to turn on the `notifications.push` flag for you.
 3. Under **Channels**, choose **Subscribe this browser** for Web Push, or set up the ntfy app with the topic shown.
-4. Under **Send to**, tick the channel, and save.
+4. Under **Send to**, tick the channel, and save. The moments that need you are ticked already the first time.
+
+A task you assign in the tracker itself sends you the notices ticked under **Tell me when**, not the hand-off notice.
 
 **Notify me about work I handed off** is on unless you turn it off. You get one notice when an item you handed off starts needing you, and one when its pull request becomes ready. A repeat of the same moment, such as an item going stale while it still waits on you, sends nothing new; the next notice comes after an agent has run again. Quiet hours hold these notices like any other.
 

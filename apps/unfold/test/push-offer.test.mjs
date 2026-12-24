@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { acceptedPreferences, offeredTriggers, phoneQuery, phoneSized, pushOffer, pushOfferMarkup } from '../public/core/push-offer.js';
+import { acceptedPreferences, offeredTriggers, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup } from '../public/core/push-offer.js';
 import { createPrefs } from '../public/core/prefs.js';
 
 const view = (extra = {}) => ({
@@ -59,6 +59,19 @@ test('the offer appears only on the phone layout, and a matchMedia that throws r
   assert.equal(phoneSized({ matchMedia: () => ({ matches: false }) }), false);
   assert.equal(phoneSized({}), false);
   assert.equal(phoneSized({ matchMedia: () => { throw new Error('no'); } }), false);
+});
+
+test('the Notifications page proposes the same moments until the person chose something', () => {
+  assert.deepEqual(proposedTriggers(), offeredTriggers);
+  assert.deepEqual(proposedTriggers({ channels: [], triggers: [] }), ['needs_you', 'question', 'review']);
+  assert.deepEqual(proposedTriggers({ channels: ['ntfy'], triggers: [] }), [], 'a person who saved a channel without a moment keeps that choice');
+  assert.deepEqual(proposedTriggers({ channels: [], triggers: ['budget'] }), ['budget']);
+  assert.deepEqual(proposedTriggers({ channels: ['ntfy'], triggers: ['review'] }), ['review']);
+});
+
+test('the Notifications page says that a task assigned in the tracker is not a hand-off it follows', async () => {
+  const page = await readFile(new URL('../public/views/notifications.js', import.meta.url), 'utf8');
+  assert.match(page, /not a task you assign in the tracker itself/);
 });
 
 test('the answer to the offer is remembered in this browser and refuses anything but accepted or declined', () => {

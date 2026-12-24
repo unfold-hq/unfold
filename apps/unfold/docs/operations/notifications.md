@@ -12,6 +12,8 @@ Unfold can tell people when something waits for them, while Unfold is closed. It
 
 The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on their phone ([below](#the-offer-on-a-phone)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
 
+The page shows the three moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, and a pull request is ready for review. Saving a channel turns them on; untick what you do not want.
+
 ## What tells a person
 
 | Trigger | When | Who is told |
@@ -28,6 +30,8 @@ The `notifications.push` [feature flag](feature-flags.md) is on for everyone by 
 A notice carries a fixed headline, the Work Item's number and its title with secrets masked, and a link into Unfold when `baseUrl` is set ([where a notice opens](#where-a-notice-opens)). For work a tracker holds it also names the task as its tracker shows it, such as `ClickUp #86c0abc12`, and carries the task's link: a second Slack button and Teams action (**Open in ClickUp**, named after the tracker), and an ntfy view action. A Web Push notice names the task in its body and opens the decision in Unfold. It never carries a price, a spend figure, a Ploeg reason, a note, a question's text or a tool's arguments. A budget notice names the share, not the amount.
 
 ## Work a person handed off
+
+This follows hand-offs Unfold records. A task assigned to an agent in the tracker itself is not one of them, so its notices come from the moments a person ticked under **Tell me when**.
 
 Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037](../../../../docs/adr/adr-0037-people-act-on-work-through-either-mcp-server-and-every-action-names-its-person-channel-and-confirmation.md)): a tracker task handed to the Work Item's Team from a task connection of its tracker, or a Linked Session's Work Item handed to Ploeg, from the browser, an editor credential or `unfold-mcp`. A later take-back cancels a person's hand-off. A hand-off made in the tracker itself names no Unfold person, so nobody gets these notices for it.
 
