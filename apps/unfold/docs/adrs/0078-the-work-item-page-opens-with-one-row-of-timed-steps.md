@@ -67,3 +67,7 @@ Chosen option: **one row of timed steps in the status panel, with the figures fo
 
 * Good, because it is exact and shows every attempt.
 * Bad, because a chart with an axis is read, not seen, and it does not fit a phone.
+
+## More Information
+
+[Browser UI](../browser-ui.md) describes the panel as built. ADR 0038 and ADR 0041 stand: the stages still name where a Work Item is on lists, and the figures of ADR 0041 are the ones under **All figures**.
