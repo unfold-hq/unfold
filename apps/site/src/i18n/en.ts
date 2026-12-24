@@ -261,7 +261,7 @@ export const en = {
       },
       {
         title: 'Credentials',
-        text: 'By default each managed Run gets its own model key with a budget and an expiry, reviewers get a read-only forge token, and management keys stay in Ploeg. Writers share one push token unless you give Ploeg a Forgejo bot password; then each writing Run gets a token for its own repository, revoked when the Run ends. Keeping keys and tokens out of the agent’s reach is a setting you turn on.',
+        text: 'By default each managed Run gets its own model key with a budget and an expiry, reviewers get a read-only forge token, and management keys stay in Ploeg. Each writing Run gets a push token for its own repository, revoked when the Run ends. That needs a Forgejo bot password, a GitHub App or a GitLab service account; without one, the chart refuses to install. Keeping keys and tokens out of the agent’s reach is a setting you turn on.',
       },
       {
         title: 'Evidence',

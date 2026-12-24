@@ -956,6 +956,12 @@
           "mcp": "not exposed"
         },
         {
+          "value": "run.shared_forge_token",
+          "ploegTerm": "Run",
+          "label": "An agent pushes with the token all agents share",
+          "mcp": "not exposed"
+        },
+        {
           "value": "shift.closed",
           "ploegTerm": "Shift",
           "label": "Attempt closed",
