@@ -37,18 +37,39 @@ configured.
 - **THEN** each configured entry is shown as "Configured by the installation"
   with its checks, and nothing is created or changed
 
-### Requirement: The Connections page opens with the next step
+### Requirement: A project is the one thing an Admin makes
 
-Settings → Connections SHALL open with the one step to take next, what is
-connected and what is broken. It SHALL keep the checklist lines one click
-away under **All checks**.
+Unfold SHALL take a repository, a List and a Team in one request that makes a
+Client Project, asking one question at a time. A refused repository, List or
+name MUST leave no project behind. A List whose repository is not ready MUST
+wait on the project until a person links it. Making a project MUST NOT spend.
 
-#### Scenario: The next step
+#### Scenario: Nothing is connected yet
 
-- **WHEN** an Admin opens the page of a Tenant with a forge connection and no
-  registered repository
-- **THEN** the page shows four steps with only **Connect your code** open and
-  offers to choose repositories, and no other step has an action
+- **WHEN** an Admin starts a new project in a Tenant without a forge
+  connection and connects one from there
+- **THEN** Unfold brings them back to the same question with every earlier
+  answer kept
+
+#### Scenario: The repository is not ready
+
+- **WHEN** an Admin makes a project with a List and a repository that misses
+  only its `AGENTS.md`
+- **THEN** the project exists, the List waits on it, Ploeg gets no binding
+  request, and the project's next step offers the guide with its spend cap
+
+### Requirement: The Connections page is a list of accounts
+
+Settings → Connections SHALL open with what is broken and what each forge and
+tracker account reaches, and send an Admin to **New project** while nothing is
+connected. It MUST NOT choose repositories or Lists. It SHALL keep the
+checklist lines one click away under **All checks**.
+
+#### Scenario: Nothing is connected
+
+- **WHEN** an Admin opens the page of a Tenant without a connection
+- **THEN** the page offers **New project** first and the forges and trackers
+  to connect after it
 
 ### Requirement: Only an Admin connects and adds
 
@@ -71,24 +92,25 @@ before any request to Ploeg or a vendor.
 - **WHEN** an Admin of Tenant A requests an Integration Account of Tenant B
 - **THEN** Unfold answers 404 and sends no request to Ploeg or the vendor
 
-### Requirement: Everything lands in Own work until a Client exists
+### Requirement: Own work is the project that is always there
 
 Each Tenant SHALL have one default Client Project with no Client, named "Own
-work". Every source and repository added during onboarding MUST belong to or
-be granted to it. The screens MUST NOT show Client Projects while the Tenant
-has no Client.
+work". Every repository added during onboarding MUST be granted to it and to
+the project it was added on. A List MUST belong to one project: the one it was
+added on, or Own work when it was bound before that. The screens SHALL show
+Client Projects as projects, and name no Client while the Tenant has none.
 
 #### Scenario: First repository added
 
 - **WHEN** an Admin registers the Tenant's first repository
 - **THEN** Unfold creates Own work if it does not exist, stores the
-  repository, grants it to Own work, and shows no project selector
+  repository, and grants it to Own work and to the project the Admin makes
 
 #### Scenario: The first Client is added
 
 - **WHEN** the Tenant gains its first Client
-- **THEN** Client Projects appear in the screens with Own work listed first,
-  and no existing source or grant changes
+- **THEN** Own work is still listed first, and no existing source or grant
+  changes
 
 ### Requirement: The configuration wins
 

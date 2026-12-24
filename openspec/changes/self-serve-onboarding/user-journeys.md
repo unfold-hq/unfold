@@ -135,6 +135,11 @@ agent pull request, p50 under 15 minutes (design.md section 9).
 This is design.md section 1, stages 0 to 11; the steps below are its
 touchpoints, not a second copy.
 
+Since [ADR-0069](../../../docs/adr/adr-0069-a-project-is-the-one-thing-a-person-makes-to-set-unfold-up.md)
+the Admin walks steps 3 to 10 from **New project**: it asks for the code, the
+List and a name, sends them to connect what is missing and brings them back.
+Repositories and Lists are chosen there, not on the connection pages.
+
 1. **[IdP → Unfold]** Signs in with the company login. A Tenant with no
    source and no repository lands on Settings → Connections, the checklist.
 2. **[Unfold]** Stage 1, installation lines. All green, or a red line names
