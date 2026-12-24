@@ -13,6 +13,8 @@ import { parseHash, redirect } from '../core/route.js';
 import { attention, installAttention } from '../core/attention.js';
 import { chrome, showsSessions, closeTransientChrome } from '../shell.js';
 import { canStartWork } from './start-work.js';
+import { guideContext } from './guides.js';
+import { guideQuestion, guidesFor } from '../core/guides.js';
 
 /** The localStorage key of the recently opened Work Items and sessions, newest first, stored per user. */
 export const recentKey = 'unfold.recent';
@@ -26,10 +28,10 @@ const combining = /[\u0300-\u036f]/g;
 const nowFresh = 60000;
 const shortQuery = 2;
 
-const groupLabels = { recent: 'Recent', items: 'Work Items', go: 'Go to', commands: 'Commands', sessions: 'Sessions', next: 'Next step' };
+const groupLabels = { recent: 'Recent', items: 'Work Items', go: 'Go to', commands: 'Commands', sessions: 'Sessions', guides: 'How do I…', next: 'Next step' };
 const emptyGroups = ['recent', 'commands', 'go'];
 const commandGroups = ['go', 'commands'];
-const limits = { recent: 5, items: 8, go: 6, commands: 7, sessions: 5 };
+const limits = { recent: 5, items: 8, go: 6, commands: 7, sessions: 5, guides: 4 };
 const listNames = { waiting: 'Waiting Work Items', running: 'Running Runs', recent: 'Finished Runs' };
 
 function fold(text) {
@@ -399,6 +401,7 @@ export function paletteEntries(context) {
   entries.push({ id: 'single-keys', group: 'commands', label: context.singleKeys ? 'Turn off single-key shortcuts' : 'Turn on single-key shortcuts', keywords: 'keyboard shortcuts speech accessibility keys', icon: 'keyboard', run: 'single-keys', restore: true });
   entries.push({ id: 'copy-link', group: 'commands', label: 'Copy link to this page', keywords: 'share url address clipboard', icon: 'copy', run: 'copy-link', restore: true });
   if (!context.demo) entries.push({ id: 'sign-out', group: 'commands', primary: true, label: 'Sign out', keywords: 'log out logout leave', icon: 'logout', action: 'logout' });
+  for (const guide of context.guides ?? []) entries.push({ id: `guide-${guide.id}`, group: 'guides', label: guideQuestion(guide), keywords: guide.keywords, icon: 'help-circle', hash: `guides/${guide.id}`, run: 'go' });
   for (const item of items) entries.push(workItemEntry(item, { id: `item-${item.id}`, group: 'items', boost: recentIds.has(`work:${item.id}`) ? 6 : 0 }));
   if (context.sessionsShown) {
     for (const session of sessions) {
@@ -650,6 +653,7 @@ function paletteContext() {
     sessionsShown,
     canCreate: sessionsShown && state.bootstrap?.user?.role !== 'viewer',
     canStartWork: canStartWork(),
+    guides: guidesFor(guideContext()).flatMap(group => group.guides),
     admin: state.bootstrap?.user?.role === 'admin',
     demo: state.bootstrap?.mode === 'demo',
     view: state.view,

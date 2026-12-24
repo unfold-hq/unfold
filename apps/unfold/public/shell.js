@@ -34,7 +34,7 @@ const groups = [
     { id: 'status', href: '#status', glyph: 'monitor', label: 'Status', signal: true },
     { id: 'sessions', href: '#sessions', glyph: 'sessions', label: 'Sessions', count: 'sessions', describe: n => `${n} ${n === 1 ? 'needs' : 'need'} you`, tone: 'attention', when: () => showsSessions() },
   ] },
-  { id: 'settings', items: [{ id: 'settings', href: '#settings/preferences', glyph: 'settings', label: 'Settings' }] },
+  { id: 'settings', items: [{ id: 'guides', href: '#guides', glyph: 'help-circle', label: 'How do I…' }, { id: 'settings', href: '#settings/preferences', glyph: 'settings', label: 'Settings' }] },
 ];
 const cardPages = [['binder', '#binder', 'cards', 'Binder'], ['packs', '#packs', 'pack', 'Packs'], ['season', '#season', 'calendar', 'Season']];
 const quick = ['now', 'take-on', 'work', 'runs'];
