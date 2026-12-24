@@ -3,7 +3,7 @@ const refusal = (code, message) => [409, { error: { code, message } }];
 
 /** A stand-in for Unfold's GitHub or GitLab onboarding routes that keeps what a person connected and records every write. */
 async function standIn(page, kind) {
-  const held = { connected: false, broken: false, repositories: [], refuseOnce: true };
+  const held = { connected: false, broken: false, repositories: [], refuseOnce: true, usedOnce: true };
   const sent = [];
   const account = kind === 'gitlab' ? 'unfold-acme' : 'acme';
   const own = kind === 'gitlab'
@@ -24,6 +24,7 @@ async function standIn(page, kind) {
       held.repositories.push({ id: body.key, repository: body.repository, connection: 'c1' });
       return [201, { outcome: 'accepted', reason: null, message: 'The repository is added.', checks: [], readiness: 'not_ready', repository: { id: body.key } }];
     }
+    if (method === 'DELETE' && path.startsWith('/targets/') && held.usedOnce) { held.usedOnce = false; return refusal('repository_in_use', 'Website still sends tasks to this repository. Remove that List first.'); }
     if (method === 'DELETE' && path.startsWith('/targets/')) { held.repositories = held.repositories.filter(entry => `/targets/${entry.id}` !== path); return [200, { removed: path }]; }
     if (method === 'DELETE' && path === '/connections/c1') { held.connected = false; return [200, { removed: 'c1', leftAtVendor: [{ kind: kind === 'gitlab' ? 'service_account' : 'installation', id: account, url: null }] }]; }
     return [503, { error: { code: 'unexpected', message: `${method} ${path}` } }];
@@ -89,6 +90,12 @@ export async function run({ app, page, assert, screenshot }) {
       await name.fill('second-shop');
       await press('Add other/shop');
       await page.getByText('other/shop is added', { exact: true }).waitFor();
+      await press('Disconnect');
+      await confirm('Disconnect');
+      await page.getByText('Website still sends tasks to this repository. Remove that List first.', { exact: true }).waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === 'forge-in-use');
+      await fits('A repository in use');
+      await screenshot(`connect-gitlab-in-use-${width}`);
       await press('Remove other/shop');
       await confirm('Remove the repository');
       await heading('other/shop').waitFor({ state: 'detached' });
@@ -96,7 +103,7 @@ export async function run({ app, page, assert, screenshot }) {
       await confirm('Disconnect');
       await page.getByText(/The account unfold-acme is still in your GitLab group/).waitFor();
       await heading('Give Unfold access to GitLab').waitFor();
-      assert.deepEqual(gitlab.sent.map(([method, path]) => `${method} ${path}`), ['POST /connections', 'POST /connections', 'POST /targets', 'POST /targets', 'POST /targets', 'DELETE /targets/second-shop', 'DELETE /targets/acme-shop', 'DELETE /connections/c1']);
+      assert.deepEqual(gitlab.sent.map(([method, path]) => `${method} ${path}`), ['POST /connections', 'POST /connections', 'POST /targets', 'POST /targets', 'POST /targets', 'DELETE /targets/acme-shop', 'DELETE /targets/second-shop', 'DELETE /targets/acme-shop', 'DELETE /connections/c1']);
       assert.deepEqual([gitlab.sent[2][2], gitlab.sent[4][2].key], [{ connection: 'c1', repository: 'acme/shop', key: 'acme-shop', dryRun: false }, 'second-shop']);
 
       Object.assign(gitlab.held, { broken: true, refuseOnce: true });
