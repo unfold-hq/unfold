@@ -48,9 +48,8 @@ Order. Each step is one pull request unless it says otherwise.
    values, in the cluster repository, once step 5 runs there.
 7. 10.2 and 10.3: the migration that deletes sealed tracker and linked tokens,
    and the legacy adapters.
-8. 6.2, 8.4 and 12.3 **[owner]**: confirm the chart's default spend cap, buy
-   the ClickUp seat, create the GitHub organisation, and merge the cluster
-   pull request that installs the trial.
+8. 8.4 and 12.3 **[owner]**: buy the ClickUp seat, create the GitHub
+   organisation, and merge the cluster pull request that installs the trial.
 9. 8.5 **[owner]**: the timed trial, twice; accept or amend ADR-0059.
 
 Not verified when this order was written: whether the pinned Ploeg serves
@@ -117,7 +116,7 @@ configured Lists.
 ## 6. S6 Spend-cap gate
 
 - [x] 6.1 Read the Team's `spendCap` from the Teams read; Admin confirms it; `budget_missing` refusal when it is null, for readiness work and for Teams bound during onboarding only; test that hand-off from a configured source is not refused. Built: the gate in `Onboarding.admit`, which the binding (S5) and readiness (S7) routes call once they exist, and readiness work also waits for a confirmation that matches the cap Ploeg reports now (`spend_cap_unconfirmed`)
-- [ ] 6.2 **[owner]** Confirm Ploeg's chart default spend cap (`{usd: 20, period: day}`, Ploeg ADR-0162) for self-hosted installs
+- [x] 6.2 **[owner]** Confirm Ploeg's chart default spend cap (`{usd: 20, period: day}`, Ploeg ADR-0162) for self-hosted installs. The owner kept USD 20 a day on 2026-12-24: an Admin confirms the cap per Team, an installation can set another, and `budget_missing` already names this default
 
 ## 7. S7 Readiness pull request
 
