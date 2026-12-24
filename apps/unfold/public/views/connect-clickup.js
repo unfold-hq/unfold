@@ -1,7 +1,7 @@
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, renderHtml, notify } from '../core/dom.js';
-import { button, callout, skeleton } from '../core/ui.js';
+import { button, callout, connectionsRefused, skeleton } from '../core/ui.js';
 import { shell } from '../shell.js';
 
 const fresh = () => ({ data: null, error: '', busy: false, tokenError: '', map: null, level: null, trail: [], levelError: '', checks: null, bindError: '', connection: '', list: '', listName: '', team: '', repository: '', allow: [] });
@@ -17,7 +17,7 @@ const tones = { ok: 'success', warning: 'attention', problem: 'danger', pending:
 
 function stepNote(served, what) {
   if (served === true) return '';
-  if (served === null) return callout({ tone: 'attention', title: `Ploeg could not be asked whether it ${what}`, body: '<p>Check again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) });
+  if (served === null) return callout({ tone: 'attention', title: `Ploeg could not be asked whether it can ${what}`, body: '<p>Check again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) });
   return callout({ tone: 'neutral', title: `This Ploeg does not ${what} yet`, body: '<p>Unfold sends it nothing for this step. Settings → Connections names the Ploeg release that adds it and the configuration entry to use until then.</p>', actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
 }
 
@@ -90,6 +90,7 @@ function content() {
   const data = view.data;
   if (!data) return skeleton({ rows: 4 });
   if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: '<p>The demo connects nothing: it holds no ClickUp connection and sends Ploeg nothing.</p>' });
+  if (data.refused) return connectionsRefused({ refused: data.refused, name: 'ClickUp', action: 'clickup-reload' });
   return `${data.manage ? '' : '<p>Ask an administrator to connect ClickUp.</p>'}${stepNote(data.steps.connect, 'connect ClickUp from the screen')}${guide(data)}${connections(data)}${unrecorded(data)}${mapStep(data)}`;
 }
 

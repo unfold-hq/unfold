@@ -1,7 +1,7 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, renderHtml, announce, notify } from '../core/dom.js';
-import { badge, button, callout, demoNote, ploegUnconfigured, skeleton } from '../core/ui.js';
+import { badge, button, callout, connectionsRefused, demoNote, ploegUnconfigured, skeleton } from '../core/ui.js';
 import { attemptRepository, pickRepositories, pickerState, repositoriesMarkup } from '../core/forge-repositories.js';
 import { shell } from '../shell.js';
 
@@ -73,7 +73,7 @@ function body() {
   const data = view.data;
   if (data.demo) return `${demoNote('Nothing on this page connects anything.')}${unavailable(data)}`;
   if (data.served.connect !== true) return unavailable(data);
-  if (data.refused) return callout({ tone: 'danger', title: data.refused.install ? 'Not opted in' : 'Ploeg refused to list the GitLab connections', body: `<p>${escape(data.refused.message)} (${escape(data.refused.code)})</p>${data.refused.install ? `<p>The person who installed Ploeg sets: <code>${escape(data.refused.install)}</code></p>` : ''}`, actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'gitlab-refresh' }) });
+  if (data.refused) return connectionsRefused({ refused: data.refused, name: 'GitLab', action: 'gitlab-refresh' });
   if (data.secondForge?.unread) return callout({ tone: 'attention', title: 'Ploeg could not be asked', body: '<p>Unfold could not read which forges this installation pushes to, so it starts no GitLab connection until it can. Check again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'gitlab-refresh' }) });
   const second = data.secondForge ? callout({ tone: 'attention', title: 'Waits for Ploeg', body: `<p>This installation pushes to ${escape(data.secondForge.forges.join(', '))}. Adding GitLab needs Ploeg ${escape(data.secondForge.waitsFor.release || `with ${data.secondForge.waitsFor.record}, not released yet`)}.</p>` }) : '';
   const readOnly = data.manage ? '' : callout({ tone: 'neutral', title: 'Ask an administrator', body: '<p>Only an administrator connects GitLab and registers projects.</p>' });

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { PloegError, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
+import { PloegError, type PloegConnectionRepository, type PloegConnections, type PloegTeam, type StepRead } from './ploeg.ts';
 import { runtimeRepositories, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import type { ReadinessLines } from './readiness-prepare.ts';
@@ -38,6 +38,13 @@ export const optInRefusals = {
   person_claim_required: { id: 'install-claims', title: 'Your sign-in carries the claims Ploeg asks for', value: 'the claims targetRegistration.requireClaims names, issued to the Admin by the identity provider' },
 } as const;
 export type OptInRefusal = keyof typeof optInRefusals;
+const isOptInRefusal = (code: string): code is OptInRefusal => Object.hasOwn(optInRefusals, code);
+/** A refusal of Ploeg as a connection page shows it: with the install value when the installation has not opted in, else in Ploeg's own words. */
+export type ShownRefusal = { code: string; message: string; install: string | null };
+/** The {@link ShownRefusal} of Ploeg's `code`, with `words` for a code that is not an opt-in refusal. */
+export function shownRefusal(code: string, words = ''): ShownRefusal {
+  return isOptInRefusal(code) ? { code, message: `Ploeg serves this step, but the installation has not opted in (${code}).`, install: optInRefusals[code].value } : { code, message: words, install: null };
+}
 
 /** Every one-time install value of v1 (design section 1), for **Show the install values**. */
 export const installValues: readonly { prerequisite: string; value: string; read: string }[] = [
@@ -80,15 +87,17 @@ export type TeamBudget = { team: string; spendCap?: TeamSpendCap | null; confirm
 /** A confirmation as the checklist shows it: who confirmed it only to someone who manages the Tenant. */
 export type ShownConfirmation = Omit<CapConfirmation, 'by'> & { by?: CapConfirmation['by'] };
 
-type StepState = { startedAt?: string; lines: Record<string, LineStatus>; completed: string[]; refused: string[]; optIn: OptInRefusal[]; firstAgent?: { at: string; kind: 'readiness' | 'task' }; firstTask?: string; firstTaskItem?: string; caps?: Record<string, CapConfirmation> };
+type StepState = { startedAt?: string; lines: Record<string, LineStatus>; completed: string[]; refused: string[]; optInRefused: Partial<Record<StepId, OptInRefusal>>; firstAgent?: { at: string; kind: 'readiness' | 'task' }; firstTask?: string; firstTaskItem?: string; caps?: Record<string, CapConfirmation> };
 type StateStore = { getSecret<T>(id: string): T | undefined; setSecret(id: string, value: unknown): void };
 type PloegReads = {
   connections(user: User, fresh?: boolean): Promise<PloegConnections>;
   routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }>;
-  serves(user: User, route: string, fresh?: boolean): Promise<boolean | null>;
+  serves(user: User, route: string, fresh?: boolean): Promise<StepRead>;
 };
 /** What Unfold's own store holds for the Tenant: repositories Admins added from the screen with their state, and how many saved task sources. */
 export type StoredEntries = { repositories(): { id: string; name: string; url: string; state: 'active' | 'shadowed' | 'off' }[]; sources(): number };
+/** A step's record, whether this Ploeg serves it (null when it could not be asked), and the code of a served step the installation has not opted in to. */
+export type Availability = { step: PloegStep; served: boolean | null; refused: OptInRefusal | null };
 type Recorder = { ingest(events: InsightEvent[], user: User): number };
 /** The line a later slice shows for a step this Ploeg serves, from what Unfold holds; none keeps the step's "Unfold adds its screen" line. */
 export type StepLines = (manage: boolean, context: { otherForges: string[]; user: User }) => Partial<Record<StepId, ChecklistLine>>;
@@ -105,6 +114,7 @@ const periods: readonly TeamSpendCap['period'][] = ['day', 'week', 'month'];
 const matches = (confirmation: CapConfirmation | undefined, spendCap: TeamSpendCap | null | undefined) => Boolean(confirmation && spendCap && confirmation.usd === spendCap.usd && confirmation.period === spendCap.period);
 const minute = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 const confirmedBy = (confirmation: ShownConfirmation) => `${confirmation.by ? ` by ${confirmation.by.name}` : ''} on ${minute(confirmation.at)}`;
+const readNeedsPermission: ReadonlySet<StepId> = new Set(['connect-github', 'connect-gitlab', 'connect-clickup']);
 /** The onboarding steps that spend or lead to spend, refused with `409 budget_missing` for a Team without a spend cap. */
 export const capGatedSteps: ReadonlySet<StepId> = new Set(['prepare-repository', 'bind-lists']);
 
@@ -189,12 +199,20 @@ export class Onboarding {
     this.record(user, 'onboarding.started', {});
   }
 
-  /** The step record for `id`, and whether this Ploeg serves it now: from its read route, or from the pinned bundle where the step has none. */
-  async available(user: User, id: StepId, fresh = false): Promise<{ step: PloegStep; served: boolean | null }> {
+  /**
+   * The step record for `id`, and whether this Ploeg serves it now: from its read route, or from the pinned bundle
+   * where the step has none. `refused` is the code of a served step Ploeg refuses because the installation has not
+   * opted in; any other refusal of the read leaves `served` unknown.
+   */
+  async available(user: User, id: StepId, fresh = false): Promise<Availability> {
     const step = this.steps.steps.find(entry => entry.id === id);
     if (!step) throw new Error(`Unknown onboarding step ${id}`);
-    if (step.read) return { step, served: await this.ploeg.serves(user, step.read, fresh) };
-    return { step, served: step.release !== null && this.pinned !== 'unknown' && compareReleases(this.pinned, step.release) >= 0 };
+    if (step.read) {
+      const read = await this.ploeg.serves(user, step.read, fresh);
+      if (read === null || typeof read === 'boolean') return { step, served: read, refused: null };
+      return isOptInRefusal(read.refused) ? { step, served: true, refused: read.refused } : { step, served: null, refused: null };
+    }
+    return { step, refused: null, served: step.release !== null && this.pinned !== 'unknown' && compareReleases(this.pinned, step.release) >= 0 };
   }
 
   /**
@@ -270,14 +288,31 @@ export class Onboarding {
   }
 
   /**
-   * Notes a dry run that Ploeg refused because the installation has not opted in (`422 registration_not_accepted`,
-   * `422 bindings_not_accepted`, `403 permission_required`, `403 person_claim_required`): the matching installation
-   * line turns red with its install value, and `onboarding.step_refused` is recorded.
+   * Notes a change or dry run of `step` that Ploeg refused because the installation has not opted in
+   * (`422 connections_not_accepted`, `422 registration_not_accepted`, `422 bindings_not_accepted`,
+   * `403 permission_required`, `403 person_claim_required`): the matching installation line turns red with its install
+   * value until the step goes through, and `onboarding.step_refused` is recorded. A step holds its last refusal only.
    */
   notOptedIn(user: User, step: StepId, code: OptInRefusal): void {
     const state = this.read();
-    if (!state.optIn.includes(code)) { state.optIn.push(code); this.write(state); }
+    if (state.optInRefused[step] !== code) { state.optInRefused[step] = code; this.write(state); }
     this.refused(user, step, this.pinned, code);
+  }
+
+  /** Notes that Ploeg accepted `step`, so its earlier opt-in refusal no longer keeps an installation line red. */
+  optedIn(step: StepId): void {
+    const state = this.read();
+    if (!state.optInRefused[step]) return;
+    delete state.optInRefused[step];
+    this.write(state);
+  }
+
+  private noteReads(user: User, answers: Availability[]): void {
+    const held = this.read().optInRefused;
+    for (const { step, served, refused } of answers) {
+      if (refused) this.refused(user, step.id, this.pinned, refused);
+      else if (served === true && readNeedsPermission.has(step.id) && held[step.id] === 'permission_required') this.optedIn(step.id);
+    }
   }
 
   /** When onboarding started, and the Work Item whose pull request was the Tenant's first for a task once one opened. */
@@ -311,7 +346,10 @@ export class Onboarding {
       this.ploeg.connections(user, fresh).catch(error => { reads.connections = failure(error); return null; }),
       this.ploeg.routing(user, fresh).then(routing => routing.all).catch(error => { reads.teams = failure(error); return null; }),
     ]);
-    const served = Object.fromEntries(await Promise.all(this.steps.steps.map(async step => [step.id, await this.available(user, step.id, fresh).then(result => result.served).catch(() => null)] as const))) as Record<StepId, boolean | null>;
+    const answers = await Promise.all(this.steps.steps.map(step => this.available(user, step.id, fresh).catch((): Availability => ({ step, served: null, refused: null }))));
+    const served = Object.fromEntries(answers.map(answer => [answer.step.id, answer.served])) as Record<StepId, boolean | null>;
+    const optInRefused = Object.fromEntries(answers.map(answer => [answer.step.id, answer.refused])) as Record<StepId, OptInRefusal | null>;
+    this.noteReads(user, answers);
     const state = this.read();
     const manage = this.manages(user);
     const storedRepositories = this.stored.repositories();
@@ -321,13 +359,13 @@ export class Onboarding {
     const readiness = served['prepare-repository'] === true && this.readiness && !connections?.demo ? await this.readiness.lines(user, { repositories: [...connections?.repositories ?? [], ...runtime], unread: registered === null, teams, budget, manage, fresh }).catch(() => null) : null;
     const firstTask = this.firstTask && connections && !connections.demo ? await this.firstTask.lines(user, { manage, fresh }) : null;
     if (readiness || firstTask) Object.assign(state, this.read());
-    const stages = this.stages({ user, connections, runtime, teams, served, state, manage, storedRepositories, budget, readiness, firstTask });
+    const stages = this.stages({ user, connections, runtime, teams, served, optInRefused, state, manage, storedRepositories, budget, readiness, firstTask });
     this.track(user, state, stages);
     return { demo: Boolean(connections?.demo), manage, onboarding: Boolean(state.startedAt) && this.empty(), pinnedBundle: this.pinned, stages, installValues: manage ? installValues : [], storedRepositories, connections, reads, fetchedAt: this.now().toISOString(), budget };
   }
 
-  private stages(input: { user: User; connections: PloegConnections | null; runtime: PloegConnectionRepository[]; teams: PloegTeam[] | null; served: Record<StepId, boolean | null>; state: StepState; manage: boolean; storedRepositories: ReturnType<StoredEntries['repositories']>; budget: TeamBudget[]; readiness: ReadinessLines | null; firstTask: FirstTaskLines | null }): ChecklistLine[] {
-    const { user, connections, runtime, teams, served, state, manage, storedRepositories, budget, readiness, firstTask } = input;
+  private stages(input: { user: User; connections: PloegConnections | null; runtime: PloegConnectionRepository[]; teams: PloegTeam[] | null; served: Record<StepId, boolean | null>; optInRefused: Record<StepId, OptInRefusal | null>; state: StepState; manage: boolean; storedRepositories: ReturnType<StoredEntries['repositories']>; budget: TeamBudget[]; readiness: ReadinessLines | null; firstTask: FirstTaskLines | null }): ChecklistLine[] {
+    const { user, connections, runtime, teams, served, optInRefused, state, manage, storedRepositories, budget, readiness, firstTask } = input;
     const step = (id: StepId) => this.steps.steps.find(entry => entry.id === id)!;
     const repositories = connections?.repositories ?? [];
     const boards = connections?.boards ?? [];
@@ -341,13 +379,15 @@ export class Onboarding {
     const notServed = (id: StepId, title: string, configEntry: string, extra = ''): ChecklistLine => {
       const record = step(id);
       const known = served[id];
+      const refusal = optInRefused[id];
+      if (refusal) return { id, stage: record.stage, title, status: 'pending', text: `Waits for the installation: “${optInRefusals[refusal].title}” is not set yet (${refusal}).${extra}`, fix: manage ? 'The Installation line above has the value for the person who installed Unfold and Ploeg. Check again once it is set.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) };
       if (known === true && own[id]) return own[id];
       if (known === null) return { id, stage: record.stage, title, status: 'unknown', text: `Ploeg could not be asked whether it serves this step.${extra}`, fix: manage ? 'Check again in a minute.' : askAdmin, action: action({ label: 'Check again', kind: 'refresh' }) };
       const text = known ? `This Ploeg serves the step; Unfold adds its screen in a later release.${extra}` : `${unavailableText(record, this.pinned)}${extra}`;
       return { id, stage: record.stage, title, status: 'unavailable', text, reason: known ? 'unfold_step_pending' : 'ploeg_step_unavailable', waitsFor: { record: known ? 'a later Unfold release' : record.record, release: known ? null : record.release }, configEntry, fix: manage ? 'Until then, add it to the configuration the person who installed Ploeg and Unfold keeps.' : askAdmin, action: action({ label: 'Show the configuration entry', kind: 'config-entry' }) };
     };
 
-    const installation = this.installationLines({ connections, teams, state, manage });
+    const installation = this.installationLines({ connections, teams, optInRefused: new Set([...Object.values(state.optInRefused), ...Object.values(optInRefused)]), manage });
     const installStatus: LineStatus = installation.some(line => line.status === 'problem') ? 'problem' : installation.some(line => line.status === 'unknown') ? 'unknown' : 'ok';
     const lines: ChecklistLine[] = [
       { id: 'sign-in', stage: 0, title: 'Sign in', status: 'ok', text: 'You are signed in through this installation’s sign-in.' },
@@ -417,8 +457,8 @@ export class Onboarding {
     return lines;
   }
 
-  private installationLines(input: { connections: PloegConnections | null; teams: PloegTeam[] | null; state: StepState; manage: boolean }): ChecklistLine[] {
-    const { connections, teams, state, manage } = input;
+  private installationLines(input: { connections: PloegConnections | null; teams: PloegTeam[] | null; optInRefused: ReadonlySet<OptInRefusal | null>; manage: boolean }): ChecklistLine[] {
+    const { connections, teams, optInRefused, manage } = input;
     const ask = manage ? 'Hand the install value to the person who installed Unfold and Ploeg.' : askAdmin;
     const lines: ChecklistLine[] = [];
     if (teams === null) lines.push({ id: 'install-team', stage: 1, title: 'A Team exists', status: 'unknown', text: 'Ploeg’s Teams could not be read.', fix: manage ? 'Check again in a minute.' : askAdmin });
@@ -440,8 +480,8 @@ export class Onboarding {
     else lines.push({ id: 'install-webhook', stage: 1, title: 'Webhooks reach Ploeg', status: 'unknown', text: connections === null ? 'Ploeg’s connections could not be read.' : 'No board Ploeg checks yet; the first bound List tells.', install: installValues[9].value });
 
     for (const [code, refusal] of Object.entries(optInRefusals) as [OptInRefusal, typeof optInRefusals[OptInRefusal]][]) {
-      lines.push(state.optIn.includes(code)
-        ? { id: refusal.id, stage: 1, title: refusal.title, status: 'problem', reason: code, text: `Ploeg serves this step, but the installation has not opted in (${code}). The person who installed Ploeg sets it.`, install: refusal.value, fix: ask }
+      lines.push(optInRefused.has(code)
+        ? { id: refusal.id, stage: 1, title: refusal.title, status: 'problem', reason: code, text: `Ploeg serves this step, but the installation has not opted in (${code}). The person who installed Ploeg sets it; the line clears once the step goes through.`, install: refusal.value, fix: ask }
         : { id: refusal.id, stage: 1, title: refusal.title, status: 'unknown', text: 'Ploeg does not report this; the first step that needs it tells.', install: refusal.value });
     }
     return lines;
@@ -507,7 +547,7 @@ export class Onboarding {
 
   private read(): StepState {
     const stored = this.store.getSecret<Partial<StepState>>(stateId(defaultTenant));
-    return { lines: {}, completed: [], refused: [], optIn: [], ...(stored && typeof stored === 'object' ? stored : {}) };
+    return { lines: {}, completed: [], refused: [], optInRefused: {}, ...(stored && typeof stored === 'object' ? stored : {}) };
   }
 
   private write(state: StepState): void { this.store.setSecret(stateId(defaultTenant), state); }

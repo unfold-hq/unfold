@@ -157,8 +157,8 @@ test('a dry run the installation has not opted in to turns its installation line
   onboarding.landing(admin);
   onboarding.notOptedIn(admin, 'bind-lists', 'bindings_not_accepted');
   onboarding.notOptedIn(admin, 'register-repositories', 'registration_not_accepted');
-  onboarding.notOptedIn(admin, 'register-repositories', 'permission_required');
-  onboarding.notOptedIn(admin, 'register-repositories', 'person_claim_required');
+  onboarding.notOptedIn(admin, 'connect-clickup', 'permission_required');
+  onboarding.notOptedIn(admin, 'connect-github', 'person_claim_required');
   const checklist = await onboarding.checklist(admin);
   for (const [id, code, value] of [['install-bindings', 'bindings_not_accepted', /trackerBindings\.connections/], ['install-registration', 'registration_not_accepted', /targetRegistration\.enabled/], ['install-consumer', 'permission_required', /bindScopes: true/], ['install-claims', 'person_claim_required', /requireClaims/]] as const) {
     const entry = line(checklist.stages, id);
@@ -170,6 +170,18 @@ test('a dry run the installation has not opted in to turns its installation line
   assert.equal(line(checklist.stages, 'installation').status, 'problem');
   const refused = events(store).filter(row => row.name === 'onboarding.step_refused').map(row => JSON.parse(row.props));
   assert.deepEqual(refused.filter(props => props.reason !== 'not_served').map(props => props.reason).sort(), ['bindings_not_accepted', 'permission_required', 'person_claim_required', 'registration_not_accepted']);
+});
+
+test('an installation line turned red by a refused step clears once Ploeg accepts the step or refuses it for another reason', async t => {
+  const store = await withStore(t);
+  const onboarding = setup(t, store, fakePloeg({ teams: [team('bronze', dayCap)] }));
+  onboarding.notOptedIn(admin, 'register-repositories', 'registration_not_accepted');
+  onboarding.notOptedIn(admin, 'register-repositories', 'person_claim_required');
+  const refusedAgain = await onboarding.checklist(admin);
+  assert.equal(line(refusedAgain.stages, 'install-registration').status, 'unknown', 'Ploeg got past the opt-in it refused first');
+  assert.equal(line(refusedAgain.stages, 'install-claims').status, 'problem');
+  onboarding.optedIn('register-repositories');
+  assert.equal(line((await onboarding.checklist(admin)).stages, 'install-claims').status, 'unknown');
 });
 
 test('step events are recorded once per line and carry no screen text', async t => {
@@ -279,6 +291,7 @@ async function ploegServer(t: TestContext, answers: Record<string, number>, bodi
     seen.push({ method: req.method!, path });
     const status = answers[path] ?? 404;
     if (status === 200) res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...(bodies[path] as object ?? { bindings: [] }) }));
+    else if (bodies[path]) res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...(bodies[path] as object) }));
     else res.writeHead(status).end();
   });
   server.listen(0, '127.0.0.1');
@@ -313,6 +326,45 @@ test('a Ploeg that serves the read route later makes the step available without 
   await onboarding.admit(admin, 'bind-lists', 'bronze');
   answers['/api/v1/operator/tracker-bindings'] = 500;
   assert.equal((await onboarding.available(admin, 'bind-lists', true)).served, null, 'a Ploeg that cannot be asked is unknown, not unavailable');
+  assert(upstream.seen.every(entry => entry.method === 'GET'));
+});
+
+test('a read Ploeg refuses for a missing permission is a served step the installation has not opted in to, not an outage', async t => {
+  const store = await withStore(t);
+  const refused = (code: string) => ({ error: { code, message: 'Refused.' } });
+  const reads = ['forge-connections', 'tracker-connections'].map(route => `/api/v1/operator/${route}`);
+  const answers: Record<string, number> = { '/api/v1/operator/teams': 200, '/api/v1/operator/connections': 200, ...Object.fromEntries(reads.map(path => [path, 403])) };
+  const bodies: Record<string, unknown> = { '/api/v1/operator/teams': { teams: [] }, '/api/v1/operator/connections': { checkedAt: null, eventWindowDays: 30, repositories: [], boards: [] }, ...Object.fromEntries(reads.map(path => [path, refused('permission_required')])) };
+  const upstream = await ploegServer(t, answers, bodies);
+  const ploeg = new PloegClient({ ...configuration('/unused', 'live'), ploeg: upstream.config });
+  const insight = new InsightService(store, { mode: 'live' } as AppConfig, '9.9.9', clock, { schedule: false });
+  t.after(() => insight.stop());
+  const onboarding = new Onboarding({ store, ploeg, insight, now: clock, config: { repositories: [], taskSources: [] } });
+  onboarding.landing(admin);
+  const { served, refused: code } = await onboarding.available(admin, 'connect-clickup', true);
+  assert.deepEqual({ served, code }, { served: true, code: 'permission_required' });
+  await onboarding.admit(admin, 'connect-clickup');
+
+  const checklist = await onboarding.checklist(admin, true);
+  const consumer = line(checklist.stages, 'install-consumer');
+  assert.equal(consumer.status, 'problem');
+  assert.match(consumer.install!, /manageConnections: true/);
+  for (const id of ['connect-github', 'connect-clickup']) {
+    const entry = line(checklist.stages, id);
+    assert.equal(entry.status, 'pending', id);
+    assert.match(entry.text, /“Unfold may connect, register and bind” is not set yet \(permission_required\)/);
+    assert.doesNotMatch(`${entry.text} ${entry.fix}`, /could not be asked|in a minute/);
+  }
+  assert.deepEqual(events(store).filter(row => row.name === 'onboarding.step_refused').map(row => JSON.parse(row.props)).filter(props => props.reason === 'permission_required').map(props => props.step), ['connect-github', 'connect-gitlab', 'connect-clickup']);
+
+  onboarding.notOptedIn(admin, 'connect-clickup', 'permission_required');
+  for (const path of reads) { answers[path] = 200; bodies[path] = { connections: [] }; }
+  assert.equal(line((await onboarding.checklist(admin, true)).stages, 'install-consumer').status, 'unknown', 'the line clears once Ploeg answers the read');
+
+  for (const path of reads) { answers[path] = 422; bodies[path] = refused('connections_not_accepted'); }
+  assert.equal(line((await onboarding.checklist(admin, true)).stages, 'install-connections').status, 'problem');
+  answers[reads[1]] = 403; bodies[reads[1]] = refused('team_not_allowed');
+  assert.equal((await onboarding.available(admin, 'connect-clickup', true)).served, null, 'any other refusal does not say whether the step works');
   assert(upstream.seen.every(entry => entry.method === 'GET'));
 });
 

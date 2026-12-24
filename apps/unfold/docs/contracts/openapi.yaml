@@ -4211,21 +4211,22 @@ paths:
       tags: [Ploeg]
       operationId: getConnectClickUp
       summary: 'Connect ClickUp: the member guide, which steps this Ploeg serves, and the connections and bound Lists'
-      description: 'The member guide comes from the ClickUp adapter''s setup capability. `steps` says whether this Ploeg serves connecting (its `tracker-connections` read), the List read (gated on the pinned Ploeg release) and binding (its `tracker-bindings` read): true, false, or null when Ploeg could not be asked. Each connection is one Ploeg holds (system ADR-0060, Ploeg ADR-0195), with Ploeg''s own state of it, and each saved List with its binding and checklist line. When Ploeg serves binding, every bound List''s state is read again first. Never a token.'
+      description: 'The member guide comes from the ClickUp adapter''s setup capability. `steps` says whether this Ploeg serves connecting (its `tracker-connections` read), the List read (gated on the pinned Ploeg release) and binding (its `tracker-bindings` read): true, false, or null when Ploeg could not be asked. `refused` is set when Ploeg serves connecting but the installation has not opted in. Each connection is one Ploeg holds (system ADR-0060, Ploeg ADR-0195), with Ploeg''s own state of it, and each saved List with its binding and checklist line. When Ploeg serves binding, every bound List''s state is read again first. Never a token.'
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{manage, demo, guide, steps, connections}`'
+          description: '`{manage, demo, guide, steps, refused, connections, unrecorded}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [manage, demo, guide, steps, connections, unrecorded]
+                required: [manage, demo, guide, steps, refused, connections, unrecorded]
                 properties:
                   manage: { type: boolean }
                   demo: { type: boolean }
                   guide: { type: [object, 'null'], properties: { why: { type: string }, steps: { type: array, items: { type: string } }, docs: { type: string }, tokenLabel: { type: string }, tokenShape: { type: string } } }
                   steps: { type: object, properties: { connect: { type: [boolean, 'null'] }, lists: { type: [boolean, 'null'] }, bind: { type: [boolean, 'null'] } } }
+                  refused: { type: [object, 'null'], description: 'Ploeg refused the tracker connections read because the installation has not opted in; `install` names the install value.', properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
                   connections: { type: array, items: { type: object, required: [id, account, method, setAt, ploeg, sources], properties: { id: { type: string }, account: { type: string }, method: { type: string }, setAt: { type: [string, 'null'] }, ploeg: { type: [object, 'null'] }, sources: { type: array, items: { type: object } } } } }
                   unrecorded: { type: array, description: 'ClickUp connections Ploeg holds that Unfold has not recorded, such as one whose connect answer was lost; empty for a person who does not manage the Tenant.', items: { type: object, required: [id, account, state], properties: { id: { type: string }, account: { type: string }, state: { type: string } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }

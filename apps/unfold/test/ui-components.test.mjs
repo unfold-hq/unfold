@@ -31,6 +31,7 @@ test('every builder escapes hostile text in content and attributes', () => {
     pageHeader: ui.pageHeader({ overline: hostile, title: hostile, subtitle: hostile }),
     emptyState: ui.emptyState({ title: hostile, icon: attack, tone: attack }),
     skeleton: ui.skeleton({ rows: attack, variant: attack }),
+    connectionsRefused: ui.connectionsRefused({ refused: { code: attack, message: hostile, install: hostile }, name: hostile, action: attack }),
     callout: ui.callout({ title: hostile, tone: attack, icon: attack }),
     meter: ui.meter({ settled: 1, authorized: 2, label: hostile }),
     meterUnknown: ui.meter({ label: hostile }),

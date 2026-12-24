@@ -544,6 +544,22 @@ export function ploegUnconfigured() {
   return `<div class="card ploeg-unconfigured">${emptyState({ icon: 'settings', title: 'Ploeg is not connected', body: '<p>An administrator connects Ploeg in the workbench configuration. Environment shows what is missing.</p>', actions: button({ label: 'Open Environment', icon: 'settings', href: '#settings/environment' }) })}</div>`;
 }
 
+/**
+ * What a connection page shows in place of its form when Ploeg refused to list the connections: the install value
+ * that opts the installation in, or Ploeg's own words for any other refusal.
+ * @param {object} options
+ * @param {{ code: string, message: string, install: string|null }} options.refused
+ * @param {string} options.name The forge or tracker the page connects.
+ * @param {string} options.action The action of its **Check again** button.
+ * @returns {string}
+ */
+export function connectionsRefused({ refused, name, action }) {
+  const body = refused.install
+    ? `<p>${escape(refused.message)}</p><p>The person who installed Ploeg sets: <code>${escape(refused.install)}</code></p>`
+    : `<p>${escape(refused.message)} (${escape(refused.code)})</p>`;
+  return callout({ tone: 'danger', title: refused.install ? 'Not opted in' : `Ploeg refused to list the ${name} connections`, body, actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action }) });
+}
+
 /** The one demo disclaimer for Ploeg's illustrative records, on every Ploeg page and Environment. */
 export const demoRecordsText = 'Illustrative records · no model calls, no spend';
 
