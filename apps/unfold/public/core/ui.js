@@ -456,10 +456,29 @@ export function segmented({ label = '', items = [], action } = {}) {
  * @param {boolean} [options.open]
  * @param {string} [options.id]
  * @param {boolean} [options.plain] Drops the border, for inline "show more" use.
+ * @param {boolean} [options.remembered] Opening it runs the `fold` action, which remembers the choice under `id`.
  * @returns {string}
  */
-export function disclosure({ summary = '', body, open = false, id, plain = false } = {}) {
-  return `<details class="disclosure${plain ? ' plain' : ''}"${idAttr(id)}${open ? ' open' : ''}><summary><span class="disclosure-summary">${escape(summary)}</span>${icon('chevron-down')}</summary><div class="disclosure-body">${html(body)}</div></details>`;
+export function disclosure({ summary = '', body, open = false, id, plain = false, remembered = false } = {}) {
+  return `<details class="disclosure${plain ? ' plain' : ''}"${idAttr(id)}${open ? ' open' : ''}><summary${remembered ? ` data-action="fold" data-id="${escape(id)}"` : ''}><span class="disclosure-summary">${escape(summary)}</span>${icon('chevron-down')}</summary><div class="disclosure-body">${html(body)}</div></details>`;
+}
+
+/**
+ * A card that shows only its title and one line until a person opens it, for what they rarely need. The page finds it
+ * by `id` to keep it open across a refresh; opening it runs the `fold` action, which remembers the choice.
+ * @param {object} options
+ * @param {string} options.id
+ * @param {string} options.title
+ * @param {string} [options.icon] Glyph before the title.
+ * @param {string|number|null} [options.total] Count after the title.
+ * @param {string} [options.note] HTML. What a person learns without opening it.
+ * @param {string|string[]} [options.body] HTML.
+ * @param {boolean} [options.flush] Removes the body padding, for lists and tables.
+ * @param {boolean} [options.open]
+ * @returns {string}
+ */
+export function foldCard({ id, title, icon: glyph, total, note = '', body, flush = false, open = false }) {
+  return `<details class="card fold${flush ? ' flush' : ''}"${idAttr(id)}${open ? ' open' : ''}><summary class="fold-summary" data-action="fold" data-id="${escape(id)}"><h3 class="card-title" id="${escape(id)}-title">${glyph ? icon(glyph) : ''}${escape(title)}${count(total)}</h3>${note ? `<span class="fold-note">${html(note)}</span>` : ''}${icon('chevron-down')}</summary><div class="card-body">${html(body)}</div></details>`;
 }
 
 /**

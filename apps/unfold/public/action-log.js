@@ -308,7 +308,8 @@ export function workActionsMarkup(detail, model) {
     body = `${partial}${actionTable(rows, { caption: 'Who did what on this Work Item', now: model.now, userId: model.userId })}${more}`;
   }
   const actions = exportButtons({ action: 'work-actions-export', shown: rows.length > 0 });
-  return `<section class="card" id="work-actions" aria-labelledby="work-actions-title"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="work-actions-title">Who did what${ui.count(rows.length || null)}</h3><p class="card-subtitle">${escape('Every action a person took on this Work Item, newest first, with its channel, confirmation and outcome')}</p></div>${actions ? `<div class="card-actions">${actions}</div>` : ''}</header><div class="card-body action-log-body">${demo}${hint}${body}</div></section>`;
+  const note = !loaded ? '' : loaded.error && !rows.length ? 'Could not be loaded' : rows.length ? 'What people did, newest first' : admin ? 'Nobody has acted on it yet' : 'You have not acted on it yet';
+  return ui.foldCard({ id: 'work-actions', title: 'Who did what', total: rows.length || null, note, body: `<div class="action-log-body">${demo}${hint}${body}${actions ? `<div class="card-actions">${actions}</div>` : ''}</div>`, open: Boolean(model.openSections?.has('work-actions')) });
 }
 
 /** The two Activity pages as one switch: Ploeg's events and who did what. */

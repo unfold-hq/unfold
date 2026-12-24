@@ -37,12 +37,14 @@ Chosen option: **one row of timed steps in the status panel, with the figures fo
 3. The headline carries one total: from the hand-over to the last result of an agent.
 4. One line under the headline names what is known: cost, checks, size of the change, approval. The three groups of tiles of ADR 0041 open under **All figures**.
 5. A time under an hour shows its seconds, everywhere.
+6. Below the decision, the delivery and the brief, every section is one row with its title and one line until someone opens it: the value stream, who did what, the audit log and the technical details. A section with nothing in it yet is a row with its button. What a person opens stays open on every Work Item in that browser.
 
 ### Consequences
 
 * Good, because the first screen holds the state, the time per step and the next action, on a phone too.
 * Good, because a slow step is visible without opening anything.
-* Bad, because someone who used a tile daily, such as tokens, needs one more click. The browser remembers no open state between visits.
+* Bad, because someone who used a tile daily, such as tokens, needs one more click, once: the browser remembers what a person opened.
+* Good, because the page of a finished Work Item went from 3,974 to 2,041 pixels at 1,280 wide, measured on the same Work Item.
 * Neutral, because the row cannot name an agent that has not been asked yet: Ploeg reports a Run when its Round opens, not the plan of the attempt.
 
 ### Confirmation

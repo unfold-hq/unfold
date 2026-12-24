@@ -1,3 +1,5 @@
+import { openSection } from './sections.mjs';
+
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   for (const [width, height, scheme] of [[1440, 1040, 'light'], [320, 720, 'dark']]) {
@@ -5,6 +7,7 @@ export async function run({ app, page, assert, screenshot }) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto(`${origin}/#work/102?lane=leased`);
     const row = page.locator('#work-run-51');
+    await openSection(page, 'work-rounds');
     await row.waitFor();
     const badge = row.locator(':scope > summary .work-run-health-badge .badge');
     await badge.waitFor();

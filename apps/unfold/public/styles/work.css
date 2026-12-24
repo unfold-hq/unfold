@@ -2129,6 +2129,30 @@ button.stream-bar:hover {
   }
 }
 
+.work-empty-section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--control-lg);
+  padding: var(--space-2) var(--space-4);
+}
+
+:is(.fold-summary, .work-empty-section) > :is(.card-title, .button) {
+  flex: none;
+}
+
+@container work-detail (max-width: 40rem) {
+  :is(.fold-summary, .work-empty-section) {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  :is(.fold-summary, .work-empty-section) > .fold-note {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 .work-context-body {
   display: grid;
   gap: var(--space-3);
