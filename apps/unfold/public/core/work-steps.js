@@ -44,7 +44,7 @@ function ending(run) {
     const meta = verdictMeta(run.verdict);
     return { status: run.verdict === 'approve' ? 'done' : 'attention', note: meta.short || meta.label };
   }
-  if (run.outcome === 'stuck') return { status: 'attention', note: outcomeOf(run).short || outcomeOf(run).label };
+  if (run.outcome === 'stuck' || run.askedPerson) return { status: 'attention', note: outcomeOf(run).short || outcomeOf(run).label };
   return { status: 'done', note: '' };
 }
 

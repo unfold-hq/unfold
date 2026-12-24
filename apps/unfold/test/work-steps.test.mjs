@@ -64,6 +64,12 @@ test('a failed agent, a reviewer that asks for changes and work that stopped eac
   assert(work.steps[3].note, 'the failed step names its cause');
 });
 
+test('an agent that asked a person says so in its step', () => {
+  const steps = workSteps(detail('needs_human', [run(1, 'builder', 5, 60, { outcome: 'no_change_needed', askedPerson: true })], { shifts: [shift({ closedAt: at(60) })] }), null, now(90)).steps;
+  const asking = steps.find(step => step.kind === 'agent');
+  assert.deepEqual([asking.status, asking.note], ['attention', 'Asked a question']);
+});
+
 test('a wait names another task or the budget when that is what it is for', () => {
   const waits = extra => { const queued = detail('queued', [], { shifts: [] }); return workSteps({ ...queued, item: { ...queued.item, ...extra } }, null, now(5)).steps[0].note; };
   assert.equal(waits({}), 'For a worker');
