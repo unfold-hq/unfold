@@ -73,6 +73,10 @@ def bundle(version, extra=None):
     return archive(files)
 
 
+def agent_index(version):
+    return json.dumps({'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.index.v1+json', 'annotations': {'version': version}}).encode()
+
+
 def manifest(layer, artifact_type=contract.ARTIFACT_TYPE):
     return json.dumps({
         'schemaVersion': 2,
@@ -85,7 +89,7 @@ def manifest(layer, artifact_type=contract.ARTIFACT_TYPE):
 
 class FakeRegistry:
     def __init__(self):
-        self.blobs, self.tags, self.requests = {}, {}, []
+        self.blobs, self.tags, self.agents, self.requests = {}, {}, {}, []
         registry = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -101,6 +105,10 @@ class FakeRegistry:
                     self.send_header('WWW-Authenticate', f'Bearer realm="http://{self.headers["Host"]}/token",service="fake",scope="repository:ploeg-hq/ploeg-contract:pull"')
                     self.end_headers()
                     return
+                agents = '/v2/ploeg-hq/agent-runner/manifests/'
+                if self.path.startswith(agents):
+                    body = registry.agents.get(self.path[len(agents):]) if 'image.index' in self.headers.get('Accept', '') else None
+                    return self.reply(200, body) if body is not None else self.reply(404, b'{}')
                 prefix = '/v2/ploeg-hq/ploeg-contract/'
                 path = self.path[len(prefix):]
                 if path.startswith('tags/list'):
@@ -124,6 +132,7 @@ class FakeRegistry:
         self.blobs[digest(body)] = body
         self.blobs[digest(layer)] = layer
         self.tags[version] = digest(body)
+        self.agents[version] = agent_index(version)
         return digest(body)
 
     def client(self):
@@ -143,8 +152,8 @@ class Checkout(unittest.TestCase):
         self.registry = FakeRegistry()
         self.addCleanup(self.registry.close)
 
-    def pin(self, version, pinned):
-        (self.root / contract.PIN).write_text(json.dumps({'contract': f'{contract.REPOSITORY}:{version}@{pinned}'}))
+    def pin(self, version, pinned, agent=None):
+        (self.root / contract.PIN).write_text(json.dumps({'contract': f'{contract.REPOSITORY}:{version}@{pinned}', 'agentImage': f'{contract.AGENT_REPOSITORY}:{agent or version}@{digest(agent_index(agent or version))}'}))
         (self.root / contract.GO_MODULE / 'go.mod').write_text(f'module example.invalid/demo\n\ngo 1.26.0\n\nrequire {contract.MODULE} v{version}\n')
         self.chart(version)
 
@@ -212,6 +221,20 @@ class Checkout(unittest.TestCase):
         self.assertEqual(contract.problems(self.root, self.registry.client()), [f'{self.registry.client().reference}:0.2.0-rc.25 is {moved}, but {contract.PIN} pins {pinned}; pin the published bundle'])
         self.assertEqual(contract.problems(self.root), [])
 
+    def test_the_checks_name_an_agent_image_that_is_missing_of_another_release_or_retagged(self):
+        pinned = self.registry.publish('0.2.0-rc.25', bundle('0.2.0-rc.25'))
+        self.pin('0.2.0-rc.25', pinned, agent='0.2.0-rc.24')
+        contract.fetch(self.root, self.registry.client())
+        self.assertEqual(contract.problems(self.root, self.registry.client()), [f'{contract.PIN} pins the agent image of 0.2.0-rc.24, but the contract of 0.2.0-rc.25; move both with mise run ploeg-pin 0.2.0-rc.25'])
+        (self.root / contract.PIN).write_text(json.dumps({'contract': f'{contract.REPOSITORY}:0.2.0-rc.25@{pinned}'}))
+        self.assertRegex(contract.problems(self.root)[0], r'must hold \{"agentImage": "ghcr\.io/ploeg-hq/agent-runner:')
+        self.pin('0.2.0-rc.25', pinned)
+        self.assertEqual(contract.problems(self.root, self.registry.client()), [])
+        self.registry.agents['0.2.0-rc.25'] = agent_index('retagged')
+        self.assertRegex(contract.problems(self.root, self.registry.client())[0], r'agent-runner:0\.2\.0-rc\.25 is sha256:[0-9a-f]{64}, but .* pin the published agent image')
+        del self.registry.agents['0.2.0-rc.25']
+        self.assertRegex(contract.problems(self.root, self.registry.client())[0], r'could not resolve .*/agent-runner:0\.2\.0-rc\.25 \(.*HTTP 404\)')
+
     def test_a_malformed_pin_says_what_it_must_hold(self):
         (self.root / contract.PIN).write_text(json.dumps({'contract': 'ghcr.io/someone-else/ploeg-contract:0.2.0@sha256:' + '0' * 64}))
         self.assertRegex(contract.problems(self.root)[0], r'must hold \{"contract": "ghcr\.io/ploeg-hq/ploeg-contract:')
@@ -265,6 +288,7 @@ class Checkout(unittest.TestCase):
         environment = {'PATH': f'{tools}{os.pathsep}{os.environ["PATH"]}', 'FAKE_HELM_LOG': str(log)}
         with unittest.mock.patch.dict(os.environ, environment):
             self.assertEqual(contract.pin(self.root, self.registry.client(), '0.2.0-rc.26'), pinned)
+        self.assertEqual(contract.agent_image(self.root), ('0.2.0-rc.26', digest(agent_index('0.2.0-rc.26'))))
         chart = (self.root / contract.CHART / 'Chart.yaml').read_text()
         self.assertEqual(chart, CHART_YAML.format(version='0.2.0-rc.26', repository=contract.CHART_REPOSITORY), 'only the ploeg dependency moves; the chart\'s own version and other dependencies stay')
         self.assertEqual(contract.chart_dependency((self.root / contract.CHART / 'Chart.lock').read_text())['version'], '0.2.0-rc.26')

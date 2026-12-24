@@ -30,11 +30,10 @@ docker run --rm ghcr.io/unfold-hq/unfold:<version> node scripts/install-values.t
 
 Change every address and name to yours. The [installation file reference](../../apps/unfold/docs/operations/installation-file.md) explains each setting; what the example leaves out has a default. The file names Secrets and never holds one, so it can go in Git.
 
-Three things are easy to get wrong:
+Two things are easy to get wrong:
 
 * **`signIn.tokenExchange.issuer`** is the issuer in the *exchanged* token. authentik gives each provider its own, so name it. Leave it out for a provider with one issuer for everything, such as a Keycloak realm.
 * **An id of digits only,** such as a ZITADEL client id, goes in quotes.
-* **`agents.image`** needs its digest. Copy the `agent-runner` line from `signed-artifacts.txt` on the [Ploeg release](https://github.com/ploeg-hq/ploeg/releases) that your Unfold release carries.
 
 ## 2. Write the Helm values
 
@@ -48,7 +47,7 @@ The command reads the file and contacts nothing. When something is wrong it writ
 The settings file has 3 problems:
   line 3: webhookUrl must be reachable from the internet, because GitHub and ClickUp deliver their webhooks there, and ploeg.internal is not
   line 10: signIn.tokenExchange.issuer is required with authentik, which never gives the exchanged token the issuer of the sign-in: name https://auth.example.com/ when the provider of the exchanged token uses the global issuer, or https://auth.example.com/application/o/<its slug>/ when it has its own
-  line 19: agents.image must be an image with its digest, <image>@sha256:<64 hexadecimal digits>
+  line 16: team.taskBudgetUsd must not be above team.dailyCapUsd (20), or Ploeg would never start a task
 ```
 
 Do not edit `values.yaml`. Change the settings file and write it again, and put any other [chart value](../../apps/unfold/ops/helm/unfold/README.md) in a second file.

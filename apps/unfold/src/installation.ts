@@ -36,6 +36,9 @@ export class InstallationError extends Error {
 /** The settings file's schema, `docs/contracts/installation.v1.schema.json`. */
 export const installationSchema = (): Schema => JSON.parse(readFileSync(new URL('../docs/contracts/installation.v1.schema.json', import.meta.url), 'utf8')) as Schema;
 
+/** The agent image of the Ploeg this Unfold is built with, by digest, as `scripts/ploeg-contract.py pin` records it. */
+const releasedAgentImage = (): string => (JSON.parse(readFileSync(new URL('../ploeg-release.json', import.meta.url), 'utf8')) as { agentImage: string }).agentImage;
+
 /** The namespace of the agent workspaces, the Unfold chart's default. */
 export const workspaceNamespace = 'unfold-workspaces';
 
@@ -120,5 +123,6 @@ export function readInstallation(source: string): Installation {
   const found = schemaProblems(schema, settings);
   for (const problem of contradictions(filled)) if (!found.some(known => known.path === problem.path)) found.push(problem);
   if (found.length) throw new InstallationError(found.map(({ path, message }) => ({ line: lineOf(document, counter, path), setting: dotted(path), message })).sort((a, b) => a.line - b.line));
-  return filled as Installation;
+  const complete = filled as Installation;
+  return { ...complete, agents: { ...complete.agents, image: complete.agents.image ?? releasedAgentImage() } };
 }
