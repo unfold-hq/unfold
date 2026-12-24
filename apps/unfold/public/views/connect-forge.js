@@ -140,25 +140,38 @@ async function addThese(busy, repositories) {
   else focus(`forge-name-${suggestedName(repositories[0])}`);
 }
 
+function notRemoved(error) {
+  if (error.status === 401) return;
+  if (error.code === 'repository_in_use') view.inUse = plainly(error);
+  else notify(plainly(error), true);
+}
+
+async function afterRemoving() {
+  await load();
+  if (view.inUse) focus('forge-in-use');
+}
+
 function removeRepository(control) {
   const found = view.data.repositories.find(entry => entry.id === control.dataset.repository);
   if (!found) return;
   confirmAction(`Remove ${found.repository}?`, `Agents no longer work in ${found.repository}. Nothing changes on ${forgeWords(view.kind).name}, and you can add it again.`, 'Remove the repository', async () => {
+    view.inUse = '';
     try { await api(`${base()}/targets/${encodeURIComponent(found.id)}`, { method: 'DELETE' }); notify(`${found.repository} is removed.`); }
-    catch (error) { if (error.status !== 401) notify(plainly(error), true); }
+    catch (error) { notRemoved(error); }
     view.justAdded = [];
-    await load();
+    await afterRemoving();
   }, { tone: 'danger' });
 }
 
 async function takeDown(connection, repositories) {
+  Object.assign(view, { inUse: '', justAdded: [] });
   try {
     for (const entry of repositories) await api(`${base()}/targets/${encodeURIComponent(entry.id)}`, { method: 'DELETE' });
     const done = await api(`${base()}/connections/${encodeURIComponent(connection.id)}`, { method: 'DELETE' });
     Object.assign(view, freshForge(view.kind), { data: view.data, left: done.leftAtVendor });
     notify(`${forgeWords(view.kind).name} is disconnected.`);
-  } catch (error) { if (error.status !== 401) notify(plainly(error), true); }
-  await load();
+  } catch (error) { notRemoved(error); }
+  await afterRemoving();
 }
 
 function disconnect(control) {

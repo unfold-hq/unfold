@@ -9,7 +9,7 @@ const plural = (count, one, many) => count === 1 ? one : many;
 const checkAgain = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'forge-reload' });
 
 /** The state of a Connect GitHub or Connect GitLab page before anything is read. */
-export const freshForge = (kind = '') => ({ kind, data: null, error: '', busy: '', formError: '', way: '', group: '', another: false, replacing: '', warnings: [], left: [], justAdded: [], picking: false, connection: '', granted: null, grantedError: '', query: '', names: {}, refused: {} });
+export const freshForge = (kind = '') => ({ kind, data: null, error: '', busy: '', formError: '', way: '', group: '', another: false, replacing: '', warnings: [], left: [], inUse: '', justAdded: [], picking: false, connection: '', granted: null, grantedError: '', query: '', names: {}, refused: {} });
 
 /**
  * The short name Unfold gives a repository: its path in lower case with every other character a hyphen.
@@ -244,7 +244,8 @@ function aftermath(view) {
     ? callout({ tone: 'danger', title: 'Revoke your token in GitLab now', body: '<p>GitLab is connected, but Unfold could not revoke the token you pasted. It is the one named Unfold setup.</p>', actions: button({ label: 'Open your tokens', href: page, external: true, size: 'sm', variant: 'primary' }) })
     : callout({ tone: 'attention', title: `${forge.name} is connected, with a remark`, body: `<p>${escape(entry.message || entry.code)}</p>` })).join('');
   const left = view.left.length ? callout({ tone: 'attention', title: `Still on ${forge.name}`, body: view.left.map(entry => `<p>${escape((leftBehind[entry.kind] ?? (id => `${entry.kind} ${id}`))(entry.id))}${entry.url ? ` <a href="${escape(entry.url)}" target="_blank" rel="noopener noreferrer">Open it</a>` : ''}</p>`).join('') }) : '';
-  return `${warnings}${left}`;
+  const inUse = view.inUse ? callout({ tone: 'attention', title: 'Lists still use a repository', body: `<p id="forge-in-use" tabindex="-1">${escape(view.inUse)}</p>`, actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) }) : '';
+  return `${warnings}${left}${inUse}`;
 }
 
 function blocked(view) {

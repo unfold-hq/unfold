@@ -149,6 +149,13 @@ test('a connection that waits, vanished or is set by the installation says so an
   assert.ok(!buttons(fixed).includes('Disconnect'));
 });
 
+test('a repository Lists still use stays, and the page keeps saying why with the way to those Lists', () => {
+  const kept = show('gitlab', { ...connected, repositories: [added('r1', 'acme/shop')] }, { inUse: 'Website still sends tasks to this repository. Remove that List first.' });
+  assert.match(kept, /Lists still use a repository/);
+  assert.match(kept, /Website still sends tasks to this repository/);
+  assert.match(kept, /href="#settings\/connections"[^>]*>.*?Open Connections/);
+});
+
 test('what the person must still do at the forge is on the page with a link', () => {
   const warned = show('gitlab', connected, { warnings: [{ code: 'owner_token_not_revoked', message: '' }] });
   assert.match(warned, /Revoke your token in GitLab now/);
