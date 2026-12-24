@@ -56,7 +56,8 @@ test('an administrator signs in at Zitadel and connects GitHub, and Ploeg record
   assert.equal(user.role, 'admin');
   await page.context().route('https://github.com/**', route => route.fulfill({ contentType: 'text/html', body: 'GitHub' }));
   await page.goto(`${example.unfoldUrl}/#settings/connections/github`);
-  await page.getByRole('button', { name: 'Create the GitHub App' }).click();
+  await page.getByRole('button', { name: 'Continue to GitHub' }).click();
+  await page.waitForURL(/\/api\/onboarding\/github\/continue\//);
   const sentToGitHub = page.waitForRequest(/^https:\/\/github\.com\/settings\/apps\/new\?state=/);
   await page.getByRole('button', { name: 'Continue to GitHub' }).click();
   const form = new URLSearchParams((await sentToGitHub).postData()!);

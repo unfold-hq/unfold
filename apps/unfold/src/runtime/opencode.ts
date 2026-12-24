@@ -379,7 +379,7 @@ export class OpenCodeRuntime implements AgentRuntime {
       const cause = timeout.aborted && unreadable ? unreadable : error;
       if (timeout.aborted && !unreadable) throw new RuntimeFailure('timeout', 'execution', promptAcceptance, undefined, turnTimedOut('the turn did not finish'));
       const failure = classifyFailure(cause, 'execution', promptAcceptance);
-      throw new RuntimeFailure(failure.category, 'execution', promptAcceptance, cause instanceof RuntimeFailure ? cause.httpStatus : undefined, failure.detail);
+      throw new RuntimeFailure(failure.category, 'execution', promptAcceptance, cause instanceof RuntimeFailure ? cause.httpStatus : undefined, failure.detail, cause instanceof RuntimeFailure ? cause.gatewayCause : undefined);
     } finally { completion.abort(); await watching; }
   }
 
@@ -387,9 +387,9 @@ export class OpenCodeRuntime implements AgentRuntime {
     const name = error && typeof error === 'object' && 'name' in error ? error.name : undefined;
     const message = error && typeof error === 'object' && 'message' in error ? String(error.message ?? '') : '';
     const gateway = ['APIError', 'APICallError', 'ProviderAuthError', 'ModelNotFoundError'].includes(String(name));
-    const reported = message || (error as { data?: { message?: unknown } } | null)?.data?.message;
-    const exhausted = gatewayError(0, `${String(name ?? '')}: ${String(reported ?? '')}`).kind === 'budget_exceeded';
-    return new RuntimeFailure(exhausted ? 'budget_exhausted' : gateway ? 'gateway_rejected' : 'harness_rejected', 'execution', 'accepted', undefined, message ? `${String(name ?? 'error')}: ${message.slice(0, 300)}` : undefined);
+    const data = (error as { data?: { message?: unknown; statusCode?: unknown } } | null)?.data;
+    const cause = gatewayError(typeof data?.statusCode === 'number' ? data.statusCode : 0, `${String(name ?? '')}: ${String(message || (data?.message ?? ''))}`).kind;
+    return new RuntimeFailure(cause === 'budget_exceeded' ? 'budget_exhausted' : gateway ? 'gateway_rejected' : 'harness_rejected', 'execution', 'accepted', undefined, message ? `${String(name ?? 'error')}: ${message.slice(0, 300)}` : undefined, cause);
   }
 
   async respond(workspace: Workspace, request: PermissionRequest, answer: { decision?: 'once' | 'always' | 'reject'; answers?: string[][] }): Promise<void> {

@@ -201,7 +201,7 @@ test('Now shows the question a row waits on with an Answer link, and a Reviewers
   const html = nowMarkup({ data, error: null, since: at, summary: { data: null, error: null } }, { grafanaUrl: '', singleKeys: true });
   assert.match(html, /Question for you/);
   assert.match(html, /now-question[^]*“Are 2023 figures acceptable\?”/);
-  assert.match(html, /href="#work\/111" id="now-answer-111"/);
+  assert.match(html, /href="#work\/111\?answer=open" id="now-answer-111"/);
   assert.match(html, /Round 4: agent asked for changes by the acting reviewer, agent approved by the shadow reviewer/);
 });
 

@@ -160,7 +160,7 @@ function goTo(index) {
   const link = from?.closest('a[href^="#work/"]') ?? from?.querySelector('a[href^="#work/"]');
   if (!onPage(page, here())) {
     if (opensDirectly(page)) location.hash = page;
-    else if (link) location.hash = link.getAttribute('href');
+    else if (link) location.hash = parseHash(link.getAttribute('href')).path;
   }
   view.focus = focused;
   enterStep(index);

@@ -560,6 +560,19 @@ export function connectionsRefused({ refused, name, action }) {
   return callout({ tone: refused.install ? 'attention' : 'danger', title: refused.install ? `${name} cannot be connected from this screen yet` : `Unfold could not read the ${name} connections`, body, actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action }) });
 }
 
+/**
+ * What a Connect page shows while this Ploeg cannot make the connection from the screen, or did not say whether it can.
+ * @param {object} options
+ * @param {string} options.name The product people connect, such as ClickUp.
+ * @param {boolean | null} options.served False when this Ploeg cannot, null when Unfold could not ask.
+ * @param {string} options.action The `data-action` that reads the page again.
+ * @returns {string}
+ */
+export function connectNotServed({ name, served, action }) {
+  if (served === null) return callout({ tone: 'attention', title: `Unfold could not check whether ${name} can be connected`, body: '<p>Try again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action }) });
+  return callout({ tone: 'neutral', title: `${name} cannot be connected from this screen yet`, body: `<p>This installation runs a version that cannot do it. The person who installed Unfold can connect ${escape(name)} in its configuration.</p>`, actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
+}
+
 /** The one demo disclaimer for Ploeg's illustrative records, on every Ploeg page and Environment. */
 export const demoRecordsText = 'Illustrative records · no model calls, no spend';
 

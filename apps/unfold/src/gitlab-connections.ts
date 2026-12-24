@@ -1,6 +1,6 @@
 import { PloegError, PloegOperatorRefusal } from './ploeg.ts';
 import { unavailableText, type ChecklistLine, type StepId } from './onboarding.ts';
-import { ForgeConnections, connectionId, forgeConnection, object, sharedFlowWords, sharedTargetWords, short, type ForgeAccount, type ForgeConnection, type ForgeOptions, type SecondForge } from './forge-connections.ts';
+import { ForgeConnections, connectionId, forgeConnection, object, sharedFlowWords, sharedTargetWords, short, type AddedRepository, type ForgeAccount, type ForgeConnection, type ForgeOptions, type SecondForge } from './forge-connections.ts';
 import type { User } from './types.ts';
 
 /** How Ploeg connects GitLab: it creates a service account from a temporary Owner token, or keeps the token of a service account the Admin made. */
@@ -15,7 +15,7 @@ export type GitlabOverview = {
   demo: boolean; manage: boolean; gitlabUrl: string; instance: string; tokenPage: string; serviceAccountDocs: string;
   served: { connect: boolean | null; register: boolean | null }; methods: GitlabMethodState[];
   secondForge: SecondForge; refused: { code: string; message: string; install: string | null } | null;
-  connections: ForgeConnection[]; accounts: ForgeAccount[];
+  connections: ForgeConnection[]; accounts: ForgeAccount[]; repositories: AddedRepository[];
 };
 /** The GitLab service account Ploeg created from a temporary Owner token: its username, the group it is Maintainer on, that group's top-level group, whether this call created it, and when its token expires. */
 export type GitlabServiceAccount = { username: string; group: string; topGroup: string; created: boolean; tokenExpiresAt: string | null };
@@ -23,8 +23,6 @@ export type GitlabServiceAccount = { username: string; group: string; topGroup: 
 export type GitlabWarning = { code: string; message: string };
 /** What connecting GitLab answers: the connection Ploeg made, the service account it created, the Integration Account Unfold stored, and Ploeg's warnings. */
 export type GitlabConnected = { connection: { id: string; account: string | null; state: string; method: GitlabMethod; canMint: boolean | null }; serviceAccount: GitlabServiceAccount | null; account: string; warnings: GitlabWarning[] };
-/** One thing Ploeg left at GitLab when it removed a connection (Ploeg ADR-0195 `leftAtVendor`), such as the service account, or a token it could not revoke. */
-export type GitlabLeft = { kind: string; id: string; url: string | null };
 type Options = ForgeOptions & { gitlabUrl: string };
 
 /** The Unfold codes Connect GitLab answers with besides the ones it shares with Connect GitHub, with their HTTP status. */
@@ -40,6 +38,8 @@ export const gitlabRefusalTable = [
   { status: 422, code: 'target_refused' },
   { status: 403, code: 'person_claim_required' },
   { status: 409, code: 'connection_in_use' },
+  { status: 409, code: 'repository_in_use' },
+  { status: 404, code: 'repository_not_found' },
 ] as const;
 
 const methodsId = 'onboarding:gitlab-methods';
@@ -54,13 +54,14 @@ const serviceAccountDocs = 'https://docs.gitlab.com/user/profile/service_account
 const steps: Record<GitlabMethod, StepId> = { gitlab_service_account: 'connect-gitlab-service-account', token: 'connect-gitlab' };
 const flowWords: Record<string, string> = {
   ...sharedFlowWords,
-  unknown_flow: 'Ploeg does not know this connection attempt any more. Start Connect GitLab again.',
-  flow_expired: 'The connection attempt expired. Start Connect GitLab again.',
-  already_connected: 'Ploeg already holds a live connection for this GitLab account.',
+  unknown_flow: 'This attempt is over. Connect GitLab again.',
+  flow_expired: 'This attempt took too long. Connect GitLab again.',
+  already_connected: 'This GitLab account is already connected.',
+  account_mismatch: 'That token belongs to another GitLab account than this connection, so nothing changed.',
   kind_not_allowed: 'The installation does not allow GitLab connections from the screen: connections.allow names no GitLab forge for this instance.',
-  unknown_instance: 'Ploeg has no GitLab instance by this name under connections.instances.',
-  capability_missing: 'This Ploeg’s GitLab adapter cannot make connections this way yet.',
-  probe_failed: 'Ploeg checked the token against GitLab and it did not work, so Ploeg stored nothing. Check that the token has the api scope and has not expired.',
+  unknown_instance: 'The installation has no GitLab address by this name (connections.instances).',
+  capability_missing: 'This version cannot connect GitLab this way yet.',
+  probe_failed: 'GitLab did not accept this token, so nothing was saved. Check that it has the scope api and has not expired.',
   scopes_insufficient: 'The token lacks the api scope. Create it again with api ticked.',
   credential_refused: 'GitLab refused the token. Copy the whole token again, or create a new one.',
   group_not_found: 'GitLab has no such group, or the token cannot see it.',
@@ -68,14 +69,14 @@ const flowWords: Record<string, string> = {
 };
 const targetWords: Record<string, string> = {
   ...sharedTargetWords,
-  not_granted: 'The GitLab account Ploeg connects as is not a member of this project. Give it the Maintainer role on the project or its group first.',
-  grant_insufficient: 'The GitLab account needs the Maintainer role on this project: Ploeg pushes branches, opens merge requests and adds the project webhook. Give it Maintainer on the project or its group, then check again.',
-  webhook_base_missing: 'Ploeg has no public webhook address (PLOEG_PUBLIC_WEBHOOK_BASE), so it cannot add the project webhook GitLab sends merge request events to. The person who installed Ploeg sets it; then check again.',
-  webhook_failed: 'GitLab refused the project webhook Ploeg tried to add first, so Ploeg registered nothing. Check that the account is Maintainer on the project and that GitLab may reach Ploeg’s webhook address, then check again.',
-  repository_not_found: 'GitLab has no such project, or the account Ploeg connects as cannot see it.',
-  connection_unusable: 'The GitLab connection does not work right now: its token may be revoked or expired. Connect GitLab again.',
-  unknown_connection: 'Ploeg holds no such GitLab connection.',
-  capability_missing: 'Ploeg cannot give each Run its own GitLab credential through this connection, so it registers no GitLab project on it. A Ploeg that mints for GitLab needs a token with the api scope and Maintainer reach on the project; until then the person who installed Ploeg configures GitLab projects in Ploeg’s chart (executor.gitlab and a targets entry).',
+  not_granted: 'Unfold’s GitLab account is not a member of this project. Make it Maintainer of the project or its group first.',
+  grant_insufficient: 'Unfold’s GitLab account needs the Maintainer role on this project, to push branches, open merge requests and hear about them. Make it Maintainer of the project or its group, then try again.',
+  webhook_base_missing: 'The installation has no public address GitLab can send events to (PLOEG_PUBLIC_WEBHOOK_BASE). The person who installed Unfold sets it; then try again.',
+  webhook_failed: 'GitLab refused the project webhook Unfold needs, so the project was not added. Check that Unfold’s account is Maintainer of the project and that GitLab can reach this installation, then try again.',
+  repository_not_found: 'GitLab has no such project, or Unfold’s account may not see it.',
+  connection_unusable: 'The GitLab connection does not work right now. Its token may be revoked or expired. Connect GitLab again.',
+  unknown_connection: 'This GitLab connection no longer exists. Reload the page.',
+  capability_missing: 'Unfold cannot give each agent its own GitLab access through this connection. It needs a token with the scope api, of an account that is Maintainer of the project. Connect GitLab again with one.',
 };
 
 /** GitLab's page for a new personal access token, filled in with the name, description and the `api` scope; GitLab offers no parameter for the expiry date. */
@@ -140,7 +141,7 @@ export class GitlabConnections extends ForgeConnections {
   async overview(user: User): Promise<GitlabOverview> {
     const manage = this.options.steps.manages(user);
     const instance = this.options.plan.gitlab.instance;
-    const base = { manage, gitlabUrl: this.gitlabUrl, instance, tokenPage: tokenPage(this.gitlabUrl), serviceAccountDocs, accounts: this.accounts(), refused: null };
+    const base = { manage, gitlabUrl: this.gitlabUrl, instance, tokenPage: tokenPage(this.gitlabUrl), serviceAccountDocs, accounts: this.accounts(), repositories: this.added(), refused: null };
     if (this.options.ploeg.isDemo) return { demo: true, served: { connect: false, register: false }, methods: [], secondForge: null, connections: [], ...base };
     const available = (id: StepId) => this.options.steps.available(user, id, true).then(result => result.served).catch(() => null);
     const [connect, serviceAccount, register] = await Promise.all([available('connect-gitlab'), available('connect-gitlab-service-account'), available('register-repositories')]);
@@ -168,7 +169,8 @@ export class GitlabConnections extends ForgeConnections {
   }
 
   /**
-   * Connects GitLab through Ploeg with the pasted token. Refused before anything is sent for someone who is not an
+   * Connects GitLab through Ploeg with the pasted token, or with `connection` repairs that connection as the same
+   * GitLab account, which keeps its repositories. Refused before anything is sent for someone who is not an
    * Admin, a token or group of the wrong shape, a method this Ploeg does not serve (`503 ploeg_step_unavailable`), or
    * an installation that pushes to another forge. The token goes to Ploeg once, in the body of the completion, and is
    * never stored, logged, audited or answered; a refusal Ploeg words with it is shown without it.
@@ -182,6 +184,8 @@ export class GitlabConnections extends ForgeConnections {
     if (!instance) throw new PloegError(400, 'invalid_input', 'instance must name a GitLab instance of Ploeg’s connections.instances, or be left out.');
     const token = typeof data.token === 'string' ? data.token.trim() : '';
     if (!tokenPattern.test(token)) throw new PloegError(400, 'connection_token_invalid', 'That is not a GitLab personal access token. Copy the whole token again from GitLab, without spaces.');
+    const reconnect = data.connection === undefined ? undefined : typeof data.connection === 'string' && connectionId.test(data.connection) ? data.connection : null;
+    if (reconnect === null) throw new PloegError(400, 'invalid_input', 'connection must name the GitLab connection to repair, or be left out.');
     const group = method === 'gitlab_service_account' ? (typeof data.group === 'string' ? data.group.trim().replace(/^\/+|\/+$/g, '') : '') : undefined;
     if (group !== undefined && !groupPattern.test(group)) throw new PloegError(400, 'invalid_input', 'Name the GitLab group whose projects Ploeg may use by its path, such as acme or acme/web.');
     await this.options.steps.admit(user, steps[method]);
@@ -195,8 +199,8 @@ export class GitlabConnections extends ForgeConnections {
     };
     let answer: Record<string, unknown>;
     try {
-      answer = await handOver().catch(async (error: unknown) => {
-        const existing = alreadyConnected(error);
+      answer = await handOver(reconnect).catch(async (error: unknown) => {
+        const existing = reconnect ? '' : alreadyConnected(error);
         if (!existing) throw error;
         if (method === 'token') return handOver(existing);
         const adopted = await this.heldConnection(user, existing);
@@ -213,26 +217,6 @@ export class GitlabConnections extends ForgeConnections {
     return { connection: { id: connection.id, account: connection.account, state: connection.state, method, canMint: connection.canMint }, serviceAccount, account, warnings };
   }
 
-  /**
-   * Removes a GitLab connection in Ploeg and forgets its Integration Account. Ploeg answers what it left at GitLab,
-   * such as the service account or a token it could not revoke, and the page shows it. One Ploeg no longer holds is
-   * forgotten as removed; one a repository or binding still uses is refused with `409 connection_in_use`.
-   */
-  async remove(user: User, connection: string): Promise<{ removed: string; leftAtVendor: GitlabLeft[] }> {
-    if (!this.options.steps.manages(user)) throw new PloegError(403, 'forbidden', 'Only an administrator connects accounts and adds repositories and Lists.');
-    if (!connectionId.test(connection)) throw new PloegError(400, 'invalid_input', 'Name a GitLab connection Ploeg holds.');
-    await this.options.steps.admit(user, 'connect-gitlab');
-    let answer: Record<string, unknown> = {};
-    try { answer = object(await this.options.ploeg.operatorCall(user, `forge-connections/${encodeURIComponent(connection)}`, { method: 'DELETE' })); }
-    catch (error) {
-      if (error instanceof PloegOperatorRefusal && error.code === 'connection_in_use') throw new PloegError(409, 'connection_in_use', 'Ploeg still uses this GitLab connection for registered repositories. Remove those first, then remove the connection. (Ploeg: connection_in_use)');
-      if (!(error instanceof PloegOperatorRefusal && error.status === 404)) return this.refuse(user, 'connect-gitlab', error, this.forge.flowWords, this.forge.flowRefused);
-    }
-    const leftAtVendor = (Array.isArray(answer.leftAtVendor) ? answer.leftAtVendor.slice(0, 50) : []).map(object).map(entry => ({ kind: short(entry.kind, 64), id: short(entry.id, 255), url: short(entry.url, 2048) || null })).filter(entry => entry.kind);
-    this.forgetAccount(user, connection);
-    return { removed: connection, leftAtVendor };
-  }
-
   private async heldConnection(user: User, named: string): Promise<Record<string, unknown> | null> {
     const held = await this.held(user);
     if (!('connections' in held)) return null;
@@ -244,7 +228,7 @@ export class GitlabConnections extends ForgeConnections {
     if (error instanceof Error) error.message = scrub(error.message, token);
     if (error instanceof PloegOperatorRefusal && error.code === 'method_not_allowed') {
       this.remember(instance, method, true);
-      throw new PloegError(409, 'method_not_allowed', `The installation does not allow ${method === 'token' ? 'a pasted service-account token' : 'Ploeg to create the service account'} for the GitLab instance ${instance}: connections.allow does not list ${method} for it. ${method === 'token' ? 'Use the temporary Owner token instead, or ask' : 'Paste the token of a service account you made instead, or ask'} the person who installed Ploeg to add the method. (Ploeg: method_not_allowed)`);
+      throw new PloegError(409, 'method_not_allowed', `The installation does not allow ${method === 'token' ? 'a pasted service-account token' : 'Unfold to make its own service account'} for the GitLab instance ${instance}: connections.allow does not list ${method} for it. ${method === 'token' ? 'Let Unfold make its own account instead, or ask' : 'Use a service account you made instead, or ask'} the person who installed Unfold to add the method. (Ploeg: method_not_allowed)`);
     }
     return this.refuse(user, steps[method], error, this.forge.flowWords, this.forge.flowRefused);
   }

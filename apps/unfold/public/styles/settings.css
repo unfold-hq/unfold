@@ -1836,6 +1836,36 @@
   padding-top: var(--space-2);
 }
 
+.connect-form {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.connect-form > .field {
+  inline-size: 100%;
+}
+
+.connect-steps p {
+  margin: 0;
+}
+
+.connect-steps .button {
+  margin-top: var(--space-2);
+}
+
+.connect-missing {
+  display: grid;
+  gap: var(--space-2);
+  max-width: var(--prose-max);
+}
+
+.connect-body > .button.ghost,
+.connect-missing .connect-actions > .button.ghost:first-child,
+.connect-account > .button.ghost:first-child {
+  margin-inline-start: calc(var(--space-2) * -1);
+}
+
 .connect-allow {
   display: grid;
   gap: var(--space-2);
@@ -1944,6 +1974,22 @@ button.scope-row:focus-visible {
 .scope-note {
   color: var(--text-subtle);
   font-size: var(--text-xs);
+}
+
+.scope-problem {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.scope-problem p,
+.scope-problem ul {
+  max-width: var(--prose-max);
+  margin: 0;
+}
+
+.scope-problem ul {
+  padding-inline-start: var(--space-4);
 }
 
 .scope-empty {

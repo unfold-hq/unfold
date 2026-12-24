@@ -4883,12 +4883,12 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, served, secondForge, callbackUrl, apps, connections, accounts}`'
+          description: '`{demo, manage, served, secondForge, callbackUrl, apps, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, served, secondForge, refused, callbackUrl, apps, connections, accounts]
+                required: [demo, manage, served, secondForge, refused, callbackUrl, apps, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
@@ -4897,8 +4897,9 @@ paths:
                   refused: { type: [object, 'null'], description: 'Ploeg refused the forge connections read; `install` names the install value when the installation has not opted in.', properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
                   callbackUrl: { type: [string, 'null'] }
                   apps: { type: array, items: { type: object, required: [id, slug, owner], properties: { id: { type: string }, slug: { type: string }, owner: { type: [string, 'null'] } } } }
-                  connections: { type: array, items: { type: object, required: [id, kind, instance, method, source, state, invalidReason, account], properties: { id: { type: string }, kind: { type: string }, instance: { type: string }, method: { type: string }, source: { type: string, enum: [runtime, static] }, state: { type: string }, invalidReason: { type: [string, 'null'] }, account: { type: [string, 'null'] } } } }
+                  connections: { type: array, items: { type: object, required: [id, kind, instance, method, source, state, invalidReason, account, app, canMint], properties: { id: { type: string }, kind: { type: string }, instance: { type: string }, method: { type: string }, source: { type: string, enum: [runtime, static] }, state: { type: string }, invalidReason: { type: [string, 'null'] }, account: { type: [string, 'null'] }, app: { type: [string, 'null'], description: 'The GitHub App the connection was installed from.' }, canMint: { type: [boolean, 'null'], description: 'Whether Ploeg can mint a Run''s credential through the connection; null when Ploeg does not say.' } } } }
                   accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
+                  repositories: { type: array, description: 'The repositories of this forge people added from the screen, oldest first, by their path on the forge.', items: { type: object, required: [id, repository, connection], properties: { id: { type: string }, repository: { type: string }, connection: { type: string } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
@@ -4907,7 +4908,7 @@ paths:
       tags: [Ploeg]
       operationId: startGithubConnection
       summary: 'Start connecting GitHub through Ploeg'
-      description: 'Starts a Ploeg connection flow (Ploeg ADR-0195): `{method: "manifest", owner?}` creates a GitHub App from a manifest Ploeg builds, `{method: "install", app}` installs an App Ploeg already holds. Ploeg issues the `state`; Unfold keeps only its hash, tied to this browser sign-in for ten minutes, and answers a one-time `continue` address on Unfold that sends the person to GitHub. Refused before anything is sent: 403 for someone who does not manage the Tenant or a credential that is not a browser sign-in, 503 `ploeg_step_unavailable` when this Ploeg does not serve the step, 409 `second_forge_unsupported` on an installation that already pushes to another forge before the Ploeg release with ADR-0192, 409 `onboarding_base_url_missing` without a `baseUrl`. Ploeg''s refusals come back as 422 `connections_not_accepted`, 403 `permission_required` or `person_claim_required`, 409 `github_flow_refused` and 503 `connection_unavailable`.'
+      description: 'Starts a Ploeg connection flow (Ploeg ADR-0195): `{method: "manifest", owner?}` creates a GitHub App from a manifest Ploeg builds, `{method: "install", app, connection?}` installs an App Ploeg already holds; `connection` names the connection to repair or whose repositories to change, so it keeps its id. Ploeg issues the `state`; Unfold keeps only its hash, tied to this browser sign-in for ten minutes, and answers a one-time `continue` address on Unfold that sends the person to GitHub. Refused before anything is sent: 403 for someone who does not manage the Tenant or a credential that is not a browser sign-in, 503 `ploeg_step_unavailable` when this Ploeg does not serve the step, 409 `second_forge_unsupported` on an installation that already pushes to another forge before the Ploeg release with ADR-0192, 409 `onboarding_base_url_missing` without a `baseUrl`. Ploeg''s refusals come back as 422 `connections_not_accepted`, 403 `permission_required` or `person_claim_required`, 409 `github_flow_refused` and 503 `connection_unavailable`.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -4920,6 +4921,7 @@ paths:
               properties:
                 method: { type: string, enum: [manifest, install] }
                 app: { type: string, maxLength: 128 }
+                connection: { type: string, maxLength: 128 }
                 owner: { type: string, maxLength: 39 }
       responses:
         '201':
@@ -4973,6 +4975,36 @@ paths:
       responses:
         '303': { description: 'Redirect to GitHub''s install page or back into the workbench.' }
         '400': { description: 'onboarding_state_invalid: nothing was relayed.', content: { text/html: { schema: { type: string } } } }
+  /api/onboarding/github/connections/{connection}:
+    parameters:
+      - { name: connection, in: path, required: true, example: github-acme, schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$' } }
+    delete:
+      tags: [Ploeg]
+      operationId: removeGithubConnection
+      summary: 'Remove a GitHub connection in Ploeg'
+      description: 'As for GitLab: Ploeg''s `DELETE /api/v1/operator/forge-connections/{connection}`, then Unfold forgets the Integration Account, audited as deleted. `leftAtVendor` names an `installation` Ploeg could not uninstall on GitHub. 409 `connection_in_use` while a registered repository uses it. 403 for someone who does not manage the Tenant.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{removed, leftAtVendor}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed, leftAtVendor]
+                properties:
+                  removed: { type: string }
+                  leftAtVendor: { type: array, items: { type: object, required: [kind, id, url], properties: { kind: { type: string }, id: { type: string }, url: { type: [string, 'null'] } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/onboarding/github/connections/{connection}/repositories:
     parameters:
       - { name: connection, in: path, required: true, example: github-acme, schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$' } }
@@ -5039,6 +5071,30 @@ paths:
         '422': { $ref: '#/components/responses/UnprocessableContent' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/onboarding/github/targets/{repository}:
+    parameters:
+      - { name: repository, in: path, required: true, example: r-3f2a, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,63}$' } }
+    delete:
+      tags: [Ploeg]
+      operationId: removeGithubRepository
+      summary: 'Remove a GitHub repository people added from the screen'
+      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 404 `repositories_off` without the `repositories.stored` flag, 403 for someone who does not manage the Tenant.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{removed}`'
+          content: { application/json: { schema: { type: object, required: [removed], properties: { removed: { type: string } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/onboarding/gitlab:
     get:
       tags: [Ploeg]
@@ -5048,12 +5104,12 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, connections, accounts}`'
+          description: '`{demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, connections, accounts]
+                required: [demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
@@ -5065,8 +5121,9 @@ paths:
                   methods: { type: array, items: { type: object, required: [method, served, text, waitsFor, refused], properties: { method: { type: string, enum: [gitlab_service_account, token] }, served: { type: [boolean, 'null'] }, text: { type: [string, 'null'] }, waitsFor: { type: [object, 'null'], properties: { record: { type: string }, release: { type: [string, 'null'] } } }, refused: { type: [object, 'null'], properties: { code: { type: string }, instance: { type: string }, at: { type: string } } } } } }
                   secondForge: { type: [object, 'null'], properties: { forges: { type: array, items: { type: string } }, unread: { type: boolean }, waitsFor: { type: object, properties: { record: { type: string }, release: { type: [string, 'null'] } } } } }
                   refused: { type: [object, 'null'], properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
-                  connections: { type: array, items: { type: object, required: [id, kind, instance, method, source, state, invalidReason, account], properties: { id: { type: string }, kind: { type: string }, instance: { type: string }, method: { type: string }, source: { type: string, enum: [runtime, static] }, state: { type: string }, invalidReason: { type: [string, 'null'] }, account: { type: [string, 'null'] } } } }
-                  accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
+                  connections: { type: array, items: { type: object, required: [id, kind, instance, method, source, state, invalidReason, account, app, canMint], properties: { id: { type: string }, kind: { type: string }, instance: { type: string }, method: { type: string }, source: { type: string, enum: [runtime, static] }, state: { type: string }, invalidReason: { type: [string, 'null'] }, account: { type: [string, 'null'] }, app: { type: [string, 'null'], description: 'The GitHub App the connection was installed from.' }, canMint: { type: [boolean, 'null'], description: 'Whether Ploeg can mint a Run''s credential through the connection; null when Ploeg does not say.' } } } }
+                  accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, group: { type: string, description: 'The GitLab group a service account was made in.' }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
+                  repositories: { type: array, description: 'The repositories of this forge people added from the screen, oldest first, by their path on the forge.', items: { type: object, required: [id, repository, connection], properties: { id: { type: string }, repository: { type: string }, connection: { type: string } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
@@ -5075,7 +5132,7 @@ paths:
       tags: [Ploeg]
       operationId: connectGitlab
       summary: 'Connect GitLab through Ploeg with a pasted token'
-      description: 'Starts a Ploeg connection flow (`port: forge, kind: gitlab`, Ploeg ADR-0195) and completes it with the token in the request body, once. `{method: "service_account", token, group}` hands Ploeg a temporary personal access token of a top-level group Owner and the group path: Ploeg creates a service account, makes it Maintainer on the group, keeps only that account''s token and revokes the pasted one (ploeg-hq/ploeg#464), and the answer names the service account. `{method: "token", token}` hands Ploeg the token of a service account the Admin made. Unfold stores, logs, audits and answers no token; it keeps the Ploeg connection id as an Integration Account. Refused before anything is sent: 403 for someone who does not manage the Tenant, 400 `connection_token_invalid` or `invalid_input`, 503 `ploeg_step_unavailable` for a method the pinned Ploeg does not serve (`service_account` until its release), 409 `second_forge_unsupported` on an installation that already pushes to another forge. Ploeg''s refusals come back as 409 `method_not_allowed` (the installation''s `connections.allow` does not list the method), 422 `connections_not_accepted`, 403 `permission_required` or `person_claim_required`, 409 `gitlab_flow_refused` and 503 `connection_unavailable`. `warnings` carries Ploeg''s warnings: `owner_token_not_revoked` means the person must revoke the Owner token in GitLab by hand.'
+      description: 'Starts a Ploeg connection flow (`port: forge, kind: gitlab`, Ploeg ADR-0195) and completes it with the token in the request body, once. `{method: "service_account", token, group}` hands Ploeg a temporary personal access token of a top-level group Owner and the group path: Ploeg creates a service account, makes it Maintainer on the group, keeps only that account''s token and revokes the pasted one (ploeg-hq/ploeg#464), and the answer names the service account. `{method: "token", token}` hands Ploeg the token of a service account the Admin made. `connection` names the connection to connect again, which keeps its id and its repositories. Unfold stores, logs, audits and answers no token; it keeps the Ploeg connection id as an Integration Account. Refused before anything is sent: 403 for someone who does not manage the Tenant, 400 `connection_token_invalid` or `invalid_input`, 503 `ploeg_step_unavailable` for a method the pinned Ploeg does not serve (`service_account` until its release), 409 `second_forge_unsupported` on an installation that already pushes to another forge. Ploeg''s refusals come back as 409 `method_not_allowed` (the installation''s `connections.allow` does not list the method), 422 `connections_not_accepted`, 403 `permission_required` or `person_claim_required`, 409 `gitlab_flow_refused` and 503 `connection_unavailable`. `warnings` carries Ploeg''s warnings: `owner_token_not_revoked` means the person must revoke the Owner token in GitLab by hand.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -5091,6 +5148,7 @@ paths:
                 method: { type: string, enum: [service_account, token] }
                 token: { type: string, writeOnly: true, maxLength: 4096 }
                 group: { type: string, maxLength: 255 }
+                connection: { type: string, maxLength: 128 }
                 instance: { type: string, maxLength: 128 }
       responses:
         '201':
@@ -5206,6 +5264,30 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/onboarding/gitlab/targets/{repository}:
+    parameters:
+      - { name: repository, in: path, required: true, example: r-3f2a, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,63}$' } }
+    delete:
+      tags: [Ploeg]
+      operationId: removeGitlabProject
+      summary: 'Remove a GitLab project people added from the screen'
+      description: 'Ploeg''s `DELETE /api/v1/operator/targets/{key}` (Ploeg ADR-0193), then Unfold removes the stored repository, audited as deleted. `repository` is its `id` in the page''s `repositories`. One Ploeg no longer holds is forgotten. Nothing changes at the forge. 409 `repository_in_use` while a List still sends tasks there, 404 `repository_not_found` for one that was not added through this forge, 404 `repositories_off` without the `repositories.stored` flag, 403 for someone who does not manage the Tenant.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{removed}`'
+          content: { application/json: { schema: { type: object, required: [removed], properties: { removed: { type: string } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableContent' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }

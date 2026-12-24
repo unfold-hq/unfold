@@ -14,6 +14,7 @@ const cases = [
   ['workspace-timeout', 'timeout', 'workspace', 'not_submitted'],
   ['provider', 'gateway_rejected', 'execution', 'accepted'],
   ['budget', 'budget_exhausted', 'execution', 'accepted'],
+  ['no-model', 'gateway_rejected', 'execution', 'accepted'],
   ['harness', 'harness_rejected', 'prompt', 'rejected'],
   ['connectivity', 'connectivity', 'runtime', 'not_submitted'],
   ['preflight-timeout', 'timeout', 'runtime', 'not_submitted'],
@@ -78,7 +79,7 @@ test('live failures persist actionable safe evidence, survive authenticated repl
         if (scenario === 'poll-disconnect') throw disconnected();
         return json({});
       }
-      const reported = scenario === 'budget' ? `Budget has been exceeded! Key=ploeg-run (sk-...3oOg) Current cost: 3.28, Max budget: 1.0. ${privateText}` : privateText;
+      const reported = scenario === 'budget' ? `Budget has been exceeded! Key=ploeg-run (sk-...3oOg) Current cost: 3.28, Max budget: 1.0. ${privateText}` : scenario === 'no-model' ? `/chat/completions: Invalid model name passed in model=coding. ${privateText}` : privateText;
       if (path.endsWith('/message')) return json(submitted ? [{ info: { id: 'answer', role: 'assistant', error: { name: 'APIError', data: { message: reported, responseBody: privateText, headers: { authorization: privateText } } } }, parts: [] }] : []);
       return json([]);
     }) as typeof fetch;
@@ -94,6 +95,8 @@ test('live failures persist actionable safe evidence, survive authenticated repl
     assert.equal(failed.failure?.automaticRetry, false);
     assert(failed.failure?.remediation.length && failed.failure.remediation.length > 30);
     assert.equal(failed.blocker, failed.failure?.message);
+    if (scenario === 'provider') assert.equal(failed.failure?.message, 'The model gateway rejected a request.');
+    if (scenario === 'no-model') assert.equal(failed.failure?.message, 'The model gateway does not offer the model this session asked for.');
     assert.equal((await request(server.url, `/api/sessions/${session.id}/history`)).status, 401);
     const history = await request(server.url, `/api/sessions/${session.id}/history`, { cookie: auth.cookie });
     const event = history.body.find((item: Event) => item.type === 'session.failed');
