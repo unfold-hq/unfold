@@ -325,12 +325,15 @@ const readerOutcomes = table({
   findings: ['Reported findings', 'neutral', 'eye', { short: 'Findings' }],
   read: ['Finished reading', 'neutral', 'check', { short: 'Finished reading' }],
 });
+const askedOutcome = table({ asked: ['Asked a person a question', 'attention', 'help-circle', { short: 'Asked a question' }] }).asked;
 /**
  * The outcome meta of one Run, or null when it reported none. Ploeg records `no_change_needed` for every reading Run
  * that ended well, because a reading Run never changes anything. "No change needed" would read as its opinion about the
- * task, so such a Run reads as what it did.
+ * task, so such a Run reads as what it did. Ploeg records it too for a Run that stopped to ask a person
+ * (`askedPerson`), which is no opinion about the task either.
  */
 export function outcomeOf(run) {
+  if (run?.askedPerson && run.outcome === 'no_change_needed') return askedOutcome;
   if (run?.writes !== false || run.outcome !== 'no_change_needed') return runOutcome(run?.outcome);
   return run.findings ? readerOutcomes.findings : readerOutcomes.read;
 }

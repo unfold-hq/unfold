@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actionPhrase, actionsCsv, actionsJson, actionsPageMarkup, activitySwitch, confirmationText, engineRows, newestFirst, outcomeText, recordRow, targetLink, visibilityHint, workActionsMarkup } from '../public/action-log.js';
+import { actionPhrase, actionsCsv, actionsJson, actionsPageMarkup, activitySwitch, confirmationText, engineRows, newestFirst, outcomeText, recordRow, targetLink, visibilityHint, workActionRows, workActionsMarkup } from '../public/action-log.js';
 import { actionsQuery } from '../public/views/actions.js';
 
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -49,6 +49,19 @@ test('Ploeg events that name their person join the list as from the engine, in t
   assert.deepEqual([engine[0].source, engine[0].person, engine[0].channel, engine[0].what, confirmationText(engine[0]), outcomeText(engine[0])], ['engine', 'ryan', 'mcp:Claude Code 2.1.296', 'approved', 'Confirmed · c-7', 'Done']);
   const merged = newestFirst([...records.map(recordRow), ...engine]);
   assert.deepEqual(merged.map(row => row.id), ['unfold-12', 'engine-e1', 'unfold-11', 'unfold-10']);
+});
+
+test('a colleague’s act shows by name, and an act Unfold already recorded is told once', () => {
+  const via = person => ({ attribution: { consumer: 'unfold', actor: person, actingUser: person, via: 'browser' } });
+  const own = { id: 21, at: at(9, 30), userId: 'u-sam', userName: 'sam', role: 'operator', channel: 'browser', action: 'POST /api/ploeg/work-items/:id/requeue', method: 'POST', target: { kind: 'work-item', id: '106' }, inputs: {}, confirmation: null, status: 200, outcome: 'done' };
+  const detail = { item: { id: '106' }, events: [
+    { id: 'e4', at: at(9, 45), actor: 'operator:unfold:u-olga', actorName: 'olga', action: 'work_item.withdrawn', detail: via('u-olga') },
+    { id: 'e3', at: at(9, 30), actor: 'operator:unfold:u-sam', actorName: 'sam', action: 'work_item.requeued', detail: via('u-sam') },
+    { id: 'e2', at: at(9, 0), actor: 'operator:unfold:u-sam', actorName: 'sam', action: 'operator.work_item.admitted', detail: via('u-sam') },
+  ] };
+  assert.deepEqual(workActionRows([own], detail).map(row => [row.id, row.person, row.userId]), [['engine-e4', 'olga', 'u-olga'], ['unfold-21', 'sam', 'u-sam'], ['engine-e2', 'sam', 'u-sam']]);
+  assert.equal(recordRow(own).what, 'started it again');
+  assert.equal(workActionRows([{ ...own, status: 409, outcome: 'refused' }], detail).length, 4, 'a refused try did not cause the event');
 });
 
 test('the Work Item card lists the rows with person, channel, confirmation and outcome, marks engine rows and says what a non-admin sees', () => {
@@ -122,7 +135,7 @@ test('CSV and JSON exports hold every listed row with its inputs as JSON, still 
   assert.equal(lines[0], 'at,source,person,userId,role,what,action,targetKind,targetId,channel,confirmation,status,outcome,inputs');
   assert.equal(lines.length, 5);
   assert.match(lines[1], /,unfold,ryan,u-ryan,admin,approved,POST \/api\/ploeg\/work-items\/:id\/approve,work-item,106,unfold-mcp on ryan-pc-mint \(Claude Code 2\.1\.296\),c-7:a{64},200,done,"\{""reason"":""Looks right"",""token"":""\[redacted\]""\}"$/);
-  assert.match(lines[2], /,engine,ryan,,,approved,work_item\.approved,work-item,106,mcp:Claude Code 2\.1\.296,/);
+  assert.match(lines[2], /,engine,ryan,ryan,,approved,work_item\.approved,work-item,106,mcp:Claude Code 2\.1\.296,/);
   assert.match(lines[4], /,failed,"\{""text"":""=HYPERLINK\(\\""x\\""\)""\}"$/);
   assert.doesNotMatch(csv, /never-recorded/);
   const json = JSON.parse(actionsJson(rows, { scope: 'Work Item 106', exportedAt: '2026-10-17T10:00:00.000Z' }));

@@ -16,7 +16,7 @@ import { transcriptEntryCap } from '../run-transcript.js';
 import { defaultLogView, logDownloadText } from '../run-log-view.js';
 import { enabled, exposed, flagValues, track } from '../core/flags.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
-import { actionsCsv, actionsJson, engineRows, newestFirst, recordRow } from '../action-log.js';
+import { actionsCsv, actionsJson, workActionRows } from '../action-log.js';
 import { linkedChangedEvent } from './linked-sessions.js';
 import { answerDialogMarkup, answerField, noteDialogMarkup, noteLimit, resumeDialogMarkup } from '../blackboard-view.js';
 import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions, writeError } from '../core/blackboard.js';
@@ -628,7 +628,7 @@ async function loadActions(id) {
 function exportActions(button) {
   const detail = state.ploegDetail;
   if (!detail || detail.item.id !== work.detailId) return;
-  const rows = newestFirst([...(work.actions?.id === detail.item.id ? work.actions.data.records : []).map(recordRow), ...engineRows(detail.events, detail.item.id)]);
+  const rows = workActionRows(work.actions?.id === detail.item.id ? work.actions.data.records : [], detail);
   if (!rows.length) return;
   const name = `work-item-${detail.item.id}-who-did-what`;
   if (button.dataset.format === 'json') download(`${name}.json`, actionsJson(rows, { scope: `Work Item ${detail.item.id}` }), 'application/json');

@@ -353,7 +353,8 @@ test('an older Ploeg without the activity routes reports unsupported instead of 
 test('history names the colleague behind an account id and leaves an unknown one as it is', async t => {
   const upstreamApi = await upstream(t);
   const event = (id: string, actor: string) => ({ id, at: '2026-09-10T08:00:00Z', actor, action: 'work_item.requeued', workItemId: '101', team: 'delivery', detail: {} });
-  const events = [event('503', 'operator:unfold:26f4b63fffd2ff0755e36948'), event('502', 'operator:unfold:gone'), event('501', 'team:delivery')];
+  const attribution = { consumer: 'unfold', actor: '26f4b63fffd2ff0755e36948', via: 'browser', proof: 'asserted' };
+  const events = [{ ...event('503', 'operator:unfold:26f4b63fffd2ff0755e36948'), detail: { attribution } }, event('502', 'operator:unfold:gone'), event('501', 'team:delivery')];
   upstreamApi.intercept((req, res) => new URL(req.url!, 'http://fixture.invalid').pathname.endsWith('/events') ? reply(res, 200, { events, nextCursor: null, lastCursor: '503' }) : false);
   const server = await application('live', config => { config.ploeg = upstreamApi.config; });
   t.after(() => server.close());
@@ -361,6 +362,7 @@ test('history names the colleague behind an account id and leaves an unknown one
   const answer = await request(server.url, '/api/ploeg/events', await login(server.url));
   assert.equal(answer.status, 200, answer.text);
   assert.deepEqual(answer.body.events.map((entry: { actorName?: string }) => entry.actorName), ['Sam', undefined, undefined]);
+  assert.deepEqual(answer.body.events[0].detail, { attribution: { consumer: 'unfold', actor: '26f4b63fffd2ff0755e36948', via: 'browser' } }, 'the page needs who acted and through what');
 });
 
 test('summary, Runs and events are scoped to the caller’s teams, and events gain Work Item titles', async t => {
@@ -792,6 +794,25 @@ test('a Ploeg group that fails reports an error and never masquerades as an empt
   assert.deepEqual([now.runningTruncated, now.recentTruncated], [false, false], 'a failed group never claims more Runs');
   assert.equal(now.errors.waiting, undefined, 'a healthy group carries no error');
   assert.deepEqual(now.waiting.map(entry => entry.id), ['105', '111', '101', '112', '109', '108', '110', '107', '106'], 'the healthy groups still return their work');
+});
+
+test('a Run that asked a person says so on its Work Item and on Now, and other Runs keep their outcome', async t => {
+  const upstreamApi = await upstream(t);
+  const detail = upstreamApi.details['108'];
+  detail.item.latestShift!.closeReason = 'question_for_person';
+  detail.shifts[0].closeReason = 'question_for_person';
+  const question = { shiftId: detail.shifts[0].id, role: 'implementer', round: 1, answer: null, answeredBy: null };
+  Object.assign(detail, { questions: [
+    { ...question, id: 'q45-1', runId: '45', to: 'person', text: 'Must a Saturday order say Tuesday?', waitingForPerson: true },
+    { ...question, id: 'q47-1', runId: '47', to: 'next_run', text: 'Is the wording final?', waitingForPerson: false },
+  ] });
+  const runs = [{ ...listRun('45', '108', 'delivery'), outcome: 'no_change_needed' }, { ...listRun('31', '105', 'delivery'), outcome: 'no_change_needed' }];
+  upstreamApi.intercept((req, res) => new URL(req.url!, 'http://fixture.invalid').pathname.endsWith('/runs') ? reply(res, 200, { runs, nextBefore: null }) : false);
+  const ploeg = client(upstreamApi.config);
+  assert.deepEqual((await ploeg.detail(admin, '108')).runs.map(run => [run.id, run.askedPerson]), [['47', undefined], ['45', true]]);
+  const now = await ploeg.now(admin);
+  assert.equal(now.waiting.find(entry => entry.id === '108')?.question?.text, 'Must a Saturday order say Tuesday?');
+  assert.deepEqual(now.recent.map(run => [run.id, run.askedPerson]), [['45', true], ['31', undefined]]);
 });
 
 test('the Now page is scoped to the caller’s teams and refuses a user without team access', async (t) => {

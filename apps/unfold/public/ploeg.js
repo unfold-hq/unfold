@@ -971,7 +971,7 @@ function statusBox(detail, model) {
     const blocked = blockers.length ? `It starts when ${blockers.length === 1 ? 'this task is' : 'these tasks are'} done in ${trackerName(item.provider) || 'the tracker'}:` : '';
     const later = item.nextEligibleAt && Date.parse(item.nextEligibleAt) > model.now ? `<p>${escape('Ploeg retries it after')} ${ui.timeAt(item.nextEligibleAt)} ${escape('(infrastructure backoff).')}</p>` : '';
     const infra = amount(item.infraFailures) && item.infraFailures > 0 ? `<p>${escape(`${plural(item.infraFailures, 'infrastructure failure')} so far. These do not count against the agent’s attempts.`)}</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : blocked || 'It starts when a worker of the Team is free. The tracker sets its priority.')}</p>${blockerList(blockers)}${later}${infra}</div>${whatYouCanDo(`<p>${escape(blocked ? 'Nothing is needed now. To start it sooner, remove the dependency in the tracker; Ploeg reads it again within a few minutes.' : `${slow || 'Nothing is needed now.'} To change its priority, change it in the tracker; Unfold never re-ranks work.`)}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : blocked || `It starts when a worker of the Team is free.${heldByTracker(item) ? ' The tracker sets its priority.' : ''}`)}</p>${blockerList(blockers)}${later}${infra}</div>${whatYouCanDo(`<p>${escape(blocked ? 'Nothing is needed now. To start it sooner, remove the dependency in the tracker; Ploeg reads it again within a few minutes.' : `${slow || 'Nothing is needed now.'}${heldByTracker(item) ? ' To change its priority, change it in the tracker; Unfold never re-ranks work.' : ''}`)}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite) })}`;
     return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Waiting for another task' : 'Waiting to start', icon: blocked ? 'clock' : 'circle-dashed', tone: slow ? 'attention' : '', level: 3, body });
   }
   if (item.state === 'done' && displayState(item, detail.events) === 'rejected') {
@@ -989,7 +989,7 @@ function statusBox(detail, model) {
     const sentence = withdrawnReason(event?.detail?.reason) || withdrawnReason(shift?.closeReason) || 'A person took the work back.';
     const tracker = trackerTarget(item, model);
     const link = tracker.href ? `<div class="work-decision-actions">${linkButton({ href: tracker.href, label: tracker.label, glyph: 'external', linkOut: 'tracker' })}</div>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(sentence)}</p></div>${whatYouCanDo(`<p>${escape(`To start again, assign the task to the Team in ${trackerName(item.provider) || 'its tracker'}.`)}</p>${link}`)}`;
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(sentence)}</p></div>${whatYouCanDo(`<p>${escape(heldByTracker(item) ? `To start again, assign the task to the Team in ${trackerName(item.provider) || 'its tracker'}.` : 'To do it after all, start new work with the same text.')}</p>${link}`)}`;
     return ui.card({ id: 'work-decision', region: true, title: 'Withdrawn', icon: 'circle-slash', level: 3, body });
   }
   if (item.state === 'proposed') {
@@ -1420,7 +1420,7 @@ function stageFact(id, status, detail, card) {
     const attempts = amount(totals.shifts) ? totals.shifts : detail.shifts?.length || (latestShift(detail) ? 1 : 0);
     const runs = amount(totals.runs) ? totals.runs : detail.runs.length;
     if (!runs && status !== 'done') return status === 'current' ? 'Waiting for a Run' : '';
-    return [attempts ? `Attempt ${attempts}` : '', runs ? plural(runs, 'Run') : '', amount(totals.costUsd) ? money(totals.costUsd) : ''].filter(Boolean).join(' · ');
+    return [attempts ? plural(attempts, 'attempt') : '', runs ? plural(runs, 'Run') : '', amount(totals.costUsd) ? money(totals.costUsd) : ''].filter(Boolean).join(' · ');
   }
   if (id === 'review') return play ? `PR #${play.number}${play.ci?.state ? ` · ${(stateMetaShort(play.ci.state))}` : ''}` : status === 'done' ? 'No pull request' : '';
   if (status === 'skipped') return 'No change to deliver';
@@ -1662,7 +1662,8 @@ function spendFact(detail, card, now) {
   if (spent === null) return quiet('Spend', capital(costStatuses.unknown), shift && amount(shift.budgetUsd) ? `Attempt budget ${money(shift.budgetUsd)}` : '');
   const meter = shift && amount(shift.budgetUsd) ? ui.meter({ settled: spent, reserved: shift.reservedUsd, authorized: shift.budgetUsd, observed: live !== null, label: '', size: 'sm' }) : '';
   const note = live !== null ? 'Observed so far; it settles when the Run ends' : shift && !shift.closedAt && amount(shift.reservedUsd) && shift.reservedUsd > 0 ? 'Settled; the rest is held for Runs' : 'Settled';
-  return { label: 'Spend', value: money(spent), detailHtml: `${meter}<span>${escape(note)}</span>` };
+  const scope = (detail.shifts || []).length > 1 ? 'This attempt · ' : '';
+  return { label: 'Spend', value: money(spent), detailHtml: `${meter}<span>${escape(`${scope}${note}`)}</span>` };
 }
 
 function runTimeFact(detail, view, now) {
