@@ -98,6 +98,8 @@ helm install unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n
 
 Add your own file after it when you have one: `-f values.yaml -f more.yaml`.
 
+Helm returns before Unfold runs. It prints the command that follows the start until Unfold is ready, and the address where you sign in.
+
 ## 5. Connect your repositories and boards
 
 Sign in at `url` as a member of the administrators' group and open **Settings → Connections**. **Set up Unfold** there takes you from connecting GitHub or GitLab to the first pull request, one step at a time ([how it works](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection)).
