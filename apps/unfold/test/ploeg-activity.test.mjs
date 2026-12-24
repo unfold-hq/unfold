@@ -80,6 +80,10 @@ test('actors read as agents, Ploeg, a tracker or a person, in the same words on 
   assert.deepEqual(auditActor('team:delivery', { userId: user.id }), { name: 'Agent · delivery', kind: 'agent', glyph: 'bot', title: 'An agent of the delivery Team', team: 'delivery' });
   assert.equal(auditActor('webhook:demo').name, 'Demo tracker');
   assert.equal(auditActor('operator:unfold:u-1', { userId: user.id }).name, 'You');
+  assert.equal(auditActor('operator:unfold:u-1', { userId: user.id, personName: 'Ryan' }).name, 'You');
+  assert.deepEqual(auditActor('operator:unfold:u-2', { userId: user.id, personName: 'Sam' }), { name: 'Sam', kind: 'person', glyph: 'user', title: 'Sam, through unfold', team: '' });
+  assert.equal(auditActor('operator:unfold:u-2', { userId: user.id }).name, 'An operator');
+  assert.match(activityMarkup({ events: [event(2, 'work_item.requeued', 'delivery', { actor: 'operator:unfold:u-2', actorName: 'Sam' })], nextCursor: null, team: '', kind: '' }, ['delivery'], helpers, now, user), /title="Sam, through unfold"><i data-icon="user"><\/i>Sam<\/span>/);
   const html = activityMarkup({ events: [event(1, 'run.claimed', 'delivery', { actor: 'team:delivery', detail: { role: 'implementer', round: 1, writes: true } })], nextCursor: null, team: '', kind: '' }, ['delivery'], helpers, now, user);
   assert.match(html, /data-kind="agent" title="An agent of the delivery Team"><i data-icon="bot"><\/i>Agent · delivery<\/span><\/p>/, 'an agent names its Team once, without a second Team label');
 });

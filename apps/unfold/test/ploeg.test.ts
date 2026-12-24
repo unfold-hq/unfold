@@ -350,6 +350,19 @@ test('an older Ploeg without the activity routes reports unsupported instead of 
   assert.equal((await request(unconfigured.url, '/api/ploeg/summary', await login(unconfigured.url))).body.error.code, 'ploeg_unconfigured');
 });
 
+test('history names the colleague behind an account id and leaves an unknown one as it is', async t => {
+  const upstreamApi = await upstream(t);
+  const event = (id: string, actor: string) => ({ id, at: '2026-09-10T08:00:00Z', actor, action: 'work_item.requeued', workItemId: '101', team: 'delivery', detail: {} });
+  const events = [event('503', 'operator:unfold:26f4b63fffd2ff0755e36948'), event('502', 'operator:unfold:gone'), event('501', 'team:delivery')];
+  upstreamApi.intercept((req, res) => new URL(req.url!, 'http://fixture.invalid').pathname.endsWith('/events') ? reply(res, 200, { events, nextCursor: null, lastCursor: '503' }) : false);
+  const server = await application('live', config => { config.ploeg = upstreamApi.config; });
+  t.after(() => server.close());
+  server.app.store.addUser({ id: '26f4b63fffd2ff0755e36948', name: 'Sam', role: 'operator', passwordHash: await hashPassword(randomBytes(24).toString('hex')) });
+  const answer = await request(server.url, '/api/ploeg/events', await login(server.url));
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual(answer.body.events.map((entry: { actorName?: string }) => entry.actorName), ['Sam', undefined, undefined]);
+});
+
 test('summary, Runs and events are scoped to the caller’s teams, and events gain Work Item titles', async t => {
   const upstreamApi = await upstream(t);
   upstreamApi.intercept((req, res) => {

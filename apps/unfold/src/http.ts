@@ -37,7 +37,7 @@ import { PloegAttribution } from './ploeg-attribution.ts';
 import { CardService, importStatusLine } from './cards/service.ts';
 import { CardStore } from './cards/card-store.ts';
 import { rarityShown } from './cards/settings.ts';
-import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegState } from './ploeg.ts';
+import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
 import type { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
 import { DeliveryService } from './delivery.ts';
 import { isEconomicsWindow, readDeliveryEconomics } from './delivery-economics.ts';
@@ -451,6 +451,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     admittedAccount(identity, () => fault(403, 'exchange_unknown_person', 'The identity provider turned this person\'s account off, so Unfold does not create one.'));
     console.log(JSON.stringify({ level: 'info', event: 'editor.provisioned', actor: identity.id, role: identity.role }));
   };
+  const namedEvent = (event: PloegEvent): PloegEvent => {
+    const account = /^operator:[^:]+:(.+)$/.exec(event.actor)?.[1];
+    const name = account && store.getUser(account)?.name;
+    return name ? { ...event, actorName: name } : event;
+  };
+  const withNamedEvents = <T extends { events: PloegEvent[] }>(answer: T): T => ({ ...answer, events: answer.events.map(namedEvent) });
   const namedContext = (item: PloegContextItem): PloegContextItem => ({ ...item, addedBy: store.getUser(item.addedBy)?.name ?? item.addedBy });
   const mcpPerson = (id: string) => { const record = store.getUser(id); return record && lifecycle.admit({ id }) ? signedInUser(record) : undefined; };
   const mcpEvents = new McpEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: user => flags.getBooleanValue('mcp.events', false, flagContext(user)), allowsTeam: (user, team) => ploeg.allows(user, team), findUser: mcpPerson, baseUrl: config.baseUrl });
@@ -1442,7 +1448,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               res.end(file.body); return;
             }
             if (path === '/api/ploeg/runs') return json(res, 200, sanitize(await ploeg.runs(user, { team: optional('team'), state: optional('state'), outcome: optional('outcome'), before: optional('before') }, fresh)));
-            if (path === '/api/ploeg/events') return json(res, 200, sanitize(await ploeg.events(user, { team: optional('team'), before: optional('before') }, fresh)));
+            if (path === '/api/ploeg/events') return json(res, 200, sanitize(withNamedEvents(await ploeg.events(user, { team: optional('team'), before: optional('before') }, fresh))));
             if (path === '/api/ploeg/proposed') return json(res, 200, sanitize(await ploeg.proposed(user, fresh)));
             if (path === '/api/ploeg/now') return json(res, 200, sanitize(await ploeg.now(user, fresh)));
             if (path === '/api/ploeg/connections') return json(res, 200, sanitize(await ploeg.connections(user, fresh)));
@@ -1464,7 +1470,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               return json(res, 200, sanitize({ ...listed, context: listed.context.map(namedContext) }));
             }
             const match = /^\/api\/ploeg\/work-items\/([^/]+)$/.exec(path);
-            if (match) return json(res, 200, sanitize(await ploeg.detail(user, match[1], fresh)));
+            if (match) return json(res, 200, sanitize(withNamedEvents(await ploeg.detail(user, match[1], fresh))));
             fault(404, 'not_found', 'Ploeg operator view not found.');
           } catch (error) { if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
         }

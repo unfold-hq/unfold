@@ -71,7 +71,8 @@ export type PloegQuestionAnswered = { workItemId: string; questionId: string; co
 /** The limits that stop a Run, as Ploeg records them when its prompt starts (RFC-0007, ploeg-hq/ploeg#160): the prompt and idle limits in seconds and when the prompt started. Absent for an older Ploeg; a limit Ploeg did not set is absent. */
 export type PloegRunLimits = { promptSeconds?: number; idleSeconds?: number; promptStartedAt: string };
 export type PloegCheckpoint = { id: string; workItemId: string; phase: string; branch: string; prUrl: string; createdAt: string; nodeName: string; podUid: string };
-export type PloegEvent = { id: string; at: string; actor: string; action: string; workItemId: string; team: string; detail: Record<string, unknown> };
+/** `actorName` is the name of the Unfold account behind an `operator:` actor, added by the route that hands the event to a page. */
+export type PloegEvent = { id: string; at: string; actor: string; actorName?: string; action: string; workItemId: string; team: string; detail: Record<string, unknown> };
 export type PloegPresentedItem = PloegItem & { descriptionMarkdown: string };
 export type PloegDetail = { item: PloegItem; shifts: PloegShift[]; runs: PloegRun[]; checkpoints: PloegCheckpoint[]; events: PloegEvent[]; truncated: { shifts: boolean; runs: boolean; checkpoints: boolean; events: boolean }; demo?: boolean; fetchedAt?: string } & PloegBlackboard;
 export type PloegLane = 'awaiting_review' | 'needs_human' | 'stale' | 'leased' | 'queued' | 'open' | 'closed';

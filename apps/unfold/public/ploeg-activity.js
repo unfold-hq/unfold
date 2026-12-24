@@ -461,7 +461,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
 function eventItem(entry, helpers, now, user) {
   const { escape, icon } = helpers;
   const story = eventStory(entry);
-  const actor = auditActor(entry.actor, { userId: user?.id });
+  const actor = auditActor(entry.actor, { userId: user?.id, personName: entry.actorName });
   const title = entry.workItemTitle || `Work Item ${entry.workItemId}`;
   const link = entry.workItemId ? `<a class="activity-event-item" href="#work/${escape(entry.workItemId)}">${escape(title)}</a>` : '';
   const team = entry.team && actor.team !== entry.team ? `<span class="activity-event-team" title="${escape(entry.team)}">${escape(entry.team)}</span>` : '';
