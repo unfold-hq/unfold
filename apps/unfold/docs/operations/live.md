@@ -101,7 +101,7 @@ Select the registered repository and delivery Team, authorize a small budget and
 
 The workspace manager starts an authenticated OpenCode server per managed workspace and injects the session-scoped inference key Ploeg minted. Do **not** set `OPENCODE_URL` in live mode. Every live session receives a scoped model credential, and the workbench refuses to give one to a shared pre-existing OpenCode server, so live configuration with an external endpoint is rejected at startup. Use local provisioning on the remote host or Kubernetes provisioning.
 
-For another operator, run `npm run user:add` against the same `UNFOLD_DATA_DIR` while the server is stopped, then restart it. The helper asks for a name and role and generates a password shown once unless `UNFOLD_USER_PASSWORD` is supplied through the environment. Keep that output private. This helper provisions local accounts. OIDC sign-in is also implemented; see [signing in with the estate](#signing-in-with-the-estate). Shared session membership is a separate capability.
+For another person, run `npm run user:add` against the same `UNFOLD_DATA_DIR`; the server may keep running. The helper asks for a name and role and generates a password shown once unless `UNFOLD_USER_PASSWORD` is supplied through the environment. Keep that output private. This helper provisions local accounts. [Local sign-in](#local-sign-in) says how to change a role or take someone's access away. OIDC sign-in is also implemented; see [signing in with the estate](#signing-in-with-the-estate). Shared session membership is a separate capability.
 
 ## A second estate as a profile
 
@@ -453,6 +453,19 @@ Local sign-in is the name-and-password door: the bootstrap administrator from `U
 * A local account's browser sessions, editor credentials and delegated `unfold-mcp` credentials stop working at their next request. The accounts and their rows stay in the database, so turning local sign-in back on restores them; a local account is one with a password, and an account created by single sign-on never has one.
 
 Unfold refuses to start with local sign-in off and no `auth.oidc`, because nobody could sign in; the chart refuses to render the same combination.
+
+These commands manage accounts while the server runs. A change holds from the person's next request.
+
+| Command | In Kubernetes, after `kubectl -n unfold exec -it deploy/unfold -- node` | What it does |
+| --- | --- | --- |
+| `npm run user:add` | `scripts/user-add.ts` | Asks for a name and a role, and shows a generated password once |
+| `npm run user:list` | `scripts/user-access.ts list` | Every account, its role, how it signs in and whether it is on |
+| `npm run user:off -- <name>` | `scripts/user-access.ts off <name>` | Turns the account off and ends every browser and editor sign-in it has |
+| `npm run user:on -- <name>` | `scripts/user-access.ts on <name>` | Turns it on again |
+| `npm run user:role -- <name> <role>` | `scripts/user-access.ts role <name> <role>` | Gives a password account the role `admin`, `operator` or `viewer` |
+| `npm run user:password -- <name>` | `scripts/user-access.ts password <name>` | Replaces a password, for example a forgotten one, ends the sign-ins made with the old one and shows the new one once |
+
+`off` and `on` also work for an account that signs in with single sign-on, so access can end at once where the provider sends no [SCIM or Shared Signals](provision-and-deprovision-people.md). An account an administrator turned off stays off whatever the provider sends. A session the person started keeps running; stop it in Unfold when it has to end too. One administrator whose account is on always remains: the last one cannot be turned off or given another role. Changing `UNFOLD_ADMIN_PASSWORD` later does not change the bootstrap administrator's password; use `user:password`.
 
 ### One sign-in for editors
 

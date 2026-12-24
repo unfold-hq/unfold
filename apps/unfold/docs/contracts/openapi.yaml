@@ -105,7 +105,7 @@ paths:
       tags: [Identity]
       operationId: login
       summary: 'Sign in with a local name and password'
-      description: 'Sets the login cookie. With local sign-in off it answers 404 `local_login_off` without reading the credentials.'
+      description: 'Sets the login cookie. For an account that is turned off it answers 403 `account_disabled`. With local sign-in off it answers 404 `local_login_off` without reading the credentials.'
       security:
         - unfoldRequest: []
       requestBody:

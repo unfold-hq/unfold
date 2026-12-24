@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 
-/** Who turned an account off: the installation's SCIM token, one Tenant's SCIM token (`scim:<tenant>`), or a Shared Signals event. */
-export type DisabledBy = 'scim' | `scim:${string}` | 'ssf';
+/** Who turned an account off: the installation's SCIM token, one Tenant's SCIM token (`scim:<tenant>`), a Shared Signals event, or an administrator of this installation. */
+export type DisabledBy = 'scim' | `scim:${string}` | 'ssf' | 'administrator';
 
 /**
  * Whose SCIM records these are: null for the installation-wide token `identity.scim.tokenEnv` names, or the Tenant whose
@@ -62,7 +62,7 @@ export function identityAccounts(db: DatabaseSync): IdentityAccounts {
   return accounts;
 }
 
-/** Whether the identity provider turned the account `userId` off through SCIM or Shared Signals. Every sign-in path asks this. */
+/** Whether an administrator, or the identity provider through SCIM or Shared Signals, turned the account `userId` off. Every sign-in path asks this. */
 export function accountDisabled(db: DatabaseSync, userId: string): boolean { return identityAccounts(db).disabled(userId) !== undefined; }
 
 function userRow(row: Record<string, unknown>): ScimUserRecord {
@@ -92,8 +92,9 @@ export class IdentityAccounts {
     return row ? { at: row.disabled_at, by: row.disabled_by as DisabledBy, reason: row.reason } : undefined;
   }
 
+  /** Turns `userId` off. An account an administrator turned off keeps that reason, so no identity provider turns it on again. */
   disable(userId: string, by: DisabledBy, reason: string): void {
-    this.db.prepare('INSERT INTO account_states(user_id,disabled_at,disabled_by,reason) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET disabled_at=excluded.disabled_at, disabled_by=excluded.disabled_by, reason=excluded.reason').run(userId, new Date().toISOString(), by, reason.slice(0, 200));
+    this.db.prepare('INSERT INTO account_states(user_id,disabled_at,disabled_by,reason) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET disabled_at=excluded.disabled_at, disabled_by=excluded.disabled_by, reason=excluded.reason WHERE account_states.disabled_by<>\'administrator\'').run(userId, new Date().toISOString(), by, reason.slice(0, 200));
   }
 
   /** Turns `userId` back on. With `onlyBy`, only an account that source turned off. Returns whether it was off. */

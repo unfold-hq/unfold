@@ -514,6 +514,11 @@ export class Store {
     }
   }
 
+  /** Every account, by name. */
+  listUsers(): StoredUser[] { return this.db.prepare(`${userQuery} ORDER BY users.name COLLATE NOCASE`).all().map(row => this.user(row)!); }
+
+  setPasswordHash(userId: string, passwordHash: string): void { this.db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(passwordHash, userId); }
+
   getUserByName(name: string): StoredUser | undefined {
     return this.user(this.db.prepare(`${userQuery} WHERE users.name=? COLLATE NOCASE`).get(name));
   }
