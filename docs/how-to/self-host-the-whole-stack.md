@@ -3,7 +3,7 @@ type: how-to
 audience: [operator]
 owner: unfold
 last_verified: 2026-12-24
-verified_by: "Rendered and linted apps/unfold/ops/helm/unfold at 0.4.0-rc.114 with its vendored Ploeg chart 0.2.0-rc.94 (helm 3.19.0 through mise) using the values on this page, with and without ploeg.fullnameOverride, with ploeg.operator.attribution proven (refused) and with the knowledgeGraph values. Read the chart README, values.yaml, values.live.example.yaml and templates; Ploeg's values.yaml, configuration reference, support matrix, threat model, network policies, managed workers, compatibility, quickstart and recovery pages at the pinned release; apps/unfold/src/config.ts (gatewayPolicy) and src/tenancy.ts; Unfold's live operation, storage and task connection pages. On 2026-12-24 the first administrator was read in src/config.ts and src/auth.ts and signed in to a workbench started from these values, and the GitLab and name collision gaps were reread against the chart and the pinned 0.2.0-rc.163 bundle. Not run on a cluster: no install, upgrade, backup or restore on this page was executed."
+verified_by: "Rendered and linted apps/unfold/ops/helm/unfold at 0.4.0-rc.114 with its vendored Ploeg chart 0.2.0-rc.94 (helm 3.19.0 through mise) using the values on this page, with and without ploeg.fullnameOverride, with ploeg.operator.attribution proven (refused) and with the knowledgeGraph values. Read the chart README, values.yaml, values.live.example.yaml and templates; Ploeg's values.yaml, configuration reference, support matrix, threat model, network policies, managed workers, compatibility, quickstart and recovery pages at the pinned release; apps/unfold/src/config.ts (gatewayPolicy) and src/tenancy.ts; Unfold's live operation, storage and task connection pages. On 2026-12-24 the first administrator was read in src/config.ts and src/auth.ts and signed in to a workbench started from these values, and the GitLab and name collision gaps were reread against the chart and the pinned 0.2.0-rc.163 bundle. The cluster check of step 9 was run on a k3s 1.33 cluster on 2026-12-24 with helm 4.3.1 and 3.19.0. No install, upgrade, backup or restore on this page was executed."
 ---
 
 # Self-host the whole stack in the EU
@@ -61,6 +61,8 @@ Create them in the namespace you install into (here `unfold`), through your secr
 | `unfold-credentials` | `PLOEG_OPERATOR_UNFOLD_TOKEN` (the same token), `UNFOLD_ADMIN_PASSWORD` (at least 12 characters) for the first sign-in without single sign-on, and any variable a `tokenEnv` or `clientSecretEnv` below names that has no Secret of its own | Unfold | [Live operation](../../apps/unfold/docs/operations/live.md#first-managed-session) |
 | `unfold-store-key` | `key`: 32 random bytes as base64 or hex | Unfold | [The store key](../../apps/unfold/docs/operations/storage.md#the-store-key) |
 | `repository-readonly`, in `unfold-workspaces` | A read credential for the repositories | Workspace clone containers | `workspaceGitSecretName` in [Live operation](../../apps/unfold/docs/operations/live.md#kubernetes) |
+
+The chart creates `unfold-workspaces` itself, and Helm refuses a namespace that exists already. To put `repository-readonly` there before you install, create the namespace yourself with the label `pod-security.kubernetes.io/enforce=restricted` and set `createWorkspaceNamespace: false` in step 4.
 
 With `storeKey.existingSecret` set, the key that encrypts Unfold's stored secrets never touches the data volume, so a copy of the volume or of a backup does not open them. Set `storeKey.allowFileOnDataVolume: false` too, so the chart refuses to render if the key Secret is ever dropped from the values.
 
@@ -236,7 +238,20 @@ ploeg:
 
 Only `ploegd` holds the run actor's token; worker pods never see it. The graphs must declare the stored queries the [configuration reference](../../apps/ploeg/docs/reference/configuration.md#environment-variables) lists under `PLOEG_NOTES_GRAPH` and `PLOEG_KNOWLEDGE_GRAPH`. Allow `ploegd` to reach the server with `ploeg.networkPolicy.knowledgeGraph.peers`. [Briefings](../../apps/ploeg/docs/ops/briefings.md) shows how the knowledge budget is split.
 
-## 9. Install and check it
+## 9. Check the cluster, then install
+
+Compare your values with the cluster before anything is installed:
+
+```sh
+helm upgrade --install unfold-preflight oci://ghcr.io/unfold-hq/charts/unfold --version <version> \
+  -n unfold --create-namespace -f values.live.local.yaml --set install=false
+helm test unfold-preflight -n unfold --logs
+helm uninstall unfold-preflight -n unfold
+```
+
+The report has one line per value: what the cluster has, and what to set when that does not fit. Correct every `FAIL` and run it again. Before you have a values file, replace `-f values.live.local.yaml --set install=false` with `--set mode=live,install=false` to see what this cluster offers. [Check the cluster first](../../apps/unfold/ops/helm/unfold/README.md#check-the-cluster-first) lists what it compares, and the report ends with what it leaves to you.
+
+Then install:
 
 ```sh
 helm install unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n unfold -f values.live.local.yaml
