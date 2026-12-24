@@ -4,6 +4,7 @@ import { checkCluster, preflightReport, readCluster, type ClusterFacts, type Fin
 
 const values = (overrides: Partial<PreflightValues> = {}): PreflightValues => ({
   mode: 'live',
+  releaseNamespace: 'unfold',
   ingress: { enabled: true, className: 'traefik', host: 'unfold.example.com' },
   storage: { className: '' },
   workspaceNamespace: 'unfold-workspaces',
@@ -131,7 +132,8 @@ test('a component is asked for only when a value turns it on', () => {
 test('the workspace namespace must not exist already unless Helm owns it or the chart leaves it alone', () => {
   const check = (create: boolean, fact: ClusterFacts['namespaces'][string]) => about(checkCluster(values({ createWorkspaceNamespace: create }), facts({ namespaces: { 'unfold-workspaces': fact } })), 'createWorkspaceNamespace');
   says(check(true, { exists: true }), 'FAIL', /Helm refuses the installation/, /createWorkspaceNamespace: false/);
-  says(check(true, { exists: true, helmRelease: 'unfold' }), 'PASS', /release unfold already owns/);
+  says(check(true, { exists: true, helmRelease: 'unfold', helmNamespace: 'unfold' }), 'PASS', /release unfold already owns/);
+  says(check(true, { exists: true, helmRelease: 'unfold', helmNamespace: 'team-a' }), 'FAIL', /belongs to the Helm release unfold in team-a, so Helm refuses the installation in unfold/, /^Set workspaceNamespace to a namespace of its own .*When the installation in team-a is gone for good, createWorkspaceNamespace: false/);
   says(check(false, { exists: true }), 'PASS', /exists/);
   says(check(false, { exists: false }), 'FAIL', /does not exist/, /createWorkspaceNamespace: true/);
 });
@@ -156,7 +158,7 @@ test('the reader keeps what the API server answers and turns a refused read into
     '/apis/networking.k8s.io/v1/ingressclasses': { items: [{ metadata: { name: 'traefik', annotations: { 'ingressclass.kubernetes.io/is-default-class': 'true' } } }] },
     '/apis/storage.k8s.io/v1/storageclasses': { items: [{ metadata: { name: 'local-path' } }] },
     '/api/v1/nodes': { items: [{ metadata: { name: 'one', labels: { sandbox: 'yes' } }, status: { conditions: [{ type: 'Ready', status: 'True' }] } }] },
-    '/api/v1/namespaces/unfold-workspaces': { metadata: { annotations: { 'meta.helm.sh/release-name': 'unfold' } } },
+    '/api/v1/namespaces/unfold-workspaces': { metadata: { annotations: { 'meta.helm.sh/release-name': 'unfold', 'meta.helm.sh/release-namespace': 'unfold' } } },
     '/api/v1/namespaces/unfold-verifier': undefined,
     '/api/v1/namespaces/unfold/secrets/ploeg-app': { data: { uri: Buffer.from('postgresql://ploeg:not-in-a-fact@db/app').toString('base64') } },
     '/api/v1/namespaces/unfold/secrets/gone': undefined,
@@ -173,6 +175,6 @@ test('the reader keeps what the API server answers and turns a refused read into
     storageClasses: [{ name: 'local-path', isDefault: false }],
     runtimeClasses: null,
     nodes: [{ name: 'one', labels: { sandbox: 'yes' }, ready: true }],
-    namespaces: { 'unfold-workspaces': { exists: true, helmRelease: 'unfold' }, 'unfold-verifier': { exists: false, helmRelease: undefined } },
+    namespaces: { 'unfold-workspaces': { exists: true, helmRelease: 'unfold', helmNamespace: 'unfold' }, 'unfold-verifier': { exists: false, helmRelease: undefined, helmNamespace: undefined } },
   });
 });
