@@ -20,7 +20,7 @@ const cap = { usd: 20, period: 'day', periodEnd: '2026-11-19T00:00:00Z', remaini
 
 type Call = { method: string; path: string; body: Record<string, unknown> };
 type Target = { key: string; repository: string; ready: boolean };
-type WorkItem = { id: string; kind: string; title: string; state: string; pullRequest: string | null };
+type WorkItem = { id: string; provider: string; externalId: string; kind: string; title: string; state: string; createdAt: string; pullRequest: { url: string; openedAt: string } | null };
 type World = { calls: Call[]; targets: Target[]; workItems: WorkItem[]; bindings: Record<string, unknown>[]; installed: boolean; tracker: boolean; vendorCalls: string[] };
 
 /** One fake for the outside world: Ploeg's operator API, which alone talks to GitHub and ClickUp, and a ClickUp API Unfold must never reach itself. */
@@ -53,12 +53,15 @@ async function outsideWorld(t: TestContext): Promise<World & { ploeg: string; cl
         const parent = url.searchParams.get('parent') ?? '';
         return send(200, { connection: 'clickup-unfold', parent: parent ? { kind: parent.split(':')[0], id: parent.split(':')[1] } : null, scopes: levels[parent] ?? [], nextCursor: null, fetchedAt: at });
       }
+      const workItem = (item: WorkItem) => ({ id: item.id, provider: item.provider, externalId: item.externalId, revision: '', team: 'delivery', state: item.state, kind: item.kind, title: item.title, description: '', url: '', priority: 0, attempts: 0, infraFailures: 0, nextEligibleAt: null, createdAt: item.createdAt, updatedAt: item.createdAt, target: null, latestShift: null, lease: null, pullRequest: item.pullRequest ? { url: item.pullRequest.url, number: 7, headSha: 'abc' } : null });
+      if (path === 'work-items') return send(200, { items: [...world.workItems].reverse().map(workItem), nextCursor: null });
+      if (path === 'route-refusals') return send(200, { refusals: [] });
       const item = world.workItems.find(entry => path === `work-items/${entry.id}`);
-      if (item) return send(200, { item: { id: item.id, provider: 'manual', externalId: '', revision: '', team: 'delivery', state: item.state, title: item.title, description: '', url: '', priority: 0, attempts: 0, infraFailures: 0, nextEligibleAt: null, createdAt: at, updatedAt: at, target: null, latestShift: null, lease: null, pullRequest: item.pullRequest ? { url: item.pullRequest, number: 7, headSha: 'abc' } : null }, shifts: [], runs: [], checkpoints: [], events: [], truncated: { shifts: false, runs: false, checkpoints: false, events: false } });
+      if (item) return send(200, { item: workItem(item), shifts: [], runs: [], checkpoints: item.pullRequest ? [{ id: '1', workItemId: item.id, phase: 'pr_opened', branch: 'agent/x', prUrl: item.pullRequest.url, createdAt: item.pullRequest.openedAt, nodeName: '', podUid: '' }] : [], events: [], truncated: { shifts: false, runs: false, checkpoints: false, events: false } });
       return res.writeHead(404).end();
     }
     if (path === 'work-items') {
-      const item = { id: String(41 + world.workItems.length), kind: String(body.kind), title: 'Add AGENTS.md to acme/docs', state: 'queued', pullRequest: null };
+      const item: WorkItem = { id: String(41 + world.workItems.length), provider: 'manual', externalId: '', kind: String(body.kind), title: 'Add AGENTS.md to acme/docs', state: 'queued', createdAt: new Date().toISOString(), pullRequest: null };
       world.workItems.push(item);
       return send(201, { workItem: { id: item.id, team: 'delivery', state: item.state, shiftId: null, budgetUsd: body.budgetUsd, poolUsd: null }, created: true, replayed: false });
     }
@@ -113,7 +116,7 @@ function everyRow(db: { prepare(sql: string): { all(...args: unknown[]): unknown
 type Line = { id: string; status: string; reason?: string; text: string; checks?: Line[]; action?: unknown; actions?: unknown[] };
 const flat = (stages: Line[]): Line[] => stages.flatMap(entry => [entry, ...(entry.checks ?? [])]);
 
-test('an Admin on a fresh Tenant connects GitHub and ClickUp, registers a repository, confirms the cap and binds a List, and no code or token is left anywhere (ADR-0059 Confirmation)', { timeout: testTimeout(60_000) }, async t => {
+for (const { path, unready } of [{ path: 'with a repository that needs a readiness pull request', unready: true }, { path: 'with only a ready repository', unready: false }]) test(`an Admin on a fresh Tenant ${path} goes from sign-in to a first task pull request, and no code or token is left anywhere (ADR-0059 Confirmation)`, { timeout: testTimeout(60_000) }, async t => {
   const output = captureOutput(t);
   const world = await outsideWorld(t);
   const env = `UNFOLD_JOURNEY_${randomBytes(6).toString('hex').toUpperCase()}`;
@@ -132,7 +135,7 @@ test('an Admin on a fresh Tenant connects GitHub and ClickUp, registers a reposi
   const call = async (path: string, options: { method?: string; body?: unknown } = {}) => { const answer = await request(api.url, path, { cookie, ...options }); responses.push(answer.text); return answer; };
   const browser: string[] = [];
   const navigate = async (path: string) => { const answer = await fetch(`${api.url}${path}`, { headers: { cookie }, redirect: 'manual' }); browser.push(`${answer.headers.get('location') ?? ''} ${await answer.text()}`); return answer; };
-  const checklist = async () => flat((await call('/api/onboarding')).body.stages as Line[]);
+  const checklist = async (fresh = false) => flat((await call(`/api/onboarding${fresh ? '?refresh=1' : ''}`)).body.stages as Line[]);
   const line = (lines: Line[], id: string) => lines.find(entry => entry.id === id)!;
   const writes = () => world.calls.filter(entry => entry.method !== 'GET').map(entry => `${entry.method} ${entry.path}`);
 
@@ -163,7 +166,8 @@ test('an Admin on a fresh Tenant connects GitHub and ClickUp, registers a reposi
     assert.deepEqual(registered.body.repository.grants.map((grant: { name: string }) => grant.name), ['Own work']);
     return registered.body.repository.ploeg;
   };
-  assert.deepEqual([(await register('acme/shop', 'shop')).readiness, (await register('acme/docs', 'docs')).prepareAvailable], ['ready', true], 'stage 3: one repository is ready, the other misses only AGENTS.md and Ploeg offers to prepare it');
+  assert.equal((await register('acme/shop', 'shop')).readiness, 'ready', 'stage 3: a ready repository');
+  if (unready) assert.equal((await register('acme/docs', 'docs')).prepareAvailable, true, 'stage 3: a repository that misses only AGENTS.md, which Ploeg offers to prepare');
   const afterRegister = await checklist();
   assert.equal(line(afterRegister, 'register-repositories').status, 'ok');
   assert.equal((await call('/api/bootstrap')).body.onboarding.land, false, 'once the Tenant has a repository nobody lands on Connections any more');
@@ -174,17 +178,19 @@ test('an Admin on a fresh Tenant connects GitHub and ClickUp, registers a reposi
   assert.equal(confirmed.status, 200, confirmed.text);
   assert.equal(line(await checklist(), 'budget').status, 'ok', 'stage 6: the Admin confirmed the cap Ploeg reports');
 
+  const elapsed = (seconds: number) => new Date(Date.parse(api.app.store.getSecret<{ startedAt: string }>('onboarding:default')!.startedAt) + seconds * 1000).toISOString();
   const readyRepository = await call('/api/onboarding/prepare', { method: 'POST', body: { target: 'shop', team: 'delivery', usd: 20 } });
   assert.deepEqual([readyRepository.status, readyRepository.body.error.code], [409, 'target_already_ready'], readyRepository.text);
-  const offered = line(await checklist(), 'prepare:docs');
-  assert.deepEqual(offered.actions, [{ label: 'Prepare this repository · USD 20.00 on delivery', kind: 'prepare', data: { target: 'docs', team: 'delivery', usd: '20' } }], 'stage 7: the repository that misses only AGENTS.md is offered a readiness pull request');
-  const prepared = await call('/api/onboarding/prepare', { method: 'POST', body: { target: 'docs', team: 'delivery', usd: 20 } });
-  assert.deepEqual([prepared.status, prepared.body.prepare?.workItemId], [201, '41'], prepared.text);
-  const admission = world.calls.find(entry => entry.path === 'work-items' && entry.method === 'POST')!.body;
-  assert.deepEqual([admission.kind, admission.team, admission.target, admission.budgetUsd], ['prepare_repository', 'delivery', 'docs', 20]);
-  Object.assign(world.workItems[0], { state: 'awaiting_review', pullRequest: 'https://github.com/acme/docs/pull/7' });
-  await call('/api/onboarding?refresh=1');
-  assert.deepEqual(line(await checklist(), 'review:docs').action, { label: 'Open the pull request', href: 'https://github.com/acme/docs/pull/7', kind: 'link', external: true }, 'stage 8: a person reviews and merges it');
+  if (unready) {
+    const offered = line(await checklist(), 'prepare:docs');
+    assert.deepEqual(offered.actions, [{ label: 'Prepare this repository · USD 20.00 on delivery', kind: 'prepare', data: { target: 'docs', team: 'delivery', usd: '20' } }], 'stage 7: the repository that misses only AGENTS.md is offered a readiness pull request');
+    const prepared = await call('/api/onboarding/prepare', { method: 'POST', body: { target: 'docs', team: 'delivery', usd: 20 } });
+    assert.deepEqual([prepared.status, prepared.body.prepare?.workItemId], [201, '41'], prepared.text);
+    const admission = world.calls.find(entry => entry.path === 'work-items' && entry.method === 'POST')!.body;
+    assert.deepEqual([admission.kind, admission.team, admission.target, admission.budgetUsd], ['prepare_repository', 'delivery', 'docs', 20]);
+    Object.assign(world.workItems[0], { state: 'awaiting_review', pullRequest: { url: 'https://github.com/acme/docs/pull/7', openedAt: elapsed(420) } });
+    assert.deepEqual(line(await checklist(true), 'review:docs').action, { label: 'Open the pull request', href: 'https://github.com/acme/docs/pull/7', kind: 'link', external: true }, 'stage 8: a person reviews and merges it');
+  }
 
   const connected = await call('/api/onboarding/clickup/token', { method: 'POST', body: { token: memberToken } });
   assert.equal(connected.status, 201, connected.text);
@@ -200,7 +206,7 @@ test('an Admin on a fresh Tenant connects GitHub and ClickUp, registers a reposi
   assert.equal(list.untrusted.name, 'Sprint 12', 'stage 5: the List is picked from Ploeg’s Scope read');
   const options = await call('/api/onboarding/clickup/map');
   assert.deepEqual(options.body.repositories.map((entry: { key: string }) => entry.key), ['shop'], 'stage 9 offers only the ready repository');
-  assert.deepEqual(options.body.waiting, ['acme/docs']);
+  assert.deepEqual(options.body.waiting, unready ? ['acme/docs'] : []);
   assert.deepEqual(options.body.teams, [{ id: 'delivery', bindable: true }]);
   const dry = await call('/api/onboarding/clickup/bindings', { method: 'POST', body: { connection, list: { id: list.id, name: list.untrusted.name }, team: 'delivery', default: 'shop', dryRun: true } });
   assert.equal(dry.body.dryRun, true, dry.text);
@@ -208,8 +214,11 @@ test('an Admin on a fresh Tenant connects GitHub and ClickUp, registers a reposi
   const bound = await call('/api/onboarding/clickup/bindings', { method: 'POST', body: { connection, list: { id: list.id, name: list.untrusted.name }, team: 'delivery', default: 'shop' } });
   assert.equal(bound.status, 200, bound.text);
   assert.equal(bound.body.binding.state, 'awaiting_webhook');
-  assert.equal(line(await checklist(), 'bind-lists').status, 'warning', 'awaiting_webhook is not done');
+  const unheard = await checklist();
+  assert.equal(line(unheard, 'bind-lists').status, 'warning', 'awaiting_webhook is not done');
+  assert.match(line(unheard, 'first-task').text, /hears nothing from Sprint 12 yet/, 'stage 10 waits for the List');
   world.bindings[0].state = 'active';
+  assert.equal(line(await checklist(true), 'bind-lists').status, 'ok', 'Check again reads the binding from Ploeg');
   const checked = await call(`/api/onboarding/clickup/bindings/${bound.body.source.id}/check`, { method: 'POST' });
   assert.equal(checked.body.source.binding.state, 'active');
   const bindingWrites = writes().filter(entry => entry.includes('tracker-bindings'));
@@ -220,17 +229,27 @@ test('an Admin on a fresh Tenant connects GitHub and ClickUp, registers a reposi
   const sources = await call('/api/task-sources');
   const saved = sources.body.find((source: { id: string }) => source.id === bound.body.source.id);
   assert.deepEqual(saved?.ploeg, { target: { forge: 'github', owner: 'acme', repo: 'shop', baseBranch: 'main' } }, 'the saved source takes the binding’s target');
-  assert.equal(line(done, 'first-task').status, 'pending', 'gap: stage 10 is not read from Ploeg; the line stays pending whatever Ploeg holds (tasks.md 8.1)');
-  assert.equal(line(done, 'first-pull-request').status, 'pending', 'gap: stage 11 is not read from Ploeg either (tasks.md 1.5)');
+  assert.equal(line(done, 'first-task').text, 'In ClickUp, assign a small task in Sprint 12 to unfold. Ploeg starts it for Team delivery on acme/shop, within the Team’s spend cap.', 'stage 10 names the List, the member and what happens');
+  assert.equal(line(done, 'first-pull-request').status, 'pending');
   const listed = await call(`/api/task-sources/${saved.id}/tasks`);
   assert.deepEqual([listed.status, listed.body.error?.code], [409, 'source_unlinked'], 'gap: Tasks reads a List with a token Unfold holds, not through Ploeg, so a List bound during onboarding lists no task (tasks.md 10.1)');
   const handed = await call(`/api/task-sources/${saved.id}/tasks/86c0a1/handoff`, { method: 'POST', body: { team: 'delivery', revision: 'r1' } });
-  assert.deepEqual([handed.status, handed.body.error?.code], [422, 'handoff_unsupported'], 'gap: hand-off from Tasks assigns with a token Unfold holds, so stage 10 is only reachable by assigning the task to the Unfold member in ClickUp');
+  assert.deepEqual([handed.status, handed.body.error?.code], [422, 'handoff_unsupported'], 'gap: hand-off from Tasks assigns with a token Unfold holds, so stage 10 is reached by assigning the task to the Unfold member in ClickUp');
+  const task: WorkItem = { id: '77', provider: 'clickup', externalId: '86c0a1', kind: 'change', title: 'Fix the footer link', state: 'queued', createdAt: elapsed(600), pullRequest: null };
+  world.workItems.push(task);
+  const taken = await checklist(true);
+  assert.deepEqual([line(taken, 'first-task').status, line(taken, 'first-task').action], ['ok', { label: 'Open the Work Item', href: '#work/77', kind: 'link' }], 'stage 10: Ploeg took in the Assignment');
+  assert.equal(line(taken, 'first-pull-request').status, 'pending');
+  Object.assign(task, { state: 'awaiting_review', pullRequest: { url: 'https://github.com/acme/shop/pull/3', openedAt: elapsed(840) } });
+  const openPullRequest = { label: 'Open the pull request', href: 'https://github.com/acme/shop/pull/3', kind: 'link', external: true };
+  assert.deepEqual(line(await checklist(true), 'first-pull-request').action, openPullRequest, 'stage 11: its Run opened a pull request');
+  assert.deepEqual(line(await checklist(true), 'first-pull-request').action, openPullRequest, 'and a later read still links it');
+
   assert.deepEqual(world.vendorCalls, [], 'Unfold itself never called ClickUp: Ploeg holds the member token and reads the List');
 
   assert.deepEqual(writes(), [
     'POST connection-flows', 'POST connection-flows/complete', 'POST connection-flows/complete',
-    'POST targets?dryRun=true', 'POST targets', 'POST targets?dryRun=true', 'POST targets', 'POST work-items',
+    'POST targets?dryRun=true', 'POST targets', ...(unready ? ['POST targets?dryRun=true', 'POST targets', 'POST work-items'] : []),
     'POST connection-flows', 'POST connection-flows/complete',
     'POST teams/delivery/tracker-bindings?dryRun=true', 'POST teams/delivery/tracker-bindings?dryRun=true', 'POST teams/delivery/tracker-bindings',
   ], 'design.md section 4: Ploeg receives the calls in order, every registration and binding after its dry run');
@@ -240,7 +259,10 @@ test('an Admin on a fresh Tenant connects GitHub and ClickUp, registers a reposi
   assert.equal(events[0]?.name, 'onboarding.started');
   assert.equal(events.filter(row => row.name === 'onboarding.started').length, 1);
   for (const [earlier, later] of [['sign-in', 'connect-github'], ['connect-github', 'register-repositories'], ['register-repositories', 'budget'], ['budget', 'connect-clickup'], ['connect-clickup', 'bind-lists']]) assert(completed.indexOf(earlier) >= 0 && completed.indexOf(earlier) < completed.indexOf(later), `${earlier} completes before ${later}: ${completed.join(', ')}`);
-  assert.deepEqual(events.filter(row => row.name.startsWith('onboarding.first_')).map(row => [row.name, JSON.parse(row.props).kind]), [['onboarding.first_agent_pr_opened', 'readiness']], 'the readiness pull request stops the first clock; gap: the first task pull request is not read from Ploeg yet (tasks.md 1.5)');
+  assert.deepEqual(events.filter(row => row.name.startsWith('onboarding.first_')).map(row => [row.name, JSON.parse(row.props)]), [
+    ['onboarding.first_agent_pr_opened', unready ? { seconds: 420, kind: 'readiness' } : { seconds: 840, kind: 'task' }],
+    ['onboarding.first_task_pr_opened', { seconds: 840, readiness_first: unready }],
+  ], 'both clocks stop once, when Ploeg says each pull request opened');
   for (const row of events) {
     assert.equal(row.screen, '');
     for (const value of Object.values(JSON.parse(row.props) as Record<string, unknown>)) assert(typeof value !== 'string' || /^[a-z0-9_.@-]+$/.test(value), `${row.name} carries only codes, got ${String(value)}`);

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { PloegError, PloegOperatorRefusal, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import { optInRefusals, pinnedRelease, ploegSteps, unavailableText, type ChecklistLine, type OptInRefusal, type PloegStep, type StepId } from './onboarding.ts';
+import type { HandOverList } from './first-task.ts';
 import { findTaskProvider, type ServiceAccountGuide } from './task-providers/index.ts';
 import { apiRoot, type TaskTarget } from './tasks.ts';
 import { defaultTenant } from './tenancy.ts';
@@ -98,6 +99,12 @@ export class ClickUpOnboarding {
     const status = !lines.length ? 'pending' : lines.some(line => line.status === 'problem') ? 'problem' : lines.some(line => line.status !== 'ok') ? 'warning' : 'ok';
     const bind: ChecklistLine = { id: 'bind-lists', stage: 9, title: 'Bind Lists', status, text: lines.length ? `${lines.filter(line => line.status === 'ok').length} of ${lines.length} Lists are bound and active.` : 'No List is bound to a Team yet.', ...(status === 'ok' ? {} : action(lines.length ? 'Check the Lists' : 'Bind a List')) };
     return { 'connect-clickup': connect, 'bind-lists': bind };
+  }
+
+  /** The bound Lists a person hands tasks over on by assigning them in ClickUp to the member Ploeg's connection works as; not one the installation's configuration routes instead. */
+  handOverLists(): HandOverList[] {
+    const members = new Map(this.held().map(connection => [connection.id, connection.account ?? '']));
+    return this.connections.sources().filter(source => source.binding && source.binding.state !== 'shadowed' && members.has(source.connection)).map(source => ({ list: source.name, tracker: ploegSteps.pair.trackerName, member: members.get(source.connection)!, team: source.binding!.team, repository: `${source.binding!.target.owner}/${source.binding!.target.repo}`, active: source.binding!.state === 'active' }));
   }
 
   private held(): (TrackerConnection & { ploeg: NonNullable<TrackerConnection['ploeg']> })[] {
@@ -313,7 +320,7 @@ export class ClickUpOnboarding {
     return this.connections.setBinding(source.id, held);
   }
 
-  /** Reads every bound List's state from Ploeg again (**Check again**): a binding Ploeg no longer has is `removed`, and its source loses its target. */
+  /** Reads every bound List's state from Ploeg again (the checklist and **Check again**): a binding Ploeg no longer has is `removed`, and its source loses its target. */
   async refresh(user: User): Promise<ConnectionSource[]> {
     const held = new Set(this.held().map(connection => connection.id));
     const bound = this.connections.sources().filter(source => source.binding && held.has(source.connection));

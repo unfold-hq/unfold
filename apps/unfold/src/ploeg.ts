@@ -294,6 +294,9 @@ const askCostStatuses = costStatuses;
 const closedStates: PloegState[] = ['done', 'withdrawn'];
 const spanningFilters: Record<'open' | 'closed' | 'all', PloegState[]> = { open: states.filter(state => !closedStates.includes(state)), closed: closedStates, all: states };
 const newestFirstFilters = new Set<PloegItemFilter>(['open', 'closed']);
+/** The providers Ploeg records on work that did not come from a tracker: its own follow-ups and readings, and work an operator admitted. */
+const untrackedProviders: ReadonlySet<string> = new Set(['ploeg', 'manual']);
+const trackerTaskPages = 5;
 const invalid = () => new PloegError(502, 'ploeg_response', 'Ploeg returned an unsupported operator response.');
 const errorCode = (value: unknown): string | undefined => { const code = (value as { code?: unknown } | null | undefined)?.code; return typeof code === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(code) ? code : undefined; };
 /** Logs why an operator request failed without an answer Unfold could read: the route, never its query or the error's message, which may carry response data. */
@@ -1408,6 +1411,30 @@ export class PloegClient {
     return { items, supported: true };
   }
   /**
+   * The Work Items Ploeg took in from a tracker task in the caller's Teams since `since`, oldest first: not an agent's
+   * follow-up, a dependency reading or work admitted from Unfold, which Ploeg records under its own providers. Without
+   * `since` it reads only each Team's newest page. The demo holds none.
+   */
+  async trackerTasks(user: User, since: string | undefined, fresh = false): Promise<PloegItem[]> {
+    if (this.demo) return [];
+    const from = since === undefined ? undefined : Date.parse(since);
+    const found = await Promise.all((await this.teams(user, fresh)).map(async ({ id: selected }) => {
+      const items: PloegItem[] = [];
+      let before: string | null = null;
+      for (let read = 0; read < (from === undefined ? 1 : trackerTaskPages); read += 1) {
+        const query = new URLSearchParams({ team: selected, limit: '100', order: 'desc', ...(before ? { before } : {}) });
+        const result = page(await this.request(`work-items?${query}`, fresh));
+        if (result.items.some(entry => entry.team !== selected)) throw invalid();
+        const recent = result.items.filter(entry => from === undefined || Date.parse(entry.createdAt) >= from);
+        items.push(...recent);
+        before = result.nextCursor;
+        if (!before || recent.length < result.items.length) break;
+      }
+      return items;
+    }));
+    return found.flat().filter(entry => !untrackedProviders.has(entry.provider) && this.reaches(user, entry)).sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1);
+  }
+  /**
    * One page of `selectedTeam`'s Work Items matching `requested`: a Ploeg state, `open`, `closed` or `all`. `open` and
    * `closed` list newest first, every other filter oldest first; `cursor` is the previous page's `nextCursor`, or `'0'`.
    */
@@ -1782,7 +1809,8 @@ export class PloegClient {
     return await this.request(path, true, { operator: true, ...(options.slow ? { slow: true } : {}), ...(proven ? { actor: user.id } : {}), ...(proven && options.proven ? { proven: true } : {}), ...(method ? { method } : {}), ...(options.body !== undefined ? { body: options.body } : change ? { body: {} } : {}) }) as Record<string, unknown> | null;
   }
 
-  private async refusals(user: User, fresh: boolean): Promise<PloegRefusal[]> {
+  /** The tracker tasks Ploeg refused to start in the caller's Teams; one Ploeg names no Team for shows to an administrator only. A Ploeg without the read yields none. */
+  async refusals(user: User, fresh = false): Promise<PloegRefusal[]> {
     if (this.demo) return structuredClone(ploegDemo.refusals.filter(entry => this.allowed(user, entry.team)));
     let data: Record<string, unknown>;
     try { data = envelope(await this.request('route-refusals', fresh, { added: true })); }

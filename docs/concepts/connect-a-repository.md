@@ -59,8 +59,8 @@ Every stage leaves Unfold. Stages 3 and 4 are the same fact written twice in two
 | 8 | Review and merge | the repository is ready | the readiness pull request's link until a person merges it, then Level 2 and the next Level 3 check (slice S7); before Ploeg ADR-0194, shown from the connections read |
 | 9 | Bind Lists | the binding is `active` | built (slice S5): ready repositories only, dry run first, `awaiting_webhook` amber with **Check again**, `conflicts_with_static` shown as configured; refused with the reason until Ploeg serves Ploeg ADR-0186 |
 | 10 | Connect Claude | the person connected their own Claude routine for a Team | yes, for Teams whose Runs start through the person's own routine (Ploeg ADR-0197 section 7): each person pastes the routine's fire URL and token once on the Claude card of **Settings → Linked accounts**; Ploeg keeps the token, Unfold none; not available before Ploeg 0.2.0-rc.128 |
-| 10 | First task | a Work Item exists for it | the next action only |
-| 11 | First pull request | a Run opened it | not measured on the page yet |
+| 10 | First task | a Work Item exists for it | built (slice S8): names the List, the member to assign and the repository, shows Ploeg's reason when it refused the task, and turns green once Ploeg took one in |
+| 11 | First pull request | a Run opened it | built (slice S8): read from Ploeg, with the link; it stops the second clock |
 
 How each line is read, and how a step Ploeg does not serve is refused, is in [Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#diagnose-a-connection).
 

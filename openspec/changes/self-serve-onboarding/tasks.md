@@ -77,7 +77,7 @@ configured Lists.
 - [x] 1.2a Stage 1 installation lines: Team exists and its `spendCap` from the Teams read, webhook state from the connections read; `registration_not_accepted`, `bindings_not_accepted`, `permission_required` and `person_claim_required` shown as "not opted in" with the install value; **Show the install values**
 - [x] 1.3 Configured entries shown as "Configured by the installation" from Ploeg's connections read
 - [x] 1.4 Rewrite the Tasks page "How connections work" dialog for the screen flow
-- [ ] 1.5 Product events `onboarding.started` (once per Tenant), `step_completed`, `step_failed`, `step_refused`, `first_agent_pr_opened`, `first_task_pr_opened`; store test for no screen text. Built: the events, the once-per-Tenant rules and the store test; detecting the first pull requests from Ploeg's reads is left to S8
+- [x] 1.5 Product events `onboarding.started` (once per Tenant), `step_completed`, `step_failed`, `step_refused`, `first_agent_pr_opened`, `first_task_pr_opened`; store test for no screen text. Built: the events, the once-per-Tenant rules and the store test; detecting the first pull requests from Ploeg's reads came with S8 (`src/first-task.ts`)
 - [x] 1.6 `ploeg_step_unavailable` refusal and the step-availability check from the read routes, recorded in `ploeg-expectations.json`; the ADR-0192 release recorded there for the second-forge gate; test that no write is sent. Recorded in `src/ploeg-steps.json` instead: Ploeg decodes the expectation set strictly and checks each interaction against its served schemas, so an unserved route cannot go there
 - [x] 1.7 Docs: `docs/concepts/connect-a-repository.md` stage table and `apps/unfold/docs/operations/task-connections.md`
 
@@ -128,9 +128,9 @@ configured Lists.
 
 ## 8. S8 First task to first pull request, measured
 
-- [ ] 8.1 Guided last step: assign to the Unfold member or hand off from Tasks
+- [x] 8.1 Guided last step: assign to the Unfold member or hand off from Tasks. Built for assigning in ClickUp; handing off a List bound during onboarding from Tasks comes with 10.1
 - [ ] 8.2 Time to first agent pull request and time to first task pull request (split by whether a readiness pull request came first), p50 and p90, in Insights
-- [ ] 8.3 End-to-end onboarding test against fakes of Ploeg, GitHub and ClickUp (ADR-0059 Confirmation)
+- [x] 8.3 End-to-end onboarding test against fakes of Ploeg, GitHub and ClickUp (ADR-0059 Confirmation): `apps/unfold/test/onboarding-journey.test.ts`, on both paths
 - [ ] 8.4 **[owner]** Buy the ClickUp seat and create the GitHub organisation for the dogfood trial
 - [ ] 8.5 **[owner]** Run the timed trial on a fresh installation after the install values are set, once with a ready repository and once with one missing `AGENTS.md`; record both clocks and the Run durations; accept or amend ADR-0059
 
