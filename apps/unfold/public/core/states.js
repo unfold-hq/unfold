@@ -408,7 +408,7 @@ const closeLabels = {
   writing_run_failed_repeatedly: ['The writer kept failing', 'danger'],
   writing_run_killed_repeatedly: ['The cluster kept stopping the writer', 'severe'],
   withdrawn_unassigned: ['The task was unassigned from the Team', 'neutral'],
-  withdrawn_closed: ['The task was closed before any Run started', 'neutral'],
+  withdrawn_closed: ['The task was closed in the tracker', 'neutral'],
   withdrawn_by_operator: ['An operator cancelled it', 'neutral'],
   withdrawn_session_ended: ['An operator closed it after its Unfold session ended', 'neutral'],
   already_prepared: ['The repository was already prepared before any Run started', 'neutral'],
@@ -509,6 +509,7 @@ export function auditEvent(entry) {
   switch (action) {
     case 'work_item.queued': return event(reason ? 'Queued again' : 'Queued', 'neutral', 'circle-dashed', said);
     case 'work_item.refreshed': return event('The tracker task changed', 'neutral', 'refresh', said);
+    case 'work_item.task_closed': return event('The tracker task was closed', 'neutral', 'circle-slash', said);
     case 'work_item.proposed': return event('Proposed by an agent', 'neutral', 'proposed', said);
     case 'work_item.approved': return event('Approved', 'success', 'check', said);
     case 'work_item.rejected': return event('Rejected', 'neutral', 'circle-slash', said);

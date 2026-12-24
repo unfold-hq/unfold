@@ -140,7 +140,7 @@ MCP: unfold_get_work passes `closeReason` through on each Shift; unfold_now and 
 | `writing_run_failed_repeatedly` | The writer kept failing | Writer kept failing | same |  |
 | `writing_run_killed_repeatedly` | The cluster kept stopping the writer | Cluster kept stopping the writer | same |  |
 | `withdrawn_unassigned` | The task was unassigned from the Team | — | same |  |
-| `withdrawn_closed` | The task was closed before any Run started | — | same |  |
+| `withdrawn_closed` | The task was closed in the tracker | — | same |  |
 | `withdrawn_by_operator` | An operator cancelled it | — | same |  |
 | `withdrawn_session_ended` | An operator closed it after its Unfold session ended | — | same |  |
 | `already_prepared` | The repository was already prepared before any Run started | — | same |  |
@@ -250,6 +250,7 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 |---|---|---|---|---|
 | `work_item.queued` | [Work Item](glossary.md#work-item) | Queued | not exposed |  |
 | `work_item.refreshed` | [Work Item](glossary.md#work-item) | The tracker task changed | not exposed |  |
+| `work_item.task_closed` | [Work Item](glossary.md#work-item) | The tracker task was closed | not exposed | Accepted ahead of Ploeg: Ploeg writes it from the first release that records a task a person closed while a Run worked; the pinned Ploeg does not yet. Unfold already words it. |
 | `work_item.proposed` | [Work Item](glossary.md#work-item) | Proposed by an agent | not exposed |  |
 | `work_item.approved` | [Work Item](glossary.md#work-item) | Approved | not exposed |  |
 | `work_item.rejected` | [Work Item](glossary.md#work-item) | Rejected | not exposed |  |
