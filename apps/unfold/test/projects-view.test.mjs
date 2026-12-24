@@ -1,0 +1,154 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { projectBody, projectDetail, projectFacts, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectValues, targetFacts } from '../public/core/projects.js';
+import { chosenProject, chosenWhere, requestFor, startBody, startWorkFacts, startWorkMarkup } from '../public/core/start-work.js';
+import { actionPhrase } from '../public/action-log.js';
+
+const repositories = [{ key: 'orders', owner: 'example', repo: 'order-service', readiness: 'ready' }, { key: 'shop', owner: 'example', repo: 'webshop', readiness: 'blocked' }];
+const file = fields => ({ id: 'pf-0123456789ab', name: 'terms.md', bytes: 1200, addedBy: 'Sam', addedAt: '2026-12-24T10:00:00Z', ...fields });
+const project = fields => ({ id: 'cp-0123456789ab', tenant: 'default', slug: 'payments', name: 'Payments', isDefault: false, goal: '', brief: '', targets: [], team: '', budgetUsd: null, files: [], createdAt: '2026-12-24T10:00:00Z', createdBy: 'Sam', updatedAt: '2026-12-24T11:00:00Z', updatedBy: 'Alex', ...fields });
+const detail = (fields, rest) => ({ project: project(fields), mayEdit: true, gives: '', work: [], started: 0, workError: '', ...rest });
+const work = { id: '109', title: 'Refund once', state: 'awaiting_review', team: 'delivery', pullRequestUrl: 'https://git.example.test/pulls/4', startedAt: '2026-12-24T11:00:00Z', startedBy: 'Sam' };
+const hostile = '"><img src=x onerror=alert(1)>';
+
+test('a repository reads as owner and name, and says why nothing can start there', () => {
+  assert.deepEqual(targetFacts('orders', repositories), { name: 'example/order-service', ready: true, reason: '' });
+  assert.deepEqual(targetFacts('shop', repositories), { name: 'example/webshop', ready: false, reason: 'Not ready in Ploeg' });
+  assert.deepEqual(targetFacts('gone', repositories), { name: 'gone', ready: null, reason: 'Ploeg does not list it' });
+  assert.equal(targetFacts('gone', null).reason, '', 'an unread list is not a missing repository');
+});
+
+test('a row says what the project sets and leaves out what it does not', () => {
+  assert.deepEqual(projectFacts(project(), repositories), ['Any repository']);
+  const [target, team, budget, files] = projectFacts(project({ targets: ['orders'], team: 'delivery', budgetUsd: 5, files: [file()] }), repositories);
+  assert.deepEqual([target, team, files], ['example/order-service', 'Team delivery', '1 file']);
+  assert.match(budget, /^at most .*5[.,]00 for one attempt$/);
+  assert.equal(projectFacts(project({ targets: ['orders', 'shop'] }), repositories)[0], '2 repositories');
+});
+
+test('the list explains itself while it is empty, and offers a new project only to who may make one', () => {
+  assert.match(projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [] }] }), /data-action="project-new"/);
+  const viewer = projectList({ tenants: [{ tenant: 'default', mayEdit: false, projects: [] }] });
+  assert.doesNotMatch(viewer, /project-new/);
+  assert.match(viewer, /An operator or administrator adds the first one/);
+  assert.match(projectList({ tenants: null, error: 'Unfold did not answer.' }), /Unfold did not answer\.[\s\S]*projects-reload/);
+  const two = projectList({ tenants: [{ tenant: 'north', mayEdit: true, projects: [project()] }, { tenant: 'south', mayEdit: true, projects: [project({ name: 'Shop' })] }] });
+  assert.match(two, /north[\s\S]*Payments[\s\S]*south[\s\S]*Shop/);
+});
+
+test('the page shows the exact text agents read, and asks for a brief while there is none', () => {
+  const written = projectDetail({ detail: detail({ brief: 'Amounts are **whole cents**.' }, { gives: '## Project: Payments\n\nAmounts are **whole cents**.' }), repositories });
+  assert.match(written, /<strong>whole cents<\/strong>/);
+  assert.match(written, /## Project: Payments/);
+  assert.match(projectDetail({ detail: detail({}), repositories }), /Write the brief/);
+  assert.doesNotMatch(projectDetail({ detail: detail({}, { mayEdit: false }), repositories }), /data-action="project-(?:edit|remove|file-remove)"|type="file"/);
+  assert.doesNotMatch(projectDetail({ detail: detail({ isDefault: true, name: 'Own work' }), repositories }), /project-remove/, 'Own work cannot be removed');
+});
+
+test('started work links to its page and pull request, and work of other Teams is only counted', () => {
+  const some = projectDetail({ detail: detail({}, { work: [work], started: 3 }), repositories });
+  assert.match(some, /href="#work\/109"[\s\S]*Refund once[\s\S]*https:\/\/git\.example\.test\/pulls\/4/);
+  assert.match(some, /2 more Work Items were started here/);
+  assert.match(projectDetail({ detail: detail({}, { started: 2 }), repositories }), /Work was started here by Teams you are not in/);
+  assert.match(projectDetail({ detail: detail({}, { started: 1, workError: 'Ploeg could not be read.' }), repositories }), /Ploeg could not be read\./);
+  assert.doesNotMatch(projectDetail({ detail: detail({}, { work: [{ ...work, pullRequestUrl: 'javascript:alert(1)' }], started: 1 }), repositories }), /javascript:/);
+});
+
+test('text people wrote never becomes markup', () => {
+  const fields = { name: hostile, goal: hostile, brief: hostile, team: hostile, targets: [hostile], files: [file({ name: hostile, addedBy: hostile })], updatedBy: hostile };
+  const pages = [
+    projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [project(fields)] }], repositories }),
+    projectDetail({ detail: detail(fields, { gives: hostile, work: [{ ...work, title: hostile, startedBy: hostile }], started: 1 }), repositories }),
+    projectForm({ values: projectValues(project(fields)), project: project(fields), repositories, teams: ['delivery'] }),
+    projectFailure({ code: 'project_name_taken', message: hostile }),
+  ];
+  for (const page of pages) assert.doesNotMatch(page, /<img/);
+});
+
+test('the form refuses a missing name and a budget it cannot read, and an empty budget sets none', () => {
+  const values = fields => ({ ...projectValues(project()), ...fields });
+  assert.deepEqual(projectProblems(values({})), {});
+  assert.ok(projectProblems(values({ name: '  ' }))['project-name']);
+  for (const budget of ['nothing', '0', '-1', '10001']) assert.ok(projectProblems(values({ budget }))['project-budget'], budget);
+  assert.equal(projectBody(values({ budget: '2,50' })).budgetUsd, 2.5);
+  assert.equal(projectBody(values({ budget: '' })).budgetUsd, null);
+});
+
+test('an edit is saved with the version that was read, and a new project with its Tenant', () => {
+  const read = project({ goal: 'Pay once', targets: ['orders'], team: 'delivery', budgetUsd: 5 });
+  const body = projectBody(projectValues(read), { project: read });
+  assert.deepEqual(body, { name: 'Payments', goal: 'Pay once', brief: '', targets: ['orders'], team: 'delivery', budgetUsd: 5, updatedAt: read.updatedAt });
+  assert.equal(projectBody(projectValues(), { tenant: 'north' }).tenant, 'north');
+  assert.equal('updatedAt' in projectBody(projectValues(), {}), false);
+  assert.match(projectFailure({ code: 'project_changed', message: 'Alex changed it.' }), /Load their version/);
+  assert.doesNotMatch(projectFailure({ code: 'project_name_taken', message: 'Taken.' }), /Load their version/);
+});
+
+test('the form keeps a repository and a Team that Ploeg no longer lists, and asks for a Tenant only when there is a choice', () => {
+  const read = project({ targets: ['gone'], team: 'former' });
+  const form = projectForm({ values: projectValues(read), project: read, repositories, teams: ['delivery'] });
+  assert.match(form, /value="gone" checked[\s\S]*Ploeg does not list it/);
+  assert.match(form, /value="former" selected/);
+  assert.doesNotMatch(form, /project-tenant/);
+  assert.match(projectForm({ values: projectValues(), tenants: ['north', 'south'], repositories, teams: [] }), /id="project-tenant"/);
+  assert.doesNotMatch(projectForm({ values: projectValues(), tenants: ['north'], repositories, teams: [] }), /id="project-tenant"/);
+});
+
+test('an empty or too large file is refused before it is sent', () => {
+  assert.match(projectFileError({ name: 'a.md', size: 0 }), /a\.md: The file is empty/);
+  assert.match(projectFileError({ name: 'a.md', size: 6 * 1024 * 1024 }), /larger than 5 MiB/);
+  assert.equal(projectFileError({ name: 'a.md', size: 12 }), '');
+});
+
+const start = { id: 'cp-0123456789ab', name: 'Payments', gives: '## Project: Payments\n\nWhole cents.', team: 'research', targets: ['shop'], budgetUsd: 2.5, files: [{ name: 'terms.md', bytes: 12 }], revision: '0123456789abcdef' };
+const options = {
+  demo: false, message: '', projects: [start],
+  teams: [{ id: 'delivery', roles: ['implementer'], spendCap: null }, { id: 'research', roles: [], spendCap: null }],
+  targets: [{ key: 'orders', repository: 'example/order-service', baseBranch: 'main' }, { key: 'shop', repository: 'example/webshop', baseBranch: 'main' }],
+};
+const draft = fields => ({ brief: 'Refund once.', title: 'Refund once', titled: false, team: '', target: '', project: '', files: [], request: null, ...fields });
+
+test('a project fills in its Team and leaves only its own repositories, and the person can still choose another Team', () => {
+  const chosen = draft({ project: start.id });
+  assert.deepEqual(chosenWhere(options, chosen, { team: 'delivery', target: 'orders' }), { team: 'research', target: 'shop' });
+  assert.equal(chosenWhere(options, draft({ project: start.id, team: 'delivery' })).team, 'delivery');
+  assert.deepEqual(chosenWhere(options, draft(), { team: 'delivery', target: 'orders' }), { team: 'delivery', target: 'orders' });
+  assert.equal(chosenProject(options, draft({ project: 'cp-ffffffffffff' })), null, 'a removed project is no project');
+});
+
+test('before the start the sheet shows what the project adds, word for word, with its files and budget', () => {
+  const html = startWorkFacts({ options, draft: draft({ project: start.id }) });
+  assert.match(html, /What Payments says, after your text/);
+  assert.match(html, /From Payments: terms\.md/);
+  assert.match(html, /## Project: Payments\n\nWhole cents\./);
+  assert.match(html, /At most .*2[.,]50 for one attempt, as Payments sets it/);
+  assert.match(html, /A Run that starts sooner works without them/, 'project files follow the start like the person’s own');
+  assert.doesNotMatch(html, /example\/order-service/, 'a repository outside the project is offered');
+  assert.doesNotMatch(startWorkFacts({ options, draft: draft() }), /Payments/);
+});
+
+test('a project without a ready repository says so, with a way to Connections', () => {
+  assert.match(startWorkFacts({ options: { ...options, projects: [{ ...start, targets: [] }] }, draft: draft({ project: start.id }) }), /None of the repositories of Payments is ready in Ploeg[\s\S]*#settings\/connections/);
+});
+
+test('the start names the project version the person saw, and a changed project is another request', () => {
+  const where = { team: 'research', target: 'shop' };
+  const body = startBody(draft({ project: start.id }), where, start);
+  assert.deepEqual(body, { ...where, title: 'Refund once', brief: 'Refund once.', project: start.id, projectRevision: start.revision });
+  assert.equal('project' in startBody(draft(), where, null), false);
+  let made = 0;
+  const make = () => `unfold-start-${++made}`;
+  const first = requestFor(null, body, make);
+  assert.equal(requestFor(first, { ...body }, make).id, first.id);
+  assert.notEqual(requestFor(first, { ...body, projectRevision: 'fedcba9876543210' }, make).id, first.id);
+});
+
+test('the choice of a project shows only with Projects on', () => {
+  assert.doesNotMatch(startWorkMarkup({ options, draft: draft() }), /start-work-project-choice/);
+  assert.match(startWorkMarkup({ options, draft: draft({ project: start.id }), projects: true }), /id="start-work-project-choice"[\s\S]*value="cp-0123456789ab" selected/);
+  assert.match(startWorkMarkup({ options: { ...options, projects: [] }, draft: draft(), projects: true }), /You have no project yet/);
+});
+
+test('changes to projects read as such in the action log', () => {
+  for (const operation of ['POST /api/client-projects', 'PATCH /api/client-projects/:id', 'DELETE /api/client-projects/:id', 'POST /api/client-projects/:id/files', 'DELETE /api/client-projects/:id/files/:id']) assert.match(actionPhrase(operation), /project/, operation);
+});

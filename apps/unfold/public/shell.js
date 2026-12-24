@@ -20,6 +20,7 @@ const mark = markSvg({ className: 'app-mark' });
 const groups = [
   { id: 'home', items: [{ id: 'now', href: '#now', glyph: 'inbox', label: 'Now', count: 'waiting', describe: n => `${n} waiting on you`, tone: 'attention' }] },
   { id: 'work', items: [
+    { id: 'projects', href: '#projects', glyph: 'folder', label: 'Projects', when: () => enabled('work.projects') },
     { id: 'work', href: '#work', glyph: 'work', label: 'Work' },
     { id: 'proposed', href: '#proposed', glyph: 'proposed', label: 'Proposed', count: 'proposed', describe: n => `${n} proposed`, tone: 'neutral' },
     { id: 'take-on', href: '#take-on', glyph: 'check-circle', label: 'Take on' },
