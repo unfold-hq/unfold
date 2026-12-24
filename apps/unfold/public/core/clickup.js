@@ -77,6 +77,7 @@ function brokenConnection(view, connection) {
   const { data } = view;
   const { ploeg } = connection;
   if (works(connection)) return '';
+  if (!ploeg && !data.manage) return '';
   if (!ploeg) return callout({ tone: 'attention', title: 'Unfold could not check the ClickUp connection', body: '<p>Try again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) });
   if (ploeg.state === 'removed') return callout({ tone: 'danger', title: 'This ClickUp connection no longer exists', body: `<p>${data.manage ? 'Remove it here, then connect ClickUp again.' : 'Ask an administrator to connect ClickUp again.'}</p>`, actions: data.manage ? button({ label: 'Remove it', size: 'sm', action: 'clickup-disconnect', data: { connection: connection.id } }) : '' });
   const title = ploeg.state === 'token_missing' ? 'Unfold’s ClickUp token is missing' : brokenTitles[ploeg.invalidReason] ?? `The ClickUp connection stopped working${ploeg.invalidReason ? ` (${ploeg.invalidReason})` : ''}`;
@@ -218,7 +219,7 @@ export function clickupMarkup(view) {
   const { data } = view;
   if (!data) return view.error ? callout({ tone: 'danger', title: 'Unfold could not open this page', body: `<p role="alert">${escape(view.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) }) : skeleton({ rows: 4 });
   if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: '<p>The demo connects nothing. In your own Unfold, you connect ClickUp here.</p>' });
-  if (data.refused) return connectionsRefused({ refused: data.refused, name: 'ClickUp', action: 'clickup-reload' });
+  if (data.refused && data.manage) return connectionsRefused({ refused: data.refused, name: 'ClickUp', action: 'clickup-reload' });
   if (!data.connections.length && !data.manage) return `<div class="card">${emptyState({ icon: 'link', title: 'ClickUp is not connected yet', body: '<p>Ask an administrator to connect it.</p>' })}</div>`;
   if (!data.connections.length && data.steps.connect !== true) return connectNotServed({ name: 'ClickUp', served: data.steps.connect, action: 'clickup-reload' });
   const pending = unfinished(view);

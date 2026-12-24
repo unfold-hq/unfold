@@ -55,6 +55,23 @@ test('a colleague who is not an administrator sees the repositories and nothing 
   }
 });
 
+test('a colleague whose Team shows nothing of the connection still sees the repositories, and never that nothing is connected', () => {
+  const unread = { manage: false, served: { connect: null, register: null }, accounts: [account()] };
+  const repositories = show('gitlab', { ...unread, repositories: [added('r1', 'acme/shop')] });
+  assert.match(repositories, /acme\/shop/);
+  assert.doesNotMatch(repositories, /Paused|not connected yet|could not check|<button/);
+  assert.match(show('gitlab', unread), /GitLab has no repositories here yet/);
+  const refused = { code: 'permission_required', message: 'x', install: 'manageConnections: true' };
+  assert.doesNotMatch(show('gitlab', { ...unread, refused }), /manageConnections/);
+});
+
+test('when Ploeg does not say whether it can connect, an administrator still sees the repositories', () => {
+  const markup = show('gitlab', { ...connected, served: { connect: null, register: null }, repositories: [added('r1', 'acme/shop')] });
+  assert.match(markup, /could not check whether GitLab can be connected/);
+  assert.match(markup, /acme\/shop/);
+  assert.ok(!buttons(markup).includes('Add a repository'));
+});
+
 test('after connecting, the one thing on the page is choosing repositories', () => {
   const granted = { connection: 'c1', repositories: [open('acme/shop'), open('acme/web'), open('acme/docs', { canWrite: false }), open('acme/api', { stored: true })] };
   const markup = show('github', { ...connected, apps: [{ id: 'app-1' }] }, { picking: true, connection: 'c1', granted });

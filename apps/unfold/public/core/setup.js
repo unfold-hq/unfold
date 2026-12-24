@@ -159,11 +159,11 @@ const rank = tool => ['broken', 'waiting'].indexOf(tool.state) + 1 || 3;
 const shown = 3;
 
 function toolRow(tool, manage) {
-  const look = tool.configured && tool.state === 'unknown' ? { tone: 'neutral', label: 'Set by the installation' } : looks[tool.state];
+  const look = tool.state !== 'unknown' ? looks[tool.state] : tool.configured ? { tone: 'neutral', label: 'Set by the installation' } : manage ? looks.unknown : null;
   const rest = tool.reaches.length - shown;
   const reaches = tool.reaches.length ? `<p class="connect-list-route">${escape(rest > 0 ? `${tool.reaches.slice(0, shown).join(', ')} and ${rest} more` : andList(tool.reaches))}</p>` : '';
   const open = manage && tool.href ? button({ ...link('Open', tool), size: 'sm' }) : '';
-  return `<li class="connect-list"><div class="connect-list-main"><h3 class="connect-list-name">${escape(tool.name)}</h3>${reaches}</div>${badge({ ...look, size: 'sm' })}${open ? `<div class="connect-list-actions">${open}</div>` : ''}</li>`;
+  return `<li class="connect-list"><div class="connect-list-main"><h3 class="connect-list-name">${escape(tool.name)}</h3>${reaches}</div>${look ? badge({ ...look, size: 'sm' }) : ''}${open ? `<div class="connect-list-actions">${open}</div>` : ''}</li>`;
 }
 
 function toolsCard(data, current) {
@@ -177,8 +177,10 @@ function toolsCard(data, current) {
   return `<section class="card settings-card" aria-labelledby="tools-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="tools-title">Connected</h2></div></header><ul class="connect-lists">${held.map(tool => toolRow(tool, data.manage)).join('')}</ul>${more}</section>`;
 }
 
+const brokenTools = data => toolsOf(data).filter(tool => tool.state === 'broken');
+
 function toFix(data, model, current) {
-  const unreachable = toolsOf(data).filter(tool => tool.state === 'broken').map(tool => ({ title: tool.name, text: `Unfold can no longer reach ${tool.name}, so its ${tool.role === 'code' ? 'repositories' : 'tasks'} wait until you repair the connection.`, action: tool.href && link('Repair', tool) }));
+  const unreachable = brokenTools(data).map(tool => ({ title: tool.name, text: `Unfold can no longer reach ${tool.name}, so its ${tool.role === 'code' ? 'repositories' : 'tasks'} wait until you repair the connection.`, action: tool.href && link('Repair', tool) }));
   const lists = lineOf(data, 'bind-lists');
   const stopped = lists && !lists.configured && !(current && listsWait(data)) && ['problem', 'warning'].includes(lists.status) ? [{ title: 'Your Lists', text: lists.text, action: lists.action }] : [];
   const wiring = [...model?.boards ?? [], ...model?.repositories ?? []].flatMap(entry => entry.checks.filter(check => check.status === 'problem' && check.id !== 'route' && !(current?.id === 'ready' && check.id === 'ready')).map(check => ({ title: entry.title, text: check.text, fix: check.fix })));
@@ -196,18 +198,18 @@ function fixCard(problems, manage) {
 function readFailure(data) {
   const code = data.reads?.connections;
   if (data.connections || !code) return '';
-  if (code === 'ploeg_scope') return callout({ tone: 'neutral', title: 'You are not in a Team yet', body: '<p>Boards and repositories show here once an administrator adds you to a Team.</p>' });
+  if (code === 'ploeg_scope') return callout({ tone: 'neutral', title: 'You are not in a Team yet', body: '<p>Ask an administrator to add you to one. After that you see the work of its agents.</p>' });
   return callout({ tone: 'attention', title: 'Unfold could not read every connection', body: `<p>Ploeg, the part that runs the agents, did not answer (${escape(code)}). Check again in a minute.</p>` });
 }
 
 /**
- * One sentence over the Connections page: the step to take now, or how much there is to fix.
+ * One sentence over the Connections page: how much there is to fix once a connection broke, else the step to take now.
  * @param {object} data A `GET /api/onboarding` response.
  * @returns {string}
  */
 export function setupHeadline(data) {
   const current = currentStep(data);
-  if (current) return `Step ${setupSteps(data).findIndex(step => step.id === current.id) + 1} of 4: ${current.title}.`;
+  if (current && !brokenTools(data).length) return `Step ${setupSteps(data).findIndex(step => step.id === current.id) + 1} of 4: ${current.title}.`;
   const problems = toFix(data, data.connections && connectionsModel(data.connections), current).length;
   return problems ? `${problems} ${problems === 1 ? 'thing' : 'things'} to fix.` : 'Nothing to fix.';
 }
@@ -223,5 +225,7 @@ export function setupMarkup(data, { checksOpen = false } = {}) {
   const current = currentStep(data);
   const model = data.connections ? connectionsModel(data.connections) : null;
   const checks = disclosure({ id: 'connections-checks', summary: 'All checks', open: checksOpen, body: `<div class="setup-checks">${checklistMarkup(data)}${model ? connectionsMarkup(model) : ''}</div>` });
-  return `${readFailure(data)}${current ? `${installGaps(data)}${setupCard(data, current)}` : ''}${fixCard(toFix(data, model, current), data.manage)}${toolsCard(data, current)}${checks}`;
+  const setup = current ? `${installGaps(data)}${setupCard(data, current)}` : '';
+  const fix = fixCard(toFix(data, model, current), data.manage);
+  return `${readFailure(data)}${brokenTools(data).length ? `${fix}${setup}` : `${setup}${fix}`}${toolsCard(data, current)}${checks}`;
 }

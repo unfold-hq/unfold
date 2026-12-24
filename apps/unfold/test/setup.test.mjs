@@ -108,6 +108,16 @@ test('once set up, the page says what is connected and leads with what needs a r
   assert.doesNotMatch(html, /…/);
 });
 
+test('a connection that breaks during setup comes before the next step, and a colleague reads no state Unfold may not check', () => {
+  const broken = page(tasksDone, { tools: [tool('GitLab', 'code', { state: 'broken', reaches: ['acme/shop'] }), clickup] });
+  assert.match(front(setupMarkup(broken)), /To fix[\s\S]*Repair GitLab[\s\S]*Set up Unfold/);
+  assert.equal(setupHeadline(broken), '1 thing to fix.');
+  const unread = { ...page(tasksDone, { tools: [tool('GitLab', 'code', { state: 'unknown', reaches: ['acme/shop'] })] }), connections: null, reads: { connections: 'ploeg_scope', teams: 'ploeg_scope' } };
+  assert.match(front(setupMarkup(unread)), /Not checked/);
+  assert.match(front(setupMarkup({ ...unread, manage: false })), /You are not in a Team yet[\s\S]*Ask an administrator to add you to one[\s\S]*acme\/shop/);
+  assert.doesNotMatch(front(setupMarkup({ ...unread, manage: false })), /Not checked/);
+});
+
 test('a broken board is listed with its fix, three at most, and the consequence of a broken repository is not a second problem', () => {
   const board = name => ({ tracker: 'vikunja', name, projectId: '1', team: null, repository: 'docs', default: null, allow: [], webhook: 'missing', teams: [], sources: [] });
   const connections = { supported: true, checkedAt: null, unrouted: [], boards: ['A', 'B', 'C'].map(board), repositories: [{ key: 'docs', owner: 'acme', repo: 'docs', forge: 'github', baseBranch: 'main', readiness: 'not_ready', reason: 'no AGENTS.md', lastForgeEventAt: null, boards: [] }] };

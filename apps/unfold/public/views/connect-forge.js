@@ -18,7 +18,7 @@ function render() {
   if (state.view !== 'connect-forge') return;
   const { name, subtitle } = forgeWords(view.kind);
   const scrolled = document.getElementById('forge-list')?.scrollTop ?? 0;
-  renderHtml(shell(`<div class="settings-page connect-page">${forgeMarkup(view)}</div>`, { ...underConnections(view.data && connectionsOf(view.data).length ? name : `Connect ${name}`), subtitle }));
+  renderHtml(shell(`<div class="settings-page connect-page">${forgeMarkup(view)}</div>`, { ...underConnections(view.data && (connectionsOf(view.data).length || view.data.accounts.length) ? name : `Connect ${name}`), subtitle }));
   const list = document.getElementById('forge-list');
   if (list) list.scrollTop = scrolled;
 }
