@@ -1846,6 +1846,13 @@
   inline-size: 100%;
 }
 
+.wait-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
 .connect-steps p {
   margin: 0;
 }

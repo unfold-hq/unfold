@@ -179,3 +179,21 @@ test('names people never have to type are made for them', () => {
   assert.equal(addedText(['a/b', 'a/c']), '2 repositories are added.');
   assert.equal(forgeWords('forgejo'), undefined);
 });
+
+const plain = markup => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+
+test('while the forge answers, the page says what it checks and for how long, also per repository of several', () => {
+  const busySince = Date.now() - 4000;
+  const own = show('gitlab', {}, { busy: 'connect', busySince, group: 'acme' });
+  assert.match(plain(own), /GitLab checks your token and gives Unfold an account in acme\. +4 s/);
+  assert.match(own, /<span role="status">GitLab checks/);
+  assert.match(plain(show('gitlab', {}, { way: 'token', busy: 'connect', busySince })), /GitLab checks the token\. +4 s/);
+  const repositories = [open('acme/website'), open('acme/shop'), open('acme/tools')];
+  const adding = { ...connected, repositories: [] };
+  const three = show('gitlab', adding, { picking: true, granted: { repositories }, busy: 'add-all', busySince, adding: { number: 2, of: 3, repository: 'acme/shop' } });
+  assert.match(plain(three), /2 of 3: GitLab checks what Unfold may do in acme\/shop\. +4 s/);
+  const one = show('github', adding, { picking: true, granted: { repositories }, busy: 'add-acme/shop', busySince, adding: { number: 1, of: 1, repository: 'acme/shop' } });
+  assert.equal(one.match(/class="wait-note"/g).length, 1);
+  assert.match(plain(one), /GitHub checks what Unfold may do in acme\/shop\./);
+  assert.doesNotMatch(show('gitlab', adding, { picking: true, granted: { repositories } }), /wait-note/);
+});

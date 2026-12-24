@@ -122,13 +122,14 @@ async function add(repository) {
 }
 
 async function addThese(busy, repositories) {
-  Object.assign(view, { busy, justAdded: [] });
-  render();
-  for (const repository of repositories) {
+  Object.assign(view, { busy, busySince: Date.now(), justAdded: [] });
+  for (const [index, repository] of repositories.entries()) {
+    view.adding = { number: index + 1, of: repositories.length, repository };
+    render();
     const { stop } = await add(repository);
     if (stop) break;
   }
-  view.busy = '';
+  Object.assign(view, { busy: '', adding: null });
   if (view.justAdded.length) {
     const text = addedText(view.justAdded.map(entry => entry.repository));
     notify(text); announce(text);
@@ -185,7 +186,7 @@ function disconnect(control) {
 async function connectWithToken(data, form) {
   const { connection } = form.dataset;
   const method = data.group === undefined ? 'token' : 'service_account';
-  Object.assign(view, { busy: 'connect', formError: '', warnings: [], left: [], group: data.group ?? view.group, way: form.dataset.way });
+  Object.assign(view, { busy: 'connect', busySince: Date.now(), formError: '', warnings: [], left: [], group: data.group ?? view.group, way: form.dataset.way });
   render();
   try {
     const done = await api(`${base()}/connections`, { method: 'POST', body: JSON.stringify({ method, token: data.token.trim(), ...(data.group === undefined ? {} : { group: data.group.trim() }), ...(connection ? { connection } : {}) }) });

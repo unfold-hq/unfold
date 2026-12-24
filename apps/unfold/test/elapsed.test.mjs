@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { elapsedTag, mayTick, tickElapsed } from '../public/core/elapsed.js';
+import { elapsedTag, mayTick, tickElapsed, tickWaits, waitNote } from '../public/core/elapsed.js';
 import { duration, elapsed } from '../public/core/format.js';
 
 const started = Date.parse('2026-12-24T21:00:00Z');
@@ -43,4 +43,15 @@ test('times stand still when the page is hidden, paused or no longer hears from 
   assert.equal(mayTick({ visible: true, paused: true, lastUpdated: now }, now), false);
   assert.equal(mayTick({ visible: true, paused: false, lastUpdated: null }, now), false);
   assert.equal(mayTick({ visible: true, paused: false, lastUpdated: now - 61_000 }, now), false);
+});
+
+test('what a person waits for on this page counts on by itself, and only the words are read out', () => {
+  const note = waitNote('ClickUp checks <the> token.', started, started + 2000);
+  assert.match(note, /<span role="status">ClickUp checks &lt;the&gt; token\.<\/span>/);
+  assert.match(note, /<span aria-hidden="true"><time[^>]*>2 s<\/time><\/span>/);
+  const time = { dataset: { elapsedSince: String(started) }, textContent: '2 s', setAttribute() {} };
+  const wait = { querySelectorAll: () => [time] };
+  tickWaits({ querySelectorAll: selector => selector === '.wait-note' ? [wait] : [] }, started + 5000);
+  assert.equal(time.textContent, '5 s');
+  tickWaits(null, started);
 });

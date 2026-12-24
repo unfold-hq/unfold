@@ -59,7 +59,7 @@ async function reload() {
 }
 
 async function saveToken(data, form) {
-  view.busy = 'token'; view.tokenError = ''; render();
+  view.busy = 'token'; view.busySince = Date.now(); view.tokenError = ''; render();
   try {
     await api(`${base}/token`, { method: 'POST', body: JSON.stringify({ token: data.token.trim() }) });
     form.reset(); view.replacing = '';
@@ -154,7 +154,7 @@ export function movesText(statuses = {}) {
 
 async function bind() {
   const { form } = view;
-  view.busy = 'bind'; form.problems = []; form.error = ''; render();
+  view.busy = 'bind'; view.busySince = Date.now(); form.problems = []; form.error = ''; render();
   const list = { id: form.list || listIdFrom(form.typed), ...(form.listName ? { name: form.listName } : {}) };
   try {
     const result = await api(`${base}/bindings`, { method: 'POST', body: JSON.stringify({ connection: form.connection, list, team: form.team, default: form.repository, allow: form.allow, dryRun: false }) });

@@ -1,4 +1,5 @@
 import { escape } from './dom.js';
+import { waitNote } from './elapsed.js';
 import { icon } from './icons.js';
 import { badge, button, callout, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
 
@@ -9,7 +10,7 @@ const plural = (count, one, many) => count === 1 ? one : many;
 const checkAgain = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'forge-reload' });
 
 /** The state of a Connect GitHub or Connect GitLab page before anything is read. */
-export const freshForge = (kind = '') => ({ kind, data: null, error: '', busy: '', formError: '', way: '', group: '', another: false, replacing: '', warnings: [], left: [], inUse: '', justAdded: [], picking: false, connection: '', granted: null, grantedError: '', query: '', names: {}, refused: {} });
+export const freshForge = (kind = '') => ({ kind, data: null, error: '', busy: '', busySince: 0, adding: null, formError: '', way: '', group: '', another: false, replacing: '', warnings: [], left: [], inUse: '', justAdded: [], picking: false, connection: '', granted: null, grantedError: '', query: '', names: {}, refused: {} });
 
 /**
  * The short name Unfold gives a repository: its path in lower case with every other character a hyphen.
@@ -69,7 +70,7 @@ function gitlabForm(view, { submit, repairing = null }) {
     : `<p>${repairing ? `Make a new token for the GitLab account <strong>${escape(accountOf(repairing))}</strong>, with the scope <code>api</code>.` : 'Use a GitLab account that only Unfold signs in with. Make it Maintainer of the projects agents may work in, and give its token the scope <code>api</code>.'} <a href="${escape(data.serviceAccountDocs)}" target="_blank" rel="noopener noreferrer">GitLab’s page about service accounts</a></p>`;
   const why = own ? disclosure({ summary: 'What does Unfold do with my token?', plain: true, body: '<p>With it, Unfold makes a GitLab account of its own that is Maintainer of your group. Then it revokes your token. Agents work as that account and never as you.</p>' }) : '';
   const swap = other ? button({ id: 'forge-way', label: own ? 'I already have a service account' : 'Let Unfold make the account', size: 'sm', variant: 'ghost', action: 'forge-way', data: { way: other.method } }) : '';
-  return `${notAllowed(way)}${how}<form data-form="forge-token" data-way="${escape(way.method)}" class="connect-form"${repairing ? ` data-connection="${escape(repairing.id)}"` : ''}>${group}${token}${button({ type: 'submit', label: submit, variant: 'primary', busy: view.busy === 'connect' })}</form>${why}${swap}`;
+  return `${notAllowed(way)}${how}<form data-form="forge-token" data-way="${escape(way.method)}" class="connect-form"${repairing ? ` data-connection="${escape(repairing.id)}"` : ''}>${group}${token}${button({ type: 'submit', label: submit, variant: 'primary', busy: view.busy === 'connect' })}${view.busy === 'connect' ? waitNote(own ? `GitLab checks your token and gives Unfold an account in ${view.group || 'your group'}.` : 'GitLab checks the token.', view.busySince) : ''}</form>${why}${swap}`;
 }
 
 function githubForm(view) {
@@ -181,12 +182,17 @@ function refusal(view, entry) {
   return `<div class="scope-problem"><div class="field-error" role="alert"><p>${escape(refused.message)}</p>${why}</div>${rename}</div>`;
 }
 
+function addingNote(view) {
+  const { number, of, repository } = view.adding;
+  return waitNote(`${of > 1 ? `${number} of ${of}: ` : ''}${forges[view.kind].name} checks what Unfold may do in ${repository}.`, view.busySince);
+}
+
 function grantedRow(view, entry) {
   const name = `<span class="scope-name">${escape(entry.repository)}</span>`;
   if (entry.registered || entry.stored) return `<li><div class="scope-row" data-added>${icon('check')}${name}<span class="scope-note">Added</span></div></li>`;
   if (!entry.canWrite) return `<li><div class="scope-row" data-added>${icon('folder')}${name}<span class="scope-note">Unfold may only read it</span></div></li>`;
   const add = button({ id: `forge-add-${suggestedName(entry.repository)}`, label: 'Add', ariaLabel: `Add ${entry.repository}`, size: 'sm', action: 'forge-add', data: { repository: entry.repository }, busy: view.busy === `add-${entry.repository}` });
-  return `<li><div class="scope-row">${icon('folder')}${name}${add}</div>${refusal(view, entry)}</li>`;
+  return `<li><div class="scope-row">${icon('folder')}${name}${add}</div>${view.busy === `add-${entry.repository}` ? addingNote(view) : ''}${refusal(view, entry)}</li>`;
 }
 
 function grantedList(view) {
@@ -218,7 +224,7 @@ function pickerCard(view) {
   const done = data.repositories.length ? button({ label: 'Close', action: 'forge-close' }) : '';
   const missing = forge.missing(view, connection);
   const elsewhere = view.granted ? `<div class="connect-missing"><p class="field-hint">${escape(missing.text)}</p><div class="connect-actions">${missing.actions}${button({ id: 'forge-look', label: 'Look again', icon: 'refresh', size: 'sm', variant: 'ghost', action: 'forge-look' })}</div></div>` : '';
-  return card('forge-picker-title', title, `${from}${grantedList(view)}${everything || done ? `<div class="connect-actions">${everything}${done}</div>` : ''}${elsewhere}`);
+  return card('forge-picker-title', title, `${from}${grantedList(view)}${everything || done ? `<div class="connect-actions">${everything}${done}</div>` : ''}${view.busy === 'add-all' ? addingNote(view) : ''}${elsewhere}`);
 }
 
 function accountLine(view, connection) {

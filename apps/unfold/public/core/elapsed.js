@@ -24,6 +24,23 @@ export function elapsedTag(since, now = Date.now(), began = 'Started') {
   return `<time class="num" datetime="${machineDuration(seconds)}" data-elapsed-since="${start}" title="${escape(`${began} ${dateTime(start)}`)}">${escape(elapsed(seconds))}</time>`;
 }
 
+/**
+ * What this page waits for after a person pressed a button, and for how long already. The page itself knows that wait,
+ * so `tickWaits` keeps its time current whatever else the page heard from the server.
+ * @param {string} text
+ * @param {number} since
+ * @param {number} [now]
+ * @returns {string}
+ */
+export function waitNote(text, since, now = Date.now()) {
+  return `<p class="wait-note"><span role="status">${escape(text)}</span> <span aria-hidden="true">${elapsedTag(since, now)}</span></p>`;
+}
+
+/** Writes the current time into every `waitNote` under `root`. */
+export function tickWaits(root, now = Date.now()) {
+  for (const note of root?.querySelectorAll('.wait-note') ?? []) tickElapsed(note, now);
+}
+
 /** Writes the current time into every `elapsedTag` under `root`. */
 export function tickElapsed(root, now = Date.now()) {
   for (const element of root?.querySelectorAll('[data-elapsed-since]') ?? []) {

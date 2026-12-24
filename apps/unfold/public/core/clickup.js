@@ -1,4 +1,5 @@
 import { escape } from './dom.js';
+import { waitNote } from './elapsed.js';
 import { icon } from './icons.js';
 import { badge, button, callout, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
 
@@ -14,7 +15,7 @@ const copyLinkHint = 'In ClickUp, open the ⋯ menu next to the List and choose 
 export const freshForm = () => ({ open: false, map: null, error: '', problems: [], level: null, trail: [], levelError: '', typing: false, typed: '', connection: '', list: '', listName: '', repository: '', team: '', allow: [] });
 
 /** The state of the Connect ClickUp page before anything is read. */
-export const freshView = () => ({ data: null, error: '', busy: '', tokenError: '', replacing: '', form: freshForm() });
+export const freshView = () => ({ data: null, error: '', busy: '', busySince: 0, tokenError: '', replacing: '', form: freshForm() });
 
 /** The id of the ClickUp List that a pasted link or id names, or an empty string when it names none. */
 export function listIdFrom(text) {
@@ -49,7 +50,7 @@ function credentials(view, { label = 'New API token', submit }) {
   const { data } = view;
   const error = view.tokenError ? `<p class="field-error" id="clickup-token-error" role="alert">${escape(view.tokenError)}</p>` : '';
   if (data.method === 'oauth') return `${error}${button({ id: 'clickup-sign-in', label: 'Sign in to ClickUp', variant: 'primary', action: 'clickup-oauth', busy: view.busy === 'oauth' })}`;
-  return `<form data-form="clickup-token" class="account-token"><div class="field"><label class="field-label" for="clickup-token">${escape(label)}</label><input id="clickup-token" name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="pk_…" aria-describedby="clickup-token-hint${view.tokenError ? ' clickup-token-error' : ''}"${view.tokenError ? ' aria-invalid="true"' : ''}><p class="field-hint" id="clickup-token-hint">It goes into this installation’s secret store and is never shown again.</p>${error}</div>${button({ type: 'submit', label: submit, variant: 'primary', busy: view.busy === 'token' })}</form>`;
+  return `<form data-form="clickup-token" class="account-token"><div class="field"><label class="field-label" for="clickup-token">${escape(label)}</label><input id="clickup-token" name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="pk_…" aria-describedby="clickup-token-hint${view.tokenError ? ' clickup-token-error' : ''}"${view.tokenError ? ' aria-invalid="true"' : ''}><p class="field-hint" id="clickup-token-hint">It goes into this installation’s secret store and is never shown again.</p>${error}</div>${button({ type: 'submit', label: submit, variant: 'primary', busy: view.busy === 'token' })}${view.busy === 'token' ? waitNote('ClickUp checks the token.', view.busySince) : ''}</form>`;
 }
 
 function guideSteps(guide) {
@@ -190,7 +191,7 @@ function formBody(view) {
   const allow = form.repository && others.length ? disclosure({ id: 'clickup-allow', summary: 'Tasks in this List also touch other repositories', plain: true, open: form.allow.length > 0, body: `<fieldset class="connect-allow"><legend class="field-hint">A task goes to one of these when it has the tag behind it.</legend>${others.map(entry => `<label><input type="checkbox" data-clickup-allow value="${escape(entry.key)}"${form.allow.includes(entry.key) ? ' checked' : ''}> ${escape(entry.name)} <code>repo/${escape(entry.key)}</code></label>`).join('')}</fieldset>` }) : '';
   const problems = form.problems.length || form.error ? callout({ tone: 'danger', title: 'This List could not be added', body: `<div role="alert">${form.error ? `<p>${escape(form.error)}</p>` : ''}${form.problems.map(text => `<p>${escape(text)}</p>`).join('')}</div>` }) : '';
   const cancel = listsOf(data).length ? button({ label: 'Cancel', action: 'clickup-cancel' }) : '';
-  return `${account}${listField(view)}${repository}${team}${allow}${problems}<div class="connect-actions">${button({ id: 'clickup-bind', label: 'Add List', variant: 'primary', action: 'clickup-bind', disabled: !formReady(form), busy: view.busy === 'bind' })}${cancel}</div>`;
+  return `${account}${listField(view)}${repository}${team}${allow}${problems}<div class="connect-actions">${button({ id: 'clickup-bind', label: 'Add List', variant: 'primary', action: 'clickup-bind', disabled: !formReady(form), busy: view.busy === 'bind' })}${cancel}</div>${view.busy === 'bind' ? waitNote('Unfold reads the List and asks ClickUp to report its changes.', view.busySince) : ''}`;
 }
 
 function addCard(view) {

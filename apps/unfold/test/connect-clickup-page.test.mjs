@@ -131,3 +131,12 @@ test('the picker opens the only container itself and stops where there is someth
   assert.equal(onlyWayDown({ scopes: [space], nextCursor: 'more' }), null);
   assert.equal(onlyWayDown(null), null);
 });
+
+test('while ClickUp answers, the page says what it waits for and for how long', () => {
+  const plain = markup => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  const busySince = Date.now() - 4000;
+  assert.match(plain(show({}, { busy: 'token', busySince })), /ClickUp checks the token\. +4 s/);
+  const form = { ...freshForm(), open: true, map: map(), level: level([scope('list', '777', 'Website')]), connection: 'c1', list: '777', listName: 'Website', repository: 'shop', team: 'silver' };
+  assert.match(plain(show({ connections: [connection()] }, { form, busy: 'bind', busySince })), /Unfold reads the List and asks ClickUp to report its changes\. +4 s/);
+  assert.doesNotMatch(show({ connections: [connection()] }, { form }), /wait-note/);
+});
