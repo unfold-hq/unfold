@@ -2,7 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import type { AppConfig, InsightEvent, User } from './types.ts';
 import type { ProductEventDaily, Store, StoredProductEvent } from './store.ts';
 
-/** Every event name RFC-0001 lists, RFC-0007's two Run health events, RFC-0008's tripwire verdict and ADR-0059's onboarding events, with the properties its entry allows. `screen` is always a top-level field. */
+/** Every event name RFC-0001 lists, RFC-0007's two Run health events, RFC-0008's tripwire verdict, the events of Help and the practice round, and ADR-0059's onboarding events, with the properties its entry allows. `screen` is always a top-level field. */
 export const insightCatalogue: Readonly<Record<string, readonly string[]>> = Object.freeze({
   'screen.viewed': [],
   'needs_you.verdict_shown': ['verdict', 'path', 'group_size'],
@@ -21,6 +21,12 @@ export const insightCatalogue: Readonly<Record<string, readonly string[]>> = Obj
   'run.health.changed': ['old', 'new', 'signal', 'run'],
   'run.health.judge_wrong': ['run', 'judgement', 'health', 'model'],
   'run.tripwire.verdict': ['run', 'hit', 'check', 'score', 'verdict', 'decider', 'model'],
+  'help.opened': ['from'],
+  'help.answered': ['guide', 'from'],
+  'help.followed': ['guide'],
+  'help.missed': [],
+  'practice.started': [],
+  'practice.finished': ['seconds', 'caught'],
   'onboarding.started': [],
   'onboarding.step_completed': ['step', 'seconds'],
   'onboarding.step_failed': ['step', 'code'],
