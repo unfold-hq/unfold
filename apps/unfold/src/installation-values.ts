@@ -1,4 +1,4 @@
-import { workspaceNamespace, type Installation } from './installation.ts';
+import { workspaceNamespace, type Installation, type InstallationTeam } from './installation.ts';
 import { callbackPath } from './forge-connections.ts';
 import { ploegSteps } from './onboarding.ts';
 
@@ -44,12 +44,18 @@ function egressTo(address: string): EgressRule {
 
 const distinct = <T>(items: T[]): T[] => [...new Map(items.map(item => [JSON.stringify(item), item])).values()];
 
+const teamsOf = ({ team, moreTeams }: Installation): InstallationTeam[] => [team, ...moreTeams];
+const workerToken = ({ name }: InstallationTeam): string => `${name}--default`;
+
 /** Whether one confidential client does both, as ZITADEL asks for; its secret then also belongs to the sign-in. */
 export const oneClientSignsInAndExchanges = ({ signIn }: Installation): boolean => signIn.clientId === signIn.tokenExchange.clientId;
 
 /** The Helm values of the Unfold chart, Ploeg's under `ploeg`, for one fresh installation. */
 export function installationValues(settings: Installation): Record<string, unknown> {
   const { signIn, models, team, agents, connect, connectionStore, database, ingress } = settings;
+  const teams = teamsOf(settings);
+  const teamNames = teams.map(({ name }) => name);
+  const largestTaskBudgetUsd = Math.max(...teams.map(({ taskBudgetUsd }) => taskBudgetUsd));
   const url = origin(settings.url);
   const gateway = withoutSlash(models.gateway).replace(/\/v1$/, '');
   const inference = `${gateway}/v1`;
@@ -75,7 +81,7 @@ export function installationValues(settings: Installation): Record<string, unkno
     ...(agents.storageClass ? { workspaceStorageClass: agents.storageClass } : {}),
     workspaceEgress: distinct([gateway, ...forges].map(egressTo)),
     config: {
-      maxBudgetUsd: team.taskBudgetUsd,
+      maxBudgetUsd: largestTaskBudgetUsd,
       repositories: [],
       models: models.names.map(name => ({ id: name, name, providerId: 'gateway', modelId: name })),
       litellm: { baseUrl: inference },
@@ -83,7 +89,7 @@ export function installationValues(settings: Installation): Record<string, unkno
       ploeg: {
         url: `http://${ploegService}:${ploegPort}`,
         tokenEnv: operatorTokenEnv,
-        teams: [team.name],
+        teams: teamNames,
         personTokens: { tokenUrl: exchange.url, clientId: exchange.clientId, clientSecretEnv: exchangeSecretEnv, audience: exchange.audience },
       },
       execution: { team: team.name },
@@ -102,14 +108,14 @@ export function installationValues(settings: Installation): Record<string, unkno
         },
         consumers: [{
           name: consumer,
-          teams: [team.name],
+          teams: teamNames,
           execute: true,
           bindScopes: true,
           registerTargets: true,
           manageConnections: true,
           readTrackers: ['*'],
           connectionRedirectUris: [`${url}${callbackPath}`],
-          maxBudgetUsd: team.taskBudgetUsd,
+          maxBudgetUsd: largestTaskBudgetUsd,
           audiences: [exchange.audience],
           ...(namesItsClient ? { clientIds: [exchange.clientId] } : {}),
           requireClaims: { [claim]: [admin, operator] },
@@ -135,7 +141,7 @@ export function installationValues(settings: Installation): Record<string, unkno
           },
         },
         targetRegistration: { enabled: true, connections: ['*'], requireClaims: administrators },
-        teams: { [team.name]: { trackerBindings: { connections: ['*'], max: 20 } } },
+        teams: Object.fromEntries(teamNames.map(name => [name, { trackerBindings: { connections: ['*'], max: 20 } }])),
       },
       executor: {
         enabled: true,
@@ -146,8 +152,8 @@ export function installationValues(settings: Installation): Record<string, unkno
         harness: { image: agents.image },
         litellm: { baseUrl: inference, adminUrl: gateway },
         spendCap: { usd: team.dailyCapUsd, period: 'day' },
-        teams: [{ name: team.name, model: `litellm_proxy/${models.names[0]}`, budget: String(team.taskBudgetUsd) }],
-        workerAuth: { additionalLLMPolicies: [{ team: team.name, role: 'operator', budgetUsd: team.taskBudgetUsd, models: models.names, ttl: '4h' }] },
+        teams: teams.map(({ name, taskBudgetUsd, dailyCapUsd }) => ({ name, model: `litellm_proxy/${models.names[0]}`, budget: String(taskBudgetUsd), ...(name === team.name ? {} : { spendCap: { usd: dailyCapUsd, period: 'day' } }) })),
+        workerAuth: { additionalLLMPolicies: teams.map(({ name, taskBudgetUsd }) => ({ team: name, role: 'operator', budgetUsd: taskBudgetUsd, models: models.names, ttl: '4h' })) },
       },
       security: { workerAdmission: { runtimeClassNames: sandbox ? [sandbox] : [] } },
       networkPolicy: {
@@ -164,14 +170,15 @@ export function installationValues(settings: Installation): Record<string, unkno
 
 /** Every Secret those values name, in the namespace of the release. */
 export function installationSecrets(settings: Installation): InstallationSecret[] {
-  const { team, database, ingress, signIn } = settings;
+  const { database, ingress, signIn } = settings;
+  const teams = teamsOf(settings);
   return [
     { name: database.secret, keys: [{ key: 'uri', holds: 'the connection URI of Ploeg\'s PostgreSQL database' }] },
     { name: 'agent-litellm-master', keys: [{ key: 'LITELLM_MASTER_KEY', holds: 'the master key of the model gateway' }] },
     { name: 'ploeg-worker-signing', keys: [{ key: 'key', holds: 'at least 32 random bytes' }] },
     { name: 'ploeg-worker-bootstrap', keys: [
-      { key: `${team.name}--default`, holds: 'a random token, the worker token' },
-      { key: 'registry.json', holds: `[{"token": "<the worker token>", "team": "${team.name}", "role": ""}]` },
+      ...teams.map(team => ({ key: workerToken(team), holds: teams.length === 1 ? 'a random token, the worker token' : `a random token, the worker token of ${team.name}` })),
+      { key: 'registry.json', holds: `[${teams.map(({ name }) => `{"token": "<the worker token${teams.length === 1 ? '' : ` of ${name}`}>", "team": "${name}", "role": ""}`).join(', ')}]` },
     ] },
     { name: operatorTokenSecret.name, keys: [{ key: operatorTokenSecret.key, holds: 'a random token of at least 32 characters' }] },
     { name: 'unfold-store-key', keys: [{ key: 'key', holds: '32 random bytes as base64 or hex' }] },
