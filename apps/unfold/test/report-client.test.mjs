@@ -239,6 +239,8 @@ test('the Reports page puts who waits longest first and closed reports away, and
   assert.match(one, /data-action="desk-start"/);
   assert.match(one, /<a href="#work\/42">Work Item 42<\/a>/);
   assert.match(one, /Answer Iris/);
+  assert.match(deskReportMarkup({ ...report, page: {} }), /<dt>Page<\/dt><dd>Another app/);
+  assert.doesNotMatch(deskReportMarkup({ ...report, page: {}, screenshot: false }), /<dt>Page/);
   assert.doesNotMatch(one, /desk-file/, 'nothing to send it to');
   assert.match(deskReportMarkup(report, { target: 'Forgejo acme/app' }), /Send to Forgejo acme\/app/);
   const linked = deskReportMarkup({ ...report, work: { id: '7', state: 'done', startedBy: 'Eva', fix: { number: '12', url: 'javascript:alert(1)', merged: true } } }, { canStart: true, target: 'Forgejo acme/app' });

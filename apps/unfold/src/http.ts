@@ -598,6 +598,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (path === '/readyz') store.ping();
         return json(res, 200, { status: 'ok', version: applicationVersion, ...(path === '/healthz' && ploegCompatibility ? { ploegContract: ploegCompatibility.status } : {}) });
       }
+      if (method === 'POST' && path === '/share') { res.writeHead(303, { Location: '/#shared' }).end(); return; }
       const addressLimit: AddressLimit | undefined = mcp?.handles(path) ? 'mcp' : lifecycle.handles(path) ? 'scim' : notifications.handlesPublic(path) ? 'webhook' : isSignIn(method, path) ? 'signIn' : undefined;
       if (addressLimit) {
         const refusal = limiter.take([addressLimit], clientAddress(req, config.trustedProxies));

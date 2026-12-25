@@ -158,7 +158,7 @@ upstream-base-url: "https://ntfy.sh"
 
 ## Web Push in the browser
 
-**Subscribe this browser** registers `/sw.js`, asks the browser's permission, sends the subscription to Unfold and turns Web Push on for the person, with the proposed moments when they chose nothing yet. The browser's push service (Google, Mozilla, Microsoft or Apple) carries the message; it sees only ciphertext. Unfold sends to the address the browser gave, over HTTPS on port 443, so a cluster that limits what Unfold's pod may reach has to allow the push services of the browsers people use. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing.
+**Subscribe this browser** registers `/sw.js`, asks the browser's permission, sends the subscription to Unfold and turns Web Push on for the person, with the proposed moments when they chose nothing yet. The browser's push service (Google, Mozilla, Microsoft or Apple) carries the message; it sees only ciphertext. Unfold sends to the address the browser gave, over HTTPS on port 443, so a cluster that limits what Unfold's pod may reach has to allow the push services of the browsers people use. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing of Unfold.
 
 ### The offer on a phone
 
