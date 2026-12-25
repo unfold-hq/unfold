@@ -63,11 +63,18 @@ export function personNotes(briefing: unknown): PersonNote[] {
 
 const clip = (text: string, room: number) => text.length > room ? `${text.slice(0, room - 1)}…` : text;
 
+type Asked = Pick<PloegQuestion, 'to' | 'text' | 'answer' | 'answeredBy'>;
+const answered = (questions: readonly Asked[]) => questions.filter(question => question.to === 'person' && question.answer && people.has(question.answeredBy ?? '')).toReversed();
+
 /** Everything a person asked for after the task was written, newest first and one line each: their notes, then their answers to an agent's question. */
-export function askedSince(notes: readonly PersonNote[], questions: readonly Pick<PloegQuestion, 'to' | 'text' | 'answer' | 'answeredBy'>[] = []): string[] {
+export function askedSince(notes: readonly PersonNote[], questions: readonly Asked[] = []): string[] {
   const line = (text: string) => text.replace(/\s+/g, ' ').trim();
-  const answers = questions.filter(question => question.to === 'person' && question.answer && people.has(question.answeredBy ?? '')).map(question => `In answer to "${line(question.text)}": ${line(question.answer!)}`);
-  return [...notes.map(note => line(note.text)), ...answers.reverse()];
+  return [...notes.map(note => line(note.text)), ...answered(questions).map(question => `In answer to "${line(question.text)}": ${line(question.answer!)}`)];
+}
+
+/** What people themselves wrote after the task was written, their notes and then their answers, without the questions agents asked. */
+export function wordsSince(notes: readonly PersonNote[], questions: readonly Asked[] = []): string[] {
+  return [...notes.map(note => note.text), ...answered(questions).map(question => question.answer!)];
 }
 
 /**

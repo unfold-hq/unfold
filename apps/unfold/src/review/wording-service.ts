@@ -5,6 +5,7 @@ import type { FactsPullRequest, WorkItemFacts } from '../cards/facts.ts';
 import type { CardRepositorySettings } from '../cards/settings.ts';
 import { findDeliveryPublisher } from '../delivery-publisher.ts';
 import { LinkError, type Links } from '../links.ts';
+import { wordsSince, type PersonNote } from '../person-notes.ts';
 import type { ChangedDiff } from '../link-providers/index.ts';
 import { pathRules } from './service.ts';
 import { wordingOf, type WordChange } from './wording.ts';
@@ -21,7 +22,7 @@ export type WorkWording = {
   workItemId: string; state: 'read' | 'none' | 'unlinked' | 'relink' | 'unseen' | 'unread'; provider: string; oauth: boolean; url: string;
   changes: LinkedWordChange[]; hidden: number; files: number; unread: number; otherLines: number; complete: boolean; demo: boolean;
 };
-export type WordingSource = { detail(user: User, id: string): Promise<PloegDetail>; workItemFacts(id: string): Promise<WorkItemFacts> };
+export type WordingSource = { detail(user: User, id: string): Promise<PloegDetail>; workItemFacts(id: string): Promise<WorkItemFacts>; personNotes?(detail: PloegDetail): Promise<PersonNote[]> };
 type Reads = Pick<Links, 'changesLink' | 'changes'>;
 export type WordingOptions = { demo: boolean; repositories?: Record<string, CardRepositorySettings> };
 
@@ -57,7 +58,8 @@ export class WordingService {
     try {
       const change = await this.links!.changes(user.id, pullRequest.url, `${pullRequest.owner}/${pullRequest.repo}`, pullRequest.number);
       if (!change) return answer('unseen', about);
-      return answer('read', { ...about, ...this.worded(change.files, `${detail.item.title}\n${detail.item.description ?? ''}`, pullRequest), complete: change.complete });
+      const task = [detail.item.title, detail.item.description ?? '', ...wordsSince(await this.source.personNotes?.(detail) ?? [], detail.questions)].join('\n');
+      return answer('read', { ...about, ...this.worded(change.files, task, pullRequest), complete: change.complete });
     } catch (error) {
       if (!(error instanceof LinkError)) throw error;
       return answer(error.code === 'link_unreachable' ? 'unread' : 'relink', about);
