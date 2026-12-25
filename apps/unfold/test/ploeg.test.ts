@@ -24,6 +24,7 @@ async function upstream(t: TestContext) {
     const url = new URL(req.url!, 'http://fixture.invalid');
     const send = (data: unknown) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data as object }));
     if (url.pathname.endsWith('/teams')) { send({ teams: ploegDemo.teams }); return; }
+    if (url.pathname.endsWith('/runs') && url.searchParams.get('state') === 'pending') { send({ runs: [], nextBefore: null }); return; }
     if (url.pathname.endsWith('/work-items')) {
       const descending = url.searchParams.get('order') === 'desc';
       const wanted = url.searchParams.get('state')?.split(',');
@@ -71,14 +72,14 @@ test('live operator projection reads all lanes, complete evidence and honest unk
   assert.deepEqual(overview.lanes?.awaiting_review.items.map(item => item.id), ['105']);
   assert(upstreamApi.seen.some(call => call.path.includes('state=awaiting_review')));
   assert(upstreamApi.seen.some(call => /[?&]state=stale(&|$)/.test(call.path)), 'Stopped retrying is a lane of its own');
-  assert.equal(upstreamApi.seen.length, 8);
+  assert.equal(upstreamApi.seen.length, 9, 'the Teams, seven lanes and the waiting Runs that put the queue in order');
   await ploeg.overview(admin);
-  assert.equal(upstreamApi.seen.length, 8);
+  assert.equal(upstreamApi.seen.length, 9);
   await ploeg.overview(admin, undefined, true);
-  assert.equal(upstreamApi.seen.length, 16);
+  assert.equal(upstreamApi.seen.length, 17);
   upstreamApi.rotate();
   await ploeg.overview(admin);
-  assert.equal(upstreamApi.seen.length, 24, 'rotating the consumer credential invalidates cached scope');
+  assert.equal(upstreamApi.seen.length, 26, 'rotating the consumer credential invalidates cached scope');
   const detail = await ploeg.detail(admin, '101');
   assert.equal(detail.demo, false);
   assert.equal(detail.runs[0].costStatus, 'unknown');

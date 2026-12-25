@@ -20,6 +20,7 @@ import type { CardService, CommentRequest, CommentResult, FactsQuery } from './c
 import { readRunLogs, RunLogsError, type RunLogs } from './run-logs.ts';
 import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptError, unavailableTranscript, type RunTranscript } from './run-transcript.ts';
 import { budgetWait, hasSpend, type BudgetWait } from './budget-wait.ts';
+import { queuePlaces, type QueuePlace } from './queue-place.ts';
 import { failuresInARow, teamStarts, ticketStarts, type CappedTickets, type TicketStarts, type WaitingTicket } from './ticket-starts.ts';
 import { slowStartSeconds, workerWait } from '../public/core/slow-start.js';
 import { budgetAdvice, budgetSentence, needsHigherCap } from '../public/core/budget-wait.js';
@@ -35,7 +36,7 @@ export type PloegTrackerItems = { items: PloegItem[]; supported: boolean; messag
 export type PloegShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
 /** The Runs of one Team and Role that work while another Work Item's Run of that Role waits, the longest working first. */
 export type PloegRoleWait = { role: string; runs: { workItemId: string; title: string; startedAt: string | null }[] };
-export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null; waitingFor?: PloegBlocker[]; premiseCheck?: PloegPremiseCheck | null; /** The Team spend cap that keeps its next Run from starting; absent when no cap does. */ budgetWait?: BudgetWait; /** The Runs of its Team that keep the Role its next Run needs busy; absent when none do. */ roleWait?: PloegRoleWait };
+export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null; waitingFor?: PloegBlocker[]; premiseCheck?: PloegPremiseCheck | null; /** The Team spend cap that keeps its next Run from starting; absent when no cap does. */ budgetWait?: BudgetWait; /** Its place in its Team's line while it is queued; absent when it waits for something else or Unfold could not read the whole line. */ queuePlace?: QueuePlace; /** The Runs of its Team that keep the Role its next Run needs busy; absent when none do. */ roleWait?: PloegRoleWait };
 /** What Ploeg's check before the first Run said (Ploeg ADR-0123): the question for a person (`ask`) or a suggested split (`too_big`). `verdict` is null while no attempt answered. `question` and `reason` are model output about tracker text. */
 export type PloegPremiseCheck = { verdict: string | null; question: string; reason: string; checkedAt: string | null };
 /** A tracker task a Work Item waits for that is not done (Ploeg ADR-0123). `workItemId` is Ploeg's own Work Item for it, or null. `title` is tracker text. */
@@ -113,7 +114,7 @@ export type PloegNowShift = Pick<PloegShift, 'round' | 'branch' | 'closeReason' 
 /** The combined CI status Ploeg last captured on a pull request's head commit, and each check's state. */
 export type PloegNowCI = { state: string; checks: { context: string; state: string }[] };
 /** A waiting or active Work Item on Now. `ci` is the CI on its pull request's head, read for the first awaiting_review rows only; absent when not read, null when the forge reported none. */
-export type PloegNowItem = Pick<PloegItem, 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest' | 'premiseCheck'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; roleWait?: PloegRoleWait; budgetWait?: BudgetWait } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
+export type PloegNowItem = Pick<PloegItem, 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest' | 'premiseCheck'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; roleWait?: PloegRoleWait; budgetWait?: BudgetWait; queuePlace?: QueuePlace } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
 /** The question a needs_human row on Now waits on: a typed question to a person, or the stuck reason standing in for one. Read from the detail of the first needs_human rows only. */
 export type PloegNowQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string; beforeStart?: 'ask' | 'too_big' };
 /** The latest Round of a waiting row where a shadow reviewer's verdict differs from the acting reviewers', from the Runs Now already lists (no detail read), so an older disagreement is not shown. Run rows carry no Shift, so Rounds of different Shifts count as one. */
@@ -565,6 +566,8 @@ const olderPageSize = 100;
 const runsPerRead = 200;
 /** The rows read at each step of the search for a time, enough to find one that has a time. */
 const probeSize = 5;
+/** The waiting Runs of one Team read to put its queue in order. With more, no Work Item gets a place. */
+const waitingRunsRead = 100;
 type Dated = { id: string; at: string | null };
 /** The time a list starts at, from its `until`, which excludes the cursor of an earlier page. */
 function startOfList({ until, before }: { until?: string; before?: string }): number {
@@ -661,6 +664,8 @@ export function nowItem(entry: PloegItem & Partial<Pick<PloegProposedItem, 'sour
   const provenance = { ...(entry.sourceWorkItemId ? { sourceWorkItemId: entry.sourceWorkItemId } : {}), ...(entry.sourceTitle ? { sourceTitle: entry.sourceTitle } : {}), ...(entry.createdKind ? { createdKind: entry.createdKind } : {}), ...(entry.ready !== undefined ? { ready: entry.ready } : {}) };
   return { id: entry.id, team: entry.team, state: entry.state, title: entry.title, url: entry.url, createdAt: entry.createdAt, updatedAt: entry.updatedAt, provider: entry.provider, externalId: entry.externalId, priority: entry.priority, attempts: entry.attempts, infraFailures: entry.infraFailures, target: entry.target ? { ...entry.target } : null, closeReason: shift?.closeReason || null, latestShift: shift ? { round: shift.round, branch: shift.branch, closeReason: shift.closeReason, budgetUsd: shift.budgetUsd, spentUsd: shift.spentUsd, reservedUsd: shift.reservedUsd, closedAt: shift.closedAt } : null, spentUsd: shift?.spentUsd ?? null, pullRequestUrl: '', ...(entry.pullRequest === undefined ? {} : { pullRequest: entry.pullRequest ? { ...entry.pullRequest } : null }), ...(entry.waitingFor?.length ? { waitingFor: entry.waitingFor } : {}), ...(entry.premiseCheck ? { premiseCheck: { ...entry.premiseCheck } } : {}), ...provenance };
 }
+const placeOf = (row: { queuePlace?: QueuePlace }) => row.queuePlace?.place ?? Number.MAX_SAFE_INTEGER;
+const lineOrder = (a: { queuePlace?: QueuePlace }, b: { queuePlace?: QueuePlace }) => placeOf(a) - placeOf(b);
 function presented<T extends PloegItem>(entry: T): T & { descriptionMarkdown: string } { return { ...entry, descriptionMarkdown: descriptionMarkdown(entry.provider, entry.description, entry.url || undefined) }; }
 function activityEvent(value: unknown): PloegActivityEvent { const data = record(value); return { ...event(data), workItemTitle: typeof data.workItemTitle === 'string' && data.workItemTitle.length <= 4096 ? data.workItemTitle : '' }; }
 function cancellation(data: Record<string, unknown>): Omit<PloegCancellation, keyof PloegDecisionResult> {
@@ -1570,20 +1575,33 @@ export class PloegClient {
    * One page of `selectedTeam`'s Work Items matching `requested`: a Ploeg state, `open`, `closed` or `all`. `open` and
    * `closed` list newest first, every other filter oldest first; `cursor` is the previous page's `nextCursor`, or `'0'`.
    */
+  /** One page of a lane as the Work list shows it: `items`, with queued work in the order it starts and its place in the line. */
+  async lane(user: User, selectedTeam: string, requested: string, cursor = '0', fresh = false): Promise<PloegPresentedPage> {
+    const found = await this.items(user, selectedTeam, requested, cursor, fresh);
+    return requested === 'queued' ? this.inLine(user, found) : found;
+  }
+  private async inLine(user: User, found: PloegPresentedPage): Promise<PloegPresentedPage> {
+    await this.addQueuePlaces(user, found.items);
+    return { ...found, items: found.items.toSorted(lineOrder) };
+  }
   async items(user: User, selectedTeam: string, requested: string = 'all', cursor = '0', fresh = false): Promise<PloegPresentedPage> {
     this.authorize(user);
     if (!this.allowed(user, selectedTeam)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
     const filter: PloegItemFilter | undefined = Object.hasOwn(spanningFilters, requested) ? requested as keyof typeof spanningFilters : ploegState(requested);
     if (!/^(0|[1-9][0-9]{0,19})$/.test(cursor) || !filter) throw new PloegError(400, 'ploeg_filter', 'Choose a valid Ploeg state and page cursor.');
     const wanted = Object.hasOwn(spanningFilters, filter) ? spanningFilters[filter as keyof typeof spanningFilters] : [filter as PloegState];
-    const newestFirst = newestFirstFilters.has(filter);
-    const query = new URLSearchParams({ team: selectedTeam, limit: '25' });
-    if (newestFirst) { query.set('order', 'desc'); if (cursor !== '0') query.set('before', cursor); } else query.set('after', cursor);
-    if (filter !== 'all') query.set('state', wanted.join(','));
-    const result = this.demo ? { items: this.demoItems().filter(item => item.team === selectedTeam && wanted.includes(item.state) && (cursor === '0' || (newestFirst ? BigInt(item.id) < BigInt(cursor) : BigInt(item.id) > BigInt(cursor)))).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1) * (newestFirst ? -1 : 1)), nextCursor: null } : page(await this.request(`work-items?${query}`, fresh));
-    if (result.items.some(item => item.team !== selectedTeam || !wanted.includes(item.state))) throw invalid();
+    const result = await this.itemPage(selectedTeam, filter, wanted, cursor, fresh);
     for (const entry of result.items) this.remember(entry.id, entry.title);
     return { items: result.items.filter(entry => this.reaches(user, entry)).map(entry => presented(entry)), nextCursor: result.nextCursor };
+  }
+  private async itemPage(team: string, filter: PloegItemFilter, wanted: readonly PloegState[], cursor: string, fresh: boolean) {
+    const newestFirst = newestFirstFilters.has(filter);
+    const query = new URLSearchParams({ team, limit: '25' });
+    if (newestFirst) { query.set('order', 'desc'); if (cursor !== '0') query.set('before', cursor); } else query.set('after', cursor);
+    if (filter !== 'all') query.set('state', wanted.join(','));
+    const result = this.demo ? { items: this.demoItems().filter(item => item.team === team && wanted.includes(item.state) && (cursor === '0' || (newestFirst ? BigInt(item.id) < BigInt(cursor) : BigInt(item.id) > BigInt(cursor)))).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1) * (newestFirst ? -1 : 1)), nextCursor: null } : page(await this.request(`work-items?${query}`, fresh));
+    if (result.items.some(item => item.team !== team || !wanted.includes(item.state))) throw invalid();
+    return result;
   }
   async overview(user: User, selectedTeam?: string, fresh = false): Promise<PloegOverview> {
     this.authorize(user);
@@ -1594,6 +1612,7 @@ export class PloegClient {
       const selected = selectedTeam ?? teams[0]?.id;
       if (selected && !teams.some(team => team.id === selected)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
       const lanes = selected ? Object.fromEntries(await Promise.all((['awaiting_review', 'needs_human', 'stale', 'leased', 'queued', 'open', 'closed'] as const).map(async state => [state, await this.items(user, selected, state, '0', fresh)]))) as PloegOverview['lanes'] : undefined;
+      if (lanes) lanes.queued = await this.inLine(user, lanes.queued);
       return { ...base, available: true, teams, selectedTeam: selected, lanes, fetchedAt: new Date().toISOString(), message: this.demo ? 'Illustrative Ploeg records. These runs were not executed; no model calls or charges.' : 'Read-only operator snapshot. Ploeg owns execution; open a linked workbench session to supervise interactive work.' };
     } catch (error) { if (error instanceof PloegError && [403, 404].includes(error.status)) throw error; return { ...base, message: error instanceof PloegError ? error.message : 'Ploeg operator data is unavailable.' }; }
   }
@@ -1606,7 +1625,7 @@ export class PloegClient {
     this.remember(result.item.id, result.item.title);
     const copy = structuredClone(result);
     const waits = result.item.state === 'queued' || (result.item.state === 'leased' && !result.runs.some(entry => entry.state === 'running'));
-    if (waits) await Promise.all([this.addBudgetWaits(user, [copy.item], fresh), this.addRoleWait(user, copy, fresh)]);
+    if (waits) await Promise.all([this.addBudgetWaits(user, [copy.item], fresh), this.addRoleWait(user, copy, fresh), this.addQueuePlaces(user, [copy.item])]);
     return { ...copy, item: presented(copy.item), demo: this.demo, fetchedAt: new Date().toISOString() };
   }
   /** Reads a Work Item's value stream: its tracker, pull request, CI and deploy timeline from Ploeg's delivery facts. The demo has no such facts and says so. */
@@ -1899,7 +1918,7 @@ export class PloegClient {
     const working = new Set(running.runs.map(entry => entry.workItemId));
     if (!errors.running) {
       const idle = active.rows.filter(row => !working.has(row.id));
-      await Promise.all([this.addBudgetWaits(user, idle, fresh), this.addRoleWaits(user, idle.filter(row => row.state === 'leased'), running.runs, fresh)]);
+      await Promise.all([this.addBudgetWaits(user, idle, fresh), this.addRoleWaits(user, idle, running.runs, fresh)]);
     }
     for (const row of waiting.rows) {
       const disagreement = blackboard.disagreementSummary([...running.runs, ...recent.runs].filter(entry => entry.workItemId === row.id));
@@ -2044,9 +2063,33 @@ export class PloegClient {
       }));
     } catch (error) { if (!(error instanceof PloegError)) throw error; }
   }
+  /** Adds its place in its Team's line to each queued Work Item, from what Unfold just read. Adds nothing where Ploeg lists more than Unfold reads, because a place would then be a guess. */
+  private async addQueuePlaces(user: User, rows: { id: string; team: string; state: PloegState; queuePlace?: QueuePlace }[]): Promise<void> {
+    const queued = rows.filter(row => row.state === 'queued');
+    await Promise.all([...new Set(queued.map(row => row.team))].map(async team => {
+      try {
+        const [leased, waiting, pending] = await Promise.all([this.wholeState(team, 'leased'), this.wholeState(team, 'queued'), this.runPage({ team, state: 'pending' }, waitingRunsRead)]);
+        if (!leased || !waiting || pending.nextBefore !== null) return;
+        const line = [...leased, ...waiting];
+        const seen = new Set(line.filter(entry => this.reaches(user, entry)).map(entry => entry.id));
+        const places = queuePlaces(line, pending.runs.filter(run => run.role !== askRole), Date.now(), id => seen.has(id));
+        for (const row of queued) { const place = places.get(row.id); if (place) row.queuePlace = place; }
+      } catch (error) { if (!(error instanceof PloegError)) throw error; }
+    }));
+  }
+  private async wholeState(team: string, state: PloegState): Promise<PloegItem[] | null> {
+    const items: PloegItem[] = [];
+    for (let cursor: string | null = '0'; cursor !== null && items.length < nowStateCap;) {
+      const read: { items: PloegItem[]; nextCursor: string | null } = await this.itemPage(team, state, [state], cursor, false);
+      items.push(...read.items);
+      cursor = read.nextCursor;
+      if (cursor === null) return items;
+    }
+    return null;
+  }
   private async addRoleWait(user: User, view: PloegDetail, fresh: boolean): Promise<void> {
     const next = view.runs.find(entry => entry.state === 'pending');
-    if (view.item.state !== 'leased' || !next) return;
+    if (!next || !['leased', 'queued'].includes(view.item.state)) return;
     try {
       const { runs } = await this.runs(user, { team: view.item.team, state: 'running' }, fresh);
       const wait = roleWait(next.role, view.item, runs);
@@ -2068,7 +2111,9 @@ export class PloegClient {
     const states = ['leased', 'queued'] as const;
     const reads = await Promise.all(teams.flatMap(entry => states.map(async state => ({ state, ...await this.stateItems(user, entry.id, state, fresh) }))));
     const order: Record<string, number> = { leased: 0, queued: 1 };
-    const rows = reads.flatMap(read => read.items).map(nowItem).sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+    const rows = reads.flatMap(read => read.items).map(nowItem);
+    await this.addQueuePlaces(user, rows);
+    rows.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || lineOrder(a, b) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
     return { rows, truncated: states.filter(state => reads.some(read => read.state === state && read.truncated)) };
   }
 

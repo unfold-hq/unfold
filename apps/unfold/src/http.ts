@@ -1626,7 +1626,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               const { connections, registered } = await connectedRepositories(user, ploeg.connections(user, fresh), targets);
               return json(res, 200, sanitize({ ...connections, registered }));
             }
-            if (path === '/api/ploeg/work-items') return json(res, 200, sanitize(await ploeg.items(user, text(url.searchParams.get('team'), 'Team', 100), url.searchParams.get('state') ?? 'all', url.searchParams.get('cursor') ?? '0', fresh)));
+            if (path === '/api/ploeg/work-items') return json(res, 200, sanitize(await ploeg.lane(user, text(url.searchParams.get('team'), 'Team', 100), url.searchParams.get('state') ?? 'all', url.searchParams.get('cursor') ?? '0', fresh)));
             const card = /^\/api\/ploeg\/work-items\/([^/]+)\/card$/.exec(path);
             if (card) return json(res, 200, sanitize(await ploeg.card(user, card[1], fresh)));
             const stream = /^\/api\/ploeg\/work-items\/([^/]+)\/value-stream$/.exec(path);
