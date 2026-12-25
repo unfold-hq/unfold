@@ -486,7 +486,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const economicsOf = async (user: User, window: EconomicsWindow, fresh = false) => readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh });
   const weekOf = async (user: User) => {
     const [economics, { totals }] = await Promise.all([economicsOf(user, '7d'), ploeg.summary(user, '7d')]);
-    return { merged: economics.merged, more: economics.truncated, pace: economics.pace, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman };
+    return { merged: economics.merged, more: economics.truncated, pace: economics.pace, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman, stopped: totals.workItems.stale };
   };
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), workItemFacts: id => ploeg.workItemFacts(id), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
