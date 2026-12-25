@@ -41,6 +41,7 @@ async function standIn(page) {
     'onboarding/gitlab/connections/g1/repositories': () => ({ connection: 'g1', repositories: [{ repository: 'acme/webshop', canWrite: true }, { repository: 'acme/handbook', canWrite: false }] }),
     [`client-projects/${id}`]: () => ({ project: project(), mayEdit: true, gives: '', work: [], started: 0, workError: '' }),
     [`client-projects/${id}/links`]: links,
+    'client-projects/unfinished': () => ({ projects: held.made ? [{ project: project(), mayEdit: true, started: 0, links: links() }] : [] }),
   };
   const pattern = /\/api\/(client-projects|onboarding\/(gitlab|clickup))(\/|\?|$)/;
   await page.route(pattern, async route => {
@@ -159,6 +160,12 @@ export async function run({ app, page, assert, screenshot }) {
       await heading('Review and merge the guide').waitFor();
       unfold.held.repository = 'ready';
       await press('Check again');
+      await heading('Start taking tasks from Sprint 12').waitFor();
+      await page.goto(`${origin}/#now`);
+      await heading('Your project is not ready yet').waitFor();
+      await page.locator('#now-unfinished').scrollIntoViewIfNeeded();
+      await shown('left-on-now');
+      await page.getByRole('link', { name: 'Continue with Web shop: Start taking tasks from Sprint 12', exact: true }).click();
       await heading('Start taking tasks from Sprint 12').waitFor();
       await press('Start taking tasks');
       await heading('Hand over the first task').waitFor();

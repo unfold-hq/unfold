@@ -64,6 +64,7 @@ function spendOf(item, demo) {
 function placeOf(row) {
   if (row.origin?.kind === 'task') return '#tasks';
   if (row.origin?.kind === 'started') return row.origin.project ? `#projects/${encodeURIComponent(row.origin.project.id)}` : '#now';
+  if (row.origin?.kind === 'guide') return '#projects';
   return '#settings/agent-sessions';
 }
 
@@ -71,6 +72,7 @@ function titleOf(row) {
   if (row.workItem?.title) return row.workItem.title;
   if (row.origin?.kind === 'task') return `Task ${row.origin.taskId} in ${row.origin.sourceName || row.origin.sourceId}`;
   if (row.origin?.kind === 'started') return row.origin.project ? `Work you started in ${row.origin.project.name}` : 'Work you started in Unfold';
+  if (row.origin?.kind === 'guide') return 'The guide an agent writes for your repository';
   return 'A session you handed to Ploeg';
 }
 
@@ -103,7 +105,7 @@ function rowMarkup(row, { now, demo }) {
     lead: icon(reason ? reasonGlyph(reason) : item ? meta.glyph : 'circle-dashed'),
     title,
     meta: `${state}<span class="now-facts"><span class="now-facts-list">${facts}</span></span>${why}`,
-    trail: row.at ? `<span class="now-when"><span class="now-when-label">${row.origin?.kind === 'started' ? 'Started' : 'Handed off'} </span>${format.timeHtml(row.at, { now })}</span>` : '',
+    trail: row.at ? `<span class="now-when"><span class="now-when-label">${['started', 'guide'].includes(row.origin?.kind) ? 'Started' : 'Handed off'} </span>${format.timeHtml(row.at, { now })}</span>` : '',
   })}${actionRow}</li>`;
 }
 

@@ -19,6 +19,7 @@ import { enabled, exposed, track } from '../core/flags.js';
 import { segmented } from '../core/ui.js';
 import { fleetBoard, fleetModel } from '../live/fleet.js';
 import { linkedWaitingCard } from '../core/linked-waiting.js';
+import { unfinishedCard } from '../core/project-links.js';
 import { handedOffCard } from '../core/handed-off.js';
 import { answerAlerts, answeredAlerts, offCourseCard, offCourseRuns } from '../core/off-course.js';
 import { reportsCard } from '../core/report-desk.js';
@@ -30,15 +31,15 @@ import { firstWork, nothingYet, readFirstStep } from '../core/first-steps.js';
 import { beginningMarkup, handsOver } from '../core/beginning.js';
 import { acceptedPreferences, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, subscribeBrowser } from './notifications.js';
-import { startWorkButton } from './start-work.js';
+import { canStartWork, startWorkButton } from './start-work.js';
 import { guideContext } from './walk.js';
 import { currentFacts, readOwnTasks } from './help.js';
 import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
 
 const baselineKey = 'unfold.nowSince';
-const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
+const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
 
-onForget(() => Object.assign(view, { handed: null, snoozeOpen: null, showSnoozed: false, showOlder: false }));
+onForget(() => Object.assign(view, { handed: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false }));
 
 const beginningWaitMs = 1500;
 const beginning = { step: null };
@@ -224,14 +225,14 @@ function loopContent(yours) {
   return loopMarkup(view, { yours, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
 }
 
-function yoursCard() { return view.data ? `${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${handedOffCard(view.handed)}` : ''; }
+function yoursCard(left = '') { return view.data ? `${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}${handedOffCard(view.handed)}` : ''; }
 
 function renderNow() {
   if (view.since === undefined) arrive();
   const handOver = state.bootstrap?.user?.role !== 'viewer' && taskSources().some(source => source.executionOwner === 'ploeg');
   const connect = state.bootstrap?.user?.role === 'admin' && !taskSources().length;
-  const yours = yoursCard();
-  const begins = beginningShown(yours);
+  const begins = beginningShown(yoursCard());
+  const yours = begins ? '' : yoursCard(unfinishedCard(view.unfinished, { mayStart: canStartWork() }));
   const fleet = !begins && fleetShown();
   const loop = !begins && !fleet && loopShown();
   const content = begins ? beginningMarkup(beginning.step, { practised: prefs.get('practised'), tasks: currentFacts().first?.tasks })
@@ -303,6 +304,12 @@ async function loadHanded(fresh) {
   if (onNow() && view.data) renderNow();
 }
 
+async function loadUnfinished() {
+  if (!canStart()) return;
+  try { view.unfinished = await api('/api/client-projects/unfinished'); } catch { return; }
+  if (onNow() && view.data) renderNow();
+}
+
 onStatusSignal(() => { if (onNow()) renderNow(); });
 
 if (globalThis.window) window.addEventListener(permissionsChangedEvent, () => { if (onNow()) void loadLinked(); });
@@ -313,6 +320,7 @@ function loadParts(fresh) {
   loadAsks();
   loadLinked();
   loadHanded(fresh);
+  loadUnfinished();
 }
 
 const signature = ({ data, error }) => JSON.stringify([data, error], (key, value) => key === 'fetchedAt' ? undefined : value);

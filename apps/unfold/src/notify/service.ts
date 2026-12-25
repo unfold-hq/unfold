@@ -13,6 +13,7 @@ import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
 import { PlatformWatch, problemText, reliefText, unreadPlatform, type PlatformReading } from './platform.ts';
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
+import { readyProjectMessage, type NotifyProjects } from './project-notices.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
 import { handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
@@ -64,6 +65,8 @@ export type NotificationsOptions = {
   /** Whether a person reads no Team at all, so no Work Item can reach them. */
   readsNoTeam?: (user: User) => boolean;
   ploeg?: NotifyPloeg;
+  /** Which project waits for its next step. Absent, nobody hears that their project is ready. */
+  projects?: NotifyProjects;
   /** Reads the platform as an administrator sees it. Absent, nobody gets notices about the platform. */
   platform?: (user: User) => Promise<PlatformReading>;
   /** The reports that wait for an administrator, and the news about a person's own. Absent, nobody gets notices about reports. */
@@ -259,6 +262,11 @@ export class Notifications {
     const review = type === 'work_item.ready_for_review';
     const following = Boolean(this.options.handedOffBy) && subscribers.some(entry => followsHandedOff(entry.preferences));
     if (following && type && movedOn.has(type)) this.store.clearHandedTransition(event.workItemId);
+    const ready = following && type === 'work_item.done' ? this.options.projects?.readyAfter(event.workItemId) : null;
+    if (ready) {
+      const facts = await this.factsFor(event.workItemId, cache);
+      return this.queue(await this.handers(event, facts, this.readersOf(facts, event.team)), `ready:${event.workItemId}`, readyProjectMessage(ready, this.options.baseUrl));
+    }
     const handed = following && (parked || review);
     if (!(outcome && wanted.has('budget')) && !(parked && (wanted.has('needs_you') || wanted.has('question'))) && !(review && wanted.has('review')) && !handed) return 0;
     const facts = await this.factsFor(event.workItemId, cache);
@@ -469,11 +477,12 @@ export class Notifications {
     return queued;
   }
 
-  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, or the report still waits or has news its reporter has not seen. What cannot be read counts as so. */
-  private async stillTrue({ message: { trigger, workItemId, runId, subject }, userId }: OutboxEntry): Promise<boolean> {
+  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, the report still waits or has news its reporter has not seen, or the project still waits for its next step. What cannot be read counts as so. */
+  private async stillTrue({ message: { trigger, workItemId, runId, subject, project }, userId }: OutboxEntry): Promise<boolean> {
     if (runId) return !this.store.hasTable('course_alerts') || this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND ended_at IS NULL LIMIT 1').get(runId) !== undefined;
     if (subject?.kind === 'permission') return !this.store.hasTable('linked_session_permissions') || (this.store.db.prepare('SELECT state FROM linked_session_permissions WHERE id=?').get(subject.requestId) as { state: string } | undefined)?.state === 'pending';
     if (subject) return this.reportStands(subject, userId);
+    if (project) return this.options.projects?.waits(project) ?? true;
     const states = waitingStates[trigger];
     if (!workItemId || !states || !this.options.ploeg) return true;
     const state = await this.options.ploeg.workItemFacts(workItemId, true).then(facts => facts.workItem.state, () => undefined);

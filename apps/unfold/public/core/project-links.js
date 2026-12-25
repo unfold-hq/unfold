@@ -135,6 +135,31 @@ export function nextStep({ detail: { project, mayEdit, started }, links, mayStar
   return started ? null : firstWork(project, links, mayStart);
 }
 
+const followed = new Set(['preparing', 'review', 'stopped']);
+
+function stepToFinish(model) {
+  const [first] = model.links.repositories;
+  if (model.links.unread || followed.has(first?.state)) return null;
+  const step = nextStep(model);
+  return step?.actions && step.actions !== checkAgain ? step : null;
+}
+
+/**
+ * The card on Now with the projects the person set going and did not finish, each with the one thing left to do.
+ * What an agent does for such a project, such as writing its guide, stands under "Handed off by you" instead.
+ * Empty when nothing is left to the person.
+ * @param {{ projects?: object[] } | null | undefined} data `GET /api/client-projects/unfinished`.
+ * @param {{ mayStart?: boolean }} [options]
+ * @returns {string}
+ */
+export function unfinishedCard(data, { mayStart = false } = {}) {
+  const rows = (data?.projects ?? []).flatMap(({ links, ...detail }) => {
+    const step = stepToFinish({ detail, links, mayStart });
+    return step ? [`<li class="now-unfinished-row"><div><p class="now-unfinished-step">${escape(step.title)}</p><p class="meta">${escape(detail.project.name)}</p></div>${button({ label: 'Continue', size: 'sm', href: `#projects/${detail.project.id}`, ariaLabel: `Continue with ${detail.project.name}: ${step.title}` })}</li>`] : [];
+  });
+  return rows.length ? card({ id: 'now-unfinished', title: rows.length > 1 ? 'Your projects are not ready yet' : 'Your project is not ready yet', body: `<ul class="now-unfinished">${rows.join('')}</ul>` }) : '';
+}
+
 const waits = { guide: 'Unfold hands the guide to an agent.', lists: 'Unfold links the List to the Team.', removing: 'Unfold takes it off the project.' };
 
 /** The Next step card of a project page, or '' while there is nothing to do or nothing read yet. `busy` names the step that runs since `busySince`. */
