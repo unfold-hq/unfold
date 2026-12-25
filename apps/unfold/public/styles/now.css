@@ -856,3 +856,11 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.now-bearing[data-tone="attention"] {
+  color: var(--attention-fg);
+}
+
+.now-bearing[data-tone="danger"] {
+  color: var(--danger-fg);
+}

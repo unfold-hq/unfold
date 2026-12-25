@@ -452,6 +452,14 @@ The live view (`work.live-view`) and the one-page Work Item (`work.unified`) sho
 * **The Course panel** ([`live/course.js`](../public/live/course.js)) says it in words: the percentage, whether the Run is drifting or coming back, the two lanes **Inside the lines** and **Moving forward**, and under **Problems on the way** each problem with how far off it was, its reason and its times. Its last line says who reads the work against the task, or that nobody does.
 * **After landing** the flight and the panel stay, with the average over the time that could be judged, the lowest moment and the problems of every Run.
 
+### Going off course
+
+A person who handed work off does not watch it, so a running agent that goes off course calls them ([ADR 0081](adrs/0081-a-running-agent-that-goes-off-course-calls-a-person.md)). [`core/course-alert.js`](../public/core/course-alert.js) says when, [`core/off-course.js`](../public/core/off-course.js) draws it:
+
+* **Now** opens with a **Going off course** card, one row per Run: the Work Item, how far it is on course, for how long, what is wrong in bold and what to do. **Look** opens the Work Item. The card is not there when nothing is wrong. Its rows count in the number next to Now, the tab title and the favicon dot, and a desktop notification says it once per Run. A running row says **On course 72 %** next to its Team and Role.
+* **The Work Item page**, classic and one-page, opens with a box that says the same with the measured fact, and with **See what it does** (the Run and its log), **Leave a note**, **Take control** where the person can, and **It is fine**.
+* **It is fine** removes both at once and keeps those problems quiet for the rest of the Run.
+
 ### Two tracks
 
 On the one-page Work Item (`work.unified`), when at least one Linked Session is on the Work Item, **Ploeg and people** sits above the Log, Result and Trace views ([`core/work-tracks.js`](../public/core/work-tracks.js), derived by [`core/session-tracks.js`](../public/core/session-tracks.js)). It reads as two tracks of one story on one time axis:

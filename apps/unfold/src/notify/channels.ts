@@ -118,7 +118,7 @@ export function outcomeOf(result: HttpResult, goneStatuses: readonly number[] = 
   return { kind: 'failed', reason: `http_${result.status}` };
 }
 
-const priorities: Record<string, number> = { needs_you: 4, question: 4, review: 4, sign_off: 3, budget: 4, test: 3 };
+const priorities: Record<string, number> = { needs_you: 4, question: 4, off_course: 4, review: 4, sign_off: 3, budget: 4, test: 3 };
 
 /**
  * ntfy: each person gets one topic on the configured server, named by Unfold with 128 random bits so nobody can guess

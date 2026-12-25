@@ -1816,6 +1816,10 @@ button.stream-bar:hover {
   gap: var(--space-1);
 }
 
+.work-off-course {
+  margin: 0 0 var(--space-3);
+}
+
 .work-run-notice {
   display: flex;
   align-items: center;

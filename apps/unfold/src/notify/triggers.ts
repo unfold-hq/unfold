@@ -3,7 +3,7 @@ import { findTaskProvider } from '../task-providers/index.ts';
 import { taskMention } from '../tracker-display.ts';
 
 /** What can notify a person. */
-export const triggerIds = ['needs_you', 'question', 'review', 'sign_off', 'budget'] as const;
+export const triggerIds = ['needs_you', 'question', 'off_course', 'review', 'sign_off', 'budget'] as const;
 export type TriggerId = typeof triggerIds[number];
 
 /** One trigger as the Notifications page lists it, with where Unfold detects it. */
@@ -13,6 +13,7 @@ export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string }
 export const triggers: readonly TriggerSpec[] = [
   { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale' },
   { id: 'question', label: 'A question or tool permission waits for you', detectedFrom: 'work_item.needs_human after a Shift closed question_for_person or with a question from Ploeg\'s check before the first Run, and a pending tool-permission request in your own agent session' },
+  { id: 'off_course', label: 'A running agent goes off course', detectedFrom: 'the course of every running Run, which Unfold reads once a minute while runs.course-alerts is on for its Team' },
   { id: 'review', label: 'A pull request is ready for review', detectedFrom: 'Ploeg audit action work_item.awaiting_review' },
   { id: 'sign_off', label: 'A Client Sign-off was recorded', detectedFrom: 'Unfold\'s Client Sign-off store' },
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },
@@ -39,6 +40,7 @@ export type NoticeTask = { mention: string; label: string; url: string | null };
 export type NoticeWorkItem = { id: string; title: string; provider?: string; externalId?: string; url?: string };
 
 const headlines: Record<Exclude<TriggerId, 'budget'>, string> = {
+  off_course: 'An agent goes off course',
   needs_you: 'A Work Item needs you',
   question: 'A question waits for you',
   review: 'A pull request is ready for review',
@@ -93,7 +95,17 @@ function webLink(value: string | undefined): string | null {
   try { const url = new URL(value ?? ''); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; }
 }
 
-const handedHeadlines: Record<'needs_you' | 'question' | 'review', string> = {
+/**
+ * The notice that a running agent goes off course: a fixed headline, the Work Item's number and title, and `what` is
+ * wrong in Unfold's own words. It never carries what the agent wrote or ran. Later notices about the same Run replace it.
+ */
+export function offCourseMessage(workItem: NoticeWorkItem, runId: string, what: string, handedOff: boolean, baseUrl?: string): NotificationMessage {
+  const message = workItemMessage('off_course', workItem, baseUrl);
+  return { ...message, body: `${what} · ${message.body}`, tag: `off_course-${runId}`, ...(handedOff ? { title: handedHeadlines.off_course, about: 'handed_off' as const } : {}) };
+}
+
+const handedHeadlines: Record<'needs_you' | 'question' | 'review' | 'off_course', string> = {
+  off_course: 'Work you handed off goes off course',
   needs_you: 'Work you handed off needs you',
   question: 'Work you handed off asks you a question',
   review: 'Work you handed off has a pull request ready',
