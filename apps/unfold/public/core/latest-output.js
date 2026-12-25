@@ -1,3 +1,5 @@
+import { wholeTexts } from './agent-text.js';
+
 /** What an agent does before its first output. */
 export const starting = 'Starting';
 const thinking = 'Thinking';
@@ -34,8 +36,9 @@ function what(entry, call) {
 export function latestOutput(entries, calls = new Map()) {
   const last = entries.at(-1);
   if (!last || last.kind === 'truncated') return null;
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index];
+  const whole = wholeTexts(entries);
+  for (let index = whole.length - 1; index >= 0; index -= 1) {
+    const entry = whole[index];
     const text = what(entry, calls.get(entry.toolCallId));
     if (text) return { at: last.at, what: text };
   }

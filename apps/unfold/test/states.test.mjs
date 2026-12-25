@@ -294,7 +294,7 @@ test('a rejected proposal reads as neutral Rejected, never a green Done, while i
 
 test('a Run cancelled before it started says so, and tiles say the same thing on Now and Insights', () => {
   assert.equal(unreportedOutcome({ startedAt: null, summary: 'cancelled: shift closed (budget exhausted)' }).label, 'Cancelled before it started');
-  assert.equal(unreportedOutcome({ startedAt: '2026-09-30T10:00:00Z', summary: 'cancelled: x' }).label, 'No outcome reported');
+  assert.equal(unreportedOutcome({ startedAt: '2026-09-30T10:00:00Z', summary: 'cancelled: work item withdrawn' }).label, 'Cancelled while it worked');
   assert.equal(unreportedOutcome({}).label, 'No outcome reported');
   assert.equal(tileDetail.queued(2), 'Waiting to start');
   assert.equal(tileDetail.running({ running: 1, pending: 1 }), '1 Run working · 1 waiting to start');

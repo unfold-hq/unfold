@@ -76,7 +76,7 @@ export function liveSentence(model) {
   const tone = healthTone(model.health);
   if (!model.transcriptKnown) return { head: `${role} is working.`, sub: warning ?? model.transcriptMissing ?? 'Open the Run to follow its calls.', tone };
   const kind = model.work?.label ? ` · ${model.work.label}` : '';
-  const doing = move ? [move.activity ? activityMeta(move.activity).label : '', moveWords(move.title)].filter(Boolean).join(': ') : '';
+  const doing = move ? [move.activity && move.activity !== 'other' ? activityMeta(move.activity).label : '', moveWords(move.title)].filter(Boolean).join(': ') : '';
   const head = !move ? `${role}${kind} is starting.` : doing ? `${role}${kind} · ${doing}` : `${role}${kind} is working.`;
   const trouble = model.lastTrouble;
   const sub = warning ?? (trouble ? `Ran into trouble at ${clock(trouble.at)}: ${trouble.title.toLowerCase()}.` : model.edits ? `${model.edits} ${model.edits === 1 ? 'file' : 'files'} changed so far.` : model.activity?.calls?.change ? 'Files changed through the shell; the count is not known.' : 'No file changed yet.');
