@@ -73,17 +73,19 @@ export function projectFileError(file) {
   return file.size > limits.bytes ? `${file.name}: The file is larger than 5 MiB. Keep it in the repository and name its path in the brief.` : '';
 }
 
-function workRow(entry) {
+function workRow(entry, namesRepository) {
   const url = safeUrl(entry.pullRequestUrl);
-  return `<li class="project-work-row"><a class="project-work-title" href="#work/${escape(entry.id)}">${escape(entry.title)}</a><span class="project-work-facts">${stateBadge(workItemState(entry.state))}<span class="meta">${entry.list ? `From ${escape(entry.list)}, ${timeAgo(entry.startedAt)}` : `Started ${timeAgo(entry.startedAt)} by ${escape(entry.startedBy)}`}</span>${url ? `<a class="meta" href="${escape(url)}" target="_blank" rel="noopener noreferrer">Pull request</a>` : ''}</span></li>`;
+  const repository = namesRepository && entry.repository ? `<span class="meta">${escape(entry.repository)}</span>` : '';
+  return `<li class="project-work-row"><a class="project-work-title" href="#work/${escape(entry.id)}">${escape(entry.title)}</a><span class="project-work-facts">${stateBadge(workItemState(entry.state))}<span class="meta">${entry.list ? `From ${escape(entry.list)}, ${timeAgo(entry.startedAt)}` : `Started ${timeAgo(entry.startedAt)} by ${escape(entry.startedBy)}`}</span>${repository}${url ? `<a class="meta" href="${escape(url)}" target="_blank" rel="noopener noreferrer">Pull request</a>` : ''}</span></li>`;
 }
 
-function workSection({ work, started, workError }) {
+function workSection({ project, work, started, workError }) {
+  const namesRepository = project.targets.length > 1;
   const older = started - work.length;
   const note = workError ? `<p class="meta">${escape(workError)}</p>` : older > 0 && work.length ? `<p class="meta">${escape(plural(older, 'more Work Item belongs', 'more Work Items belong'))} to this project: older work, or work of Teams you are not in.</p>` : '';
   const empty = started ? '' : '<p class="meta">Nothing yet.</p>';
   const hidden = started && !work.length && !workError ? '<p class="meta">The work of this project is done by Teams you are not in.</p>' : '';
-  return section({ id: 'project-work', title: 'Work', count: started || undefined, body: `${work.length ? `<ul class="project-work">${work.map(workRow).join('')}</ul>` : ''}${empty}${hidden}${note}` });
+  return section({ id: 'project-work', title: 'Work', count: started || undefined, body: `${work.length ? `<ul class="project-work">${work.map(entry => workRow(entry, namesRepository)).join('')}</ul>` : ''}${empty}${hidden}${note}` });
 }
 
 function removal(links) {

@@ -8,7 +8,7 @@ const repositories = [{ key: 'orders', owner: 'example', repo: 'order-service', 
 const file = fields => ({ id: 'pf-0123456789ab', name: 'terms.md', bytes: 1200, addedBy: 'Sam', addedAt: '2026-12-24T10:00:00Z', ...fields });
 const project = fields => ({ id: 'cp-0123456789ab', tenant: 'default', slug: 'payments', name: 'Payments', isDefault: false, goal: '', brief: '', targets: [], team: '', budgetUsd: null, files: [], createdAt: '2026-12-24T10:00:00Z', createdBy: 'Sam', updatedAt: '2026-12-24T11:00:00Z', updatedBy: 'Alex', ...fields });
 const detail = (fields, rest) => ({ project: project(fields), mayEdit: true, gives: '', work: [], started: 0, workError: '', ...rest });
-const work = { id: '109', title: 'Refund once', state: 'awaiting_review', team: 'delivery', pullRequestUrl: 'https://git.example.test/pulls/4', startedAt: '2026-12-24T11:00:00Z', startedBy: 'Sam', list: '' };
+const work = { id: '109', title: 'Refund once', state: 'awaiting_review', team: 'delivery', repository: 'example/order-service', pullRequestUrl: 'https://git.example.test/pulls/4', startedAt: '2026-12-24T11:00:00Z', startedBy: 'Sam', list: '' };
 const hostile = '"><img src=x onerror=alert(1)>';
 
 test('a repository reads as owner and name, and says why nothing can start there', () => {
@@ -62,6 +62,8 @@ test('work links to its page and pull request, says where it came from, and work
   assert.match(some, /Started [\s\S]* by Sam/);
   assert.match(some, /2 more Work Items belong to this project/);
   assert.match(projectDetail({ detail: detail({}, { work: [{ ...work, startedBy: '', list: 'Sprint 12' }], started: 1 }) }), /From Sprint 12, /);
+  assert.doesNotMatch(some, /example\/order-service/, 'one repository needs no name on every row');
+  assert.match(projectDetail({ detail: detail({ targets: ['orders', 'shop'] }, { work: [work], started: 1 }) }), /Refund once[\s\S]*example\/order-service/);
   assert.match(projectDetail({ detail: detail({}, { started: 2 }) }), /The work of this project is done by Teams you are not in/);
   assert.match(projectDetail({ detail: detail({}, { started: 1, workError: 'Ploeg could not be read.' }) }), /Ploeg could not be read\./);
   assert.doesNotMatch(projectDetail({ detail: detail({}, { work: [{ ...work, pullRequestUrl: 'javascript:alert(1)' }], started: 1 }) }), /javascript:/);

@@ -215,7 +215,7 @@ test('work started from a project carries its text, budget and files, shows on i
   assert.ok(started.body.projectFiles.failed[0].message);
 
   const shown = (await op('GET', `/${project.id}`)).body;
-  assert.deepEqual([shown.started, shown.work.map((entry: any) => [entry.id, entry.team, entry.startedBy]), shown.workError], [1, [['109', 'delivery', 'op']], '']);
+  assert.deepEqual([shown.started, shown.work.map((entry: any) => [entry.id, entry.team, entry.repository, entry.startedBy]), shown.workError], [1, [['109', 'delivery', 'example/order-service', 'op']], '']);
   assert.equal(shown.gives, offer.gives);
   const other = (await call(app, await person(app, 'other', 'operator'))('GET', `/${project.id}`)).body;
   assert.deepEqual([other.started, other.work], [1, []], 'work of a Team they are not in is left out');
