@@ -164,6 +164,7 @@ function findingLine(entry) {
 
 /**
  * The Findings card: every finding a reviewer raised by id with the writer's answer, findings left unanswered first.
+ * Fixed findings sit in a closed fold, so what is still open and the live view below stay in sight.
  * A shadow reviewer's findings sit in a closed fold, because Ploeg never briefs or answers them. '' when Ploeg sent
  * no findings, which is every ploegd before ADR-0121.
  */
@@ -175,9 +176,14 @@ export function findingsMarkup(detail) {
   const sorted = [...acting].sort((a, b) => order(a) - order(b));
   const missing = acting.filter(entry => entry.unanswered).length;
   const lead = missing ? `<p>${escape(`${missing} ${missing === 1 ? 'finding was' : 'findings were'} not answered by the writer that came after it.`)}</p>` : '';
-  const list = sorted.length ? `<ul class="work-checklist">${sorted.map(findingLine).join('')}</ul>` : `<p class="meta">${escape('Only the shadow reviewer raised findings.')}</p>`;
+  const isFixed = entry => !entry.unanswered && entry.answer?.status === 'fixed';
+  const open = sorted.filter(entry => !isFixed(entry));
+  const fixed = sorted.filter(isFixed);
+  const lines = entries => `<ul class="work-checklist">${entries.map(findingLine).join('')}</ul>`;
+  const settled = fixed.length ? ui.disclosure({ summary: `Fixed by the agent: ${fixed.length} of ${acting.length}`, plain: true, id: `work-findings-fixed-${detail.item.id}`, body: lines(fixed) }) : '';
+  const list = sorted.length ? `${open.length ? lines(open) : ''}${settled}` : `<p class="meta">${escape('Only the shadow reviewer raised findings.')}</p>`;
   const shadows = all.filter(entry => entry.shadow);
-  const fold = shadows.length ? ui.disclosure({ summary: `Shadow reviewer findings (${shadows.length}, recorded, never briefed)`, plain: true, id: `work-findings-shadow-${detail.item.id}`, body: `<ul class="work-checklist">${shadows.map(findingLine).join('')}</ul>` }) : '';
+  const fold = shadows.length ? ui.disclosure({ summary: `Shadow reviewer findings (${shadows.length}, recorded, never briefed)`, plain: true, id: `work-findings-shadow-${detail.item.id}`, body: lines(shadows) }) : '';
   return ui.card({ id: 'work-findings', region: true, title: 'Reviewer findings', icon: 'list', tone: missing ? 'attention' : undefined, level: 3, body: `${lead}${list}${fold}` });
 }
 
