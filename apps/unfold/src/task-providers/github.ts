@@ -93,4 +93,5 @@ export const github: TaskProviderAdapter = {
   list: (source, page, reading) => listPage(page, reading, { path: repositoryIssuePath(source), query: { page: String(page), per_page: '50', state: 'open', sort: 'updated', direction: 'desc' }, pageSize: 50, skip: isPullRequest }),
   read: (source, id, truncate, reading) => readOne(id, truncate, reading, `${repositoryIssuePath(source)}/${id}`),
   resolveReference: repositoryIssueReference,
+  ploegTaskId: candidate => candidate.kind === 'issue' && candidate.path.split('/').length === 2 ? `${candidate.path.replace('/', ':')}:${candidate.number}` : undefined,
 };

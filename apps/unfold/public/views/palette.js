@@ -158,8 +158,8 @@ const list = value => Array.isArray(value) ? value : [];
 
 /**
  * Every Work Item the tab has already loaded, one entry per id: the open detail, the Work lanes, the proposed
- * list, Now's groups (in `source.now.data`, then any older Now responses in `more`), the Runs list and the
- * Activity feed. The first source that names a field wins it. A Run that is running puts its Work Item in the
+ * list, Now's groups (in `source.now.data`, then any older Now responses in `more`), what a ticket was looked up
+ * to (`source.found.items`), the Runs list and the Activity feed. The first source that names a field wins it. A Run that is running puts its Work Item in the
  * `leased` state. Ids that are not Work Item ids are dropped.
  * @returns {{ id: string, title: string, team: string, state: string, externalId: string, provider: string, source: string, url: string, pullRequestUrl: string }[]}
  */
@@ -188,6 +188,7 @@ export function workItemIndex(source = {}, more = []) {
   for (const lane of Object.values(source.ploeg?.lanes || {})) for (const item of list(lane?.items)) add(item?.id, item);
   for (const item of list(source.ploegProposed?.items)) add(item?.id, item);
   for (const now of nows) for (const item of list(now.waiting)) add(item?.id, item);
+  for (const item of list(source.found?.items)) add(item?.id, item);
   const fromRun = (run, running) => add(run?.workItemId, { title: run?.workItemTitle, team: run?.team, externalId: run?.externalRef, state: running ? 'leased' : '' });
   for (const now of nows) for (const run of list(now.running)) fromRun(run, true);
   for (const now of nows) for (const run of list(now.recent)) fromRun(run, false);
@@ -451,6 +452,21 @@ function pastedReference(typed, entries) {
   return reference ? items.filter(entry => text(entry.externalId).toLowerCase() === reference) : [];
 }
 
+const pullRequestAddress = /\/(?:pulls?|merge_requests)\/[0-9]+/;
+const ticketShapes = [/^#?(?=[0-9a-z]*[a-z])(?=[0-9a-z]*[0-9])[0-9a-z]{6,12}$/i, /^[a-z][a-z0-9_]{1,9}-(?=[a-z]*[0-9])[0-9a-z]{1,12}$/i, /^[\w.-]+\/[\w.-]+#[0-9]{1,10}$/];
+
+/**
+ * The reference to a tracker task in `query` that Unfold's server can look up, or an empty string: a task's link, key
+ * or native id. The link of a pull request or of a page of Unfold is none.
+ */
+export function ticketReference(query) {
+  const typed = String(query ?? '').trim();
+  if (!typed || typed.length > 500 || /\s/.test(typed) || numberQuery(typed)) return '';
+  const url = addressOf(typed);
+  if (url) return pullRequestAddress.test(url.pathname) || url.pathname.length < 2 ? '' : typed;
+  return ticketShapes.some(shape => shape.test(typed)) ? typed : '';
+}
+
 function numberQuery(typed) { return (/^#?([1-9][0-9]{0,19})$/.exec(typed.replace(/\s+/g, ''))) || /^https?:\/\/[^\s#]+#work\/([1-9][0-9]{0,19})(?:\?\S*)?$/.exec(typed); }
 
 /**
@@ -460,8 +476,9 @@ function numberQuery(typed) { return (/^#?([1-9][0-9]{0,19})$/.exec(typed.replac
  * Work Item number (`105`, `#105` or a link to its page) always offers that Work Item first, by title when it is
  * loaded. A pasted link of a tracker task or a pull request finds the loaded Work Item it belongs to. Without
  * any match there is one `next` group that offers the Work page. `status` holds the state of the Work Item
- * search: `loading` shows a loading Work Items group when the query matched no page or command, and `offline` (no
- * Ploeg for this account) drops the number jump and the Work page.
+ * search: `loading` shows a loading Work Items group when the query matched no page or command, `found` lists the ids
+ * of the Work Items the typed ticket was looked up to, and `offline` (no Ploeg for this account) drops the number jump
+ * and the Work page.
  * @returns {{ id: string, label: string, note?: string, loading?: boolean, results: { entry: object, match: object }[] }[]}
  */
 export function searchPalette(query, entries, status = {}) {
@@ -475,7 +492,7 @@ export function searchPalette(query, entries, status = {}) {
     const match = matchEntry(typed, entry);
     if (match) scored.push({ entry, match, order });
   });
-  for (const entry of pastedReference(typed, entries)) if (!scored.some(result => result.entry === entry)) scored.push({ entry, match: noMatch, order: 0 });
+  for (const entry of [...pastedReference(typed, entries), ...entries.filter(entry => entry.itemId && status.found?.includes(entry.itemId) && entry.group === 'items')]) if (!scored.some(result => result.entry === entry)) scored.push({ entry, match: noMatch, order: 0 });
   const jump = status.offline ? null : numberQuery(typed);
   if (jump) {
     const known = scored.find(result => result.entry.itemId === jump[1]);
@@ -565,9 +582,14 @@ export function resultsMarkup(groups, active = 0, { singleKeys = true, mac = fal
   }).join('');
 }
 
-/** The note shown outside the listbox when a query matched nothing: what was searched and what search covers. */
-export function emptyMarkup(query, { offline = false } = {}) {
-  return emptyState({ icon: 'search', compact: true, title: `No matches for “${String(query ?? '').trim()}”`, body: `<p>${offline ? 'Search covers pages and commands.' : 'Search covers pages, commands and the Work Items this tab has loaded.'}</p>` });
+/**
+ * The note shown outside the listbox when a query matched nothing: what was searched and what search covers. `lookedUp`
+ * says that Ploeg was asked for the ticket in the query and holds no Work Item for it.
+ */
+export function emptyMarkup(query, { offline = false, lookedUp = false } = {}) {
+  const typed = String(query ?? '').trim();
+  if (lookedUp) return emptyState({ icon: 'search', compact: true, title: `No Work Item for “${typed}”`, body: '<p>No agent was given this task in the Teams you can see.</p>' });
+  return emptyState({ icon: 'search', compact: true, title: `No matches for “${typed}”`, body: `<p>${offline ? 'Search covers pages and commands.' : 'Search covers pages, commands and the Work Items this tab has loaded. Paste the link or id of a task to find older work.'}</p>` });
 }
 
 /** The notice from {@link searchNotice} as markup: a tinted icon, the sentence and, when it can help, a Retry button. */
@@ -578,6 +600,8 @@ export function noticeMarkup(notice) {
 
 const palette = { opener: null, again: null, query: '', active: 0, groups: [], results: [], statusTimer: null, wired: false };
 const nowCache = { data: null, error: null, loading: false, at: 0, generation: 0 };
+const lookup = { reference: '', items: [], error: null, loading: false, done: false, timer: null };
+const lookupDelay = 300;
 const scope = createScope();
 const firstSeen = new WeakMap();
 let pendingRoute = null;
@@ -585,7 +609,12 @@ let pendingRoute = null;
 const signedIn = () => (state.bootstrap ? scope.user : null);
 const offline = () => ['unconfigured', 'no-access'].includes(state.ploegStatus);
 
-function resetNowCache() { Object.assign(nowCache, { data: null, error: null, loading: false, at: 0, generation: nowCache.generation + 1 }); }
+function resetLookup(reference = '') {
+  clearTimeout(lookup.timer);
+  Object.assign(lookup, { reference, items: [], error: null, loading: Boolean(reference), done: false, timer: null });
+}
+
+function resetNowCache() { resetLookup(); Object.assign(nowCache, { data: null, error: null, loading: false, at: 0, generation: nowCache.generation + 1 }); }
 
 function seenAt(data) {
   if (!data) return 0;
@@ -644,7 +673,7 @@ function paletteContext() {
   const trusted = value => (user ? scope.trusted(value) : null);
   const page = trusted(state.now?.data);
   const { newest, older, error, missing } = newestNow({ page, pageAt: seenAt(page), cache: nowCache });
-  const items = workItemIndex({ now: { data: newest }, ploegDetail: trusted(state.ploegDetail), ploeg: trusted(state.ploeg), ploegProposed: trusted(state.ploegProposed), ploegRuns: trusted(state.ploegRuns), ploegFeed: trusted(state.ploegFeed) }, [older].filter(Boolean));
+  const items = workItemIndex({ now: { data: newest }, ploegDetail: trusted(state.ploegDetail), ploeg: trusted(state.ploeg), ploegProposed: trusted(state.ploegProposed), ploegRuns: trusted(state.ploegRuns), ploegFeed: trusted(state.ploegFeed), found: user ? lookup : null }, [older].filter(Boolean));
   const sessions = list(trusted(state.sessions));
   const sessionsShown = Boolean(user) && showsSessions();
   const reportsShown = readsReports();
@@ -671,14 +700,14 @@ function paletteContext() {
     singleKeys: singleKeysEnabled(),
     mac: isMac(),
     notifications: attention.status(),
-    status: { loading: nowCache.loading && !newest, error: nowCache.loading ? false : error, partial: missing, offline: offline() },
+    status: { loading: (nowCache.loading && !newest) || lookup.loading, error: lookup.error || (nowCache.loading ? false : error), partial: missing, offline: offline(), found: lookup.items.map(item => String(item.id)), lookedUp: lookup.done },
   };
 }
 
 function frameMarkup() {
   const hints = [[['↑', '↓'], 'Move'], [['↵'], 'Open'], [['Esc'], 'Close']].map(([keys, label]) => `<span class="palette-hint">${kbd(keys)}<span>${label}</span></span>`).join('');
-  const tip = offline() ? '' : '<span class="palette-footer-tip">Type a number to open that Work Item</span>';
-  return `<div class="palette-frame"><h2 id="palette-title" class="sr-only">Search and commands</h2><div class="palette-search">${icon('search', 'palette-search-icon')}<input id="palette-input" class="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-describedby="palette-help" aria-label="Search pages, commands and Work Items" placeholder="Search or jump to…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="button ghost icon-only sm palette-dismiss" type="button" data-action="palette-close" aria-label="Close search" title="Close" aria-keyshortcuts="Escape">${icon('x')}</button></div><div class="palette-notice" id="palette-notice" hidden></div><div class="palette-empty" id="palette-empty" hidden></div><div class="palette-results" id="palette-list" role="listbox" aria-label="Results" tabindex="-1"></div><div class="palette-footer" aria-hidden="true"><span class="palette-hints">${hints}</span>${tip}</div><p class="sr-only" id="palette-help">Type a page, command or Work Item title or number. Arrow keys choose a result, Enter opens it, Escape closes the search.</p><p class="sr-only" id="palette-status" role="status" aria-live="polite"></p></div>`;
+  const tip = offline() ? '' : '<span class="palette-footer-tip">Type a number or paste a task link to open its Work Item</span>';
+  return `<div class="palette-frame"><h2 id="palette-title" class="sr-only">Search and commands</h2><div class="palette-search">${icon('search', 'palette-search-icon')}<input id="palette-input" class="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-describedby="palette-help" aria-label="Search pages, commands and Work Items" placeholder="Search or jump to…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="button ghost icon-only sm palette-dismiss" type="button" data-action="palette-close" aria-label="Close search" title="Close" aria-keyshortcuts="Escape">${icon('x')}</button></div><div class="palette-notice" id="palette-notice" hidden></div><div class="palette-empty" id="palette-empty" hidden></div><div class="palette-results" id="palette-list" role="listbox" aria-label="Results" tabindex="-1"></div><div class="palette-footer" aria-hidden="true"><span class="palette-hints">${hints}</span>${tip}</div><p class="sr-only" id="palette-help">Type a page, a command, a Work Item title or number, or paste the link of a task. Arrow keys choose a result, Enter opens it, Escape closes the search.</p><p class="sr-only" id="palette-status" role="status" aria-live="polite"></p></div>`;
 }
 
 function announceResults(notice) {
@@ -715,11 +744,19 @@ function refreshResults({ keep = false } = {}) {
   const list = $('#palette-list');
   const input = $('#palette-input');
   if (!list || !input) return;
-  const context = paletteContext();
   const typed = palette.query.trim();
+  const reference = offline() || !signedIn() ? '' : ticketReference(typed);
+  if (reference !== lookup.reference) resetLookup();
+  const context = paletteContext();
   const status = typed ? context.status : {};
   const kept = keep ? palette.results[palette.active]?.entry.id : null;
-  palette.groups = searchPalette(palette.query, paletteEntries(context), status);
+  const entries = paletteEntries(context);
+  palette.groups = searchPalette(palette.query, entries, status);
+  if (reference && !lookup.reference && !palette.groups.some(group => group.id === 'items' && group.results.length)) {
+    askForTicket(reference);
+    status.loading = true;
+    palette.groups = searchPalette(palette.query, entries, status);
+  }
   palette.results = palette.groups.flatMap(group => group.results);
   const again = kept ? palette.results.findIndex(result => result.entry.id === kept) : -1;
   palette.active = again >= 0 ? again : firstEnabled();
@@ -731,7 +768,7 @@ function refreshResults({ keep = false } = {}) {
   if (palette.results.length) input.setAttribute('aria-activedescendant', `palette-option-${palette.active}`);
   else input.removeAttribute('aria-activedescendant');
   const empty = $('#palette-empty');
-  if (empty) { empty.hidden = matched; empty.innerHTML = matched ? '' : emptyMarkup(typed, { offline: context.status.offline }); }
+  if (empty) { empty.hidden = matched; empty.innerHTML = matched ? '' : emptyMarkup(typed, { offline: context.status.offline, lookedUp: context.status.lookedUp }); }
   const notice = searchNotice(palette.query, palette.groups, status);
   const band = $('#palette-notice');
   if (band) {
@@ -874,6 +911,24 @@ async function loadWorkItems(force = false) {
   }
 }
 
+function askForTicket(reference) {
+  resetLookup(reference);
+  lookup.timer = setTimeout(() => void findTicket(reference), lookupDelay);
+}
+
+async function findTicket(reference) {
+  const user = signedIn();
+  const current = () => lookup.reference === reference && signedIn() === user;
+  try {
+    const { items } = await api(`/api/ploeg/find?${new URLSearchParams({ reference })}`);
+    if (current()) Object.assign(lookup, { items: list(items), done: true });
+  } catch (error) {
+    if (current()) lookup.error = error.message || true;
+  } finally {
+    if (current()) { lookup.loading = false; if ($('#palette')?.open) refreshResults({ keep: true }); }
+  }
+}
+
 function closePalette(restore = true) {
   const dialog = $('#palette');
   if (!dialog?.open) return;
@@ -974,7 +1029,7 @@ function runEntry(element) {
   if (entry.run === 'single-keys') return toggleSingleKeys();
   if (entry.run === 'notify') return toggleNotifications();
   if (entry.run === 'copy-link') return copyLink();
-  if (entry.run === 'retry') { $('#palette-input')?.focus(); return loadWorkItems(true); }
+  if (entry.run === 'retry') { $('#palette-input')?.focus(); resetLookup(); return loadWorkItems(true); }
 }
 
 installAttention();

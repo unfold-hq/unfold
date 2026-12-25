@@ -88,6 +88,7 @@ import { McpEvents } from './mcp-events.ts';
 import { entitledRole, exchangedAccountId } from './oidc.ts';
 import { LinkedSessions, parseLinkedEvent } from './linked-sessions.ts';
 import { TaskReferenceResolver } from './linked-references.ts';
+import { findWorkItems, lookupLimits } from './work-item-lookup.ts';
 import { LinkedUsage, linkedWorkCharges, ploegRunUsage } from './linked-usage.ts';
 import { ploegTrackerReference } from './task-providers/index.ts';
 import { LinkedHandoff, handoffRoute as serveLinkedHandoff, isHandoffRoute } from './linked-handoff.ts';
@@ -1540,6 +1541,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             }
             if (path === '/api/ploeg/runs') return json(res, 200, sanitize(await ploeg.runs(user, { team: optional('team'), state: optional('state'), outcome: optional('outcome'), before: optional('before'), until: optional('until') }, fresh)));
             if (path === '/api/ploeg/events') return json(res, 200, sanitize(withNamedEvents(await ploeg.events(user, { team: optional('team'), before: optional('before'), until: optional('until') }, fresh))));
+            if (path === '/api/ploeg/find') {
+              const reference = url.searchParams.get('reference')?.trim() ?? '';
+              if (!reference || reference.length > lookupLimits.reference) fault(400, 'ploeg_filter', 'Give the id or the link of a tracker task.');
+              return json(res, 200, sanitize({ demo: ploeg.isDemo, items: await findWorkItems(user, reference, { trackerItems: (...task) => ploeg.trackerItems(...task), resolve: references.resolve }) }));
+            }
             if (path === '/api/ploeg/proposed') return json(res, 200, sanitize(await ploeg.proposed(user, fresh)));
             if (path === '/api/ploeg/now') {
               const now = await ploeg.now(user, fresh);
