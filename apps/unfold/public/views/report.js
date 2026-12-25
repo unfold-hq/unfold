@@ -7,7 +7,7 @@ import { browserName, buffers, captureScreen, privateRegions, rememberRequest } 
 import { applyReports, filing, markReportsSeen, refreshReports } from '../core/report-follow.js';
 import { claudeCodePrompt, reportChoices, stageLooks, workBrief, workPicture } from '../core/report-looks.js';
 import { api, uploadRefusal } from '../core/api.js';
-import { createAnnotation, markAround, markFrom, numberedMarks, pngWithin, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
+import { createAnnotation, enclosedBy, markAround, markFrom, numberedMarks, pngWithin, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
 import { hasMarkLines, withMarkLines, withoutEmptyMarkLines, withoutMarkNumber } from '../core/mark-lines.js';
 import { screenshotUrl } from '../core/report-desk.js';
 import { screenFields } from '../core/insight.js';
@@ -41,7 +41,9 @@ const pickable = 'a,button,input,select,textarea,summary,label,img,svg,canvas,h1
 const controls = 'a,button,summary,label,input,select,textarea,[role="button"],[role="tab"],[role="link"],[role="checkbox"],[data-action]';
 const roleNames = { a: 'link', button: 'button', input: 'field', select: 'menu', textarea: 'field', summary: 'disclosure', label: 'label', img: 'image', svg: 'icon', canvas: 'canvas', h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', p: 'text', li: 'list item', tr: 'row', td: 'cell', th: 'column header', dt: 'term', dd: 'value', pre: 'code', table: 'table', section: 'section', article: 'article', aside: 'panel', nav: 'navigation', header: 'header', figure: 'figure', div: 'part', span: 'part' };
 const parts = new Set(['section', 'article', 'aside', 'header', 'figure', 'li', 'div']);
+const landmarks = new Set(['section', 'article', 'aside', 'nav', 'header']);
 const headings = 'h1,h2,h3,h4';
+const namedAtOnce = 3;
 const similarDelayMs = 600;
 let current = null;
 let similarTimer = null;
@@ -81,27 +83,65 @@ function squish(value, max) {
 }
 
 /**
- * Names a page element for the report the way a person would: its role, its visible name and the section it sits in,
- * for example `button “Approve” in “Delivery gate”`. Text inside a `[data-private]` region is never used.
- * @param {Element} element
+ * An element the way a person would say it, `button “Approve”`, and the heading of the section it sits in. Text inside
+ * a `[data-private]` region is never used, and a part of the page without a heading or label of its own has no name:
+ * all its words after each other say nothing.
  */
-export function describeElement(element) {
+function nameAndPlace(element) {
   const tag = element.tagName.toLowerCase();
   const role = element.getAttribute('role') || roleNames[tag] || tag;
   const hidden = Boolean(element.closest('[data-private]'));
   const labelled = element.getAttribute('aria-labelledby')?.split(/\s+/).map(id => element.ownerDocument.getElementById(id)).filter(Boolean).map(words).join(' ');
   const field = /^(input|select|textarea)$/.test(tag) ? element.labels?.[0]?.textContent || element.getAttribute('placeholder') : '';
   const headed = parts.has(tag) ? element.querySelector(headings) : null;
-  const name = hidden ? '' : squish(element.getAttribute('aria-label') || labelled || field || element.getAttribute('title') || element.getAttribute('alt') || words(headed ?? element), 60);
+  const name = hidden ? '' : squish(element.getAttribute('aria-label') || labelled || field || element.getAttribute('title') || element.getAttribute('alt') || (headed || !landmarks.has(tag) ? words(headed ?? element) : ''), 60);
   const region = element.parentElement?.closest('section,article,aside,dialog,[role="region"]');
   const above = region && !region.closest('[data-private]') ? region.querySelector(headings) : null;
   const heading = above && above !== headed ? squish(words(above), 40) : '';
-  return squish(`${role}${name ? ` “${name}”` : ''}${heading && heading !== name ? ` in “${heading}”` : ''}`, 200);
+  return { name: `${role}${name ? ` “${name}”` : ''}`, place: heading !== name ? heading : '' };
+}
+
+/**
+ * Names a page element for the report: what it is, what it is called and the section it sits in, for example
+ * `button “Approve” in “Delivery gate”`.
+ * @param {Element} element
+ */
+export function describeElement(element) {
+  const { name, place } = nameAndPlace(element);
+  return squish(`${name}${place ? ` in “${place}”` : ''}`, 200);
+}
+
+/**
+ * Names everything one line was drawn round, for example `button “Copy link”, button “Close” and 2 more in “Runs”`.
+ * Without a section they share it says which part of the page holds them.
+ * @param {Element[]} elements
+ * @param {Element | null} [holder]
+ */
+export function describeElements(elements, holder = null) {
+  if (elements.length === 1 && !holder) return describeElement(elements[0]);
+  const all = elements.map(nameAndPlace);
+  const named = all.slice(0, all.length > namedAtOnce + 1 ? namedAtOnce : all.length).map(entry => squish(entry.name, 50));
+  const rest = all.length - named.length;
+  const items = rest ? [...named, `${rest} more`] : named;
+  const list = items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0];
+  const [place] = all.map(entry => entry.place);
+  const where = place && all.every(entry => entry.place === place) ? ` in “${place}”` : holder ? ` inside ${squish(nameAndPlace(holder).name, 60)}` : '';
+  return `${list}${where}`;
 }
 
 const samples = [[0.5, 0.5], [0.1, 0.2], [0.9, 0.2], [0.1, 0.8], [0.9, 0.8]];
 
-/** Whether the person sees any of an element: a part of the page can be scrolled under the top bar or out of its own frame. */
+/** The box of an element without what lies under a bar of Unfold, so a line round a button of the top bar never means the card scrolled away behind it. */
+function besideBars(element, { left, top, right, bottom }, bars) {
+  for (const bar of element.closest('dialog,[popover]') ? [] : bars) {
+    if (bar.element.contains(element) || element.contains(bar.element) || left >= bar.right || right <= bar.left) continue;
+    if (top >= bar.top && top < bar.bottom) top = bar.bottom;
+    if (bottom > bar.top && bottom <= bar.bottom) bottom = bar.top;
+  }
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+/** Whether the person sees any of an element: a part of the page can be scrolled out of its own frame. */
 function onScreen(element, box, width, height) {
   const [left, top] = [Math.max(box.left, 0), Math.max(box.top, 0)];
   const [w, h] = [Math.min(box.right, width) - left, Math.min(box.bottom, height) - top];
@@ -115,9 +155,10 @@ function snapshotTargets(exclude) {
   const width = document.documentElement.clientWidth;
   const height = document.documentElement.clientHeight;
   const found = [];
+  const bars = [...document.querySelectorAll('.app-topbar,.app-tabbar')].map(element => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { element, left, top, right, bottom }; }).filter(bar => bar.bottom > bar.top);
   for (const element of document.body.querySelectorAll(pickable)) {
     if (exclude.contains(element) || element.closest('dialog:not([open])')) continue;
-    const box = element.getBoundingClientRect();
+    const box = besideBars(element, element.getBoundingClientRect(), bars);
     if (box.width < 6 || box.height < 6 || box.bottom <= 0 || box.right <= 0 || box.top >= height || box.left >= width) continue;
     if (box.width * box.height > width * height * 0.5 || !onScreen(element, box, width, height)) continue;
     found.push({ element, x: box.left, y: box.top, w: box.width, h: box.height });
@@ -313,6 +354,9 @@ function placeText(at) {
 
 function regionWords(region) {
   const about = targetOf(current.targets.found, region, liftToControl);
+  const enclosed = enclosedBy(current.targets.found, region, liftToControl);
+  const roundOne = about && !about.inside && !(enclosed.length > 1 && enclosed.includes(about.target));
+  if (enclosed.length && !roundOne) return describeElements(enclosed.map(target => target.element), about?.inside ? about.target.element : null);
   if (about) return `${about.inside ? 'inside ' : ''}${describeElement(about.target.element)}`;
   const names = [...new Set(touchedBy(current.targets.found, region, liftToControl).map(target => describeElement(target.element)))];
   return names.length ? `next to ${names.join(' and ')}` : '';

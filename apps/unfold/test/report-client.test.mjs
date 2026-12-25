@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 globalThis.location ??= new URL('https://unfold.test/#now');
 const { buffers, clearBuffers, consoleLimit, holdSingleLines, inlineSvgPaint, neededInCopy, privateRegions, rememberConsole, rememberRequest, rememberRoute, requestLimit, trailLimit } = await import('../public/core/report-capture.js');
-const { arrowHead, markAround, markFrom, numberSpot, numberedMarks, spanned, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } = await import('../public/core/annotate.js');
+const { arrowHead, markAround, markFrom, numberSpot, numberedMarks, spanned, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy, enclosedBy } = await import('../public/core/annotate.js');
 const { hasMarkLines, withMarkLines, withoutEmptyMarkLines } = await import('../public/core/mark-lines.js');
 
 const publicDir = new URL('../public/', import.meta.url);
@@ -203,6 +203,22 @@ test('a circle names what it is drawn round, and in an empty spot the part of th
   assert.deepEqual(targetOf(targets, { x: 102, y: 104, w: 20, h: 20 }, target => (target === glyph ? button : undefined)), { target: button, inside: false }, 'a circle round the icon of a button names the button');
   assert.deepEqual(targetOf(targets, { x: 250, y: 200, w: 60, h: 40 }), { target: card, inside: true });
   assert.equal(targetOf(targets, { x: 500, y: 500, w: 40, h: 40 }), null);
+});
+
+test('one line round several things names each of them, in the order a person reads them', () => {
+  const header = { id: 'header', x: 0, y: 50, w: 1100, h: 120 };
+  const copy = { id: 'copy', x: 660, y: 70, w: 80, h: 28 };
+  const open = { id: 'open', x: 760, y: 71, w: 170, h: 28 };
+  const glyph = { id: 'glyph', x: 764, y: 78, w: 14, h: 14 };
+  const cancel = { id: 'cancel', x: 950, y: 69, w: 130, h: 28 };
+  const title = { id: 'title', x: 0, y: 80, w: 500, h: 30 };
+  const targets = [header, cancel, glyph, open, copy, title];
+  const lift = target => (target === glyph ? open : undefined);
+  const round = { x: 640, y: 55, w: 460, h: 60 };
+  assert.deepEqual(enclosedBy(targets, round, lift).map(target => target.id), ['copy', 'open', 'cancel']);
+  assert.deepEqual(enclosedBy(targets, { x: 762, y: 76, w: 20, h: 20 }, lift), [], 'the glyph alone is not the button it sits in');
+  assert.deepEqual(enclosedBy([copy, { ...copy, id: 'label' }], round), [copy], 'two things on the same spot count once');
+  assert.deepEqual(enclosedBy(targets, { x: 300, y: 140, w: 40, h: 20 }), [], 'an empty spot holds nothing');
 });
 
 test('a mark between two parts of a page names both, and one in a gap names what is next to it', () => {
