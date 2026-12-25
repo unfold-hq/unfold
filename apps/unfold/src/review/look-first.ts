@@ -143,6 +143,7 @@ export function lookFirst({ task, files, lines, ci, remarks: runs, rules, later 
   const code = known.filter(file => !rules.test(file.path) && !rules.doc(file.path) && file.status !== 'deleted');
   const big = known.length >= bigChange.files || (lines ?? 0) >= bigChange.lines;
   return [
+    ...(files?.length === 0 ? [point('empty', 'The pull request changes no file', 'Open it to see whether anything is there. If it is empty, there is nothing to review: close it, or start the work again.')] : []),
     ...said.filter(entry => entry.kind === 'tripwire'),
     ...(gone.length ? [point('tests_removed', `Removes ${plural(gone.length, 'test file', 'test files')}`, `Check that what ${gone.length === 1 ? 'it' : 'they'} covered is still tested.`, withPaths(gone))] : []),
     ...said.filter(entry => entry.kind !== 'tripwire'),
