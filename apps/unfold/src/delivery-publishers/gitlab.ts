@@ -1,7 +1,7 @@
 import { deliveryFailure } from '../trusted-candidate.ts';
 import { aiGeneratedLabel } from '../ai-marking.ts';
 import type { DeliveryPublisher, DeliveryPublisherAdapter, PublisherConfig } from './registry.ts';
-import { ForgeConnection, httpsRepository, publicationMarker, underAddress, type PublicationRecord, type PullRequestEvidence, type PushOutcome } from './shared.ts';
+import { ForgeConnection, changedFileAddress, httpsRepository, publicationMarker, underAddress, type PublicationRecord, type PullRequestEvidence, type PushOutcome } from './shared.ts';
 
 type GitLabMergeRequest = { iid: number; web_url: string; description: string | null; state: string; author?: { username?: string }; source_branch: string; target_branch: string; sha: string; source_project_id?: number; target_project_id?: number };
 
@@ -80,5 +80,6 @@ export const gitlabPublishing: DeliveryPublisherAdapter = {
   acceptsApiUrl: url => url.pathname.replace(/\/+$/, '').endsWith('/api/v4'),
   acceptsRepository: url => httpsRepository(url, true),
   accountRequest: (address, token) => ({ url: underAddress(address, '/api/v4/user'), headers: { 'private-token': token } }),
+  changedFileUrl: (pullRequestUrl, path) => changedFileAddress(pullRequestUrl, '/diffs#', 'sha1', path),
   create: (config, options) => new GitLabPublisher(config, options),
 };

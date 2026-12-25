@@ -8,12 +8,12 @@ import { ChannelRegistry, NtfyChannel, WebPushChannel, type NotificationChannel,
 import { SlackChannel, type SlackPermissions } from './slack.ts';
 import { TeamsChannel } from './teams.ts';
 import { NotifyError, followsHandedOff, parsePreferences, quietUntil, refuse, type Preferences } from './preferences.ts';
-import { defaultBudgetThresholds, type NotificationSettings } from './settings.ts';
+import { defaultBudgetThresholds, webPushSettings, type NotificationSettings } from './settings.ts';
 import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
+import { PlatformWatch, problemText, reliefText, unreadPlatform, type PlatformReading } from './platform.ts';
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
-import type { ConnectionHealth } from '../broken-connections.ts';
-import { brokenConnectionMessage, handedOffMessage, offCourseMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, workItemMessage, type NotificationMessage, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
 export { NotifyError };
 
@@ -32,7 +32,6 @@ const publicPrefix = '/api/notifications/channels/';
 const permissionCursor = 'linked-permissions';
 const signOffCursor = 'client-sign-offs';
 const offCourseCursor = 'course-alerts';
-const brokenConnectionsCursor = 'broken-connections';
 const movedOn = new Set(['run.finished', 'work_item.approved', 'work_item.handed_off', 'work_item.done']);
 
 /** What the notifier needs from Ploeg's operator API, in the consumer's scope. */
@@ -56,13 +55,15 @@ export type NotificationsOptions = {
    * work they handed off.
    */
   handedOffBy?: (workItem: { id: string; team: string; provider: string; externalId: string }, before: string) => string[];
+  /** The title of the first thing to look at in a Work Item's pull request, for a person who may read it; undefined when nothing stands out. */
+  lookFirst?: (user: User, workItemId: string) => Promise<string | undefined>;
   /** Whether a person may read a Work Item of `team` with `target`: its Team in their scope and its owner within their reach. */
   canRead: (user: User, team: string, target: TaskTarget | null) => boolean;
   /** Whether a person reads no Team at all, so no Work Item can reach them. */
   readsNoTeam?: (user: User) => boolean;
   ploeg?: NotifyPloeg;
-  /** Who may repair a connection, and how every connection fares now, read as that person. */
-  connections?: { manages(user: User): boolean; read(user: User): Promise<ConnectionHealth> };
+  /** Reads the platform as an administrator sees it. Absent, nobody gets notices about the platform. */
+  platform?: (user: User) => Promise<PlatformReading>;
   baseUrl?: string;
   demo?: boolean;
   /** Channels to register instead of ntfy, Web Push, Slack and Microsoft Teams from `settings`. */
@@ -84,7 +85,8 @@ const asksAQuestion = (event: PloegEvent, facts: WorkItemFacts | undefined) => r
  * trigger occurrence in a durable outbox, and delivers it outside the person's quiet hours, retrying with backoff.
  * It also tells who handed work off, and who chose it, when a running agent goes off course.
  * The person who handed a Work Item off gets one notice per transition, when it starts needing a person or its pull
- * request becomes ready, in place of the general notice for that event. A notice that waited, for quiet hours or a
+ * request becomes ready, in place of the general notice for that event. Administrators who asked for it are told when
+ * agents stop starting or a connection breaks, and when it works again. A notice that waited, for quiet hours or a
  * retry, is sent only while it is still true, and several from one night become one summary. In the demo it follows
  * nothing and sends nothing.
  */
@@ -95,18 +97,20 @@ export class Notifications {
   private readonly clock: () => number;
   private readonly thresholds: readonly number[];
   private readonly jobs: JobWorker;
+  private readonly watch: PlatformWatch;
   private timers: NodeJS.Timeout[] = [];
-  private busy = { follow: false };
+  private busy = { follow: false, platform: false };
   private stopped = false;
 
   constructor(store: Store, options: NotificationsOptions) {
     this.store = new NotifyStore(store);
     this.options = options;
     this.clock = options.clock ?? Date.now;
+    this.watch = new PlatformWatch(this.store);
     this.thresholds = options.settings?.budgetThresholds ?? defaultBudgetThresholds;
     const channels = options.channels ?? [
       new NtfyChannel(this.store, options.settings?.ntfy, options.transport),
-      new WebPushChannel(this.store, options.settings?.webPush, options.transport, process.env, this.clock),
+      new WebPushChannel(this.store, options.demo ? undefined : webPushSettings(options.settings, options.baseUrl), options.transport, process.env, this.clock),
       new SlackChannel(this.store, options.settings?.slack, { permissions: options.permissions, baseUrl: options.baseUrl, clock: this.clock }),
       new TeamsChannel(this.store, options.settings?.teams, options.transport),
     ];
@@ -126,7 +130,7 @@ export class Notifications {
   private log(event: string, fields: Record<string, unknown>): void { console.error(JSON.stringify({ level: 'warn', event, ...fields })); }
 
   /**
-   * Starts the sources every 15 seconds and prunes finished notices hourly. Notices are delivered by the application's
+   * Starts the sources every 15 seconds and the platform watch every minute, and prunes finished notices hourly. Notices are delivered by the application's
    * job worker; a service that made its own worker drains it every 5 seconds. Does nothing in the demo.
    */
   start(): void {
@@ -137,13 +141,14 @@ export class Notifications {
     };
     if (!this.options.jobs) every(5_000, () => this.dispatch());
     every(15_000, () => this.collect());
+    every(60_000, () => this.watchPlatform());
     every(3_600_000, async () => this.store.prune(new Date(this.clock() - retentionDays * 86_400_000).toISOString()));
   }
   /** Stops the loops. A send in flight finishes; a notice not yet settled is sent again after the next start. */
   stop(): void { this.stopped = true; if (!this.options.jobs) this.jobs.stop(); for (const timer of this.timers) clearInterval(timer); this.timers = []; }
 
   /** One round of every source and then of delivery; public so a test can drive it. */
-  async tick(): Promise<void> { await this.collect(); await this.dispatch(); }
+  async tick(): Promise<void> { await this.collect(); await this.watchPlatform(); await this.dispatch(); }
 
   /** Reads every source once. Idle while nobody chose a trigger, and always in the demo. */
   async collect(): Promise<void> {
@@ -151,7 +156,6 @@ export class Notifications {
     await this.collectPermissions();
     await this.collectSignOffs();
     await this.collectOffCourse();
-    await this.collectBrokenConnections();
     await this.followPloeg();
   }
 
@@ -233,6 +237,11 @@ export class Notifications {
     return found;
   }
 
+  private async hint(recipients: readonly Recipient[], workItemId: string): Promise<string | undefined> {
+    if (!recipients.length || !this.options.lookFirst) return undefined;
+    return this.options.lookFirst(recipients[0].user, workItemId).catch(error => { this.log('notify.look_first_failed', { workItem: workItemId, message: String(error?.message ?? error).slice(0, 200) }); return undefined; });
+  }
+
   private async fromPloeg(event: PloegEvent, cache: Map<string, WorkItemFacts | undefined>): Promise<number> {
     const subscribers = this.store.subscribers();
     const wanted = new Set(subscribers.flatMap(entry => entry.preferences.triggers));
@@ -262,11 +271,11 @@ export class Notifications {
       if (!repeat) this.store.setHandedTransition(event.workItemId, kind, event.id, this.now());
       const handers = await this.handers(event, facts, readers);
       for (const recipient of handers) covered.add(recipient.user.id);
-      if (!repeat) queued += this.queue(handers, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, handedOffMessage(trigger, item, this.options.baseUrl));
+      if (!repeat) queued += this.queue(handers, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, withLookFirst(handedOffMessage(trigger, item, this.options.baseUrl), review ? await this.hint(handers, event.workItemId) : undefined));
     }
     if (!wanted.has(trigger)) return queued;
     const others = (await this.recipients(trigger, readers)).filter(recipient => !covered.has(recipient.user.id));
-    return queued + this.queue(others, `${trigger}:ploeg-${event.id}`, workItemMessage(trigger, item, this.options.baseUrl));
+    return queued + this.queue(others, `${trigger}:ploeg-${event.id}`, withLookFirst(workItemMessage(trigger, item, this.options.baseUrl), review ? await this.hint(others, event.workItemId) : undefined));
   }
 
   /**
@@ -363,31 +372,64 @@ export class Notifications {
     return this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND rowid<? LIMIT 1').get(runId, rowid) !== undefined;
   }
 
-  /** Since when each broken connection has been broken, by its kind, as the last read found it. */
-  private brokenSince(): Record<string, string> { return JSON.parse(this.store.cursor(brokenConnectionsCursor) ?? '{}'); }
-
   /**
-   * Queues one `needs_you` notice per break to each administrator who chose that trigger, for every forge or tracker
-   * that stopped working. A connection that breaks again after a repair notifies again; one Ploeg did not answer for
-   * counts as neither broken nor repaired.
+   * Reads the platform once as each administrator who asked to be told, and queues what is news to them: a problem
+   * that lasted, and later that it is over. Each notice names only what that administrator's own reading shows. A
+   * problem nobody could be told, for want of a channel with a target, stays due. The notice that something works
+   * again goes only where the problem's notice arrived, and a problem that ended before its notice left, such as
+   * during quiet hours, tells nobody.
    */
-  async collectBrokenConnections(): Promise<number> {
-    const connections = this.options.connections;
-    if (!connections) return 0;
-    const administrators = await this.recipients('needs_you', user => connections.manages(user));
-    if (!administrators.length) return 0;
-    const { broken, unread } = await connections.read(administrators[0].user);
-    const known = this.brokenSince();
-    const since = Object.fromEntries([...unread.filter(kind => known[kind]), ...broken.map(entry => entry.kind)].map(kind => [kind, known[kind] ?? this.now()]));
-    this.store.setCursor(brokenConnectionsCursor, JSON.stringify(since), this.now());
-    return broken.reduce((queued, entry) => queued + this.queue(administrators, `connection:${entry.kind}:${since[entry.kind]}`, brokenConnectionMessage(entry, this.options.baseUrl)), 0);
+  async watchPlatform(): Promise<number> {
+    const read = this.options.platform;
+    if (this.options.demo || !read || this.busy.platform) return 0;
+    this.busy.platform = true;
+    let queued = 0;
+    try {
+      const views: { recipient: Recipient; reading: PlatformReading }[] = [];
+      for (const recipient of await this.recipients('platform', user => user.role === 'admin')) {
+        views.push({ recipient, reading: await read(recipient.user).catch((error: Error) => { this.log('notify.platform_unread', { message: String(error?.message ?? error).slice(0, 200) }); return unreadPlatform; }) });
+      }
+      if (!views.length) return 0;
+      const readings = views.map(view => view.reading);
+      const now = this.clock();
+      for (const news of this.watch.observe(readings, now)) {
+        let told = 0;
+        for (const { recipient, reading } of views) {
+          const own = news.problems.filter(problem => reading.problems.some(entry => entry.id === problem.id));
+          if (own.length) told += this.queue([recipient], news.key, platformMessage(problemText(own), news.key, this.options.baseUrl));
+        }
+        if (told) this.watch.told(news, now);
+        queued += told;
+      }
+      for (const relief of this.watch.settle(readings, now)) {
+        if (relief.all) this.store.dropWaiting(relief.toldIn, 'over', this.now());
+        for (const { recipient, reading } of views) {
+          const own = relief.ended.filter(entry => entry.problem.again && reading.verdict(entry.problem.id) === 'works');
+          if (!own.length) continue;
+          const message = platformMessage(reliefText(own), relief.toldIn, this.options.baseUrl, true);
+          for (const { channel, targetId } of this.store.arrived(recipient.user.id, relief.toldIn)) {
+            if (this.store.enqueue(recipient.user.id, channel, targetId, `${relief.toldIn}:over:${own.map(entry => entry.problem.id).join(',')}`, message, this.now())) queued++;
+          }
+        }
+      }
+    } finally { this.busy.platform = false; }
+    return queued;
   }
 
-  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, or the connection is still broken. What cannot be read counts as so. */
-  private async stillTrue({ trigger, workItemId, runId, subject, connection }: NotificationMessage): Promise<boolean> {
+  /**
+   * How many administrators a notice about the platform reaches now, whether `user` is one of them, and whether this
+   * installation offers them a channel; undefined for anyone but an administrator, and in the demo.
+   */
+  async platformAudience(user: User): Promise<{ told: number; you: boolean; possible: boolean } | undefined> {
+    if (this.options.demo || !this.options.platform || user.role !== 'admin' || !await this.options.enabled(user).catch(() => false)) return undefined;
+    const told = (await this.recipients('platform', entry => entry.role === 'admin')).filter(entry => entry.preferences.channels.some(id => entry.channels.has(id) && this.store.targets(entry.user.id, id).length));
+    return { told: told.length, you: told.some(entry => entry.user.id === user.id), possible: (await this.usable(user)).size > 0 };
+  }
+
+  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, or the Run is still off course. What cannot be read counts as so. */
+  private async stillTrue({ trigger, workItemId, runId, subject }: NotificationMessage): Promise<boolean> {
     if (runId) return !this.store.hasTable('course_alerts') || this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND ended_at IS NULL LIMIT 1').get(runId) !== undefined;
     if (subject?.kind === 'permission') return !this.store.hasTable('linked_session_permissions') || (this.store.db.prepare('SELECT state FROM linked_session_permissions WHERE id=?').get(subject.requestId) as { state: string } | undefined)?.state === 'pending';
-    if (connection) return connection in this.brokenSince();
     const states = waitingStates[trigger];
     if (!workItemId || !states || !this.options.ploeg) return true;
     const state = await this.options.ploeg.workItemFacts(workItemId, true).then(facts => facts.workItem.state, () => undefined);
@@ -400,9 +442,9 @@ export class Notifications {
    * longer true or that a newer one about the same Work Item says again.
    */
   private async stillWaiting(entry: OutboxEntry, preferences: Preferences, at: number): Promise<OutboxEntry[]> {
-    if (entry.message.trigger === 'test' || at - Date.parse(entry.createdAt) < recheckAfterMs) return [entry];
+    if (entry.message.trigger === 'test' || entry.message.trigger === 'platform' || at - Date.parse(entry.createdAt) < recheckAfterMs) return [entry];
     const wasHeld = (notice: OutboxEntry) => notice.attempts === 0 && notice.nextAt > notice.createdAt;
-    const fromQuiet = (notice: OutboxEntry) => notice.message.trigger !== 'test' && (wasHeld(notice) || quietUntil(preferences.quietHours, Date.parse(notice.createdAt)) !== null);
+    const fromQuiet = (notice: OutboxEntry) => notice.message.trigger !== 'test' && notice.message.trigger !== 'platform' && (wasHeld(notice) || quietUntil(preferences.quietHours, Date.parse(notice.createdAt)) !== null);
     const wanted = (notice: OutboxEntry) => notice.message.about !== 'handed_off' || followsHandedOff(preferences);
     const subjectOf = ({ message }: OutboxEntry) => message.workItemId ?? message.subject?.requestId ?? message.tag;
     const held = fromQuiet(entry) ? this.store.waiting(entry.targetId).filter(notice => fromQuiet(notice) && wanted(notice)) : [entry];
@@ -461,9 +503,9 @@ export class Notifications {
     if (!enabled) return { enabled: false, demo };
     const usable = await this.usable(user);
     return {
-      enabled: true, demo, triggers, readsNoTeam: this.options.readsNoTeam?.(user) ?? false,
+      enabled: true, demo, triggers: triggers.filter(trigger => !trigger.administrators || user.role === 'admin'), readsNoTeam: this.options.readsNoTeam?.(user) ?? false,
       preferences: this.store.preferences(user.id),
-      channels: this.registry.list().filter(channel => !channel.flag || usable.has(channel.id)).map(channel => ({ id: channel.id, label: channel.label, available: usable.has(channel.id), ...(usable.has(channel.id) ? channel.describe(user.id) : {}) })),
+      channels: this.registry.list().filter(channel => !channel.flag || usable.has(channel.id)).map(channel => ({ id: channel.id, label: channel.label, available: usable.has(channel.id), ...(usable.has(channel.id) ? channel.describe(user.id) : channel.missing ? { missing: channel.missing } : {}) })),
       recent: this.store.recent(user.id, 20).map(entry => ({ id: entry.id, trigger: entry.message.trigger, title: entry.message.title, body: entry.message.body, route: entry.message.route ?? null, channel: entry.channel, state: entry.state, attempts: entry.attempts, createdAt: entry.createdAt, updatedAt: entry.updatedAt, nextAt: entry.nextAt, lastError: entry.lastError })),
     };
   }

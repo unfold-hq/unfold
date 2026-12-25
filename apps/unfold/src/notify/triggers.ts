@@ -1,30 +1,32 @@
+import { createHash } from 'node:crypto';
 import { plainRedactedText } from '../redaction.ts';
 import { findTaskProvider } from '../task-providers/index.ts';
 import { taskMention } from '../tracker-display.ts';
-import { brokenConnectionWords } from '../../public/core/connection-words.js';
-import type { BrokenConnection } from '../broken-connections.ts';
 
 /** What can notify a person. */
-export const triggerIds = ['needs_you', 'question', 'off_course', 'review', 'sign_off', 'budget'] as const;
+export const triggerIds = ['needs_you', 'question', 'off_course', 'review', 'sign_off', 'budget', 'platform'] as const;
 export type TriggerId = typeof triggerIds[number];
 
-/** One trigger as the Notifications page lists it, with where Unfold detects it. */
-export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string };
+/** One trigger as the Notifications page lists it, with where Unfold detects it. Only administrators are offered an `administrators` trigger, and only they get its notices. */
+export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string; administrators?: true };
 
 /** Every trigger, in the order the Notifications page lists them. */
 export const triggers: readonly TriggerSpec[] = [
-  { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale, and for administrators a forge or tracker connection that stopped working' },
+  { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale' },
   { id: 'question', label: 'A question or tool permission waits for you', detectedFrom: 'work_item.needs_human after a Shift closed question_for_person or with a question from Ploeg\'s check before the first Run, and a pending tool-permission request in your own agent session' },
   { id: 'off_course', label: 'A running agent goes off course', detectedFrom: 'the course of every running Run, which Unfold reads once a minute while runs.course-alerts is on for its Team' },
   { id: 'review', label: 'A pull request is ready for review', detectedFrom: 'Ploeg audit action work_item.awaiting_review' },
   { id: 'sign_off', label: 'A Client Sign-off was recorded', detectedFrom: 'Unfold\'s Client Sign-off store' },
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },
+  { id: 'platform', label: 'Agents stop starting, or a connection breaks', detectedFrom: 'the Status report and the connected tools, read once a minute as the administrator who is told', administrators: true },
 ];
 
 /** The Work Item states in which a notice of a trigger is still true. A trigger that is not here tells what happened, which stays true. */
 export const waitingStates: Readonly<Partial<Record<TriggerId | 'test', readonly string[]>>> = { needs_you: ['needs_human', 'stale'], question: ['needs_human', 'stale'], review: ['awaiting_review'] };
 /** The triggers that interrupt a person: agents have stopped until somebody answers, or one spends time on the wrong thing. The others can wait until the person looks. */
-export const interrupts: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question', 'off_course']);
+export const interrupts: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question', 'off_course', 'platform']);
+/** Whether a notice interrupts a person. One that says a problem is over never does. */
+export const interrupting = (message: Pick<NotificationMessage, 'trigger' | 'over'>): boolean => interrupts.has(message.trigger) && !message.over;
 
 /** Whether `value` names a trigger. */
 export function isTrigger(value: unknown): value is TriggerId { return typeof value === 'string' && (triggerIds as readonly string[]).includes(value); }
@@ -37,10 +39,11 @@ export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: 
  * route without its `#` that shows the decision the notice is about; `url` is that route under the configured base URL,
  * or null without one. A notice queued before `route` existed has none. `about` is `handed_off` when the notice goes
  * to the person who handed the Work Item off, under their "work I handed off" choice instead of the trigger.
- * `workItemId` names the Work Item whose state the notice is about, `runId` the Run that is off course, and `connection`
- * the forge or tracker that stopped working, for a notice that is only true while it waits.
+ * `workItemId` names the Work Item whose state the notice is about, and `runId` the Run that is off course, for a notice that is
+ * only true while it waits.
+ * `over` marks the notice that says a problem with the platform is over.
  */
-export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off'; task?: NoticeTask; workItemId?: string; runId?: string; connection?: string };
+export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off'; task?: NoticeTask; workItemId?: string; runId?: string; over?: true };
 
 /** The tracker task a Work Item came from, as a notice carries it: how to name it (`ClickUp #86c0abc12`), the label of its link (`Open in ClickUp`) and its web address. */
 export type NoticeTask = { mention: string; label: string; url: string | null };
@@ -48,7 +51,7 @@ export type NoticeTask = { mention: string; label: string; url: string | null };
 /** The Work Item facts a notice may carry. */
 export type NoticeWorkItem = { id: string; title: string; team?: string; provider?: string; externalId?: string; url?: string };
 
-const headlines: Record<Exclude<TriggerId, 'budget'>, string> = {
+const headlines: Record<Exclude<TriggerId, 'budget' | 'platform'>, string> = {
   off_course: 'An agent goes off course',
   needs_you: 'A Work Item needs you',
   question: 'A question waits for you',
@@ -85,7 +88,7 @@ export function sameOriginLink(message: Pick<NotificationMessage, 'url' | 'route
  * and, for work a tracker holds, the task's name and link. A budget notice names the share used, never an amount.
  * Nothing else from the Work Item is carried.
  */
-export function workItemMessage(trigger: TriggerId, workItem: NoticeWorkItem, baseUrl?: string, share?: number): NotificationMessage {
+export function workItemMessage(trigger: Exclude<TriggerId, 'platform'>, workItem: NoticeWorkItem, baseUrl?: string, share?: number): NotificationMessage {
   const title = trigger === 'budget' ? `A Work Item used ${Math.round((share ?? 1) * 100)} % of its budget` : headlines[trigger];
   const name = noticeTitle(workItem.title);
   const task = noticeTask(workItem);
@@ -129,6 +132,11 @@ export function handedOffMessage(trigger: 'needs_you' | 'question' | 'review', w
   return { ...workItemMessage(trigger, { ...workItem, team: undefined }, baseUrl), title: handedHeadlines[trigger], about: 'handed_off' };
 }
 
+/** The review notice with where to look first in the change, in Unfold's own words: never a path, a diff or an agent's text. */
+export function withLookFirst(message: NotificationMessage, title: string | undefined): NotificationMessage {
+  return title ? { ...message, body: `Look first: ${title} · ${message.body}` } : message;
+}
+
 /** The notice for a tool-permission request in the person's own agent session. It never carries the tool or its arguments. */
 export function permissionMessage(sessionId: string, baseUrl?: string, requestId?: string): NotificationMessage {
   return {
@@ -137,10 +145,9 @@ export function permissionMessage(sessionId: string, baseUrl?: string, requestId
   };
 }
 
-/** The notice to an administrator that a forge or tracker stopped working, with a link to the page that repairs it. */
-export function brokenConnectionMessage(broken: BrokenConnection, baseUrl?: string): NotificationMessage {
-  const { title, consequence } = brokenConnectionWords(broken);
-  return { trigger: 'needs_you', title: noticeTitle(title), body: consequence, ...routed(baseUrl, (broken.href ?? '#settings/connections').replace(/^#/, '')), tag: `connection-${broken.kind}`, connection: broken.kind };
+/** The notice to an administrator about the platform: what stopped or works again, and a link to the page that says what to do. Both share the tag of `key`, so on a device the second replaces the first. */
+export function platformMessage(text: { title: string; body: string; route: string }, key: string, baseUrl?: string, over = false): NotificationMessage {
+  return { trigger: 'platform', title: text.title, body: text.body, ...routed(baseUrl, text.route), tag: `platform-${createHash('sha256').update(key).digest('hex').slice(0, 16)}`, ...(over ? { over } : {}) };
 }
 
 /** The test notice a person sends themselves from the Notifications page. */

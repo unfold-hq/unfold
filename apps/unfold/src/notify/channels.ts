@@ -5,8 +5,8 @@ import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import type { NotifyStore, Target } from './store.ts';
 import type { NtfySettings, WebPushSettings } from './settings.ts';
-import { interrupts, sameOriginLink, type NotificationMessage } from './triggers.ts';
-import { encryptPayload, validPublicKey, vapidAuthorization, vapidSigningKey, fromBase64Url, type VapidKeys } from './web-push.ts';
+import { interrupting, sameOriginLink, type NotificationMessage } from './triggers.ts';
+import { encryptPayload, generateVapidKeys, validPublicKey, vapidAuthorization, vapidSigningKey, fromBase64Url, type VapidKeys } from './web-push.ts';
 import { refuse } from './preferences.ts';
 
 /** What one attempt achieved: sent, worth retrying (with the receiver's `Retry-After`), refused for good, or the target is gone. */
@@ -33,6 +33,8 @@ export interface NotificationChannel {
   readonly label: string;
   /** Whether the deployment configured this channel, so people can choose it. */
   available(): boolean;
+  /** What an administrator does to offer a channel that is not available. */
+  readonly missing?: string;
   /** Called when a person turns the channel on, to create a target that needs no browser, such as an ntfy topic. */
   enable(userId: string, at: string): void;
   /** Delivers one notice to one of the person's targets. */
@@ -127,6 +129,7 @@ const ntfyPriority = { high: 4, usual: 3 };
 export class NtfyChannel implements NotificationChannel {
   readonly id = 'ntfy';
   readonly label = 'ntfy';
+  readonly missing = 'An administrator names an ntfy server in the configuration to offer it.';
   private readonly store: NotifyStore;
   private readonly settings: NtfySettings | undefined;
   private readonly transport: Transport;
@@ -143,7 +146,7 @@ export class NtfyChannel implements NotificationChannel {
   async send(message: NotificationMessage, target: Target): Promise<SendOutcome> {
     if (!this.settings) return { kind: 'failed', reason: 'not_configured' };
     const token = this.token();
-    const body = { topic: String(target.address.topic), title: message.title, message: message.body, tags: ['bell'], priority: interrupts.has(message.trigger) ? ntfyPriority.high : ntfyPriority.usual, ...(message.url ? { click: message.url } : {}), ...(message.task?.url ? { actions: [{ action: 'view', label: message.task.label, url: message.task.url }] } : {}) };
+    const body = { topic: String(target.address.topic), title: message.title, message: message.body, tags: ['bell'], priority: interrupting(message) ? ntfyPriority.high : ntfyPriority.usual, ...(message.url ? { click: message.url } : {}), ...(message.task?.url ? { actions: [{ action: 'view', label: message.task.label, url: message.task.url }] } : {}) };
     const result = await this.transport(new URL(`${this.settings.server}/`), { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, Buffer.from(JSON.stringify(body)), false);
     return outcomeOf(result);
   }
@@ -161,6 +164,7 @@ export class NtfyChannel implements NotificationChannel {
   }
 }
 
+const vapidSecret = 'notify:vapid';
 /** The most push subscriptions one person keeps; the oldest goes when a new browser subscribes. */
 export const maxPushSubscriptions = 10;
 
@@ -179,25 +183,38 @@ export function parseSubscription(raw: unknown): { endpoint: string; p256dh: str
 
 /**
  * Web Push: a browser subscribes through the service worker, and Unfold sends each notice encrypted for that
- * subscription (RFC 8291) with a VAPID signature (RFC 8292) from the keys in `publicKeyEnv` and `privateKeyEnv`.
+ * subscription (RFC 8291) with a VAPID signature (RFC 8292) from the keys in `publicKeyEnv` and `privateKeyEnv`, or
+ * from a key pair it makes once and keeps sealed in the store. A subscription belongs to the key it was made with, so
+ * making a pair forgets the subscriptions of an earlier one.
  * A subscription the push service answers 404 or 410 for is gone and deleted.
  */
 export class WebPushChannel implements NotificationChannel {
   readonly id = 'web-push';
   readonly label = 'Web Push';
+  readonly missing = 'It works once this installation has an https address in baseUrl, unless its configuration turns it off or its keys do not fit.';
   private readonly store: NotifyStore;
   private readonly settings: WebPushSettings | undefined;
   private readonly transport: Transport;
   private readonly env: NodeJS.ProcessEnv;
   private readonly clock: () => number;
   private checked: VapidKeys | null | undefined;
-  constructor(store: NotifyStore, settings: WebPushSettings | undefined, transport: Transport = httpTransport, env: NodeJS.ProcessEnv = process.env, clock: () => number = Date.now) {
-    this.store = store; this.settings = settings; this.transport = transport; this.env = env; this.clock = clock;
+  constructor(store: NotifyStore, settings: WebPushSettings | false | undefined, transport: Transport = httpTransport, env: NodeJS.ProcessEnv = process.env, clock: () => number = Date.now) {
+    this.store = store; this.settings = settings || undefined; this.transport = transport; this.env = env; this.clock = clock;
+  }
+  private ownKeys(): VapidKeys {
+    let kept: VapidKeys | undefined;
+    try { kept = this.store.store.getSecret<VapidKeys>(vapidSecret); } catch { kept = undefined; }
+    if (kept) return kept;
+    const made = generateVapidKeys();
+    this.store.store.setSecret(vapidSecret, made);
+    this.store.forgetTargets(this.id);
+    return made;
   }
   private keys(): VapidKeys | null {
     if (this.checked !== undefined) return this.checked;
-    const publicKey = this.settings ? this.env[this.settings.publicKeyEnv] : undefined;
-    const privateKey = this.settings ? this.env[this.settings.privateKeyEnv] : undefined;
+    if (this.settings && !this.settings.publicKeyEnv) return this.checked = this.ownKeys();
+    const publicKey = this.settings?.publicKeyEnv ? this.env[this.settings.publicKeyEnv] : undefined;
+    const privateKey = this.settings?.privateKeyEnv ? this.env[this.settings.privateKeyEnv] : undefined;
     try { this.checked = publicKey && privateKey && vapidSigningKey({ publicKey, privateKey }) ? { publicKey, privateKey } : null; }
     catch { this.checked = null; console.error(JSON.stringify({ level: 'warn', event: 'notify.vapid_invalid', message: 'The VAPID keys do not form a P-256 key pair; Web Push stays off.' })); }
     return this.checked;
@@ -211,7 +228,7 @@ export class WebPushChannel implements NotificationChannel {
     const payload = encryptPayload(Buffer.from(JSON.stringify({ title: message.title, body: message.body, url: sameOriginLink(message), tag: message.tag })), { p256dh: String(target.address.p256dh), auth: String(target.address.auth) });
     const headers = {
       authorization: vapidAuthorization(endpoint, this.settings.subject, keys, Math.floor(this.clock() / 1000)),
-      'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: interrupts.has(message.trigger) ? 'high' : 'normal',
+      'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: interrupting(message) ? 'high' : 'normal',
     };
     return outcomeOf(await this.transport(new URL(endpoint), headers, payload, true), [404, 410]);
   }

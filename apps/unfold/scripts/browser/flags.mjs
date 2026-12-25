@@ -90,7 +90,22 @@ async function onePageShowsTheTaskAndKeepsTheFlight({ origin, page, assert, scre
   assert.ok(await page.locator('.lv-unified .lv-fp-dip').count() > 0, 'a landed flight lost its dips');
   await screenshot('one-page-landed');
   await page.unroute(detail);
+  await typedNoteSurvivesALiveUpdate({ origin, page, assert, screenshot });
   await page.goto(`${origin}/#settings/labs`);
   await row.getByRole('button', { name: 'Default' }).click();
   await row.getByText(/The default/).waitFor();
+}
+
+async function typedNoteSurvivesALiveUpdate({ origin, page, assert, screenshot }) {
+  await page.goto(`${origin}/#work/102?lane=leased`);
+  const note = page.getByRole('textbox', { name: /The next Run starts with your note/ });
+  await note.fill('Keep the old rounding for invoices.');
+  await note.evaluate(element => { element.dataset.beforeUpdate = 'yes'; element.setSelectionRange(5, 8); });
+  await page.evaluate(() => document.querySelector('[data-action="ploeg-refresh"]').click());
+  await page.waitForFunction(() => !document.querySelector('[data-before-update]'));
+  assert.equal(await note.inputValue(), 'Keep the old rounding for invoices.', 'an update of the page threw away what a person was typing');
+  await screenshot('one-page-note');
+  await page.getByRole('button', { name: 'Leave note', exact: true }).click();
+  await page.locator('#toast').getByText(/demo/).waitFor();
+  await page.waitForFunction(() => document.querySelector('form[data-form="work-note"] textarea')?.value === '');
 }

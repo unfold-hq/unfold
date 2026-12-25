@@ -609,10 +609,10 @@ The notification channels the deployment offers (system ADR-0026). Absent, none.
 | `notifications.ntfy.server` | string |  | ntfy server URL. |
 | `notifications.ntfy.tokenEnv` | string |  | Environment variable holding the ntfy access token. |
 | `notifications.ntfy.topicPrefix` | string | `unfold-` | Prefix of each person's topic. |
-| `notifications.webPush` | object |  | Browser notifications through Web Push. |
+| `notifications.webPush` | object or boolean |  | Browser notifications through Web Push. Left out, Unfold offers them once baseUrl is an https address, with a key pair it makes itself and keeps in its store; false turns them off. |
 | `notifications.webPush.subject` | string |  | VAPID contact, mailto: or https: (RFC 8292). |
-| `notifications.webPush.publicKeyEnv` | string |  | Environment variable holding the VAPID public key. |
-| `notifications.webPush.privateKeyEnv` | string |  | Environment variable holding the VAPID private key. |
+| `notifications.webPush.publicKeyEnv` | string |  | Environment variable holding your own VAPID public key, with privateKeyEnv. Left out, Unfold makes a pair. |
+| `notifications.webPush.privateKeyEnv` | string |  | Environment variable holding your own VAPID private key. |
 | `notifications.slack` | object |  | Notifications and answers through a Slack app; refused in demo mode. |
 | `notifications.slack.tokenEnv` | string |  | Environment variable holding the bot token (xoxb-…). |
 | `notifications.slack.signingSecretEnv` | string |  | Environment variable holding the signing secret. |

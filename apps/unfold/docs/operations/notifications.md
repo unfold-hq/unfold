@@ -3,7 +3,7 @@ type: how-to
 audience: [owner, operator]
 owner: unfold
 last_verified: 2026-12-25
-verified_by: "On 2026-12-25 the re-check of a held notice, the summary after quiet hours, the two levels of urgency and the Team in a notice written with the implementation: src/notify/ (service.ts, triggers.ts, channels.ts, store.ts, teams.ts) and public/views/notifications.js; test/notifications.test.ts, test/notify-*.test.ts passed, and a real ntfy server received a working day's notices. On 2026-11-20 the default, the phone offer and the links rewritten with the implementation on branch feat/phone-notifications-open-the-decision: src/flag-registry.json, src/notify/triggers.ts, src/notify/channels.ts, public/sw.js, public/core/push-offer.js and public/views/now.js; test/api-notifications.test.ts, test/notifications.test.ts, test/push-offer.test.mjs and test/service-worker.test.mjs passed. The offer was not opened on a real phone and no notice went through a real push service. Before that, written with the implementation: src/notify/ (settings.ts, channels.ts, web-push.ts, slack.ts, teams.ts, service.ts, store.ts, triggers.ts, preferences.ts, handed-off.ts), public/sw.js and public/views/notifications.js. test/notify-web-push.test.ts reproduced the RFC 8291 section 5 message and verified the RFC 8292 section 2.4 token; test/notify-handed-off.test.ts covers notices about handed-off work and their dedupe; test/notifications.test.ts published to a local HTTP server standing in for ntfy; test/notify-slack-teams.test.ts drove local HTTP servers standing in for the Slack Web API and a Teams workflow. Slack and Teams request shapes were checked against docs.slack.dev and learn.microsoft.com on 2026-10-30. Not checked: a real ntfy server, delivery through a real browser push service, a real Slack workspace and a real Teams workflow."
+verified_by: "On 2026-12-25 the notices about the platform and Web Push without configuration were written with src/notify/platform.ts: test/notify-platform.test.ts passed, and on a kind cluster with a real GitLab and a real ntfy 2.17 server a test notice and the notices about the platform arrived. No notice went through a real browser push service, because that lab has no route to one. The same day the re-check of a held notice, the summary after quiet hours, the two levels of urgency and the Team in a notice written with the implementation: src/notify/ (service.ts, triggers.ts, channels.ts, store.ts, teams.ts) and public/views/notifications.js; test/notifications.test.ts, test/notify-*.test.ts passed, and a real ntfy server received a working day's notices. On 2026-11-20 the default, the phone offer and the links rewritten with the implementation on branch feat/phone-notifications-open-the-decision: src/flag-registry.json, src/notify/triggers.ts, src/notify/channels.ts, public/sw.js, public/core/push-offer.js and public/views/now.js; test/api-notifications.test.ts, test/notifications.test.ts, test/push-offer.test.mjs and test/service-worker.test.mjs passed. The offer was not opened on a real phone and no notice went through a real push service. Before that, written with the implementation: src/notify/ (settings.ts, channels.ts, web-push.ts, slack.ts, teams.ts, service.ts, store.ts, triggers.ts, preferences.ts, handed-off.ts), public/sw.js and public/views/notifications.js. test/notify-web-push.test.ts reproduced the RFC 8291 section 5 message and verified the RFC 8292 section 2.4 token; test/notify-handed-off.test.ts covers notices about handed-off work and their dedupe; test/notifications.test.ts published to a local HTTP server standing in for ntfy; test/notify-slack-teams.test.ts drove local HTTP servers standing in for the Slack Web API and a Teams workflow. Slack and Teams request shapes were checked against docs.slack.dev and learn.microsoft.com on 2026-10-30. Not checked: a real ntfy server, delivery through a real browser push service, a real Slack workspace and a real Teams workflow."
 ---
 
 # Get notified (ntfy, Web Push, Slack and Microsoft Teams)
@@ -12,19 +12,19 @@ Unfold can tell people when something waits for them, while Unfold is closed. It
 
 The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on their phone ([below](#the-offer-on-a-phone)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
 
-The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. Saving a channel turns them on; untick what you do not want.
+The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. An administrator also finds **Agents stop starting, or a connection breaks** ticked. Saving a channel turns them on; untick what you do not want.
 
 ## What tells a person
 
 | Trigger | When | Who is told |
 | --- | --- | --- |
 | A Work Item needs you | Ploeg records `work_item.needs_human` or `work_item.stale` | Everyone who can read the Team and reaches the Work Item's owner |
-| The same choice, for administrators: a connection broke | A forge or tracker connected from the screen needs a repair, such as a token the forge no longer accepts or a secret that is gone. Unfold asks Ploeg at most once a minute | Administrators who chose **A Work Item needs you**, once per break; again only when it breaks after a repair |
 | A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`, or with a question Ploeg asks before the first Run (its reason starts with `premise check:`); or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
 | A running agent goes off course | Unfold's own look at a running Run finds something a person should correct ([off-course alerts](live.md#off-course-alerts)): one notice per Run, and one more when it crosses a tripwire | Readers of the Work Item |
-| A pull request is ready for review | `work_item.awaiting_review` | Readers of the Work Item |
+| A pull request is ready for review, opening with [where to look first](../browser-ui.md#look-here-first) when something stands out | `work_item.awaiting_review` | Readers of the Work Item |
 | A Client Sign-off was recorded | A current Client Sign-off is stored | Readers of the Work Item |
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |
+| Agents stop starting, or a connection breaks | [The platform needs an administrator](#when-the-platform-needs-an-administrator) for three minutes, and again when it works | Administrators only, each for the Teams they see |
 | Work I handed off (**Notify me about work I started or handed off**, on unless turned off) | A Work Item the person handed off starts needing a person (`work_item.needs_human` or `work_item.stale`) or reaches `work_item.awaiting_review` | The people whose latest hand-off of it, through any channel, still stands and who read it; once per transition |
 
 "Readers" means people whose Teams include the Work Item's Team and, while `tenancy.enforce` is on, whose Tenant or Client membership reaches it (system ADR-0017).
@@ -32,6 +32,29 @@ The page shows the four moments that ask something of a person already ticked fo
 Everyone in a Team who chose a moment gets every notice of that moment, so the notice names the Team. The person who handed the work off gets their own headline instead ([below](#work-a-person-handed-off)). Somebody who is in no Team gets no notice about work; their Notifications page says so.
 
 A notice carries a fixed headline, the Work Item's number, its title with secrets masked, its Team, and a link into Unfold when `baseUrl` is set ([where a notice opens](#where-a-notice-opens)). For work a tracker holds it also names the task as its tracker shows it, such as `ClickUp #86c0abc12`, and carries the task's link: a second Slack button and Teams action (**Open in ClickUp**, named after the tracker), and an ntfy view action. A Web Push notice names the task in its body and opens the decision in Unfold. It never carries a price, a spend figure, a Ploeg reason, a note, a question's text or a tool's arguments. A budget notice names the share, not the amount.
+
+## When the platform needs an administrator
+
+The Status page and Settings › Connections show what stopped, but only to someone who looks. Once a minute Unfold reads both as each administrator who ticked **Agents stop starting, or a connection breaks** sees them, and tells them about:
+
+| Problem | Read from | Opens |
+| --- | --- | --- |
+| The agents of a Team do not start: its Runs fail one after another, or its tickets wait and no worker starts | "Do agents pick up tickets?" on Status, when it says **Stopped** | Status, with what to check |
+| The agents of a Team wait for budget: the Team reached its spend cap | The same row, when it says **Waiting for budget** | Status, with when it starts again |
+| Unfold cannot work with Ploeg: it does not answer, refuses Unfold's credential or has another version | Step 1 of Status | Status |
+| The model gateway does not answer | Step 2 of Status, when `litellm` is configured | Status |
+| New sessions cannot start: every machine is busy, or the workspace image cannot be downloaded | Step 3 of Status | Status |
+| GitHub, GitLab or ClickUp is no longer connected, or one of its accounts is not | The connection's state in Ploeg | The page that reconnects it |
+
+* **Only what lasts.** A problem is told after it lasted three minutes, so an upgrade, a restart or one failed check tells nobody. A Team whose tickets wait counts as stopped after ten minutes, so that notice comes after about thirteen.
+* **Once, and once when it is over.** The second notice ("The agents of delivery start again") goes only where the first one arrived, and on a device it replaces it. It is sent only when Unfold saw it work: a Team's agents started, Ploeg answered, the connection is active. A problem that ends without such proof, such as a Team that got no new ticket for a day, ends without a notice. So does one that ends before its notice left, for example during quiet hours, and a spend cap that resets.
+* **One cause, one notice.** While Ploeg or the gateway is down no Team is reported, and Runs that failed before it came back do not count afterwards. Teams that stop together share one notice.
+* **Quiet hours hold it.** What still stands when they end comes as its own notice with its own page, not inside [the summary of work](#how-delivery-behaves). An administrator who wants to be woken sets no quiet hours, or uses [Ploeg's alerts](../../../ploeg/docs/ops/alerts.md).
+* **Someone has to be told.** Status tells an administrator when nobody is, and how many are otherwise.
+
+Ploeg finds out that a forge or tracker connection lost its access when it uses it or at its hourly check, so that notice can come up to an hour late.
+
+These notices need Unfold itself. When Unfold or its machine is down, nothing in it can tell you: point an uptime check outside the cluster at `/readyz` of its public address, which needs no sign-in, and turn on [Ploeg's alerts](../../../ploeg/docs/ops/alerts.md) if you run Prometheus.
 
 ## Work a person handed off
 
@@ -53,17 +76,17 @@ The person's own view of what they handed off is the **Handed off by you** card 
 * A send that fails with a network error, 408, 429 or 5xx is retried after 30 seconds, 2 minutes, 10 minutes, 30 minutes, 2 hours and 6 hours, or later when the receiver sends `Retry-After`. Any other 4xx is final. A notice older than 24 hours is given up.
 * When a push service answers 404 or 410, the subscription has expired: Unfold deletes it and drops its waiting notices.
 * Quiet hours hold a notice until they end, in the person's time zone. Changing them or turning them off counts at once, also for the notices they hold. The test notice ignores them.
-* A notice that waited for a minute or more, for quiet hours or for a retry, is checked once more before it goes out. When the Work Item no longer waits for that (its pull request was merged, its question answered) or the tool prompt was answered, the agent is back on course or done, or the connection was repaired, Unfold drops the notice, and the page shows **Handled before it was sent**. Of several notices about one Work Item only the newest is sent. When Ploeg does not answer, Unfold sends the notice.
+* A notice that waited for a minute or more, for quiet hours or for a retry, is checked once more before it goes out. When the Work Item no longer waits for that (its pull request was merged, its question answered) or the tool prompt was answered, or the agent is back on course or done, Unfold drops the notice, and the page shows **Handled before it was sent**. Of several notices about one Work Item only the newest is sent. When Ploeg does not answer, Unfold sends the notice.
 * When more than two notices of one night still wait, the person gets one message instead: how many of each, then the first five, those that stopped agents on top. It opens **Now**, which lists them all.
 
 ### What interrupts
 
-Two moments mean agents stopped until somebody answers: a Work Item needs you, and a question or tool permission waits for you. A third means an agent spends its time on the wrong thing: it goes off course. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
+Three moments mean agents stopped until somebody acts: a Work Item needs you, a question or tool permission waits for you, and the platform needs an administrator. A fourth means an agent spends its time on the wrong thing: it goes off course. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off, the news that the platform works again and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
 * The demo follows nothing and sends nothing; the page says so.
 
 ## Configure the channels
 
-Add a `notifications` block to the configuration file. Each value that is a secret is named by an environment variable, never written in the file.
+Web Push needs no configuration: once `baseUrl` is an https address, which browsers ask for, Unfold makes a VAPID key pair, keeps it encrypted in its store and names `baseUrl` as its contact. The other channels, your own VAPID keys and the budget shares go in a `notifications` block of the configuration file. Each value that is a secret is named by an environment variable, never written in the file.
 
 ```json
 {
@@ -81,11 +104,14 @@ Add a `notifications` block to the configuration file. Each value that is a secr
 | `ntfy.server` | The ntfy server's base URL, http or https, without credentials |
 | `ntfy.tokenEnv` | Optional. The variable holding an ntfy access token (`tk_…`) that may publish to the topics. While it is named but empty, ntfy is unavailable |
 | `ntfy.topicPrefix` | Optional, default `unfold-`. Unfold appends 128 random bits per person |
-| `webPush.subject` | Your contact for push services, `mailto:` or `https:` |
-| `webPush.publicKeyEnv`, `webPush.privateKeyEnv` | The variables holding the VAPID key pair, base64url: the 65-byte public point and the 32-byte private scalar. A scalar written without its leading zero bytes, as `ECDH.getPrivateKey()` returns about one key in 256, is read as the same key. A pair whose halves do not match keeps Web Push off and logs `notify.vapid_invalid` |
+| `webPush` | Optional. Leave it out for the defaults above, or set `false` to offer no Web Push |
+| `webPush.subject` | Your contact for push services, `mailto:` or `https:`. On its own it replaces `baseUrl` as the contact and turns Web Push on without an https `baseUrl` |
+| `webPush.publicKeyEnv`, `webPush.privateKeyEnv` | Optional, together. The variables holding your own VAPID key pair, base64url: the 65-byte public point and the 32-byte private scalar. A scalar written without its leading zero bytes, as `ECDH.getPrivateKey()` returns about one key in 256, is read as the same key. A pair whose halves do not match keeps Web Push off and logs `notify.vapid_invalid` |
 | `budgetThresholds` | Up to five shares above 0 and at most 1 |
 
-Generate a VAPID key pair once and keep it: a new pair invalidates every browser subscription.
+A browser subscription belongs to the key pair it was made with. When Unfold's own pair is gone, such as after its store key was lost, it makes a new one and forgets the old subscriptions; each person presses **Subscribe this browser** again. The same goes for people when you change your own pair, or move between your own and Unfold's.
+
+Bring your own pair only when it must outlive Unfold's store. Generate it once and keep it:
 
 ```sh
 node -e "const e=require('node:crypto').createECDH('prime256v1');e.generateKeys();console.log('UNFOLD_VAPID_PUBLIC_KEY='+e.getPublicKey('base64url'));console.log('UNFOLD_VAPID_PRIVATE_KEY='+Buffer.from(e.getPrivateKey('hex').padStart(64,'0'),'hex').toString('base64url'))"
@@ -129,13 +155,13 @@ upstream-base-url: "https://ntfy.sh"
 
 ## Web Push in the browser
 
-**Subscribe this browser** registers `/sw.js`, asks the browser's permission and sends the subscription to Unfold. The browser's push service (Google, Mozilla or Apple) carries the message; it sees only ciphertext. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing.
+**Subscribe this browser** registers `/sw.js`, asks the browser's permission, sends the subscription to Unfold and turns Web Push on for the person, with the proposed moments when they chose nothing yet. The browser's push service (Google, Mozilla, Microsoft or Apple) carries the message; it sees only ciphertext. Unfold sends to the address the browser gave, over HTTPS on port 443, so a cluster that limits what Unfold's pod may reach has to allow the push services of the browsers people use. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing.
 
 ### The offer on a phone
 
 On a screen narrower than 720 px, the phone layout, Now offers notifications once, as a card at the top of the page and never as a browser prompt or dialog: "Get told on this phone when something waits for you", for work that needs you or asks you a question, an agent that goes off course and a pull request ready for your review ([`push-offer.js`](../../public/core/push-offer.js)). It shows only while the flag is on for the person, outside the demo, while they have chosen no channel, while the server has a channel configured and while the browser has not refused notifications.
 
-* **Turn on** asks the browser's permission, which the browser shows only after that tap, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review** to the person's choices, keeping what they chose before.
+* **Turn on** asks the browser's permission, which the browser shows only after that tap, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review**, for an administrator also **Agents stop starting, or a connection breaks**, to the person's choices, keeping what they chose before.
 * Where this browser cannot subscribe (Safari outside the Home Screen, or Web Push not configured but ntfy is), the button reads **Choose how** and opens **Settings › Notifications**.
 * **Not now** removes the card and sends nothing.
 
@@ -147,9 +173,10 @@ A notice opens the page that holds its decision, the deepest route the workbench
 
 | Notice | Opens |
 | --- | --- |
-| A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or the **Before you merge** checklist |
+| A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
-| A connection broke | The page that repairs it, such as `#settings/connections/gitlab` |
+| Agents stop starting, a spend cap, Ploeg, the gateway or the workspaces | `#status` |
+| A connection broke | Its page under Settings › Connections, which reconnects it |
 | The summary after quiet hours | `#now`, everything that waits |
 | The test notice | `#settings/notifications` |
 
@@ -157,7 +184,7 @@ ntfy, Slack and Teams carry the absolute link, so they need `baseUrl`. A Web Pus
 
 ## Personal data
 
-Preferences, the ntfy topic, Web Push subscriptions, the Slack link and Teams workflows are a person's personal data, and **Turn everything off** deletes them after the person confirms it. The Tenant export carries the preferences and the Slack link (workspace and member id); topics, subscriptions, Slack direct-message targets and Teams workflow URLs are secrets and stay out. The VAPID keys, the ntfy token, the Slack bot token and the Slack signing secret are deployment secrets and are never exported.
+Preferences, the ntfy topic, Web Push subscriptions, the Slack link and Teams workflows are a person's personal data, and **Turn everything off** deletes them after the person confirms it. The Tenant export carries the preferences and the Slack link (workspace and member id); topics, subscriptions, Slack direct-message targets and Teams workflow URLs are secrets and stay out. The VAPID keys, also the pair Unfold made, the ntfy token, the Slack bot token and the Slack signing secret are deployment secrets and are never exported.
 
 ## Slack
 

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { acceptedPreferences, offeredTriggers, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup } from '../public/core/push-offer.js';
+import { acceptedPreferences, momentsFor, offeredTriggers, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup } from '../public/core/push-offer.js';
 import { createPrefs } from '../public/core/prefs.js';
-import { ntfyAppLink, recentNotices } from '../public/views/notifications.js';
+import { ntfyAppLink, recentNotices, subscribedPreferences } from '../public/views/notifications.js';
 
 const view = (extra = {}) => ({
   enabled: true, demo: false,
@@ -114,4 +114,20 @@ test('Now asks for the browser permission only from the Turn on tap, never on lo
   assert.match(accept, /subscribeBrowser\(/, 'the permission prompt comes from subscribeBrowser, called by the Turn on action');
   const load = /async function loadOffer\(\) \{[\s\S]*?\n\}/.exec(now)?.[0] ?? '';
   assert.doesNotMatch(load, /subscribeBrowser|Notification/);
+});
+
+test('an administrator is offered the moment agents stop starting, and nobody else sees it', () => {
+  const administrators = [{ id: 'needs_you' }, { id: 'platform', administrators: true }];
+  assert.deepEqual(momentsFor(administrators), ['needs_you', 'question', 'off_course', 'review', 'platform']);
+  assert.deepEqual(momentsFor([{ id: 'needs_you' }]), offeredTriggers);
+  assert.deepEqual(acceptedPreferences({ channels: [], triggers: [] }, administrators).triggers, ['needs_you', 'question', 'off_course', 'review', 'platform']);
+  assert.match(pushOfferMarkup('push', { administrator: true }), /As an administrator you also hear when agents stop starting or a connection breaks/);
+  assert.doesNotMatch(pushOfferMarkup('push'), /administrator/);
+});
+
+test('subscribing a browser turns Web Push on, with the moments the page showed ticked, and keeps what was chosen', () => {
+  assert.deepEqual(subscribedPreferences({ preferences: { channels: [], triggers: [], quietHours: null }, triggers: [{ id: 'platform' }] }),
+    { channels: ['web-push'], triggers: ['needs_you', 'question', 'off_course', 'review', 'platform'], handedOff: true, quietHours: null });
+  assert.deepEqual(subscribedPreferences({ preferences: { channels: ['ntfy'], triggers: ['budget'], handedOff: false, quietHours: null }, triggers: [{ id: 'platform' }] }),
+    { channels: ['ntfy', 'web-push'], triggers: ['budget'], handedOff: false, quietHours: null });
 });
