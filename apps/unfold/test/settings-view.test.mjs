@@ -35,7 +35,7 @@ test('Settings shows three sections, and the pages of the section a person is in
   assert.match(nav('system', colleague).markup, /href="#settings\/environment" aria-current="page">Environment</);
   const workbench = nav('admin', administrator);
   assert.deepEqual(workbench.sections.map(([label]) => label), ['You', 'Connections', 'Workbench']);
-  assert.deepEqual(workbench.pages, ['Environment', 'Administration', 'Billing', 'Webhooks', 'SCIM provisioning'], 'Request intake needs its flag');
+  assert.deepEqual(workbench.pages, ['Environment', 'Administration', 'Billing', 'Webhooks', 'People', 'SCIM provisioning'], 'Request intake needs its flag');
   assert.match(workbench.markup, /href="#settings\/admin" aria-current="page">Administration</);
   assert.ok(nav('system', { admin: true, intake: true }).pages.includes('Request intake'));
 });

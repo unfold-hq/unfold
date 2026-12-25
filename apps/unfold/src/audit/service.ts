@@ -212,6 +212,7 @@ export class AuditTrail {
             user: userOf,
             inputs: () => inputs() ?? {},
             userByName: name => { const record = this.store.getUserByName(name); return record ? signedInUser(record) : undefined; },
+            userById: id => { const record = this.store.getUser(id); return record ? signedInUser(record) : undefined; },
             signedInByResponse: () => {
               const cookies = res.getHeader('set-cookie');
               const pair = (Array.isArray(cookies) ? cookies : [String(cookies ?? '')]).map(cookie => cookie.split(';')[0]).find(cookie => cookie.startsWith(`${auth.cookieName}=`) && cookie.length > auth.cookieName.length + 1);
