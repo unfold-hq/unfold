@@ -121,7 +121,7 @@ test('a steering message names the first Run that started after it, or none', ()
   assert.equal(lateSteer.flying.role, 'Builder', 'a message sent while a Run works goes to that Run');
 });
 
-test('steering opens only for a Work Item started in Unfold that is still open, and the intent bar says why not', () => {
+test('a Work Item started in Unfold takes a steering message, one from a tracker takes a note, and a closed one neither', () => {
   const unfold = workView(workInputOf('running', { origin: 'unfold' }));
   const tracker = workView(workInputOf('running', { origin: 'tracker' }));
   const landed = workView(workInputOf('landed', { origin: 'unfold' }));
@@ -129,7 +129,13 @@ test('steering opens only for a Work Item started in Unfold that is still open, 
   assert.match(intentBar(unfold), /data-form="work-steer"[^>]*data-session="session-/);
   assert.equal(tracker.canSteer, false);
   assert.doesNotMatch(intentBar(tracker), /data-form="work-steer"/);
-  assert.match(intentBar(tracker), /Steering reaches Work Items started in Unfold/);
+  assert.equal(tracker.canNote, true);
+  assert.match(intentBar(tracker), /value="steer" checked[^]*data-form="work-note" data-id="[^"]+"[^]*The agents read this[^]*<textarea[^>]*name="text"[^>]*maxlength="4096"[^]*Leave note/, 'the note form is what a person sees first');
+  assert.equal(unfold.canNote, false, 'one form per Work Item');
+  const reader = workView({ ...workInputOf('running', { origin: 'tracker' }), canOperate: false });
+  assert.doesNotMatch(intentBar(reader), /data-form="work-note"/);
+  assert.match(intentBar(reader), /Your role reads this Work Item/);
+  assert.match(intentBar(workView(workInputOf('review', { origin: 'tracker' }))), /No agent works on this now/);
   assert.equal(landed.canSteer, false);
   assert.match(intentBar(tracker), /data-form="work-ask"/, 'Asks stay open for any Work Item');
 });

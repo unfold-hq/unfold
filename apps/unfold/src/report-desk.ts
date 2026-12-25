@@ -3,6 +3,7 @@ import type { ReportContext, ReportImpact, ReportKind, ReportProgress } from './
 import type { Store, StoredReport, StoredReportDesk, StoredReportNote, StoredReportWork } from './store.ts';
 import type { User } from './types.ts';
 import { ReportError } from './report-error.ts';
+import type { WaitingReport } from './notify/report-notices.ts';
 
 const maxAnswer = 4000;
 const inboxLimit = 100;
@@ -41,6 +42,7 @@ const byReporter = (report: StoredReport, note: StoredReportNote): boolean => no
 const lastAt = (notes: StoredReportNote[]): string => notes.at(-1)?.at ?? '';
 const ended = (work: StoredReportWork): boolean => work.state === 'done' || work.fix?.merged === true;
 const over = (work: StoredReportWork): boolean => ended(work) || work.state === 'withdrawn';
+const closedByTime = ({ desk, notes }: DeskState): boolean => Boolean(desk.closedAt && desk.work && ended(desk.work) && lastAt(notes) <= desk.work.changedAt && Date.parse(desk.closedAt) - Date.parse(desk.work.changedAt) >= quietMs);
 
 /** Whether a report is answered in Unfold itself, because no tracker holds it. */
 export const keptInUnfold = (report: Pick<StoredReport, 'status'>): boolean => report.status === 'kept' || report.status === 'failed';
@@ -69,12 +71,14 @@ function workWords(work: StoredReportWork): Pick<ReportProgress, 'stage' | 'word
 /**
  * Where a report no tracker took stands, in words for its reporter, or for someone who `administers` this Unfold and so
  * is the one it waits for. `changedAt` is the latest thing worth telling the reporter: an answer, that it became work,
- * that the work ended, or that someone closed the report.
+ * that the work ended, or that someone closed the report. A report Unfold closed because nobody wrote for two weeks is
+ * no news.
  */
-export function deskProgress(report: StoredReport, { desk, notes }: DeskState, administers = false): ReportProgress {
+export function deskProgress(report: StoredReport, state: DeskState, administers = false): ReportProgress {
+  const { desk, notes } = state;
   const answers = notes.filter(note => !byReporter(report, note));
   const work = desk.work;
-  const news = [lastAt(answers), desk.closedAt, work?.startedAt, work && over(work) ? work.changedAt : undefined].filter((value): value is string => Boolean(value)).sort().at(-1);
+  const news = [lastAt(answers), closedByTime(state) ? undefined : desk.closedAt, work?.startedAt, work && over(work) ? work.changedAt : undefined].filter((value): value is string => Boolean(value)).sort().at(-1);
   const progress = (stage: ReportProgress['stage'], words: string): ReportProgress => ({ stage, words, ...(news ? { changedAt: news } : {}) });
   if (desk.outcome === 'done') return progress('fixed', 'Done');
   if (desk.outcome === 'declined') return progress('not-planned', 'Will not happen');
@@ -131,10 +135,19 @@ export class ReportDesk {
     return { desk: this.store.reportDesk(id), notes: this.store.reportNotes(id) };
   }
 
+  private waitingOf(reports: StoredReport[]): { report: StoredReport; since: string }[] {
+    return reports.flatMap(report => { const since = waitsSince(report, this.state(report.id)); return since ? [{ report, since }] : []; }).sort((a, b) => a.since.localeCompare(b.since));
+  }
+
+  /** The reports somebody still has to act on, the longest wait first, as the notifier reads them. */
+  waiting(): WaitingReport[] {
+    return this.waitingOf(this.store.keptReports(inboxLimit)).map(({ report, since }) => ({ id: report.id, title: report.title, reporterId: report.userId, since, blocks: report.body.impact === 'blocks' }));
+  }
+
   /** How many reports no tracker took there are, how many wait for someone, and the three that wait longest. */
   counts(user: User): DeskCounts {
     const reports = this.store.keptReports(inboxLimit);
-    const waiting = reports.flatMap(report => { const since = waitsSince(report, this.state(report.id)); return since ? [{ report, since }] : []; }).sort((a, b) => a.since.localeCompare(b.since));
+    const waiting = this.waitingOf(reports);
     return {
       waiting: waiting.length, total: reports.length,
       next: waiting.slice(0, 3).map(({ report, since }) => ({ id: report.id, title: report.title, reporter: this.reporter(report), mine: report.userId === user.id, ...(report.body.impact ? { impact: report.body.impact as ReportImpact } : {}), waitingSince: since })),

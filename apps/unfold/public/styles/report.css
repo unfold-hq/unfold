@@ -565,6 +565,29 @@
   color: var(--text-muted);
 }
 
+.report-tell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+.report-tell > span {
+  flex: 1 1 14rem;
+}
+
+.report-follow[data-chosen] {
+  outline: none;
+  box-shadow: inset 3px 0 0 var(--accent-solid);
+}
+
 .report-follow-actions {
   display: flex;
   flex-wrap: wrap;
