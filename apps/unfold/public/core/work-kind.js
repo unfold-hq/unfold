@@ -27,7 +27,8 @@ const words = Object.freeze([
   ['tests', /\b(tests?|test job|coverage|ci job|pipeline)\b/i],
 ]);
 
-const deliveries = new Set(['pr_opened', 'pr_updated']);
+/** The outcomes of a Run that left a change on the forge. */
+export const deliveries = new Set(['pr_opened', 'pr_updated']);
 
 /**
  * Whether an earlier Run of the Work Item delivered a change before this one started.

@@ -33,8 +33,8 @@ export const checkFadeSeconds = 600;
 /** How far off course a signal is that is on at Watch or not at all, and one a judge or a rule put at Watch. */
 export const watchLevel = 50;
 
-/** The signals, in the order a reason lists them; on a tie of the worst health the first one decides. The five after `time` judge a Run against its Work Kind's expectations (RFC-0009) and appear only when Unfold knows its Activities. */
-export const healthSignals = Object.freeze(['tripwire', 'quiet', 'pace', 'time', 'out_of_role', 'order', 'first_change', 'overstay', 'churn', 'checks', 'budget', 'repeat']);
+/** The signals, in the order a reason lists them; on a tie of the worst health the first one decides. The seven after `time` judge a Run against its Work Kind's expectations (RFC-0009) and appear only when Unfold knows its Activities. */
+export const healthSignals = Object.freeze(['tripwire', 'quiet', 'pace', 'time', 'out_of_role', 'failing_ship', 'order', 'bent_test', 'first_change', 'overstay', 'churn', 'checks', 'budget', 'repeat']);
 
 /** How each health reads: a label, an existing tone, a glyph and an example of its reason line. Never colour alone. */
 export const healthStates = Object.freeze(Object.fromEntries(Object.entries({
@@ -195,6 +195,8 @@ function tripwireSignal(entries, state, tripwires, allowedHosts, now) {
 
 const pinnedWord = (work, setting) => work.expectations.pinned?.includes(setting) ? 'set for this Team' : 'default';
 
+const filesNamed = paths => { const names = [...new Set(paths.map(path => path.split('/').at(-1)))]; return names.length > 1 ? `${names[0]} and ${names.length - 1} more` : names[0]; };
+
 function expectationSignals(work, now) {
   if (!work?.tally || !work.expectations) return [];
   const { tally, expectations: expect, label } = work;
@@ -204,12 +206,18 @@ function expectationSignals(work, now) {
     const changed = tally.calls.change;
     out.push(changed >= 2 ? signal('out_of_role', 'off_track', `This ${label} Run changed files ${changed} times; a review changes none`) : changed === 1 ? signal('out_of_role', 'watch', `This ${label} Run changed a file; a review changes none`) : signal('out_of_role', 'on_track', 'changed nothing, as a review should'));
   }
+  if (expect.verifyBeforeShip && tally.failingShip) out.push(signal('failing_ship', 'watch', `${capital(tally.failingShip.rule)} while its last test run had failed`, watchLevel / (tally.failingShip.push ? 100 : 200)));
   if (expect.verifyBeforeShip && tally.unverifiedShip) {
     const ship = tally.unverifiedShip;
     const age = since(ship.at);
     const said = `${capital(ship.rule)} after its last change with no test run in between`;
     out.push(age >= checkFadeSeconds ? signal('order', 'on_track', `shipped ${minutes(age)} min ago without a test run`) : { ...signal('order', 'watch', said, faded(age, ship.push ? watchLevel : watchLevel / 2)), said });
   } else if (expect.verifyBeforeShip && tally.firstChangeAt !== null) out.push(signal('order', 'on_track', 'tested after its last change before shipping'));
+  const bentFor = tally.bentTest ? since(tally.bentTest.at) : Infinity;
+  if (bentFor < checkFadeSeconds) {
+    const said = `Its tests failed, it changed only ${filesNamed(tally.bentTest.paths)}, and then they passed`;
+    out.push({ ...signal('bent_test', 'watch', said, faded(bentFor, watchLevel / 2)), said });
+  }
   if (expect.firstChangeMinutes) {
     const limit = expect.firstChangeMinutes * 60;
     const waited = since(tally.firstAt);

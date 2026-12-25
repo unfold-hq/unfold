@@ -45,6 +45,13 @@ test('an agent that says it works outside its task drops to 50 % at that moment 
   assert.deepEqual([ended.open, ended.reason], [true, course.lowest.reason], 'a finished Run does not say how long ago something was, because nobody can tell from when');
 });
 
+test('a remark that had almost faded when the Run ended reads as gone, and as easing while it still works', () => {
+  const input = { item, entries: steady(21), checks: [offBrief(12)], now: at(21.5) };
+  assert.equal(problemOf(runCourse({ ...input, run: run() }), 'off_brief').trend, 'easing');
+  const ended = problemOf(runCourse({ ...input, run: landed(21.5) }), 'off_brief');
+  assert.deepEqual([ended.open, ended.trend, ended.level, ended.peak, ended.to], [false, 'gone', 0, 50, at(21.5)]);
+});
+
 test('while a Run works, each problem says whether it is new, getting worse or easing, and only its own lane drops', () => {
   const entries = steady(12);
   const fresh = runCourse({ item, run: run(), entries, checks: [offBrief(12)], now: at(12.2) });
@@ -110,6 +117,25 @@ test('every signal and every progress check has words and a lane, and every tren
   const lines = courseLanes.find(lane => lane.key === 'lines').problems;
   for (const key of lines) assert.ok(problemLabels[key] || progressChecks.some(check => check.key === key), key);
   assert.deepEqual(Object.keys(trendWords), ['new', 'worse', 'easing', 'steady', 'gone', 'open']);
+});
+
+test('the transcript tail reads how a test run ended, and which file a change touched when the agent says that late', () => {
+  const shell = (minutes, id, input, output) => [{ at: iso(minutes), kind: 'tool_call', toolCallId: id, toolKind: 'execute', input }, { at: iso(minutes + 0.1), kind: 'tool_output', toolCallId: id, text: output }];
+  const lateEdit = (minutes, id, path) => [{ at: iso(minutes), kind: 'tool_call', toolCallId: id, toolKind: 'edit', status: 'pending' }, { at: iso(minutes + 0.2), kind: 'tool_call', toolCallId: id, toolKind: 'edit', status: 'completed', paths: [path] }];
+  const read = entries => inOrder(entries).reduce(tailAdd, transcriptTail()).tally;
+  const until = [...lateEdit(1, 'a', 'src/invoice.js'), ...shell(2, 'b', 'npm test', '✔ a cart adds up'), { at: iso(2.3), kind: 'tool_output', toolCallId: 'b', text: '# pass 4\n# fail 1' }];
+  assert.equal(read(until).testsFailedAt, at(2.3));
+  assert.deepEqual(read([...until, ...lateEdit(3, 'c', 'test/invoice.test.js'), ...shell(4, 'd', 'npm test', '# pass 5\n# fail 0')]).bentTest, { at: at(4.1), paths: ['test/invoice.test.js'] });
+  assert.equal(read([...until, ...lateEdit(3, 'c', 'src/invoice.js'), ...shell(4, 'd', 'npm test', '# pass 5\n# fail 0')]).bentTest, null);
+  assert.equal(read([...until, ...shell(3, 'c', 'cat notes.txt', '# pass 5\n# fail 0')]).testsFailedAt, at(2.3), 'only a test run says how the tests went');
+});
+
+test('a push with failing tests costs the lane Inside the lines and is still there when the Run ends', () => {
+  const entries = inOrder([call(1, 'src/date.js'), { ...call(2, 'npm test', 'execute') }, { at: iso(2.5), kind: 'tool_output', toolCallId: 'c2', text: 'Tests: 1 failed, 4 passed, 5 total' }, call(3, 'git push', 'execute')]);
+  const course = runCourse({ item: { title: 'fix: the date' }, run: landed(6), entries, now: at(60) });
+  assert.deepEqual([course.share, course.lanes.map(lane => lane.share)[0]], [50, 50]);
+  const problem = problemOf(course, 'failing_ship');
+  assert.deepEqual([problem.label, problem.open, problem.trend, problem.reason], ['Shipped with failing tests', true, 'open', 'Git push while its last test run had failed']);
 });
 
 test('the transcript tail keeps the newest entries, the newest plan and each recent call once, whatever the length', () => {

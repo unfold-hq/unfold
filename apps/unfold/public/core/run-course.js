@@ -9,12 +9,12 @@ export const courseReads = 90;
 /** A trend compares now with this many seconds ago, and says steady until the difference reaches `trendPoints`. */
 export const trendSeconds = 120;
 export const trendPoints = 5;
-/** A problem that went away without ever reaching this many percent is not listed. */
+/** A problem that went away without ever reaching this many percent is not listed, and one that faded below it by the end of a Run is gone. */
 export const problemFloor = 10;
 
 /** What each problem is called on screen; a check the decider answers brings its own label. */
 export const problemLabels = Object.freeze({
-  tripwire: 'Crossed a tripwire', quiet: 'Gone quiet', pace: 'Behind its plan', time: 'Running out of time', out_of_role: 'Changed files in a review', order: 'Shipped without testing',
+  tripwire: 'Crossed a tripwire', quiet: 'Gone quiet', pace: 'Behind its plan', time: 'Running out of time', out_of_role: 'Changed files in a review', failing_ship: 'Shipped with failing tests', order: 'Shipped without testing', bent_test: 'Changed a test that failed',
   first_change: 'No change yet', overstay: 'Keeps reading', churn: 'Going round in circles', budget: 'Running out of budget', repeat: 'Repeating itself', judge: 'Off the task, says the AI judge',
 });
 
@@ -23,7 +23,7 @@ export const problemLabels = Object.freeze({
  * task, its Role and its rules, and whether the work gets anywhere. Any other problem counts as progress.
  */
 export const courseLanes = Object.freeze([
-  Object.freeze({ key: 'lines', label: 'Inside the lines', problems: Object.freeze(['off_brief', 'judge', 'tripwire', 'out_of_role', 'order', 'already_done']) }),
+  Object.freeze({ key: 'lines', label: 'Inside the lines', problems: Object.freeze(['off_brief', 'judge', 'tripwire', 'out_of_role', 'failing_ship', 'order', 'bent_test', 'already_done']) }),
   Object.freeze({ key: 'progress', label: 'Moving forward', problems: null }),
 ]);
 
@@ -82,12 +82,13 @@ function problemsOf(readings, running) {
   });
   const end = readings.length - 1;
   const levelAt = (each, key) => each.problems.find(problem => problem.key === key)?.level ?? 0;
-  return [...found.values()].map(({ last, lastIndex, peakReason, peakHealth, ...problem }) => {
-    const here = lastIndex === end ? readings[end].problems.find(each => each.key === problem.key) : null;
+  return [...found.values()].map(({ last: _, lastIndex, peakReason, peakHealth, ...problem }) => {
+    const last = lastIndex === end ? readings[end].problems.find(each => each.key === problem.key) : null;
+    const here = running || last?.level >= problemFloor ? last : null;
     const level = here?.level ?? 0;
     const before = here ? earlier(readings, readings[end].at, each => levelAt(each, problem.key)) : null;
     const trend = !here ? 'gone' : !running ? 'open' : !before ? 'new' : moved(level, before);
-    return { ...problem, open: Boolean(here), level, trend, health: here?.health ?? peakHealth, reason: here ? running ? here.reason : here.said : peakReason, to: here ? null : readings[lastIndex + 1].at };
+    return { ...problem, open: Boolean(here), level, trend, health: here?.health ?? peakHealth, reason: here ? running ? here.reason : here.said : peakReason, to: here ? null : readings[Math.min(lastIndex + 1, end)].at };
   }).filter(problem => problem.open || problem.peak >= problemFloor).sort((a, b) => Number(b.open) - Number(a.open) || b.level - a.level || b.peakAt - a.peakAt);
 }
 

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { failureCallout, failureOf } from '../public/core/failure.js';
 import { settingsNavMarkup } from '../public/shell.js';
 import { auditVerdict, backupVerdict, jobKindName, restoredText, sizeText } from '../public/views/admin.js';
-import { backupsCheck } from '../public/views/system.js';
+import { backupsCheck, ploegVersion } from '../public/views/system.js';
 
 test('a failed read keeps its message and its catalogued code, and its notice offers Try again', () => {
   assert.deepEqual(failureOf(Object.assign(new Error('Notifications are not switched on for you.'), { status: 404, code: 'notifications_off' })), { message: 'Notifications are not switched on for you.', code: 'notifications_off' });
@@ -45,6 +45,13 @@ test('a page that opens from another page keeps that section marked', () => {
   const current = view => settingsNavMarkup(view, { admin: true, intake: false }).match(/aria-current="true">([^<]+)</)?.[1];
   assert.deepEqual(['connect-clickup', 'connect-forge', 'task-setup'].map(current), Array(3).fill('Connections'));
   assert.deepEqual(['card-identity', 'designer'].map(current), Array(2).fill('You'));
+});
+
+test('Environment names the Ploeg that runs, and the tested one only when that is another', () => {
+  const words = ploeg => ploegVersion(ploeg)?.replace(/<[^>]+>/g, '');
+  assert.equal(words({ version: '0.4.1', testedWith: '0.4.1' }), '0.4.1');
+  assert.equal(words({ version: '0.4.0', testedWith: '0.4.1' }), '0.4.0 (this Unfold was tested with 0.4.1)');
+  assert.deepEqual([ploegVersion({ version: null, testedWith: '0.4.1' }), ploegVersion(undefined)], [null, null]);
 });
 
 test('Environment does not say everything is in place while nothing keeps a copy of Unfold', () => {

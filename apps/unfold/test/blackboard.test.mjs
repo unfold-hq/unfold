@@ -247,9 +247,9 @@ test('fixed findings are folded and counted, and what is still open stays in sig
   const mixed = findingsMarkup({ ...detail, findings: [answered('a', 'fixed'), answered('b', 'disagree'), answered('c', 'fixed')] });
   assert.match(outsideFold(mixed), /Finding b/);
   assert.doesNotMatch(outsideFold(mixed), /Finding [ac]/);
-  assert.match(mixed, /<details[^>]*id="work-findings-fixed-[^>]*><summary[^]*Fixed by the agent: 2 of 3[^]*Finding a[^]*Finding c/);
+  assert.match(mixed, /<details[^>]*id="work-findings-fixed-[^>]*><summary[^]*The agent says it fixed 2 of 3[^]*Finding a[^]*Finding c/);
   const done = findingsMarkup({ ...detail, findings: [answered('a', 'fixed'), answered('c', 'fixed')] });
-  assert.match(done, /Fixed by the agent: 2 of 2/);
+  assert.match(done, /The agent says it fixed 2 of 2/);
   assert.doesNotMatch(outsideFold(done), /Finding|<ul/);
 });
 

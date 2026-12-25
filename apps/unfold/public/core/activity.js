@@ -1,3 +1,5 @@
+import { testResult } from './test-result.js';
+
 /** The Activities a tool call can have (RFC-0009), in the order the trace draws them, each with its label and what it covers. */
 export const activities = Object.freeze([
   ['orient', 'Orient', 'Reads its instructions and briefing: AGENTS.md, knowledge, notes, the board'],
@@ -280,20 +282,24 @@ export function activityTime(calls, end) {
 }
 
 const progressing = Object.freeze(['change', 'verify', 'ship', 'setup']);
+const testPath = /(^|\/)(tests?|__tests__|spec|testdata)\/|(^|\/)(test_[^/]*\.py|[^/]*_test\.(go|py|exs)|[^/]*\.(test|spec)\.[cm]?[jt]sx?|[^/]*_spec\.rb|[^/]*Tests?\.(java|kt|php|cs))$/;
 const pushRule = /push|pull request|posts/;
+
+const onlyTests = repair => Boolean(repair?.paths.length) && repair.unnamed === 0 && repair.paths.every(path => testPath.test(path));
 
 /** An empty running count of one Run's Activities, for `tallyCall` to fill call by call. */
 export function activityTally() {
-  return { seconds: Object.fromEntries(activities.map(entry => [entry.key, 0])), calls: Object.fromEntries(activities.map(entry => [entry.key, 0])), firstAt: null, lastAt: null, last: null, readingSince: null, firstChangeAt: null, changedSinceVerify: false, cycles: 0, unverifiedShip: null };
+  return { seconds: Object.fromEntries(activities.map(entry => [entry.key, 0])), calls: Object.fromEntries(activities.map(entry => [entry.key, 0])), firstAt: null, lastAt: null, last: null, readingSince: null, firstChangeAt: null, changedSinceVerify: false, cycles: 0, unverifiedShip: null, testsFailedAt: null, failingShip: null, repair: null, bentTest: null };
 }
 
 /**
  * Counts one more call of a Run into `tally`, in place, and returns it: its Activity's calls and time (the time since
  * the previous call), when the Run last stopped reading (a Change, Verify, Ship or Setup call), its first Change, its
- * Change-then-Verify cycles, and the first Ship after a Change that no Verify followed (a push or pull request beats a
- * commit). Calls arrive in order; one without a time counts but adds no time.
+ * Change-then-Verify cycles, the first Ship after a Change that no Verify followed (a push or pull request beats a
+ * commit), the last Ship while the newest test run had failed, and what it changed since that failure. Calls arrive in
+ * order; one without a time counts but adds no time.
  * @param {ReturnType<typeof activityTally>} tally
- * @param {{ activity: string, rule?: string, at: number|null }} call
+ * @param {{ activity: string, rule?: string, paths?: string[], at: number|null }} call
  */
 export function tallyCall(tally, call) {
   const activity = Object.hasOwn(tally.calls, call.activity) ? call.activity : 'other';
@@ -305,14 +311,53 @@ export function tallyCall(tally, call) {
   tally.last = activity;
   if (progressing.includes(activity)) tally.readingSince = null;
   else tally.readingSince ??= call.at;
-  if (activity === 'change') { tally.firstChangeAt ??= call.at; tally.changedSinceVerify = true; }
-  if (activity === 'verify' && tally.changedSinceVerify) { tally.cycles += 1; tally.changedSinceVerify = false; }
+  if (activity === 'change') {
+    tally.firstChangeAt ??= call.at;
+    tally.changedSinceVerify = true;
+    if (tally.repair) tally.repair.unnamed += 1;
+    if (call.paths?.length) tallyPaths(tally, call.paths);
+  }
+  if (activity === 'verify' && tally.changedSinceVerify) { tally.cycles += 1; tally.changedSinceVerify = false; tally.testsFailedAt = null; }
   if (activity === 'ship' && tally.changedSinceVerify) {
     const push = pushRule.test(call.rule ?? '');
     if (!tally.unverifiedShip || (push && !tally.unverifiedShip.push)) tally.unverifiedShip = { rule: call.rule ?? 'ship', at: call.at, push };
   }
+  if (activity === 'ship' && (tally.testsFailedAt === null || tally.changedSinceVerify)) tally.failingShip = null;
+  else if (activity === 'ship' && !tally.failingShip?.push) tally.failingShip = { rule: call.rule ?? 'ship', at: call.at, push: pushRule.test(call.rule ?? '') };
+  return tally;
+}
+
+/**
+ * Names the files of a Change already in `tally`, in place: some agents say which file they edit only once they did.
+ * @param {ReturnType<typeof activityTally>} tally
+ * @param {string[]} paths
+ */
+export function tallyPaths(tally, paths) {
+  if (tally.repair?.unnamed) tally.repair = { paths: [...new Set([...tally.repair.paths, ...paths])], unnamed: tally.repair.unnamed - 1 };
+  return tally;
+}
+
+/**
+ * Notes in `tally`, in place, how a test run of the Run ended (`testResult`). A run whose output says nothing changes
+ * nothing: an earlier failure stands until the tests pass or run again after a Change. Tests that pass with nothing
+ * changed since also settle what was shipped before. Tests that pass after a failure that only a Change of tests followed
+ * are remembered as `bentTest`, with the files: the test may have been made to say what the code does.
+ * @param {ReturnType<typeof activityTally>} tally
+ * @param {'passed' | 'failed' | null} result
+ * @param {number | null} at
+ */
+export function tallyResult(tally, result, at) {
+  if (result) tally.testsFailedAt = result === 'failed' ? at : null;
+  if (result === 'passed' && !tally.changedSinceVerify) tally.failingShip = null;
+  if (result === 'passed' && onlyTests(tally.repair)) tally.bentTest = { at, paths: tally.repair.paths };
+  if (result) tally.repair = result === 'failed' ? { paths: [], unnamed: 0 } : null;
   return tally;
 }
 
 /** The tally of a list of calls already placed by `activityOf`, in order. */
-export function tallyCalls(calls) { return calls.reduce((tally, call) => tallyCall(tally, call), activityTally()); }
+export function tallyCalls(calls) {
+  return calls.reduce((tally, call) => {
+    tallyCall(tally, call);
+    return call.activity === 'verify' ? tallyResult(tally, testResult(call.output), call.at) : tally;
+  }, activityTally());
+}
