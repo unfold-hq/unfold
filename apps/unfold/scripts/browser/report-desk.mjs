@@ -1,7 +1,13 @@
+async function closeWhatEarlierFlowsReported() {
+  const { reports } = await (await fetch('/api/reports/inbox')).json();
+  for (const { id } of reports.filter(report => report.waiting)) await fetch(`/api/reports/${id}/answers`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Unfold-Request': '1' }, body: JSON.stringify({ outcome: 'done' }) });
+}
+
 /** The Reports page on the demo's own server, with only the start of the work itself answered at the network because the demo admits none: a report of another person waits on Now and in the sidebar, is read with its screenshot, answered, turned into work, closed and opened again, a person's own finished work asks whether it is there now, and the link of a message opens the report it is about. */
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   await page.goto(`${base}/#now`);
+  await page.evaluate(closeWhatEarlierFlowsReported);
   await page.reload();
   await page.waitForSelector('main a[href^="#work/"]');
   const item = await page.evaluate(() => /#work\/(\d+)/.exec(document.querySelector('main a[href^="#work/"]').getAttribute('href'))[1]);
