@@ -118,7 +118,7 @@ model {
         description '''
           The login can send this at once with SCIM or Shared Signals.
 
-          **Watch out:** Without this, access ends at the next sign-in.
+          **Watch out:** Without this, open sign-ins and notices go on until an administrator turns the account off on the People page.
         '''
         metadata {
           certainty 'implemented'

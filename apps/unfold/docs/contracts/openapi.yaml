@@ -2120,16 +2120,16 @@ paths:
       tags: [Tasks]
       operationId: getClientProject
       summary: 'One Client Project with the work started from it'
-      description: '`gives` is the text every Work Item started from the project gets after the person''s own, word for word, or empty. `work` holds the newest Work Items started from it that the person''s Teams let them see; `started` counts all of them, and `workError` says that Ploeg could not be read.'
+      description: '`gives` is the text every Work Item started from the project gets after the person''s own, word for word, or empty. `work` holds the Work Items of the project that wait for a person, however old, and then the newest 12, all that the person''s Teams let them see; `waitingShown` says that nothing of theirs that waits is missing, `started` counts all of them, and `workError` says that Ploeg could not be read.'
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{project, mayEdit, gives, work, started, workError}`'
+          description: '`{project, mayEdit, gives, work, waitingShown, started, workError}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [project, mayEdit, gives, work, started, workError]
+                required: [project, mayEdit, gives, work, waitingShown, started, workError]
                 properties:
                   project: { $ref: '#/components/schemas/ClientProject' }
                   mayEdit: { type: boolean }
@@ -2149,6 +2149,7 @@ paths:
                         startedAt: { type: string, format: date-time }
                         startedBy: { type: string, description: 'Who started it from the project; empty for a task from a List.' }
                         list: { type: string, description: 'The List its task came from; empty for work a person started from the project.' }
+                  waitingShown: { type: boolean }
                   started: { type: integer, minimum: 0 }
                   workError: { type: string }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -6141,6 +6142,21 @@ paths:
                         id: { type: string }
                         roles: { type: array, items: { type: string } }
                         spendCap: { type: [object, 'null'], description: 'Null when Ploeg reports no cap; left out when it reports nothing.' }
+                        agents:
+                          type: object
+                          description: 'The agents a person can choose between; left out when the Team leaves no choice.'
+                          required: [own, choices]
+                          properties:
+                            own: { type: array, items: { type: string }, description: 'What the Roles use when nobody chooses, by name.' }
+                            choices:
+                              type: array
+                              items:
+                                type: object
+                                required: [key, name, keeps]
+                                properties:
+                                  key: { type: string, description: 'Send it as `agent`.' }
+                                  name: { type: string }
+                                  keeps: { type: array, items: { type: object, required: [role, name], properties: { role: { type: string }, name: { type: string } } }, description: 'The Roles that may not use this agent, each with the one it keeps.' }
                   targets:
                     type: array
                     items:
@@ -6214,6 +6230,7 @@ paths:
                 target: { type: string, minLength: 1, maxLength: 128, description: 'A `key` of `GET /api/ploeg/start-options`.' }
                 title: { type: string, minLength: 1, maxLength: 200 }
                 brief: { type: string, minLength: 1, maxLength: 20000 }
+                agent: { type: string, maxLength: 129, description: 'A `key` of the Team''s `agents.choices`; left out, each Role uses its own agent.' }
                 requestId: { type: string, minLength: 1, maxLength: 128 }
                 project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
                 projectRevision: { type: string, description: 'The `revision` the person saw; required with `project`.' }
@@ -6235,6 +6252,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
@@ -9980,6 +9998,73 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/admin/people:
+    get:
+      tags: [Administration]
+      operationId: getPeople
+      summary: 'Every account, where it is signed in and which notices reach it'
+      description: |
+        While `tenancy.enforce` is on, only the caller and people whose every Tenant the caller administers. `leaving`
+        says how Unfold learns that somebody left: `provider` when the identity provider reports it with SCIM or Shared
+        Signals, `by_hand` with single sign-on that does not, `here` without single sign-on. `alerted` is how many
+        administrators hear when the platform stops, or null without notices. A browser session only (403 `browser_only`).
+      x-unfold-role: admin
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: '`{people, leaving, sessionHours, alerted}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  people: { type: array, items: { $ref: '#/components/schemas/Person' } }
+                  leaving: { type: string, enum: [provider, by_hand, here] }
+                  sessionHours: { type: number }
+                  alerted: { type: [integer, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/people/{id}/access:
+    parameters:
+      - { name: id, in: path, required: true, example: ann, schema: { type: string } }
+    put:
+      tags: [Administration]
+      operationId: setPersonAccess
+      summary: 'Turn an account off, which ends every sign-in and notice it has, or on again'
+      description: |
+        404 `person_not_found` for an account the caller does not manage. 409 `own_account` for the caller's own,
+        `last_administrator` for the only administrator whose account is on, `provider_decides` to turn on an account the
+        identity provider turned off, and `already_on`. A browser session only (403 `browser_only`).
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ['on']
+              additionalProperties: false
+              properties:
+                'on': { type: boolean }
+      responses:
+        '200':
+          description: '`{person}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  person: { $ref: '#/components/schemas/Person' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/scim:
     get:
       tags: [Administration]
@@ -11227,6 +11312,28 @@ components:
         rows: { type: [integer, 'null'] }
         error: { type: [string, 'null'] }
         downloadUrl: { type: [string, 'null'] }
+    Person:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [admin, operator, viewer] }
+        signIn: { type: string, enum: [password, 'single sign-on'] }
+        you: { type: boolean }
+        signedIn:
+          type: object
+          description: 'The live sign-ins; `until` is when the browser sign-in that lasts longest ends.'
+          properties:
+            browsers: { type: integer }
+            editors: { type: integer }
+            until: { type: [string, 'null'], format: date-time }
+        notices: { type: array, items: { type: string }, description: 'The channels that carry notices to this person now.' }
+        'off':
+          type: [object, 'null']
+          description: 'Since when the account is off and who turned it off; null while it is on.'
+          properties:
+            at: { type: string, format: date-time }
+            by: { type: string, enum: [administrator, 'identity provider'] }
     ScimGroupMapping:
       type: object
       required: [value]

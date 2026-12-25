@@ -48,6 +48,20 @@ test('the page points at tracker comments only where Ploeg reads them as the ans
   setTrackers([]);
 });
 
+test('the decision box offers Answer once, and says why the agent stopped when that adds something', () => {
+  const box = (detail, canWrite = true) => { const page = detailMarkup(detail, model({ detailId: '109', canWrite })); return page.slice(page.indexOf('id="work-decision"'), page.indexOf('</section>', page.indexOf('id="work-decision"'))); };
+  const stopped = asking();
+  stopped.runs = stopped.runs.map(run => run.id === '43' ? { ...run, stuckReason: 'The task names no status for an invalid quantity.' } : run);
+  const shown = box(stopped);
+  assert.equal(shown.split('data-action="work-answer-open"').length - 1, 1);
+  assert.match(shown, /Must the API answer 422[^]*Why it stopped:[^]*The task names no status for an invalid quantity\./);
+  assert.doesNotMatch(shown, /Answer it here/);
+  const same = asking();
+  same.runs = same.runs.map(run => run.id === '43' ? { ...run, stuckReason: 'Must the API answer 422 or is 400 fine?' } : run);
+  assert.doesNotMatch(box(same), /Why it stopped/, 'the question is not said twice');
+  assert.doesNotMatch(box(stopped, false), /Answer it here|data-action="work-answer-open"/, 'who cannot answer is not told to answer');
+});
+
 test('work that only Ploeg holds is never sent to a tracker', () => {
   const page = (provider, canWrite) => detailMarkup({ ...demoDetail('109'), item: { ...demoDetail('109').item, provider, externalId: 'run-9-3', url: '' } }, model({ detailId: '109', canWrite }));
   assert.match(page('vikunja', true), /also starts it again/);

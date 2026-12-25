@@ -3,6 +3,7 @@ import type { User } from '../types.ts';
 import { defaultTenant, validTenancyId } from '../tenancy.ts';
 import type { AuditFact, AuditOutcome, AuditPerson } from './ocsf.ts';
 import { isLinkProvider, linkProviderLabel } from '../links.ts';
+import { accessTarget } from '../identity/people.ts';
 
 /** What the request tap knows about one finished request, with the lookups a rule may need. */
 export type TapRequest = {
@@ -20,6 +21,7 @@ export type TapRequest = {
   user(): User | undefined;
   inputs(): Record<string, unknown>;
   userByName(name: string): User | undefined;
+  userById(id: string): User | undefined;
   /** The person the response's `Set-Cookie` signed in, for single sign-on. */
   signedInByResponse(): User | undefined;
   editorLabel(code: string, user: User): string | undefined;
@@ -166,6 +168,8 @@ export function capture(request: TapRequest): Captured | undefined {
     const failed = reason(status);
     return { actor: user, fact: { kind: 'credential', credential: 'linked_account', action: method === 'DELETE' ? 'revoke' : 'issue', user: person(user), name: linkProviderLabel(link[1]), outcome: failed ? 'failure' : 'success', ...(failed ? { reason: failed } : {}) } };
   }
+  const turned = method === 'PUT' && done === 'success' ? accessTarget(path) : undefined;
+  if (turned !== undefined) return { actor: user, fact: { kind: 'account', action: request.inputs().on === true ? 'enable' : 'disable', user: person(request.userById(turned)) } };
   const flag = /^\/api\/admin\/flags\/([a-z][a-z0-9.-]{2,100})\/(override|rollout)$/.exec(path);
   if (method === 'PUT' && flag) {
     const inputs = recordedInputs(request.inputs()) as Record<string, unknown>;

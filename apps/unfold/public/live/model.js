@@ -13,6 +13,7 @@ import { withMoments } from '../core/run-course.js';
 import { runWork } from '../core/expectations.js';
 import { repairCauses } from '../core/round-cause.js';
 import { isProgressCheck } from '../core/checks.js';
+import { runAgent } from '../core/agents.js';
 
 /**
  * The stages every Work Item moves through, in order. The fold strip and the flight path draw one mark per stage.
@@ -264,6 +265,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
         id: String(run.id), n: position + 1, role: capital(run.role || 'agent'), writes: run.writes === true, state: run.state, status: runStatus(run), failure,
         machine: failure?.infra === true, startedAt: toMs(run.startedAt), finishedAt: run.state === 'running' ? null : toMs(run.finishedAt), seconds: runSeconds(run, now),
         costUsd: cost, costStatus: run.costStatus ?? 'unknown', tokensIn: isAmount(run.usage?.inputTokens) ? run.usage.inputTokens : null, tokensOut: isAmount(run.usage?.outputTokens) ? run.usage.outputTokens : null,
+        agent: runAgent(run),
         stepless: run.state === 'running' && !reportsSteps(run, !transcriptRunId || String(run.id) === String(transcriptRunId) ? entries : []),
         authorizedUsd: isAmount(run.authorizedUsd) ? run.authorizedUsd : null, outcome: run.outcome, verdict: run.verdict || null,
         said: String(run.solution || run.summary || '').split(/\n\s*\n/)[0].trim(),

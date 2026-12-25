@@ -39,6 +39,7 @@ import { workActionsMarkup } from './action-log.js';
 import { defaultLogView, logViewerMarkup, podLabels } from './run-log-view.js';
 import { consoleMarkup, consoleSections } from './console-view.js';
 import { healthMeta } from './core/run-health.js';
+import { runAgent } from './core/agents.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
@@ -686,12 +687,20 @@ function evidenceLine(run, reason) {
   return `<li class="work-evidence" data-tone="${result.tone}"><span class="work-evidence-icon" aria-hidden="true">${icon(result.glyph || 'circle')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(result.title || result.label)}${failure && result.label !== failure.label ? ` · ${escape(failure.label)}` : ''}${when ? ` · ${ui.timeAgo(when)}` : ''}</p>${evidenceBody(run, reason)}</div>${runJump(run)}</li>`;
 }
 
-function steps(entries) {
-  return `<ol class="work-steps">${entries.map(entry => `<li>${entry.text ? `<p>${entry.text}</p>` : ''}${entry.actions.length ? `<div class="work-step-actions">${entry.actions.join('')}</div>` : ''}${entry.note ? `<p class="meta work-step-note">${entry.note}</p>` : ''}</li>`).join('')}</ol>`;
+function stepBody(entry) {
+  return `${entry.text ? `<p>${entry.text}</p>` : ''}${entry.actions.length ? `<div class="work-step-actions">${entry.actions.join('')}</div>` : ''}${entry.note ? `<p class="meta work-step-note">${entry.note}</p>` : ''}`;
 }
 
-function whatYouCanDo(body) {
-  return `<div class="work-decision-part"><h4 class="overline">What you can do</h4>${body}</div>`;
+function steps(entries) {
+  return `<ol class="work-steps">${entries.map(entry => `<li>${stepBody(entry)}</li>`).join('')}</ol>`;
+}
+
+function whatYouCanDo(body, title = 'What you can do') {
+  return `<div class="work-decision-part"><h4 class="overline">${escape(title)}</h4>${body}</div>`;
+}
+
+function waysBesideAnswering(entries) {
+  return entries.length ? whatYouCanDo(entries.length === 1 ? stepBody(entries[0]) : steps(entries), 'Instead of answering here') : '';
 }
 
 function lastReaderRun(detail) {
@@ -741,7 +750,8 @@ export function decisionPlan(detail, model, reason) {
     if (html) linked = true;
     return html;
   };
-  const question = model.canWrite ? waitingQuestion(detail, reason) : null;
+  const asked = waitingQuestion(detail, reason);
+  const question = model.canWrite ? asked : null;
   const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
   const resume = answered.length ? resumeOffer(detail) : null;
   if (model.canWrite && resume?.ready) primary = { kind: 'resume', html: ui.button({ label: `Resume Round ${resume.fromRound}`, icon: 'play', variant: 'primary', action: 'work-resume' }) };
@@ -756,13 +766,13 @@ export function decisionPlan(detail, model, reason) {
   if ((reason.code === 'fix_round_cap_reached' || reason.variant === 'changes_unresolved') && reader) main.actions.push(runJump(reader, 'Read the reviewer’s findings').replace('button ghost xs', 'button ghost'));
   if (reason.code === 'unknown') main.actions.push('<button type="button" class="button ghost" data-action="work-section" data-id="work-activity">Read its history</button>');
   if (primary?.kind === 'resume') main.actions.unshift(primary.html);
-  const answersAbove = Boolean(question) && reason.code === 'person_question';
-  if (!answersAbove) entries.push(main);
+  if (asked) main.text = '';
+  entries.push(main);
   const retry = model.canWrite && !question && (retryable(reason) || answered.length > 0) ? ui.button({ label: 'Try again', icon: 'refresh', variant: primary || reason.caution ? 'secondary' : 'primary', action: 'work-retry', data: { id: item.id } }) : '';
   if (retry && !primary) primary = { kind: 'retry', html: retry };
   const trackerHtml = control('tracker');
   if (trackerHtml) requeue.actions.push(trackerHtml);
-  if (question) requeue.text = commentsAnswerQuestions(item.provider) ? escape(`${answersAbove ? 'You can also' : 'Or'} answer in a comment in ${trackerOr(item.provider)} and assign the task to the Team again there.`) : '';
+  if (question) requeue.text = commentsAnswerQuestions(item.provider) ? escape(`You can also answer in a comment in ${trackerOr(item.provider)} and assign the task to the Team again there.`) : '';
   if (retry && answered.length) requeue.text = escape(`${resume?.ready ? 'Or start over from Round 1.' : 'Press Try again.'}${!heldByTracker(item) ? '' : ` Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`}`);
   else if (retry) requeue.text = escape(!heldByTracker(item) ? 'Then press Try again.' : `Then press Try again. Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`);
   entries.push(requeue);
@@ -807,6 +817,11 @@ function sessionPlan(detail, model, reason) {
   return { entries: [entry], primary: anew || close };
 }
 
+function whyAsked(detail, question) {
+  const reason = question.typed ? String(detail.runs.find(run => String(run.id) === question.runId)?.stuckReason || '').trim() : '';
+  return reason && !overlaps(reason, question.text) ? reason : '';
+}
+
 function needsYouBox(detail, model, reason, plan) {
   const item = detail.item;
   const warning = routingWarning(item);
@@ -818,13 +833,13 @@ function needsYouBox(detail, model, reason, plan) {
   const answered = reason.code === 'person_question' ? answeredNotResumed(detail) : [];
   const why = [`<p class="work-decision-sentence">${escape(sentBack ? `${askedForChangesTitle(sentBack)}. ${askedForChangesFate(driving)}` : answered.length ? 'The agent’s question has an answer, but the work has not continued.' : reason.sentence)}</p>`];
   if (answered.length) why.push(answeredMarkup(answered));
-  if (question) why.push(questionMarkup(question, { canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail), commentsIn: commentsAnswerQuestions(detail.item.provider) ? trackerOr(detail.item.provider) : '' }));
+  if (question) why.push(questionMarkup(question, { canAnswer: Boolean(model.canWrite), demo: Boolean(detail.demo), others: waitingQuestions(detail).filter(entry => entry.id !== question.id), resume: resumeOffer(detail), because: whyAsked(detail, question), commentsIn: commentsAnswerQuestions(detail.item.provider) ? trackerOr(detail.item.provider) : '' }));
   if (reason.headline && !answered.length && !(question && overlaps(question.text, reason.headline.split(' — ').at(-1))) && !evidence.some(run => overlaps(evidenceText(run, reason), reason.headline.split(' — ').at(-1)))) why.push(quote(reason.headline, event?.at));
   const shift = latestShift(detail);
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
   if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason)).join('')}</ul>`);
   if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
-  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? lookFirstPart(model.lookFirst, { id: item.id }) : ''}${plan.entries.length ? whatYouCanDo(steps(plan.entries)) : ''}${sendBackPart(detail, model)}`;
+  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? lookFirstPart(model.lookFirst, { id: item.id }) : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
   return ui.card({ id: 'work-decision', region: true, title: 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
 }
 
@@ -1292,7 +1307,9 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts
   const links = runLinks(run);
   if (links) parts.push(links);
   const tokens = run.usage && (amount(run.usage.inputTokens) || amount(run.usage.outputTokens)) ? `${escape(formatCount(run.usage.inputTokens))} in · ${escape(formatCount(run.usage.outputTokens))} out` : null;
+  const agent = runAgent(run);
   parts.push(ui.dl([
+    ...(agent ? [['Agent', escape(agent)]] : []),
     ['Started', run.startedAt ? ui.timeAt(run.startedAt) : '<span class="subtle">Not started</span>'],
     ['Finished', run.finishedAt ? ui.timeAt(run.finishedAt) : run.state === 'running' ? 'Still running' : null],
     ['Duration', runTime(run, now) || null],

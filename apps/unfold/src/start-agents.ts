@@ -1,0 +1,29 @@
+import type { PloegTeam } from './ploeg.ts';
+
+const { agentName } = await import(new URL('../public/core/agents.js', import.meta.url).href) as { agentName(key: string): string };
+
+/** An agent a person can choose for work they start. `key` is what Ploeg takes; `keeps` are the Roles that may not use it, each with the agent it keeps. */
+export type StartAgent = { key: string; name: string; keeps: { role: string; name: string }[] };
+/** The agents of a Team: what its Roles use when nobody chooses, by name, and what a person can choose instead. */
+export type StartAgents = { own: string[]; choices: StartAgent[] };
+
+/**
+ * The agents a person can choose between for work of one Team, or undefined when there is nothing to choose: Ploeg lists
+ * no agents, or every Role has only its own. An agent Ploeg calls unqualified is left out, because Ploeg refuses it
+ * unless the Team allows such agents, and it does not say which Teams do (Ploeg ADR-0098).
+ */
+export function startAgents(team: Pick<PloegTeam, 'roles'>): StartAgents | undefined {
+  const roles = team.roles.map(role => ({ id: role.id, standard: role.agents?.find(agent => agent.standard)?.key ?? '', others: (role.agents ?? []).filter(agent => !agent.standard && agent.qualified).map(agent => agent.key) }));
+  const keys = [...new Set(roles.flatMap(role => role.others))];
+  if (!keys.length) return undefined;
+  const choices = keys.map(key => ({
+    key, name: agentName(key),
+    keeps: roles.filter(role => role.standard && role.standard !== key && !role.others.includes(key)).map(role => ({ role: role.id, name: agentName(role.standard) })),
+  }));
+  return { own: [...new Set(roles.flatMap(role => role.standard ? [agentName(role.standard)] : []))], choices };
+}
+
+/** Which Roles keep their own agent when the person chose this one, as one sentence with a leading space, or ''. */
+export function keptAgents({ keeps }: StartAgent): string {
+  return keeps.length ? ` ${keeps.map(({ role, name }) => `The ${role} keeps ${name}`).join('. ')}.` : '';
+}

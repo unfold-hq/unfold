@@ -112,6 +112,8 @@ import type { AddressInfo } from 'node:net';
 import { SnoozeError, maxNowSnoozes, parseSnooze, snoozeKey, snoozeRetentionDays } from './now-snoozes.ts';
 import { AuditTrail } from './audit/service.ts';
 import { TenantExports, isTenantExportRoute, tenantExportRoute } from './tenant-export-jobs.ts';
+import { AccountAdministration } from './identity/administration.ts';
+import { People, isPeopleRoute, peopleRoute } from './identity/people.ts';
 import { ScimAdministration, isScimAdminRoute, scimAdminRoute } from './identity/scim-admin.ts';
 import { identityAccounts } from './identity/accounts.ts';
 import { scimBase } from './identity/scim.ts';
@@ -475,6 +477,13 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), workItemFacts: id => ploeg.workItemFacts(id), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
   const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const people = new People({
+    store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
+    singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
+    providerReports: async user => (Boolean(config.identity?.sharedSignals) && await flags.getBooleanValue('identity.shared-signals', false, { targetingKey: `tenant:${defaultTenant}`, tenantId: defaultTenant, mode: config.mode })) || await scimAdmin.reports(user),
+    noticesTo: userId => notifications.reachedOn(userId),
+    alerted: async user => (await notifications.platformAudience(user))?.told,
+  });
   notifications.start();
   const traceComments = config.ploeg && !ploeg.isDemo ? new AgentTraceComments(ploeg, linked.store, { jobs, enabled: team => flags.getBooleanValue('linked.trace-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
   const signOffs = config.ploeg && !ploeg.isDemo ? new ClientSignOffs(ploeg, new ClientSignOffStore(store.db), { jobs, enabled: team => flags.getBooleanValue('client.sign-off', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }), commentEnabled: team => flags.getBooleanValue('client.sign-off-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
@@ -848,6 +857,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           console.log(JSON.stringify({ level: 'info', event: override ? 'flag.override_set' : 'flag.override_cleared', actor: user.id, 'feature_flag.key': flagOverride[1], variant }));
           return json(res, 200, await adminFlags(user));
         }
+        if (isPeopleRoute(path)) { const answer = await peopleRoute(people, { method, path, user, scope: auth.scope(req), body: () => body(req) }); return json(res, answer.status, answer.body); }
         if (isScimAdminRoute(path)) { const answer = await scimAdminRoute(scimAdmin, { method, path, user, scope: auth.scope(req), body: () => body(req) }); return json(res, answer.status, answer.body); }
         if (isTenantExportRoute(path)) {
           const answer = await tenantExportRoute(tenantExports, { method, path, user, scope: auth.scope(req), body: () => body(req), res });
