@@ -23,14 +23,15 @@ export const workPicture = 'marked-up-screenshot.png';
  * What a marked-up picture says as the text of a Work Item: the person's words, what they expected, where they saw it
  * and what the marks point at. The agent gets the files beside it, so the text names them. A picture of another app
  * comes without a page of Unfold. `later` is what was written about it since, and `before` an earlier try that did not
- * settle it.
- * @param {{ happened: string, expected?: string, page?: string, route?: string, elements?: string[], files?: string[], later?: { author: string, text: string }[], before?: { id: string, fix?: { url: string } } }} report
+ * settle it. `ticket` is where people talk about it.
+ * @param {{ happened: string, expected?: string, page?: string, route?: string, ticket?: string, elements?: string[], files?: string[], later?: { author: string, text: string }[], before?: { id: string, fix?: { url: string } } }} report
  */
-export function workBrief({ happened, expected = '', page = '', route = '', elements = [], files = [], later = [], before }) {
+export function workBrief({ happened, expected = '', page = '', route = '', ticket = '', elements = [], files = [], later = [], before }) {
   const place = page && route ? `${page} (${route})` : page || route;
   const facts = [
     place ? `- Page: ${place}` : '',
     ...elements.map(element => `- Marked: ${element}`),
+    ticket ? `- Ticket: ${ticket}` : '',
     files.includes(workPicture) ? `- ${workPicture} shows it, with the marks drawn on it` : '',
     ...files.filter(name => name !== workPicture).map(name => `- ${name} holds what the browser logged`),
   ].filter(Boolean);

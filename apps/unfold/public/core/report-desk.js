@@ -23,6 +23,7 @@ export function placeName(route) {
 
 const reportHref = id => `#reports/${encodeURIComponent(id)}`;
 const closed = report => Boolean(report.outcome);
+const inTracker = report => !['kept', 'failed'].includes(report.status);
 
 /** The reports in the order the page lists them: who waits longest first, then what became work or was answered, then what is closed. */
 export function deskGroups(reports) {
@@ -101,7 +102,12 @@ function notesMarkup(report, now) {
   return `<ol class="desk-notes" data-private>${report.notes.map(note => `<li class="desk-note${note.fromReporter ? ' is-reporter' : ''}"><p class="desk-note-who"><strong>${escape(note.author)}</strong> ${timeHtml(note.at, { now })}</p><p class="desk-note-text">${escape(note.text)}</p></li>`).join('')}</ol>`;
 }
 
+function ticketMarkup(report) {
+  return `<p class="desk-ended">${icon('flag')}<span>${report.url ? 'Answers go in the ticket.' : 'Unfold still files this in the tracker.'}</span>${report.url ? button({ label: 'Open the ticket', size: 'sm', href: report.url, external: true }) : ''}</p>`;
+}
+
 function answerMarkup(report, { answer = '', error = '', busy = false }) {
+  if (inTracker(report)) return ticketMarkup(report);
   if (closed(report)) {
     return `<p class="desk-ended">${icon(report.outcome === 'done' ? 'check-circle' : 'circle-slash')}<span>${report.outcome === 'done' ? 'Closed as done.' : 'Closed: this will not happen.'}</span>${button({ label: 'Open again', size: 'sm', variant: 'ghost', action: 'desk-reopen', data: { id: report.id }, disabled: busy })}</p>`;
   }
@@ -116,12 +122,13 @@ function answerMarkup(report, { answer = '', error = '', busy = false }) {
 }
 
 /**
- * One report as an administrator reads it: the marked-up screenshot, what the person said, and what can be done with it.
+ * One report as its reporter or an administrator reads it: the marked-up screenshot, what the person said, and what can
+ * be done with it. One a tracker holds is answered in its ticket, and becomes work from here, picture included.
  * @param {object} report
  * @param {{ canStart?: boolean, target?: string | null, answer?: string, error?: string, busy?: boolean, now?: number }} [options]
  */
 export function deskReportMarkup(report, { canStart = false, target = null, answer = '', error = '', busy = false, now = Date.now() } = {}) {
-  const refile = target && !report.notes.length && !report.work && !closed(report);
+  const refile = target && !inTracker(report) && !report.notes.length && !report.work && !closed(report);
   const actions = [
     canStart && (!report.work || report.work.ended) && !closed(report) ? button({ label: report.work ? 'Start new work' : 'Start work on this', icon: 'plus', variant: report.work && !report.waiting ? 'secondary' : 'primary', action: 'desk-start', data: { id: report.id }, busy }) : '',
     button({ label: 'Copy for Claude Code', icon: 'copy', action: 'desk-copy', data: { id: report.id } }),
@@ -133,7 +140,7 @@ export function deskReportMarkup(report, { canStart = false, target = null, answ
   return `<div class="desk-report">
 <div class="desk-report-picture">${shown}</div>
 <div class="desk-report-side">
-<p class="desk-badges">${badge({ label: kindWords[report.kind] ?? kindWords.broken, size: 'sm' })}${impactBadge(report.impact)}${stageBadge(report)}</p>
+<p class="desk-badges">${badge({ label: kindWords[report.kind] ?? kindWords.broken, size: 'sm' })}${impactBadge(report.impact)}${inTracker(report) ? '' : stageBadge(report)}</p>
 ${saidMarkup(saidHeadings[report.kind] ?? saidHeadings.broken, report.happened)}${saidMarkup('Expected instead', report.expected)}
 <div class="desk-actions">${actions}</div>
 ${workMarkup(report.work)}${factsMarkup(report, now)}${notesMarkup(report, now)}${answerMarkup(report, { answer, error, busy })}

@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import type { AppConfig, ReportTarget, User } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { FollowedIssue, Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
-import { ReportDesk, deskProgress, keptInUnfold, markedOn, pointedOut, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
+import { ReportDesk, deskProgress, keptInUnfold, markedOn, pointedOut, reportWork, ticketProgress, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
 import type { PloegContextItem } from './ploeg.ts';
 import { ReportError } from './report-error.ts';
 import type { ReportNews, ReportNewsKind, WaitingReport } from './notify/report-notices.ts';
@@ -308,11 +308,16 @@ function heading(report: StoredReport): string {
 }
 
 const unattachedWords = 'Not attached, because this tracker takes no file uploads';
+const filedWords = 'Filed with Report a problem in Unfold.';
+const openWords = 'Start work on it in Unfold';
+const openReason = 'and the agent gets the screenshot too.';
+const reportPage = (report: StoredReport, baseUrl: string | undefined): string | undefined => (baseUrl ? `${baseUrl}/#reports/${report.id}` : undefined);
 
 /** The Markdown body of a filed issue: what happened, what was expected, the page facts, once uploaded the screenshot, and the files a tracker without uploads did not take. */
 export function markdownBody(report: StoredReport, version: string, baseUrl?: string, screenshotUrl?: string, attachments: string[] = [], unattached: string[] = []): string {
   const happened = String(report.body.happened ?? '');
   const expected = String(report.body.expected ?? '');
+  const page = reportPage(report, baseUrl);
   const rows = facts(report, version, baseUrl).map(([name, value, href]) => `| ${name} | ${href ? `[${markdownText(value)}](${href})` : markdownText(value)} |`);
   return [
     `## ${heading(report)}`, '', markdownText(happened), '',
@@ -321,7 +326,8 @@ export function markdownBody(report: StoredReport, version: string, baseUrl?: st
     ...(screenshotUrl ? [`![Screenshot](${screenshotUrl})`, ''] : []),
     ...(attachments.length ? [`Attached: ${attachments.join(', ')}.`, ''] : []),
     ...(unattached.length ? [`${unattachedWords}: ${unattached.join(', ')}.`, ''] : []),
-    '_Filed with Report a problem in Unfold._', '',
+    ...(page ? [`[${openWords}](${page}), ${openReason}`, ''] : []),
+    `_${filedWords}_`, '',
   ].join('\n');
 }
 
@@ -329,8 +335,9 @@ export function markdownBody(report: StoredReport, version: string, baseUrl?: st
 export function htmlBody(report: StoredReport, version: string, baseUrl?: string, attachments: string[] = [], unattached: string[] = []): string {
   const paragraphs = (value: string) => value.split(/\n{2,}/).map(part => `<p>${htmlText(part).replace(/\n/g, '<br>')}</p>`).join('');
   const expected = String(report.body.expected ?? '');
+  const page = reportPage(report, baseUrl);
   const rows = facts(report, version, baseUrl).map(([name, value, href]) => `<tr><th>${htmlText(name)}</th><td>${href ? `<a href="${htmlText(href)}">${htmlText(value)}</a>` : htmlText(value)}</td></tr>`).join('');
-  return `<h2>${heading(report)}</h2>${paragraphs(String(report.body.happened ?? ''))}${expected ? `<h2>What I expected</h2>${paragraphs(expected)}` : ''}<table>${rows}</table>${attachments.length ? `<p>Attached: ${htmlText(attachments.join(', '))}.</p>` : ''}${unattached.length ? `<p>${unattachedWords}: ${htmlText(unattached.join(', '))}.</p>` : ''}<p><em>Filed with Report a problem in Unfold.</em></p>`;
+  return `<h2>${heading(report)}</h2>${paragraphs(String(report.body.happened ?? ''))}${expected ? `<h2>What I expected</h2>${paragraphs(expected)}` : ''}<table>${rows}</table>${attachments.length ? `<p>Attached: ${htmlText(attachments.join(', '))}.</p>` : ''}${unattached.length ? `<p>${unattachedWords}: ${htmlText(unattached.join(', '))}.</p>` : ''}${page ? `<p><a href="${htmlText(page)}">${openWords}</a>, ${openReason}</p>` : ''}<p><em>${filedWords}</em></p>`;
 }
 
 const needsInfoLabel = /needs?[\s_-]*(more[\s_-]*)?info|question|waiting[\s_-]*(for|on)[\s_-]*(reporter|author)/i;
@@ -376,6 +383,9 @@ export function reportProgress(report: StoredReport, state?: FollowedIssue): Rep
 /** The stages in which a closed issue says that the problem is gone, so the person who reported it may say it is not. */
 const endedStages: ReadonlySet<ReportStage> = new Set(['shipped', 'fixed', 'closed']);
 const addedFromUnfold = /^(.{1,200}?) adds, from Unfold:\s*/;
+const startedInUnfold = ' started work on this in Unfold: ';
+/** The comments Unfold posts for who reads the ticket; its reporter reads the same in Unfold already. */
+const forTheTicket = (comment: IssueComment): boolean => comment.mine && (/^Someone else hit this too/.test(comment.text) || comment.text.includes(startedInUnfold));
 
 /** A tracker comment as its reader sees it: a reply Unfold posted reads under the name of the person who wrote it, without the line that told the tracker so. */
 function commentFor(user: User, { author, text, at, mine }: IssueComment): ReportSummary['comments'][number] {
@@ -484,20 +494,20 @@ export class ReportService {
     const follow = this.store.reportFollow(report.id);
     const state = report.status === 'filed' ? follow?.state : undefined;
     const kept = keptInUnfold(report) ? this.desk.state(report.id) : undefined;
-    const progress = kept ? deskProgress(report, kept, user.role === 'admin') : reportProgress(report, state);
+    const work = this.store.reportDesk(report.id).work;
+    const progress = kept ? deskProgress(report, kept, user.role === 'admin') : ticketProgress(reportProgress(report, state), work);
     const seen = follow?.seenAt ?? report.filedAt ?? report.createdAt;
-    return { state, kept, progress, unread: Boolean(progress.changedAt && progress.changedAt > seen) };
+    return { state, kept, work, progress, unread: Boolean(progress.changedAt && progress.changedAt > seen) };
   }
 
   private summary(user: User, report: StoredReport): ReportSummary {
-    const { state, kept, progress, unread } = this.standing(user, report);
+    const { state, kept, work, progress, unread } = this.standing(user, report);
     const filed = report.status === 'filed' && report.url;
-    const work = kept?.desk.work;
-    const fix = kept ? work?.fix : state?.fix;
+    const fix = kept ? work?.fix : state?.fix ?? work?.fix;
     const { route } = report.body.context as ReportContext;
     const comments = kept
       ? kept.notes.map(note => ({ author: note.author, text: note.text, at: note.at, mine: note.userId === report.userId }))
-      : (state?.comments ?? []).filter(comment => !(comment.mine && /^Someone else hit this too/.test(comment.text))).map(comment => commentFor(user, comment));
+      : (state?.comments ?? []).filter(comment => !forTheTicket(comment)).map(comment => commentFor(user, comment));
     const source = this.source();
     return {
       id: report.id, title: report.title, status: report.status, ...(filed ? { url: report.url } : {}), createdAt: report.createdAt,
@@ -513,10 +523,10 @@ export class ReportService {
     };
   }
 
-  /** The report as its reporter, or an administrator when no tracker holds it, may read it; to anyone else it is unknown. */
+  /** The report as its reporter or an administrator may read it, also once a tracker holds it: its ticket links here. To anyone else it is unknown. */
   private known(user: User, id: string): StoredReport {
     const report = reportId.test(id) ? this.store.report(id) : undefined;
-    if (!report || (report.userId !== user.id && !(user.role === 'admin' && keptInUnfold(report)))) throw new ReportError(404, 'report_unknown', 'This report is unknown.');
+    if (!report || (report.userId !== user.id && user.role !== 'admin')) throw new ReportError(404, 'report_unknown', 'This report is unknown.');
     return report;
   }
 
@@ -569,11 +579,29 @@ export class ReportService {
     return this.desk.view(user, report);
   }
 
-  /** Links a report no tracker took to the Work Item it became. */
+  /** Links a report to the Work Item it became. One a tracker holds says so there, so nobody who reads the ticket starts it again. */
   async startedWork(user: User, id: string, workItemId: unknown): Promise<DeskReport> {
-    const report = this.atDesk(user, id);
-    this.desk.startedWork(user, report, await this.desk.readable(user, workItemId));
+    const report = this.known(user, id);
+    const work = await this.desk.readable(user, workItemId);
+    this.desk.startedWork(user, report, work);
+    if (!keptInUnfold(report)) await this.tellTicket(user, report, work.id);
     return this.desk.view(user, report);
+  }
+
+  private async tellTicket(user: User, report: StoredReport, workItemId: string): Promise<void> {
+    const source = this.source();
+    const { baseUrl } = this.config;
+    if (!source || !report.issue) return;
+    try {
+      if (!await this.held(report, source)) return;
+      const page = baseUrl && `${baseUrl}/#work/${workItemId}`;
+      const body = issueBodyFormat(source) === 'markdown'
+        ? `**${markdownText(user.name)}**${startedInUnfold}${page ? `[Work Item ${workItemId}](${page})` : `Work Item ${workItemId}`}.\n`
+        : `<p><strong>${htmlText(user.name)}</strong>${startedInUnfold}${page ? `<a href="${htmlText(page)}">Work Item ${workItemId}</a>` : `Work Item ${workItemId}`}.</p>`;
+      await commentOnIssue(source, this.config.reports!.project, report.issue, body);
+    } catch (error) {
+      console.error(JSON.stringify({ level: 'warn', event: 'report.work_comment_failed', report: report.id, message: String((error as Error)?.message ?? error).slice(0, 200) }));
+    }
   }
 
   /** Sends a report no tracker took to the tracker that is set up now. One that someone answered or that became work stays in Unfold. */
