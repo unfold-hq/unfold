@@ -1,6 +1,7 @@
 import { connect } from 'node:net';
 import { deliveryPublishers, findDeliveryPublisher } from './delivery-publishers/index.ts';
 import { underAddress } from './delivery-publishers/shared.ts';
+import { modelsWithoutPrice } from './gateway-prices.ts';
 import type { Finding } from './preflight.ts';
 import type { KubernetesClient } from './runtime/kubernetes.ts';
 
@@ -87,14 +88,14 @@ async function modelGateway(values: ReachValues, { url, key }: NonNullable<Reach
   const credential = await read(key);
   if (!credential) return [pass(subject, `LiteLLM answers at ${shown(url)}, with its database.`)];
   const headers = { authorization: `Bearer ${credential}` };
-  const [details, keys, served] = await Promise.all([get(underAddress(url, '/health/readiness/details'), headers), get(underAddress(url, '/key/list?page=1&size=1'), headers), get(underAddress(url, '/v1/models'), headers)]);
+  const [details, keys, served, described] = await Promise.all(['/health/readiness/details', '/key/list?page=1&size=1', '/v1/models', '/model/info'].map(path => get(underAddress(url, path), headers)));
   if ('failure' in keys || keys.status !== 200) return [fail(subject, `LiteLLM does not let the key in Secret ${key.name} manage keys (${'failure' in keys ? keys.failure : `HTTP ${keys.status}`}).`, `Put LiteLLM's master key in key ${key.key} of Secret ${key.name}.`)];
   const version = String(state.litellm_version ?? ('text' in details ? parsed(details.text)?.litellm_version : undefined) ?? '');
   const floor = oldestGateway.join('.');
   const gateway = version && olderThan(version, oldestGateway)
     ? fail(subject, `LiteLLM is ${printable(version)}; Ploeg needs ${floor} or later.`, `Upgrade LiteLLM to ${floor} or later.`)
     : pass(subject, `LiteLLM ${printable(version) || 'of an unknown version'} answers with its database and accepts the key in Secret ${key.name}.`);
-  return [gateway, ...models(values, served)];
+  return [gateway, ...models(values, served), ...prices(values, described)];
 }
 
 function models(values: ReachValues, served: Answer): Finding[] {
@@ -105,6 +106,14 @@ function models(values: ReachValues, served: Answer): Finding[] {
   const missing = values.models.filter(({ alias }) => !aliases.includes(alias));
   if (missing.length) return missing.map(({ value, alias }) => fail(value, `The gateway has no model ${printable(alias)}. It has: ${offered}.`, 'Name one of these models, or add this one to LiteLLM.'));
   return values.models.length ? [pass('Models', `The gateway has ${[...new Set(values.models.map(({ alias }) => printable(alias)))].join(', ')}.`)] : [];
+}
+
+function prices(values: ReachValues, described: Answer): Finding[] {
+  const listed = 'text' in described && described.status === 200 ? parsed(described.text)?.data : undefined;
+  if (!Array.isArray(listed)) return [];
+  const named = new Map<string, string>();
+  for (const { value, alias } of values.models) for (const model of modelsWithoutPrice(listed, alias)) if (!named.has(model)) named.set(model, value);
+  return [...named].map(([model, value]) => warn(value, `The gateway has no price for ${printable(model)}. It counts what an agent does there as US$ 0, so no budget in dollars stops it.`, 'Give this model input_cost_per_token and output_cost_per_token in LiteLLM. Set both to 0 if it is free.'));
 }
 
 async function inference(url: string): Promise<Finding[]> {

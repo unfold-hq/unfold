@@ -39,12 +39,13 @@ const says = (finding: Finding, status: Finding['status'], found: RegExp, fix?: 
 };
 
 const master = { namespace: 'unfold', name: 'agent-litellm-master', key: 'LITELLM_MASTER_KEY' };
-const liteLlm = (state: { db?: string; version?: string; manages?: number; aliases?: string[] } = {}) => (request: IncomingMessage): Reply | undefined => {
+const liteLlm = (state: { db?: string; version?: string; manages?: number; aliases?: string[]; info?: unknown[] } = {}) => (request: IncomingMessage): Reply | undefined => {
   const known = request.headers.authorization === 'Bearer sk-master';
   switch (request.url?.split('?')[0]) {
     case '/health/readiness': return { body: { status: 'healthy', db: state.db ?? 'connected' } };
     case '/health/readiness/details': return known ? { body: { litellm_version: state.version ?? '1.115.0' } } : { status: 401 };
     case '/key/list': return known ? { status: state.manages ?? 200, body: { keys: [] } } : { status: 401 };
+    case '/model/info': return known ? state.info ? { body: { data: state.info } } : { status: 500 } : { status: 401 };
     case '/v1/models': return known ? { body: { data: (state.aliases ?? ['coding', 'review']).map(id => ({ id })) } } : { status: 401 };
   }
 };
@@ -72,6 +73,22 @@ test('a model the gateway lacks fails at the value that names it, with the model
   const findings = await gateway(context, { aliases: Array.from({ length: 14 }, (_, index) => `model-${index}`) }, { models: [{ value: 'config.models[0].modelId', alias: 'codign' }, { value: 'ploeg.executor.teams[0].model', alias: 'model-1' }] });
   says(only(findings, 'config.models[0].modelId'), 'FAIL', /no model codign\. It has: model-0, .*model-11 and 2 more\./);
   assert.equal(findings.length, 2);
+});
+
+test('a model without a price is a warning, because no budget in dollars stops it', async context => {
+  const priced = { input_cost_per_token: 3e-6, output_cost_per_token: 15e-6 }, unknown = { input_cost_per_token: null, output_cost_per_token: null };
+  const info = [
+    { model_name: 'coding', model_info: priced }, { model_name: 'coding', model_info: unknown },
+    { model_name: 'review', model_info: priced }, { model_name: 'local', model_info: { input_cost_per_token: 0, output_cost_per_token: 0 } },
+    { model_name: 'auto', model_info: unknown, litellm_params: { complexity_router_config: { tiers: { SIMPLE: 'local', COMPLEX: 'fresh' } } } }, { model_name: 'fresh', model_info: unknown },
+    { model_name: 'unused', model_info: unknown },
+  ];
+  const aliases = ['coding', 'review', 'local', 'auto'];
+  const named = aliases.map((alias, index) => ({ value: `config.models[${index}].modelId`, alias }));
+  const findings = await gateway(context, { aliases, info }, { models: [...named, { value: 'ploeg.executor.teams[0].model', alias: 'coding' }] });
+  says(only(findings, 'config.models[0].modelId'), 'WARN', /no price for coding\. .* no budget in dollars stops it/, /input_cost_per_token .* Set both to 0 if it is free/);
+  says(only(findings, 'config.models[3].modelId'), 'WARN', /no price for fresh\./);
+  assert.equal(findings.filter(finding => finding.status === 'WARN').length, 2, JSON.stringify(findings));
 });
 
 test('without the master key the gateway is only reached', async context => {

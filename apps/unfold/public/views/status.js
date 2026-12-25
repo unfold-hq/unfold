@@ -202,9 +202,11 @@ function modelsMarkup(used) {
     rows,
   }) : '';
   const unnamed = used.unnamed && rows.length ? `<p class="field-hint">${escape(plural(used.unnamed, 'other Run'))} ${used.unnamed === 1 ? 'names' : 'name'} no model: the agent stopped before it called one, or it finished less than about 15 minutes ago and Ploeg has yet to read the gateway’s log.</p>` : '';
+  const free = used.models.filter(model => model.free).map(model => `<code>${escape(model.name)}</code>`);
+  const costless = free.length ? `<p class="field-hint">${new Intl.ListFormat('en').format(free)} ${free.length === 1 ? 'costs' : 'cost'} nothing in the gateway, so no budget in dollars stops an agent there. That is right for a model you run yourself. If a provider sends you a bill for it, give the model its price in LiteLLM.</p>` : '';
   const other = run => `<li class="settings-item"><span class="settings-item-icon" aria-hidden="true">${icon('alert')}</span><div class="settings-item-main"><p class="settings-item-title">${run.models.length ? `${run.models.map(escape).join(', ')} answered` : 'Another model answered'}, not ${escape(run.insteadOf)}</p><p class="settings-item-text"><a href="#work/${encodeURIComponent(run.workItemId)}">${escape(run.title || `Work Item #${run.workItemId}`)}</a> · ${escape(run.role || run.team)} · ${timeAgo(run.at)}</p></div></li>`;
   const others = used.others.length ? `<h3 class="status-residency-heading">Answered by another model than the Team is set to use</h3><p class="field-hint">Ploeg forbids the gateway to fall back to another model, so a route inside the gateway sent these on. If your code may not go there, change that route.</p><ul class="settings-items">${used.others.map(other).join('')}${used.othersHidden ? `<li class="settings-item"><div class="settings-item-main"><p class="settings-item-text">${escape(plural(used.othersHidden, 'older Run'))} not listed</p></div></li>` : ''}</ul>` : '';
-  return `${answered}${unnamed}${others}`;
+  return `${answered}${costless}${unnamed}${others}`;
 }
 
 /**

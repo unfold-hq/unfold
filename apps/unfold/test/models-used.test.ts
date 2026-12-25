@@ -37,6 +37,20 @@ test('a call the gateway refused counts for no model, and a Run without token co
   assert.deepEqual([used.models.map(model => [model.name, model.week]), used.runs, used.unnamed, used.others], [[['local/qwen3', 2]], 3, 1, []]);
 });
 
+test('a model costs nothing when the newest settled Run it answered alone used tokens for free, and only an administrator reads that', () => {
+  const free = { settledUsd: 0 }, untouched = { inputTokens: 0, outputTokens: 0, models: ['idle'] };
+  const runs = [
+    row(8, 1, ['local/qwen3'], { settledUsd: null }), row(7, 2, ['local/qwen3'], free), row(6, 3, ['local/qwen3']),
+    row(5, 1, ['repriced']), row(4, 2, ['repriced'], free),
+    row(3, 1, ['shared', 'local/qwen3'], free), row(2, 1, ['idle'], { ...free, usage: untouched }), row(1, 2, ['paid']),
+  ];
+  const used = modelsUsed({ truncated: false, runs }, now);
+  assert.deepEqual(used.models.filter(model => model.free).map(model => model.name), ['local/qwen3']);
+  const config = { ...configuration('/unused', 'live'), execution: { broker: 'ploeg' } } as unknown as AppConfig;
+  const read = (admin: boolean) => residencyReport({ config, sessions: [], now: new Date(now), admin, visible: () => true, models: used }).models?.models.map(model => model.free);
+  assert.deepEqual([read(true)?.includes(true), read(false)?.includes(true)], [true, false]);
+});
+
 test('Status says which models answered, that nothing ran, or that Ploeg knows no model, and never names a provider or region', () => {
   const config = { ...configuration('/unused', 'live'), execution: { broker: 'ploeg' } } as unknown as AppConfig;
   const report = (runs: PloegRunRow[], truncated = false) => residencyReport({ config, sessions: [], now: new Date(now), admin: true, visible: () => true, models: modelsUsed({ runs, truncated }, now) });
