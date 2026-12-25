@@ -135,6 +135,20 @@ export function alertsMarkup(value) {
   return callout({ tone: 'attention', icon: 'bell', title: 'Nobody is told when agents stop', body: `<p>When agents stop starting or a connection breaks, this page shows it, but only to someone who looks. ${how}</p>`, actions: button({ label: 'Set up notifications', size: 'sm', href: '#settings/notifications' }) });
 }
 
+/**
+ * Whether the model that reads what the agents write still does, because its silence looks the same as nothing being
+ * wrong: a line while it works, and what nobody hears now while it does not. '' without such a model.
+ * @param {{ reading?: { state: string, summary: string, next?: string, detail?: string } }} value
+ * @returns {string}
+ */
+export function readingMarkup(value) {
+  const reading = value?.reading;
+  if (!reading) return '';
+  if (reading.state === 'ok') return `<p class="meta">A model reads along with the agents. ${escape(reading.summary)}</p>`;
+  const detail = reading.detail ? disclosure({ id: 'status-reading', plain: true, summary: 'Details', body: `<p class="meta">${escape(reading.detail)}</p>` }) : '';
+  return callout({ tone: reading.state === 'down' ? 'danger' : 'attention', title: reading.state === 'down' ? 'Nobody reads along with the agents' : 'The model that reads along misses too much', body: `<p>${escape(reading.summary)}</p>${reading.next ? `<p>${escape(reading.next)}</p>` : ''}${detail}` });
+}
+
 const ticketLooks = { ok: { tone: 'success', label: 'Working' }, degraded: { tone: 'attention', label: 'Unreliable' }, down: { tone: 'danger', label: 'Stopped' }, budget: { tone: 'attention', label: 'Waiting for budget' }, idle: { tone: 'neutral', label: 'Not proven recently' } };
 const ticketMoments = { started: 'The last one started', failed: 'The last one failed', waited: 'The wait began' };
 const ticketAnswers = { ok: 'Yes. Agents start on the tickets of your Teams.', degraded: 'Not always. Some Runs fail or wait before the agent can do its work.', down: 'No. Ploeg cannot get the work of a Team started.', budget: 'Not for every Team. The tickets of a Team wait for its budget.', idle: 'Probably. No agent had a ticket in the last 24 hours.' };
@@ -259,7 +273,7 @@ function renderStatus() {
   if (!state.bootstrap) return;
   let content;
   if (!report) content = failure ? callout({ tone: 'danger', title: 'Could not read the status', body: `<p>${escape(failure)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'status-refresh' }) }) : `<div class="status-page" aria-busy="true"><section class="status-answer status-loading"><p class="status-question">Can a new session start?</p><p class="status-verdict status-checking">Checking…</p><ol class="status-line" aria-hidden="true">${steps.map((step, index) => `<li class="status-step" data-state="unreached"><span class="status-knot">${index + 1}</span><div class="status-step-text"><p class="status-step-name">${escape(step.name)}</p><span class="status-bone"></span></div></li>`).join('')}</ol></section></div>`;
-  else content = `<div class="status-page">${answerMarkup()}${brokenConnectionsMarkup(report.brokenConnections)}${proofMarkup(report)}${alertsMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
+  else content = `<div class="status-page">${answerMarkup()}${brokenConnectionsMarkup(report.brokenConnections)}${proofMarkup(report)}${readingMarkup(report)}${alertsMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
   renderHtml(shell(content, { title: 'Status', subtitle: 'Whether new work can start right now, and what got in the way recently.' }));
 }
 
