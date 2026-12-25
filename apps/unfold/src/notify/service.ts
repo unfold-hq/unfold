@@ -11,7 +11,7 @@ import { NotifyError, followsHandedOff, parsePreferences, quietUntil, refuse, ty
 import { defaultBudgetThresholds, type NotificationSettings } from './settings.ts';
 import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
-import { handedOffMessage, permissionMessage, testMessage, triggers, workItemMessage, type NotificationMessage, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { handedOffMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, workItemMessage, type NotificationMessage, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
 export { NotifyError };
 
@@ -19,6 +19,10 @@ export { NotifyError };
 export const retrySchedule: readonly number[] = [30_000, 120_000, 600_000, 1_800_000, 7_200_000, 21_600_000];
 /** A notice older than this is given up instead of sent late. */
 export const maxNoticeAgeMs = 86_400_000;
+/** A notice sent sooner than this after it was queued is not checked again. */
+export const recheckAfterMs = 60_000;
+/** The most notices from one person's quiet hours that are sent one by one; more become one summary. */
+export const maxSeparateAfterQuiet = 2;
 /** How long finished notices are kept for the person's recent list. */
 export const retentionDays = 14;
 const ploegCursor = 'ploeg-events';
@@ -50,6 +54,8 @@ export type NotificationsOptions = {
   handedOffBy?: (workItem: { id: string; team: string; provider: string; externalId: string }, before: string) => string[];
   /** Whether a person may read a Work Item of `team` with `target`: its Team in their scope and its owner within their reach. */
   canRead: (user: User, team: string, target: TaskTarget | null) => boolean;
+  /** Whether a person reads no Team at all, so no Work Item can reach them. */
+  readsNoTeam?: (user: User) => boolean;
   ploeg?: NotifyPloeg;
   baseUrl?: string;
   demo?: boolean;
@@ -71,7 +77,9 @@ const asksAQuestion = (event: PloegEvent, facts: WorkItemFacts | undefined) => r
  * Linked Session permission requests and the Client Sign-offs, queues one notice per person, channel, target and
  * trigger occurrence in a durable outbox, and delivers it outside the person's quiet hours, retrying with backoff.
  * The person who handed a Work Item off gets one notice per transition, when it starts needing a person or its pull
- * request becomes ready, in place of the general notice for that event. In the demo it follows nothing and sends nothing.
+ * request becomes ready, in place of the general notice for that event. A notice that waited, for quiet hours or a
+ * retry, is sent only while it is still true, and several from one night become one summary. In the demo it follows
+ * nothing and sends nothing.
  */
 export class Notifications {
   readonly store: NotifyStore;
@@ -317,6 +325,35 @@ export class Notifications {
     return queued;
   }
 
+  /** Whether what a notice says is still so: the Work Item still waits, or the tool permission is still open. What cannot be read counts as so. */
+  private async stillTrue({ trigger, workItemId, subject }: NotificationMessage): Promise<boolean> {
+    if (subject?.kind === 'permission') return !this.store.hasTable('linked_session_permissions') || (this.store.db.prepare('SELECT state FROM linked_session_permissions WHERE id=?').get(subject.requestId) as { state: string } | undefined)?.state === 'pending';
+    const states = waitingStates[trigger];
+    if (!workItemId || !states || !this.options.ploeg) return true;
+    const state = await this.options.ploeg.workItemFacts(workItemId, true).then(facts => facts.workItem.state, () => undefined);
+    return state === undefined || states.includes(state);
+  }
+
+  /**
+   * The notices to send with `entry`, `entry` included while it is still true: only itself for a notice that did not
+   * wait, and every notice for the same target from the same quiet hours for one that did. Drops those that are no
+   * longer true or that a newer one about the same Work Item says again.
+   */
+  private async stillWaiting(entry: OutboxEntry, preferences: Preferences, at: number): Promise<OutboxEntry[]> {
+    if (entry.message.trigger === 'test' || at - Date.parse(entry.createdAt) < recheckAfterMs) return [entry];
+    const fromQuiet = (notice: OutboxEntry) => notice.message.trigger !== 'test' && quietUntil(preferences.quietHours, Date.parse(notice.createdAt)) !== null;
+    const wanted = (notice: OutboxEntry) => notice.message.about !== 'handed_off' || followsHandedOff(preferences);
+    const subjectOf = ({ message }: OutboxEntry) => message.workItemId ?? message.subject?.requestId ?? message.tag;
+    const held = fromQuiet(entry) ? this.store.waiting(entry.targetId).filter(notice => fromQuiet(notice) && wanted(notice)) : [entry];
+    const newest = new Map(held.map(notice => [subjectOf(notice), notice.id]));
+    const waiting: OutboxEntry[] = [];
+    for (const notice of held) {
+      if (newest.get(subjectOf(notice)) === notice.id && await this.stillTrue(notice.message)) waiting.push(notice);
+      else this.store.settle(notice.id, 'dropped', new Date(at).toISOString(), { lastError: 'moved_on' });
+    }
+    return waiting;
+  }
+
   private async attempt(entry: OutboxEntry, at: number): Promise<JobOutcome> {
     const iso = new Date(at).toISOString();
     if (at - Date.parse(entry.createdAt) > maxNoticeAgeMs) { this.store.settle(entry.id, 'dead', iso, { lastError: 'too_old' }); return { dead: 'too_old' }; }
@@ -332,9 +369,15 @@ export class Notifications {
       const until = quietUntil(preferences.quietHours, at);
       if (until !== null) { this.store.settle(entry.id, 'pending', iso, { nextAt: new Date(until).toISOString() }); return { later: until }; }
     }
-    const outcome: SendOutcome = await channel.send(entry.message, target).catch((error: Error) => ({ kind: 'retry' as const, reason: String(error?.message ?? 'send_failed').slice(0, 64) }));
+    const together = await this.stillWaiting(entry, preferences, at);
+    if (!together.some(notice => notice.id === entry.id)) return { done: true };
+    const summarised = together.length > maxSeparateAfterQuiet;
+    const outcome: SendOutcome = await channel.send(summarised ? summaryMessage(together.map(notice => notice.message), this.options.baseUrl) : entry.message, target).catch((error: Error) => ({ kind: 'retry' as const, reason: String(error?.message ?? 'send_failed').slice(0, 64) }));
     const attempts = entry.attempts + 1;
-    if (outcome.kind === 'delivered') { this.store.settle(entry.id, 'delivered', iso, { attempts, lastError: '' }); return { done: true }; }
+    if (outcome.kind === 'delivered') {
+      for (const notice of summarised ? together : [entry]) this.store.settle(notice.id, 'delivered', iso, { attempts: notice.attempts + 1, lastError: '' });
+      return { done: true };
+    }
     if (outcome.kind === 'gone') {
       this.store.settle(entry.id, 'dropped', iso, { attempts, lastError: outcome.reason });
       this.store.deleteTarget(target.id);
@@ -357,10 +400,10 @@ export class Notifications {
     if (!enabled) return { enabled: false, demo };
     const usable = await this.usable(user);
     return {
-      enabled: true, demo, triggers,
+      enabled: true, demo, triggers, readsNoTeam: this.options.readsNoTeam?.(user) ?? false,
       preferences: this.store.preferences(user.id),
       channels: this.registry.list().filter(channel => !channel.flag || usable.has(channel.id)).map(channel => ({ id: channel.id, label: channel.label, available: usable.has(channel.id), ...(usable.has(channel.id) ? channel.describe(user.id) : {}) })),
-      recent: this.store.recent(user.id, 20).map(entry => ({ id: entry.id, trigger: entry.message.trigger, title: entry.message.title, channel: entry.channel, state: entry.state, attempts: entry.attempts, createdAt: entry.createdAt, updatedAt: entry.updatedAt, lastError: entry.lastError })),
+      recent: this.store.recent(user.id, 20).map(entry => ({ id: entry.id, trigger: entry.message.trigger, title: entry.message.title, body: entry.message.body, route: entry.message.route ?? null, channel: entry.channel, state: entry.state, attempts: entry.attempts, createdAt: entry.createdAt, updatedAt: entry.updatedAt, nextAt: entry.nextAt, lastError: entry.lastError })),
     };
   }
 
@@ -423,5 +466,5 @@ export class Notifications {
 
 function noticeItem(id: string, facts: WorkItemFacts | undefined): NoticeWorkItem {
   const item = facts?.workItem;
-  return item ? { id, title: item.title, provider: item.provider, externalId: item.externalId, url: item.url } : { id, title: '' };
+  return item ? { id, title: item.title, team: item.team, provider: item.provider, externalId: item.externalId, url: item.url } : { id, title: '' };
 }

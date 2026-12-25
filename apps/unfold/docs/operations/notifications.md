@@ -2,8 +2,8 @@
 type: how-to
 audience: [owner, operator]
 owner: unfold
-last_verified: 2026-11-20
-verified_by: "On 2026-11-20 the default, the phone offer and the links rewritten with the implementation on branch feat/phone-notifications-open-the-decision: src/flag-registry.json, src/notify/triggers.ts, src/notify/channels.ts, public/sw.js, public/core/push-offer.js and public/views/now.js; test/api-notifications.test.ts, test/notifications.test.ts, test/push-offer.test.mjs and test/service-worker.test.mjs passed. The offer was not opened on a real phone and no notice went through a real push service. Before that, written with the implementation: src/notify/ (settings.ts, channels.ts, web-push.ts, slack.ts, teams.ts, service.ts, store.ts, triggers.ts, preferences.ts, handed-off.ts), public/sw.js and public/views/notifications.js. test/notify-web-push.test.ts reproduced the RFC 8291 section 5 message and verified the RFC 8292 section 2.4 token; test/notify-handed-off.test.ts covers notices about handed-off work and their dedupe; test/notifications.test.ts published to a local HTTP server standing in for ntfy; test/notify-slack-teams.test.ts drove local HTTP servers standing in for the Slack Web API and a Teams workflow. Slack and Teams request shapes were checked against docs.slack.dev and learn.microsoft.com on 2026-10-30. Not checked: a real ntfy server, delivery through a real browser push service, a real Slack workspace and a real Teams workflow."
+last_verified: 2026-12-25
+verified_by: "On 2026-12-25 the re-check of a held notice, the summary after quiet hours, the two levels of urgency and the Team in a notice written with the implementation: src/notify/ (service.ts, triggers.ts, channels.ts, store.ts, teams.ts) and public/views/notifications.js; test/notifications.test.ts, test/notify-*.test.ts passed, and a real ntfy server received a working day's notices. On 2026-11-20 the default, the phone offer and the links rewritten with the implementation on branch feat/phone-notifications-open-the-decision: src/flag-registry.json, src/notify/triggers.ts, src/notify/channels.ts, public/sw.js, public/core/push-offer.js and public/views/now.js; test/api-notifications.test.ts, test/notifications.test.ts, test/push-offer.test.mjs and test/service-worker.test.mjs passed. The offer was not opened on a real phone and no notice went through a real push service. Before that, written with the implementation: src/notify/ (settings.ts, channels.ts, web-push.ts, slack.ts, teams.ts, service.ts, store.ts, triggers.ts, preferences.ts, handed-off.ts), public/sw.js and public/views/notifications.js. test/notify-web-push.test.ts reproduced the RFC 8291 section 5 message and verified the RFC 8292 section 2.4 token; test/notify-handed-off.test.ts covers notices about handed-off work and their dedupe; test/notifications.test.ts published to a local HTTP server standing in for ntfy; test/notify-slack-teams.test.ts drove local HTTP servers standing in for the Slack Web API and a Teams workflow. Slack and Teams request shapes were checked against docs.slack.dev and learn.microsoft.com on 2026-10-30. Not checked: a real ntfy server, delivery through a real browser push service, a real Slack workspace and a real Teams workflow."
 ---
 
 # Get notified (ntfy, Web Push, Slack and Microsoft Teams)
@@ -27,7 +27,9 @@ The page shows the three moments that ask something of a person already ticked f
 
 "Readers" means people whose Teams include the Work Item's Team and, while `tenancy.enforce` is on, whose Tenant or Client membership reaches it (system ADR-0017).
 
-A notice carries a fixed headline, the Work Item's number and its title with secrets masked, and a link into Unfold when `baseUrl` is set ([where a notice opens](#where-a-notice-opens)). For work a tracker holds it also names the task as its tracker shows it, such as `ClickUp #86c0abc12`, and carries the task's link: a second Slack button and Teams action (**Open in ClickUp**, named after the tracker), and an ntfy view action. A Web Push notice names the task in its body and opens the decision in Unfold. It never carries a price, a spend figure, a Ploeg reason, a note, a question's text or a tool's arguments. A budget notice names the share, not the amount.
+Everyone in a Team who chose a moment gets every notice of that moment, so the notice names the Team. The person who handed the work off gets their own headline instead ([below](#work-a-person-handed-off)). Somebody who is in no Team gets no notice about work; their Notifications page says so.
+
+A notice carries a fixed headline, the Work Item's number, its title with secrets masked, its Team, and a link into Unfold when `baseUrl` is set ([where a notice opens](#where-a-notice-opens)). For work a tracker holds it also names the task as its tracker shows it, such as `ClickUp #86c0abc12`, and carries the task's link: a second Slack button and Teams action (**Open in ClickUp**, named after the tracker), and an ntfy view action. A Web Push notice names the task in its body and opens the decision in Unfold. It never carries a price, a spend figure, a Ploeg reason, a note, a question's text or a tool's arguments. A budget notice names the share, not the amount.
 
 ## Work a person handed off
 
@@ -49,6 +51,12 @@ The person's own view of what they handed off is the **Handed off by you** card 
 * A send that fails with a network error, 408, 429 or 5xx is retried after 30 seconds, 2 minutes, 10 minutes, 30 minutes, 2 hours and 6 hours, or later when the receiver sends `Retry-After`. Any other 4xx is final. A notice older than 24 hours is given up.
 * When a push service answers 404 or 410, the subscription has expired: Unfold deletes it and drops its waiting notices.
 * Quiet hours hold a notice until they end, in the person's time zone. The test notice ignores them.
+* A notice that waited for a minute or more, for quiet hours or for a retry, is checked once more before it goes out. When the Work Item no longer waits for that (its pull request was merged, its question answered) or the tool prompt was answered, Unfold drops the notice, and the page shows **Handled before it was sent**. Of several notices about one Work Item only the newest is sent. When Ploeg does not answer, Unfold sends the notice.
+* When more than two notices of one night still wait, the person gets one message instead: how many of each, then the first five, those that stopped agents on top. It opens **Now**, which lists them all.
+
+### What interrupts
+
+Two moments mean agents stopped until somebody answers: a Work Item needs you, and a question or tool permission waits for you. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
 * The demo follows nothing and sends nothing; the page says so.
 
 ## Configure the channels
@@ -114,6 +122,7 @@ upstream-base-url: "https://ntfy.sh"
 * `auth-default-access: deny-all` means nobody reads or writes without an account. Create one publisher for Unfold, let it write the Unfold topics, and give it a token: `ntfy user add unfold`, `ntfy access unfold 'unfold-*' write-only`, `ntfy token add unfold`. Put that token in `UNFOLD_NTFY_TOKEN`.
 * Give each person an ntfy account that may read only their own topic, `ntfy access ann unfold-<their topic> read-only`; they see the topic on their Notifications page. On a server that allows anonymous reads, the random topic name is the only protection, so a person who leaked it gets a new one with **Get a new topic**.
 * `upstream-base-url` lets the ntfy iOS app get instant notices through ntfy.sh's relay, which sees only a message id, not the content. Leave it out if no one uses iOS; Android and the web app do not need it.
+* On **Settings › Notifications**, **Open in the ntfy app** subscribes the ntfy app on Android to the person's topic (an [`ntfy://` link](https://docs.ntfy.sh/subscribe/phone/#ntfy-links)), and **Open in the browser** opens the topic in ntfy's web app. The iPhone app has no such link: copy the server and the topic into it.
 * Phones off your network reach ntfy only where you publish it; the staging cluster reaches a phone over your VPN or a published hostname.
 
 ## Web Push in the browser
@@ -138,6 +147,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 | --- | --- |
 | A Work Item needs you, a question waits, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
+| The summary after quiet hours | `#now`, everything that waits |
 | The test notice | `#settings/notifications` |
 
 ntfy, Slack and Teams carry the absolute link, so they need `baseUrl`. A Web Push notice carries the route itself, `/#work/<id>`, which the service worker opens on the origin the browser subscribed from, so it lands on the decision without `baseUrl` and behind another host name too. A click moves an open Unfold window there; when the browser does not let the worker move that window, it opens a new one. Unfold sends no notice when a Work Item is proposed, so no notice opens the **Approve** of a proposal yet.

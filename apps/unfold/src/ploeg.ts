@@ -1376,7 +1376,7 @@ export class PloegClient {
   /** Whether this client answers from the deterministic demo instead of a Ploeg. */
   get isDemo(): boolean { return this.demo; }
   private connected(user: User): void { if (!this.config && !this.demo) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.'); this.authorize(user); }
-  private authorize(user: User): void { if (user.role !== 'admin' && !this.config?.userTeams?.[user.id]?.length) throw new PloegError(403, 'ploeg_scope', 'Your account has access to no Team in Ploeg. Ask an administrator to give you access to one.'); }
+  private authorize(user: User): void { if (this.readsNoTeam(user)) throw new PloegError(403, 'ploeg_scope', 'Your account has access to no Team in Ploeg. Ask an administrator to give you access to one.'); }
   private async request(path: string, fresh = false, options: PloegRequestOptions = {}): Promise<unknown> {
     if (!options.contractProbe) this.refuseWhenIncompatible();
     const token = this.config?.tokenEnv ? process.env[this.config.tokenEnv] : undefined;
@@ -1445,6 +1445,8 @@ export class PloegClient {
     return { teams: all.filter(team => this.allowed(user, team.id)), all, reported: (data.teams as unknown[]).some(entry => Array.isArray(record(entry).assignees)) };
   }
   allows(user: User, team: string): boolean { return this.allowed(user, team); }
+  /** Whether a person reads no Team, so they see no Work Item. */
+  readsNoTeam(user: User): boolean { return user.role !== 'admin' && !this.config?.userTeams?.[user.id]?.length; }
   /** Lists Work Items for one tracker task across the caller's teams; a Ploeg without that filter yields none and says why. */
   async trackerItems(user: User, provider: string, externalId: string, fresh = false, scoped = true): Promise<PloegTrackerItems> {
     this.authorize(user);

@@ -24,7 +24,7 @@ export function parseWorkflowUrl(raw: unknown, allowedHosts: readonly string[]):
 const run = (text: string, extra: Record<string, unknown> = {}) => ({ type: 'TextRun', text: text.replace(/\{\{/g, '{ {'), ...extra });
 
 /**
- * The Adaptive Card a workflow webhook posts: the headline and body as `RichTextBlock` text runs, which render no
+ * The Adaptive Card a workflow webhook posts: the headline and each line of the body as `RichTextBlock` text runs, which render no
  * Markdown, an `Action.OpenUrl` into Unfold and, for work a tracker holds, one to the tracker task. Teams takes it as a `message` with one attachment.
  */
 export function adaptiveCardMessage(message: NotificationMessage): Record<string, unknown> {
@@ -40,7 +40,7 @@ export function adaptiveCardMessage(message: NotificationMessage): Record<string
         version: '1.4',
         body: [
           { type: 'RichTextBlock', inlines: [run(message.title, { weight: 'Bolder', size: 'Medium' })] },
-          { type: 'RichTextBlock', inlines: [run(message.body)] },
+          ...message.body.split('\n').map(line => ({ type: 'RichTextBlock', inlines: [run(line)] })),
         ],
         actions: [...(message.url ? [{ type: 'Action.OpenUrl', title: label, url: message.url }] : []), ...(message.task?.url ? [{ type: 'Action.OpenUrl', title: message.task.label, url: message.task.url }] : [])],
       },
