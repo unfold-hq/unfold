@@ -52,7 +52,7 @@ test('unfold-mcp tells a client what waits, why, and what to do, from the demo w
   const listed = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
   assert.deepEqual(listed?.result.tools.map((tool: { name: string }) => tool.name), listedTools);
   for (const tool of listed?.result.tools ?? []) {
-    const acts = tool.name === 'unfold_ask' || tool.name === 'unfold_link_session' || /^unfold_(hand_off|approve_work|reject_work|stop_work|retry_work|answer_question|add_note|take_over|hand_back|steer_session|message_session|answer_permission)$/.test(tool.name);
+    const acts = tool.name === 'unfold_ask' || tool.name === 'unfold_link_session' || /^unfold_(hand_off|start_work|approve_work|reject_work|stop_work|retry_work|answer_question|add_note|take_over|hand_back|steer_session|message_session|answer_permission)$/.test(tool.name);
     assert.equal(tool.annotations.readOnlyHint, !acts, tool.name);
     assert.equal(tool.annotations.destructiveHint === true, ['unfold_reject_work', 'unfold_stop_work', 'unfold_steer_session'].includes(tool.name), tool.name);
     if (acts && !['unfold_ask', 'unfold_link_session'].includes(tool.name)) assert.match(tool.description, /confirm/, tool.name);
@@ -183,7 +183,7 @@ test('unfold-mcp speaks newline-delimited JSON-RPC on stdio and answers bad line
   assert.deepEqual(lines.map(line => line.id ?? null), [1, null, null, 3]);
   assert.equal(lines[1].error.code, -32700);
   assert.equal(lines[2].error.code, -32600);
-  assert.equal(lines[3].result.tools.length, 23);
+  assert.equal(lines[3].result.tools.length, listedTools.length);
 });
 
 test('unfold_now counts a pull request whose CI did not pass as needing a decision, with the CI reason, not as awaiting review', async t => {
@@ -328,7 +328,7 @@ test('unfold-mcp serves 2026-07-28 requests without a handshake: server/discover
 
   const listed = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: modernMeta() } });
   assert.equal(listed?.result.resultType, 'complete');
-  assert.equal(listed?.result.tools.length, 23);
+  assert.equal(listed?.result.tools.length, listedTools.length);
   assert.equal(typeof listed?.result.ttlMs, 'number');
 
   const legacy = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });

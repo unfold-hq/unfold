@@ -40,6 +40,8 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
   ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/asks$`)],
   ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/(?:approve|reject|cancel|requeue|notes|take-over|hand-back)$`)],
   ['POST', new RegExp(`^/api/ploeg/work-items/${workItem}/questions/[A-Za-z0-9_-]{1,64}/answer$`)],
+  ['GET', /^\/api\/ploeg\/start-options$/],
+  ['POST', /^\/api\/ploeg\/work-items$/],
   ['GET', /^\/api\/sessions$/],
   ['GET', /^\/api\/linked-sessions$/],
   ['GET', /^\/api\/linked-sessions\/digest$/],

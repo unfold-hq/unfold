@@ -138,11 +138,11 @@ model {
       }
 
       press-start = step 'Press Start' {
-        description 'This works only in a browser, because an agent or editor has no person who confirms.'
+        description 'In a browser, or from an AI client such as Claude, which first shows the person what it starts and asks them to confirm.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/start-work.ts#start'
-          test 'unfold:apps/unfold/test/start-work.test.ts#"work never starts in a repository outside what the person reaches, for a viewer, or from an editor or an agent"'
+          test 'unfold:apps/unfold/test/start-work.test.ts#"work never starts in a repository outside what the person reaches, for a viewer, or from an editor or an AI client without the confirmation of the person"'
         }
       }
 

@@ -57,16 +57,18 @@ test('a repository registered at runtime is offered beside the configured ones, 
   assert.deepEqual((await offered(async () => { throw new PloegError(501, 'ploeg_unsupported', 'older'); })).map(target => target.key), ['order-service']);
 });
 
-test('work never starts in a repository outside what the person reaches, for a viewer, or from an editor or an agent', async () => {
+test('work never starts in a repository outside what the person reaches, for a viewer, or from an editor or an AI client without the confirmation of the person', async () => {
   const { client, admitted } = fakeClient({ repositories: [repository('order-service'), repository('other-client')] });
   const service = new StartWork(client, { reachesWorkItem: (_user, target) => target?.repo !== 'other-client' }, noProjects, noneRegistered);
   await assert.rejects(service.start(operator, { ...written, target: 'other-client' }), refusal('unknown_target', 404));
   await assert.rejects(service.start(operator, { ...written, target: 'never-registered' }), refusal('unknown_target', 404));
   await assert.rejects(service.start({ ...operator, role: 'viewer' }, written), refusal('forbidden', 403));
-  for (const scope of ['editor', 'mcp'] as const) await assert.rejects(actionContext.run({ via: scope, confirmation: null, scope }, () => service.start(operator, written)), refusal('browser_only', 403));
+  for (const scope of ['editor', 'mcp'] as const) await assert.rejects(actionContext.run({ via: scope, confirmation: null, scope }, () => service.start(operator, written)), refusal('confirmation_required', 403));
   assert.deepEqual(admitted, [], 'a refused start reaches Ploeg');
+  const admission = { requestId: 'unfold-start-test-1', team: 'delivery', target: 'order-service', title: 'Round half up', description: 'Make totals round half up.' };
   await actionContext.run({ via: 'browser', confirmation: null, scope: 'browser' }, () => service.start(operator, written));
-  assert.deepEqual(admitted, [{ requestId: 'unfold-start-test-1', team: 'delivery', target: 'order-service', title: 'Round half up', description: 'Make totals round half up.' }]);
+  await actionContext.run({ via: 'mcp:Claude 1.0', confirmation: `n1:${'a'.repeat(64)}`, scope: 'mcp' }, () => service.start(operator, written));
+  assert.deepEqual(admitted, [admission, admission]);
 });
 
 test('listing Work Items stays with the Ploeg views', () => {

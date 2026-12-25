@@ -414,7 +414,7 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['conversation_busy', [429], 'The session already has as many conversation reads waiting as it takes.', 'Wait for those to finish.'],
     ['relay_invalid', [400], 'The conversation relay did not name itself with an id of 8 to 64 letters, digits, - or _.', 'Update the Unfold plugin; its relay sends a valid id.'],
     ['sessions_invalid', [400], 'The conversation relay did not list the sessions it can read.', 'Update the Unfold plugin; its relay sends the list.'],
-    ['confirmation_required', [403], 'Answering a prompt from an editor, agent or chat needs the person\'s confirmation.', 'Confirm the answer when your client asks, or answer in the browser.'],
+    ['confirmation_required', [403], 'An editor, agent or chat asked for something that needs the person\'s confirmation, and it carried none.', 'Confirm when your client asks, or do it in the browser.'],
     ['permission_decision', [400], 'The answer to the prompt is not allow or deny.', 'Answer allow or deny.'],
     ['permission_reason', [400], 'Only a denial carries a reason.', 'Leave the reason out when you allow.'],
     ['permission_tool', [400], 'The tool name is not valid.', 'Name the tool with 1 to 80 letters, digits, _ . : or -.'],
@@ -618,6 +618,7 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['mcp_asks_off', [409], 'Asking a model is not enabled for this Work Item\'s Team.', 'Ask an administrator to set an Ask model for the Team.'],
     ['mcp_work_item_state', [409], 'The Work Item is not in a state this tool acts on, so nothing was changed.', 'Call unfold_get_work to see where it stands.'],
     ['mcp_handoff_refused', [409], 'The task cannot be handed to that Team, so nothing was changed.', 'Choose a Team the message lists.'],
+    ['mcp_start_refused', [409], 'The project, repository or Team named for the work is not one you can start in, so nothing was started.', 'Call the tool again with a name the message lists.'],
   ],
   'Browser': [
     ['network_unreachable', [], 'The browser could not reach Unfold.', 'Check your connection, then try again.'],

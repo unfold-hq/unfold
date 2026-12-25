@@ -5657,6 +5657,10 @@ paths:
       summary: 'Teams, Work Targets and Client Projects a person can start work with'
       description: 'The person''s Teams with their Roles and spend cap, Ploeg''s ready Work Targets they reach, and the Client Projects work can start from.'
       x-unfold-role: operator
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{demo, teams, targets, message, projects}`'
@@ -5732,10 +5736,11 @@ paths:
       tags: [Ploeg]
       operationId: startWorkItem
       summary: 'Admit a Work Item without a tracker task'
-      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. A browser session only (403 `browser_only`). The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
+      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. An editor credential or an AI client needs `X-Unfold-Confirmation` naming what the person agreed to (else 403 `confirmation_required`). The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
