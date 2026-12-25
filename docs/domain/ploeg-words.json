@@ -976,6 +976,12 @@
           "mcp": "not exposed"
         },
         {
+          "value": "review.comment_taken_back",
+          "ploegTerm": "Verdict",
+          "label": "A comment on the pull request was taken back",
+          "mcp": "not exposed"
+        },
+        {
           "value": "review.changes_requested",
           "ploegTerm": "Verdict",
           "label": "Changes requested on the pull request",
@@ -1022,6 +1028,13 @@
           "ploegTerm": "Run",
           "label": "An agent pushes with the token all agents share",
           "mcp": "not exposed"
+        },
+        {
+          "value": "run.reselected",
+          "ploegTerm": "Run",
+          "label": "Waiting work moved to the agent and model its Team uses now",
+          "mcp": "not exposed",
+          "acceptedAhead": "Ploeg writes it from the first release with ploeg-hq/ploeg#633."
         },
         {
           "value": "shift.closed",
