@@ -135,8 +135,8 @@ function takeOverMarkup(detail, model) {
   const branch = workItemBranch(detail);
   const command = takeOverCommand(detail);
   const where = detail.item.target ? ` in a clone of ${detail.item.target.owner}/${detail.item.target.repo}` : '';
-  const lead = branch ? `Continue on Ploeg's branch ${branch} in your own Claude Code. Run this${where}:` : `Ploeg has no branch for it yet. Start a Claude Code session linked to it${where}:`;
-  return `<div class="linked-take-over"><p class="field-label">Continue in my Claude Code</p><p>${escape(lead)}</p><pre class="mono" data-private><code>${escape(command)}</code></pre><p>${button({ label: 'Copy command', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: command } })} <span class="meta">${escape('Your session links itself to this Work Item and spends on your own Claude seat, not the Team’s budget.')}</span></p></div>`;
+  const lead = branch ? `Continue on Ploeg's branch in your own Claude Code. Run this${where}:` : `Ploeg has no branch for it yet. Start a Claude Code session linked to it${where}:`;
+  return `<div class="linked-take-over"><p class="field-label">Continue in my Claude Code</p><p>${escape(lead)}</p><pre class="linked-take-over-command mono" data-private><code>${escape(command)}</code></pre><p>${button({ label: 'Copy command', icon: 'copy', size: 'sm', action: 'linked-session-copy', data: { text: command } })} <span class="meta">${escape('Your session links itself to this Work Item and spends on your own Claude seat, not the Team’s budget.')}</span></p></div>`;
 }
 
 /**

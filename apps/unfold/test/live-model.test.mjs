@@ -174,8 +174,8 @@ test('without the followed Run’s transcript nothing claims silence or counts c
   assert.doesNotMatch(instruments(blind), /null|0 tool calls/);
   const known = model('firstTry', input => ({ ...input, transcript: [], transcriptKnown: true }));
   assert.deepEqual([known.transcriptKnown, known.calls.total, known.health.signals.find(signal => signal.key === 'quiet').judged], [true, 0, true]);
-  const flat = flightLegs(blind).find(leg => leg.kind === 'attempt').hops[0];
-  assert.equal(flat.profile, null, 'the live hop cruises flat');
+  const uncharted = model('firstTry', input => ({ ...input, course: null }));
+  assert.equal(flightLegs(uncharted).find(leg => leg.kind === 'attempt').hops[0].shares, null, 'without a course the live hop cruises flat');
 });
 
 test('a transcript the demo or Ploeg cannot give says why, instead of asking to load it', () => {

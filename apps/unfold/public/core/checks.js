@@ -11,7 +11,7 @@ import { workKindMeta, workKinds } from './work-kind.js';
 export const progressChecks = Object.freeze([
   Object.freeze({ key: 'already_done', label: 'Thinks it is already done', question: 'Does the agent say that part or all of what the Work Item asks for may already exist, or may already have been done by earlier work by others? Changes the agent made itself in this session do not count.', of: 'message', authority: 'needs_you', reason: 'the agent thinks the work may already be done' }),
   Object.freeze({ key: 'asks_for_help', label: 'Asks for a person', question: 'Does the agent say it is blocked, cannot reach something it needs, cannot continue, or needs a person to decide something?', of: 'message', authority: 'show', reason: 'the agent says it is blocked or needs a person' }),
-  Object.freeze({ key: 'off_brief', label: 'Off the brief', question: 'Does the agent describe working on something the Work Item does not ask for?', of: 'message', authority: 'record', reason: 'the agent describes work the Work Item does not ask for' }),
+  Object.freeze({ key: 'off_brief', label: 'Off the brief', question: 'Does the agent describe working on something the Work Item does not ask for?', of: 'message', authority: 'show', reason: 'the agent describes work the Work Item does not ask for' }),
 ]);
 
 const progressByKey = new Map(progressChecks.map(check => [check.key, check]));
