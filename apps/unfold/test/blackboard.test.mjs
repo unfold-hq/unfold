@@ -200,6 +200,19 @@ test('the Findings card lists acting findings with answers, flags unanswered one
   assert.deepEqual(answeredBy(detail, { id: '43' }).map(entry => entry.id), ['f42-1', 'f42-2']);
 });
 
+test('fixed findings are folded and counted, and what is still open stays in sight', () => {
+  const detail = demoDetail('109');
+  const answered = (id, status) => ({ ...detail.findings[0], id, title: `Finding ${id}`, shadow: false, unanswered: false, answer: { status, reason: '', runId: '43', role: 'implementer', round: 3 } });
+  const outsideFold = html => html.replace(/<details[^]*?<\/details>/g, '');
+  const mixed = findingsMarkup({ ...detail, findings: [answered('a', 'fixed'), answered('b', 'disagree'), answered('c', 'fixed')] });
+  assert.match(outsideFold(mixed), /Finding b/);
+  assert.doesNotMatch(outsideFold(mixed), /Finding [ac]/);
+  assert.match(mixed, /<details[^>]*id="work-findings-fixed-[^>]*><summary[^]*Fixed by the agent: 2 of 3[^]*Finding a[^]*Finding c/);
+  const done = findingsMarkup({ ...detail, findings: [answered('a', 'fixed'), answered('c', 'fixed')] });
+  assert.match(done, /Fixed by the agent: 2 of 2/);
+  assert.doesNotMatch(outsideFold(done), /Finding|<ul/);
+});
+
 test('the Work Item page shows the question with an Answer action, both verdicts and the findings', () => {
   const stuck = detailMarkup(demoDetail('111'), model({ detailId: '111', canWrite: true }));
   assert.match(stuck, /What the builder needs from you in Round 2[^]*every source in the repository stops at 2023[^]*data-action="work-answer-open"/);
