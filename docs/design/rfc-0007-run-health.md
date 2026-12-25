@@ -44,7 +44,7 @@ One badge next to the Run's state badge, plus one reason line in the Run's body.
 | **On track** | `success` | check | "Plan 3 of 6 at 38 of 90 min · US$0.31 of US$1.00 · last activity 20 s ago" |
 | **Watch** | `attention` | eye | "A command has had no output for 6 min; the idle stop is at 10 min" |
 | **Off track** | `danger` | warning | "Plan 1 of 6 at 70 of 90 min: at this pace the time limit comes first" |
-| **Not judged yet** | `neutral` | dash | "Starting: health is shown once the agent has a plan or 5 min have passed" |
+| **Not judged yet** | `neutral` | dash | "Starting: health is shown once the agent has a plan, took five steps or worked for 5 min" |
 | **Not known** | `neutral` | question mark | "Ploeg did not report this Run's limits" |
 
 Rules that come from the product UX floor, not from taste:
@@ -65,7 +65,7 @@ Computed by Unfold's server, plus the Run's limits, from the Run and a tail of i
 | **Pace** | Plan steps completed (an in-progress step counts half) against the share of the prompt limit used, projected to the end | Projection overruns the limit by any amount, after 25 % of the limit | Projection overruns by ≥ 25 %, after 50 % of the limit |
 | **Time** | Elapsed against the prompt limit | ≥ 75 % used | ≥ 90 % used and the plan's last step is not in progress |
 | **Budget** | Observed spend against the authorized budget, only when `costStatus` is `observed` or `provisional` | ≥ 70 % | ≥ 90 % |
-| **Repeat** | The same tool-call input three times in the last ten tool calls | three repeats | five repeats |
+| **Repeat** | The same command in the last ten tool calls; an edit or a call that names files does not count, because its input is the name of the tool | three repeats | five repeats |
 | **Tripwire** | The guard.js tripwires (`apps/unfold/public/core/guard.js`) the Run's tool calls crossed, kept by the server once seen; never makes a Run On track on its own | a medium tripwire | a high tripwire |
 
 The worst signal wins; the reason line shows that signal's numbers and, in a tooltip, all of them. Thresholds live in one place, as named constants in `public/core/run-health.js`, each with a test, so changing one is a reviewed change ([Unfold ADR 0045](../../apps/unfold/docs/adrs/0045-unfold-records-the-run-card-rules-it-computes.md): a rule the card computes has a record).
