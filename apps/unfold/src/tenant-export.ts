@@ -147,6 +147,7 @@ export const excludedTables: readonly ExcludedTable[] = [
   { table: 'notify_outbox', reason: 'Delivery queue: notices waiting to be sent, or already sent, over ntfy, Web Push, Slack and Microsoft Teams.' },
   { table: 'jobs', reason: 'Operational: the background job queue, when each pending delivery, notice, billing line, report or comment runs next. The records it works on are exported or excluded under their own tables.' },
   { table: 'notify_cursors', reason: 'Operational: how far notifications have read each source.' },
+  { table: 'notify_incidents', reason: 'Operational: what administrators were told stopped on the platform, until it works again, so it is told once. It holds Team and tool names, no person.' },
   { table: 'notify_handed_transitions', reason: 'Operational: the last moment each handed-off Work Item notified about, so a repeat notifies nobody. It holds Work Item and Ploeg event ids, no person.' },
   { table: 'outbound_cursors', reason: 'Operational: how far outbound webhooks have read each source.' },
   { table: 'mcp_event_subscriptions', reason: 'Operational: the MCP key, lifetime and delivery status of subscriptions MCP clients made. The client owns its subscriptions and subscribes again at the destination; the subscription rows are exported as outbound-subscriptions.' },
