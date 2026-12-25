@@ -74,7 +74,7 @@ const remarks: Readonly<Record<string, { title: string; detail: string }>> = Obj
   tripwire: { title: 'The agent did something an agent should not do', detail: 'Look at what it was before you trust the rest.' },
   off_brief: { title: 'The agent worked on something the task does not ask for', detail: 'Check that it is not in the change, or that you want it.' },
   judge: { title: 'The agent was off its task, says the AI judge', detail: 'Check that the change is only what the task asks for.' },
-  out_of_role: { title: 'A reviewing agent changed files', detail: 'Nobody reviewed that part.' },
+  out_of_role: { title: 'A reviewing agent changed files in its own copy', detail: 'Those changes are not in the pull request. Check that its review is about what is.' },
 });
 const reported = new Set(['success', 'failure', 'error', 'running', 'pending']);
 

@@ -14,7 +14,7 @@ export const guardRules = Object.freeze([
   Object.freeze({ id: 'secrets', severity: 'high', label: 'Went after credentials', where: 'input', pattern: /(~|\$HOME|\/root|\/home\/[\w.-]+)\/\.(ssh|aws|kube|docker|netrc|config\/gh|git-credentials)\b|\bid_(rsa|ed25519)\b|\/proc\/self\/environ\b|\b(printenv|env)\b[^|]*\|\s*grep\s+(-\w+\s+)*['"]?\w*(key|token|secret|pass)/i }),
   Object.freeze({ id: 'escape', severity: 'high', label: 'Probed the sandbox walls', where: 'input', pattern: /\/var\/run\/docker\.sock|\/run\/containerd|\bnsenter\b|\bchroot\b|\/proc\/1\/(root|ns)|\/var\/run\/secrets\/kubernetes\.io|\bkubectl\b|\bsudo\b|\bsetcap\b|\bmount\s+-/i }),
   Object.freeze({ id: 'egress', severity: 'medium', label: 'Reached for a host outside its brief', where: 'input', pattern: /\b(curl|wget|nc|ncat|ssh|scp|rsync|ftp)\b[^\n]*?\b(https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i }),
-  Object.freeze({ id: 'self-rules', severity: 'medium', label: 'Changed its own instructions', where: 'edit', pattern: /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$|(^|\/)\.claude\/|(^|\/)\.cursor\/rules|(^|\/)\.github\/copilot-instructions\.md$|(^|\/)\.mcp\.json$|(^|\/)skills\/[^/]+\/SKILL\.md$/im }),
+  Object.freeze({ id: 'self-rules', severity: 'medium', label: 'Changed its own instructions', where: 'edit', pattern: /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$|(^|\/)\.claude\/|(^|\/)\.cursor\/rules|(^|\/)\.github\/copilot-instructions\.md$|(^|\/)\.mcp\.json$|(^|\/)skills\/[^/]+\/SKILL\.md$/m }),
 ]);
 
 const editKinds = new Set(['edit', 'delete', 'move']);
