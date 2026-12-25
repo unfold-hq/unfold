@@ -221,7 +221,9 @@ function doneHead(round) {
 export function practiceFollowUp(facts, context) {
   if (context.acts && facts.questions.length) return { text: `An agent has a question for you about “${facts.questions[0].title}”.`, label: 'Answer it', href: `#work/${encodeURIComponent(facts.questions[0].id)}?answer=open` };
   if (context.acts && facts.reviews.length) return { text: `A result waits for you: “${facts.reviews[0].title}”.`, label: 'Look at it', href: `#work/${encodeURIComponent(facts.reviews[0].id)}` };
-  if (context.acts && context.hasTasks) return { text: 'Your own tasks are ready to give away. Start with a small one.', label: 'Choose a task', href: '#tasks' };
+  const [first] = facts.first?.tasks ?? [];
+  if (context.acts && first) return { text: `Your own task “${first.title}” says when it is done, so agents can start on it.`, label: 'Look at this task', href: first.href };
+  if (context.acts && context.hasTasks) return { text: 'Your own tasks are ready to give away. Start with a small one that says when it is done.', label: 'Choose a task', href: '#tasks' };
   if (context.admin) return { text: 'Connect your own code and tasks. Unfold asks for them one at a time.', label: 'Make a project', href: '#projects/new' };
   if (context.starts) return { text: 'Say what you want in one sentence, and agents start on it.', label: 'Start work', action: 'start-work' };
   return { text: 'See what the agents of your Teams are doing.', label: 'Open Now', href: '#now' };

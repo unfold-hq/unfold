@@ -9,6 +9,7 @@ import { parseHash } from '../core/route.js';
 import { prefs } from '../core/prefs.js';
 import { insight, screenFields } from '../core/insight.js';
 import { afterClosed, afterOffered, afterOpened, keepOfferMemory, mayOffer, readOfferMemory } from '../core/help-offer.js';
+import { readStartTasks, startSources } from '../core/start-tasks.js';
 import { helpBody, helpFacts, helpPanelMarkup } from '../help.js';
 import { closeGuide, guideContext } from './walk.js';
 import { openReport } from './report.js';
@@ -16,14 +17,16 @@ import { openReport } from './report.js';
 const narrow = '(max-width: 719.98px)';
 const missedAfterMs = 1500;
 const stuckWithinMs = 3000;
+const tasksKeptMs = 300_000;
 const offers = {
   new: { text: 'New here? See what this page asks of you.', label: 'Show me' },
   stuck: { text: 'Is something not working as you expect?', label: 'Get help' },
 };
 
 const closed = () => ({ typed: '', asked: null, unfolded: null, drawn: '', guides: [], opener: null, offered: '', missedTimer: 0 });
-const view = { ...closed(), summary: null, notifications: null };
-onForget(() => { closeHelp(); withdrawOffer(); Object.assign(view, closed(), { summary: null, notifications: null }); });
+const unread = () => ({ summary: null, notifications: null, startTasks: null, startTasksAt: -Infinity });
+const view = { ...closed(), ...unread() };
+onForget(() => { closeHelp(); withdrawOffer(); Object.assign(view, closed(), unread()); });
 
 const panel = () => document.getElementById('help');
 const offer = () => document.getElementById('help-offer');
@@ -37,7 +40,19 @@ function onPage(selector) {
 
 /** What Help knows about the person's own work, from what Unfold read last. */
 export function currentFacts() {
-  return helpFacts({ now: state.latestNow, snoozes: state.nowSnoozes, path: here(), detail: state.ploegDetail?.item, signal: state.statusSignal, summary: view.summary, notifications: view.notifications });
+  return helpFacts({ now: state.latestNow, snoozes: state.nowSnoozes, path: here(), detail: state.ploegDetail?.item, signal: state.statusSignal, summary: view.summary, notifications: view.notifications, startTasks: view.startTasks });
+}
+
+/** Reads the person's own open tasks, at most once in five minutes, to say which suit a first hand-over. Resolves to whether it read them now. */
+export async function readOwnTasks() {
+  if (!guideContext().acts || performance.now() - view.startTasksAt < tasksKeptMs) return false;
+  const { epoch } = state;
+  view.startTasksAt = performance.now();
+  const sources = startSources();
+  const read = await readStartTasks();
+  if (state.epoch !== epoch) return false;
+  view.startTasks = { sources, ...read };
+  return true;
 }
 
 /** Reads what only an answer needs: the spend of a week and whether the person gets messages. A failed read leaves its sentence out. */
@@ -56,6 +71,7 @@ function draw() {
   const body = document.getElementById('help-body');
   const { html, guides } = helpBody({ typed: view.typed, path: here(), asked: view.asked, open: view.unfolded, context: guideContext(), facts: currentFacts(), on: onPage });
   view.guides = guides;
+  if (guides.includes('give-task')) readOwnTasks().then(read => { if (read) draw(); }, () => {});
   if (html === view.drawn) return;
   const focused = body.contains(document.activeElement) ? document.activeElement.id : '';
   view.drawn = html;

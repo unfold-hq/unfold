@@ -2,7 +2,7 @@ import { guidesFor } from '../../public/core/guides.js';
 
 const demoOperator = { demo: true, admin: true, acts: true, starts: true, hasTasks: true, tracker: '', handOver: 'button' };
 
-/** Help: the panel beside a page with that page's own questions, a search in English and Dutch, a question without an answer that becomes a report, an answer that presses the button on the page, the page with every question, every step of every walk finding what it points at in the demo and keeping it clear of the panel, the walk surviving a reload and closing with Escape, the practice round caught and not caught, on a phone too, and the one offer to somebody whose first page is a Work Item. */
+/** Help: the panel beside a page with that page's own questions, a search in English and Dutch, a question without an answer that becomes a report, an answer that presses the button on the page, the person's own tasks to start with, the page with every question, every step of every walk finding what it points at in the demo and keeping it clear of the panel, the walk surviving a reload and closing with Escape, the practice round caught and not caught, on a phone too, and the one offer to somebody whose first page is a Work Item. */
 export async function run({ page, app, assert, screenshot }) {
   const url = hash => `http://127.0.0.1:${app.server.address().port}/#${hash}`;
   const help = page.locator('#help');
@@ -77,6 +77,17 @@ export async function run({ page, app, assert, screenshot }) {
   await help.waitFor({ state: 'hidden' });
   await page.locator('#work-answer-text-0').waitFor();
   await page.keyboard.press('Escape');
+
+  await goTo('tasks');
+  await page.locator('.tasks-list-card').waitFor();
+  await helpButton.click();
+  const giveAway = help.locator('#help-give-task[open]');
+  await giveAway.getByText('Good ones to start with:', { exact: true }).waitFor();
+  const [suited] = await giveAway.getByRole('link', { name: /^Open: / }).all();
+  await screenshot('help-first-tasks');
+  await suited.click();
+  await help.waitFor({ state: 'hidden' });
+  assert.match(await page.evaluate(() => location.hash), /^#tasks\?source=.+&task=.+/, 'a suggested task opens on the Tasks page');
 
   await goTo('guides');
   await page.getByRole('heading', { level: 1, name: 'Help', exact: true }).waitFor();

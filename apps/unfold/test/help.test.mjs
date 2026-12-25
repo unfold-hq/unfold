@@ -88,6 +88,26 @@ test('an answer holds the person’s own work, with what can be done about it no
   assert.equal(helpAnswer('stop', facts()).count, 2);
 });
 
+const source = { id: 'shop', name: 'Shop', provider: 'linear', repositoryId: 'acme/shop' };
+const task = (id, extra = {}) => ({ id: String(id), provider: 'linear', title: `Task ${id}`, status: 'open', labels: [], description: 'Change the price. Acceptance: the total is right.', ...extra });
+const withTasks = (tasks, extra = {}) => facts({ startTasks: { sources: [source], connections: null, lists: new Map([['shop', { tasks, ...extra }]]) } });
+
+test('giving a task away starts with the person’s own tasks that say when they are done', () => {
+  const answer = helpAnswer('give-task', withTasks([task(10, { description: 'Make it nicer.' }), task(11), task(12, { labels: [{ name: 'ready' }] }), task(13, { description: '' }), task(14, { status: 'done' })]));
+  assert.deepEqual(answer.rows.map(row => [row.title, row.detail]), [['Task 12', 'Marked ready, and it says when it is done.'], ['Task 11', 'It says when it is done.']]);
+  assert.equal(answer.rows[0].actions[0].href, '#tasks?source=shop&task=12');
+});
+
+test('when no task is clear enough, Help says what one needs, and says nothing about tasks it could not read', () => {
+  const vague = task(10, { description: 'Make it nicer.' });
+  assert.match(helpAnswer('give-task', withTasks([vague, { ...vague, id: '11' }])).note, /^None of the 2 tasks agents can take says when it is done\. Add that to a small one first/);
+  assert.match(helpAnswer('give-task', withTasks([vague])).note, /^The task agents can take does not say when it is done\./);
+  for (const unread of [facts(), withTasks([], { error: 'The tracker did not answer.' }), withTasks([task(10, { titleOnly: true, description: '' })])]) {
+    assert.equal(helpAnswer('give-task', unread).note, '');
+    assert.deepEqual(helpAnswer('give-task', unread).actions.map(action => action.href), ['#tasks']);
+  }
+});
+
 test('on the page of a Work Item the answer is about that Work Item, and presses only what is there', () => {
   const there = facts({ path: 'work/1' });
   assert.equal(helpAnswer('answer', there, () => false).actions.length, 0);

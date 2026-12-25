@@ -69,6 +69,8 @@ test('afterwards the person goes on with the first real thing that waits for the
   const nothing = helpFacts({ now: null });
   assert.equal(practiceFollowUp(facts, context()).href, '#work/7?answer=open');
   assert.equal(practiceFollowUp(nothing, context()).href, '#tasks');
+  const own = { ...nothing, first: { judged: 2, tasks: [{ id: 'shop-12', title: 'Round the total', detail: '', href: '#tasks?source=shop&task=12' }] } };
+  assert.deepEqual([practiceFollowUp(own, context()).href, practiceFollowUp(own, context()).text], ['#tasks?source=shop&task=12', 'Your own task “Round the total” says when it is done, so agents can start on it.']);
   assert.equal(practiceFollowUp(nothing, context({ hasTasks: false, admin: true })).href, '#projects/new');
   assert.equal(practiceFollowUp(nothing, context({ hasTasks: false })).action, 'start-work');
   assert.equal(practiceFollowUp(facts, context({ acts: false, starts: false })).href, '#now', 'a viewer is not sent to a decision');

@@ -5,7 +5,9 @@ import { money, plural } from './core/format.js';
 import { answerText, findGuide, guideTitle, guidesFor, richText } from './core/guides.js';
 import { listReason, waitingGroup } from './core/reasons.js';
 import { sortOut } from './core/snoozes.js';
-import { refusalSentence } from './now.js';
+import { taskStandings } from './handoff.js';
+import { refusalSentence, refusedTasks } from './now.js';
+import { firstTaskWhy, firstTasks, startQueue } from './start.js';
 
 const shownRows = 3;
 const shownSuggestions = 3;
@@ -27,6 +29,7 @@ const shownResults = 6;
  * @property {'down' | 'degraded' | null} signal Whether new work can start, as Status says it.
  * @property {{ id: string, title: string, situation: string, entry: object } | null} item
  * @property {{ usd: number | null, runs: number } | null} week What the agents spent in the last seven days.
+ * @property {{ judged: number, tasks: { id: string, title: string, detail: string, href: string }[] } | null} first The person's own tasks that suit a first hand-over, out of the `judged` ones agents can take.
  * @property {{ on: boolean } | null} messages Whether Unfold sends this person any message.
  */
 
@@ -46,6 +49,14 @@ function itemOnScreen(path, lists, detail) {
   return { id, title: entry?.title || `Work Item ${id}`, situation: situations[list] ?? byState[entry?.state] ?? 'closed', entry: entry ?? {} };
 }
 
+function suited(startTasks, now) {
+  const read = [...startTasks?.lists ?? []].filter(([, list]) => !list.error);
+  if (!read.length) return null;
+  const queue = startQueue(read.map(([sourceId, { tasks }]) => ({ sourceId, tasks })), taskStandings(now), [], { sources: startTasks.sources, connections: startTasks.connections, refused: refusedTasks(now) });
+  const { judged, tasks } = firstTasks(queue);
+  return { judged, tasks: tasks.map(entry => ({ id: `${entry.sourceId}-${entry.task.id}`, title: entry.task.title || String(entry.task.id), detail: firstTaskWhy(entry), href: `#tasks?${new URLSearchParams({ source: entry.sourceId, task: String(entry.task.id) })}` })) };
+}
+
 /**
  * Sorts what Unfold already read into {@link HelpFacts}. What the person snoozed or dismissed stays out, as on Now.
  * @param {object} input
@@ -55,10 +66,11 @@ function itemOnScreen(path, lists, detail) {
  * @param {object | null} [input.detail] The Work Item the page shows, for one that is on no list.
  * @param {'down' | 'degraded' | null} [input.signal]
  * @param {object | null} [input.summary] A `GET /api/ploeg/summary?window=7d` response.
+ * @param {{ sources: object[], lists: Map<string, { tasks: object[], error?: string }>, connections: object | null } | null} [input.startTasks] The open tasks of the connections agents take tasks from.
  * @param {object | null} [input.notifications] A `GET /api/me/notifications` response.
  * @returns {HelpFacts}
  */
-export function helpFacts({ now, snoozes, path = '', detail = null, signal = null, summary = null, notifications = null }) {
+export function helpFacts({ now, snoozes, path = '', detail = null, signal = null, summary = null, notifications = null, startTasks = null }) {
   const data = sortOut(now, snoozes).data;
   const rows = name => Array.isArray(data?.[name]) ? data[name] : [];
   const waiting = rows('waiting');
@@ -76,6 +88,7 @@ export function helpFacts({ now, snoozes, path = '', detail = null, signal = nul
     known: Boolean(data), demo: Boolean(data?.demo), ...lists, refused: rows('refused'), signal,
     item: itemOnScreen(path, lists, detail),
     week: summary && !summary.demo ? { usd: typeof spent === 'number' ? spent : null, runs: (summary.totals?.runs?.finished ?? 0) + (summary.totals?.runs?.failed ?? 0) } : null,
+    first: suited(startTasks, now),
     messages: notifications?.enabled ? { on: (notifications.preferences?.channels ?? []).length > 0 } : null,
   };
 }
@@ -173,7 +186,12 @@ function listed(entries, facts, { row, none, all = '#now', about = '', onItem = 
 }
 
 const answers = {
-  'give-task': () => ({ actions: [{ label: 'Open Tasks', href: '#tasks', primary: true }] }),
+  'give-task': ({ first }) => {
+    const all = { label: 'Open Tasks', href: '#tasks' };
+    if (first?.tasks.length) return { note: 'Good ones to start with:', rows: first.tasks.map((task, index) => ({ id: task.id, title: task.title, detail: task.detail, actions: [{ label: 'Open', href: task.href, primary: index === 0 }] })) };
+    const unclear = first?.judged === 1 ? 'The task agents can take does not say when it is done.' : first?.judged ? `None of the ${first.judged} tasks agents can take says when it is done.` : '';
+    return { note: unclear && `${unclear} Add that to a small one first: agents get nothing but the text of the task.`, actions: [{ ...all, primary: true }] };
+  },
   'start-work': () => ({ actions: [{ label: 'Start work', icon: 'plus', action: 'start-work', primary: true }] }),
   follow: facts => listed(facts.working, facts, {
     about: 'working',
@@ -309,7 +327,7 @@ export function helpBody({ typed, path, asked = null, open, context, facts, on }
   if (searching && !guides.length) return { html: missedMarkup(typed), guides: [] };
   const chosen = open === null ? guides[0]?.id : open;
   const entries = guides.map(guide => guideEntry(guide, { context, facts, on, open: guide.id === chosen, spot: 'help' })).join('');
-  return { html: `<p class="overline">${searching ? 'Answers' : facts.item ? 'About this Work Item' : 'On this page'}</p><div class="help-list">${entries}</div>`, guides: guides.map(guide => guide.id) };
+  return { html: `<p class="overline">${searching ? 'Answers' : facts.item ? 'About this Work Item' : Object.hasOwn(perPage, path.split('/')[0]) ? 'On this page' : 'For you now'}</p><div class="help-list">${entries}</div>`, guides: guides.map(guide => guide.id) };
 }
 
 /** The search field of the Help page. Its answers are drawn into `#guides-body` with {@link guidesMarkup}. */
