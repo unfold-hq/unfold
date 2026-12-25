@@ -1900,6 +1900,10 @@ button.stream-bar:hover {
   overflow-wrap: anywhere;
 }
 
+.callout-body > .work-off-course-told {
+  color: var(--text-muted);
+}
+
 .work-run-notice {
   display: flex;
   align-items: center;

@@ -368,18 +368,22 @@ export class Notifications {
   /**
    * Queues an `off_course` notice for each Run that went off course since the last read, to the person who handed its
    * Work Item off and to everybody who chose it and may read it. One Run calls once, whatever else goes wrong with it,
-   * and once more when it crosses a tripwire. An alert that ended before this read sends nothing.
+   * and once more when it crosses a tripwire. An alert that ended before this read sends nothing, and one whose Work Item
+   * Ploeg could not show is read again as long as it stands.
    */
   async collectOffCourse(): Promise<number> {
     const rows = this.rowsAfter('course_alerts', offCourseCursor, 'id, run_id, work_item_id, team, problem, raised_at, ended_at');
     if (!this.options.ploeg) return 0;
     let queued = 0;
+    let unread: number | undefined;
     const cache = new Map<string, WorkItemFacts | undefined>();
     for (const row of rows) {
       const [run, problem] = [String(row.run_id), String(row.problem)];
       if (row.ended_at !== null || (problem !== 'tripwire' && this.calledBefore(run, row.rowid))) continue;
       const id = String(row.work_item_id);
-      const facts = await this.factsFor(id, cache);
+      let facts: WorkItemFacts | undefined;
+      try { facts = await this.factsFor(id, cache); }
+      catch (error: any) { unread ??= row.rowid; this.log('notify.off_course_unread', { workItem: id, message: String(error?.message ?? error).slice(0, 200) }); continue; }
       const readers = this.readersOf(facts, String(row.team));
       const handers = this.store.subscribers().some(entry => followsHandedOff(entry.preferences)) ? await this.handers({ workItemId: id, at: String(row.raised_at) }, facts, readers) : [];
       const told = new Set(handers.map(recipient => recipient.user.id));
@@ -387,6 +391,7 @@ export class Notifications {
       const message = (handedOff: boolean) => offCourseMessage(noticeItem(id, facts), run, alertRule(problem)?.title ?? 'Went off course', handedOff, this.options.baseUrl);
       queued += this.queue(handers, `off_course:${row.id}`, message(true)) + this.queue(others, `off_course:${row.id}`, message(false));
     }
+    if (unread !== undefined) this.store.setCursor(offCourseCursor, String(unread - 1), this.now());
     return queued;
   }
 

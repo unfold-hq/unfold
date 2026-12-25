@@ -4797,7 +4797,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, window, since, until, alerts, runs, right, fine, unanswered, unnoticed, problems, truncated}`'
+          description: '`{demo, window, since, until, alerts, runs, right, fine, unanswered, unnoticed, untold, untoldSince, problems, truncated}`'
           content:
             application/json:
               schema:
@@ -4813,6 +4813,8 @@ paths:
                   fine: { type: integer }
                   unanswered: { type: integer }
                   unnoticed: { type: integer }
+                  untold: { type: integer }
+                  untoldSince: { type: string }
                   problems:
                     type: array
                     items:
@@ -5018,6 +5020,7 @@ paths:
                         role: { type: string }
                         round: { type: integer }
                         share: { type: [integer, 'null'] }
+                        told: { type: [object, 'null'], properties: { now: { type: integer }, later: { type: integer }, missed: { type: integer } } }
                         problems: { type: array, items: { type: object } }
                   runningTruncated: { type: boolean }
                   recentTruncated: { type: boolean }

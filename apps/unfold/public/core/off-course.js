@@ -8,6 +8,24 @@ const secondsSince = (since, now) => { const at = Date.parse(since ?? ''); retur
 const sentence = text => text ? `${text}${/[.!?]$/.test(text) ? '' : '.'}` : '';
 const words = (wrote, element, className) => wrote ? `<${element} class="${className}" dir="auto">It wrote: “${escape(wrote)}”</${element}>` : '';
 
+const people = many => `${many}\u00a0${many === 1 ? 'person' : 'people'}`;
+
+/**
+ * Who heard that a Run went off course, in one sentence: how many people were told, or that nobody was and why.
+ * Empty while Unfold does not know.
+ * @param {{ now: number, later: number, missed: number }|null|undefined} told
+ */
+export function toldSentence(told) {
+  if (!told) return '';
+  if (told.now) return `${people(told.now)} ${told.now === 1 ? 'was' : 'were'} told.`;
+  if (told.later) return `Nobody was told yet. The notice to ${people(told.later)} waits, for example until their quiet hours end.`;
+  if (told.missed) return `Nobody was told. The notice to ${people(told.missed)} did not arrive.`;
+  return 'Nobody was told, because nobody who can see this work asked for a notice.';
+}
+
+const toNobody = told => Boolean(told) && !told.now && !told.later && !told.missed;
+const tellMe = '<a href="#settings/notifications">Tell me next time</a>';
+
 /** How far a running Run is on course, in words: "On course 84 %". */
 export function bearingWord(share) { return `On course ${share}\u00a0%`; }
 
@@ -37,7 +55,7 @@ function lasting(problem, now) {
 function row(run, now) {
   const [problem, ...rest] = run.problems;
   const title = run.workItemTitle || `Work Item ${run.workItemId}`;
-  const facts = [escape(run.team), escape(run.role), run.round ? `Round ${escape(run.round)}` : '', run.share === null ? '' : escape(bearingWord(run.share))].filter(Boolean).map(fact => `<span>${fact}</span>`).join('');
+  const facts = [escape(run.team), escape(run.role), run.round ? `Round ${escape(run.round)}` : '', run.share === null ? '' : escape(bearingWord(run.share)), run.told?.now ? escape(`${people(run.told.now)} told`) : ''].filter(Boolean).map(fact => `<span>${fact}</span>`).join('');
   const also = rest.length ? `<span class="now-why now-wrap">Also: ${escape(rest.map(each => each.title.toLowerCase()).join('; '))}.</span>` : '';
   const meta = `<span class="now-facts"><span class="now-facts-list">${facts}</span></span><span class="now-why now-wrap now-why-fix"><strong>${escape(problem.title)}.</strong> ${escape(problem.ask)}</span>${words(problem.wrote, 'span', 'now-why now-wrap now-wrote')}${also}`;
   const href = `#work/${encodeURIComponent(run.workItemId)}`;
@@ -45,6 +63,13 @@ function row(run, now) {
   const look = button({ id: `now-course-look-${run.runId}`, label: 'Look', icon: 'eye', size: 'sm', href, ariaLabel: `Look at “${title}”` });
   const fine = button({ id: `now-course-fine-${run.runId}`, label: 'It is fine', icon: 'check', size: 'sm', variant: 'ghost', action: 'now-course-fine', data: { id: run.workItemId, run: run.runId }, ariaLabel: `The agent on “${title}” is fine` });
   return `<li class="now-item now-off-course" data-insight="now.row.off-course">${link}<div class="now-item-actions" data-primary><span class="now-action-primary">${look}</span><span class="now-action-links">${fine}</span></div></li>`;
+}
+
+function untoldNote(runs) {
+  const untold = runs.filter(run => toNobody(run.told)).length;
+  if (!untold) return '';
+  const which = runs.length === 1 ? 'this' : untold === runs.length ? 'these' : `${untold} of these`;
+  return `<p class="now-untold">Nobody was told about ${which}, because nobody who can see the work asked for a notice. ${tellMe}</p>`;
 }
 
 /**
@@ -57,28 +82,28 @@ function row(run, now) {
 export function offCourseCard(data, { now = Date.now(), answered = null } = {}) {
   const runs = offCourseRuns(data, answered);
   if (!runs.length) return '';
-  return `<section class="card flush now-card now-waiting now-course" aria-labelledby="now-course-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="now-course-title">Going off course${count(runs.length, { tone: 'danger' })}</h2></div></header><div class="card-body"><ul class="list now-list" aria-labelledby="now-course-title">${runs.map(run => row(run, now)).join('')}</ul></div></section>`;
+  return `<section class="card flush now-card now-waiting now-course" aria-labelledby="now-course-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="now-course-title">Going off course${count(runs.length, { tone: 'danger' })}</h2></div></header><div class="card-body"><ul class="list now-list" aria-labelledby="now-course-title">${runs.map(run => row(run, now)).join('')}</ul></div>${untoldNote(runs)}</section>`;
 }
 
 /** The Runs of a course response whose alerts still stand, without the ones answered in this tab. */
 export function strayingRuns(runs, answered = null) {
-  return offCourseRuns({ offCourse: (runs ?? []).map(run => ({ runId: run.runId, problems: (run.alerts ?? []).filter(alert => alert.endedAt === null) })) }, answered);
+  return offCourseRuns({ offCourse: (runs ?? []).map(run => ({ runId: run.runId, told: run.told ?? null, problems: (run.alerts ?? []).filter(alert => alert.endedAt === null) })) }, answered);
 }
 
 /**
  * The box at the top of a Work Item whose running agent went off course: what is wrong, for how long, the measured
- * fact or the agent's own words, what to do, and the ways to do it. `correct` is the page's button that corrects the agent, when
+ * fact or the agent's own words, what to do, who was told, and the ways to do it. `correct` is the page's button that corrects the agent, when
  * the person can, and `actions` its other ones, such as a note.
- * @param {{ runId: string, alerts?: object[] }[]} runs The runs of a course answer.
+ * @param {{ runId: string, told?: { now: number, later: number, missed: number }|null, alerts?: object[] }[]} runs The runs of a course answer.
  * @param {{ workItemId: string, now?: number, answered?: Set<string>|null, busy?: boolean, correct?: string, actions?: string[] }} options
  * @returns {string}
  */
 export function offCourseBox(runs, { workItemId, now = Date.now(), answered = null, busy = false, correct = '', actions = [] }) {
-  return strayingRuns(runs, answered).map(({ runId, problems: [first, ...rest] }) => {
+  return strayingRuns(runs, answered).map(({ runId, told, problems: [first, ...rest] }) => {
     const also = rest.length ? `<p>Also: ${escape(rest.map(alert => alert.title.toLowerCase()).join('; '))}.</p>` : '';
     const fine = button({ label: 'It is fine', icon: 'check', variant: 'ghost', size: 'sm', action: 'work-course-fine', disabled: busy, data: { id: workItemId, run: runId } });
     const look = button({ label: 'See what it does', icon: 'eye', size: 'sm', action: 'work-run', data: { id: runId } });
-    return `<section class="work-off-course" aria-label="Going off course">${callout({ tone: 'danger', icon: 'alert', title: `The agent ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}`, body: `<p>For ${lasting(first, now)} now. ${escape([sentence(first.reason), first.ask].filter(Boolean).join(' '))}</p>${words(first.wrote, 'p', 'work-off-course-wrote')}${also}`, actions: [correct, look, ...actions, fine].filter(Boolean) })}</section>`;
+    return `<section class="work-off-course" aria-label="Going off course">${callout({ tone: 'danger', icon: 'alert', title: `The agent ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}`, body: `<p>For ${lasting(first, now)} now. ${escape([sentence(first.reason), first.ask].filter(Boolean).join(' '))}</p>${words(first.wrote, 'p', 'work-off-course-wrote')}${also}${told ? `<p class="work-off-course-told">${escape(toldSentence(told))}${toNobody(told) ? ` ${tellMe}` : ''}</p>` : ''}`, actions: [correct, look, ...actions, fine].filter(Boolean) })}</section>`;
   }).join('');
 }
 

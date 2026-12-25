@@ -2,6 +2,7 @@ import type { User } from '../types.ts';
 import { PloegError, type PloegDetail, type PloegRunRow } from '../ploeg.ts';
 import type { RunTranscript } from '../run-transcript.ts';
 import type { Store } from '../store.ts';
+import type { Told } from '../notify/store.ts';
 import { cleanText } from '../ask/service.ts';
 import { alertRule, courseAlerts, remarkBehind } from '../../public/core/course-alert.js';
 import { CourseAlertStore, type AlertEnd, type AlertedRun, type AlertVerdict, type CourseAlert } from './alert-store.ts';
@@ -21,18 +22,20 @@ export type OffCourseProblem = { problem: string; title: string; ask: string; re
 /** An alert as the Work Item page shows it: still standing while `endedAt` is null, otherwise with what ended it and what a person said. */
 export type CourseAlertView = OffCourseProblem & { endedAt: string | null; endedBy: AlertEnd | null; verdict: AlertVerdict | null };
 /** A running Run that needs a person because it went off course: its problems, the most pressing first. */
-export type OffCourseRun = { runId: string; workItemId: string; workItemTitle: string; team: string; role: string; round: number; share: number | null; problems: OffCourseProblem[] };
+export type OffCourseRun = { runId: string; workItemId: string; workItemTitle: string; team: string; role: string; round: number; share: number | null; told: Told | null; problems: OffCourseProblem[] };
 export type CourseAlertOptions = {
   demo: boolean;
   enabled: (team: string) => Promise<boolean>;
+  /** Per Run, how many people were told since a moment that it went off course. Absent, nobody knows. */
+  told?: (since: string) => ReadonlyMap<string, Told>;
   record?: (user: User, name: string, workItemId: string, props: Record<string, string | number | boolean>) => void;
   secrets?: readonly string[];
   now?: () => Date;
   log?: (line: string) => void;
 };
 
-/** How often the watch reads the running Runs, and how many it reads at once. */
-export const watchLimits = Object.freeze({ intervalMs: 60_000, together: 4 });
+/** How often the watch reads the running Runs, how many it reads at once, and how long a notice gets to arrive before "nobody was told" is said. */
+export const watchLimits = Object.freeze({ intervalMs: 60_000, together: 4, noticeMs: 60_000 });
 
 const mostPressing = (a: { problem: string }, b: { problem: string }) => (alertRule(a.problem)?.order ?? 99) - (alertRule(b.problem)?.order ?? 99);
 
@@ -123,9 +126,10 @@ export class CourseAlerts {
       return { run, bearing, problems };
     }));
     const stored = this.options.demo ? [] : this.store.ofRuns(running.map(run => run.id)).filter(alert => alert.endedAt === null).sort(mostPressing);
+    const told = this.toldOf(stored);
     const offCourse = rows.flatMap(({ run, bearing, problems }) => {
       const mine = this.options.demo ? problems : stored.filter(alert => alert.runId === run.id).map(this.problems(run.workItemId));
-      return mine.length ? [{ runId: run.id, workItemId: run.workItemId, workItemTitle: run.workItemTitle, team: run.team, role: run.role, round: run.round, share: bearing?.share ?? null, problems: mine }] : [];
+      return mine.length ? [{ runId: run.id, workItemId: run.workItemId, workItemTitle: run.workItemTitle, team: run.team, role: run.role, round: run.round, share: bearing?.share ?? null, told: told.get(run.id) ?? null, problems: mine }] : [];
     });
     const longest = (entry: OffCourseRun) => entry.problems.reduce((first, problem) => problem.since < first ? problem.since : first, entry.problems[0]!.since);
     return { running: rows.map(({ run, bearing }) => bearing ? { ...run, bearing } : run), offCourse: offCourse.sort((a, b) => longest(a).localeCompare(longest(b))) };
@@ -144,6 +148,15 @@ export class CourseAlerts {
     return courseAlerts({ course, now: Date.parse(this.at()) }).map(alert => ({ ...alert, wrote: '', since: new Date(alert.since).toISOString() }));
   }
 
+  private toldOf(standing: readonly CourseAlert[]): Map<string, Told> {
+    const raised = new Map<string, string>();
+    for (const alert of this.store.ofRuns([...new Set(standing.map(alert => alert.runId))])) if (!raised.has(alert.runId)) raised.set(alert.runId, alert.raisedAt);
+    if (!this.options.told || !raised.size) return new Map();
+    const told = this.options.told([...raised.values()].sort()[0]!);
+    const settled = Date.parse(this.at()) - watchLimits.noticeMs;
+    return new Map([...raised].map(([runId, at]) => ({ runId, at: Date.parse(at), of: told.get(runId) ?? { now: 0, later: 0, missed: 0 } })).filter(({ at, of }) => of.now > 0 || at <= settled).map(({ runId, of }) => [runId, of]));
+  }
+
   private problems(workItemId: string): (alert: CourseAlert) => OffCourseProblem {
     let hits: ReturnType<Store['tripwireHits']> | undefined;
     return alert => {
@@ -154,12 +167,13 @@ export class CourseAlerts {
     };
   }
 
-  /** A Work Item's courses with the alerts on each Run, the ones that still stand first. The caller already may see the Work Item. */
-  on(work: WorkCourse): Omit<WorkCourse, 'runs'> & { runs: (WorkCourse['runs'][number] & { alerts: CourseAlertView[] })[] } {
+  /** A Work Item's courses with the alerts on each Run, the ones that still stand first, and how many people were told about the ones that do. The caller already may see the Work Item. */
+  on(work: WorkCourse): Omit<WorkCourse, 'runs'> & { runs: (WorkCourse['runs'][number] & { alerts: CourseAlertView[]; told: Told | null })[] } {
     const stored = work.demo ? [] : this.store.ofRuns(work.runs.map(run => run.runId)).sort((a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || mostPressing(a, b));
     const standing = { endedAt: null, endedBy: null, verdict: null };
     const problemOf = this.problems(work.workItemId);
-    return { ...work, runs: work.runs.map(run => ({ ...run, alerts: work.demo ? this.sampleProblems(run).map(problem => ({ ...problem, ...standing })) : stored.filter(alert => alert.runId === run.runId).map(alert => ({ ...problemOf(alert), endedAt: alert.endedAt, endedBy: alert.endedBy, verdict: alert.verdict })) })) };
+    const told = this.toldOf(stored.filter(alert => alert.endedAt === null));
+    return { ...work, runs: work.runs.map(run => ({ ...run, told: told.get(run.runId) ?? null, alerts: work.demo ? this.sampleProblems(run).map(problem => ({ ...problem, ...standing })) : stored.filter(alert => alert.runId === run.runId).map(alert => ({ ...problemOf(alert), endedAt: alert.endedAt, endedBy: alert.endedBy, verdict: alert.verdict })) })) };
   }
 
   /** Whether an alert on this Run still stands. */

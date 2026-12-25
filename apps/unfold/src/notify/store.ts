@@ -26,6 +26,9 @@ export type Target = { id: string; userId: string; channel: string; address: Rec
  */
 export type PlatformIncident = { id: string; problem: PlatformProblem; seenAt: string; toldAt: string | null; noticeKey: string | null; goneAt: string | null };
 
+/** How many people got a notice, for how many more it still waits, for quiet hours or a retry, and how many it never reached. */
+export type Told = { now: number; later: number; missed: number };
+
 type Row = Record<string, string | number | null>;
 const entry = (row: Row): OutboxEntry => ({
   id: Number(row.id), userId: String(row.user_id), channel: String(row.channel), targetId: String(row.target_id), dedupeKey: String(row.dedupe_key),
@@ -144,6 +147,18 @@ export class NotifyStore {
   /** Drops the notices with this key that still wait to be sent. */
   dropWaiting(dedupeKey: string, reason: string, at: string): void {
     this.db.prepare("UPDATE notify_outbox SET state='dropped', updated_at=?, last_error=? WHERE dedupe_key=? AND state='pending'").run(at, reason, dedupeKey);
+  }
+  /** Per Run, who was told since `since` that it went off course. A Run nobody asked to hear about is not in it. */
+  toldOffCourse(since: string): Map<string, Told> {
+    const people = this.db.prepare(`SELECT json_extract(message,'$.runId') AS run, MAX(state='delivered') AS arrived, MAX(state='pending') AS waits FROM notify_outbox
+      WHERE dedupe_key LIKE 'off_course:%' AND created_at>=? GROUP BY run, user_id`).all(since) as { run: string; arrived: number; waits: number }[];
+    const told = new Map<string, Told>();
+    for (const { run, arrived, waits } of people) {
+      const of = told.get(run) ?? { now: 0, later: 0, missed: 0 };
+      of[arrived ? 'now' : waits ? 'later' : 'missed']++;
+      told.set(run, of);
+    }
+    return told;
   }
   /** Where the notice with this key arrived for a person. */
   arrived(userId: string, dedupeKey: string): { channel: string; targetId: string }[] {
