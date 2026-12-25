@@ -1,10 +1,14 @@
 import { icon } from '../core/icons.js';
 import { faviconPaths } from '../core/brand.js';
-import { clock, cx, escape, flightSummary, r, span } from './parts.js';
+import { clock, cx, escape, flightSummary, inSentence, r, span } from './parts.js';
 
 const ground = 96;
 const cruise = 30;
+const offTrackLine = 78;
 const bins = 14;
+const courseBins = 28;
+const tiers = 10;
+const dipFloor = 20;
 const maxGrow = 40;
 
 /** How each way a Run can end is drawn: its glyph, tone and words. Machine endings are neutral: not the agent's fault. */
@@ -44,20 +48,23 @@ function ending(run, model) {
 const grounded = end => ['machine', 'stuck', 'failed', 'budget', 'timeout', 'cancelled', 'pending'].includes(end);
 const grow = minutes => Math.max(1, Math.min(12, Math.round(1 + Math.sqrt(Math.max(0, minutes)) * 1.6)));
 
-function profile(model, run) {
-  if (model.transcriptKnown === false || !model.followed || model.followed.id !== run.id || run.startedAt === null) return null;
-  const end = run.finishedAt ?? model.now;
-  const calls = model.moves.flatMap(move => move.calls).filter(call => call.at !== null && call.at >= run.startedAt && call.at <= end);
-  if (!calls.length) return null;
-  const counts = Array.from({ length: bins }, () => ({ n: 0, trouble: false }));
-  for (const call of calls) {
-    const bin = Math.min(bins - 1, Math.floor((call.at - run.startedAt) / Math.max(1, end - run.startedAt) * bins));
-    counts[bin].n += 1;
-    if (call.failed || call.interrupting) counts[bin].trouble = true;
+const tierOf = share => Math.round((share ?? 100) / tiers);
+const altitude = share => cruise + (100 - (share ?? 100)) / 100 * (offTrackLine - cruise);
+const flownAt = share => altitude(tierOf(share) * tiers);
+const percent = share => `${share}\u00a0%`;
+
+function sharesOf(run) {
+  const points = run.course?.points ?? [];
+  if (points.length < 2 || !points.some(point => point.share !== null)) return null;
+  const [from, to] = [points[0].at, points.at(-1).at];
+  const lowest = Array.from({ length: courseBins }, () => null);
+  for (const { at, share } of points) {
+    const bin = Math.min(courseBins - 1, Math.floor((at - from) / Math.max(1, to - from) * courseBins));
+    const known = share ?? 100;
+    if (lowest[bin] === null || known < lowest[bin]) lowest[bin] = known;
   }
-  const rolled = counts.map((_, index) => (counts[Math.max(0, index - 1)].n + counts[index].n * 2 + counts[Math.min(bins - 1, index + 1)].n) / 4);
-  const max = Math.max(...rolled);
-  return counts.map((bin, index) => ({ level: 0.25 + 0.75 * rolled[index] / max, trouble: bin.trouble }));
+  let last = 100;
+  return lowest.map(share => { last = share ?? last; return last; });
 }
 
 function smooth(points) {
@@ -88,15 +95,15 @@ function smooth(points) {
 }
 
 /**
- * The geometry of one hop in a 100 × 100 box that stretches to its column: a climb when it starts on the ground,
- * a cruise whose altitude follows the Run's calls per minute when its transcript is known, and an end in the air, a
- * drop to the ground, or a taxi along it. Trouble bins become a separate jagged path.
+ * The geometry of one hop in a 100 × 100 box that stretches to its column: a climb when it starts on the ground, a
+ * cruise whose height follows how well the Run kept its course (`shares`, 100 at the top and 0 at the Off track line),
+ * and an end in the air, a drop to the ground, or a taxi along it. Without shares the hop cruises flat at the top.
  * Several Runs that ended the same way in a row (`count` > 1) draw as one hop of short bounces.
- * @param {{ from: 'ground'|'air', end: string, profile: { level: number, trouble: boolean }[]|null, count?: number }} hop
- * @returns {{ line: string, area: string, trouble: string }}
+ * @param {{ from: 'ground'|'air', end: string, shares: number[]|null, count?: number, fromShare?: number }} hop
+ * @returns {{ line: string, area: string, points: number[][] }}
  */
-export function hopGeometry({ from, end, profile: levels, count = 1 }) {
-  if (end === 'pending') return { line: `M0 ${ground} L100 ${ground}`, area: '', trouble: '', points: [[0, ground], [100, ground]] };
+export function hopGeometry({ from, end, shares, count = 1, fromShare = 100 }) {
+  if (end === 'pending') return { line: `M0 ${ground} L100 ${ground}`, area: '', points: [[0, ground], [100, ground]] };
   if (count > 1) {
     const bounces = Math.min(count, 8);
     const width = 100 / bounces;
@@ -105,28 +112,20 @@ export function hopGeometry({ from, end, profile: levels, count = 1 }) {
       const x = index * width;
       return `${index ? '' : `M0 ${ground} `}C${r(x + width * 0.2)} ${top}, ${r(x + width * 0.8)} ${top}, ${r(x + width)} ${ground}`;
     }).join(' ');
-    return { line, area: `${line} L0 ${ground} Z`, trouble: '', points: [] };
+    return { line, area: `${line} L0 ${ground} Z`, points: [] };
   }
-  const points = [[0, from === 'ground' ? ground : cruise]];
+  const steps = shares ?? [100, 100];
   const climb = from === 'ground' ? 22 : 0;
   const fall = grounded(end) ? 24 : 0;
-  const altitude = level => cruise + (1 - level) * 32;
-  const resting = fall ? 0.2 : 1;
-  if (climb) points.push([climb, altitude(levels?.[0]?.level ?? resting)]);
   const width = 100 - climb - fall;
-  const steps = levels ?? [{ level: resting, trouble: false }, { level: resting, trouble: false }];
-  points.push(...steps.map((step, index) => [climb + width * (index + 0.5) / steps.length, altitude(step.level)]));
-  if (fall) points.push([100, ground]);
-  else points.push([100, cruise]);
+  const points = [
+    [0, from === 'ground' ? ground : flownAt(fromShare)],
+    ...(climb ? [[climb, altitude(steps[0])]] : []),
+    ...steps.map((share, index) => [climb + width * (index + 0.5) / steps.length, altitude(share)]),
+    [100, fall ? ground : flownAt(steps.at(-1))],
+  ];
   const line = smooth(points);
-  const area = `${line} L100 ${ground} L0 ${ground} Z`;
-  const trouble = levels ? steps.map((step, index) => {
-    if (!step.trouble) return '';
-    const x0 = climb + width * index / steps.length;
-    const step6 = r(width / steps.length / 6);
-    return `M${r(x0)} ${r(altitude(step.level))} l${step6} -8 l${step6} 14 l${step6} -14 l${step6} 14 l${step6} -14 l${step6} 8`;
-  }).join(' ').trim() : '';
-  return { line, area, trouble, points };
+  return { line, area: `${line} L100 ${ground} L0 ${ground} Z`, points };
 }
 
 /**
@@ -167,10 +166,44 @@ export function planeRing(model) {
 /** Where a moment falls on a hop: one of `bins` columns, so marks sit on fixed CSS positions instead of inline styles. */
 export const markBins = bins;
 
+function binOf(hop, at) {
+  const { run } = hop;
+  const end = run.finishedAt ?? run.course?.points.at(-1)?.at ?? at;
+  const climb = hop.from === 'ground' ? 22 : 0;
+  const fall = grounded(hop.end) ? 24 : 0;
+  const share = Math.max(0, Math.min(1, (at - run.startedAt) / Math.max(1, end - run.startedAt)));
+  return Math.max(0, Math.min(bins - 1, Math.floor((climb + (100 - climb - fall) * share) / 100 * bins)));
+}
+
+/**
+ * The dips that carry their percentage on one hop: where a problem took the Run furthest off its course, the worst
+ * first, at least three columns apart and no more than the hop has room for. On a hop that is wide enough the
+ * worst also names its problem, and so does any other with five columns to itself. A problem that already has its own mark on the hop (an AI judge verdict, a tripwire), or that sits under the
+ * plane, which carries its own percentage, is left out.
+ * @param {{ run: object, from: string, end: string, count: number, grow: number, marks: object }} hop
+ * @returns {{ bin: number, share: number, problem: object, worded: boolean, side: 'start'|'end'|null }[]}
+ */
+export function hopDips(hop) {
+  if (hop.count > 1 || !hop.shares) return [];
+  const marked = [...(hop.marks.calls.length ? ['judge'] : []), ...(hop.marks.wires.length ? ['tripwire'] : [])];
+  const dips = [];
+  for (const problem of [...hop.run.course.problems].sort((a, b) => b.peak - a.peak)) {
+    if (problem.peak < dipFloor || marked.includes(problem.key) || dips.length >= Math.min(3, Math.floor(hop.grow / 2))) continue;
+    const bin = binOf(hop, problem.peakAt);
+    if (hop.run.state === 'running' && bin >= bins - 2) continue;
+    if (dips.some(dip => Math.abs(dip.bin - bin) < 3)) continue;
+    dips.push({ bin, share: 100 - problem.peak, problem });
+  }
+  return dips.map((dip, index) => {
+    const worded = hop.grow >= 6 && (index === 0 || dips.every((other, at) => at === index || Math.abs(other.bin - dip.bin) >= labelBins));
+    return { ...dip, worded, side: !worded ? null : dip.bin < 2 ? 'start' : dip.bin > bins - 3 ? 'end' : null };
+  });
+}
+
 /**
  * The marks drawn on one hop: tripwire hits from the followed Run's transcript, grouped by column, and AI judge
- * verdicts for the Run from Unfold's shadow judge. A verdict only advises: it never moves the Run. Each mark sits in one of `markBins` columns across the hop's 100-wide box, at the
- * same place the activity profile puts the call. The worst verdict is `labelled`: on its own row when the hop has no
+ * verdicts for the Run from Unfold's shadow judge. A verdict only advises: it never stops the Run. Each mark sits in one of `markBins` columns across the hop's 100-wide box, at the
+ * same place the hop's course puts that moment. The worst verdict is `labelled`: on its own row when the hop has no
  * tripwire marks, and otherwise only when its word fits on `side` without covering another verdict. `divertedAt` is the column of the first `off_track` verdict.
  * @param {object} model A `liveModel` result.
  * @param {{ run: object, from: string, end: string, count: number }} hop
@@ -181,24 +214,19 @@ export function hopMarks(model, hop) {
   const { run } = hop;
   if (hop.count > 1 || hop.end === 'pending' || run.startedAt === null) return none;
   const end = run.finishedAt ?? model.now;
-  const climb = hop.from === 'ground' ? 22 : 0;
-  const fall = grounded(hop.end) ? 24 : 0;
-  const binOf = at => {
-    const share = Math.max(0, Math.min(1, (at - run.startedAt) / Math.max(1, end - run.startedAt)));
-    return Math.max(0, Math.min(bins - 1, Math.floor((climb + (100 - climb - fall) * share) / 100 * bins)));
-  };
+  const column = at => binOf({ ...hop, run: { ...run, finishedAt: end } }, at);
   const inside = at => at !== null && at >= run.startedAt && at <= end;
   const followed = model.followed?.id === run.id;
   const grouped = new Map();
   for (const signal of followed ? model.guard.signals.filter(each => inside(each.at)) : []) {
-    const bin = binOf(signal.at);
+    const bin = column(signal.at);
     if (!grouped.has(bin)) grouped.set(bin, []);
     grouped.get(bin).push(signal);
   }
   const wires = [...grouped.entries()].sort((a, b) => a[0] - b[0]).map(([bin, signals]) => ({ bin, signals, severity: signals.some(each => each.severity === 'high') ? 'high' : 'medium' }));
   const own = (model.judgements ?? []).filter(each => each.runId === run.id && inside(each.at));
   const worst = own.reduce((best, each) => !best || verdictRank[each.health] >= verdictRank[best.health] ? each : best, null);
-  const placed = own.map(each => ({ bin: binOf(each.at), verdict: each.health, judgement: each }));
+  const placed = own.map(each => ({ bin: column(each.at), verdict: each.health, judgement: each }));
   const room = (bin, step) => !placed.some(other => other.judgement !== worst && Math.sign(other.bin - bin) === step && Math.abs(other.bin - bin) < labelBins) && bin + step * (labelBins - 1) >= 0 && bin + step * (labelBins - 1) <= bins - 1;
   const calls = placed.map(call => {
     if (call.judgement !== worst) return { ...call, labelled: false, side: null };
@@ -207,15 +235,15 @@ export function hopMarks(model, hop) {
     return { ...call, labelled: step !== undefined, side: step === undefined ? null : step === 1 ? 'start' : 'end' };
   });
   const turn = own.find(each => each.health === 'off_track');
-  return { wires, calls, divertedAt: turn ? binOf(turn.at) : null };
+  return { wires, calls, divertedAt: turn ? column(turn.at) : null };
 }
 
+const lostTail = ' to infrastructure faults';
 const calendarDay = ms => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(ms);
 
-function attemptTime(first, last, shownDay) {
-  const start = calendarDay(first) === shownDay ? clock(first) : `${calendarDay(first)} ${clock(first)}`;
-  if (last === null) return `${start}–now`;
-  return `${start}–${calendarDay(last) === calendarDay(first) ? clock(last) : `${calendarDay(last)} ${clock(last)}`}`;
+function attemptTime(first, last) {
+  if (last === null) return `${clock(first)}–now`;
+  return `${clock(first)}–${calendarDay(last) === calendarDay(first) ? clock(last) : `${calendarDay(last)} ${clock(last)}`}`;
 }
 
 /**
@@ -235,19 +263,23 @@ export function flightLegs(model) {
   for (const attempt of model.attempts) {
     if (!attempt.runs.length) continue;
     let from = 'ground';
+    let fromShare = 100;
     const singles = attempt.runs.map(run => {
       const end = ending(run, model);
-      const hop = { run, runs: [run], count: 1, end, from, grow: grow(run.seconds / 60), profile: profile(model, run), ...hopEndings[end] };
+      const shares = end === 'pending' ? null : sharesOf(run);
+      const hop = { run, runs: [run], count: 1, end, from, fromShare, shares, endShare: shares?.at(-1) ?? 100, grow: grow(run.seconds / 60), ...hopEndings[end] };
       hop.marks = hopMarks(model, hop);
       if (hop.marks.wires.length || hop.marks.calls.length) hop.grow = Math.min(12, hop.grow + 2 + hop.marks.wires.length);
+      hop.dips = hopDips(hop);
       from = grounded(end) ? 'ground' : 'air';
+      fromShare = hop.endShare;
       return hop;
     });
     const hops = [];
     for (const hop of singles) {
       const previous = hops.at(-1);
       const same = previous && previous.end === hop.end && grounded(hop.end) && hop.end !== 'pending';
-      if (same) { previous.runs.push(hop.run); previous.count += 1; previous.grow = Math.min(12, previous.grow + hop.grow); previous.marks = { wires: [], calls: [], divertedAt: null }; }
+      if (same) { previous.runs.push(hop.run); previous.count += 1; previous.grow = Math.min(12, previous.grow + hop.grow); previous.marks = { wires: [], calls: [], divertedAt: null }; previous.dips = []; previous.shares = null; }
       else hops.push({ ...hop, runs: [hop.run] });
     }
     for (let index = hops.length - 1; index >= 0; index -= 1) {
@@ -260,18 +292,20 @@ export function flightLegs(model) {
     const last = Math.max(...attempt.runs.map(run => run.finishedAt ?? (run.state === 'running' ? model.now : run.startedAt ?? 0)));
     const queued = attempt.runs.filter(run => run.status === 'pending').length;
     const started = attempt.runs.length - queued;
-    const words = [started ? `${started} ${started === 1 ? 'Run' : 'Runs'}` : '', queued ? `${queued} queued` : '', lost ? `${lost} lost to infrastructure faults` : '', failed ? `${failed} failed` : ''].filter(Boolean).join(' · ');
+    const words = [started ? `${started} ${started === 1 ? 'Run' : 'Runs'}` : '', queued ? `${queued} queued` : '', lost ? `${lost} lost${lostTail}` : '', failed ? `${failed} failed` : ''].filter(Boolean).join(' · ');
     const waiting = attempt.runs.some(run => run.status === 'pending');
-    legs.push({ kind: 'attempt', n: attempt.n, live: live || waiting, hops, grow: Math.min(maxGrow, hops.reduce((sum, hop) => sum + hop.grow, 0)), head: `Attempt ${attempt.n}`, note: words, time: first !== null ? attemptTime(first, live ? null : last, shownDay) : '', tone: live || waiting ? 'live' : lost === attempt.runs.length ? 'machine' : failed ? 'failed' : 'done' });
+    legs.push({ kind: 'attempt', n: attempt.n, live: live || waiting, hops, grow: Math.min(maxGrow, hops.reduce((sum, hop) => sum + hop.grow, 0)), head: `Attempt ${attempt.n}`, note: words, day: first !== null && calendarDay(first) !== shownDay ? calendarDay(first) : '', time: first !== null ? attemptTime(first, live ? null : last) : '', tone: live || waiting ? 'live' : lost === attempt.runs.length ? 'machine' : failed ? 'failed' : 'done' });
     if (first !== null) shownDay = calendarDay(live ? model.now : last);
   }
+  const arriving = legs.findLast(leg => leg.kind === 'attempt')?.hops.at(-1);
+  const fromHeight = arriving && !grounded(arriving.end) ? flownAt(arriving.endShare) : cruise;
   const pr = ['done', 'current'].includes(model.stages.find(stage => stage.id === 'pr')?.status);
   const stopped = { needs_human: ['attention', 'Needs you', 'flag'], stale: ['severe', 'Stopped retrying', 'circle-slash'], withdrawn: ['neutral', 'Withdrawn', 'circle-slash'], done: model.landed ? null : ['neutral', 'Finished', 'check'] }[model.state];
   const lastFailure = [...model.runs].reverse().find(run => run.failure || run.status === 'cancelled');
   const lastEnd = model.runs.reduce((max, run) => Math.max(max, run.finishedAt ?? run.startedAt ?? -Infinity), -Infinity);
   if (stopped) legs.push({ kind: 'stop', tone: stopped[0], label: stopped[1], glyph: stopped[2], note: lastFailure?.failure?.label ?? ({ withdrawn: 'Its Runs are kept', done: 'No pull request' }[model.state] ?? ''), from: Number.isFinite(lastEnd) ? lastEnd : null, to: model.now });
-  else if (!model.running && (model.state === 'awaiting_review' || model.state === 'done' || pr)) legs.push({ kind: 'approach', mode: 'landed', note: '' });
-  else if (!queued) legs.push({ kind: 'approach', mode: model.running ? 'forecast' : 'taxi', note: model.estimate ? model.estimate.note || model.estimate.text : 'no estimate' });
+  else if (!model.running && (model.state === 'awaiting_review' || model.state === 'done' || pr)) legs.push({ kind: 'approach', mode: 'landed', note: '', from: fromHeight });
+  else if (!queued) legs.push({ kind: 'approach', mode: model.running ? 'forecast' : 'taxi', from: fromHeight, note: model.estimate ? model.estimate.note || model.estimate.text : 'no estimate' });
   for (const stage of model.stages.filter(entry => ['pr', 'review', 'merge', 'production'].includes(entry.id))) {
     const parked = (model.state === 'awaiting_review' && stage.id === 'review') || (model.landed && stage.id === 'merge');
     legs.push({ kind: 'station', id: stage.id, label: stage.label, status: stopped && stage.status !== 'done' ? 'blocked' : stage.status, you: stage.you, parked, note: stage.id === 'pr' && model.pullRequest?.number ? `#${model.pullRequest.number}` : '' });
@@ -322,16 +356,41 @@ function markHtml(hop) {
   ].join('');
 }
 
+function dipWords({ problem, share }) {
+  return `${percent(share)} on course at ${clock(problem.peakAt)}. ${problem.label}: ${problem.reason}${/[.!?…]$/.test(problem.reason) ? '' : '.'}`;
+}
+
+function courseHtml(hop) {
+  const live = hop.end === 'live' || hop.end === 'holding';
+  const now = live && hop.run.course?.share !== null && hop.run.course?.share !== undefined
+    ? `<span class="${cx('lv-fp-share', `lv-fp-h-${tierOf(hop.endShare)}`, tierOf(hop.endShare) <= 3 ? 'is-low' : '')}" aria-hidden="true">${percent(hop.run.course.share)}</span>` : '';
+  return `${(hop.dips ?? []).map(dip => `<span class="${cx('lv-fp-dip', `is-${dip.problem.health}`, `lv-fp-at-${dip.bin}`, `lv-fp-h-${tierOf(dip.share)}`, dip.side ? `lv-fp-dip-${dip.side}` : '')}" title="${escape(dipWords(dip))}" aria-hidden="true"><span class="lv-fp-dip-share">${percent(dip.share)}</span>${dip.worded ? `<span class="lv-fp-dip-word">${escape(dip.problem.label)}</span>` : ''}</span>`).join('')}${now}`;
+}
+
+function courseWords(run) {
+  const course = run.course;
+  if (!course || course.average === null) return '';
+  const head = run.state === 'running' && course.share !== null ? `${percent(course.share)} on course now, ${percent(course.average)} on average` : `${percent(course.average)} on course on average`;
+  return course.lowest ? `${head}, lowest ${percent(course.lowest.share)} at ${clock(course.lowest.at)}: ${inSentence(course.lowest.label)}.` : `${head}.`;
+}
+
+function chipShare({ count, run }) {
+  if (count !== 1 || !run.course) return null;
+  if (run.state === 'running') return run.course.share;
+  return run.course.lowest && 100 - run.course.lowest.share >= dipFloor ? run.course.lowest.share : null;
+}
+
 function chipMarks(hop) {
   const { wires, calls } = hop.marks ?? { wires: [], calls: [] };
   const signals = wires.flatMap(wire => wire.signals);
+  const share = chipShare(hop);
   const worst = calls.reduce((best, call) => !best || verdictRank[call.verdict] >= verdictRank[best.verdict] ? call : best, null);
-  return `${signals.length ? `<span class="${cx('lv-fp-wire-chip', signals.some(each => each.severity === 'high') ? 'is-high' : 'is-medium')}">${icon('alert')}${signals.length}</span>` : ''}${worst ? `<span class="${cx('lv-fp-call-chip', `is-${worst.verdict}`)}">${icon('eye')}AI · ${escape(verdictWords[worst.verdict])}</span>` : ''}`;
+  return `${signals.length ? `<span class="${cx('lv-fp-wire-chip', signals.some(each => each.severity === 'high') ? 'is-high' : 'is-medium')}">${icon('alert')}${signals.length}</span>` : ''}${worst ? `<span class="${cx('lv-fp-call-chip', `is-${worst.verdict}`)}">${icon('eye')}AI · ${escape(verdictWords[worst.verdict])}</span>` : ''}${share === null ? '' : `<span class="${cx('lv-fp-dip-chip', share === 0 ? 'is-off_track' : share < 100 ? 'is-watch' : '')}">${percent(share)}</span>`}`;
 }
 
 function hopMarkup(hop, key, model) {
   const { run, end, tone } = hop;
-  const { line, area, trouble, points } = hopGeometry(hop);
+  const { line, area, points } = hopGeometry(hop);
   const gradient = `${key}-g`;
   const marks = hop.marks ?? { wires: [], calls: [], divertedAt: null };
   const diverted = marks.divertedAt !== null;
@@ -340,26 +399,33 @@ function hopMarkup(hop, key, model) {
   const lines = diverted
     ? `<path class="lv-fp-line" d="${line}" clip-path="url(#${key}-before)"></path><path class="lv-fp-line lv-fp-line-diverted" d="${line}" clip-path="url(#${key}-after)"></path>`
     : `<path class="lv-fp-line" d="${line}"></path>`;
-  const sky = `<svg class="lv-fp-sky-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${gradient}" x1="0" y1="0" x2="0" y2="1"><stop class="lv-fp-grad" offset="0"></stop><stop class="lv-fp-grad-end" offset="1"></stop></linearGradient>${clips}</defs>${area ? `<path class="lv-fp-area" d="${area}" fill="url(#${gradient})"></path>` : ''}${markSvg({ marks }, points)}${lines}${trouble ? `<path class="lv-fp-trouble" d="${trouble}"></path>` : ''}</svg>`;
+  const sky = `<svg class="lv-fp-sky-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${gradient}" x1="0" y1="0" x2="0" y2="1"><stop class="lv-fp-grad" offset="0"></stop><stop class="lv-fp-grad-end" offset="1"></stop></linearGradient>${clips}</defs>${area ? `<path class="lv-fp-area" d="${area}" fill="url(#${gradient})"></path>` : ''}${hop.shares ? `<path class="lv-fp-limit" d="M0 ${offTrackLine} H100"></path>` : ''}${markSvg({ marks }, points)}${lines}</svg>`;
   const base = hop.count > 1
     ? `Runs ${hop.runs[0].n} to ${hop.runs.at(-1).n}, ${hop.count} in a row ${hop.words}${run.failure ? `: ${run.failure.label}` : ''}, ${span(hop.runs.reduce((sum, each) => sum + each.seconds, 0))} in all.`
     : `Run ${run.n}, ${run.role}, ${span(run.seconds)}${run.state === 'running' ? ' so far' : ''}, ${hop.words}${run.failure ? `: ${run.failure.label}` : ''}.`;
-  const extra = markWords(model, { ...hop, marks });
-  const words = extra ? `${base} ${extra}` : base;
+  const words = [base, hop.count > 1 ? '' : courseWords(run), markWords(model, { ...hop, marks })].filter(Boolean).join(' ');
   const ring = planeRing(model);
   const badge = hop.count > 1 ? `<span class="lv-fp-count">${hop.count}×</span>` : '';
-  const marker = end === 'live' ? planeMark(cx('is-live', ring))
-    : end === 'holding' ? `<span class="lv-fp-hold" aria-hidden="true"><svg viewBox="0 0 60 30" class="lv-fp-hold-svg" aria-hidden="true"><rect x="3" y="3" width="54" height="24" rx="12"></rect></svg>${planeMark(cx('is-holding', ring))}</span>`
+  const height = `lv-fp-h-${tierOf(hop.endShare)}`;
+  const marker = end === 'live' ? planeMark(cx('is-live', ring, height))
+    : end === 'holding' ? `<span class="${cx('lv-fp-hold', height)}" aria-hidden="true"><svg viewBox="0 0 60 30" class="lv-fp-hold-svg" aria-hidden="true"><rect x="3" y="3" width="54" height="24" rx="12"></rect></svg>${planeMark(cx('is-holding', ring))}</span>`
       : end === 'pending' ? planeMark('is-taxi')
-        : `<span class="${cx('lv-fp-end', grounded(end) ? 'is-ground' : 'is-air', `is-${tone}`)}" aria-hidden="true">${icon(hop.glyph)}${badge}</span>`;
-  const chip = `${end === 'live' || end === 'holding' || end === 'pending' ? planeMark(cx('is-chip', end === 'pending' ? '' : ring)) : `${icon(hop.glyph)}${badge}`}${chipMarks({ marks })}`;
+        : `<span class="${cx('lv-fp-end', grounded(end) ? 'is-ground' : cx('is-air', height), `is-${tone}`)}" aria-hidden="true">${icon(hop.glyph)}${badge}</span>`;
+  const chip = `${end === 'live' || end === 'holding' || end === 'pending' ? planeMark(cx('is-chip', end === 'pending' ? '' : ring)) : `${icon(hop.glyph)}${badge}`}${chipMarks({ ...hop, marks })}`;
   const last = hop.runs.at(-1);
   const until = last.finishedAt ?? (last.state === 'running' ? model.now : last.startedAt);
-  return `<li class="${cx('lv-fp-hop', `lv-g${hop.grow}`, `is-${tone}`, `is-${end}`, run.writes ? 'is-writer' : 'is-reader', diverted ? 'is-diverted' : '')}" title="${escape(words)}"${timeAttrs(hop.runs[0].startedAt, until)}><button type="button" class="lv-fp-hit" data-action="work-run" data-id="${escape(hop.runs?.at(-1)?.id ?? run.id)}" aria-label="${escape(`Open ${words}`)}"></button><div class="lv-fp-sky">${sky}${markHtml({ marks })}${marker}</div><div class="lv-fp-runway" aria-hidden="true"></div><span class="${cx('lv-fp-chip', `is-${tone}`)}" aria-hidden="true">${chip}</span></li>`;
+  return `<li class="${cx('lv-fp-hop', `lv-g${hop.grow}`, `is-${tone}`, `is-${end}`, run.writes ? 'is-writer' : 'is-reader', diverted ? 'is-diverted' : '', model.course && !hop.shares && hop.count === 1 && end !== 'pending' ? 'is-uncharted' : '')}" title="${escape(words)}"${timeAttrs(hop.runs[0].startedAt, until)}><button type="button" class="lv-fp-hit" data-action="work-run" data-id="${escape(hop.runs?.at(-1)?.id ?? run.id)}" aria-label="${escape(`Open ${words}`)}"></button><div class="lv-fp-sky">${sky}${markHtml({ marks })}${courseHtml(hop)}${marker}</div><div class="lv-fp-runway" aria-hidden="true"></div><span class="${cx('lv-fp-chip', `is-${tone}`)}" aria-hidden="true">${chip}</span></li>`;
 }
 
 function timeAttrs(from, to) {
   return from !== null && from !== undefined && to !== null && to !== undefined && to >= from ? ` data-from="${from}" data-to="${to}"` : '';
+}
+
+const wideOnly = text => `<span class="lv-fp-wide">${escape(text)}</span>`;
+
+function attemptHead({ head: name, day, time, note }) {
+  const when = time ? ` <span class="lv-fp-time">${day ? wideOnly(`${day} `) : ''}${escape(time)}</span>` : '';
+  return `<div class="lv-fp-head"><span class="lv-fp-name">${escape(name)}${when}</span><span class="lv-fp-note">${note.split(lostTail).map(escape).join(wideOnly(lostTail))}</span></div>`;
 }
 
 function head(name, note, extra = '') {
@@ -368,7 +434,9 @@ function head(name, note, extra = '') {
 
 /**
  * The flight path: one column per leg on a shared runway. The ask and the wait sit on the ground; each attempt takes
- * off and every Run is a hop whose altitude follows its activity; a machine-ended Run drops back with a neutral bolt,
+ * off and every Run is a hop whose height is how well it kept its course (`run-course.js`): at the top nothing was
+ * wrong, at the red dotted line a check called it Off track. A dip carries its percentage and, with room, its problem,
+ * and the hop keeps that shape after the Run ended. A machine-ended Run drops back with a neutral bolt,
  * an agent failure with a red mark, a Run gone quiet circles in a holding pattern, and the plane flies at the head of the
  * live Run. Ahead are the stations, with your review in the brand red. A stopped Work Item ends in a flag. A call that
  * crossed a tripwire (derived from the transcript) stands on its hop as a line up to a warning mark; an AI judge
@@ -387,10 +455,10 @@ export function flightPath(model, { id = `lv-flight-${model.id}` } = {}) {
   const legs = flightLegs(model).map((leg, index) => {
     if (leg.kind === 'gate') return `<li class="lv-fp-leg lv-fp-gate lv-g2">${head(escape(leg.label), leg.note)}<div class="lv-fp-sky"></div><div class="lv-fp-runway is-apron" aria-hidden="true"><span class="lv-fp-gate-mark"></span></div></li>`;
     if (leg.kind === 'wait') return `<li class="${cx('lv-fp-leg', 'lv-fp-wait', 'lv-g3', leg.parked ? 'is-parked' : '')}"${timeAttrs(leg.from, leg.to)}>${head(escape(leg.label), leg.note)}<div class="lv-fp-sky">${leg.parked ? planeMark('is-parked') : ''}</div><div class="lv-fp-runway is-taxiway" aria-hidden="true"><span class="lv-fp-break">≈</span></div></li>`;
-    if (leg.kind === 'attempt') return `<li class="${cx('lv-fp-leg', 'lv-fp-attempt', `lv-g${leg.grow}`, `is-${leg.tone}`)}">${head(`${escape(leg.head)}${leg.time ? ` <span class="lv-fp-time">${escape(leg.time)}</span>` : ''}`, leg.note)}<ol class="lv-fp-hops">${leg.hops.map((hop, hopIndex) => hopMarkup(hop, `${id}-${index}-${hopIndex}`, model)).join('')}</ol></li>`;
+    if (leg.kind === 'attempt') return `<li class="${cx('lv-fp-leg', 'lv-fp-attempt', `lv-g${leg.grow}`, `is-${leg.tone}`)}">${attemptHead(leg)}<ol class="lv-fp-hops">${leg.hops.map((hop, hopIndex) => hopMarkup(hop, `${id}-${index}-${hopIndex}`, model)).join('')}</ol></li>`;
     if (leg.kind === 'stop') return `<li class="${cx('lv-fp-leg', 'lv-fp-stop', 'lv-g6', `lv-tone-${leg.tone}`)}"${timeAttrs(leg.from, leg.to)}>${head(escape(leg.label), leg.note)}<div class="lv-fp-sky"><span class="lv-fp-flag" aria-hidden="true">${icon(leg.glyph)}</span></div><div class="lv-fp-runway is-closed" aria-hidden="true"></div></li>`;
     if (leg.kind === 'approach') {
-      const descent = leg.mode === 'taxi' ? `M0 ${ground} L100 ${ground}` : `M0 ${cruise} C${leg.mode === 'landed' ? 40 : 45} ${cruise}, 55 ${ground}, 100 ${ground}`;
+      const descent = leg.mode === 'taxi' ? `M0 ${ground} L100 ${ground}` : `M0 ${leg.from} C${leg.mode === 'landed' ? 40 : 45} ${leg.from}, 55 ${ground}, 100 ${ground}`;
       return `<li class="${cx('lv-fp-leg', 'lv-fp-approach', 'lv-g4', `is-${leg.mode}`)}">${head(leg.mode === 'landed' ? 'Landed' : 'Approach', leg.mode === 'landed' ? '' : leg.note)}<div class="lv-fp-sky"><svg class="lv-fp-sky-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="lv-fp-descent" d="${descent}"></path></svg></div><div class="lv-fp-runway" aria-hidden="true"></div></li>`;
     }
     return `<li class="${cx('lv-fp-leg', 'lv-fp-station', 'lv-g4', `is-${leg.status}`, leg.you ? 'is-you' : '')}">${head(escape(leg.label), leg.note)}<div class="lv-fp-sky">${leg.parked ? planeMark('is-parked') : ''}</div><div class="lv-fp-runway" aria-hidden="true"><span class="lv-fp-gate-mark"></span></div></li>`;

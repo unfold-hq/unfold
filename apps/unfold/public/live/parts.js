@@ -104,3 +104,6 @@ export function flightSummary(model) {
   if (next.length) parts.push(`Ahead: ${next.join(', ')}.`);
   return parts.join(' ');
 }
+
+/** A label in the middle of a sentence: its first letter small, a name such as "AI" untouched. */
+export const inSentence = label => label.charAt(0).toLowerCase() + label.slice(1);

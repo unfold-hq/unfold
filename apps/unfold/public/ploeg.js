@@ -21,6 +21,7 @@ import { streamChart, streamLanes } from './core/value-stream.js';
 import { foldTranscript } from './run-transcript.js';
 import { liveModel } from './live/model.js';
 import { landingEstimate, withJudgeEta } from './live/landing.js';
+import { coursePanel } from './live/course.js';
 import { flightPath } from './live/flight-path.js';
 import { foldStrip } from './live/fold-strip.js';
 import { answers } from './live/answers.js';
@@ -1771,11 +1772,12 @@ export function statusMarkup(detail, model, { reason = null, plan = null } = {})
 
 /**
  * The live view at the head of a Work Item page while the `work.live-view` flag is on: the fold strip, the live
- * sentence and the flight path, from the detail and the running Run's transcript when its panel has loaded it, then
+ * sentence, the flight path and how well each Run kept its course, from the detail and the running Run's transcript when its panel has loaded it, then
  * the questions answered from the record. Its health is the running Run's entry from Unfold's health route, the one
  * the Run row's badge shows, so the two never disagree; its decider tripwire hits are the running Run's hits from
  * Unfold's tripwire route, the ones its Run body lists. Its estimate is `landingEstimate` over the Team's earlier
  * Runs that opened a pull request, `model.landingHistory`, with the AI judge's forecast from the health entry added.
+ * Each Run's course is Unfold's course route, `model.course`.
  */
 function liveOf(detail, model) {
   const running = [...(detail.runs || [])].reverse().find(run => run.state === 'running');
@@ -1787,12 +1789,13 @@ function liveOf(detail, model) {
   const tripwire = running ? (model.tripwire?.data?.hits ?? []).filter(hit => String(hit.runId) === String(running.id)) : [];
   const now = model.now ?? Date.now();
   const estimate = withJudgeEta(model.landingHistory ? landingEstimate({ history: model.landingHistory, run: running, now }) : null, health?.data?.judge, { run: running, now });
-  return liveModel({ detail, transcript, entries, health, tripwire, estimate, transcriptKnown: entries.length > 0, transcriptMissing: missing, transcriptRunId: running ? String(running.id) : undefined, now });
+  const course = model.course?.data ?? null;
+  return liveModel({ detail, transcript, entries, health, tripwire, estimate, course, transcriptKnown: entries.length > 0, transcriptMissing: missing, transcriptRunId: running ? String(running.id) : undefined, now });
 }
 
 export function liveViewMarkup(detail, model) {
   const live = liveOf(detail, model);
-  return `<section class="card work-live lv" aria-label="Live view">${foldStrip(live)}${nowLine(live)}${needsContainment(live) ? containmentPanel(live) : ''}${flightPath(live, { id: `work-live-flight-${detail.item.id}` })}${answers(live, { layout: 'chips', ask: false })}</section>`;
+  return `<section class="card work-live lv" aria-label="Live view">${foldStrip(live)}${nowLine(live)}${needsContainment(live) ? containmentPanel(live) : ''}${flightPath(live, { id: `work-live-flight-${detail.item.id}` })}${coursePanel(live, { id: `work-live-course-${detail.item.id}` })}${answers(live, { layout: 'chips', ask: false })}</section>`;
 }
 
 /**
@@ -1800,7 +1803,7 @@ export function liveViewMarkup(detail, model) {
  * its Asks, context and linked sessions, drawn by `workPage`. Every Run in the log opens in place to the same body as
  * on the current page, with what the agent did and its pod logs. `model.session` carries the session's own parts.
  */
-export function onePageMarkup(detail, model, { primary = '', decision, account } = {}) {
+export function onePageMarkup(detail, model, { primary = '', decision, account, claudeCode } = {}) {
   const stream = model.stream && String(model.stream.workItemId) === String(detail.item.id) ? model.stream : null;
   const view = workView({ live: liveOf(detail, model), detail, asks: model.asksEnabled === false ? null : model.asks, context: model.context, linked: model.linkedSessions, sessions: model.sessions, viewer: model.userName || 'You', canOperate: model.canAddContext !== false, stream });
   const context = { demo: detail.demo, now: model.now, live: !stopped.has(detail.item.state), detail, attempts: runAttempts(detail.runs || []), grafanaUrl: model.grafanaUrl, logs: model.runLogs, transcripts: model.runTranscripts, health: model.runHealth };
@@ -1808,7 +1811,7 @@ export function onePageMarkup(detail, model, { primary = '', decision, account }
   const runDetail = id => { const run = runs.get(id); return run ? runBody(run, context) : ''; };
   const cancel = model.canCancel && canStop(detail) ? { busy: Boolean(model.cancelBusy) } : null;
   const takeControl = takeOverMarkup(detail, { viewer: model.userId ? { id: model.userId, role: model.userRole } : null, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null });
-  const extras = { primary, runDetail, runTone: runResult, cancel, ...(takeControl ? { takeControl } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
+  const extras = { primary, runDetail, runTone: runResult, cancel, taskOpen: Boolean(model.briefOpen), ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
   return workPage(view, extras, text => markdown(text, { baseLevel: 3 }));
 }
 
@@ -1826,7 +1829,7 @@ export function detailMarkup(recordedDetail, model) {
     plan = reviewPlan(detail, model.card);
     primary = plan.primary;
   }
-  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${onePageMarkup(detail, model, { primary, decision: `${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: `${accountMarkup(detail)}${linkedWorkMarkup(detail, model)}` })}</article>`;
+  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${onePageMarkup(detail, model, { primary, decision: `${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
   const status = statusMarkup(detail, model, { reason, plan });
   let decision;
   if (reason) decision = needsYouBox(detail, model, reason, plan);

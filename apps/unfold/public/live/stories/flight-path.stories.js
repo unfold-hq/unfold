@@ -10,6 +10,7 @@ export const FixRound = { args: { scenario: 'fixRound' } };
 export const WaitingForAWorker = { args: { scenario: 'timeoutRetry' } };
 export const AtTheGate = { args: { scenario: 'queued' } };
 export const ReadyForReview = { args: { scenario: 'review' } };
+export const StrayedAndLanded = { args: { scenario: 'strayedAndLanded' } };
 export const Landed = { args: { scenario: 'landed' } };
 export const NeedsYouAgentFailed = { args: { scenario: 'needsYou' } };
 export const NeedsYouOutOfBudget = { args: { scenario: 'overBudget' } };

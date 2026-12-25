@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { coursePanel, courseOverall, courseWord } from '../public/live/course.js';
+import { liveModel } from '../public/live/model.js';
+import { scenarios } from '../public/live/fixtures.js';
+
+const model = (name, change = input => input) => liveModel(change(scenarios[name].input()));
+const words = html => html.replace(/<svg.*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+
+test('a course reads as words: on course, drifting, coming back, off track, and how it ended', () => {
+  const word = (share, trend, running = true) => courseWord({ share, trend, running });
+  assert.deepEqual([word(100, 'steady'), word(80, 'worse'), word(80, 'easing'), word(80, 'steady'), word(0, 'steady'), word(null, 'steady')], ['On course', 'Drifting off course', 'Coming back on course', 'Off its line', 'Off track', 'Too early to say']);
+  assert.deepEqual([word(100, 'steady', false), word(70, 'steady', false), word(0, 'steady', false)], ['Ended on course', 'Ended off its line', 'Ended off track']);
+  const open = trend => courseWord({ share: 86, trend: 'easing', running: true, problems: [{ open: false, trend: 'gone' }, { open: true, trend }] });
+  assert.deepEqual(['new', 'worse', 'easing', 'steady'].map(open), ['Drifting off course', 'Drifting off course', 'Coming back on course', 'Off its line'], 'the worst problem still open decides, not one that is gone');
+});
+
+test('while a Run works the panel says how far on course it is, both lanes, and what pulls it off', () => {
+  const text = words(coursePanel(model('run305Watch')));
+  assert.match(text, /^Course \d+ % Drifting off course \d+ of \d+ checks fine\./);
+  assert.match(text, /Inside the lines 100 % Moving forward \d+ %/);
+  assert.match(text, /Gone quiet A command has had no output for 6 min; the idle stop is at 10 min\. \d+ % off now (new|getting worse) since \d{2}:\d{2}/);
+  assert.match(words(coursePanel(model('run305OffTrack'))), /^Course 0 % Off track/);
+  const steady = words(coursePanel(model('firstTry')));
+  assert.match(steady, /^Course 100 % On course \d+ of \d+ checks fine\. Inside the lines 100 % Moving forward 100 % The height of the plane is its course/);
+  assert.doesNotMatch(steady, /Problems on the way/);
+});
+
+test('work that leaves the task shows in its own lane, with the judge\'s reason and when it came back', () => {
+  const text = words(coursePanel(model('driftRecovered')));
+  assert.match(text, /Off the task, says the AI judge It moved money formatting across five views.*? 100 % off at worst gone/);
+  assert.match(text, /An AI judge also weighs the work against the task/);
+});
+
+test('after the landing the flight stays: the average over all Runs, the lowest moment and every problem with its Run', () => {
+  const landed = model('strayedAndLanded');
+  const overall = courseOverall(landed.runs);
+  assert.deepEqual([overall.judged, overall.lowest.share, overall.lowest.run.n], [2, 33, 1]);
+  assert.ok(overall.average > 60 && overall.average < 100);
+  const text = words(coursePanel(landed));
+  assert.match(text, /^Course \d+ % On course, on average \d+ min[^.]* judged over 2 Runs\. Lowest 33 % at \d{2}:\d{2}, repeating itself\. Problems on the way Repeating itself/);
+  assert.match(text, /67 % off at worst gone Run 1 · Builder · \d{2}:\d{2} to \d{2}:\d{2}/);
+  assert.match(text, /Off the brief The decider says the agent describes work the Work Item does not ask for\. 50 % off at worst gone/);
+  assert.match(text, /A decider reads everything the agent writes against the task\.$/);
+});
+
+test('the panel says who is not reading the work against the task, and what could not be judged', () => {
+  const reading = value => words(coursePanel(model('firstTry', input => ({ ...input, course: { ...input.course, reading: value, judging: false } }))));
+  assert.match(reading('flag_off'), /Nobody reads what the agent writes against the task: the progress checks are off for this Team\./);
+  assert.match(reading('no_decider'), /this Unfold has no decider\./);
+  assert.doesNotMatch(reading('active'), /Nobody reads/);
+  assert.match(words(coursePanel(model('firstTry', input => ({ ...input, course: { ...input.course, demo: true } })))), /Sample course: the demo runs no agents\./);
+  assert.match(words(coursePanel(model('nearBudget'))), /Not judged: /);
+  assert.match(words(coursePanel(model('landed'))), /^Course No course is known No transcript was kept\./);
+});
+
+test('no panel is drawn before the first Run or before the course was read', () => {
+  assert.equal(coursePanel(model('queued')), '');
+  assert.equal(coursePanel(model('firstTry', input => ({ ...input, course: null }))), '');
+});
