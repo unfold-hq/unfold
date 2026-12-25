@@ -95,6 +95,11 @@ export const jiraIssues: IssueFiling = {
     await call('POST', `/issue/${encodeURIComponent(issue.number)}/attachments`, form);
     return undefined;
   },
+  async holds(_source, _target, issue, call) {
+    if (!issueKey.test(issue.number)) return false;
+    const { id } = record(await call('GET', `/issue/${encodeURIComponent(issue.number)}?fields=status`));
+    return id === undefined || String(id) === issue.id;
+  },
   async state(_source, _target, issue, _version, login, call) {
     const value = record(await call('GET', `/issue/${encodeURIComponent(issue.number)}?fields=status,labels,assignee,resolutiondate`));
     const facts = record(value.fields ?? {});

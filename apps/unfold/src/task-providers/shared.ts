@@ -238,6 +238,13 @@ export async function write(source: TaskSourceConfig, method: 'PUT' | 'POST' | '
   } finally { clearTimeout(timer); }
 }
 
+/** What a tracker's error answer says, without the JSON around it, in at most 300 characters. */
+function toldBy(answer: string): string {
+  let told = answer;
+  try { const { message } = record(JSON.parse(answer)); if (typeof message === 'string' && message) told = message; } catch {}
+  return told.trim().slice(0, 300);
+}
+
 /** A Report a problem request: JSON or a multipart upload, with errors that say what the token needs. */
 export async function fileRequest(source: TaskSourceConfig, method: 'POST' | 'PUT' | 'PATCH' | 'GET', path: string, body?: unknown): Promise<unknown> {
   const controller = new AbortController();
@@ -246,8 +253,9 @@ export async function fileRequest(source: TaskSourceConfig, method: 'POST' | 'PU
     const json = body !== undefined && !(body instanceof FormData);
     const response = await send(source, new URL(`${source.baseUrl}${path}`), { method, ...(body === undefined ? {} : { body: json ? JSON.stringify(body) : body as FormData }), redirect: 'manual', signal: controller.signal }, json ? { 'Content-Type': 'application/json' } : {});
     if (!response.ok) {
-      const answer = (await response.text().catch(() => '')).slice(0, 300);
+      const answer = toldBy((await response.text().catch(() => '')).slice(0, 4000));
       if (response.status >= 300 && response.status < 400) throw new TaskError(502, 'task_redirect_refused', 'The tracker redirected the request. Update its configured API root.');
+      if (response.status === 410 || response.status === 423 || (response.status === 403 && /\barchived\b/i.test(answer))) throw new TaskError(502, 'report_target_closed', `The tracker takes no new issues there: the repository is archived or its issues are off (HTTP ${response.status}). Point reports at another project.`);
       if (response.status === 401 || response.status === 403) throw new TaskError(502, 'report_write_forbidden', `The tracker refused the workbench's token (HTTP ${response.status}). Give it permission to create issues or tasks and attachments.`);
       if (response.status === 404) throw new TaskError(404, 'report_target_missing', 'The tracker could not find the configured repository or project.');
       if (response.status === 429) throw new TaskError(503, 'task_rate_limited', 'The tracker rate limit was reached. Unfold will try again.');

@@ -1,6 +1,6 @@
 import type { FiledIssue, IssueFix, TaskSourceConfig } from '../tasks.ts';
 import type { FileRequest, IssueFiling, TaskProviderAdapter } from './registry.ts';
-import { authorize, isPullRequest, ownerRepository, parseRepositoryIssue, releaseAfter, repositoryIssueDetails, repositoryIssuePath, repositoryIssueReference, repositoryIssueUrl } from './repository-issues.ts';
+import { authorize, holdsRepositoryIssue, isPullRequest, ownerRepository, parseRepositoryIssue, releaseAfter, repositoryIssueDetails, repositoryIssuePath, repositoryIssueReference, repositoryIssueUrl } from './repository-issues.ts';
 import { apiWebRoot, listPage, numericId, plainComment, readOne, record, requireSuffix, TaskError, when } from './shared.ts';
 
 /**
@@ -30,6 +30,7 @@ export const forgejoIssues: IssueFiling = {
   async updateBody(_source, target, issue, body, call) {
     await call('PATCH', `/repos/${target}/issues/${issue.number}`, { body });
   },
+  holds: holdsRepositoryIssue,
   async state(_source, target, issue, version, login, call) {
     const value = record(await call('GET', `/repos/${target}/issues/${issue.number}`));
     const timeline = await call('GET', `/repos/${target}/issues/${issue.number}/timeline?limit=50`).catch(() => []);

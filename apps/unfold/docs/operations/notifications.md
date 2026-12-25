@@ -12,7 +12,7 @@ Unfold can tell people when something waits for them, while Unfold is closed. It
 
 The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on Now ([below](#the-offer-on-now)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
 
-The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. An administrator also finds **Agents stop starting, or a connection breaks** ticked. Saving a channel turns them on; untick what you do not want.
+The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. An administrator also finds **Agents stop starting, a connection breaks, or somebody changed the audit trail** ticked. Saving a channel turns them on; untick what you do not want.
 
 ## What tells a person
 
@@ -27,7 +27,7 @@ The page shows the four moments that ask something of a person already ticked fo
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |
 | Work that waits longer than a day, once every working day ([below](#work-that-keeps-waiting)) | From nine in the morning, Monday to Friday, in the time zone of the person's quiet hours, or the server's without them | Whoever chose it, about the Teams and Clients they read |
 | The past week in short, on Monday morning ([below](#the-week-in-short)) | From eight on Monday morning in the time zone of the person's quiet hours, or the server's without them | Whoever chose it, about the Teams and Clients they read |
-| Agents stop starting, or a connection breaks | [The platform needs an administrator](#when-the-platform-needs-an-administrator) for three minutes, and again when it works | Administrators only, each for the Teams they see |
+| Agents stop starting, a connection breaks, or somebody changed the audit trail | [The platform needs an administrator](#when-the-platform-needs-an-administrator) for three minutes, and again when it works | Administrators only, each for the Teams they see |
 | Somebody is stuck and reported it, or a report waits longer than a day | In [Report a problem](../../../../docs/design/rfc-0002-report-a-problem.md) without a tracker, a report whose person chose *Blocks me* starts waiting, or a report waits longer than a day | Administrators only, who alone can choose it, never about their own report. The first kind at once; the second in one notice that names all of them, at most once a day |
 | Work I handed off (**Notify me about work I started or handed off**, on unless turned off) | A Work Item the person handed off starts needing a person (`work_item.needs_human` or `work_item.stale`) or reaches `work_item.awaiting_review` | The people whose latest hand-off of it, through any channel, still stands and who read it; once per transition |
 | What I reported (**Notify me about what I reported**, on unless turned off) | The person's own report gets an answer or a question, the work on it is over and they can check whether it is there now, or somebody closes it | The person who made the report, while they have not seen it in Unfold |
@@ -40,7 +40,7 @@ A notice carries a fixed headline, the Work Item's number, its title with secret
 
 ## When the platform needs an administrator
 
-The Status page and Settings › Connections show what stopped, but only to someone who looks. Once a minute Unfold reads both as each administrator who ticked **Agents stop starting, or a connection breaks** sees them, and tells them about:
+The Status page and Settings › Connections show what stopped, but only to someone who looks. Once a minute Unfold reads both as each administrator who ticked **Agents stop starting, a connection breaks, or somebody changed the audit trail** sees them, and tells them about:
 
 | Problem | Read from | Opens |
 | --- | --- | --- |
@@ -50,6 +50,7 @@ The Status page and Settings › Connections show what stopped, but only to some
 | The model gateway does not answer | Step 2 of Status, when `litellm` is configured | Status |
 | New sessions cannot start: every machine is busy, or the workspace image cannot be downloaded | Step 3 of Status | Status |
 | GitHub, GitLab or ClickUp is no longer connected, or one of its accounts is not | The connection's state in Ploeg | The page that reconnects it |
+| Somebody changed the audit trail: a record is not what Unfold wrote, or is gone | [The daily check of the audit trail](audit-siem.md#how-the-audit-is-kept-and-what-that-guarantees) | Settings › Administration, which checks it again |
 
 * **Only what lasts.** A problem is told after it lasted three minutes, so an upgrade, a restart or one failed check tells nobody. A Team whose tickets wait counts as stopped after ten minutes, so that notice comes after about thirteen.
 * **Once, and once when it is over.** The second notice ("The agents of delivery start again") goes only where the first one arrived, and on a device it replaces it. It is sent only when Unfold saw it work: a Team's agents started, Ploeg answered, the connection is active. A problem that ends without such proof, such as a Team that got no new ticket for a day, ends without a notice. So does one that ends before its notice left, for example during quiet hours, and a spend cap that resets.
@@ -179,7 +180,7 @@ Now offers notifications once in each browser, as a card on the page and never a
 
 The card stands on top while nothing waits for the person, and below everything that does otherwise.
 
-* **Turn on** asks the browser's permission, which the browser shows only after that press, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review**, for an administrator also **Agents stop starting, or a connection breaks** and **Somebody is stuck and reported it, or a report waits longer than a day**, to the person's choices, keeping what they chose before. Then it sends the test notice, so the person sees at once whether notices arrive: a computer can hold back a browser's notices in its own settings without the browser knowing.
+* **Turn on** asks the browser's permission, which the browser shows only after that press, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review**, for an administrator also **Agents stop starting, a connection breaks, or somebody changed the audit trail** and **Somebody is stuck and reported it, or a report waits longer than a day**, to the person's choices, keeping what they chose before. Then it sends the test notice, so the person sees at once whether notices arrive: a computer can hold back a browser's notices in its own settings without the browser knowing.
 * Where this browser cannot subscribe (Safari outside the Home Screen, or Web Push not configured but ntfy is), the button reads **Choose how** and opens **Settings › Notifications**.
 * **Not now** removes the card and sends nothing.
 

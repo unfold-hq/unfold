@@ -1,4 +1,4 @@
-import type { IssueRelease, TaskSourceConfig } from '../tasks.ts';
+import type { FiledIssue, IssueRelease, TaskSourceConfig } from '../tasks.ts';
 import type { DetailReaders, FileRequest, ParsedTask, ResolvedTask, TaskCandidate, TaskDetails } from './registry.ts';
 import { field, nativeTaskId, numericId, pathProject, record, TaskError, updated, when } from './shared.ts';
 
@@ -18,6 +18,13 @@ export async function repositoryIssueReference(source: TaskSourceConfig, candida
   if (candidate.kind !== 'issue' || candidate.path !== source.project.toLowerCase()) return undefined;
   if (candidate.host !== undefined && candidate.host !== webHost) return undefined;
   return { externalId: candidate.number, repository: candidate.path };
+}
+
+/** Whether the issue `project` has under this number is the one that was filed: Forgejo and GitHub count from 1 in every repository, while an issue keeps its own id when its repository is renamed. */
+export async function holdsRepositoryIssue(_source: TaskSourceConfig, project: string, issue: FiledIssue, call: FileRequest): Promise<boolean> {
+  if (!issue.url.endsWith(`/issues/${issue.number}`)) return false;
+  const { id } = record(await call('GET', `/repos/${project}/issues/${encodeURIComponent(issue.number)}`));
+  return id === undefined || String(id) === issue.id;
 }
 
 /** Whether a listed issue is a pull request, which Forgejo and GitHub list among issues. */

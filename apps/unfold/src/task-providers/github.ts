@@ -1,6 +1,6 @@
 import type { FiledIssue, IssueFix } from '../tasks.ts';
 import type { IssueFiling, TaskProviderAdapter } from './registry.ts';
-import { authorize, isPullRequest, ownerRepository, parseRepositoryIssue, releaseAfter, repositoryIssueDetails, repositoryIssuePath, repositoryIssueReference, repositoryIssueUrl } from './repository-issues.ts';
+import { authorize, holdsRepositoryIssue, isPullRequest, ownerRepository, parseRepositoryIssue, releaseAfter, repositoryIssueDetails, repositoryIssuePath, repositoryIssueReference, repositoryIssueUrl } from './repository-issues.ts';
 import { githubApp } from './github-app.ts';
 import { apiWebRoot, entries, listPage, numericId, plainComment, readOne, record, TaskError, when } from './shared.ts';
 
@@ -46,6 +46,7 @@ export const githubIssues: IssueFiling = {
     if (label && !labelled) await call('POST', `/repos/${target}/issues/${number}/labels`, { labels: ['reported-in-app'] }).catch(() => undefined);
     return { id: String(issue.id ?? number), number, url: issue.html_url };
   },
+  holds: holdsRepositoryIssue,
   async state(_source, target, issue, version, login, call) {
     const value = record(await call('GET', `/repos/${target}/issues/${issue.number}`));
     const timeline = await call('GET', `/repos/${target}/issues/${issue.number}/timeline?per_page=100`).catch(() => []);

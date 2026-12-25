@@ -765,7 +765,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  reports: { type: array, items: { type: object }, description: 'With `route`, the page a report is about, `screenshot`, whether Unfold still holds its marked-up picture, and `reopens`, whether a reply with `reopen` opens its closed issue again. In `comments`, `mine` marks what the person wrote themselves.' }
+                  reports: { type: array, items: { type: object }, description: 'With `route`, the page a report is about, `screenshot`, whether Unfold still holds its marked-up picture, `reopens`, whether a reply with `reopen` opens its closed issue again, and `elsewhere`, whether its issue stayed in the tracker reports went to before, so Unfold neither reads it nor writes on it. In `comments`, `mine` marks what the person wrote themselves.' }
                   updates: { type: integer }
                   desk:
                     type: object
@@ -929,7 +929,7 @@ paths:
       tags: [Workbench]
       operationId: replyToReport
       summary: 'Reply on the person''s own report'
-      description: 'Goes on the issue in the tracker, or to the administrators when no tracker holds the report, which opens a closed one again. 404 for someone else''s or an unknown report, 409 while it is being filed, 429 after 20 replies an hour.'
+      description: 'Goes on the issue in the tracker, or to the administrators when no tracker holds the report, which opens a closed one again. 404 for someone else''s or an unknown report, 409 while it is being filed, 409 `report_elsewhere` when its issue stayed in the tracker reports went to before, 429 after 20 replies an hour.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -961,7 +961,7 @@ paths:
       tags: [Workbench]
       operationId: listReportInbox
       summary: 'Every report no tracker holds, for administrators'
-      description: 'The reports kept because no tracker is set up, the ones the tracker kept refusing for a day, and the ones that became work. The longest wait for an answer comes first, at most 100. Asks Ploeg how far their Work Items are, waiting at most 2.5 seconds.'
+      description: 'The reports kept because no tracker is set up, the ones the tracker refused for good, and the ones that became work. The longest wait for an answer comes first, at most 100. Asks Ploeg how far their Work Items are, waiting at most 2.5 seconds.'
       x-unfold-role: admin
       responses:
         '200':
@@ -9771,7 +9771,8 @@ paths:
       summary: 'A Tenant''s OCSF security audit as NDJSON'
       description: |
         One OCSF 1.9.0 event per line, oldest first, after sequence `cursor` and from ISO time `since`. Needs an Admin
-        membership of the Tenant asked for; `tenant` may be left out by someone who administers exactly one Tenant
+        membership of the Tenant asked for, or, while `tenancy.enforce` is off, an administrator without any Tenant
+        membership; `tenant` may be left out by someone who administers exactly one Tenant
         (400 `audit_tenant` otherwise, 403 `audit_tenant_forbidden`). 404 `audit_export_off` while the Tenant's
         `audit.export` flag is off; 400 `audit_since`, `audit_cursor` or `audit_limit`. Each read is itself recorded.
       x-unfold-role: admin
@@ -10698,7 +10699,7 @@ components:
       properties:
         id: { type: string }
         title: { type: string }
-        status: { type: string, enum: [kept, failed], description: '`failed`: the tracker refused it for a day; `refusal` says why.' }
+        status: { type: string, enum: [kept, failed], description: '`failed`: the tracker did not take it; `refusal` says why. Unfold tries for a day, for an hour when the tracker refuses the token or the project, and not again when the repository is archived.' }
         kind: { type: string, enum: [broken, confusing, idea] }
         impact: { type: string, enum: [blocks, slows, minor] }
         createdAt: { type: string, format: date-time }

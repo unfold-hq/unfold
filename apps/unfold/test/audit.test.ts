@@ -115,6 +115,45 @@ test('a removed record shows as a gap', () => {
   assert.deepEqual(audit.chain.verify('default').break, { sequence: 2, reason: 'sequence_gap' });
 });
 
+test('a check in slices agrees with the whole chain, and is not misled by records that leave for their age', async () => {
+  const { store, audit } = trail();
+  for (let index = 0; index < 1203; index++) audit.record({ fact: { kind: 'sign_out', user: ada, credential: 'browser' }, actor: { user: ada }, at: new Date(at.getTime() + index) });
+  assert.deepEqual(await audit.chain.verifyInSlices('default'), audit.chain.verify('default'));
+  assert.deepEqual(await audit.chain.verifyInSlices('nobody'), audit.chain.verify('nobody'));
+  const checking = audit.chain.verifyInSlices('default');
+  audit.chain.prune(new Date(at.getTime() + 1100).toISOString());
+  assert.deepEqual([(await checking).ok, (await audit.chain.verifyInSlices('default')).checked], [true, 103]);
+  store.db.exec('DROP TRIGGER audit_records_append_only');
+  store.db.prepare("UPDATE audit_records SET event=replace(event, 'Logoff', 'Logon') WHERE seq=1150").run();
+  assert.deepEqual((await audit.chain.verifyInSlices('default')).break, { sequence: 1150, reason: 'hash' });
+});
+
+test('the daily check finds what was changed or removed, says it in the log, and tells only who administers that Tenant', async () => {
+  const lines: string[] = [];
+  const { store, audit } = trail({ log: line => lines.push(line) });
+  const installation = { id: 'root', name: 'root', role: 'admin' as const };
+  const ofAcme = { ...installation, memberships: [{ kind: 'tenant' as const, tenant: 'acme', role: 'admin' as const }] };
+  assert.deepEqual(audit.changesFor(installation), [], 'an audit without a record has nothing to change');
+  for (let index = 0; index < 4; index++) audit.record({ fact: { kind: 'sign_out', user: ada, credential: 'browser' }, actor: { user: ada } });
+  audit.record({ fact: { kind: 'membership', action: 'add', user: ada, tenant: 'acme', role: 'viewer' }, actor: {} });
+  assert.equal(audit.changesFor(installation), null, 'nothing is known before the first check');
+  await audit.checkChains();
+  assert.deepEqual([audit.changesFor(installation), audit.changesFor(ofAcme), lines], [[], [], []]);
+
+  store.db.exec('DROP TRIGGER audit_records_anchored_delete');
+  store.db.prepare("DELETE FROM audit_records WHERE tenant_id='default' AND seq=4").run();
+  assert.equal(audit.chain.verify('default').ok, true, 'the chain alone cannot tell that its last record is gone');
+  await audit.checkChains();
+  assert.deepEqual(audit.changesFor(installation), [{ tenant: 'default', record: 4, gone: true, bySignedCopy: false }]);
+  assert.deepEqual(audit.changesFor(ofAcme), []);
+  assert.deepEqual(lines.map(line => JSON.parse(line)), [{ level: 'error', event: 'audit.changed', tenant: 'default', record: 4, gone: true, bySignedCopy: false }]);
+
+  store.db.exec('DROP TRIGGER audit_records_append_only');
+  store.db.prepare("UPDATE audit_records SET event=replace(event, 'Logoff', 'Logon') WHERE tenant_id='default' AND seq=2").run();
+  await audit.checkChains();
+  assert.deepEqual(audit.changesFor(installation), [{ tenant: 'default', record: 2, gone: false, bySignedCopy: false }]);
+});
+
 test('retention prunes old records behind an anchor and the rest of the chain still verifies', () => {
   let now = new Date('2025-01-01T00:00:00Z');
   const { store, audit } = trail({ settings: { retentionDays: 30 }, now: () => now });
