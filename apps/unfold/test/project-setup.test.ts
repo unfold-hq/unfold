@@ -84,6 +84,20 @@ test('a List waits on the project until its repository is ready, and one press l
   assert.equal(world.bindings.length, 1);
 });
 
+test('a project says why agents lost its repository, and when its account must be connected again', async t => {
+  const { world, admin, list } = await workbench(t);
+  const made = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() });
+  assert.equal(made.status, 201, made.text);
+  const standing = async (reason: string) => {
+    world.lost.set('acme/website', reason);
+    const { name, state, reason: said } = (await admin('GET', `/api/client-projects/${made.body.project.id}/links`)).body.repositories[0];
+    return [name, state, said];
+  };
+  assert.deepEqual(await standing('connection_unusable'), ['acme/website', 'disconnected', '']);
+  assert.deepEqual(await standing('repository_gone'), ['acme/website', 'not_ready', 'The forge no longer has this repository. Take it off this project and choose another.']);
+  assert.deepEqual(await standing('something_new'), ['acme/website', 'not_ready', '']);
+});
+
 test('a refused repository leaves no project behind', async t => {
   const { world, admin } = await workbench(t);
   world.refuseTargets = true;

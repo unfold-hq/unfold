@@ -7,7 +7,7 @@ import { application, login, request } from './api-support.ts';
 
 type Target = { key: string; repository: string; ready: boolean };
 type Binding = { id: string; team: string; scope: { id: string; name: string }; default: string; allow: string[]; state: string };
-type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[]; registrars: string[] | null };
+type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; lost: Map<string, string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[]; registrars: string[] | null };
 /** What gitlab.com knows of the people here: each one's token and the level they have on a project, 40 for a Maintainer. */
 type Gitlab = { people: Record<string, { token: string; levels: Record<string, number> }>; asked: string[]; answers: 'normally' | 'nothing' | 'no scope' };
 
@@ -15,9 +15,9 @@ const cap = { usd: 20, period: 'day', periodEnd: '2026-12-25T00:00:00Z', remaini
 const at = '2026-12-24T10:00:00Z';
 const consumerLimitUsd = 5;
 
-/** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md. */
+/** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md, one in `lost` is invalid for the reason given. */
 async function connectedPloeg(t: TestContext): Promise<{ world: World; url: string }> {
-  const world: World = { targets: [], bindings: [], unready: new Set(), admitted: [], pullRequest: '', refuseTargets: false, writes: [], registrars: null };
+  const world: World = { targets: [], bindings: [], unready: new Set(), lost: new Map(), admitted: [], pullRequest: '', refuseTargets: false, writes: [], registrars: null };
   const readiness = (ready: boolean) => ready ? { state: 'ready', reasons: [], prepareAvailable: false } : { state: 'not_ready', reasons: ['instruction_file_missing'], reason: 'AGENTS.md is missing', prepareAvailable: true };
   const server = createServer(async (req, res) => {
     let raw = '';
@@ -38,7 +38,7 @@ async function connectedPloeg(t: TestContext): Promise<{ world: World; url: stri
     if (path === 'connection-flows/complete') return body.state.includes('clickup')
       ? send(201, { connection: { id: 'clickup-unfold', kind: 'clickup', instance: 'clickup', method: 'token', source: 'runtime', state: 'active', account: { id: '42', login: 'unfold', email: 'unfold@agency.example' } } })
       : send(200, { connection: { id: 'gitlab-acme', kind: 'gitlab', instance: 'gitlab', method: 'gitlab_service_account', source: 'runtime', state: 'active', account: { id: '77', login: 'unfold-acme' } }, serviceAccount: { username: 'unfold-acme', group: body.group, topGroup: 'acme', created: true, tokenExpiresAt: null }, replayed: false });
-    if (path === 'targets' && req.method === 'GET') return send(200, { targets: world.targets.map(target => ({ key: target.key, source: 'runtime', state: 'active', forge: 'gitlab', repository: target.repository, branch: 'main', label: target.key, readiness: readiness(!world.unready.has(target.repository)) })) });
+    if (path === 'targets' && req.method === 'GET') return send(200, { targets: world.targets.map(target => ({ key: target.key, source: 'runtime', state: world.lost.has(target.repository) ? 'invalid' : 'active', invalidReason: world.lost.get(target.repository) ?? null, forge: 'gitlab', repository: target.repository, branch: 'main', label: target.key, readiness: readiness(!world.unready.has(target.repository)) })) });
     if (path === 'forge-connections/gitlab-acme/repositories') return send(200, { repositories: ['acme/website', 'acme/api', 'acme/payroll'].map(fullName => ({ fullName, private: true, canWrite: true, registered: world.targets.some(target => target.repository === fullName) })), nextCursor: null });
     if (path === 'tracker-connections/clickup-unfold/scopes') return send(200, { connection: 'clickup-unfold', parent: null, scopes: [{ ref: 'list:777', id: '777', kind: 'list', bindable: true, browsable: false, untrusted: { name: 'Website' } }], nextCursor: null, fetchedAt: at });
     if (path === 'targets') {

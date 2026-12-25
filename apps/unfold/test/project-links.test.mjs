@@ -53,6 +53,15 @@ test('what broke comes before work, and nothing is guessed when Ploeg does not a
   assert.equal(nextCard({ detail: {}, links: null }, '', 0), '');
 });
 
+test('a repository whose account stopped working sends an administrator to Connections and asks anyone else to get one', () => {
+  const lost = extra => step({ repositories: [repository('disconnected')], lists: [list('works')], ...extra }, { started: 3 });
+  assert.match(lost({}).title, /no longer get into acme\/shop/);
+  assert.match(lost({}).actions, /href="#settings\/connections"/);
+  assert.match(lost({ manage: false }).text, /Ask an administrator/);
+  assert.doesNotMatch(lost({ manage: false }).actions, /#settings/);
+  assert.match(linksCard(project(), links({ repositories: [repository('disconnected')] }), false), /Disconnected/);
+});
+
 test('while a step runs its button makes way for what Unfold waits for', () => {
   const model = { detail: { project: project(), mayEdit: true, started: 0 }, links: links({ lists: [list('waiting')] }), mayStart: true };
   assert.match(nextCard(model, '', 0), /project-link-lists/);
