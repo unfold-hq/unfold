@@ -21,3 +21,12 @@ test('it never claims more than was measured', () => {
   assert.match(said(null, { awaitingReview: 0, needsHuman: 0 }), /^ Right now nothing waits for a person\. Get this every Monday morning $/);
   assert.match(said({ pace: undefined }), /merged in the last 7 days.*Right now/);
 });
+
+test('it says what agents work on, and that work which failed again and again waits for a person', () => {
+  const now = extra => said(null, { awaitingReview: 0, needsHuman: 0, ...extra });
+  assert.match(now({ leased: 1 }), /Agents are working on 1 piece of work now\. Right now nothing waits for a person\./);
+  assert.match(now({ leased: 2, queued: 3 }), /Agents are working on 2 pieces of work now and 3 wait their turn \./);
+  assert.match(now({ queued: 1 }), /1 waits its turn \. Right now nothing/);
+  assert.match(now({ stale: 1 }), /Right now 1 stopped after failing again and again \./);
+  assert.match(now({ awaitingReview: 2, needsHuman: 1, stale: 1 }), /Right now 2 wait for a review , 1 waits for an answer or a decision and 1 stopped after failing again and again \./);
+});

@@ -189,7 +189,7 @@ Whoever just sent a report, or opens **Your reports**, and chose no channel yet 
 The person who pays for the work or plans it seldom opens Unfold, so the first sentences of [Insights](../browser-ui.md) can come to them:
 
 > **7 pieces of work were merged in the past week**
-> Typically agents worked 12 min on one and it waited 5 h 5 min for a person. Waiting now: 8 for a review and 3 for an answer or a decision.
+> Typically agents worked 12 min on one and it waited 5 h 5 min for a person. Waiting now: 8 for a review, 3 for an answer or a decision and 1 because agents kept failing.
 
 It counts what that person may read, names no amount like every other notice, and opens Insights, which has the cost. Nothing is sent after a week in which nothing was merged while nothing waits. When Unfold or Ploeg is down on Monday morning, the notice follows later that Monday; on Tuesday it is not sent any more.
 

@@ -56,6 +56,10 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+form.settings-rows {
+  gap: var(--space-3);
+}
+
 .settings-row {
   display: flex;
   flex-wrap: wrap;

@@ -9,7 +9,7 @@ import { interrupting } from '../src/notify/triggers.ts';
 import { Store } from '../src/store.ts';
 import type { User } from '../src/types.ts';
 
-const reading = (extra: Partial<WeekReading> = {}): WeekReading => ({ merged: 7, more: false, pace: { workItems: 7, agentSeconds: 740, personSeconds: 18_300 }, awaitingReview: 8, needsHuman: 3, ...extra });
+const reading = (extra: Partial<WeekReading> = {}): WeekReading => ({ merged: 7, more: false, pace: { workItems: 7, agentSeconds: 740, personSeconds: 18_300 }, awaitingReview: 8, needsHuman: 3, stopped: 0, ...extra });
 const monday = '2026-12-21';
 const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org', tokenEnv: 'UNFOLD_NTFY_TOKEN' } });
 const env = { UNFOLD_NTFY_TOKEN: 'tk_test' };
@@ -54,6 +54,8 @@ test('a week without a merge still says what waits, and a week without anything 
   const message = weekMessage(reading({ ...none, needsHuman: 0 }), monday)!;
   assert.deepEqual([message.title, message.body], ['Nothing was merged in the past week', 'Waiting now: 8 for a review.']);
   assert.equal(weekMessage(reading({ ...none, awaitingReview: 0, needsHuman: 0 }), monday), null);
+  assert.equal(weekMessage(reading({ ...none, awaitingReview: 0, needsHuman: 0, stopped: 2 }), monday)!.body, 'Waiting now: 2 because agents kept failing.');
+  assert.equal(weekMessage(reading({ ...none, stopped: 2 }), monday)!.body, 'Waiting now: 8 for a review, 3 for an answer or a decision and 2 because agents kept failing.');
 });
 
 test('whoever chose it gets one summary per Monday of what they may read, and nobody else does', async () => {
