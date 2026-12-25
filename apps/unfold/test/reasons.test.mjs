@@ -527,6 +527,24 @@ test('a Run after which Ploeg could not read the forge is no question to a perso
   }
 });
 
+test('a change that never reached a person is no question: the page says where it got lost and what to do', () => {
+  const lost = (summary, stuckReason) => { const detail = brokenAgent(summary, stuckReason, { failureReason: null }); const reason = detailReason(detail); assert.deepEqual([reason.code, reason.variant, reason.headline, waitingQuestion(detail, reason), retryable(reason)], ['run_stuck', 'not_delivered', null, null, true], summary); return reason; };
+  const left = lost('the writer changed the checkout but delivered none of it', 'the writer opened no pull request, but its checkout differs from 0efd3c10fd82 and branch agent/T-1 on the forge did not move. 1 commit(s) not on the forge: d6622b8 feat: free delivery');
+  assert.equal(left.sentence, 'The builder changed the code in Round 1 but never handed the change in, so there is nothing new to review. A new attempt makes the change again.');
+  assert.equal(left.action, 'Nothing on the task has to change. Then assign the task to the Team again in Vikunja.');
+  assert.equal(left.caution, '');
+  const refused = lost("the writer's push was refused", "the writer's last push did not arrive, the forge refused it: the subject must end with the ticket. For example (T-1) (pre-receive hook declined). The writer opened no pull request, but its checkout differs from 0efd3c10fd82 and branch agent/T-1 on the forge did not move. 1 commit(s) not on the forge: d6622b8 feat");
+  assert.equal(refused.sentence, 'The builder made a change in Round 1, but the forge refused it: the subject must end with the ticket. For example (T-1) (pre-receive hook declined). There is nothing new to review.');
+  assert.match(refused.caution, /refused again/);
+  assert.match(lost('the writer pushed its branch but opened no pull request', 'the work is on branch agent/T-1 at commit d6622b8, but no pull request was opened for it, so there is nothing to review yet.').sentence, /on branch agent\/T-1 but opened no pull request/);
+  assert.match(lost('the writer opened a pull request without a change', 'the pull request is empty: branch agent/T-1 is still at d6622b8, where the writer started.').fix, /close the pull request and the task/);
+  const elsewhere = lost('the pull request targets another branch than this work', 'pull request 7 (https://forge.test/acme/app/-/merge_requests/7) merges agent/T-1 into release/1.2, but this work is for main. No agent started: it would work from main.');
+  assert.deepEqual([elsewhere.sentence, elsewhere.fix], ['Pull request #7 merges into release/1.2, but this work is for main.', 'Point the pull request at main, or finish it yourself.']);
+  const own = brokenAgent('the writer needs a price', 'the work is on branch agent/T-1 at commit d6622b8: which price?', { failureReason: null });
+  assert.equal(detailReason(own).variant, null);
+  assert.match(waitingQuestion(own, detailReason(own)).text, /which price/);
+});
+
 test('a stuck Run whose clone failed says the Work Item is not at fault, names the cause and keeps the list’s chip', () => {
   const unreachable = detailReason(cloneDetail(cloneOutput));
   assert.deepEqual([unreachable.code, unreachable.chip, unreachable.variant], ['run_stuck', 'Agent is stuck', 'clone_failed']);

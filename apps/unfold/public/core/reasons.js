@@ -564,6 +564,35 @@ export function refusedRepository(run) {
   return run?.summary === 'target not ready' ? refusedTarget.exec(String(run.stuckReason ?? ''))?.[1] ?? '' : '';
 }
 
+const undeliveredSummaries = Object.freeze({
+  'the writer changed the checkout but delivered none of it': 'left_behind',
+  "the writer's push was refused": 'push_refused',
+  'the writer pushed its branch but opened no pull request': 'no_pull_request',
+  'the writer opened a pull request without a change': 'empty_pull_request',
+  'the pull request targets another branch than this work': 'other_base',
+});
+const refusedPush = /^the writer's last push did not arrive, (the forge|Ploeg) refused it: (.+?)\. The writer (?:opened|pushed)/s;
+const pushedBranch = /^the work is on branch (\S+) at commit /;
+const otherBase = /pull request (\d+) \(\S*\) merges \S+ into (\S+), but this work is for (\S+?)\.(?:\s|$)/;
+
+/**
+ * How the work of a writing Run got lost on its way to a person, or null when the Run stopped for another reason. Ploeg
+ * finds this after the agent ended, and its summary says which: `left_behind` never left the agent's checkout,
+ * `push_refused` was refused by the forge or by Ploeg (`by`, `why`), `no_pull_request` is on `branch` without a pull
+ * request, `empty_pull_request` has one without a change, and `other_base` has one (`number`) that merges into `into`
+ * instead of `branch`.
+ * @param {{ summary?: string | null, stuckReason?: string | null } | null | undefined} run
+ * @returns {{ kind: string, by: string, why: string, branch: string, number: string, into: string } | null}
+ */
+export function undeliveredWork(run) {
+  const summary = String(run?.summary ?? '');
+  if (!Object.hasOwn(undeliveredSummaries, summary)) return null;
+  const said = String(run.stuckReason ?? '');
+  const [, by = '', why = ''] = refusedPush.exec(said) ?? [];
+  const [, number = '', into = '', target = ''] = otherBase.exec(said) ?? [];
+  return { kind: undeliveredSummaries[summary], by, why, branch: pushedBranch.exec(said)?.[1] ?? target, number, into };
+}
+
 const cloneCauses = {
   unreachable: {
     cause: 'the cluster could not reach the repository’s host',
@@ -639,6 +668,7 @@ export function infraFault(reason, lastFailure = null) {
 export function retryCaution(reason, lastFailure = null) {
   if (reason?.variant === 'clone_failed') return retryCautions[reason.cause] || retryCautions.unknown;
   if (reason?.variant === 'repository_refused') return 'Ploeg refuses it again until the repository is repaired.';
+  if (reason?.variant === 'not_delivered' && reason.cause === 'push_refused') return 'It is refused again until somebody settles the reason.';
   if (Object.hasOwn(parkedCautions, reason?.code ?? '')) return parkedCautions[reason.code];
   if (reason?.run?.failure?.retryCaution) return reason.run.failure.retryCaution;
   const infra = infraFault(reason, lastFailure);
@@ -650,6 +680,31 @@ function cloneFailed(kind, run) {
   const who = run?.role ? `the ${run.role}’s Run` : 'the Run';
   const sentence = `Not the Work Item’s fault: ${cause}, so ${who} stopped${run?.round ? ` in Round ${run.round}` : ''} before any agent work was tried. It asks you nothing, and an answer cannot fix it.`;
   return { sentence, fix };
+}
+
+function notDelivered({ kind, by, why, branch, number, into }, run) {
+  const who = run.role ? `The ${run.role}` : 'The agent';
+  const round = run.round ? ` in Round ${run.round}` : '';
+  if (kind === 'push_refused') return {
+    sentence: `${who} made a change${round}, but ${why ? `${by} refused it: ${why.replace(/[.\s]+$/, '')}` : 'it was refused'}. There is nothing new to review.`,
+    fix: 'Show that reason to whoever manages the repository. Either they change the rule, or you say on the task how to meet it.',
+  };
+  if (kind === 'no_pull_request') return {
+    sentence: `${who} put its change${round} on ${branch ? `branch ${branch}` : 'its branch'} but opened no pull request, so there is nothing to review yet.`,
+    fix: 'A new attempt goes on from that branch. You can also open the pull request yourself.',
+  };
+  if (kind === 'other_base') return {
+    sentence: `${number ? `Pull request #${number}` : 'The pull request'} merges into ${into || 'another branch'}, but this work is for ${branch || 'the branch of the task'}.`,
+    fix: `Point the pull request at ${branch || 'that branch'}, or finish it yourself.`,
+  };
+  if (kind === 'empty_pull_request') return {
+    sentence: `${who} opened a pull request${round} without a change in it.`,
+    fix: 'When the code already does what the task asks, close the pull request and the task. Otherwise say on the task what is missing.',
+  };
+  return {
+    sentence: `${who} changed the code${round} but never handed the change in, so there is nothing new to review. A new attempt makes the change again.`,
+    fix: 'Nothing on the task has to change.',
+  };
 }
 
 function repositoryRefused(why, run) {
@@ -702,7 +757,8 @@ const killedWriters = (detail, shift) => (detail.runs || []).filter(entry => ent
  * is not at fault and no agent work was tried, and the fix points at the network or the bot's access; `cause` is then
  * `unreachable`, `access` or `unknown` (null for every other reason). A `run_stuck` Run that carries a failure reason did not
  * ask for a person: its harness broke. It sets `variant` `agent_failed`, and the sentence and the fix come from that failure. A Run
- * Ploeg refused to start on its repository (`refusedRepository`) sets `variant` `repository_refused`, and the sentence says why. `caution` is the `retryCaution` of a reason that
+ * Ploeg refused to start on its repository (`refusedRepository`) sets `variant` `repository_refused`, and the sentence says why.
+ * A writing Run whose change never reached a person (`undeliveredWork`) sets `variant` `not_delivered` and its kind as `cause`. `caution` is the `retryCaution` of a reason that
  * names a restart, read with the failed Runs of the latest Shift, and empty otherwise. Returns null unless the item is
  * `needs_human` or `stale`.
  */
@@ -772,6 +828,13 @@ export function detailReason(detail) {
     const refined = agentFailed(failure, run);
     reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
   }
+  const undelivered = reason.code === 'run_stuck' && !clone && !refusal && !failure ? undeliveredWork(run) : null;
+  if (undelivered) {
+    variant = 'not_delivered';
+    headline = null;
+    const refined = notDelivered(undelivered, run);
+    reason = { ...reason, ...refined, action: `${refined.fix} ${reason.requeue}` };
+  }
   if (reason.code === 'plan_exhausted') {
     headline = null;
     const found = planVariant(detail, shift);
@@ -785,7 +848,7 @@ export function detailReason(detail) {
   const refined = {
     ...reason,
     variant,
-    cause: clone,
+    cause: clone ?? undelivered?.kind ?? null,
     headline,
     run: run ? { id: run.id, role: run.role, round: run.round, text: run.stuckReason || run.summary || '', failure: runFailure(run) } : null,
   };

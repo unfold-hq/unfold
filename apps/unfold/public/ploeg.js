@@ -9,7 +9,7 @@ import { count as formatCount, money, moneyHtml, plural, duration, dateTime, dec
 import { elapsedTag } from './core/elapsed.js';
 import * as ui from './core/ui.js';
 import { workItemState, runOutcome, outcomeOf, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason, costStatuses, costStatusWord } from './core/states.js';
-import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, passedChecksText, retryable } from './core/reasons.js';
+import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, passedChecksText, retryable, undeliveredWork } from './core/reasons.js';
 import { grafanaTeam, runExplorer } from './core/observability.js';
 import { checkoutTarget, checkoutCommand, updateCommand, checkoutLink } from './core/checkout.js';
 import { agentsWindowButton } from './agents-window.js';
@@ -769,7 +769,7 @@ export function decisionPlan(detail, model, reason) {
   const resume = answered.length ? resumeOffer(detail) : null;
   if (model.canWrite && resume?.ready) primary = { kind: 'resume', html: ui.button({ label: `Resume Round ${resume.fromRound}`, icon: 'play', variant: 'primary', action: 'work-resume' }) };
   if (question) primary = { kind: 'answer', html: ui.button({ label: 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) };
-  const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : ['clone_failed', 'agent_failed', 'repository_refused'].includes(reason.variant) ? undefined : reasonLinks[reason.code];
+  const prKind = reason.variant === 'changes_unresolved' || (reason.code === 'plan_exhausted' && !reason.variant && pr) ? 'pr' : ['clone_failed', 'agent_failed', 'repository_refused', 'not_delivered'].includes(reason.variant) ? undefined : reasonLinks[reason.code];
   const main = { text: escape(answered.length && !model.canWrite ? 'Only a member who may restart work can continue it here.' : answered.length ? resume?.ready ? `Resume it. Ploeg reopens Round ${resume.fromRound} with your answer: up to ${money(resume.roundCapUsd)} for this Round, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : 'Start it again. Its next Runs read your answer.' : reason.fix), actions: [] };
   const requeue = { text: escape(heldByTracker(item) ? reason.requeue : ''), actions: [] };
   const entries = [];
@@ -1090,7 +1090,8 @@ function accountMarkup(detail) {
   if (account.at) source.push(ui.timeAgo(account.at));
   const number = ploegReview(detail).pullRequestNumber;
   const answered = latestShift(detail)?.closeReason === 'nothing_changed' && !account.earlierShift;
-  const caveat = answered ? 'The agent’s own answer: nobody checked it.' : `The agent’s own account: verify it against ${number ? `pull request #${number}` : 'the pull request'}.`;
+  const lost = ['left_behind', 'push_refused'].includes(undeliveredWork((detail.runs || []).find(run => String(run.id) === String(account.runId)))?.kind);
+  const caveat = answered ? 'The agent’s own answer: nobody checked it.' : lost ? `This was never handed in: it is not in ${number ? `pull request #${number}` : 'a pull request'}.` : `The agent’s own account: verify it against ${number ? `pull request #${number}` : 'the pull request'}.`;
   const foot = `<footer class="work-account-foot"><p class="work-account-source"><span class="work-account-source-label">Written by</span>${source.join('')}</p><p class="work-account-caveat">${escape(caveat)}</p>${runJump({ id: account.runId })}</footer>`;
   return `<section class="work-account" id="work-account" aria-labelledby="work-account-title"><h3 class="sr-only" id="work-account-title">${answered ? 'What was asked and the answer' : 'Problem and solution'}</h3><div class="work-account-grid">${side('problem', '01', answered ? 'Asked' : 'Problem', account.problem)}<span class="work-account-arrow" aria-hidden="true">${icon('arrow')}</span>${side('solution', '02', answered ? 'Answer' : 'Solution', account.solution)}</div>${foot}</section>`;
 }
