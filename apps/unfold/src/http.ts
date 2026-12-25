@@ -57,7 +57,9 @@ import { AssetError, assetLimits, maxImageSide, maxUploadBytes } from './card-as
 import { CardArtError, CardArtGenerator, maxArtAttempts } from './card-art.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
 import { InsightService, maxEventPayloadBytes, parseInsightEvents } from './insight.ts';
-import { ReportError, ReportService, parseReport } from './reports.ts';
+import { type ReportContext, ReportService } from './reports.ts';
+import { reportWorkReader } from './report-desk.ts';
+import { reportRoute } from './report-routes.ts';
 import { knownSecrets, withoutKnownSecrets } from './redaction.ts';
 import { AskService, type AskAuthority } from './ask/service.ts';
 import { ChatService, type ChatAuthority } from './chat/service.ts';
@@ -118,7 +120,6 @@ import { JobWorker } from './jobs/worker.ts';
 import { jobsRoute } from './jobs/route.ts';
 import { loadChangelog, type Changelog } from './changelog.ts';
 
-const reportRefreshWaitMs = 2500;
 export const applicationVersion = (() => { try { return String(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); } catch { return 'unknown'; } })();
 let applicationChangelog: Changelog | null = null;
 function changelog(): Changelog {
@@ -227,6 +228,11 @@ async function upload(req: IncomingMessage, limit: number, tooLarge = 'asset_too
 function sendDownload(res: ServerResponse, file: { name: string; content: Buffer }): void {
   res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': file.content.length, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)}`, 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox" });
   res.end(file.content);
+}
+
+function sendPicture(res: ServerResponse, png: Uint8Array): void {
+  res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline', 'Cross-Origin-Resource-Policy': 'same-origin' });
+  res.end(png);
 }
 
 function sendAsset(req: IncomingMessage, res: ServerResponse, asset: { mediaType: string; content: Buffer }): void {
@@ -379,7 +385,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const readinessPrepare = new ReadinessPrepare({ store, ploeg, onboarding, targets, maxBudgetUsd: config.maxBudgetUsd });
   onboarding.useReadiness(readinessPrepare);
   onboarding.useFirstTask(new FirstTask({ ploeg, onboarding, lists: () => clickup.handOverLists() }));
-  const reports = new ReportService(store, config, applicationVersion, undefined, { jobs });
+  const reports = new ReportService(store, config, applicationVersion, undefined, { jobs, readWork: reportWorkReader(ploeg) });
   const secrets = knownSecrets(config);
   trackerConnections.onSecret(secret => { if (!secrets.includes(secret)) secrets.push(secret); engine.redact(secret); });
   const auditActor = (user: User) => ({ user: { id: user.id, name: user.name, role: user.role, ...(user.memberships ? { memberships: user.memberships } : {}) } });
@@ -726,36 +732,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           }
           fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
         }
-        if (method === 'GET' && path === '/api/reports') {
-          await Promise.race([reports.refresh(user).catch(() => undefined), new Promise(done => setTimeout(done, reportRefreshWaitMs).unref())]);
-          const mine = reports.mine(user);
-          return json(res, 200, { reports: mine, updates: mine.filter(report => report.unread).length });
-        }
-        if (method === 'POST' && path === '/api/reports/seen') { reports.seen(user); return json(res, 200, { updates: 0 }); }
-        if (method === 'GET' && path === '/api/reports/similar') return json(res, 200, { reports: reports.similar(user, (url.searchParams.get('q') ?? '').slice(0, 4000), url.searchParams.get('route')?.slice(0, 200) || undefined) });
-        const ownReport = /^\/api\/reports\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
-        if (method === 'GET' && ownReport) {
-          try { return json(res, 200, { report: reports.detail(user, ownReport[1]) }); }
-          catch (error) { if (error instanceof ReportError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
-        }
-        const reportReply = /^\/api\/reports\/([^/]+)\/replies$/.exec(path);
-        if (method === 'POST' && reportReply) {
-          try { return json(res, 201, { report: await reports.reply(user, reportReply[1], (await body(req)).text) }); }
-          catch (error) {
-            if (error instanceof ReportError || error instanceof TaskError) return json(res, error.status, { error: { code: error.code, message: error.message } });
-            throw error;
-          }
-        }
-        if (method === 'POST' && path === '/api/reports') {
-          try {
-            const parsed = await parseReport(req);
-            const outcome = await reports.submit(user, parsed);
-            if (config.productEvents !== false) insight.ingest([{ name: 'report.filed', at: new Date().toISOString(), session: '', screen: parsed.context.screen ?? '', ...(parsed.context.workItemId !== undefined ? { workItemId: parsed.context.workItemId } : {}), props: {} }], user);
-            return json(res, 201, outcome);
-          } catch (error) {
-            if (error instanceof ReportError) return json(res, error.status, { error: { code: error.code, message: error.message } });
-            throw error;
-          }
+        if (path === '/api/reports' || path.startsWith('/api/reports/')) {
+          const filed = (context: ReportContext) => { if (config.productEvents !== false) insight.ingest([{ name: 'report.filed', at: new Date().toISOString(), session: '', screen: context.screen ?? '', ...(context.workItemId !== undefined ? { workItemId: context.workItemId } : {}), props: {} }], user); };
+          const answer = await reportRoute(reports, { method, path, query: url.searchParams, user, req, body: () => body(req), filed });
+          if (answer && 'png' in answer) return sendPicture(res, answer.png);
+          if (answer) return json(res, answer.status, answer.body);
         }
         if (method === 'POST' && path === '/api/insight/events') {
           if (config.productEvents === false) { res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end(); }

@@ -4,7 +4,7 @@ import { answeredGuides, guidesMarkup, helpAnswer, helpBody, helpFacts, searchGu
 import { guideGroups, findGuide } from '../public/core/guides.js';
 import { setTrackers } from '../public/core/tracker-registry.js';
 
-const context = (extra = {}) => ({ demo: false, admin: true, acts: true, starts: true, hasTasks: true, tracker: 'Linear', handOver: 'button', ...extra });
+const context = (extra = {}) => ({ demo: false, admin: true, acts: true, starts: true, hasTasks: true, readsReports: true, tracker: 'Linear', handOver: 'button', ...extra });
 const entry = (id, state, extra = {}) => ({ id: String(id), title: `Task ${id}`, state, updatedAt: '2026-12-25T00:00:00Z', ...extra });
 const nowData = (extra = {}) => ({
   demo: false,
@@ -155,6 +155,19 @@ test('Help names the account to assign a task to', () => {
   assert.equal(note([{ list: 'Bakery', member: 'Ploeg' }]), 'In **Bakery** that account is **Ploeg**.');
   assert.equal(note([{ list: 'Bakery', member: 'Ploeg' }, { list: 'Till', member: 'Ploeg' }, { list: 'App', member: 'Bot' }]), 'In **Bakery** and **Till** that account is **Ploeg**. In **App** that account is **Bot**.');
   assert.deepEqual(helpAnswer('give-task', facts({ accounts: [{ list: 'Bakery', member: 'Ploeg' }] })).actions, [], 'the Tasks page shows nothing to somebody who cannot read the List');
+});
+
+test('an administrator hears in Help who waits for an answer to a report', () => {
+  const next = [{ id: 'r1', title: 'Approve does nothing', reporter: 'Sam', mine: false }, { id: 'r2', title: 'A button for this', reporter: 'Alex', mine: true }];
+  const quiet = nowData({ waiting: [], active: [], running: [] });
+  const waits = facts({ now: quiet, reports: { waiting: 5, next } });
+  assert.equal(suggestGuides('now', waits, context())[0].id, 'reports');
+  assert.equal(suggestGuides('reports', facts({ now: quiet }), context())[0].id, 'reports');
+  assert(!ids(suggestGuides('reports', waits, context({ readsReports: false }))).includes('reports'), 'where a tracker takes reports nobody is sent to an empty page');
+  const answer = helpAnswer('reports', waits);
+  assert.deepEqual([answer.count, answer.more.label, answer.rows.map(row => row.detail)], [5, '3 more', ['Sam waits for an answer.', 'You reported this.']]);
+  assert.equal(answer.rows[0].actions[0].href, '#reports/r1');
+  assert.equal(helpAnswer('reports', facts()).note, 'Nobody waits for an answer now.');
 });
 
 test('on the page of a Work Item the answer is about that Work Item, and presses only what is there', () => {

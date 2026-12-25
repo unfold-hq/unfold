@@ -415,6 +415,23 @@ export function failingChecks(ci) {
   return (Array.isArray(ci?.checks) ? ci.checks : []).filter(check => check?.state === 'failure' || check?.state === 'error').map(check => String(check.context ?? '').trim()).filter(Boolean);
 }
 
+const namedChecks = 3;
+/**
+ * What ran when CI passed, in words a person can judge the change by. Few checks are named, because a single passing
+ * one may be a review bot and not a test. A check that failed without holding back the merge is always named.
+ * @param {{ checks?: { context?: string, state?: string }[] } | null | undefined} ci
+ * @returns {string}
+ */
+export function passedChecksText(ci) {
+  const names = (Array.isArray(ci?.checks) ? ci.checks : []).filter(check => check?.state === 'success').map(check => String(check.context ?? '').trim()).filter(Boolean);
+  const optional = failingChecks(ci);
+  const ran = !names.length ? '' : names.length === 1 ? `Only one check ran: ${names[0]}.` : names.length > namedChecks ? `${names.length} checks ran.` : `These checks ran: ${names.join(', ')}.`;
+  return [
+    ran,
+    optional.length ? `Did not pass, and may fail without stopping the merge: ${optional.join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
+}
+
 /**
  * Why a pull request Ploeg handed over for review is not ready for a person yet, from the `ci` it carries: `ci_failed`
  * when CI did not pass on its head commit (failure or error), `ci_running` while it still runs. Null for any other

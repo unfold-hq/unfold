@@ -2,6 +2,7 @@ import { state, onForget } from '../core/state.js';
 import { parseHash } from '../core/route.js';
 import { providerName, taskSources } from '../core/lookup.js';
 import { clearestPlace, findGuide, guidePanelMarkup, guideTitle, handOverFor, onPage, opensDirectly, richText, stepNote, stepText } from '../core/guides.js';
+import { filing } from '../core/report-follow.js';
 import { canStartWork } from './start-work.js';
 
 const savedKey = 'unfold.guide';
@@ -33,6 +34,7 @@ export function guideContext() {
     starts: canStartWork(),
     hasTasks: sources.length > 0,
     hiddenTasks,
+    readsReports: user?.role === 'admin' && (!filing() || Boolean(state.reportDesk?.total)),
     tracker: !demo && providers.length === 1 ? providerName(providers[0]) : 'your task tracker',
     handOver: demo ? 'button' : hiddenTasks ? 'assign' : handOverFor(sources),
   };

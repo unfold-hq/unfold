@@ -42,7 +42,7 @@ function onPage(selector) {
 
 /** What Help knows about the person's own work, from what Unfold read last. */
 export function currentFacts() {
-  return helpFacts({ now: state.latestNow, snoozes: state.nowSnoozes, path: here(), detail: state.ploegDetail?.item, signal: state.statusSignal, summary: view.summary, notifications: view.notifications, startTasks: view.startTasks, accounts: view.accounts, firstStep: view.firstStep });
+  return helpFacts({ now: state.latestNow, snoozes: state.nowSnoozes, path: here(), detail: state.ploegDetail?.item, signal: state.statusSignal, summary: view.summary, notifications: view.notifications, startTasks: view.startTasks, accounts: view.accounts, firstStep: view.firstStep, reports: state.reportDesk });
 }
 
 /** Reads the person's own open tasks and whom to assign one to, at most once in five minutes. Resolves to whether it read them now. */

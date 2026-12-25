@@ -50,7 +50,7 @@ export async function run({ page, app, assert, screenshot }) {
     assert.equal(await page.locator('#work-status-headline').textContent(), 'Ready for your review · No verdict PR #5 after 2 Rounds', 'the status headline states what happened');
     assert.deepEqual(await page.locator('#work-status .work-status-label').allTextContents(), ['Agent work', 'Change', 'Flow'], 'the status panel groups every figure');
     assert.match(await page.locator('#work-decision .work-checklist-note').last().textContent(), /^\d+ not reported: /, 'the neutral checks fold into one muted line');
-    assert.equal(await page.locator('#work-decision').getByText('CI checks: not reported').count(), 0, 'the review box does not contradict the CI state the status panel shows');
+    assert.equal(await page.locator('#work-decision').getByText('No CI result').count(), 0, 'the review box does not contradict the CI state the status panel shows');
     assert.equal(await page.locator('#work-status .stat', { hasText: 'Checks' }).locator('.stat-value').textContent(), 'CI passed');
     assert.equal(await page.locator('#work-decision details#work-forge-105').evaluate(node => node.open), false, 'the forge outcomes are a closed disclosure');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'the Work Item page overflows horizontally at 390 px');

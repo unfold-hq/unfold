@@ -740,7 +740,7 @@ paths:
       tags: [Workbench]
       operationId: listMyReports
       summary: 'The person''s own five latest problem reports'
-      description: 'Reads the tracker again for reports last read over two minutes ago, waiting at most 2.5 seconds.'
+      description: 'Reads the tracker again for reports last read over two minutes ago, and Ploeg for the Work Items reports became, waiting at most 2.5 seconds.'
       x-unfold-role: viewer
       security:
         - sessionCookie: []
@@ -756,6 +756,14 @@ paths:
                 properties:
                   reports: { type: array, items: { type: object } }
                   updates: { type: integer }
+                  desk:
+                    type: object
+                    description: 'For administrators only: the reports no tracker holds.'
+                    required: [waiting, total, next]
+                    properties:
+                      waiting: { type: integer, description: 'How many wait for an answer.' }
+                      total: { type: integer }
+                      next: { type: array, maxItems: 3, description: 'The ones that wait longest.', items: { type: object } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -782,6 +790,7 @@ paths:
                 title: { type: string }
                 context: { type: string, description: JSON text. }
                 duplicateOf: { type: string }
+                startedWork: { type: string, description: 'The Work Item the person already started from this report. The report then stays in Unfold, linked to it.' }
                 screenshot: { type: string, contentMediaType: image/png }
                 console: { type: string, contentMediaType: application/json }
                 requests: { type: string, contentMediaType: application/json }
@@ -800,6 +809,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
@@ -807,7 +817,7 @@ paths:
     post:
       tags: [Workbench]
       operationId: markReportsSeen
-      summary: 'Mark the person''s filed reports as seen'
+      summary: 'Mark the person''s reports as seen'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -853,8 +863,8 @@ paths:
     get:
       tags: [Workbench]
       operationId: getMyReport
-      summary: 'One of the person''s own reports in full, with its screenshot'
-      description: 'What `unfold_get_report` reads. 404 for someone else''s or an unknown report, whatever the caller''s role. The files are deleted 90 days after filing; the screenshot is then null and the logs are empty.'
+      summary: 'One report in full, with its screenshot'
+      description: 'What `unfold_get_report` reads. 404 for an unknown report and for someone else''s, except that administrators read the ones no tracker holds. The files are deleted 90 days after the report was filed or closed; the screenshot is then null and the logs are empty.'
       x-unfold-role: viewer
       security:
         - sessionCookie: []
@@ -901,12 +911,12 @@ paths:
         in: path
         required: true
         schema: { type: string }
-        example: r-42
+        example: 6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b
     post:
       tags: [Workbench]
       operationId: replyToReport
-      summary: 'Reply on the person''s own filed report'
-      description: '404 for someone else''s or an unknown report, 409 before it is filed, 429 after 20 replies an hour.'
+      summary: 'Reply on the person''s own report'
+      description: 'Goes on the issue in the tracker, or to the administrators when no tracker holds the report; a closed report opens again. 404 for someone else''s or an unknown report, 409 while it is being filed, 429 after 20 replies an hour.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -932,6 +942,187 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/reports/inbox:
+    get:
+      tags: [Workbench]
+      operationId: listReportInbox
+      summary: 'Every report no tracker holds, for administrators'
+      description: 'The reports kept because no tracker is set up, the ones the tracker kept refusing for a day, and the ones that became work. The longest wait for an answer comes first, at most 100. Asks Ploeg how far their Work Items are, waiting at most 2.5 seconds.'
+      x-unfold-role: admin
+      responses:
+        '200':
+          description: 'The reports, and the tracker new reports go to.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reports, target]
+                properties:
+                  reports: { type: array, items: { $ref: '#/components/schemas/DeskReport' } }
+                  target: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/reports/{reportId}/screenshot:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string }
+        example: 6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b
+    get:
+      tags: [Workbench]
+      operationId: getReportScreenshot
+      summary: 'The screenshot of a report, with the marks drawn on it'
+      description: 'For the reporter, and for administrators while no tracker holds the report. 404 without a screenshot, or 90 days after the report was filed or closed.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'The picture.'
+          content:
+            image/png:
+              schema: { type: string, contentMediaType: image/png }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/reports/{reportId}/opened:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string }
+        example: 6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b
+    post:
+      tags: [Workbench]
+      operationId: markReportOpened
+      summary: 'Tell the reporter an administrator looked at the report'
+      description: 'Keeps the first administrator who opened it; the reporter reads “Seen by …”. 409 once a tracker holds the report.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200':
+          description: 'The report as the Reports page shows it.'
+          content:
+            application/json:
+              schema: { type: object, required: [report], properties: { report: { $ref: '#/components/schemas/DeskReport' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/reports/{reportId}/answers:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string }
+        example: 6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b
+    post:
+      tags: [Workbench]
+      operationId: answerReport
+      summary: 'Answer, close or open again a report no tracker holds'
+      description: 'Administrators and the reporter; only an administrator declines, with a reason. The reporter reads the answer under Your reports.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string, maxLength: 4000, description: 'Required without an outcome, and when declining.' }
+                outcome: { type: string, enum: [done, declined, open], description: '`open` undoes a close.' }
+      responses:
+        '201':
+          description: 'The report as the Reports page shows it.'
+          content:
+            application/json:
+              schema: { type: object, required: [report], properties: { report: { $ref: '#/components/schemas/DeskReport' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/reports/{reportId}/work:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string }
+        example: 6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b
+    post:
+      tags: [Workbench]
+      operationId: linkReportToWork
+      summary: 'Link a report to the Work Item it became'
+      description: 'The person has to be able to see that Work Item, else 404. The report follows it from then on: its reporter reads how far it is and says at the end whether it is there.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workItemId]
+              properties:
+                workItemId: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+      responses:
+        '201':
+          description: 'The report as the Reports page shows it.'
+          content:
+            application/json:
+              schema: { type: object, required: [report], properties: { report: { $ref: '#/components/schemas/DeskReport' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/reports/{reportId}/file:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string }
+        example: 6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b
+    post:
+      tags: [Workbench]
+      operationId: fileKeptReport
+      summary: 'Send a report Unfold kept to the tracker that is set up now'
+      description: 'Administrators only. 409 without a tracker, and once someone answered the report in Unfold or started work on it.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '201':
+          description: 'The outcome, as `POST /api/reports` gives it.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string, enum: [filed, retrying] }
+                  url: { type: string }
+                  message: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
   /api/insight/events:
     post:
       tags: [Workbench]
@@ -9952,6 +10143,49 @@ components:
               receiptId: { type: string }
               policySha256: { type: string }
   schemas:
+    DeskReport:
+      type: object
+      description: 'One report no tracker holds, as an administrator reads it.'
+      required: [id, title, status, kind, createdAt, reporter, mine, happened, expected, page, screenshot, stage, words, waiting, notes]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [kept, failed], description: '`failed`: the tracker refused it for a day; `refusal` says why.' }
+        kind: { type: string, enum: [broken, confusing, idea] }
+        impact: { type: string, enum: [blocks, slows, minor] }
+        createdAt: { type: string, format: date-time }
+        reporter: { type: string }
+        mine: { type: boolean }
+        happened: { type: string }
+        expected: { type: string }
+        page: { type: object, properties: { route: { type: string }, workItemId: { type: integer }, pointedAt: { type: string } } }
+        screenshot: { type: boolean }
+        stage: { type: string }
+        words: { type: string, description: 'Where the report stands, as people read it.' }
+        waiting: { type: boolean }
+        waitingSince: { type: string, format: date-time, description: 'The first thing the reporter wrote that nobody answered.' }
+        seenBy: { type: string }
+        refusal: { type: string }
+        work:
+          type: object
+          required: [id, state, startedBy]
+          properties:
+            id: { type: string }
+            state: { type: string }
+            startedBy: { type: string }
+            fix: { type: object, properties: { number: { type: string }, url: { type: string }, merged: { type: boolean } } }
+        outcome: { type: string, enum: [done, declined] }
+        closedAt: { type: string, format: date-time }
+        notes:
+          type: array
+          items:
+            type: object
+            required: [author, text, at, fromReporter]
+            properties:
+              author: { type: string }
+              text: { type: string }
+              at: { type: string, format: date-time }
+              fromReporter: { type: boolean }
     GithubTargetOutcome:
       type: object
       required: [dryRun, outcome, reason, message, checks, target, readiness, reasons, prepareAvailable]

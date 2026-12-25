@@ -10,6 +10,7 @@ import { button } from './ui.js';
  * @property {boolean} starts Whether the person has the Start work button.
  * @property {boolean} hasTasks Whether a task list is connected that the person can read here.
  * @property {boolean} hiddenTasks Whether agents take tasks from a task list that only administrators can read here, and the person can read no other.
+ * @property {boolean} readsReports Whether the person answers the reports people make, because no tracker takes them.
  * @property {string} tracker The name of the task tracker, for example its product name.
  * @property {'button' | 'assign' | 'either'} handOver How a task reaches the agents: with the button on Tasks, by
  *   assigning it in the tracker, or one or the other per task list.
@@ -48,6 +49,7 @@ const pageNames = {
   now: 'Now',
   tasks: 'Tasks',
   proposed: 'Proposed',
+  reports: 'Reports',
   'take-on': 'Take on',
   runs: 'Runs',
   insights: 'Insights',
@@ -147,6 +149,9 @@ export const guideGroups = [
     { id: 'report', title: 'report a problem with Unfold', keywords: 'bug broken feedback issue flag wrong missing expect idea screenshot marker draw probleem melden kapot werkt niet idee',
       answer: 'Choose the flag at the top of the page where something is wrong or missing. Draw round it on the screenshot and say what you expect.',
       steps: [{ page: 'now', target: ['[data-report-flag]'], text: 'Choose the flag on the page where something goes wrong or is missing. Draw round it on the screenshot and say what you expect.' }] },
+    { id: 'reports', title: 'see what people reported', keywords: 'reports feedback bug idea screenshot answer reporter gemeld antwoord collega', when: context => context.readsReports,
+      answer: '**Reports** shows what people marked on their screen and what they expect there. Answer them, or start work on it: the agents get the screenshot.',
+      steps: [{ page: 'reports', target: ['.desk-list', '#page-title'], text: '**Reports** lists what people reported, with who waits longest on top. Open one to see the screenshot, answer it or start work on it.', none: 'Is the list empty? Then nobody reported anything.' }] },
   ] },
   { id: 'control', label: 'Stay in control', guides: [
     { id: 'live-code', title: 'keep unread changes out of the live code', keywords: 'safe safety risk production main merge without me trust damage veilig risico productie live zetten zonder mij vertrouwen',
