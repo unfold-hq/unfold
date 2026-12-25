@@ -28,10 +28,18 @@ function codeLinks(project, { repositories, lists }, mayEdit) {
   return `<h3 class="project-links-title">Code</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">Any ready repository.</p>'}${mayEdit ? addLink('Add a repository', `#projects/${project.id}/code`) : ''}`;
 }
 
+/** Where a task goes when the project has more repositories: the first one, unless a tag on the task names another. */
+function routeNote([first, ...others]) {
+  if (!others.length) return '';
+  const tags = others.map(entry => `<li><code>repo/${escape(entry.key)}</code> for ${escape(entry.name)}</li>`).join('');
+  return `<p class="meta">A task goes to ${escape(first.name)}. For another repository, give the task its tag before you assign it:</p><ul class="project-link-tags meta">${tags}</ul>`;
+}
+
 function taskLinks(project, { lists, manage, repositories, team }, mayEdit) {
   const rows = lists.map(entry => linkRow({ name: entry.name, look: listLooks[entry.state], remove: manage && mayEdit ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-list-remove', data: { list: entry.id, name: entry.name } }) : '' })).join('');
+  const route = lists.length ? routeNote(repositories) : '';
   const add = manage && mayEdit && repositories.length && team ? addLink('Add a List', `#projects/${project.id}/tasks`) : '';
-  return `<h3 class="project-links-title">Tasks</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">You start work in Unfold.</p>'}${add}`;
+  return `<h3 class="project-links-title">Tasks</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">You start work in Unfold.</p>'}${route}${add}`;
 }
 
 function teamLink(project, team) {

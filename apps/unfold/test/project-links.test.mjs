@@ -54,6 +54,15 @@ test('the card names the code, the Lists and the Team with how each fares, and o
   assert.match(linksCard(project(), null, true), /skeleton/);
 });
 
+test('with more repositories the card says where a task goes and which tag sends it elsewhere', () => {
+  const both = [repository('ready'), repository('ready', { key: 'acme-till', name: 'acme/till' })];
+  const card = linksCard(project(), links({ repositories: both, lists: [list('works')] }), false);
+  assert.match(card, /A task goes to acme\/shop\.[\s\S]*<code>repo\/acme-till<\/code> for acme\/till/);
+  assert.doesNotMatch(card, /repo\/shop/);
+  assert.doesNotMatch(linksCard(project(), links({ lists: [list('works')] }), false), /repo\//, 'one repository leaves nothing to choose');
+  assert.doesNotMatch(linksCard(project(), links({ repositories: both }), false), /repo\//, 'without a List no task comes in');
+});
+
 test('names from a forge or tracker never become markup', () => {
   const bad = '<img src=x>';
   const linked = links({ repositories: [repository('needs_guide', { name: bad })], lists: [list('stopped', { name: bad, reason: bad, fix: bad })] });

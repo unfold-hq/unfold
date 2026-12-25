@@ -1852,12 +1852,13 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, title, state, team, pullRequestUrl, startedAt, startedBy, list]
+                      required: [id, title, state, team, repository, pullRequestUrl, startedAt, startedBy, list]
                       properties:
                         id: { type: string }
                         title: { type: string }
                         state: { type: string }
                         team: { type: string }
+                        repository: { type: string, description: 'The repository it changes, as `owner/name`; empty when Ploeg names none.' }
                         pullRequestUrl: { type: string, description: 'Empty while there is no pull request.' }
                         startedAt: { type: string, format: date-time }
                         startedBy: { type: string, description: 'Who started it from the project; empty for a task from a List.' }

@@ -121,7 +121,7 @@ export const guideGroups = [
       { page: anyWorkItem, target: ['#work-decision'], text: '**Why this needs you** says what happened and what to do about it. Then choose **Try again** or **Answer**.' },
     ] },
     { id: 'not-started', title: 'find out why a task did not start', keywords: 'refused nothing happens label repository not picked up waiting', steps: [
-      { page: 'now', target: ['.now-refused'], text: 'A task that agents could not take is on **Now** under **Could not start**, with the reason. Correct the task and assign it again.', none: 'Is it not there? Then no task was refused.' },
+      { page: 'now', target: ['.now-refused'], text: 'A task that agents could not take is on **Now** under **Could not start**, with the reason. Correct the task, take it off the Team and assign it again.', none: 'Is it not there? Then no task was refused.' },
       { page: 'status', target: ['#status-tickets', '.status-answer'], text: '**Status** tells you if agents pick up new work at all.' },
     ] },
     { id: 'stop', title: 'stop work', keywords: 'cancel halt abort end running', when: acts, steps: [
