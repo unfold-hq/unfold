@@ -8,8 +8,8 @@ export type ToolRole = 'code' | 'tasks';
 export type ToolState = 'works' | 'waiting' | 'broken' | 'unknown' | 'absent';
 /** An account of a tool as Ploeg reports it: the name people know it by and the state of its connection. */
 export type ToolAccount = { account: string; state: string };
-/** A forge or tracker people connect from the screen: its state, the repositories or Lists it reaches, and in `lost` the accounts that need a repair while another account works. */
-export type ScreenTool = { kind: string; role: ToolRole; state: ToolState; reaches: string[]; lost: string[] };
+/** A forge or tracker people connect from the screen: its state, the repositories or Lists it reaches, in `lost` the accounts that need a repair while another account works, and in `stopped` the repositories or Lists reached through an account that needs one. */
+export type ScreenTool = { kind: string; role: ToolRole; state: ToolState; reaches: string[]; lost: string[]; stopped: string[] };
 /** One tool on Settings → Connections with the page that connects it, null when only the installation's configuration can. `configured` when that configuration connects it. */
 export type ConnectedTool = ScreenTool & { name: string; href: string | null; configured: boolean };
 
@@ -27,6 +27,9 @@ export function toolState(states: string[]): ToolState {
 export function lostAccounts(accounts: ToolAccount[]): string[] {
   return accounts.some(entry => entry.state === 'active') ? accounts.filter(entry => needsRepair.has(entry.state)).map(entry => entry.account) : [];
 }
+
+/** Whether a connection in this state of Ploeg's works again only after a person repairs it. */
+export const asksRepair = (state: string): boolean => needsRepair.has(state);
 
 const adapterOf = (role: ToolRole, kind: string) => role === 'code' ? findDeliveryPublisher(kind) : findTaskProvider(kind);
 const nameOf = (role: ToolRole, kind: string) => adapterOf(role, kind)?.label ?? `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
@@ -56,6 +59,6 @@ export function connectedTools(screen: ScreenTool[], connections: Pick<PloegConn
     return { ...tool, state, name: nameOf(tool.role, tool.kind), href: adapterOf(tool.role, tool.kind)?.connectPage ?? null, configured: Boolean(held), reaches: [...new Set([...held?.reaches ?? [], ...tool.reaches])] };
   });
   const known = new Set(screen.map(tool => `${tool.role}:${tool.kind}`));
-  const others = [...configured].filter(([key]) => !known.has(key)).map(([, tool]) => ({ ...tool, name: nameOf(tool.role, tool.kind), href: null, state: 'unknown' as const, configured: true, lost: [] }));
+  const others = [...configured].filter(([key]) => !known.has(key)).map(([, tool]) => ({ ...tool, name: nameOf(tool.role, tool.kind), href: null, state: 'unknown' as const, configured: true, lost: [], stopped: [] }));
   return [...offered, ...others];
 }

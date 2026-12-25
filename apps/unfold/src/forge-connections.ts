@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { PloegError, PloegOperatorRefusal, type PloegConnections } from './ploeg.ts';
 import { compareReleases, optInRefusals, shownRefusal, type ChecklistLine, type OptInRefusal, type PloegSteps, type ShownRefusal, type StepId } from './onboarding.ts';
-import { lostAccounts, toolState, type ScreenTool } from './connected-tools.ts';
+import { asksRepair, lostAccounts, toolState, type ScreenTool } from './connected-tools.ts';
 import { forgeAddressRefusal } from './forge-address.ts';
 import type { PloegRegistration, PublicRepository } from './stored-repositories.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
@@ -388,10 +388,10 @@ export class ForgeConnections {
   async tool(user: User): Promise<ScreenTool> {
     const accounts = this.accounts();
     const held = accounts.length ? await this.held(user) : null;
-    const live = held && 'connections' in held ? this.liveAccounts(held.connections).map(entry => ({ account: entry.account || entry.connection, state: entry.state })) : accounts.map(entry => ({ account: entry.account || entry.connection, state: 'unknown' }));
-    const ids = new Set(accounts.map(entry => entry.connection));
-    const reaches = this.added().filter(entry => ids.has(entry.connection)).map(entry => entry.repository);
-    return { kind: this.forge.kind, role: 'code', state: toolState(live.map(entry => entry.state)), reaches, lost: lostAccounts(live) };
+    const live = held && 'connections' in held ? this.liveAccounts(held.connections).map(entry => ({ connection: entry.connection, account: entry.account || entry.connection, state: entry.state })) : accounts.map(entry => ({ connection: entry.connection, account: entry.account || entry.connection, state: 'unknown' }));
+    const states = new Map(live.map(entry => [entry.connection, entry.state]));
+    const added = this.added().filter(entry => states.has(entry.connection));
+    return { kind: this.forge.kind, role: 'code', state: toolState(live.map(entry => entry.state)), reaches: added.map(entry => entry.repository), lost: lostAccounts(live), stopped: added.filter(entry => asksRepair(states.get(entry.connection)!)).map(entry => entry.repository) };
   }
 
   /** The repositories of this forge people added from the screen, oldest first. */

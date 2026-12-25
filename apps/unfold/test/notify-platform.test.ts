@@ -17,7 +17,7 @@ const minute = 60_000;
 const at = '2026-12-25T01:00:00.000Z';
 const check = (id: StatusCheck['id'], state: StatusCheck['state'], summary = `${id} is ${state}.`): StatusCheck => ({ id, title: id, state, summary, checkedAt: at });
 const team = (name: string, state: TicketStartState, extra: Partial<TeamStarts> = {}): TeamStarts => ({ team: name, state, reason: 'Tickets wait, but no worker has started.', next: 'An administrator checks the workers.', last: null, items: [], ...extra });
-const tool = (kind: string, state: ToolState, extra: Partial<ConnectedTool> = {}): ConnectedTool => ({ kind, role: kind === 'clickup' ? 'tasks' : 'code', name: kind === 'clickup' ? 'ClickUp' : 'GitLab', state, href: `#settings/${kind}`, reaches: [], lost: [], configured: false, ...extra });
+const tool = (kind: string, state: ToolState, extra: Partial<ConnectedTool> = {}): ConnectedTool => ({ kind, role: kind === 'clickup' ? 'tasks' : 'code', name: kind === 'clickup' ? 'ClickUp' : 'GitLab', state, href: `#settings/${kind}`, reaches: [], lost: [], stopped: [], configured: false, ...extra });
 type Platform = { ploeg?: StatusCheck['state']; gateway?: StatusCheck['state']; teams?: TeamStarts[] | null; tools?: ConnectedTool[] | null };
 const reading = ({ ploeg = 'ok', gateway = 'ok', teams = [team('bronze', 'ok')], tools = [tool('gitlab', 'works')] }: Platform = {}, configured = true): PlatformReading =>
   readPlatform({ checks: [check('ploeg', ploeg), check('gateway', gateway), check('workspaces', 'idle')], ...(teams && ploeg === 'ok' ? { tickets: { state: 'ok', teams } } : {}) }, tools, { gateway: configured });

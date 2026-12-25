@@ -48,6 +48,8 @@ import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './co
 import { blockersOf } from './core/blockers.js';
 import { budgetAdvice, budgetSentence } from './core/budget-wait.js';
 import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
+import { heldWorkMarkup } from './core/broken-connection.js';
+import { waitsForForge } from './core/connection-words.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -972,10 +974,18 @@ function workingAgents(detail) {
   return agents.join(' ') || 'An agent is working on it.';
 }
 
+function forgeWaitBox(detail, model, forge) {
+  const cancel = model.canCancel ? ' Cancel the Work Item if it is no longer needed.' : '';
+  const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(`No agent works on this until ${forge} is connected again.`)}</p></div>${whatYouCanDo(`<p>${escape(`You do not have to start this again once ${forge} works.${cancel}`)}</p>`)}${noteAction(detail.item, { canWrite: Boolean(model.canWrite) })}`;
+  return ui.card({ id: 'work-decision', region: true, title: `Waiting for ${forge}`, icon: 'clock', tone: 'attention', level: 3, body });
+}
+
 function statusBox(detail, model) {
   const item = detail.item;
   const unfunded = budgetBox(detail, model);
   if (unfunded) return unfunded;
+  const forge = waitsForForge(detail);
+  if (forge) return forgeWaitBox(detail, model, forge);
   const slow = slowStartNote(detail, model.now);
   const shift = latestShift(detail);
   const running = detail.runs.filter(run => run.state !== 'finished');
@@ -1636,6 +1646,8 @@ function statusHeadline(detail, reason, plan) {
     return `${state.heading || state.label} · ${run.role || 'Agent'}${run.round ? ` in Round ${run.round}` : ''}`;
   }
   if (unfundedSentence(detail)) return 'Waiting for budget';
+  const forge = waitsForForge(detail);
+  if (forge) return `Waiting for ${forge}`;
   const waiting = waitingRuns(detail);
   if (waiting.length) return `Waiting for a worker · ${waiting[0].role || 'Agent'}${waiting[0].round ? ` in Round ${waiting[0].round}` : ''}`;
   if (betweenRuns(detail)) return 'Between Runs';
@@ -1837,7 +1849,7 @@ export function detailMarkup(recordedDetail, model) {
     plan = reviewPlan(detail, model.card);
     primary = plan.primary;
   }
-  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${onePageMarkup(detail, model, { primary, decision: `${offCourseMarkup(detail, model)}${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
+  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${heldWorkMarkup(detail)}${onePageMarkup(detail, model, { primary, decision: `${offCourseMarkup(detail, model)}${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
   const status = statusMarkup(detail, model, { reason, plan });
   let decision;
   if (reason) decision = needsYouBox(detail, model, reason, plan);
@@ -1846,6 +1858,7 @@ export function detailMarkup(recordedDetail, model) {
   else decision = statusBox(detail, model);
   const parts = [
     headerMarkup(detail, model, reason),
+    heldWorkMarkup(detail),
     offCourseMarkup(detail, model),
     model.flags?.['work.live-view'] === true ? liveViewMarkup(detail, model) : '',
     model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : '',
