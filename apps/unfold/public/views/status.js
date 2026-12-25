@@ -119,6 +119,22 @@ export function proofMarkup(value) {
   return callout({ tone: 'attention', title: 'Ploeg cannot check that your actions are yours', body: `<p>${escape(proof.summary)}</p>` });
 }
 
+/**
+ * For an administrator, who is told when this page turns red while nobody looks at it: a warning with the way to
+ * change it when nobody is, and one line when someone is. '' for everyone else and in the demo.
+ * @param {{ alerts?: { told: number, you: boolean, possible: boolean } }} value
+ * @returns {string}
+ */
+export function alertsMarkup(value) {
+  const alerts = value?.alerts;
+  if (!alerts) return '';
+  const link = label => `<a href="#settings/notifications">${label}</a>`;
+  if (alerts.you) return `<p class="meta">You are told when agents stop starting or a connection breaks. ${link('Change how')}</p>`;
+  if (alerts.told) return `<p class="meta">${escape(plural(alerts.told, 'administrator is', 'administrators are'))} told when agents stop starting or a connection breaks. ${link('Tell me too')}</p>`;
+  const how = alerts.possible ? 'Turn on notifications to hear it on your phone or in your browser, and again when it works.' : 'This installation offers no way to send a notice yet; the Notifications page says what each one needs.';
+  return callout({ tone: 'attention', icon: 'bell', title: 'Nobody is told when agents stop', body: `<p>When agents stop starting or a connection breaks, this page shows it, but only to someone who looks. ${how}</p>`, actions: button({ label: 'Set up notifications', size: 'sm', href: '#settings/notifications' }) });
+}
+
 const ticketLooks = { ok: { tone: 'success', label: 'Working' }, degraded: { tone: 'attention', label: 'Unreliable' }, down: { tone: 'danger', label: 'Stopped' }, budget: { tone: 'attention', label: 'Waiting for budget' }, idle: { tone: 'neutral', label: 'Not proven recently' } };
 const ticketMoments = { started: 'The last one started', failed: 'The last one failed', waited: 'The wait began' };
 const ticketAnswers = { ok: 'Yes. Agents start on the tickets of your Teams.', degraded: 'Not always. Some Runs fail or wait before the agent can do its work.', down: 'No. Ploeg cannot get the work of a Team started.', budget: 'Not for every Team. The tickets of a Team wait for its budget.', idle: 'Probably. No agent had a ticket in the last 24 hours.' };
@@ -243,7 +259,7 @@ function renderStatus() {
   if (!state.bootstrap) return;
   let content;
   if (!report) content = failure ? callout({ tone: 'danger', title: 'Could not read the status', body: `<p>${escape(failure)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'status-refresh' }) }) : `<div class="status-page" aria-busy="true"><section class="status-answer status-loading"><p class="status-question">Can a new session start?</p><p class="status-verdict status-checking">Checking…</p><ol class="status-line" aria-hidden="true">${steps.map((step, index) => `<li class="status-step" data-state="unreached"><span class="status-knot">${index + 1}</span><div class="status-step-text"><p class="status-step-name">${escape(step.name)}</p><span class="status-bone"></span></div></li>`).join('')}</ol></section></div>`;
-  else content = `<div class="status-page">${answerMarkup()}${brokenConnectionsMarkup(report.brokenConnections)}${proofMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
+  else content = `<div class="status-page">${answerMarkup()}${brokenConnectionsMarkup(report.brokenConnections)}${proofMarkup(report)}${alertsMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
   renderHtml(shell(content, { title: 'Status', subtitle: 'Whether new work can start right now, and what got in the way recently.' }));
 }
 

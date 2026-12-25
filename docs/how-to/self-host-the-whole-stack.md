@@ -271,7 +271,9 @@ Then:
 1. Open `<baseUrl>`, sign in, and open the Status page. The workspaces, gateway and Ploeg checks should be `ok` or `idle`. `GET /healthz` carries `ploegContract`, which says whether this Ploeg serves the contracts this Unfold needs ([API contract](../../apps/unfold/docs/contracts/api.md)).
 2. Start one session on the registered repository with a small budget, and follow [First managed session](../../apps/unfold/docs/operations/live.md#first-managed-session) to its end, including the final spend.
 3. Check the sandbox: `kubectl run probe --image=busybox --labels=app.kubernetes.io/name=unfold-agent --dry-run=server -- true` is refused once the sandbox admission policy is on.
-4. Get told when something breaks. Ploeg's alerts are off by default. With the Prometheus Operator in the cluster, add this, with the label your Prometheus selects on, and upgrade:
+4. Get told when something breaks. As an administrator, open **Settings › Notifications** on the device that should hear it, press **Subscribe this browser**, then **Send a test notice**. From then on Unfold tells you when agents stop starting, when Ploeg or the model gateway does not answer and when GitHub, GitLab or ClickUp is no longer connected, and again when it works ([When the platform needs an administrator](../../apps/unfold/docs/operations/notifications.md#when-the-platform-needs-an-administrator)). Let Unfold's pod reach the push services of those browsers over HTTPS. The Status page says so when no administrator is told.
+5. Unfold cannot tell you that it is down itself. Point an uptime check from outside the cluster at `<baseUrl>/readyz`.
+6. If you run Prometheus, turn Ploeg's alerts on as well; they are off by default. With the Prometheus Operator in the cluster, add this, with the label your Prometheus selects on, and upgrade:
 
     ```yaml
     ploeg:
@@ -280,7 +282,7 @@ Then:
         prometheusRule: {enabled: true, labels: {release: kube-prometheus-stack}}
     ```
 
-    They fire when tickets wait too long, when Runs keep failing and when spend jumps, and [Metrics and alerts](../../apps/ploeg/docs/ops/alerts.md) says what to check first for each. Add the namespace of your Prometheus to `ploeg.networkPolicy.ploegd.ingressFrom` when you named namespaces there, or it cannot read Ploeg. The alerts are silent while Ploeg itself is down, so also alert on `up{job="ploeg",namespace="unfold"} == 0`. Unfold has no metrics of its own; probe `<baseUrl>/readyz` from outside.
+    They fire when tickets wait too long, when Runs keep failing and when spend jumps, and [Metrics and alerts](../../apps/ploeg/docs/ops/alerts.md) says what to check first for each. Add the namespace of your Prometheus to `ploeg.networkPolicy.ploegd.ingressFrom` when you named namespaces there, or it cannot read Ploeg. The alerts are silent while Ploeg itself is down, so also alert on `up{job="ploeg",namespace="unfold"} == 0`. Unfold has no metrics of its own.
 
 ## 10. Back up
 

@@ -26,7 +26,7 @@ import { onReportUpdates } from '../core/report-follow.js';
 import { permissionsChangedEvent } from '../core/linked-permissions.js';
 import { taskStandings } from '../handoff.js';
 import { readStartTasks, startSources } from '../core/start-tasks.js';
-import { acceptedPreferences, offeredTo, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
+import { acceptedPreferences, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, subscribeBrowser } from './notifications.js';
 import { startWorkButton } from './start-work.js';
 import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
@@ -64,7 +64,7 @@ async function acceptOffer() {
   try {
     const subscribed = await subscribeBrowser(push.publicKey);
     if (!subscribed) { answerOffer('declined'); notify('Your phone did not allow notifications. You can turn them on later under Settings › Notifications.', true); return; }
-    offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, offeredTo(subscribed))) });
+    offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, subscribed.triggers)) });
     answerOffer('accepted');
     notify('This phone now tells you when work needs you and when a pull request is ready for review.');
   } catch (error) { notify(error.message, true); }
@@ -216,7 +216,7 @@ function renderNow() {
     : nowMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
-  renderHtml(shell(`${pushOfferMarkup(offerKind(), { busy: offer.busy })}${state.brokenConnections.length ? `<div class="now-broken-connections">${brokenConnectionsMarkup(state.brokenConnections)}</div>` : ''}${content}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${startWorkButton()}` }));
+  renderHtml(shell(`${pushOfferMarkup(offerKind(), { busy: offer.busy, administrator: state.bootstrap?.user?.role === 'admin' })}${state.brokenConnections.length ? `<div class="now-broken-connections">${brokenConnectionsMarkup(state.brokenConnections)}</div>` : ''}${content}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${startWorkButton()}` }));
   restoreFocus(keep);
 }
 

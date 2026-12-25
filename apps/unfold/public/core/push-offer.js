@@ -6,9 +6,12 @@ export const phoneQuery = '(max-width: 719.98px)';
 /** The moments the offer turns on: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. */
 export const offeredTriggers = Object.freeze(['needs_you', 'question', 'off_course', 'review']);
 
-/** The offered moments for this person: an administrator, who alone can choose it, also hears when somebody is stuck and reported it. */
-export function offeredTo(data) {
-  return [...offeredTriggers, ...(data?.triggers?.some(trigger => trigger.id === 'report') ? ['report'] : [])];
+/** The moments only administrators are offered: agents stop starting or a connection breaks, and somebody is stuck and reported it. */
+const administratorTriggers = Object.freeze(['platform', 'report']);
+
+/** The moments offered to this person: the ones for everyone, and those for administrators that the server lists. */
+export function momentsFor(triggers = []) {
+  return [...offeredTriggers, ...administratorTriggers.filter(id => triggers.some(trigger => trigger.id === id))];
 }
 
 /** Whether this screen has the phone layout. */
@@ -34,23 +37,29 @@ export function pushOffer({ phone, answered, data, pushReady, permission }) {
   return 'settings';
 }
 
-/** The preferences after accepting an offer: Web Push added to the chosen channels and `moments` to the chosen triggers. */
-export function acceptedPreferences(preferences = {}, moments = offeredTriggers) {
-  const union = (list, extra) => [...new Set([...(list ?? []), ...extra])];
-  return { channels: union(preferences.channels, ['web-push']), triggers: union(preferences.triggers, moments), handedOff: preferences.handedOff !== false, reports: preferences.reports !== false, quietHours: preferences.quietHours ?? null };
+const union = (list, extra) => [...new Set([...(list ?? []), ...extra])];
+
+/** The preferences of a person who follows only their own reports: Web Push added to the chosen channels, and no other moment chosen for them. */
+export function followingPreferences(preferences = {}) {
+  return { channels: union(preferences.channels, ['web-push']), triggers: preferences.triggers ?? [], handedOff: preferences.handedOff !== false, reports: preferences.reports !== false, quietHours: preferences.quietHours ?? null };
+}
+
+/** The preferences after accepting the offer: Web Push added to the chosen channels and the offered moments to the chosen triggers. */
+export function acceptedPreferences(preferences = {}, triggers = []) {
+  return { ...followingPreferences(preferences), triggers: union(preferences.triggers, momentsFor(triggers)) };
 }
 
 /**
  * The moments the Notifications page shows ticked: the ones a person chose, or the offered ones while they chose
  * neither a channel nor a moment. Nothing is sent before they save a channel.
  */
-export function proposedTriggers(preferences = {}, moments = offeredTriggers) {
+export function proposedTriggers(preferences = {}, triggers = []) {
   const chosen = preferences.triggers ?? [];
-  return chosen.length || (preferences.channels ?? []).length ? chosen : [...moments];
+  return chosen.length || (preferences.channels ?? []).length ? chosen : momentsFor(triggers);
 }
 
 /** The offer as Now shows it: what it sends, in plain words, a button that does it, and **Not now**. */
-export function pushOfferMarkup(kind, { busy = false } = {}) {
+export function pushOfferMarkup(kind, { busy = false, administrator = false } = {}) {
   if (!kind) return '';
   const accept = kind === 'push'
     ? button({ label: 'Turn on', icon: 'bell', variant: 'primary', size: 'sm', action: 'now-push-accept', busy })
@@ -58,7 +67,7 @@ export function pushOfferMarkup(kind, { busy = false } = {}) {
   const how = kind === 'push' ? 'Your phone asks you to allow it after you tap Turn on.' : 'This browser cannot get notices here; the Notifications page says how to get them on this phone.';
   return `<section class="now-push-offer" aria-label="Notifications on this phone">${callout({
     tone: 'accent', icon: 'bell', title: 'Get told on this phone when something waits for you',
-    body: `<p>A notice when work needs you or asks you a question, when an agent goes off course, and when a pull request is ready for your review. Tapping a notice opens the Work Item or session it is about. ${how} Change it any time under Settings › Notifications.</p>`,
+    body: `<p>A notice when work needs you or asks you a question, when an agent goes off course, and when a pull request is ready for your review.${administrator ? ' As an administrator you also hear when agents stop starting, a connection breaks or somebody is stuck and reported it.' : ''} Tapping a notice opens the Work Item or session it is about. ${how} Change it any time under Settings › Notifications.</p>`,
     actions: [accept, button({ label: 'Not now', variant: 'ghost', size: 'sm', action: 'now-push-dismiss', disabled: busy })],
   })}</section>`;
 }

@@ -48,7 +48,7 @@ export function knownSecrets(config: AppConfig): string[] {
     config.errorReports?.sentryDsn,
     ...billingSecrets(config),
     config.notifications?.ntfy?.tokenEnv ? process.env[config.notifications.ntfy.tokenEnv] : undefined,
-    config.notifications?.webPush ? process.env[config.notifications.webPush.privateKeyEnv] : undefined,
+    config.notifications?.webPush && config.notifications.webPush.privateKeyEnv ? process.env[config.notifications.webPush.privateKeyEnv] : undefined,
     config.notifications?.slack ? process.env[config.notifications.slack.tokenEnv] : undefined,
     config.notifications?.slack ? process.env[config.notifications.slack.signingSecretEnv] : undefined,
     ...runtimeSecrets,

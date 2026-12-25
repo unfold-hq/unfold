@@ -10,7 +10,7 @@ import { api, uploadRefusal } from '../core/api.js';
 import { createAnnotation, markAround, markFrom, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
 import { screenFields } from '../core/insight.js';
 import { parseHash } from '../core/route.js';
-import { acceptedPreferences, pushOffer, reportOfferMarkup } from '../core/push-offer.js';
+import { followingPreferences, pushOffer, reportOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, subscribeBrowser } from './notifications.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 
@@ -787,7 +787,7 @@ async function tellMe(control) {
     const offered = await api(notificationsPath);
     const subscribed = await subscribeBrowser(offered.channels.find(channel => channel.id === 'web-push').publicKey).catch(problem => { if (problem instanceof DOMException) return null; throw problem; });
     if (!subscribed) { place.innerHTML = reportOfferMarkup('settings', { refused: true }); return; }
-    await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, [])) });
+    await api(notificationsPath, { method: 'PUT', body: JSON.stringify(followingPreferences(subscribed.preferences)) });
     place.innerHTML = `<p class="report-tell">${icon('check-circle')}<span>You get a message in this browser. Change it under Settings › Notifications.</span></p>`;
   } catch (problem) { busy(control, false); notify(problem.message, true); }
 }

@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Store } from '../store.ts';
 import { followsHandedOff, followsReports, noPreferences, type Preferences } from './preferences.ts';
 import type { NotificationMessage } from './triggers.ts';
+import type { PlatformProblem } from './platform.ts';
 import { JobQueue } from '../jobs/queue.ts';
 
 /** The job kind of one notice's delivery. */
@@ -19,6 +20,11 @@ export type OutboxEntry = {
 };
 /** One place a channel delivers a person's notices: an ntfy topic, a push subscription. `address` is the channel's own data. */
 export type Target = { id: string; userId: string; channel: string; address: Record<string, unknown>; createdAt: string };
+/**
+ * A problem of the platform while it lasts and until it has been over long enough: when it was first seen, when
+ * administrators were told and in which notice, and since when it is over.
+ */
+export type PlatformIncident = { id: string; problem: PlatformProblem; seenAt: string; toldAt: string | null; noticeKey: string | null; goneAt: string | null };
 
 type Row = Record<string, string | number | null>;
 const entry = (row: Row): OutboxEntry => ({
@@ -48,6 +54,7 @@ export class NotifyStore {
       CREATE INDEX IF NOT EXISTS notify_outbox_due ON notify_outbox(state, next_at);
       CREATE TABLE IF NOT EXISTS notify_cursors (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS notify_handed_transitions (work_item_id TEXT PRIMARY KEY, kind TEXT NOT NULL, event_id TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS notify_incidents (id TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at TEXT NOT NULL);
     `);
     const waiting = this.db.prepare("SELECT o.id, o.next_at, o.created_at FROM notify_outbox o LEFT JOIN jobs j ON j.kind=? AND j.key=CAST(o.id AS TEXT) WHERE o.state='pending' AND j.id IS NULL").all(noticeJob) as { id: number; next_at: string; created_at: string }[];
     for (const row of waiting) this.jobs.enqueue(noticeJob, String(row.id), { noticeId: row.id }, Date.parse(row.created_at), { runAt: Date.parse(row.next_at), maxAttempts: noticeJobAttempts });
@@ -102,6 +109,11 @@ export class NotifyStore {
     return Number(this.db.prepare('DELETE FROM notify_targets WHERE id=?').run(id).changes) === 1;
   }
 
+  /** Deletes everyone's targets of a channel, with the notices waiting for them. */
+  forgetTargets(channel: string): void {
+    for (const row of this.db.prepare('SELECT id FROM notify_targets WHERE channel=?').all(channel) as { id: string }[]) this.deleteTarget(row.id);
+  }
+
   /** Queues a notice once: a second call with the same person, channel, target and key changes nothing. Answers whether it was queued. */
   enqueue(userId: string, channel: string, targetId: string, dedupeKey: string, message: NotificationMessage, at: string): boolean {
     const added = this.db.prepare("INSERT OR IGNORE INTO notify_outbox(user_id,channel,target_id,dedupe_key,message,state,attempts,next_at,created_at,updated_at) VALUES(?,?,?,?,?,'pending',0,?,?,?)")
@@ -129,6 +141,24 @@ export class NotifyStore {
     this.db.prepare('UPDATE notify_outbox SET state=?, updated_at=?, attempts=COALESCE(?,attempts), next_at=COALESCE(?,next_at), last_error=COALESCE(?,last_error) WHERE id=?')
       .run(state, at, changes.attempts ?? null, changes.nextAt ?? null, changes.lastError ?? null, id);
   }
+  /** Drops the notices with this key that still wait to be sent. */
+  dropWaiting(dedupeKey: string, reason: string, at: string): void {
+    this.db.prepare("UPDATE notify_outbox SET state='dropped', updated_at=?, last_error=? WHERE dedupe_key=? AND state='pending'").run(at, reason, dedupeKey);
+  }
+  /** Where the notice with this key arrived for a person. */
+  arrived(userId: string, dedupeKey: string): { channel: string; targetId: string }[] {
+    return (this.db.prepare("SELECT channel, target_id FROM notify_outbox WHERE user_id=? AND dedupe_key=? AND state='delivered' ORDER BY id").all(userId, dedupeKey) as Row[]).map(row => ({ channel: String(row.channel), targetId: String(row.target_id) }));
+  }
+
+  /** Every problem of the platform that lasts or was over only just now, the oldest first. */
+  incidents(): PlatformIncident[] {
+    return (this.db.prepare('SELECT body FROM notify_incidents ORDER BY rowid').all() as { body: string }[]).map(row => JSON.parse(row.body));
+  }
+  putIncident(incident: PlatformIncident, at: string): void {
+    this.db.prepare('INSERT INTO notify_incidents(id,body,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at').run(incident.id, JSON.stringify(incident), at);
+  }
+  deleteIncident(id: string): void { this.db.prepare('DELETE FROM notify_incidents WHERE id=?').run(id); }
+
   recent(userId: string, limit: number): OutboxEntry[] {
     return (this.db.prepare('SELECT * FROM notify_outbox WHERE user_id=? ORDER BY id DESC LIMIT ?').all(userId, limit) as Row[]).map(entry);
   }

@@ -3,7 +3,7 @@ import { api } from '../core/api.js';
 import { escape, renderHtml, notify } from '../core/dom.js';
 import { badge, button, callout, emptyState, skeleton, table, timeAt } from '../core/ui.js';
 import { failureCallout, failureOf } from '../core/failure.js';
-import { offeredTo, proposedTriggers } from '../core/push-offer.js';
+import { proposedTriggers } from '../core/push-offer.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 
@@ -31,6 +31,13 @@ export function applicationServerKey(publicKey) {
   const base64 = String(publicKey).replace(/-/g, '+').replace(/_/g, '/');
   const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
   return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+const sameKey = (held, key) => !held || (held.byteLength === key.byteLength && new Uint8Array(held).every((byte, index) => byte === key[index]));
+
+/** The preferences once this browser is subscribed: Web Push on, with the proposed moments for a person who chose nothing yet. */
+export function subscribedPreferences({ preferences, triggers }) {
+  return { ...preferences, handedOff: preferences.handedOff !== false, channels: [...new Set([...preferences.channels, 'web-push'])], triggers: proposedTriggers(preferences, triggers) };
 }
 
 /** The link that opens the ntfy Android app on a topic and subscribes it there, or null for an address that is no http(s) topic. */
@@ -61,7 +68,7 @@ const ntfyActions = channel => {
 };
 
 function channelBlock(channel) {
-  if (!channel.available) return `<p class="meta">${escape(channel.label)}: not configured on this server.</p>`;
+  if (!channel.available) return `<p class="meta">${escape(channel.label)}: not configured on this server.${channel.missing ? ` ${escape(channel.missing)}` : ''}</p>`;
   if (channel.id === 'ntfy') {
     const rows = channel.topic ? `<p class="meta">Server <span class="mono">${escape(channel.server)}</span> · topic <span class="mono">${escape(channel.topic)}</span></p>${ntfyActions(channel)}` : '<p class="meta">Turn ntfy on and save to get your topic.</p>';
     return `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">ntfy</p><p class="settings-row-hint">${escape(channelHelp.ntfy)}</p>${rows}</div></div>`;
@@ -69,7 +76,7 @@ function channelBlock(channel) {
   if (channel.id === 'web-push') {
     const subscriptions = channel.subscriptions ?? [];
     const list = subscriptions.length ? `<ul class="sessions-list">${subscriptions.map(entry => `<li><span class="mono">${escape(entry.host)}</span> · since ${timeAt(entry.createdAt)} ${button({ label: 'Remove', size: 'sm', variant: 'danger-ghost', action: 'notify-push-remove', data: { id: entry.id }, ariaLabel: `Remove the subscription on ${entry.host}` })}</li>`).join('')}</ul>` : '<p class="meta">No browser subscribed yet.</p>';
-    const add = pushSupported() ? button({ label: 'Subscribe this browser', size: 'sm', icon: 'bell', action: 'notify-push-subscribe', busy: view.busy === 'subscribe' }) : '<p class="meta">This browser cannot receive Web Push.</p>';
+    const add = pushSupported() ? `<div class="flag-actions">${button({ label: 'Subscribe this browser', size: 'sm', icon: 'bell', action: 'notify-push-subscribe', busy: view.busy === 'subscribe' })}</div>` : '<p class="meta">This browser cannot receive Web Push.</p>';
     return `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">Web Push</p><p class="settings-row-hint">${escape(channelHelp['web-push'])}</p>${list}${add}</div></div>`;
   }
   if (channel.id === 'slack') {
@@ -90,7 +97,7 @@ function channelBlock(channel) {
 
 function form(data) {
   const chosen = data.preferences;
-  const moments = proposedTriggers(chosen, offeredTo(data));
+  const moments = proposedTriggers(chosen, data.triggers);
   const zone = chosen.quietHours?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const channels = data.channels.map(channel => check(`channel.${channel.id}`, channel.label, chosen.channels.includes(channel.id), channel.available ? '' : 'not configured', !channel.available)).join('');
   const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id), triggerHints[trigger.id])).join('') + check('handedOff', 'Notify me about work I started or handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready. This covers work from Unfold, your editor and Claude or ChatGPT, also what they start for you, not a task you assign in the tracker itself: the moments above tell you about those') + check('reports', 'Notify me about what I reported', chosen.reports !== false, 'when somebody answers or closes it, and when the work on it is over so you can check whether it is there');
@@ -100,7 +107,7 @@ function form(data) {
 <fieldset><legend class="settings-row-label">Tell me when</legend><p class="meta">For all work of your Teams. Everyone in a Team who ticks a moment is told.</p>${triggers}</fieldset>
 <fieldset><legend class="settings-row-label">Quiet hours</legend>${check('quiet', 'Hold notices during quiet hours, then send what still waits', Boolean(quiet))}
 <div class="flag-rule-grid"><div class="field"><label class="field-label" for="notify-quiet-start">From</label><input id="notify-quiet-start" name="quietStart" type="time" value="${escape(quiet?.start ?? '22:00')}"></div><div class="field"><label class="field-label" for="notify-quiet-end">Until</label><input id="notify-quiet-end" name="quietEnd" type="time" value="${escape(quiet?.end ?? '07:00')}"></div><div class="field"><label class="field-label" for="notify-zone">Time zone</label><input id="notify-zone" name="timeZone" type="text" autocomplete="off" value="${escape(zone)}"></div></div></fieldset>
-<p class="meta">A notice names the Work Item's number, title and Team, or the title of a report, and links to it. It never carries a price, spend, note, answer or question text.</p>
+<p class="meta">A notice names the Work Item's number, title and Team, the title of a report, or the Team or connection that stopped, and links to it. It never carries a price, spend, note, answer or question text.</p>
 <div class="flag-actions">${button({ type: 'submit', label: 'Save', variant: 'primary', size: 'sm' })}${button({ label: 'Send a test notice', size: 'sm', action: 'notify-test' })}${button({ label: 'Turn everything off', size: 'sm', variant: 'danger-ghost', action: 'notify-forget' })}</div>
 </form>`;
 }
@@ -145,13 +152,17 @@ const show = data => { view.data = data; if (state.view === 'notifications' && s
 
 /**
  * Asks the browser for permission, which it shows only after the tap that called this, subscribes it through the
- * service worker and registers the subscription. Returns the Notifications view, or null when the browser refused.
+ * service worker and registers the subscription. A subscription made with an earlier key of this server receives
+ * nothing any more, so it is replaced. Returns the Notifications view, or null when the browser refused.
  */
 export async function subscribeBrowser(publicKey) {
   if (await Notification.requestPermission() !== 'granted') return null;
   const registration = await navigator.serviceWorker.register('/sw.js');
   await navigator.serviceWorker.ready;
-  const subscription = await registration.pushManager.getSubscription() ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(publicKey) });
+  const key = applicationServerKey(publicKey);
+  const held = await registration.pushManager.getSubscription();
+  const current = held && !sameKey(held.options?.applicationServerKey, key) ? (await held.unsubscribe(), null) : held;
+  const subscription = current ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   return api(`${path}/channels/web-push/subscriptions`, { method: 'POST', body: JSON.stringify(subscription.toJSON()) });
 }
 
@@ -162,8 +173,8 @@ async function subscribe() {
   try {
     const data = await subscribeBrowser(push.publicKey);
     if (!data) { notify('The browser did not allow notifications.', true); return; }
-    show(data);
-    notify('This browser is subscribed.');
+    show(data.preferences.channels.includes('web-push') ? data : await api(path, { method: 'PUT', body: JSON.stringify(subscribedPreferences(data)) }));
+    notify('This browser is subscribed. Send a test notice to see one.');
   } finally { view.busy = ''; render(); }
 }
 
