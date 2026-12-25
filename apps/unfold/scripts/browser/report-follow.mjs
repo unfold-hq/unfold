@@ -38,7 +38,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.locator('.app-topbar [data-report-signal]:not([hidden])').waitFor();
   assert.match(await flag.getAttribute('aria-label'), /2 of your reports have news/, 'the flag says how many reports have news');
   await page.locator('#toast.visible').waitFor();
-  assert.match(await page.locator('#toast').textContent(), /Your report “Approve does nothing on the delivery gate” is now Fixed in 0\.4\.0-rc\.75/);
+  assert.match(await page.locator('#toast').textContent(), /Your report “Approve does nothing on the delivery gate”: Fixed in 0\.4\.0-rc\.75/);
 
   await page.keyboard.press('Control+k');
   await page.getByRole('combobox', { name: 'Search pages, commands and Work Items' }).fill('your reports');
@@ -54,7 +54,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.documentElement.dataset.copied = text; }; });
   await first.getByRole('button', { name: 'Copy for Claude Code' }).click();
   await first.getByRole('button', { name: 'Copied' }).waitFor();
-  assert.match(await page.evaluate(() => document.documentElement.dataset.copied), /^Read my Unfold report “Approve does nothing on the delivery gate” with the unfold_get_report tool \(id [0-9a-f-]{36}\)\./);
+  assert.match(await page.evaluate(() => document.documentElement.dataset.copied), /^Read the Unfold report “Approve does nothing on the delivery gate” with the unfold_get_report tool \(id [0-9a-f-]{36}\)\./);
   await screenshot('report-follow-mine');
   await page.waitForFunction(() => document.querySelector('.app-topbar [data-report-signal]')?.hidden === true);
   assert(seen, 'opening Your reports marks them seen');

@@ -59,11 +59,11 @@ test('applying a Now answer stores the counts and the status and tells the liste
   try {
     state.sessions = [{ status: 'failed' }];
     applyNowCounts(now());
-    assert.deepEqual(state.counts, { waiting: 4, review: 1, needsYou: 2, proposed: 1, refused: null, offCourse: null, running: 1, sessions: 1 });
+    assert.deepEqual(state.counts, { waiting: 4, review: 1, needsYou: 2, proposed: 1, refused: null, offCourse: null, running: 1, sessions: 1, reports: null });
     assert.deepEqual([...state.stoppedWork], ['2', '3'], 'the Work Items Ploeg stopped, so a Run left running on one can be told apart');
     assert.equal(state.ploegStatus, 'connected');
     applyNowCounts(null, { code: 'ploeg_unavailable' });
-    assert.deepEqual(state.counts, { ...unknownCounts, sessions: 1 });
+    assert.deepEqual(state.counts, { ...unknownCounts, sessions: 1, reports: null });
     assert.equal(state.ploegStatus, 'unavailable');
     assert.equal(heard, 2);
   } finally { stop(); Object.assign(state, saved); }

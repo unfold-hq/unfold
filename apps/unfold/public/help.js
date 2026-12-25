@@ -21,6 +21,7 @@ const shownResults = 6;
  * @property {object[]} stopped
  * @property {object[]} reviews
  * @property {object[]} proposed
+ * @property {{ waiting: number, next: object[] } | null} reports The reports that wait for this person's answer.
  * @property {object[]} refused
  * @property {object[]} working
  * @property {object[]} queued
@@ -56,9 +57,10 @@ function itemOnScreen(path, lists, detail) {
  * @param {'down' | 'degraded' | null} [input.signal]
  * @param {object | null} [input.summary] A `GET /api/ploeg/summary?window=7d` response.
  * @param {object | null} [input.notifications] A `GET /api/me/notifications` response.
+ * @param {{ waiting: number, next: object[] } | null} [input.reports] The `desk` of a `GET /api/reports/updates` response.
  * @returns {HelpFacts}
  */
-export function helpFacts({ now, snoozes, path = '', detail = null, signal = null, summary = null, notifications = null }) {
+export function helpFacts({ now, snoozes, path = '', detail = null, signal = null, summary = null, notifications = null, reports = null }) {
   const data = sortOut(now, snoozes).data;
   const rows = name => Array.isArray(data?.[name]) ? data[name] : [];
   const waiting = rows('waiting');
@@ -73,7 +75,7 @@ export function helpFacts({ now, snoozes, path = '', detail = null, signal = nul
   };
   const spent = summary?.totals?.spend?.settledUsd;
   return {
-    known: Boolean(data), demo: Boolean(data?.demo), ...lists, refused: rows('refused'), signal,
+    known: Boolean(data), demo: Boolean(data?.demo), ...lists, refused: rows('refused'), signal, reports,
     item: itemOnScreen(path, lists, detail),
     week: summary && !summary.demo ? { usd: typeof spent === 'number' ? spent : null, runs: (summary.totals?.runs?.finished ?? 0) + (summary.totals?.runs?.failed ?? 0) } : null,
     messages: notifications?.enabled ? { on: (notifications.preferences?.channels ?? []).length > 0 } : null,
@@ -102,6 +104,7 @@ const perPage = {
   sessions: ['editor', 'follow', 'costs'],
   session: ['editor', 'follow', 'costs'],
   settings: ['notify', 'editor', 'connect'],
+  reports: ['reports', 'report', 'start-work'],
   work: ['stopped', 'review', 'follow'],
 };
 
@@ -111,6 +114,7 @@ const urgent = facts => [
   facts.stopped.length && 'stopped',
   facts.refused.length && 'not-started',
   facts.proposed.length && 'proposals',
+  facts.reports?.waiting && 'reports',
 ].filter(Boolean);
 
 /**
@@ -228,6 +232,13 @@ const answers = {
     return listed(moving, facts, { none: 'Nothing is running or waiting now.', all: '#take-on', row: entry => ({ detail: entry.state === 'leased' ? 'Agents are working on it.' : 'It waits for an agent.', actions: [{ label: 'Open', href: pageOf(entry) }] }) });
   },
   report: () => ({ actions: [{ label: 'Report a problem', icon: 'flag', action: 'report-open', primary: true }] }),
+  reports: facts => {
+    const { waiting = 0, next = [] } = facts.reports ?? {};
+    const all = { label: waiting > next.length ? `${waiting - next.length} more` : 'All reports', href: '#reports' };
+    return waiting
+      ? { count: waiting, rows: next.map(report => ({ id: report.id, title: report.title, detail: report.mine ? 'You reported this.' : `${report.reporter} waits for an answer.`, actions: [{ label: 'Open', href: `#reports/${encodeURIComponent(report.id)}` }] })), more: all }
+      : { note: 'Nobody waits for an answer now.', actions: [{ label: 'Open Reports', href: '#reports' }] };
+  },
   'live-code': () => ({}),
   costs: facts => {
     const spent = facts.item?.entry.spentUsd;
