@@ -77,7 +77,7 @@ export function askedSince(notes: readonly PersonNote[], questions: readonly Pic
 export function taskNow(description: string, since: readonly string[], limit = Infinity): string {
   const asked = description.trim();
   if (!since.length) return clip(asked, limit);
-  const said = `What a person asked for since, newest first. Where it differs from the task above, this counts: ${since.join(' / ')}`;
+  const said = `The Work Item also asks for what a person added to it later, newest first. Where the two differ, this counts: ${since.join(' / ')}`;
   const room = Math.floor(Math.max(limit * personNoteLimits.share, limit - asked.length - 1));
   const kept = clip(said, room);
   return [clip(asked, limit - kept.length - 1), kept].filter(Boolean).join('\n');

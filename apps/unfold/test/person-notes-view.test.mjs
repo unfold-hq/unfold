@@ -8,7 +8,7 @@ const shown = (notes, options = {}) => personNotesMarkup(notes, { id: 'asked', n
 
 test('what a person asked for later stands under the task with who said it and when', () => {
   const html = shown([note()]);
-  assert.match(html, /Asked for later/);
+  assert.match(html, /Added later/);
   assert.match(html, /data-private>Leave the &lt;line&gt; out</);
   assert.match(html, /Ann · <time[^>]*>8 min ago/);
   assert.match(html, /Where the two differ, this counts\./);

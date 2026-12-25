@@ -132,7 +132,7 @@ test('the judge holds the agent to what a person asked for later too', async () 
   t.work.value.personNotes = async () => [{ at: started, by: 'ann', text: 'Leave the browser tests alone' }];
   await t.service.health(operator, '190', '305');
   await t.service.settled('305');
-  assert.match(t.net.requests[0].messages[1].content, /Acceptance: the CI job finishes in under 60 minutes\.\nWhat a person asked for since[^\n]*: Leave the browser tests alone\n<\/work_item>/);
+  assert.match(t.net.requests[0].messages[1].content, /Acceptance: the CI job finishes in under 60 minutes\.\nThe Work Item also asks for what a person added[^\n]*: Leave the browser tests alone\n<\/work_item>/);
 });
 
 test('a model Ploeg does not offer is never called: the Ask is finished unused and no paid model stands in', async () => {

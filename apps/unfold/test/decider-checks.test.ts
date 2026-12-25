@@ -107,7 +107,7 @@ test('a progress check reads what a person asked for since, and reads the task a
   const since: string[] = ['Leave the empty line out'];
   source.followTask = async () => ({ title: 'docs: show the VAT', description: 'd'.repeat(900), since: [...since] });
   await reader.tick();
-  assert.match(decider.asked[0]!.text, /^Work Item: docs: show the VAT\nWhat it asks for: d+\nWhat a person asked for since[^\n]*: Leave the empty line out\nThe agent wrote: I leave the empty line out/);
+  assert.match(decider.asked[0]!.text, /^Work Item: docs: show the VAT\nWhat it asks for: d+\nThe Work Item also asks for what a person added[^\n]*: Leave the empty line out\nThe agent wrote: I leave the empty line out/);
   since.unshift('Use a real article name');
   entries['381'].push(thought(2, 'Next I give the article in the test a name a customer would know.'));
   await reader.tick();

@@ -25,5 +25,5 @@ export function personNotesMarkup(notes, { viewer = null, open = false, id, leve
     return `<li class="work-asked-note"><blockquote data-private${!open && isLong(note) ? ' data-clamped' : ''}>${escape(note.text)}</blockquote><p class="meta">${escape(speaker(note, viewer))} · ${timeHtml(note.at, { now })}${unread}</p></li>`;
   }).join('');
   const rule = notes.length === 1 ? 'Agents get this with the task. Where the two differ, this counts.' : 'Agents get this with the task. Where they differ, the newest words count.';
-  return `<section class="work-asked" id="${escape(id)}" aria-labelledby="${escape(id)}-title"><h${level} class="work-asked-title" id="${escape(id)}-title">Asked for later</h${level}><p class="meta">${rule}</p><ol class="work-asked-notes" role="list">${rows}</ol></section>`;
+  return `<section class="work-asked" id="${escape(id)}" aria-labelledby="${escape(id)}-title"><h${level} class="work-asked-title" id="${escape(id)}-title">Added later</h${level}><p class="meta">${rule}</p><ol class="work-asked-notes" role="list">${rows}</ol></section>`;
 }
