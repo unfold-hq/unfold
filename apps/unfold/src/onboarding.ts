@@ -382,11 +382,12 @@ export class Onboarding {
   async checklist(user: User, fresh = false): Promise<Checklist> {
     const reads: Checklist['reads'] = { connections: null, teams: null };
     const failure = (error: unknown) => error instanceof PloegError ? error.code : 'ploeg_unavailable';
-    const [connections, teams, answers, screenTools] = await Promise.all([
+    const [connections, teams, answers, screenTools, targets] = await Promise.all([
       this.ploeg.connections(user, fresh).catch(error => { reads.connections = failure(error); return null; }),
       this.ploeg.routing(user, fresh).then(routing => routing.all).catch(error => { reads.teams = failure(error); return null; }),
       Promise.all(this.steps.steps.map(step => this.available(user, step.id, fresh).catch((): Availability => ({ step, served: null, refused: null })))),
       this.tools(user),
+      this.targets(user).catch(() => null),
     ]);
     const served = Object.fromEntries(answers.map(answer => [answer.step.id, answer.served])) as Record<StepId, boolean | null>;
     const optInRefused = Object.fromEntries(answers.map(answer => [answer.step.id, answer.refused])) as Record<StepId, OptInRefusal | null>;
@@ -395,7 +396,7 @@ export class Onboarding {
     const manage = this.manages(user);
     const storedRepositories = this.stored.repositories();
     const budget = (teams ?? []).map(entry => budgetOf(entry, state, manage));
-    const registered = served['register-repositories'] === true && !connections?.demo ? await this.targets(user).catch(() => null) : [];
+    const registered = served['register-repositories'] === true && !connections?.demo ? targets : [];
     const runtime = runtimeRepositories(registered ?? [], connections?.repositories ?? []);
     const readiness = served['prepare-repository'] === true && this.readiness && !connections?.demo ? await this.readiness.lines(user, { repositories: [...connections?.repositories ?? [], ...runtime], unread: registered === null, teams, budget, manage, fresh }).catch(() => null) : null;
     const firstTask = this.firstTask && connections && !connections.demo ? await this.firstTask.lines(user, { manage, fresh }) : null;

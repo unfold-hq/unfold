@@ -28,10 +28,10 @@ export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; 
 /**
  * Where one repository of a project stands: `ready`, `needs_guide` when only AGENTS.md is missing, `preparing` while an
  * agent writes it, `review` while its pull request waits for a person, `stopped` when that agent needs one, `not_ready`
- * for anything Ploeg offers no repair for, `disconnected` when the account behind it no longer works, or `unknown` when
- * Ploeg does not list it.
+ * for anything Ploeg offers no repair for, `unread` while its `forge` does not say how it is, `disconnected` when the
+ * account behind it no longer works, or `unknown` when Ploeg does not list it.
  */
-export type RepositoryStanding = { key: string; name: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'disconnected' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string };
+export type RepositoryStanding = { key: string; name: string; forge: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'unread' | 'disconnected' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string };
 /** One List of a project: `waiting` until its repository is ready and a person links it, else how its binding fares. */
 export type ListStanding = { id: string; list: string; connection: string; name: string; member: string; repository: string; state: 'waiting' | 'works' | 'attention' | 'stopped' | 'paused'; text: string; action: ChecklistLine['action'] | null };
 /** What a project is connected to, read from Ploeg now. `manage` says whether the reader may change that: an administrator, or a Maintainer of every repository of the project; `own` is how a reader who may not stands at the forge of those repositories, where its Maintainers may change it. `guideUsd` is the most an agent of the Team may spend on writing a repository's AGENTS.md. */
@@ -143,8 +143,10 @@ export class ProjectSetup {
   }
 
   private async tools(user: User, manage: boolean, offered: { tool: SetupForge | SetupTracker; open: boolean; you?: OwnStanding }[]): Promise<SetupTool[]> {
-    const screens = await Promise.all(offered.map(({ tool }) => tool.tool(user)));
-    const accounts = await Promise.all(offered.map(({ tool, open }) => open ? tool.usableConnections(user) : []));
+    const [screens, accounts] = await Promise.all([
+      Promise.all(offered.map(({ tool }) => tool.tool(user))),
+      Promise.all(offered.map(({ tool, open }) => open ? tool.usableConnections(user) : [])),
+    ]);
     const own = new Map(offered.map(({ tool, you }, index) => [tool.kind, { accounts: accounts[index], ...(you ? { you } : {}) }]));
     return connectedTools(screens, null).map(({ kind, name, href, state, lost }) => ({ kind, name, href: manage ? href : null, state, lost, ...own.get(kind)! }));
   }
@@ -176,13 +178,11 @@ export class ProjectSetup {
     const { ploeg, desk, trackers, steps, addsRepositories } = this.options;
     const forges = await addsRepositories() ? this.options.forges : [];
     const manage = steps.manages(user);
-    const standings = await Promise.all(forges.map(forge => manage ? undefined : this.options.maintainers.standing(user, forge)));
-    const person = standings.some(you => you?.state === 'linked') ? await this.ownRepositories(user) : user;
-    const connecting = manage || Boolean(person.maintains?.size);
-    const [repositories, teams, offeredForges, offeredTrackers] = await Promise.all([
-      this.repositories(user), manage ? ploeg.routing(user).then(answer => answer.all) : ploeg.teams(user),
-      this.tools(user, manage, forges.map((tool, index) => ({ tool, open: manage || standings[index]?.state === 'linked', you: standings[index] }))),
-      this.tools(user, manage, trackers.map(tool => ({ tool, open: connecting }))),
+    const asked = this.asked(user, forges);
+    const [{ person, connecting }, repositories, teams, offeredForges, offeredTrackers] = await Promise.all([
+      asked, this.repositories(user), manage ? ploeg.routing(user).then(answer => answer.all) : ploeg.teams(user),
+      asked.then(({ standings }) => this.tools(user, manage, forges.map((tool, index) => ({ tool, open: manage || standings[index]?.state === 'linked', you: standings[index] })))),
+      asked.then(({ connecting: open }) => this.tools(user, manage, trackers.map(tool => ({ tool, open })))),
     ]);
     const tenants = desk.list(user).filter(entry => entry.mayEdit);
     const naming = (key: string) => tenants.flatMap(entry => entry.projects).filter(project => project.targets.includes(key)).map(project => project.name);
@@ -192,6 +192,14 @@ export class ProjectSetup {
       lists: connecting ? this.listsInProjects(new Set(tenants.flatMap(entry => entry.projects).map(project => project.id))) : [],
       teams: teams.map(team => ({ id: team.id, ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })),
     };
+  }
+
+  /** What each of `forges` says of `user`, the person with the repositories they maintain there, and whether that lets them connect anything. */
+  private async asked(user: User, forges: SetupForge[]): Promise<{ standings: (OwnStanding | undefined)[]; person: User; connecting: boolean }> {
+    if (this.options.steps.manages(user)) return { standings: [], person: user, connecting: true };
+    const standings = await Promise.all(forges.map(forge => this.options.maintainers.standing(user, forge)));
+    const person = standings.some(you => you?.state === 'linked') ? await this.ownRepositories(user) : user;
+    return { standings, person, connecting: Boolean(person.maintains?.size) };
   }
 
   private listsInProjects(shown: ReadonlySet<string>): SetupOptions['lists'] {
@@ -246,12 +254,13 @@ export class ProjectSetup {
   async standing(user: User, id: string): Promise<ProjectLinks> {
     const project = this.options.desk.held(user, id);
     const registered = this.options.targets(user).catch((): PloegWorkTarget[] => []);
-    const [repositories, targets, teams, linked] = await Promise.all([
+    const [repositories, targets, teams, linked, asked] = await Promise.all([
       this.repositories(user, () => registered).catch(() => null), registered, this.options.ploeg.teams(user).catch(() => null),
       Promise.all(this.options.trackers.map(tracker => tracker.projectLists(user, id))).then(answers => answers.flat()),
+      this.ownStandings(user, project),
     ]);
     const lost = (key: string) => targets.find(target => target.key === key && target.state === 'invalid');
-    const [standings, { person, own }] = await Promise.all([Promise.all((project.targets ?? []).map(key => this.repositoryStanding(user, key, repositories, lost(key)))), this.reader(user, project, repositories ?? [])]);
+    const [standings, { person, own }] = await Promise.all([Promise.all((project.targets ?? []).map(key => this.repositoryStanding(user, key, repositories, lost(key)))), this.reader(user, project, repositories ?? [], asked)]);
     const manage = project.tenant === defaultTenant && this.options.steps.connects(person, this.keysOf((project.targets ?? []).map(key => this.knownUrl(key, repositories ?? []))));
     const waiting = await this.waitingLists(user, project, standings[0]);
     const team = project.team ? teams?.find(entry => entry.id === project.team) : undefined;
@@ -294,11 +303,16 @@ export class ProjectSetup {
 
   private hasNoWork({ id }: { id: string }): boolean { return !this.projects.work(id, 1).total; }
 
-  private async reader(user: User, project: ClientProject, known: PloegConnectionRepository[]): Promise<{ person: User; own: OwnStanding | null }> {
-    if (project.tenant !== defaultTenant || this.options.steps.manages(user)) return { person: user, own: null };
+  /** What each forge says of `user`, for a project they may change without being an administrator; asked before Ploeg says where the repositories are, so the page waits for the slowest of the two and not for both. */
+  private async ownStandings(user: User, project: ClientProject): Promise<{ origin: string; you: OwnStanding }[]> {
+    if (project.tenant !== defaultTenant || !project.targets?.length || this.options.steps.manages(user)) return [];
+    const asked = await Promise.all(this.options.forges.map(async forge => ({ origin: forge.origin, you: await this.options.maintainers.standing(user, forge) })));
+    return asked.flatMap(({ origin, you }) => you ? [{ origin, you }] : []);
+  }
+
+  private async reader(user: User, project: ClientProject, known: PloegConnectionRepository[], asked: { origin: string; you: OwnStanding }[]): Promise<{ person: User; own: OwnStanding | null }> {
     const urls = (project.targets ?? []).flatMap(key => this.knownUrl(key, known) ?? []);
-    const hosting = this.options.forges.filter(forge => urls.some(url => url.startsWith(`${forge.origin}/`)));
-    const standings = (await Promise.all(hosting.map(forge => this.options.maintainers.standing(user, forge)))).filter(standing => standing !== undefined);
+    const standings = asked.filter(({ origin }) => urls.some(url => url.startsWith(`${origin}/`))).map(({ you }) => you);
     const own = standings.find(standing => standing.state !== 'linked') ?? standings[0] ?? null;
     if (own?.state !== 'linked') return { person: user, own };
     try { return { person: await this.options.maintainers.among(user, urls), own }; }
@@ -313,7 +327,7 @@ export class ProjectSetup {
 
   private async repositoryStanding(user: User, key: string, repositories: PloegConnectionRepository[] | null, invalid?: PloegWorkTarget): Promise<RepositoryStanding> {
     const found = repositories?.find(entry => entry.key === key);
-    const at = (state: RepositoryStanding['state'], more: Partial<RepositoryStanding> = {}): RepositoryStanding => ({ key, name: found ? named(found) : key, state, reason: '', pullRequestUrl: '', workItemId: '', ...more });
+    const at = (state: RepositoryStanding['state'], more: Partial<RepositoryStanding> = {}): RepositoryStanding => ({ key, name: found ? named(found) : key, forge: found?.forge ?? '', state, reason: '', pullRequestUrl: '', workItemId: '', ...more });
     if (!found && invalid?.invalidReason === 'connection_unusable') return at('disconnected', { name: invalid.repository });
     if (!found && invalid) return at('not_ready', { name: invalid.repository, reason: unusable[invalid.invalidReason ?? ''] ?? '' });
     if (!found) return at('unknown', { reason: repositories ? 'Ploeg does not list this repository any more.' : 'Ploeg did not answer.' });
@@ -323,6 +337,7 @@ export class ProjectSetup {
     const workItemId = record?.workItemId ?? '';
     if (open) return at('review', { pullRequestUrl: open, workItemId });
     if (record?.state === 'admitted') return at(record.ploegState === 'needs_human' ? 'stopped' : 'preparing', { workItemId });
+    if (found.readiness === 'unknown') return at('unread');
     return at(found.prepareAvailable === true ? 'needs_guide' : 'not_ready', { reason: found.reason });
   }
 
