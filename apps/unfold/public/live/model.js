@@ -9,6 +9,7 @@ import { tripwireChecks, tripwireHitScore, tripwireMaxScore } from '../core/trip
 import { activityOf, activityTime, moveActivities, tallyCalls } from '../core/activity.js';
 import { withMoments } from '../core/run-course.js';
 import { runWork } from '../core/expectations.js';
+import { repairCauses } from '../core/round-cause.js';
 import { isProgressCheck } from '../core/checks.js';
 
 /**
@@ -238,6 +239,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
   const shifts = [...(detail.shifts ?? [])].sort((a, b) => (toMs(a.openedAt) ?? 0) - (toMs(b.openedAt) ?? 0));
   const runs = [...(detail.runs ?? [])].sort(byStart);
   const courses = new Map((course?.runs ?? []).map(entry => [String(entry.runId), withMoments(entry, moment => typeof moment === 'number' ? moment : toMs(moment))]));
+  const causes = repairCauses(detail);
   const groups = new Map(shifts.map(shift => [shift.id, []]));
   for (const run of runs) {
     const key = attemptOf(run, shifts);
@@ -264,6 +266,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
         authorizedUsd: isAmount(run.authorizedUsd) ? run.authorizedUsd : null, outcome: run.outcome, verdict: run.verdict || null,
         said: String(run.solution || run.summary || '').split(/\n\s*\n/)[0].trim(),
         course: courses.get(String(run.id)) ?? null,
+        cause: causes.get(String(run.id))?.text ?? '',
       };
     });
     return { n: index + 1, id: key, openedAt: toMs(shift?.openedAt) ?? list[0]?.startedAt ?? null, closedAt: toMs(shift?.closedAt), closeReason: shift?.closeReason || '', budgetUsd: isAmount(shift?.budgetUsd) ? shift.budgetUsd : null, runs: list, lost: list.filter(run => run.machine).length };

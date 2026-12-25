@@ -4,11 +4,8 @@ import * as ui from './core/ui.js';
 import { markdown } from './core/markdown.js';
 import { verdict as verdictMeta } from './core/states.js';
 import { money } from './core/format.js';
-import { answerLimit, answeredBy, reviewDisagreements, workItemFindings } from './core/blackboard.js';
+import { answerLimit, answeredBy, noteLimit, reviewDisagreements, takesNotes, workItemFindings } from './core/blackboard.js';
 
-/** The longest note a person leaves for the next Run, as Ploeg's note route allows it. */
-export const noteLimit = 4096;
-const noteStates = new Set(['queued', 'leased', 'active']);
 const findingsClip = 1200;
 
 const jump = (id, label) => `<button type="button" class="button ghost xs work-jump" data-action="work-run" data-id="${escape(id)}">${escape(label)}${icon('arrow')}</button>`;
@@ -16,10 +13,6 @@ const namesAPerson = /(?:er|or|ist)$/i;
 const asker = question => question.beforeStart ? 'Ploeg' : question.role ? `The ${question.role}${namesAPerson.test(question.role) ? '' : ' agent'}` : 'An agent';
 const clip = (value, max) => { const body = String(value ?? '').trim(); return body.length > max ? `${body.slice(0, max - 1)}…` : body; };
 
-/** Whether a person may leave a note on this Work Item now: Ploeg's note route takes only queued and running work. */
-export function canNote(item) {
-  return noteStates.has(item?.state);
-}
 
 /**
  * The question a stopped Work Item waits on, at the top of its decision box: who asked it and in which Round, the
@@ -103,7 +96,7 @@ export function answerDialogMarkup(detail, questions, { demo = false, budget = '
 
 /** The Leave a note action for queued or running work, or '' when the person may not write or Ploeg would refuse. */
 export function noteAction(item, { canWrite = false } = {}) {
-  if (!canWrite || !canNote(item)) return '';
+  if (!canWrite || !takesNotes(item)) return '';
   return `<div class="work-decision-part work-note-action"><p>${escape('Know something the agents should? Leave them a note. The next Run is briefed with it, and the Run working now can read it before it finishes.')}</p><div class="work-decision-actions">${ui.button({ label: 'Leave a note', icon: 'send', variant: 'secondary', action: 'work-note-open' })}</div></div>`;
 }
 

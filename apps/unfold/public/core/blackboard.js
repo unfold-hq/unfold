@@ -25,6 +25,15 @@ export const findingSeverities = Object.freeze({
 
 /** The longest answer a person can give. With the quoted question it also fits Ploeg's 4096-character note. */
 export const answerLimit = 2000;
+
+/** The longest note a person leaves for the next Run, as Ploeg's note route allows it. */
+export const noteLimit = 4096;
+const noteStates = new Set(['queued', 'leased', 'active']);
+
+/** Whether a person may leave a note on this Work Item now: Ploeg's note route takes only queued and running work. */
+export function takesNotes(item) {
+  return noteStates.has(item?.state);
+}
 const questionQuoteLimit = 1600;
 
 const text = (value, max) => typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : '';
