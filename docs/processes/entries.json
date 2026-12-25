@@ -251,6 +251,7 @@
       {"entries": "answer", "step": "steer.answer.give-answer"},
       {"entries": "review", "step": "decide.judge.evidence"},
       {"entries": "proposals", "step": "follow-up.proposed.approve"},
+      {"entries": "update", "step": "follow.tell.write"},
       {"entries": "stopped", "step": "steer.stop.try-again"},
       {"entries": "not-started", "step": "start.intake.refuse"},
       {"entries": "stop", "step": "steer.stop.cancel"},

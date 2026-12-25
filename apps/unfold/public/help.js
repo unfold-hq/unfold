@@ -117,7 +117,7 @@ const perSituation = {
 
 const perPage = {
   tasks: ['give-task', 'not-started', 'start-work'],
-  projects: ['connect', 'start-work', 'give-task'],
+  projects: ['update', 'start-work', 'connect'],
   proposed: ['proposals', 'costs', 'live-code'],
   'take-on': ['stop', 'proposals', 'follow'],
   runs: ['costs', 'follow', 'stop'],
@@ -280,6 +280,7 @@ const answers = {
     if (facts.item && facts.item.situation !== 'closed') return { note: 'You are asked to confirm first.', actions: [cancel] };
     return listed(moving, facts, { none: 'Nothing is running or waiting now.', all: '#take-on', row: entry => ({ detail: entry.state === 'leased' ? 'Agents are working on it.' : 'It waits for an agent.', actions: [{ label: 'Open', href: pageOf(entry) }] }) });
   },
+  update: () => ({ actions: [{ label: 'Write an update', icon: 'file', press: '[data-action="project-update"]', primary: true }, { label: 'Open Projects', href: '#projects' }] }),
   report: () => ({ actions: [{ label: 'Report a problem', icon: 'flag', action: 'report-open', primary: true }] }),
   'live-code': () => ({}),
   costs: facts => {

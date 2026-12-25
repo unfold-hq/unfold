@@ -124,6 +124,9 @@ export const guideGroups = [
     { id: 'proposals', title: 'decide on work that agents suggest', keywords: 'proposed approve reject follow-up suggestion voorstel vervolg afwijzen', when: acts,
       answer: 'Agents suggest follow-up work and start none of it. **Approve** starts it and **Reject** closes it.',
       steps: [{ page: 'proposed', target: ['.proposal-actions'], text: '**Proposed** lists follow-up work that agents suggest. Nothing runs until you choose.', none: 'Is the list empty? Then there is nothing to decide.' }] },
+    { id: 'update', title: 'tell a client what was done', keywords: 'update report weekly status progress colleague mail summary client customer klant klanten bijwerken verslag rapport weekoverzicht stand van zaken', when: acts,
+      answer: 'Open the project and choose **Write an update**. Unfold gathers what was done and what waits, without prices or code. You read it and send it yourself.',
+      steps: [{ page: 'projects', target: ['.projects'], text: 'Open the project of this client and choose **Write an update**. The button is there as soon as agents worked on it.' }] },
   ] },
   { id: 'trouble', label: 'When something is wrong', guides: [
     { id: 'stopped', title: 'get stopped work going again', keywords: 'stuck failed blocked retry try again budget needs you error vastgelopen gestopt mislukt opnieuw proberen fout', when: acts,
