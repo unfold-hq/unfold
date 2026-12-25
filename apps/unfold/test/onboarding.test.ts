@@ -13,6 +13,7 @@ import { InsightService } from '../src/insight.ts';
 import { PloegClient, PloegError, type PloegConnections, type PloegTeam } from '../src/ploeg.ts';
 import { Onboarding, compareReleases, pinnedRelease, ploegSteps, secondForgeOpen, type ChecklistLine, type StepId, type StoredEntries } from '../src/onboarding.ts';
 import { application, configuration, request } from './api-support.ts';
+import { testTimeout } from './timeframes.ts';
 
 const admin: User = { id: 'admin-1', name: 'Admin', role: 'admin' };
 const developer: User = { id: 'dev-1', name: 'Dev', role: 'operator' };
@@ -63,6 +64,14 @@ test('a configured installation opens Now and records no onboarding.started', as
   const checklist = await onboarding.checklist(admin);
   assert.equal(checklist.onboarding, false);
   assert.equal(events(store).length, 0, 'no onboarding event is recorded for a configured installation');
+});
+
+test('the checklist asks Ploeg what it serves without waiting for its repositories first', { timeout: testTimeout(5000) }, async t => {
+  let answer!: (read: PloegConnections) => void;
+  const answered = new Promise<PloegConnections>(resolve => { answer = resolve; });
+  const ploeg = fakePloeg();
+  const onboarding = setup(t, await withStore(t), { ...ploeg, connections: () => answered, serves: async (user: User, route: string) => { answer(structuredClone(emptyConnections)); return ploeg.serves(user, route); } });
+  assert((await onboarding.checklist(admin)).connections, 'a slow forge holds the page up once');
 });
 
 test('a stored repository or a saved source counts as the Tenant having one, even while the flag keeps it out of use', async t => {
