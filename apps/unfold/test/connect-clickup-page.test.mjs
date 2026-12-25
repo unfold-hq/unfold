@@ -56,6 +56,7 @@ test('Lists that stopped for one reason are one message with one repair, and the
 test('a broken connection shows its own repair and pauses its Lists, without sending anyone to a new project', () => {
   const markup = show({ connections: [connection({ ploeg: { id: 'clickup-1', state: 'invalid', invalidReason: 'credential_refused' }, sources: [list('s1', 'Sprint 12')] })] });
   assert.match(markup, /ClickUp no longer accepts Unfold’s token/);
+  assert.match(markup, /tasks assigned in the meantime start by themselves within ten minutes/);
   assert.match(markup, />Paused</);
   assert.ok(buttons(markup).includes('Reconnect'));
   assert.ok(!buttons(markup).includes('New project'));
