@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { identityAccounts } from '../src/identity/accounts.ts';
 import { Store } from '../src/store.ts';
 import type { User } from '../src/types.ts';
 import type { PloegEvent } from '../src/ploeg.ts';
@@ -287,6 +288,19 @@ test('a tool-permission notice offers Review and answer, and only its owner can 
   assert.equal(updated.hash, 'h1');
   const twice = await interact(f, { user: { id: 'U0ANN', team_id: 'T0AGENCY' }, container: { type: 'view' }, view: { id: 'V1' }, actions: [{ action_id: slackActions.permissionDeny, value: request.id }] });
   assert.deepEqual(twice.body, { answered: false, code: 'permission_closed' }, 'a prompt is answered once');
+});
+
+test('a person whose account is off can no longer allow a tool from Slack', async t => {
+  const f = await fixture(t);
+  const ann = f.user('ann');
+  await linkSlack(f, ann, 'U0ANN');
+  await f.notify.route(ann, 'PUT', '/api/me/notifications', body({ channels: ['slack'], triggers: ['question'] }));
+  await f.notify.tick();
+  const request = await prompt(f, ann);
+  identityAccounts(f.store.db).disable(ann.id, 'administrator', 'Left');
+  const tried = await interact(f, { user: { id: 'U0ANN', team_id: 'T0AGENCY' }, container: { type: 'view' }, view: { id: 'V1' }, actions: [{ action_id: slackActions.permissionAllow, value: request.id }] });
+  assert.deepEqual(tried.body, { answered: false, code: 'notifications_off' });
+  assert.equal(f.permissions.store.get(request.id)!.state, 'pending');
 });
 
 test('with permission answers off, the notice has no Review button and Slack cannot answer', async t => {
