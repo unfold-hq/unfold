@@ -5024,6 +5024,26 @@ paths:
         '501': { $ref: '#/components/responses/NotImplemented' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/find:
+    get:
+      tags: [Ploeg]
+      operationId: findWorkItemsByTask
+      summary: 'Work Items made from one tracker task'
+      description: 'Finds the Work Items Ploeg made from the tracker task a link, key or native id names, in the Teams the caller may see, newest first.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: reference, in: query, required: true, description: 'The link, key or native id of a tracker task.', schema: { type: string, minLength: 1, maxLength: 500 } }
+      responses:
+        '200':
+          description: '`{demo, items}`'
+          content:
+            application/json:
+              schema: { type: object, properties: { demo: { type: boolean }, items: { type: array, items: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/proposed:
     get:
       tags: [Ploeg]

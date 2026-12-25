@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fuzzyMatch, highlight, workItemIndex, workItemFacts, recentFromHash, parseRecent, serializeRecent, rememberRecent, createScope, newestNow, paletteEntries, searchPalette, searchNotice, resultsMarkup, emptyMarkup, noticeMarkup } from '../public/views/palette.js';
+import { fuzzyMatch, highlight, workItemIndex, workItemFacts, recentFromHash, parseRecent, serializeRecent, rememberRecent, createScope, newestNow, paletteEntries, searchPalette, searchNotice, resultsMarkup, emptyMarkup, noticeMarkup, ticketReference } from '../public/views/palette.js';
 
 const source = {
   ploegDetail: { item: { id: '105', title: 'Round half-cent totals consistently', team: 'delivery', state: 'awaiting_review', externalId: 'DEMO-5', provider: 'demo' } },
@@ -95,6 +95,16 @@ test('a pasted link or branch reference finds the Work Item it belongs to', () =
   assert.deepEqual(found('CU-86std113'), ['work/4']);
   assert.deepEqual(found('https://unfold.example/#work/5?from=now'), ['work/5']);
   assert.deepEqual(found('https://app.clickup.com/t/86other'), ['work'], 'an unknown link offers the Work page');
+});
+
+test('a query that names a task is looked up, and what comes back is listed even when its id differs from what was typed', () => {
+  for (const query of ['CU-86std113', '86std113', '#86std113', 'vik-12', 'OPS-12', 'acme/shop#12', 'https://app.clickup.com/t/86std113?comment=7', 'https://tasks.example/tasks/2']) assert.equal(ticketReference(` ${query} `), query);
+  for (const query of ['', 'return policy', 'report', '105', '#105', 'dark-mode', 'https://unfold.example/#work/5', 'https://unfold.example/', 'https://forge.example/acme/shop/-/merge_requests/2', 'https://github.com/acme/shop/pull/7/files']) assert.equal(ticketReference(query), '', query);
+  const items = workItemIndex({ found: { items: [{ id: '7', title: 'Move the total', state: 'done', provider: 'clickup', externalId: '86c1abcde', url: 'https://app.clickup.com/t/86c1abcde' }] } });
+  const entries = paletteEntries(context({ items, recent: [], sessions: [] }));
+  const hashes = status => searchPalette('OPS-12', entries, status).flatMap(group => group.results.map(result => result.entry.hash));
+  assert.deepEqual(hashes({ found: ['7'] }), ['work/7']);
+  assert.deepEqual(hashes({ found: [] }), ['work']);
 });
 
 test('recent Work Items and sessions come from the hash, move to the front and keep at most eight', () => {
@@ -247,7 +257,8 @@ test('without a match the palette offers the Work page as the one next step', ()
   assert.deepEqual([none[0].results[0].entry.label, none[0].results[0].entry.hash], ['Open Work', 'work']);
   assert.deepEqual(searchPalette('zzqxv', entries, { offline: true }), [], 'without Ploeg there is nothing to suggest');
   assert.match(emptyMarkup('zzqxv'), /No matches for “zzqxv”/);
-  assert.match(emptyMarkup('zzqxv'), /Search covers pages, commands and the Work Items this tab has loaded\./);
+  assert.match(emptyMarkup('zzqxv'), /Search covers pages, commands and the Work Items this tab has loaded\. Paste the link or id of a task to find older work\./);
+  assert.match(emptyMarkup('CU-86std113', { lookedUp: true }), /No Work Item for “CU-86std113”[\s\S]*No agent was given this task in the Teams you can see/);
   assert.doesNotMatch(emptyMarkup('zzqxv'), /number/, 'the footer, not the empty state, explains numbers');
   assert.match(emptyMarkup('zzqxv', { offline: true }), /Search covers pages and commands/);
   assert.doesNotMatch(emptyMarkup('<b>'), /<b>/);

@@ -173,6 +173,11 @@ export interface TaskProviderAdapter {
    * Unfold recognises for this tracker.
    */
   resolveReference?(source: TaskSourceConfig, candidate: TaskCandidate, webHost: string, request: TaskRequest): Promise<ResolvedTask | undefined>;
+  /**
+   * The id under which Ploeg keeps the task that `candidate` names on its own, without a source or a read of the tracker,
+   * or undefined when it names none. Absent when Ploeg takes no work from this tracker.
+   */
+  ploegTaskId?(candidate: TaskCandidate): string | undefined;
 }
 
 /**

@@ -289,7 +289,7 @@ The search button, `/`, and Ctrl K or ⌘ K open the palette ([`palette.js`](../
 
 * Empty, it shows **Recent** (the last eight Work Items and sessions you opened in this browser, kept per user under `localStorage` key `unfold.recent`), **Commands** and **Go to**.
 * Typing matches pages, Work lanes and Settings pages (**Go to**); commands (switch theme, pause or resume live updates, refresh this page, new session, keyboard shortcuts, preferences, desktop notifications, density, single-key shortcuts, copy link, and sign out outside the demo); **Work Items**; **Sessions**; and the questions of [Help](#help) (**How do I…**). Matching ignores case and accents and takes the words in any order.
-* Work Items come from what the tab already loaded, plus at most one `GET /api/ploeg/now` a minute when the palette opens. A number such as `108`, or a pasted link to a Work Item page, offers "Open Work Item #108". A pasted link of the tracker task or the pull request, or the reference in a branch name such as `CU-86abc`, finds the loaded Work Item it belongs to. No match offers **Open Work**. A failed read shows a notice with Retry.
+* Work Items come from what the tab already loaded, plus at most one `GET /api/ploeg/now` a minute when the palette opens. A number such as `108`, or a pasted link to a Work Item page, offers "Open Work Item #108". A pasted link of the tracker task or the pull request, or the reference in a branch name such as `CU-86abc`, finds the loaded Work Item it belongs to. When none of the loaded ones fits, the palette waits 300 ms and asks `GET /api/ploeg/find` for the task, so a ClickUp, Vikunja or GitHub task finds its Work Items however old they are; a pull request link does not. No match offers **Open Work**. A failed read shows a notice with Retry.
 * Arrow keys, Page Up and Down, Enter and Esc work from anywhere in the palette; Tab stays inside it. On phones it is a full-screen sheet with a Cancel button.
 
 ### Attention signals
@@ -310,7 +310,7 @@ These appear in the design research or the redesign's reports and are not implem
 * A Team budget in Ploeg, so Proposed can show the amount at stake.
 * Names for other operators in Activity; today only you are named.
 * Filtering Work by reason.
-* Server-side search in the palette, and a second action (open the pull request) on a palette result.
+* Server-side search by title in the palette, and a second action (open the pull request) on a palette result.
 * A session summary field that says a delivery-gated commit was approved, so the Sessions list can stop counting it as needing you.
 
 ## View descriptors
