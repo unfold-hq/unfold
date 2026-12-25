@@ -1962,7 +1962,7 @@ export class PloegClient {
     const teams = (await this.teams(user)).filter(entry => entry.paused !== true);
     return ticketStarts(await Promise.all(teams.map(async ({ id }) => {
       const [running, finished] = await Promise.all((['running', 'finished'] as const).map(async state => (await this.runs(user, { team: id, state })).runs.filter(run => run.role !== sessionRole)));
-      const [newest] = failuresInARow(running, finished);
+      const [newest] = failuresInARow(running, finished, now.getTime());
       const summary = newest && (await this.detail(user, newest.workItemId)).runs.find(run => run.id === newest.id)?.summary;
       return teamStarts({ team: id, running, finished, ...await this.ticketsWithoutWorker(user, id, now), summary, now });
     })));
