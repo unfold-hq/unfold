@@ -66,7 +66,7 @@ function gateway(replies: Reply[]) {
 }
 const answer = (content: string): Reply => ({ body: { choices: [{ message: { content }, finish_reason: 'stop' }] } });
 
-function setup({ run = runOf(), entries = [planEntry(10, '08:37:00', 0), entry(11, '09:05:00', { kind: 'tool_call', toolCallId: 'a', input: 'go test ./...', status: 'completed' })], flag = true, demo = false, models, replies = [answer('{"health":"watch","reason":"Still on the CI timing, but slow.","evidence":[11]}')], authorityOverrides = {}, now = '2026-10-17T09:06:00Z', available, fail }: { run?: PloegRun; entries?: TranscriptEntry[]; flag?: boolean; demo?: boolean; models?: string[]; replies?: Reply[]; authorityOverrides?: Partial<AskAuthority>; now?: string; available?: boolean; fail?: boolean } = {}) {
+function setup({ run = runOf(), entries = [planEntry(10, '08:37:00', 1), entry(11, '09:05:00', { kind: 'tool_call', toolCallId: 'a', input: 'go test ./...', status: 'completed' })], flag = true, demo = false, models, replies = [answer('{"health":"watch","reason":"Still on the CI timing, but slow.","evidence":[11]}')], authorityOverrides = {}, now = '2026-10-17T09:06:00Z', available, fail }: { run?: PloegRun; entries?: TranscriptEntry[]; flag?: boolean; demo?: boolean; models?: string[]; replies?: Reply[]; authorityOverrides?: Partial<AskAuthority>; now?: string; available?: boolean; fail?: boolean } = {}) {
   const store = new Store(':memory:');
   const state = { run, entries, demo, available, fail };
   const work = items(state);
@@ -114,7 +114,7 @@ test('a judgement is an Ask: admitted with a fixed question, the first configure
   assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false });
   assert.match(body.messages[0].content, /untrusted data written by a tracker or by the agent/);
   assert.match(body.messages[1].content, /<work_item>\nTitle: ci: finish under 60 minutes\nAcceptance: the CI job finishes in under 60 minutes\.\n<\/work_item>/);
-  assert.match(body.messages[1].content, /<transcript>\n#10 08:37:00 plan: \[in_progress\] step 1/);
+  assert.match(body.messages[1].content, /<transcript>\n#10 08:37:00 plan: \[completed\] step 1/);
   assert.match(body.messages[1].content, /<signals>\nHealth from signals: watch/);
   const view = await t.service.health(operator, '190', '305');
   assert.equal(view.judge?.health, 'watch');
@@ -275,7 +275,7 @@ test('health names the step of the plan and the last output of a working Run, an
   const t = setup({ flag: false });
   const view = await t.service.health(operator, '190', '305');
   assert.deepEqual(view.doing?.output, { at: t.state.entries.at(-1)!.at, what: 'go test ./...' });
-  assert.equal(view.doing?.step?.number, 1);
+  assert.equal(view.doing?.step?.number, 2);
   t.state.fail = true;
   assert.equal((await t.service.health(operator, '190', '305')).doing, null, 'a read that failed does not let an old output age');
   const silent = setup({ flag: false, available: false });
@@ -286,7 +286,7 @@ test('a page that reads health every few seconds starts no judgement within 30 s
   const t = setup();
   await t.service.health(operator, '190', '305');
   await t.service.settled('305');
-  t.state.entries.push(planEntry(20, '09:05:10', 1));
+  t.state.entries.push(planEntry(20, '09:05:10', 2));
   t.clock.now += 3000;
   await t.service.health(operator, '190', '305');
   await t.service.settled('305');
@@ -420,7 +420,7 @@ test('the judge reads the Run\'s progress against its time limit and forecasts w
   const body = t.net.requests[0];
   assert.deepEqual(body.response_format.json_schema.schema.required, ['health', 'reason', 'evidence', 'eta_minutes']);
   assert.match(body.messages[0].content, /eta_minutes/);
-  assert.match(body.messages[1].content, /<progress>\nWorking for \d+ min of a 90 min limit\.\nPlan: 0 of \d+ steps done\./);
+  assert.match(body.messages[1].content, /<progress>\nWorking for \d+ min of a 90 min limit\.\nPlan: 1 of \d+ steps done\./);
   assert.match(body.messages[1].content, /No file changed yet\./);
   const view = await t.service.health(operator, '190', '305');
   assert.equal(view.judge?.etaMinutes, 45);
