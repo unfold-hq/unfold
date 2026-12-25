@@ -2,7 +2,7 @@ import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
-import { chosenProject, chosenWhere, lateFiles, requestFor, startBody, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
+import { chosenProject, chosenWhere, lateFiles, requestFor, startBody, startRequestId, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
 import { contextErrors } from '../ploeg.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
@@ -169,7 +169,7 @@ async function start(form) {
   ].find(control => control?.getAttribute('aria-invalid') === 'true');
   if (invalid) { invalid.focus(); return; }
   if (!body.team || !body.target) return;
-  draft.request = requestFor(draft.request, body, () => `unfold-start-${crypto.randomUUID()}`);
+  draft.request = requestFor(draft.request, body, () => startRequestId(body.title, crypto.randomUUID()));
   $('#start-work-failure').innerHTML = '';
   renderSubmit();
   let workItem, projectFiles;

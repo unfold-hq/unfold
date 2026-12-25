@@ -14,12 +14,15 @@ export const foldGapSeconds = 10 * 60;
 const toMs = value => { const at = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 const isAmount = value => typeof value === 'number' && Number.isFinite(value);
 const initial = name => String(name || '?').trim().split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || '?';
-const conditionHeading = /^#{1,6}\s*(acceptance|done when|definition of done|verification|acceptatie)/i;
+const heading = /^#{1,6}\s*(.+)$/;
+const boldLine = /^\*\*([^*]+)\*\*:?$/;
+const namesConditions = /^(?:acceptance|done when|definition of done|verification|acceptatie|klaar als|klaar wanneer|definitie van klaar|verificatie)/i;
 const listItem = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/;
 
 /**
  * The brief of a Work Item and the acceptance conditions it lists: the list items under the first heading that names
- * acceptance, done-when, the definition of done or verification. The text leaves that section out when it holds
+ * acceptance, done-when, the definition of done or verification, in English or Dutch. A line that is
+ * bold from start to end counts as a heading. The text leaves that section out when it holds
  * nothing but the list; a brief without such a heading has no conditions.
  * @param {string} text Markdown.
  * @returns {{ text: string, conditions: string[] }}
@@ -27,9 +30,11 @@ const listItem = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/;
 export function briefOf(text) {
   const source = String(text ?? '').trim();
   const lines = source.split('\n');
-  const start = lines.findIndex(line => conditionHeading.test(line.trim()));
+  const titleOf = line => (heading.exec(line.trim()) ?? boldLine.exec(line.trim()))?.[1].trim() ?? '';
+  const start = lines.findIndex(line => namesConditions.test(titleOf(line)));
   if (start < 0) return { text: source, conditions: [] };
-  const next = lines.findIndex((line, index) => index > start && /^#{1,6}\s/.test(line.trim()));
+  const startsBold = boldLine.test(lines[start].trim());
+  const next = lines.findIndex((line, index) => index > start && (/^#{1,6}\s/.test(line.trim()) || (startsBold && boldLine.test(line.trim()))));
   const end = next < 0 ? lines.length : next;
   const section = lines.slice(start + 1, end).filter(line => line.trim());
   const conditions = section.flatMap(line => listItem.exec(line)?.[1].trim() ?? []);
@@ -41,6 +46,7 @@ function origin(detail, session) {
   const item = detail.item;
   if (session) return { kind: 'unfold', label: `Started in Unfold${session.ownerName ? ` by ${session.ownerName}` : ''}`, by: session.ownerName || '', initials: initial(session.ownerName || 'Unfold'), sessionId: session.id };
   if (item.parentId || item.followUpOf) return { kind: 'follow-up', label: `Follow-Up of #${item.parentId ?? item.followUpOf}`, by: '', initials: 'F', sessionId: null };
+  if (item.provider === 'manual') return { kind: 'unfold', label: 'Started in Unfold', by: '', initials: 'U', sessionId: null };
   const provider = trackerOf(item.provider)?.label ?? String(item.provider ?? 'Tracker');
   return { kind: 'tracker', label: `From ${provider} ${taskIdText(item.provider, item.externalId)}`, by: '', initials: provider[0] ?? 'T', sessionId: null };
 }
@@ -72,7 +78,7 @@ function burstsOf(entries) {
 function entriesOf(live, { detail, brief, asks, context, linked, messages, origin: from }) {
   const list = [];
   const created = toMs(detail.item.createdAt);
-  list.push({ kind: 'brief', at: created, who: from.by || 'The tracker', text: brief.text, conditions: brief.conditions.length });
+  list.push({ kind: 'brief', at: created, who: from.by || (from.kind === 'unfold' ? 'Someone' : 'The tracker'), text: brief.text, conditions: brief.conditions.length });
   for (const attempt of live.attempts) list.push({ kind: 'admit', at: attempt.openedAt, attempt: attempt.n, budgetUsd: attempt.budgetUsd });
   for (const attempt of live.unstarted ?? []) list.push({ kind: 'unstarted', at: attempt.openedAt, end: attempt.closedAt, reason: attempt.closeReason ? closeReasonLabel(attempt.closeReason) : '', withdrawn: attempt.closeReason.startsWith('withdrawn') });
   const move = live.moves.findLast(each => each.live) ?? null;
