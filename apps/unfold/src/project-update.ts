@@ -9,10 +9,10 @@ export const updateReads = 60;
 /** One Work Item in an update: its title, and in `note` what a person outside the team needs to know about it, or nothing. */
 export type UpdateEntry = { id: string; title: string; note: string };
 /**
- * What there is to tell about a project to somebody outside it: what was done in the last `days`, and what now waits for
+ * What there is to tell about a project to somebody outside it: what was done and what was taken out again in the last `days`, and what now waits for
  * an answer, stands still, is being checked or is in progress. It carries no price, repository, link or account name.
  */
-export type ProjectUpdate = { name: string; days: number; since: string; until: string; done: UpdateEntry[]; asked: UpdateEntry[]; stopped: UpdateEntry[]; review: UpdateEntry[]; working: UpdateEntry[]; truncated: boolean; unread: number };
+export type ProjectUpdate = { name: string; days: number; since: string; until: string; done: UpdateEntry[]; undone: UpdateEntry[]; asked: UpdateEntry[]; stopped: UpdateEntry[]; review: UpdateEntry[]; working: UpdateEntry[]; truncated: boolean; unread: number };
 
 const newestFirst = (a: PloegRun, b: PloegRun) => Number(b.id) - Number(a.id);
 const spaced = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -32,14 +32,28 @@ function whyStopped(detail: PloegDetail): string {
   return last?.outcome === 'stuck' ? spaced(last.stuckReason) : '';
 }
 
-/** Sorts what Ploeg says about a project's Work Items into an update over the `days` before `now`. Work that was withdrawn or only proposed stays out. */
+const pullRequestKey = ({ item }: PloegDetail, number: number | null | undefined) => `${item.target?.owner}/${item.target?.repo}#${number}`;
+
+/** Every Work Item whose own change took another one out again, by the pull request that did it. */
+function undoings(details: readonly PloegDetail[]): Map<string, PloegDetail> {
+  const undoing = new Set(details.filter(detail => detail.revertedBy).map(detail => pullRequestKey(detail, detail.revertedBy!.number)));
+  return new Map(details.map(detail => [pullRequestKey(detail, detail.item.pullRequest?.number), detail] as const).filter(([key]) => undoing.has(key)));
+}
+
+/** Sorts what Ploeg says about a project's Work Items into an update over the `days` before `now`. Work that was withdrawn or only proposed stays out. A change that was taken out again is told once, under its own title, with what the work that took it out reported. */
 export function projectUpdate(name: string, details: readonly PloegDetail[], { days, now, truncated = false, unread = 0 }: { days: number; now: string; truncated?: boolean; unread?: number }): ProjectUpdate {
   const since = new Date(Date.parse(now) - days * 86_400_000).toISOString();
-  const update: ProjectUpdate = { name, days, since, until: now, done: [], asked: [], stopped: [], review: [], working: [], truncated, unread };
+  const update: ProjectUpdate = { name, days, since, until: now, done: [], undone: [], asked: [], stopped: [], review: [], working: [], truncated, unread };
+  const undoing = undoings(details);
+  const inPeriod = (at: string) => Date.parse(at) >= Date.parse(since);
   for (const detail of details) {
     const { id, title, state, pullRequest, updatedAt } = detail.item;
     const entry = (note: string): UpdateEntry => ({ id, title: spaced(title), note });
-    if (state === 'done') { if (Date.parse(pullRequest?.mergedAt ?? updatedAt) >= Date.parse(since)) update.done.push(entry(change(detail))); }
+    if (state === 'done' && detail.revertedBy) {
+      const by = undoing.get(pullRequestKey(detail, detail.revertedBy.number));
+      if (inPeriod(detail.revertedBy.mergedAt ?? updatedAt)) update.undone.push(entry(by ? change(by) : ''));
+    }
+    else if (state === 'done') { if (inPeriod(pullRequest?.mergedAt ?? updatedAt) && !undoing.has(pullRequestKey(detail, pullRequest?.number))) update.done.push(entry(change(detail))); }
     else if (state === 'awaiting_review') update.review.push(entry(change(detail)));
     else if (state === 'needs_human' || state === 'stale') { const asks = question(detail); if (asks) update.asked.push(entry(asks)); else update.stopped.push(entry(whyStopped(detail))); }
     else if (state === 'queued' || state === 'leased') update.working.push(entry(''));

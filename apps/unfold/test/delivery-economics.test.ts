@@ -113,6 +113,15 @@ test('a Work Item read twice counts once, and Teams are measured apart', () => {
   assert.deepEqual(result.teams.map(t => [t.team, t.merged, t.settledUsd]), [['bronze', 1, 1], ['silver', 1, 3]]);
 });
 
+test('merged work that a later pull request took out again still counts as merged, and is counted as undone', () => {
+  const revert = (mergedAt: string | null, detectedAt = iso(until)) => ({ forge: 'forgejo', owner: 'acme', repo: 'unfold', number: 9, mergeCommitSha: 'fff', mergedAt: mergedAt, mergedBy: 'ryan', matchedBy: 'title', detectedAt: detectedAt });
+  const undone = pr({ mergedAt: iso(until - 7_200_000), reverts: [revert(iso(until - 60_000))] });
+  const result = measure([item('1', { pullRequests: [undone] }), item('2'), item('3', { pullRequests: [pr({ reverts: [revert(null)] })] })]);
+  assert.deepEqual([result.merged, result.undone], [3, 2]);
+  assert.equal(measure([item('1', { pullRequests: [pr({ reverts: [revert(iso(until + 60_000), iso(until + 60_000))] })] })]).undone, 0, 'a reading of the past does not know what came after it');
+  assert.equal(measure([item('1', { pullRequests: [pr(), pr({ shiftId: null, reverts: [revert(iso(until - 60_000))] })] })]).undone, 0, 'a pull request of a person is not the agents’ work');
+});
+
 test('K5 counts a pull request clean unless a person asked for changes or pushed after the agents finished', () => {
   const after = iso(until - 1_800_000);
   const before = iso(until - 5_000_000);

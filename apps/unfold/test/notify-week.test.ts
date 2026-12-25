@@ -9,7 +9,7 @@ import { interrupting } from '../src/notify/triggers.ts';
 import { Store } from '../src/store.ts';
 import type { User } from '../src/types.ts';
 
-const reading = (extra: Partial<WeekReading> = {}): WeekReading => ({ merged: 7, more: false, pace: { workItems: 7, agentSeconds: 740, personSeconds: 18_300 }, awaitingReview: 8, needsHuman: 3, stopped: 0, ...extra });
+const reading = (extra: Partial<WeekReading> = {}): WeekReading => ({ merged: 7, undone: 0, more: false, pace: { workItems: 7, agentSeconds: 740, personSeconds: 18_300 }, awaitingReview: 8, needsHuman: 3, stopped: 0, ...extra });
 const monday = '2026-12-21';
 const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org', tokenEnv: 'UNFOLD_NTFY_TOKEN' } });
 const env = { UNFOLD_NTFY_TOKEN: 'tk_test' };
@@ -47,6 +47,11 @@ test('the summary says what was merged, who kept it waiting and what waits now, 
   assert.doesNotMatch(`${message.title}${message.body}`, /US\$|\$|€/);
   assert.equal(weekMessage(reading({ merged: 1, pace: { workItems: 1, agentSeconds: 600, personSeconds: 20 }, awaitingReview: 0, needsHuman: 0 }), monday)!.body, 'Agents worked 10 min on it and it hardly waited for a person. Nothing waits for a person now.');
   assert.equal(weekMessage(reading({ more: true }), monday)!.title, 'At least 7 pieces of work were merged in the past week');
+});
+
+test('the summary says when part of what was merged was undone later', () => {
+  assert.match(weekMessage(reading({ undone: 2 }), monday)!.body, /^2 of them were undone later\. Typically/);
+  assert.match(weekMessage(reading({ merged: 1, undone: 1 }), monday)!.body, /^It was undone later\./);
 });
 
 test('a week without a merge still says what waits, and a week without anything says nothing', () => {

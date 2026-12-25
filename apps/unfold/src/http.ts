@@ -529,7 +529,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const economicsOf = async (user: User, window: EconomicsWindow, fresh = false) => readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh });
   const weekOf = async (user: User) => {
     const [economics, { totals }] = await Promise.all([economicsOf(user, '7d'), ploeg.summary(user, '7d')]);
-    return { merged: economics.merged, more: economics.truncated, pace: economics.pace, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman, stopped: totals.workItems.stale };
+    return { merged: economics.merged, undone: economics.undone, more: economics.truncated, pace: economics.pace, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman, stopped: totals.workItems.stale };
   };
   const waitingOf = async (user: User) => (await ploeg.waitingOnPeople(user)).map(({ id, title, state, updatedAt }) => ({ id, title, state: state as WaitingWork['state'], since: updatedAt }));
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), personNotes: detail => ploeg.personNotes(detail), workItemFacts: id => ploeg.workItemFacts(id), factsSince: async (team, since) => (await ploeg.factsPage({ team, since, limit: 25 })).facts, course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });

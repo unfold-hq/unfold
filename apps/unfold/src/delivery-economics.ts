@@ -22,10 +22,10 @@ export type CleanMerge = { clean: number; merged: number; closed: number; rate: 
 export type TeamEconomics = { team: string; merged: number; settledUsd: number; costPerMergedUsd: number | null; unsettledRuns: number; unknownRuns: number; cleanMerge: CleanMerge };
 /** The typical (median) time of the merged Work Items of a window from their first attempt to their merge: `agentSeconds` while a Run ran, `personSeconds` while no attempt was open, so that only a person could move it. `workItems` is how many could be measured. */
 export type DeliveryPace = { workItems: number; agentSeconds: number | null; personSeconds: number | null };
-/** K2 over merged Work Items and K5 for one window, from Ploeg's delivery facts. Amounts are USD. */
+/** K2 over merged Work Items and K5 for one window, from Ploeg's delivery facts. `undone` is how many of the merged Work Items a later merged pull request took out again. Amounts are USD. */
 export type DeliveryEconomics = {
   demo: false; window: EconomicsWindow; since: string; until: string;
-  merged: number; settledUsd: number; costPerMergedUsd: number | null; sampleTooSmall: boolean; minimumSample: number;
+  merged: number; undone: number; settledUsd: number; costPerMergedUsd: number | null; sampleTooSmall: boolean; minimumSample: number;
   unsettled: { runs: number; usd: number }; unknown: { runs: number }; openSpend: OpenSpend[]; openSpendTruncated: boolean;
   cleanMerge: CleanMerge; pace: DeliveryPace; teams: TeamEconomics[];
   scanned: number; truncated: boolean; runsTruncated: number;
@@ -111,6 +111,12 @@ function medianSeconds(durations: number[]): number | null {
   return Math.round((sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2) / 1000);
 }
 
+/** When a later merged pull request took one of the Work Item's merged pull requests out again, or null while all of them are still in. Only Ploeg's pull requests count; without a merge time the moment Ploeg saw the revert stands in. */
+export function undoneAt(facts: WorkItemFacts, until: number): number | null {
+  const moments = facts.pullRequests.filter(pr => pr.shiftId !== null && pr.mergedAt).flatMap(pr => pr.reverts).map(revert => at(revert.mergedAt ?? revert.detectedAt)).filter((ms): ms is number => ms !== null && ms <= until);
+  return moments.length ? Math.max(...moments) : null;
+}
+
 const rate = (clean: number, merged: number, closed: number): CleanMerge => ({ clean, merged, closed, rate: merged + closed > 0 ? clean / (merged + closed) : null });
 
 /**
@@ -125,7 +131,7 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
   const teamOf = (name: string) => { let entry = teams.get(name); if (!entry) teams.set(name, entry = { merged: 0, settled: 0, unsettled: 0, unknown: 0, clean: 0, prMerged: 0, prClosed: 0 }); return entry; };
   const open: OpenSpend[] = [];
   const paces: { agent: number; person: number }[] = [];
-  let merged = 0, settled = 0, unsettledRuns = 0, unsettledUsd = 0, unknownRuns = 0, runsTruncated = 0, clean = 0, prMerged = 0, prClosed = 0;
+  let merged = 0, undone = 0, settled = 0, unsettledRuns = 0, unsettledUsd = 0, unknownRuns = 0, runsTruncated = 0, clean = 0, prMerged = 0, prClosed = 0;
   for (const item of facts) {
     if (seen.has(item.workItem.id)) continue;
     seen.add(item.workItem.id);
@@ -141,6 +147,7 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
     if (!item.pullRequests.some(pr => within(pr.mergedAt, since, until))) continue;
     const entry = teamOf(team);
     merged++; entry.merged++;
+    if (undoneAt(item, until) !== null) undone++;
     const pace = paceOf(item, since, until);
     if (pace) paces.push(pace);
     if (item.truncated.runs) runsTruncated++;
@@ -156,7 +163,7 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
   const per = (usd: number, count: number) => count >= minimumMergedSample ? rounded(usd / count) : null;
   return {
     demo: false, window, since: new Date(since).toISOString(), until: new Date(until).toISOString(),
-    merged, settledUsd: rounded(settled), costPerMergedUsd: per(settled, merged), sampleTooSmall: merged < minimumMergedSample, minimumSample: minimumMergedSample,
+    merged, undone, settledUsd: rounded(settled), costPerMergedUsd: per(settled, merged), sampleTooSmall: merged < minimumMergedSample, minimumSample: minimumMergedSample,
     unsettled: { runs: unsettledRuns, usd: rounded(unsettledUsd) }, unknown: { runs: unknownRuns },
     openSpend: open.slice(0, economicsListBound), openSpendTruncated: open.length > economicsListBound,
     cleanMerge: rate(clean, prMerged, prClosed),
