@@ -207,6 +207,15 @@ test('an administrator hears that somebody changed the audit trail, and an audit
   assert.match(notices[0].message, /^Record 41 and maybe more are gone\./);
 });
 
+test('after a restore the missing audit records are put down to it and to nobody', async () => {
+  const { view, person, subscribe, pass, notices } = fixture();
+  await subscribe(person('ada'));
+  view.platform = { audit: [{ tenant: 'default', record: 68, gone: true, bySignedCopy: true }], backup: { late: null, restored: { name: 'x', at: '2026-12-24T22:00:00.000Z', restoredAt: at, because: 'asked' } } };
+  await pass(4);
+  assert.deepEqual(notices.map(notice => notice.title).sort(), ['The restore cut off the audit trail', 'Unfold came back from a backup']);
+  assert.match(notices.find(notice => notice.title.startsWith('The restore'))!.message, /records are missing up to record 68\./);
+});
+
 test('a Team at its spend cap is told once, not each time a Run frees some of it, and never with an amount', async () => {
   const { view, person, subscribe, pass, notices } = fixture();
   await subscribe(person('ada'));

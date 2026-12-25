@@ -81,7 +81,8 @@ function channelProblem({ channel, label, reason }: NoticeStanding['silent'][num
   return { id: `${channelKind}${channel}`, title: `Notices through ${label} do not arrive`, body: line(`${label}: ${whyNotSent(reason)}. Whoever relies on it hears nothing. Status says since when.`), route: 'status', again: `Notices through ${label} arrive again` };
 }
 
-function auditProblem(change: AuditChange): PlatformProblem {
+function auditProblem(change: AuditChange, restored: boolean): PlatformProblem {
+  if (restored && change.bySignedCopy) return { id: `audit:${change.tenant}`, title: 'The restore cut off the audit trail', body: line(`Unfold came back from an older backup, so records are missing up to record ${change.record}. The system you send the audit trail to may still have them.`), route: 'settings/admin', again: 'The audit trail checks out again' };
   const what = change.gone ? `Record ${change.record} and maybe more are gone.` : change.bySignedCopy ? `Record ${change.record} does not match its signed copy.` : `Record ${change.record} is not what Unfold wrote.`;
   return { id: `audit:${change.tenant}`, title: 'Somebody changed the audit trail', body: line(`${what} Keep the database as it is and compare it with your backups.`), route: 'settings/admin', again: 'The audit trail checks out again' };
 }
@@ -111,7 +112,7 @@ export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | '
     ...(teams ?? []).map(teamProblem),
     readingProblem(report.reading),
     ...(tools ?? []).map(toolProblem),
-    ...(options.audit ?? []).map(auditProblem),
+    ...(options.audit ?? []).map(change => auditProblem(change, Boolean(options.backup?.restored))),
     ...(options.notices?.silent ?? []).map(channelProblem),
     ...(options.backup ? backupProblems(options.backup, options.now ?? Date.now()) : []),
   ].filter(problem => problem !== null);

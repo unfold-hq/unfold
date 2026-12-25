@@ -144,6 +144,8 @@ For a mistake, a damaged database or an upgrade that an older version cannot und
 2. Set `config.backup.restore` to that name and upgrade the release. Unfold goes back once, however often it starts with the setting there, and keeps the database it replaced as `unfold.sqlite.before-restore` in the data directory for `backup.keepDays`.
 3. Take the setting out. Until then the Administration page asks for it, because on an empty volume a named backup goes before the newest one. Without it, Unfold may go back to the same backup a second time later.
 
+Records of the [audit trail](audit-siem.md) that came after the backup are gone too. With [signed copies in a bucket](audit-siem.md#sign-the-chain-head-and-copy-it-off-the-box), administrators hear up to which record, and the check of the trail keeps saying so until a newer copy goes past that record. The system you send the trail to may still have them.
+
 A backup that is damaged or was made under another store key replaces nothing: Unfold does not start, and the log says why.
 
 ### Before an upgrade
