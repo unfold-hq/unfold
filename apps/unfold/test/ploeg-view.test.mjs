@@ -683,6 +683,19 @@ test('work Ploeg retries later on purpose does not ask anyone to check the worke
   assert.doesNotMatch(box, /No worker has picked this up/);
 });
 
+test('queued work whose last attempts lost the model says what the provider did and what an administrator does', () => {
+  const [held, view] = waitingDetail('queued', 1);
+  const base = detail();
+  const attempt = (id, shiftId, summary) => ({ ...base.runs[1], id, shiftId, outcome: 'failed', failureReason: 'infra_llm', links: [], startedAt: at, finishedAt: at, summary });
+  const box = (cause, count = 1) => decisionBox(detailMarkup({ ...held, item: { ...held.item, infraFailures: count, nextEligibleAt: '2026-09-20T11:00:00Z' }, runs: Array.from({ length: count }, (_, index) => attempt(String(30 - index), String(9 - index), `openhands stopped before it was done, because its last model call failed: ${cause}`)) }, view));
+  const refused = box("the model provider refused the gateway's credential", 2);
+  assert.match(refused, /The last 2 attempts failed\. Cause: the model provider refused the model gateway’s key\. Ploeg retries it automatically\. Put a working key of the provider in the model gateway\./);
+  assert.match(refused, /Ploeg tries this again after/);
+  assert.match(refused, /Tell whoever manages the model gateway, if that is not you\. To start it at once after the repair, take the task off the Team in Vikunja and assign it again\./);
+  assert.doesNotMatch(refused, /Nothing is needed now/);
+  assert.match(box('the model provider is unavailable'), /The last attempt failed\. Cause: the model provider has an outage\.[^]*Nothing is needed now/);
+});
+
 test('a writer that changed nothing shows its own Run as the reason and points at the task', () => {
   const base = detail();
   const shift = { ...base.shifts[0], id: '8', round: 2, closeReason: 'nothing_changed' };

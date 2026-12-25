@@ -197,6 +197,25 @@ test('a Run the gateway stopped at a shared budget reads as a spent shared budge
   assert.match(runFailureText(run).reason, /shared LiteLLM budget is spent/);
 });
 
+test('a Run that lost its model names what the provider did and who can repair it', () => {
+  const lost = cause => runFailure({ failureReason: 'infra_llm', summary: `openhands stopped before it was done, because its last model call failed: ${cause}` });
+  const refused = lost("the model provider refused the gateway's credential");
+  assert.deepEqual([refused.label, refused.key, refused.infra, refused.waitsForPerson], ['The model provider refused the model gateway’s key', 'infra_llm', true, true]);
+  assert.equal(failureNote(refused), 'Cause: the model provider refused the model gateway’s key. Ploeg retries it automatically. Put a working key of the provider in the model gateway. The old one was revoked, expired or lost its access.');
+  assert.equal(lost("the model provider's quota or credit is used up").next, 'Add credit or raise the limit at the model provider.');
+  assert.equal(lost('the model gateway or provider is rate limiting').waitsForPerson, undefined, 'a limit passes by itself');
+  assert.equal(lost('something Ploeg learned to say later'), failureReason('infra_llm'));
+  assert.equal(runFailure({ failureReason: 'infra_llm', summary: '' }), failureReason('infra_llm'));
+});
+
+test('a Run whose last model call ran into its budget or a removed model says so', () => {
+  const failed = cause => runFailure({ failureReason: 'agent_error', summary: `openhands stopped before it was done, because its last model call failed: ${cause}` });
+  assert.equal(failed("the Run's own model budget is spent").label, 'The Run spent its model allowance');
+  const gone = failed("the model is not available to the Run's key");
+  assert.deepEqual([gone.label, gone.infra], ['The model is not available any more', false]);
+  assert.match(gone.retryCaution, /ends the same way/);
+});
+
 test('checkpoint phases read as what the Run did', () => {
   assert.equal(checkpointPhase('pr_opened').label, 'Opened a pull request');
   assert.equal(checkpointPhase('branch_created').label, 'Created the branch');

@@ -39,6 +39,12 @@ test('a Run that worked or works after the failures proves the way is open again
   assert.equal(starts({ running: [run('3', 20, '', 'running')], finished: failures }).state, 'down', 'a Run from before the failures proves nothing');
 });
 
+test('a Team that lost its model names what the provider did', () => {
+  const summary = "openhands stopped before it was done, because its last model call failed: the model provider refused the gateway's credential";
+  const found = teamStarts({ team: 'delivery', running: [], finished: [run('2', 1, 'infra_llm'), run('1', 3, 'infra_llm')], waiting: [], summary, now });
+  assert.deepEqual([found.state, found.reason, found.next], ['down', 'The model provider refused the model gateway’s key. The last 2 Runs failed, and none has worked since.', 'Put a working key of the provider in the model gateway. The old one was revoked, expired or lost its access.']);
+});
+
 test('work that waits while nothing ran for ten minutes means that no worker starts', () => {
   const waiting = [{ id: '7', title: 'Fix the total', seconds: 1500 }, { id: '8', title: 'New', seconds: 30 }];
   const found = starts({ waiting });

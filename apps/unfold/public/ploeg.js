@@ -983,6 +983,15 @@ function failedStarts(detail) {
   return { count: failed.length, note: `${failed.length === 1 ? 'The last attempt failed' : `${failed.length} attempts failed`}. ${failureNote(runFailure(failed[0]))}` };
 }
 
+function failedAttempts(detail) {
+  const finished = detail.runs.filter(run => run.state === 'finished').sort(newestFirst);
+  const other = finished.findIndex(run => !runFailure(run)?.infra);
+  const count = Math.max(other < 0 ? finished.length : other, 0);
+  if (!count || !(detail.item.infraFailures > 0)) return { count: 0, note: '', waitsForPerson: false };
+  const failure = runFailure(finished[0]);
+  return { count, waitsForPerson: Boolean(failure.waitsForPerson), note: `${count === 1 ? 'The last attempt failed' : `The last ${count} attempts failed`}. ${failureNote(failure)}` };
+}
+
 function blockerList(blockers) {
   const rows = blockers.map(blocker => {
     const title = escape(blocker.title || blocker.externalId);
@@ -1043,10 +1052,13 @@ function statusBox(detail, model) {
   if (item.state === 'queued' || item.state === 'ingested') {
     const blockers = blockersOf(item);
     const blocked = blockers.length ? `It starts when ${blockers.length === 1 ? 'this task is' : 'these tasks are'} done in ${trackerName(item.provider) || 'the tracker'}:` : '';
-    const later = item.nextEligibleAt && Date.parse(item.nextEligibleAt) > model.now ? `<p>${escape('Ploeg retries it after')} ${ui.timeAt(item.nextEligibleAt)} ${escape('(infrastructure backoff).')}</p>` : '';
-    const infra = amount(item.infraFailures) && item.infraFailures > 0 ? `<p>${escape(`${plural(item.infraFailures, 'infrastructure failure')} so far. These do not count against the agent’s attempts.`)}</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : blocked || (placeWord(item) ? `${placeWord(item)}.` : `It starts when a worker of the Team is free.${heldByTracker(item) ? ' The tracker sets its priority.' : ''}`))}${blocked ? '' : placeReason(item, workItemLink) ? ` ${placeReason(item, workItemLink)}` : ''}</p>${blockerList(blockers)}${later}${infra}</div>${whatYouCanDo(`<p>${escape(blocked ? 'Nothing is needed now. To start it sooner, remove the dependency in the tracker; Ploeg reads it again within a few minutes.' : `${slow || 'Nothing is needed now.'}${placeWord(item) ? ` ${placeAdvice(item)}` : heldByTracker(item) ? ' To change its priority, change it in the tracker; Unfold never re-ranks work.' : ''}`.trim())}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite), correct: correctButton(detail, viewerOf(model), { size: 'md', busy: Boolean(model.writeBusy) }) })}`;
-    return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Waiting for another task' : 'Waiting to start', icon: blocked ? 'clock' : 'circle-dashed', tone: slow ? 'attention' : '', level: 3, body });
+    const failed = failedAttempts(detail);
+    const alarming = Boolean(slow) || failed.waitsForPerson || failed.count >= repeatedFailures;
+    const retries = !blocked && item.nextEligibleAt && Date.parse(item.nextEligibleAt) > model.now ? `Ploeg tries this again after ${ui.timeAt(item.nextEligibleAt)}.` : '';
+    const sooner = retries && failed.count && heldByTracker(item) ? ` To start it at once after the repair, take the task off the Team in ${trackerName(item.provider) || 'its tracker'} and assign it again.` : '';
+    const infra = failed.note ? `<p>${escape(failed.note)}</p>` : amount(item.infraFailures) && item.infraFailures > 0 ? `<p>${escape(`${plural(item.infraFailures, 'infrastructure failure')} so far. These do not count against the agent’s attempts.`)}</p>` : '';
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${retries || escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : blocked || (placeWord(item) ? `${placeWord(item)}.` : `It starts when a worker of the Team is free.${heldByTracker(item) ? ' The tracker sets its priority.' : ''}`))}${blocked || retries ? '' : placeReason(item, workItemLink) ? ` ${placeReason(item, workItemLink)}` : ''}</p>${blockerList(blockers)}${infra}</div>${whatYouCanDo(`<p>${escape(blocked ? 'Nothing is needed now. To start it sooner, remove the dependency in the tracker; Ploeg reads it again within a few minutes.' : `${slow || (failed.waitsForPerson ? 'Tell whoever manages the model gateway, if that is not you.' : alarming ? '' : 'Nothing is needed now.')}${sooner}${placeWord(item) ? ` ${placeAdvice(item)}` : heldByTracker(item) ? ' To change its priority, change it in the tracker; Unfold never re-ranks work.' : ''}`.trim())}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite), correct: correctButton(detail, viewerOf(model), { size: 'md', busy: Boolean(model.writeBusy) }) })}`;
+    return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Waiting for another task' : 'Waiting to start', icon: blocked ? 'clock' : 'circle-dashed', tone: alarming ? 'attention' : '', level: 3, body });
   }
   if (item.state === 'done' && displayState(item, detail.events) === 'rejected') {
     const rejected = detail.events.find(entry => entry.action === 'work_item.rejected');
