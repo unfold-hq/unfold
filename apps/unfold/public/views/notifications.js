@@ -3,7 +3,7 @@ import { api } from '../core/api.js';
 import { escape, renderHtml, notify } from '../core/dom.js';
 import { badge, button, callout, emptyState, skeleton, table, timeAt } from '../core/ui.js';
 import { failureCallout, failureOf } from '../core/failure.js';
-import { proposedTriggers } from '../core/push-offer.js';
+import { offeredTo, proposedTriggers } from '../core/push-offer.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 
@@ -13,6 +13,7 @@ onForget(() => Object.assign(view, { data: null, error: null, busy: '' }));
 const path = '/api/me/notifications';
 const stateWords = { pending: ['Waiting', 'attention'], delivered: ['Sent', 'success'], dead: ['Gave up', 'danger'], dropped: ['Not sent', 'neutral'] };
 const reasonWords = { moved_on: 'Handled before it was sent', not_chosen: 'You turned it off', channel_off: 'This channel was off for you', too_old: 'Waited more than 24 hours' };
+const triggerHints = { report: 'at once when it stops them, otherwise at most one notice a day. Only administrators are told, never about their own report' };
 const channelHelp = {
   ntfy: 'Install the ntfy app on your phone and open this page there. On Android, Open in the ntfy app subscribes you. On iPhone, add the server and the topic below in the app. Anyone who knows the topic can read it, so keep it to yourself; get a new one if it leaked.',
   'web-push': 'Notices arrive in this browser even when Unfold is closed. On iPhone and iPad, add Unfold to the Home Screen first.',
@@ -47,6 +48,7 @@ export function preferencesFrom(data, channelIds, triggerIds) {
     channels: channelIds.filter(id => data[`channel.${id}`] === 'on'),
     triggers: triggerIds.filter(id => data[`trigger.${id}`] === 'on'),
     handedOff: data.handedOff === 'on',
+    reports: data.reports === 'on',
     quietHours: quiet ? { start: data.quietStart, end: data.quietEnd, timeZone: data.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone } : null,
   };
 }
@@ -88,17 +90,17 @@ function channelBlock(channel) {
 
 function form(data) {
   const chosen = data.preferences;
-  const moments = proposedTriggers(chosen);
+  const moments = proposedTriggers(chosen, offeredTo(data));
   const zone = chosen.quietHours?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const channels = data.channels.map(channel => check(`channel.${channel.id}`, channel.label, chosen.channels.includes(channel.id), channel.available ? '' : 'not configured', !channel.available)).join('');
-  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id))).join('') + check('handedOff', 'Notify me about work I started or handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready. This covers work from Unfold, your editor and Claude or ChatGPT, also what they start for you, not a task you assign in the tracker itself: the moments above tell you about those');
+  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id), triggerHints[trigger.id])).join('') + check('handedOff', 'Notify me about work I started or handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready. This covers work from Unfold, your editor and Claude or ChatGPT, also what they start for you, not a task you assign in the tracker itself: the moments above tell you about those') + check('reports', 'Notify me about what I reported', chosen.reports !== false, 'when somebody answers or closes it, and when the work on it is over so you can check whether it is there');
   const quiet = chosen.quietHours;
   return `<form data-form="notify-preferences" class="settings-rows">
 <fieldset><legend class="settings-row-label">Send to</legend>${channels}</fieldset>
 <fieldset><legend class="settings-row-label">Tell me when</legend><p class="meta">For all work of your Teams. Everyone in a Team who ticks a moment is told.</p>${triggers}</fieldset>
 <fieldset><legend class="settings-row-label">Quiet hours</legend>${check('quiet', 'Hold notices during quiet hours, then send what still waits', Boolean(quiet))}
 <div class="flag-rule-grid"><div class="field"><label class="field-label" for="notify-quiet-start">From</label><input id="notify-quiet-start" name="quietStart" type="time" value="${escape(quiet?.start ?? '22:00')}"></div><div class="field"><label class="field-label" for="notify-quiet-end">Until</label><input id="notify-quiet-end" name="quietEnd" type="time" value="${escape(quiet?.end ?? '07:00')}"></div><div class="field"><label class="field-label" for="notify-zone">Time zone</label><input id="notify-zone" name="timeZone" type="text" autocomplete="off" value="${escape(zone)}"></div></div></fieldset>
-<p class="meta">A notice names the Work Item's number, title and Team and links to it. It never carries a price, spend, note or question text.</p>
+<p class="meta">A notice names the Work Item's number, title and Team, or the title of a report, and links to it. It never carries a price, spend, note, answer or question text.</p>
 <div class="flag-actions">${button({ type: 'submit', label: 'Save', variant: 'primary', size: 'sm' })}${button({ label: 'Send a test notice', size: 'sm', action: 'notify-test' })}${button({ label: 'Turn everything off', size: 'sm', variant: 'danger-ghost', action: 'notify-forget' })}</div>
 </form>`;
 }
@@ -126,7 +128,7 @@ function render() {
   else {
     const demo = data.demo ? callout({ tone: 'neutral', title: 'This is the demo', body: '<p>The demo saves your choices but sends no notifications.</p>' }) : '';
     const noTeam = data.readsNoTeam ? callout({ tone: 'attention', title: 'You are in no Team yet, so you get no notices about work', body: '<p>Notices about work go to the people in its Team. Ask an administrator to add you to one. What you choose here is kept and starts working then.</p>' }) : '';
-    content = `${demo}${noTeam}<section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off unless you turn that off.</p></div></header><div class="card-body">${form(data)}</div></section>
+    content = `${demo}${noTeam}<section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off and what you reported, unless you turn that off.</p></div></header><div class="card-body">${form(data)}</div></section>
 <section class="card settings-card" aria-labelledby="notify-channels"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-channels">Channels</h2></div></header><div class="card-body settings-rows">${data.channels.map(channelBlock).join('')}</div></section>
 <section class="card settings-card" aria-labelledby="notify-recent"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-recent">Recent</h2></div></header><div class="card-body">${recentNotices(data.recent)}</div></section>`;
   }

@@ -6,6 +6,11 @@ export const phoneQuery = '(max-width: 719.98px)';
 /** The moments the offer turns on: a Work Item needs you, a question or tool permission waits for you, and a pull request is ready for review. */
 export const offeredTriggers = Object.freeze(['needs_you', 'question', 'review']);
 
+/** The offered moments for this person: an administrator, who alone can choose it, also hears when somebody is stuck and reported it. */
+export function offeredTo(data) {
+  return [...offeredTriggers, ...(data?.triggers?.some(trigger => trigger.id === 'report') ? ['report'] : [])];
+}
+
 /** Whether this screen has the phone layout. */
 export function phoneSized(scope = globalThis) {
   try { return Boolean(scope.matchMedia?.(phoneQuery).matches); } catch { return false; }
@@ -29,19 +34,19 @@ export function pushOffer({ phone, answered, data, pushReady, permission }) {
   return 'settings';
 }
 
-/** The preferences after accepting the offer: Web Push added to the chosen channels and the offered moments to the chosen triggers. */
-export function acceptedPreferences(preferences = {}) {
+/** The preferences after accepting an offer: Web Push added to the chosen channels and `moments` to the chosen triggers. */
+export function acceptedPreferences(preferences = {}, moments = offeredTriggers) {
   const union = (list, extra) => [...new Set([...(list ?? []), ...extra])];
-  return { channels: union(preferences.channels, ['web-push']), triggers: union(preferences.triggers, offeredTriggers), handedOff: preferences.handedOff !== false, quietHours: preferences.quietHours ?? null };
+  return { channels: union(preferences.channels, ['web-push']), triggers: union(preferences.triggers, moments), handedOff: preferences.handedOff !== false, reports: preferences.reports !== false, quietHours: preferences.quietHours ?? null };
 }
 
 /**
  * The moments the Notifications page shows ticked: the ones a person chose, or the offered ones while they chose
  * neither a channel nor a moment. Nothing is sent before they save a channel.
  */
-export function proposedTriggers(preferences = {}) {
+export function proposedTriggers(preferences = {}, moments = offeredTriggers) {
   const chosen = preferences.triggers ?? [];
-  return chosen.length || (preferences.channels ?? []).length ? chosen : [...offeredTriggers];
+  return chosen.length || (preferences.channels ?? []).length ? chosen : [...moments];
 }
 
 /** The offer as Now shows it: what it sends, in plain words, a button that does it, and **Not now**. */
@@ -56,4 +61,20 @@ export function pushOfferMarkup(kind, { busy = false } = {}) {
     body: `<p>A notice when work needs you or asks you a question, and when a pull request is ready for your review. Tapping a notice opens the Work Item or session it is about. ${how} Change it any time under Settings › Notifications.</p>`,
     actions: [accept, button({ label: 'Not now', variant: 'ghost', size: 'sm', action: 'now-push-dismiss', disabled: busy })],
   })}</section>`;
+}
+
+/**
+ * The offer to somebody who follows their own reports to be told about them, so they need not come back to look: `push`
+ * turns it on in this browser, `settings` opens the Notifications page. Empty when there is nothing to offer. `refused`
+ * says that this browser tried and could not.
+ * @param {'push' | 'settings' | null} kind
+ * @param {{ refused?: boolean }} [options]
+ */
+export function reportOfferMarkup(kind, { refused = false } = {}) {
+  if (!kind) return '';
+  const accept = kind === 'push'
+    ? button({ label: 'Tell me here', icon: 'bell', size: 'sm', action: 'report-tell' })
+    : button({ label: 'Choose how', icon: 'bell', size: 'sm', action: 'report-tell-settings' });
+  const offer = refused ? 'This browser cannot get messages now. Another browser, your phone or a chat app may.' : 'Get a message when your report is answered or done, also when Unfold is closed.';
+  return `<p class="report-tell"><span>${offer}</span>${accept}</p>`;
 }

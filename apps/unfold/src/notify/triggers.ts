@@ -5,11 +5,11 @@ import { brokenConnectionWords } from '../../public/core/connection-words.js';
 import type { BrokenConnection } from '../broken-connections.ts';
 
 /** What can notify a person. */
-export const triggerIds = ['needs_you', 'question', 'review', 'sign_off', 'budget'] as const;
+export const triggerIds = ['needs_you', 'question', 'review', 'sign_off', 'budget', 'report'] as const;
 export type TriggerId = typeof triggerIds[number];
 
-/** One trigger as the Notifications page lists it, with where Unfold detects it. */
-export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string };
+/** One trigger as the Notifications page lists it, with where Unfold detects it. `role` names who alone may choose it. */
+export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string; role?: 'admin' };
 
 /** Every trigger, in the order the Notifications page lists them. */
 export const triggers: readonly TriggerSpec[] = [
@@ -18,28 +18,36 @@ export const triggers: readonly TriggerSpec[] = [
   { id: 'review', label: 'A pull request is ready for review', detectedFrom: 'Ploeg audit action work_item.awaiting_review' },
   { id: 'sign_off', label: 'A Client Sign-off was recorded', detectedFrom: 'Unfold\'s Client Sign-off store' },
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },
+  { id: 'report', label: 'Somebody is stuck and reported it, or a report waits longer than a day', detectedFrom: 'the reports no tracker holds, which administrators answer on the Reports page', role: 'admin' },
 ];
 
 /** The Work Item states in which a notice of a trigger is still true. A trigger that is not here tells what happened, which stays true. */
 export const waitingStates: Readonly<Partial<Record<TriggerId | 'test', readonly string[]>>> = { needs_you: ['needs_human', 'stale'], question: ['needs_human', 'stale'], review: ['awaiting_review'] };
-/** The triggers that interrupt a person: agents have stopped until somebody answers. The others can wait until the person looks. */
-export const interrupts: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question']);
+const interruptingTriggers: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question']);
+/** Whether a notice interrupts a person: agents, or a colleague, have stopped until somebody answers. The others can wait until the person looks. */
+export const interrupts = (message: Pick<NotificationMessage, 'trigger' | 'urgent'>): boolean => message.urgent === true || interruptingTriggers.has(message.trigger);
 
 /** Whether `value` names a trigger. */
 export function isTrigger(value: unknown): value is TriggerId { return typeof value === 'string' && (triggerIds as readonly string[]).includes(value); }
 
-/** What a notice is about when a channel may offer an action on it: a tool-permission request of a person's own session. */
-export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: string };
+/**
+ * What a notice is about when it is no Work Item: a tool-permission request of a person's own session, which a channel
+ * may offer an action on, a report that waits for an administrator, all of those that wait too long, or news about the
+ * person's own report.
+ */
+export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: string } | { kind: 'report'; id: string } | { kind: 'late-reports' } | { kind: 'own-report'; id: string; news: string };
 /**
  * What a channel sends: a headline, one line of body, where a click goes, a tag that collapses repeats of the same
  * notice, and optionally what it is about, for a channel that offers an action on it. `route` is the workbench hash
  * route without its `#` that shows the decision the notice is about; `url` is that route under the configured base URL,
  * or null without one. A notice queued before `route` existed has none. `about` is `handed_off` when the notice goes
- * to the person who handed the Work Item off, under their "work I handed off" choice instead of the trigger.
+ * to the person who handed the Work Item off, under their "work I handed off" choice instead of the trigger, and
+ * `own_report` when it goes to the person who made the report, under their "what I reported" choice. `urgent` marks a
+ * notice that interrupts although its trigger usually does not.
  * `workItemId` names the Work Item whose state the notice is about, and `connection` the forge or tracker that stopped
  * working, for a notice that is only true while it waits.
  */
-export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off'; task?: NoticeTask; workItemId?: string; connection?: string };
+export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off' | 'own_report'; urgent?: true; task?: NoticeTask; workItemId?: string; connection?: string };
 
 /** The tracker task a Work Item came from, as a notice carries it: how to name it (`ClickUp #86c0abc12`), the label of its link (`Open in ClickUp`) and its web address. */
 export type NoticeTask = { mention: string; label: string; url: string | null };
@@ -47,7 +55,7 @@ export type NoticeTask = { mention: string; label: string; url: string | null };
 /** The Work Item facts a notice may carry. */
 export type NoticeWorkItem = { id: string; title: string; team?: string; provider?: string; externalId?: string; url?: string };
 
-const headlines: Record<Exclude<TriggerId, 'budget'>, string> = {
+const headlines: Record<Exclude<TriggerId, 'budget' | 'report'>, string> = {
   needs_you: 'A Work Item needs you',
   question: 'A question waits for you',
   review: 'A pull request is ready for review',
@@ -61,7 +69,8 @@ export function noticeTitle(title: string): string {
 }
 
 const link = (baseUrl: string | undefined, hash: string) => baseUrl ? `${baseUrl.replace(/\/+$/, '')}/#${hash}` : null;
-const routed = (baseUrl: string | undefined, route: string) => ({ url: link(baseUrl, route), route });
+/** Where a click on a notice goes: a workbench route, and its address when Unfold knows its own. */
+export const routed = (baseUrl: string | undefined, route: string) => ({ url: link(baseUrl, route), route });
 
 /** The workbench route of a Work Item's page, whose decision box holds its question, its review checklist or why it needs a person. */
 export const workItemRoute = (id: string) => `work/${encodeURIComponent(id)}`;
@@ -83,7 +92,7 @@ export function sameOriginLink(message: Pick<NotificationMessage, 'url' | 'route
  * and, for work a tracker holds, the task's name and link. A budget notice names the share used, never an amount.
  * Nothing else from the Work Item is carried.
  */
-export function workItemMessage(trigger: TriggerId, workItem: NoticeWorkItem, baseUrl?: string, share?: number): NotificationMessage {
+export function workItemMessage(trigger: Exclude<TriggerId, 'report'>, workItem: NoticeWorkItem, baseUrl?: string, share?: number): NotificationMessage {
   const title = trigger === 'budget' ? `A Work Item used ${Math.round((share ?? 1) * 100)} % of its budget` : headlines[trigger];
   const name = noticeTitle(workItem.title);
   const task = noticeTask(workItem);
@@ -145,12 +154,12 @@ export const maxSummarised = 5;
  * themselves, those that stopped agents first. It opens Now, which lists them all.
  */
 export function summaryMessage(messages: readonly NotificationMessage[], baseUrl?: string): NotificationMessage {
-  const ordered = [...messages].sort((a, b) => Number(interrupts.has(b.trigger)) - Number(interrupts.has(a.trigger)));
+  const ordered = [...messages].sort((a, b) => Number(interrupts(b)) - Number(interrupts(a)));
   const of = (...triggers: string[]) => messages.filter(message => triggers.includes(message.trigger)).length;
-  const counts = [...counted(of('question'), 'question', 'questions'), ...counted(of('needs_you'), 'needs you', 'need you'), ...counted(of('review'), 'pull request to review', 'pull requests to review'), ...counted(of('sign_off', 'budget'), 'other notice', 'other notices')].join(' · ');
+  const counts = [...counted(of('question'), 'question', 'questions'), ...counted(of('needs_you'), 'needs you', 'need you'), ...counted(of('review'), 'pull request to review', 'pull requests to review'), ...counted(of('sign_off', 'budget'), 'other notice', 'other notices'), ...counted(of('report'), 'about a report', 'about reports')].join(' · ');
   const more = ordered.length - maxSummarised;
   return {
-    trigger: ordered.some(message => interrupts.has(message.trigger)) ? 'needs_you' : 'review', title: `${messages.length} notices from your quiet hours`,
+    trigger: ordered.some(interrupts) ? 'needs_you' : 'review', title: `${messages.length} notices from your quiet hours`,
     body: [counts, ...ordered.slice(0, maxSummarised).map(message => message.body), ...(more > 0 ? [`and ${more} more`] : [])].join('\n'), ...routed(baseUrl, 'now'), tag: 'summary',
   };
 }

@@ -24,7 +24,7 @@ import { reportsCard } from '../core/report-desk.js';
 import { onReportUpdates } from '../core/report-follow.js';
 import { permissionsChangedEvent } from '../core/linked-permissions.js';
 import { taskStandings } from '../handoff.js';
-import { acceptedPreferences, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
+import { acceptedPreferences, offeredTo, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, subscribeBrowser } from './notifications.js';
 import { startWorkButton } from './start-work.js';
 import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
@@ -62,7 +62,7 @@ async function acceptOffer() {
   try {
     const subscribed = await subscribeBrowser(push.publicKey);
     if (!subscribed) { answerOffer('declined'); notify('Your phone did not allow notifications. You can turn them on later under Settings › Notifications.', true); return; }
-    offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences)) });
+    offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, offeredTo(subscribed))) });
     answerOffer('accepted');
     notify('This phone now tells you when work needs you and when a pull request is ready for review.');
   } catch (error) { notify(error.message, true); }

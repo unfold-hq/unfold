@@ -8464,7 +8464,7 @@ paths:
       tags: [Notifications]
       operationId: setNotificationPreferences
       summary: 'Replace the person''s channels, triggers and quiet hours'
-      description: '400 `notify_preferences`, `notify_channel`, `notify_trigger`, `notify_quiet_hours` or `notify_time_zone`; 404 `notifications_off` while the flag is off for the person. Turning ntfy on creates the person''s topic.'
+      description: '400 `notify_preferences`, `notify_channel`, `notify_trigger`, `notify_quiet_hours`, `notify_time_zone`, `notify_handed_off` or `notify_reports`; 404 `notifications_off` while the flag is off for the person. Turning ntfy on creates the person''s topic.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -8479,6 +8479,7 @@ paths:
                 channels: { type: array, items: { type: string } }
                 triggers: { type: array, items: { type: string } }
                 handedOff: { type: boolean, description: 'Notices about work the person handed off; on unless false.' }
+                reports: { type: boolean, description: 'Notices about what the person reported; on unless false.' }
                 quietHours:
                   oneOf:
                     - type: 'null'
@@ -11099,7 +11100,7 @@ components:
               demo: { type: boolean }
               triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string } } } }
               readsNoTeam: { type: boolean, description: 'True for a person in no Team, whom no Work Item can tell anything.' }
-              preferences: { type: object, properties: { channels: { type: array, items: { type: string } }, triggers: { type: array, items: { type: string } }, quietHours: {}, handedOff: { type: boolean, const: false } } }
+              preferences: { type: object, properties: { channels: { type: array, items: { type: string } }, triggers: { type: array, items: { type: string } }, quietHours: {}, handedOff: { type: boolean, const: false }, reports: { type: boolean, const: false } } }
               channels: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, available: { type: boolean } } } }
               recent: { type: array, items: { type: object } }
               result: {}

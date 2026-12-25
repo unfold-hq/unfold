@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Store } from '../store.ts';
-import { followsHandedOff, noPreferences, type Preferences } from './preferences.ts';
+import { followsHandedOff, followsReports, noPreferences, type Preferences } from './preferences.ts';
 import type { NotificationMessage } from './triggers.ts';
 import { JobQueue } from '../jobs/queue.ts';
 
@@ -60,11 +60,11 @@ export class NotifyStore {
   setPreferences(userId: string, preferences: Preferences, at: string): void {
     this.db.prepare('INSERT INTO notify_preferences(user_id,body,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at').run(userId, JSON.stringify(preferences), at);
   }
-  /** The people who chose at least one channel and at least one trigger or notices about the work they handed off. */
+  /** The people who chose at least one channel and at least one trigger, or notices about the work they handed off or what they reported. */
   subscribers(): { userId: string; preferences: Preferences }[] {
     return (this.db.prepare('SELECT user_id, body FROM notify_preferences ORDER BY user_id').all() as { user_id: string; body: string }[])
       .map(row => ({ userId: row.user_id, preferences: JSON.parse(row.body) as Preferences }))
-      .filter(row => row.preferences.channels.length > 0 && (row.preferences.triggers.length > 0 || followsHandedOff(row.preferences)));
+      .filter(row => row.preferences.channels.length > 0 && (row.preferences.triggers.length > 0 || followsHandedOff(row.preferences) || followsReports(row.preferences)));
   }
 
   /** What a handed-off Work Item last notified about: `needs_you` or `review`, until a Run finishes or it moves on. */

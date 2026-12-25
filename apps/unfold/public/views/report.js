@@ -1,5 +1,5 @@
 import { state } from '../core/state.js';
-import { $, announce, escape } from '../core/dom.js';
+import { $, announce, escape, notify } from '../core/dom.js';
 import { badge, button, iconButton, segmented, timeAgo } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { isMac, isTyping, keyLabel, singleKeyAllowed } from '../core/keys.js';
@@ -10,6 +10,8 @@ import { api, uploadRefusal } from '../core/api.js';
 import { createAnnotation, markAround, markFrom, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
 import { screenFields } from '../core/insight.js';
 import { parseHash } from '../core/route.js';
+import { acceptedPreferences, pushOffer, reportOfferMarkup } from '../core/push-offer.js';
+import { pushSupported, subscribeBrowser } from './notifications.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 
 export const kinds = Object.freeze({
@@ -681,9 +683,10 @@ function copyForClaudeCode(report, size = 'sm') {
  * is set, a box to add details that lands on the issue or, without a tracker, with the administrators of this Unfold.
  * Once its work ended the person says whether it is there now.
  * @param {Record<string, any>} report
- * @param {{ reply?: boolean }} [options]
+ * `chosen` is the id of the report a notice led to; its row is marked.
+ * @param {{ reply?: boolean, chosen?: string }} [options]
  */
-export function followRow(report, { reply = false } = {}) {
+export function followRow(report, { reply = false, chosen = '' } = {}) {
   const [glyph, tone] = stageLooks[report.stage] ?? stageLooks.kept;
   const title = report.url ? link(report.url, report.title) : escape(report.title);
   const proof = [
@@ -701,7 +704,7 @@ export function followRow(report, { reply = false } = {}) {
   const settles = reply && report.here && !report.closed && (ended || !report.work || report.work.ended);
   const verdict = settles ? button({ label: ended ? 'Yes, it is there' : 'No longer needed', icon: 'check', size: 'xs', variant: ended ? 'primary' : 'ghost', action: 'report-settle', data: { id: report.id } }) : '';
   const box = reply && (report.here || (report.status === 'filed' && report.url)) ? `<details class="report-reply"${open ? ' open' : ''}><summary>${summary}</summary><form data-form="report-reply" data-id="${escape(report.id)}" novalidate><label class="app-visually-hidden" for="report-reply-${escape(report.id)}">Your reply on “${escape(report.title)}”</label><textarea id="report-reply-${escape(report.id)}" name="text" rows="3" maxlength="4000" placeholder="${ended ? 'What is still missing?' : 'What else should the team know?'}"></textarea><div class="report-reply-row"><small>${report.here ? 'The administrators of this Unfold read it.' : 'Posted on the issue under your name.'}</small>${button({ label: 'Send', icon: 'send', size: 'xs', variant: 'primary', type: 'submit' })}</div><p class="field-error" data-reply-error role="alert" hidden></p></form></details>` : '';
-  return `<li class="report-follow${report.unread ? ' is-new' : ''}" data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${verdict}${copyForClaudeCode(report, 'xs')}</div>` : ''}${box}</li>`;
+  return `<li class="report-follow${report.unread ? ' is-new' : ''}"${report.id === chosen ? ' data-chosen tabindex="-1"' : ''} data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${verdict}${copyForClaudeCode(report, 'xs')}</div>` : ''}${box}</li>`;
 }
 
 async function recentReports(skip) {
@@ -726,7 +729,8 @@ async function showOutcome(form, outcome) {
   body.classList.add('is-done');
   form.closest('dialog')?.classList.add('is-done');
   const heading = filed ? (outcome.joined ? 'Thanks, you’re on it too' : 'Thanks, it’s filed') : 'Thanks, it’s saved';
-  body.innerHTML = `<div class="report-outcome" role="status">${icon(filed ? 'check-circle' : 'clock')}<h3>${heading}</h3><p>${lead}</p>${outcome.acknowledgement ? `<p class="report-acknowledgement">${escape(outcome.acknowledgement)}</p>` : ''}${outcome.id ? `<div class="report-claude">${copyForClaudeCode({ id: outcome.id })}<small>Paste it in your own Claude Code. It reads this report and your marks through Unfold’s tools.</small></div>` : ''}</div>`;
+  body.innerHTML = `<div class="report-outcome" role="status">${icon(filed ? 'check-circle' : 'clock')}<h3>${heading}</h3><p>${lead}</p>${outcome.acknowledgement ? `<p class="report-acknowledgement">${escape(outcome.acknowledgement)}</p>` : ''}${outcome.id ? `<div class="report-claude">${copyForClaudeCode({ id: outcome.id })}<small>Paste it in your own Claude Code. It reads this report and your marks through Unfold’s tools.</small></div>` : ''}<div data-report-offer></div></div>`;
+  void offerToTell(body);
   const actions = filed ? `${button({ label: 'Copy link', icon: 'copy', action: 'report-copy-link', data: { url: outcome.url } })}${button({ label: 'Open issue', href: outcome.url, external: true })}` : '';
   form.querySelector('.dialog-footer').innerHTML = `${actions}${button({ label: 'Done', variant: 'primary', action: 'close-dialog', autofocus: true })}`;
   form.querySelector('.dialog-footer [data-action="close-dialog"]')?.focus();
@@ -734,8 +738,8 @@ async function showOutcome(form, outcome) {
   if (recent && body.isConnected) body.insertAdjacentHTML('beforeend', recent);
 }
 
-/** Shows the person's own reports in the dialog: where each stands, the proof, the team's comments and a reply box. */
-export async function openMine() {
+/** Shows the person's own reports in the dialog: where each stands, the proof, the team's comments and a reply box. `id` names the one to go to. */
+export async function openMine(id = '') {
   const dialog = $('#report-dialog');
   if (!dialog || !state.bootstrap) return;
   const form = dialog.querySelector('form[data-form="report"]');
@@ -755,12 +759,43 @@ export async function openMine() {
     if (!holder.isConnected) return;
     const reports = data.reports ?? [];
     holder.innerHTML = reports.length
-      ? `<p class="report-mine-lead">Your last ${reports.length === 1 ? 'report' : `${reports.length} reports`} and what happened with ${reports.length === 1 ? 'it' : 'them'}.</p><ul class="report-follows">${reports.map(report => followRow(report, { reply: true })).join('')}</ul>`
+      ? `<p class="report-mine-lead">Your last ${reports.length === 1 ? 'report' : `${reports.length} reports`} and what happened with ${reports.length === 1 ? 'it' : 'them'}.</p><ul class="report-follows">${reports.map(report => followRow(report, { reply: true, chosen: id })).join('')}</ul><div data-report-offer></div>`
       : `<p class="report-mine-lead">You have not reported anything yet. When you do, you follow it here: the answers, the work and whether it is there.</p>`;
+    const row = holder.querySelector('[data-chosen]');
+    row?.scrollIntoView({ block: 'start' });
+    row?.focus({ preventScroll: true });
+    void offerToTell(holder);
     await markReportsSeen().catch(() => {});
   } catch (problem) {
     if (holder.isConnected) holder.innerHTML = `<p class="report-taking">${icon('alert')}${escape(problem.message)}</p>`;
   }
+}
+
+const notificationsPath = '/api/me/notifications';
+
+async function offerToTell(holder) {
+  const place = holder.querySelector('[data-report-offer]');
+  if (!place) return;
+  const data = await api(notificationsPath).catch(() => null);
+  place.innerHTML = reportOfferMarkup(pushOffer({ phone: true, answered: false, data, pushReady: pushSupported(), permission: globalThis.Notification?.permission }));
+}
+
+async function tellMe(control) {
+  const place = control.closest('[data-report-offer]');
+  busy(control, true);
+  try {
+    const offered = await api(notificationsPath);
+    const subscribed = await subscribeBrowser(offered.channels.find(channel => channel.id === 'web-push').publicKey).catch(problem => { if (problem instanceof DOMException) return null; throw problem; });
+    if (!subscribed) { place.innerHTML = reportOfferMarkup('settings', { refused: true }); return; }
+    await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, [])) });
+    place.innerHTML = `<p class="report-tell">${icon('check-circle')}<span>You get a message in this browser. Change it under Settings › Notifications.</span></p>`;
+  } catch (problem) { busy(control, false); notify(problem.message, true); }
+}
+
+/** Opens the person's own reports on top of Now, for a notice about one of them. */
+async function openFromNotice({ id }) {
+  location.replace('#now');
+  await openMine(id);
 }
 
 async function newReport() {
@@ -807,6 +842,11 @@ async function copyFrom(control, text) {
 /** Report a problem: the dialog, its markup tools and the form that files the report. */
 export default {
   id: 'report',
+  match(path) {
+    const found = /^your-reports(?:\/([0-9a-f-]{36}))?$/.exec(path);
+    return found ? { id: found[1] ?? '' } : null;
+  },
+  enter: openFromNotice,
   actions: {
     'report-open': () => openReport(),
     'report-tool': control => chooseTool(control.dataset.tool),
@@ -823,6 +863,8 @@ export default {
     'report-copy-prompt': control => copyFrom(control, control.dataset.prompt),
     'report-settle': control => settle(control),
     'report-mine': () => openMine(),
+    'report-tell': control => tellMe(control),
+    'report-tell-settings': () => { location.hash = '#settings/notifications'; $('#report-dialog')?.close(); },
     'report-new': () => newReport(),
     'report-same': control => chooseSame(control),
     'report-not-same': control => notSame(control),

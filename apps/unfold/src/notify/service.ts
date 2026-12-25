@@ -7,12 +7,13 @@ import { ploegEventType } from '../outbound/catalogue.ts';
 import { ChannelRegistry, NtfyChannel, WebPushChannel, type NotificationChannel, type SendOutcome, type Transport } from './channels.ts';
 import { SlackChannel, type SlackPermissions } from './slack.ts';
 import { TeamsChannel } from './teams.ts';
-import { NotifyError, followsHandedOff, parsePreferences, quietUntil, refuse, type Preferences } from './preferences.ts';
+import { NotifyError, followsHandedOff, followsReports, parsePreferences, quietUntil, refuse, type Preferences } from './preferences.ts';
 import { defaultBudgetThresholds, type NotificationSettings } from './settings.ts';
 import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import type { ConnectionHealth } from '../broken-connections.ts';
-import { brokenConnectionMessage, handedOffMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, workItemMessage, type NotificationMessage, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
+import { brokenConnectionMessage, handedOffMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
 export { NotifyError };
 
@@ -31,6 +32,7 @@ const publicPrefix = '/api/notifications/channels/';
 const permissionCursor = 'linked-permissions';
 const signOffCursor = 'client-sign-offs';
 const brokenConnectionsCursor = 'broken-connections';
+const lateReportsCursor = 'late-reports';
 const movedOn = new Set(['run.finished', 'work_item.approved', 'work_item.handed_off', 'work_item.done']);
 
 /** What the notifier needs from Ploeg's operator API, in the consumer's scope. */
@@ -61,6 +63,8 @@ export type NotificationsOptions = {
   ploeg?: NotifyPloeg;
   /** Who may repair a connection, and how every connection fares now, read as that person. */
   connections?: { manages(user: User): boolean; read(user: User): Promise<ConnectionHealth> };
+  /** The reports that wait for an administrator, and the news about a person's own. Absent, nobody gets notices about reports. */
+  reports?: NotifyReports;
   baseUrl?: string;
   demo?: boolean;
   /** Channels to register instead of ntfy, Web Push, Slack and Microsoft Teams from `settings`. */
@@ -76,10 +80,14 @@ const reasonOf = (facts: WorkItemFacts | undefined) => facts?.shifts.at(-1)?.clo
 /** An agent asked a person (Ploeg ADR-0121), or Ploeg asked before the first Run (Ploeg ADR-0123). */
 const asksAQuestion = (event: PloegEvent, facts: WorkItemFacts | undefined) => reasonOf(facts).startsWith('question_for_person') || String(event.detail.reason ?? '').startsWith('premise check: ');
 
+/** Whether the person still wants notices of this kind: those about work they handed off or what they reported have their own choice. */
+const wants = (preferences: Preferences, { about }: NotificationMessage): boolean => about === 'handed_off' ? followsHandedOff(preferences) : about === 'own_report' ? followsReports(preferences) : true;
+
 /**
  * Tells people that something waits for them, over the channels they chose. It reads Ploeg's audit events, the
- * Linked Session permission requests and the Client Sign-offs, queues one notice per person, channel, target and
- * trigger occurrence in a durable outbox, and delivers it outside the person's quiet hours, retrying with backoff.
+ * Linked Session permission requests, the Client Sign-offs and the reports people made, queues one notice per person,
+ * channel, target and trigger occurrence in a durable outbox, and delivers it outside the person's quiet hours,
+ * retrying with backoff.
  * The person who handed a Work Item off gets one notice per transition, when it starts needing a person or its pull
  * request becomes ready, in place of the general notice for that event. A notice that waited, for quiet hours or a
  * retry, is sent only while it is still true, and several from one night become one summary. In the demo it follows
@@ -148,6 +156,7 @@ export class Notifications {
     await this.collectPermissions();
     await this.collectSignOffs();
     await this.collectBrokenConnections();
+    await this.collectReports();
     await this.followPloeg();
   }
 
@@ -350,14 +359,59 @@ export class Notifications {
     return broken.reduce((queued, entry) => queued + this.queue(administrators, `connection:${entry.kind}:${since[entry.kind]}`, brokenConnectionMessage(entry, this.options.baseUrl)), 0);
   }
 
-  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, or the connection is still broken. What cannot be read counts as so. */
-  private async stillTrue({ trigger, workItemId, subject, connection }: NotificationMessage): Promise<boolean> {
+  /**
+   * Queues the notices about reports. Administrators who chose the moment hear at once when somebody is stuck, and at
+   * most once a day that reports wait longer than a day; never about their own. A reporter hears what they have not
+   * seen yet about their own report. News from before a person turned notices on is left out.
+   */
+  async collectReports(): Promise<number> {
+    const { reports, baseUrl } = this.options;
+    if (!reports || !this.store.subscribers().length) return 0;
+    const now = this.clock();
+    const recent = (at: string) => now - Date.parse(at) < maxNoticeAgeMs;
+    let queued = 0;
+    const waiting = reports.waiting();
+    const administrators = waiting.length ? await this.recipients('report', user => user.role === 'admin') : [];
+    for (const report of waiting) {
+      if (report.blocks && recent(report.since)) queued += this.queue(administrators.filter(({ user }) => user.id !== report.reporterId), `report:${report.id}:${report.since}`, blockedReportMessage(report, baseUrl));
+    }
+    const late = waiting.filter(report => isLate(report, now)).sort((a, b) => a.since.localeCompare(b.since));
+    const told = Date.parse(this.store.cursor(lateReportsCursor) ?? '') || 0;
+    if (administrators.length && now - told >= lateAfterMs && late.some(report => Date.parse(report.since) + lateAfterMs > told)) {
+      for (const recipient of administrators) {
+        const others = late.filter(report => report.reporterId !== recipient.user.id);
+        if (others.length) queued += this.queue([recipient], `late-reports:${this.now()}`, lateReportsMessage(others, baseUrl));
+      }
+      this.store.setCursor(lateReportsCursor, this.now(), this.now());
+    }
+    for (const { userId, preferences } of this.store.subscribers()) {
+      const user = followsReports(preferences) ? this.userOf(userId) : undefined;
+      const news = user ? reports.news(user).filter(entry => recent(entry.at)) : [];
+      if (!user || !news.length || !await this.options.enabled(user).catch(() => false)) continue;
+      const recipient = { user, preferences, channels: await this.usable(user) };
+      for (const entry of news) queued += this.queue([recipient], `own-report:${entry.id}:${entry.kind}:${entry.at}`, ownReportMessage(entry, baseUrl));
+    }
+    return queued;
+  }
+
+  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the connection is still broken, or the report still waits or has news its reporter has not seen. What cannot be read counts as so. */
+  private async stillTrue({ message: { trigger, workItemId, subject, connection }, userId }: OutboxEntry): Promise<boolean> {
     if (subject?.kind === 'permission') return !this.store.hasTable('linked_session_permissions') || (this.store.db.prepare('SELECT state FROM linked_session_permissions WHERE id=?').get(subject.requestId) as { state: string } | undefined)?.state === 'pending';
     if (connection) return connection in this.brokenSince();
+    if (subject) return this.reportStands(subject, userId);
     const states = waitingStates[trigger];
     if (!workItemId || !states || !this.options.ploeg) return true;
     const state = await this.options.ploeg.workItemFacts(workItemId, true).then(facts => facts.workItem.state, () => undefined);
     return state === undefined || states.includes(state);
+  }
+
+  private reportStands(subject: Exclude<NoticeSubject, { kind: 'permission' }>, userId: string): boolean {
+    const { reports } = this.options;
+    if (!reports) return true;
+    if (subject.kind === 'report') return reports.waiting().some(report => report.id === subject.id);
+    if (subject.kind === 'late-reports') return reports.waiting().some(report => report.reporterId !== userId && isLate(report, this.clock()));
+    const user = this.userOf(userId);
+    return Boolean(user) && reports.news(user!).some(entry => entry.id === subject.id && entry.kind === subject.news);
   }
 
   /**
@@ -369,13 +423,13 @@ export class Notifications {
     if (entry.message.trigger === 'test' || at - Date.parse(entry.createdAt) < recheckAfterMs) return [entry];
     const wasHeld = (notice: OutboxEntry) => notice.attempts === 0 && notice.nextAt > notice.createdAt;
     const fromQuiet = (notice: OutboxEntry) => notice.message.trigger !== 'test' && (wasHeld(notice) || quietUntil(preferences.quietHours, Date.parse(notice.createdAt)) !== null);
-    const wanted = (notice: OutboxEntry) => notice.message.about !== 'handed_off' || followsHandedOff(preferences);
-    const subjectOf = ({ message }: OutboxEntry) => message.workItemId ?? message.subject?.requestId ?? message.tag;
+    const wanted = (notice: OutboxEntry) => wants(preferences, notice.message);
+    const subjectOf = ({ message }: OutboxEntry) => message.workItemId ?? (message.subject?.kind === 'permission' ? message.subject.requestId : message.tag);
     const held = fromQuiet(entry) ? this.store.waiting(entry.targetId).filter(notice => fromQuiet(notice) && wanted(notice)) : [entry];
     const newest = new Map(held.map(notice => [subjectOf(notice), notice.id]));
     const waiting: OutboxEntry[] = [];
     for (const notice of held) {
-      if (newest.get(subjectOf(notice)) === notice.id && await this.stillTrue(notice.message)) waiting.push(notice);
+      if (newest.get(subjectOf(notice)) === notice.id && await this.stillTrue(notice)) waiting.push(notice);
       else this.store.settle(notice.id, 'dropped', new Date(at).toISOString(), { lastError: 'moved_on' });
     }
     return waiting;
@@ -387,7 +441,7 @@ export class Notifications {
     const preferences = this.store.preferences(entry.userId);
     const channel = this.registry.get(entry.channel);
     const target = this.store.target(entry.targetId);
-    if (!channel || !target || (entry.message.trigger !== 'test' && !preferences.channels.includes(entry.channel)) || (entry.message.about === 'handed_off' && !followsHandedOff(preferences))) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'not_chosen' }); return { done: true }; }
+    if (!channel || !target || (entry.message.trigger !== 'test' && !preferences.channels.includes(entry.channel)) || !wants(preferences, entry.message)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'not_chosen' }); return { done: true }; }
     if (channel.flag) {
       const user = this.userOf(entry.userId);
       if (!user || !(await this.usable(user)).has(channel.id)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'channel_off' }); return { done: true }; }
@@ -427,7 +481,7 @@ export class Notifications {
     if (!enabled) return { enabled: false, demo };
     const usable = await this.usable(user);
     return {
-      enabled: true, demo, triggers, readsNoTeam: this.options.readsNoTeam?.(user) ?? false,
+      enabled: true, demo, triggers: triggers.filter(trigger => !trigger.role || trigger.role === user.role), readsNoTeam: this.options.readsNoTeam?.(user) ?? false,
       preferences: this.store.preferences(user.id),
       channels: this.registry.list().filter(channel => !channel.flag || usable.has(channel.id)).map(channel => ({ id: channel.id, label: channel.label, available: usable.has(channel.id), ...(usable.has(channel.id) ? channel.describe(user.id) : {}) })),
       recent: this.store.recent(user.id, 20).map(entry => ({ id: entry.id, trigger: entry.message.trigger, title: entry.message.title, body: entry.message.body, route: entry.message.route ?? null, channel: entry.channel, state: entry.state, attempts: entry.attempts, createdAt: entry.createdAt, updatedAt: entry.updatedAt, nextAt: entry.nextAt, lastError: entry.lastError })),
