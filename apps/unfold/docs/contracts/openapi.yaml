@@ -7484,6 +7484,58 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/wording:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    get:
+      tags: [Ploeg]
+      operationId: getWorkItemWording
+      summary: 'The texts, amounts and days that change in the open pull request'
+      description: 'Reads the forge with the linked account of the caller, so two people can get different answers. Viewers get the state `none`.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{workItemId, state, provider, oauth, url, changes, hidden, files, unread, otherLines, complete, demo}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workItemId: { type: string }
+                  state: { enum: [read, none, unlinked, relink, unseen, unread] }
+                  provider: { type: string }
+                  oauth: { type: boolean }
+                  url: { type: string }
+                  changes:
+                    type: array
+                    maxItems: 200
+                    items:
+                      type: object
+                      properties:
+                        kind: { enum: [text, amount, day] }
+                        name: { type: string }
+                        of: { type: string }
+                        before: { type: [string, 'null'] }
+                        after: { type: [string, 'null'] }
+                        path: { type: string }
+                        places: { type: integer }
+                        task:
+                          type: [object, 'null']
+                          properties:
+                            state: { enum: [same, other] }
+                            says: { type: string }
+                        url: { type: [string, 'null'] }
+                  hidden: { type: integer }
+                  files: { type: integer }
+                  unread: { type: integer }
+                  otherLines: { type: integer }
+                  complete: { type: boolean }
+                  demo: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/course:
     parameters:
       - $ref: '#/components/parameters/WorkItemId'

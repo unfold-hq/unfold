@@ -873,6 +873,66 @@
   font-weight: var(--weight-medium);
 }
 
+.work-word-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.work-word > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.work-word del {
+  color: var(--text-muted);
+}
+
+.work-word ins {
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.work-word:not([data-kind="new"]) ins {
+  border-radius: var(--radius-sm);
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.work-word-about {
+  color: var(--text-muted);
+}
+
+.work-word-to .icon {
+  width: 0.875em;
+  height: 0.875em;
+  vertical-align: -0.1em;
+}
+
+.work-word-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.work-word-other {
+  display: flex;
+  flex-basis: 100%;
+  gap: var(--space-2);
+  color: var(--attention-fg);
+}
+
 .work-check[data-tone="neutral"] .work-check-title {
   color: var(--text-muted);
   font-weight: var(--weight-regular);

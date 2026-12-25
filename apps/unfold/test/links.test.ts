@@ -12,7 +12,7 @@ import { RuntimeFailure } from '../src/failures.ts';
 import { configuration } from './api-support.ts';
 
 type Project = { path: string; level: number; state?: string };
-type Fake = { base: string; projects: Project[]; reads: string[]; answers?: number; tokens: Record<string, unknown>[]; clickupExchanges: Record<string, string>[]; revoked: string[]; users: number; expiresIn: number; privateToken?: string; close(): Promise<void> };
+type Fake = { base: string; projects: Project[]; reads: string[]; answers?: number; tokens: Record<string, unknown>[]; clickupExchanges: Record<string, string>[]; revoked: string[]; users: number; expiresIn: number; diffs?: Record<string, unknown[]>; privateToken?: string; close(): Promise<void> };
 
 async function gitlab(): Promise<Fake> {
   const fake: Fake = { base: '', projects: [], reads: [], tokens: [], clickupExchanges: [], revoked: [], users: 0, expiresIn: 7200, close: async () => {} };
@@ -47,7 +47,11 @@ async function gitlab(): Promise<Fake> {
         res.end(JSON.stringify({ id: 41, access_level: project.level, state: project.state ?? 'active' }));
         return;
       }
+      const change = asked.pathname.match(/^\/api\/v4\/projects\/([^/]+)\/merge_requests\/(\d+)\/diffs$/);
+      const diffs = change && fake.diffs?.[`${decodeURIComponent(change[1])}!${change[2]}`];
+      if (change && !diffs) { res.writeHead(404); res.end('{}'); return; }
       const size = Number(asked.searchParams.get('per_page')), page = Number(asked.searchParams.get('page'));
+      if (diffs) { res.end(JSON.stringify(diffs.slice((page - 1) * size, page * size))); return; }
       const reached = fake.projects.filter(project => project.level >= Number(asked.searchParams.get('min_access_level')));
       res.end(JSON.stringify(reached.slice((page - 1) * size, page * size).map(project => ({ path_with_namespace: project.path }))));
       return;
@@ -170,6 +174,24 @@ test('one repository is asked by its members, so a developer, a blocked member a
   assert.deepEqual(await Promise.all(['acme/web/shop.git', 'acme/owned', 'acme/developed', 'acme/waiting', 'acme/unknown'].map(asked)), [true, true, false, false, false]);
   assert.ok(fake.reads.every(read => read.startsWith('glpat-personal ')), 'every read is the person’s own');
   assert.equal(await links.maintains('user-2', `${fake.base}/acme/owned`), false);
+});
+
+test('what a merge request changes is read as the person, page by page, without generated files and without guessing at large ones', async t => {
+  const { links, fake } = await linkedByToken(t, []);
+  const file = (path: string, extra: object = {}) => ({ new_path: path, old_path: path, diff: `@@ ${path}`, ...extra });
+  const few = [file('src/a.js'), file('dist/a.js', { generated_file: true }), file('src/big.js', { too_large: true, diff: '' }), file('src/folded.js', { collapsed: true, diff: '' }), file('src/new.js', { deleted_file: true, old_path: 'src/old.js' })];
+  fake.diffs = { 'acme/shop!7': few, 'acme/shop!8': Array.from({ length: 130 }, (_, at) => file(`src/${at}.js`)), 'acme/shop!9': Array.from({ length: 700 }, (_, at) => file(`src/${at}.js`)) };
+  const changed = (number: number, user = 'user-1') => links.changes(user, `${fake.base}/acme/shop/-/merge_requests/${number}`, 'acme/shop', number);
+  assert.deepEqual(await changed(7), { files: [{ path: 'src/a.js', diff: '@@ src/a.js' }, { path: 'src/big.js', diff: null }, { path: 'src/folded.js', diff: null }, { path: 'src/old.js', diff: '@@ src/new.js' }], complete: true });
+  const second = await changed(8), third = await changed(9);
+  assert.deepEqual([second?.files.length, second?.complete, third?.files.length, third?.complete], [130, true, 500, false]);
+  assert.equal(await changed(404), undefined, 'a merge request the person may not see');
+  assert.ok(fake.reads.every(read => read.startsWith('glpat-personal ')), 'every read is the person’s own');
+  const reads = fake.reads.length;
+  assert.equal(await changed(7, 'user-2'), undefined);
+  assert.equal(await links.changes('user-1', 'https://gitlab.elsewhere.test/acme/shop/-/merge_requests/7', 'acme/shop', 7), undefined);
+  assert.equal(fake.reads.length, reads, 'nobody else’s account and no other host is asked');
+  assert.deepEqual([links.changesLink('user-1', `${fake.base}/x`)?.linked, links.changesLink('user-2', `${fake.base}/x`)?.linked, links.changesLink('user-1', 'https://github.com/acme/shop/pull/7')], [true, false, undefined]);
 });
 
 test('what the forge refuses is told apart from a forge that does not answer', async t => {

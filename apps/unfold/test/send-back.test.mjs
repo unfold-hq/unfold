@@ -56,6 +56,8 @@ test('the Send back dialog names the pull request and the cost and asks what is 
   assert.match(html, /The agents of Team delivery read what you write here and continue on pull request #9\. A new attempt spends from Team delivery’s budget, up to US\$\s2,50 like the last one\./);
   assert.match(html, /<textarea id="work-send-back-note" name="note" maxlength="4096" rows="4" required /);
   assert.match(sendBackMarkup(item, { note: 'Look at </textarea><b>#7' }), />Look at &lt;\/textarea&gt;&lt;b&gt;#7<\/textarea>/, 'the dialog can open with a text, escaped');
+  assert.match(sendBackMarkup(item), /id="work-send-back-note"[^>]* rows="4"/);
+  assert.match(sendBackMarkup(item, { note: `This differs:\n${'- A line about one text\n'.repeat(5)}${'long '.repeat(40)}` }), /id="work-send-back-note"[^>]* rows="10"/, 'the box shows the whole text it opens with');
   assert.match(sendBackMarkup(item, { missing: 'Write what is not right yet.' }), /aria-invalid="true" aria-describedby="work-send-back-missing"[^]*id="work-send-back-missing" role="alert">Write what is not right yet\.</);
   assert.match(sendBackMarkup(item, { error: 'Conflict' }), /<div role="alert">[^]*Ploeg did not take it back[^]*Conflict/);
   assert.match(sendBackMarkup(item, { demo: true }), /This is the demo: nothing restarts and nothing is spent\./);
