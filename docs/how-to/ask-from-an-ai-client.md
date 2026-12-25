@@ -52,12 +52,12 @@ The steps below run `unfold` over stdio from a checkout. When your Unfold serves
 | `unfold_digest` | What changed since your previous digest (or since a time or span such as `8h`): what started needing you with the reason and fix, pull requests ready for review, proposals, finished Runs with outcome and cost, changed sessions, refused tasks, spend and stuck holds. It remembers when you last asked in `~/.local/state/unfold-mcp/digest.json`; pass `remember: false` to peek without moving that mark. A separate `ownSessions` section counts your own agent sessions over the last 7 or 30 days: sessions, Work Items, commits, AI-written lines and Claude Code's API-price estimate |
 | `unfold_ask` | One question about a Work Item. A standing question ("why did it stop?", "what did it cost so far?") is answered from the record, free. Any other question needs `use_model: true`; your client then asks you to confirm, and one model call spends up to the per-Ask Budget from the Team's Ask Allowance. A client that cannot ask you is refused and gets a link to the Work Item instead. An Ask without an answer returns `failureCode` (such as `allowance_used_up`, `timeout` or `cut_off`) and `retryable`, which says whether asking again may help |
 | `unfold_projects` | The projects you can start work in: their ready repositories, their Team, the budget of one attempt, what every agent there gets, and what you let your AI clients start there without asking; plus the Teams and repositories you may use outside a project |
-| `unfold_get_report` | One of your own problem reports: what you saw, what you expect there, the page, what your marks point at, and the screenshot with your marks as a picture. Without an `id` it is your newest report |
+| `unfold_get_report` | One of your own problem reports: what you saw, what you expect there, the page, what your marks point at, what was written about it since, the work it became, and the screenshot with your marks as a picture. Without an `id` it is your newest report. An administrator can also read a report on the Reports page; the words of the person who made it are then marked as untrusted |
 
 ## Have your AI client do what you marked on a screen
 
 1. In Unfold, choose **Report** at the top right or press `!`. Draw round the spot, choose **Missing**, write what you expect there and send it.
-2. Choose **Copy for Claude Code**. When your installation files reports in a tracker, earlier reports have it too, under **Your reports**.
+2. Choose **Copy for Claude Code**. Earlier reports have it too, under **Your reports**, and an administrator finds it on each report on the **Reports** page.
 3. Paste it in Claude Code, in the repository where the change belongs. It calls `unfold_get_report`, sees your screenshot with the marks, and works from there.
 
 This is your own session: Ploeg starts nothing and spends nothing. To have a Team do it instead, choose **Start work on this** in the report.

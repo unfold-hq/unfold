@@ -189,6 +189,9 @@ export class Store {
       CREATE INDEX IF NOT EXISTS reports_due ON reports(status, next_attempt_at);
       CREATE TABLE IF NOT EXISTS report_files (report_id TEXT NOT NULL REFERENCES reports(id), name TEXT NOT NULL, type TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY (report_id, name));
       CREATE TABLE IF NOT EXISTS report_follow (report_id TEXT PRIMARY KEY REFERENCES reports(id), state TEXT, checked_at TEXT NOT NULL, seen_at TEXT);
+      CREATE TABLE IF NOT EXISTS report_desk (report_id TEXT PRIMARY KEY REFERENCES reports(id), opened_at TEXT, opened_by TEXT, opened_name TEXT, work TEXT, outcome TEXT, closed_at TEXT);
+      CREATE TABLE IF NOT EXISTS report_notes (report_id TEXT NOT NULL REFERENCES reports(id), user_id TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS report_notes_report ON report_notes(report_id, at);
       CREATE TABLE IF NOT EXISTS agent_host_views (user_id TEXT NOT NULL, session_id TEXT NOT NULL, session_flags INTEGER NOT NULL, chat_flags INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, session_id));
       CREATE TABLE IF NOT EXISTS changeset_reviews (user_id TEXT NOT NULL, session_id TEXT NOT NULL, file_id TEXT NOT NULL, digest TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, session_id, file_id));
       CREATE TABLE IF NOT EXISTS flag_choices (user_id TEXT NOT NULL, flag_key TEXT NOT NULL, enabled INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, flag_key));
@@ -972,9 +975,50 @@ export class Store {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM reports WHERE url=? AND status='filed'").get(url) as { n: number }).n);
   }
 
-  /** Deletes the files of reports filed before `cutoff`, keeping the report row and its address. Returns how many reports lost files. */
+  /** What Unfold itself keeps about a report: who opened it, the work it became and how it ended. */
+  reportDesk(id: string): StoredReportDesk {
+    const row = this.db.prepare('SELECT * FROM report_desk WHERE report_id=?').get(id) as Record<string, string | null> | undefined;
+    return {
+      ...(row?.opened_at ? { openedAt: row.opened_at, openedBy: row.opened_by ?? '', openedName: row.opened_name ?? '' } : {}),
+      ...(row?.work ? { work: JSON.parse(row.work) as StoredReportWork } : {}),
+      ...(row?.outcome ? { outcome: row.outcome as StoredReportDesk['outcome'], closedAt: row.closed_at ?? '' } : {}),
+    };
+  }
+
+  /** Replaces what Unfold itself keeps about a report. */
+  saveReportDesk(id: string, desk: StoredReportDesk): void {
+    this.db.prepare('INSERT INTO report_desk(report_id,opened_at,opened_by,opened_name,work,outcome,closed_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(report_id) DO UPDATE SET opened_at=excluded.opened_at, opened_by=excluded.opened_by, opened_name=excluded.opened_name, work=excluded.work, outcome=excluded.outcome, closed_at=excluded.closed_at')
+      .run(id, desk.openedAt ?? null, desk.openedBy ?? null, desk.openedName ?? null, desk.work ? JSON.stringify(desk.work) : null, desk.outcome ?? null, desk.closedAt ?? null);
+  }
+
+  /** What people wrote on a report in Unfold, oldest first. */
+  reportNotes(id: string): StoredReportNote[] {
+    return (this.db.prepare('SELECT user_id, author, text, at FROM report_notes WHERE report_id=? ORDER BY at, rowid').all(id) as { user_id: string; author: string; text: string; at: string }[]).map(row => ({ userId: row.user_id, author: row.author, text: row.text, at: row.at }));
+  }
+
+  /** Adds what someone wrote on a report in Unfold. */
+  addReportNote(id: string, note: StoredReportNote): void {
+    this.db.prepare('INSERT INTO report_notes(report_id,user_id,author,text,at) VALUES(?,?,?,?,?)').run(id, note.userId, note.author, note.text, note.at);
+  }
+
+  /** Everyone's reports that no tracker holds, newest first. */
+  keptReports(limit: number): StoredReport[] {
+    return (this.db.prepare("SELECT * FROM reports WHERE status IN ('kept','failed') ORDER BY created_at DESC LIMIT ?").all(limit) as Record<string, string | number | null>[]).map(storedReport);
+  }
+
+  /** The open reports that became a Work Item, oldest first. */
+  reportsAtWork(limit: number): { id: string; work: StoredReportWork }[] {
+    return (this.db.prepare('SELECT report_id, work FROM report_desk WHERE work IS NOT NULL AND outcome IS NULL ORDER BY rowid LIMIT ?').all(limit) as { report_id: string; work: string }[]).map(row => ({ id: row.report_id, work: JSON.parse(row.work) as StoredReportWork }));
+  }
+
+  /** Whether a report still has its screenshot. */
+  hasReportFile(id: string, name: string): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM report_files WHERE report_id=? AND name=?').get(id, name));
+  }
+
+  /** Deletes the files of reports filed or closed before `cutoff`, keeping the report row and its address. Returns how many reports lost files. */
   pruneReportFiles(cutoff: string): number {
-    return Number(this.db.prepare('DELETE FROM report_files WHERE report_id IN (SELECT id FROM reports WHERE filed_at IS NOT NULL AND filed_at < ?)').run(cutoff).changes);
+    return Number(this.db.prepare('DELETE FROM report_files WHERE report_id IN (SELECT id FROM reports WHERE filed_at IS NOT NULL AND filed_at < ? UNION SELECT report_id FROM report_desk WHERE closed_at IS NOT NULL AND closed_at < ?)').run(cutoff, cutoff).changes);
   }
 
   /** How many events of one name one actor recorded on one Work Item after `after`, up to and including `through`. */
@@ -1040,6 +1084,12 @@ export type StoredReport = { id: string; userId: string; status: 'pending' | 're
 export type StoredReportIssue = { id: string; number: string; url: string; attached: string[]; screenshotUrl?: string; joined?: true; commented?: true };
 export type StoredReportFile = { name: string; type: string; content: Uint8Array<ArrayBuffer> };
 /** What Unfold last read from the tracker about a filed report, and when its reporter last looked at it. */
+/** The Work Item a report became, as Unfold last read it: `changedAt` is when its state or pull request last changed. */
+export type StoredReportWork = { id: string; state: string; startedAt: string; changedAt: string; startedBy: string; fix?: { number: string; url: string; merged: boolean } };
+/** What Unfold itself keeps about a report: the first person who opened it, the work it became, and how it ended. */
+export type StoredReportDesk = { openedAt?: string; openedBy?: string; openedName?: string; work?: StoredReportWork; outcome?: 'done' | 'declined'; closedAt?: string };
+/** Something a person wrote on a report in Unfold. */
+export type StoredReportNote = { userId: string; author: string; text: string; at: string };
 export type StoredReportFollow = { state?: IssueState; checkedAt: string; seenAt?: string };
 
 function storedReport(row: Record<string, string | number | null>): StoredReport {

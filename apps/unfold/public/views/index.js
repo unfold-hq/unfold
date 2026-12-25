@@ -20,6 +20,7 @@ import preferences from './preferences.js';
 import palette from './palette.js';
 import dialogs from './dialogs.js';
 import report from './report.js';
+import reports from './reports.js';
 import design from './design.js';
 import binder from './binder.js';
 import card from './card.js';
@@ -53,4 +54,4 @@ import practice from './practice.js';
 import { chrome } from '../shell.js';
 
 /** Every view descriptor. The order is the dispatch order for key bindings and page loaders. */
-export const views = [login, walk, help, guides, practice, session, now, sessions, tasks, work, startWork, projects, newProject, proposed, takeOn, runs, activity, actions, insights, ploegFeeds, account, system, webhooks, scim, connections, connectForge, taskSetup, connectClickUp, intake, billing, admin, status, preferences, cardIdentity, editors, labs, teams, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, binder, card, packs, season, palette, chrome, whatsNew, dialogs, report, design, designer];
+export const views = [login, walk, help, guides, practice, session, now, sessions, tasks, work, startWork, projects, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, account, system, webhooks, scim, connections, connectForge, taskSetup, connectClickUp, intake, billing, admin, status, preferences, cardIdentity, editors, labs, teams, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, binder, card, packs, season, palette, chrome, whatsNew, dialogs, report, design, designer];

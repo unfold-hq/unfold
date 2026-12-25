@@ -8,7 +8,7 @@ import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 
 const whereKey = 'unfold.startWork';
-const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', files: [], request: null });
+const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', files: [], request: null, started: null });
 const view = { draft: emptyDraft(), kept: [], options: null, error: '', opened: 0, sending: false };
 onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], options: null, error: '', opened: view.opened + 1 }));
 
@@ -81,13 +81,14 @@ function nextDraft() { view.draft = view.kept.pop() ?? emptyDraft(); }
 
 /**
  * Opens the sheet with text and files made elsewhere, such as a marked-up screenshot. What the person was writing
- * before comes back once this work has started or its text is cleared.
- * @param {{ title: string, brief: string, files: File[] }} given
+ * before comes back once this work has started or its text is cleared. `started` hears the number of the Work Item, so
+ * that what the text came from can stay linked to it.
+ * @param {{ title: string, brief: string, files: File[], started?: (workItemId: string) => Promise<unknown> }} given
  */
-export function startWorkFrom({ title, brief, files }) {
+export function startWorkFrom({ title, brief, files, started = null }) {
   if (!canStartWork()) return;
   if (view.draft.brief.trim()) view.kept.push(view.draft);
-  view.draft = { ...emptyDraft(), title, titled: true, brief, files };
+  view.draft = { ...emptyDraft(), title, titled: true, brief, files, started };
   openStartWork();
 }
 
@@ -177,11 +178,12 @@ async function start(form) {
   catch (error) { const failure = $('#start-work-failure'); if (failure) failure.innerHTML = startWorkFailure(error.message); else notify(error.message, true); if (error.code === 'project_changed') void loadOptions(); return; }
   remember(where);
   const files = await sendFiles(workItem.id, draft.files, projectFiles);
+  const unlinked = await draft.started?.(String(workItem.id)).then(() => '', error => ` It is not linked to the report: ${error.message}`) ?? '';
   nextDraft();
   form.closest('dialog')?.close();
   const notice = startedNotice({ id: workItem.id, team: workItem.team, ...files });
   location.hash = `work/${workItem.id}`;
-  notify(notice.text, notice.problem);
+  notify(`${notice.text}${unlinked}`, notice.problem || Boolean(unlinked));
 }
 
 const keepWhere = key => element => { view.draft[key] = element.value; renderFacts(); };

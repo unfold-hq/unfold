@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 globalThis.location ??= new URL('https://unfold.test/#now');
 const { buffers, clearBuffers, consoleLimit, inlineSvgPaint, privateRegions, rememberConsole, rememberRequest, rememberRoute, requestLimit, trailLimit } = await import('../public/core/report-capture.js');
-const { arrowHead, markAround, markFrom, spanned, strokeBounds, strokeFrom, targetAt, targetOf } = await import('../public/core/annotate.js');
+const { arrowHead, markAround, markFrom, spanned, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } = await import('../public/core/annotate.js');
 
 const publicDir = new URL('../public/', import.meta.url);
 
@@ -159,18 +159,30 @@ test('a circle names what it is drawn round, and in an empty spot the part of th
   assert.equal(targetOf(targets, { x: 500, y: 500, w: 40, h: 40 }), null);
 });
 
-test('a marked-up picture as work says what is expected, where it was seen and which file shows it', async () => {
-  const { workBrief, workPicture } = await import('../public/views/report.js');
-  assert.equal(workBrief({ happened: ' I expect a button here. ', page: 'Retry webhooks', route: '#work/184', elements: ['inside article “Claude Code”'], files: [workPicture, 'console.json'] }), [
-    'I expect a button here.', '',
-    'Where:', '- Page: Retry webhooks (#work/184)', '- Marked: inside article “Claude Code”', '- marked-up-screenshot.png shows it, with my marks drawn on it', '- console.json holds what the browser logged',
-  ].join('\n'));
-  assert.equal(workBrief({ happened: 'It says 9.', expected: 'It says 7.', files: [workPicture] }), 'It says 9.\n\nWhat I expected:\nIt says 7.\n\nWhere:\n- marked-up-screenshot.png shows it, with my marks drawn on it', 'a picture of another app names no page of Unfold');
-  assert.equal(workBrief({ happened: 'Only words.' }), 'Only words.');
+test('a mark between two parts of a page names both, and one in a gap names what is next to it', () => {
+  const tile = { id: 'tile', x: 0, y: 0, w: 200, h: 100 };
+  const label = { id: 'label', x: 10, y: 60, w: 100, h: 30 };
+  const card = { id: 'card', x: 0, y: 120, w: 600, h: 300 };
+  const targets = [label, tile, card];
+  assert.deepEqual(touchedBy(targets, { x: 50, y: 40, w: 200, h: 100 }), [tile, card], 'what is most like the mark comes first and a part of it is left out');
+  assert.deepEqual(touchedBy(targets, { x: 20, y: 104, w: 40, h: 10 }), [tile, card]);
+  assert.deepEqual(touchedBy(targets, { x: 900, y: 900, w: 10, h: 10 }), [], 'far from everything it names nothing');
 });
 
-test('a followed report shows where it stands, the proof and the team’s words as text, and a reply box only when filed', async () => {
-  const { followRow, stageLooks } = await import('../public/views/report.js');
+test('a marked-up picture as work says what is expected, where it was seen and which file shows it', async () => {
+  const { workBrief, workPicture } = await import('../public/core/report-looks.js');
+  assert.equal(workBrief({ happened: ' I expect a button here. ', page: 'Retry webhooks', route: '#work/184', elements: ['inside article “Claude Code”'], files: [workPicture, 'console.json'] }), [
+    'I expect a button here.', '',
+    'Where:', '- Page: Retry webhooks (#work/184)', '- Marked: inside article “Claude Code”', '- marked-up-screenshot.png shows it, with the marks drawn on it', '- console.json holds what the browser logged',
+  ].join('\n'));
+  assert.equal(workBrief({ happened: 'It says 9.', expected: 'It says 7.', files: [workPicture] }), 'It says 9.\n\nWhat I expected:\nIt says 7.\n\nWhere:\n- marked-up-screenshot.png shows it, with the marks drawn on it', 'a picture of another app names no page of Unfold');
+  assert.equal(workBrief({ happened: 'Only words.' }), 'Only words.');
+  assert.equal(workBrief({ happened: 'A button.', route: '#now' }), 'A button.\n\nWhere:\n- Page: #now', 'an administrator’s copy knows the address, not the name of the page');
+});
+
+test('a followed report shows where it stands, the proof and the team’s words as text, and a reply box unless it is being filed', async () => {
+  const { followRow } = await import('../public/views/report.js');
+  const { stageLooks } = await import('../public/core/report-looks.js');
   const row = followRow({
     id: 'r1', title: 'Approve <does> nothing', status: 'filed', url: 'https://forgejo.test/acme/unfold/issues/252', createdAt: '2026-10-12T08:00:00.000Z',
     stage: 'shipped', words: 'Fixed in 0.4.0-rc.75', unread: true, others: 2, joined: false,
@@ -183,18 +195,57 @@ test('a followed report shows where it stands, the proof and the team’s words 
   assert.match(row, /2 other people hit this too/);
   assert.match(row, /Approve &lt;does&gt; nothing/);
   assert.doesNotMatch(row, /<img/, 'tracker text is escaped');
-  assert.match(row, /data-action="report-copy-prompt"[^>]*data-prompt="Read my Unfold report “Approve &lt;does&gt; nothing” with the unfold_get_report tool \(id r1\)\./);
+  assert.match(row, /data-action="report-copy-prompt"[^>]*data-prompt="Read the Unfold report “Approve &lt;does&gt; nothing” with the unfold_get_report tool \(id r1\)\./);
   assert.match(row, /data-form="report-reply"/);
   assert.match(row, /is-new/);
-  assert.doesNotMatch(followRow({ id: 'r2', title: 'Kept', status: 'kept', createdAt: '2026-10-12T08:00:00.000Z', stage: 'kept', words: 'Kept in Unfold', unread: false, others: 0, joined: false, comments: [] }, { reply: true }), /report-reply/, 'nothing to reply on before it is filed');
+  assert.doesNotMatch(followRow({ id: 'r2', title: 'Underway', status: 'retrying', createdAt: '2026-10-12T08:00:00.000Z', stage: 'waiting', words: 'Waiting for the tracker', unread: false, others: 0, joined: false, comments: [], here: false, closed: false }, { reply: true }), /report-reply/, 'nothing to reply on before it is filed');
   const stages = ['filing', 'waiting', 'not-filed', 'kept', 'got-it', 'looking', 'needs-info', 'replied', 'fix-coming', 'fix-merged', 'fixed', 'shipped', 'duplicate', 'not-planned', 'closed'];
   assert.deepEqual(Object.keys(stageLooks).sort(), [...stages].sort(), 'every stage the server names has a look');
+});
+
+test('a report without a tracker says who reads the reply, and once its work ended asks whether it is there now', async () => {
+  const { followRow } = await import('../public/views/report.js');
+  const kept = { id: 'r3', title: 'A button', status: 'kept', createdAt: '2026-12-25T08:00:00.000Z', stage: 'replied', words: 'Eva answered', unread: true, others: 0, joined: false, here: true, closed: false, comments: [{ author: 'Iris', text: 'Firefox', at: '2026-12-25T09:00:00.000Z', mine: true }] };
+  const open = followRow(kept, { reply: true });
+  assert.match(open, /The administrators of this Unfold read it\./);
+  assert.match(open, /<span class="report-comment-who">You · /);
+  assert.match(open, /No longer needed/);
+  const ended = followRow({ ...kept, stage: 'fix-merged', words: 'Merged. Is it there now?', work: { id: '7', state: 'done' } }, { reply: true });
+  assert.match(ended, /became <a href="#work\/7">Work Item 7<\/a>/);
+  assert.match(ended, /data-action="report-settle"[\s\S]*Yes, it is there/);
+  assert.match(ended, /<summary>Not yet<\/summary>/);
+  assert.doesNotMatch(followRow({ ...kept, stage: 'fixed', words: 'Done', closed: true }, { reply: true }), /report-settle/, 'a closed report asks nothing');
 });
 
 test('news about a report is announced once per stage', async () => {
   const { noticeFor } = await import('../public/core/report-follow.js');
   const reports = [{ id: 'a', title: 'Approve does nothing', words: 'Fixed in 0.4.0-rc.75', unread: true }, { id: 'b', title: 'Old', words: 'Got it', unread: false }];
-  assert.equal(noticeFor(reports, {}), 'Your report “Approve does nothing” is now Fixed in 0.4.0-rc.75. Open Report a problem to see it.');
+  assert.equal(noticeFor(reports, {}), 'Your report “Approve does nothing”: Fixed in 0.4.0-rc.75. Open Report a problem to see it.');
   assert.equal(noticeFor(reports, { a: 'Fixed in 0.4.0-rc.75' }), '', 'already announced');
-  assert.match(noticeFor(reports, { a: 'Fix merged' }), /is now Fixed/, 'a new stage is news again');
+  assert.match(noticeFor(reports, { a: 'Fix merged' }), /: Fixed/, 'a new stage is news again');
+});
+
+test('the Reports page puts who waits longest first and closed reports away, and names people and pages as text', async () => {
+  const { deskMarkup, deskReportMarkup, placeName, reportsCard } = await import('../public/core/report-desk.js');
+  const report = { id: 'a1', title: 'No <b>button</b>', status: 'kept', kind: 'idea', createdAt: '2026-12-25T08:00:00.000Z', reporter: 'Iris', mine: false, happened: '<img src=x onerror=alert(1)>', expected: '', page: { route: '#work/42', pointedAt: 'inside article “Claude Code”' }, screenshot: true, stage: 'kept', words: 'Waits for an answer', waiting: true, waitingSince: '2026-12-25T08:00:00.000Z', notes: [] };
+  const page = deskMarkup({ reports: [report, { ...report, id: 'a2', waiting: false, stage: 'fix-coming', words: 'An agent works on it' }, { ...report, id: 'a3', waiting: false, outcome: 'done', closedAt: '2026-12-25T09:00:00.000Z', stage: 'fixed', words: 'Done' }] });
+  assert.ok(page.indexOf('Waits for an answer') < page.indexOf('Answered or in progress') && page.indexOf('Answered or in progress') < page.indexOf('Closed (1)'));
+  assert.doesNotMatch(page, /<b>button/);
+  assert.match(deskMarkup({ reports: [] }), /When someone presses the flag/);
+  assert.match(deskMarkup({ reports: [], target: 'Forgejo acme/app' }), /only when the tracker keeps refusing it/);
+
+  const one = deskReportMarkup(report, { canStart: true });
+  assert.doesNotMatch(one, /<img src=x/);
+  assert.match(one, /data-action="desk-start"/);
+  assert.match(one, /<a href="#work\/42">Work Item 42<\/a>/);
+  assert.match(one, /Answer Iris/);
+  assert.doesNotMatch(one, /desk-file/, 'nothing to send it to');
+  assert.match(deskReportMarkup(report, { target: 'Forgejo acme/app' }), /Send to Forgejo acme\/app/);
+  const linked = deskReportMarkup({ ...report, work: { id: '7', state: 'done', startedBy: 'Eva', fix: { number: '12', url: 'javascript:alert(1)', merged: true } } }, { canStart: true, target: 'Forgejo acme/app' });
+  assert.doesNotMatch(linked, /desk-start|desk-file|javascript:/);
+  assert.match(deskReportMarkup({ ...report, outcome: 'declined' }), /desk-reopen/);
+
+  assert.deepEqual(['#now', '#work/42', '#settings/task-setup', '#', '#projects'].map(placeName), ['Now', 'Work Item 42', 'Settings: task setup', 'Now', 'Projects']);
+  assert.equal(reportsCard({ waiting: 0, total: 3, next: [] }), '', 'no card while nobody waits');
+  assert.match(reportsCard({ waiting: 4, total: 5, next: [{ id: 'a1', title: 'No <b>button</b>', reporter: 'Iris', mine: false, impact: 'blocks', waitingSince: '2026-12-25T08:00:00.000Z' }] }), /href="#reports\/a1"[\s\S]*Iris[\s\S]*Blocks them/);
 });
