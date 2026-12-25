@@ -162,6 +162,15 @@ test('a click picks the smallest thing under the pointer, lifted to the control 
   assert.deepEqual(markAround('blur', { x: 0, y: 2, w: 20, h: 10 }, { width: 22, height: 800 }), { kind: 'blur', x: 0, y: 0, w: 22, h: 16 }, 'the room stops at the screenshot edge');
 });
 
+test('somebody who signs in starts with an empty trail, at the page they are on', () => {
+  clearBuffers();
+  rememberRoute('#work/12');
+  rememberRequest({ url: '/api/bootstrap', status: 401 });
+  rememberConsole({ level: 'error', args: ['broken'] });
+  clearBuffers('#now');
+  assert.deepEqual(buffers(), { console: [], requests: [], trail: ['#now'] });
+});
+
 test('the trail keeps the last pages visited without their queries or repeats', () => {
   clearBuffers();
   rememberRoute('#now');

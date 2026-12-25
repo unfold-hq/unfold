@@ -146,6 +146,12 @@ export async function run({ page, app, assert, screenshot }) {
   await screenshot('report-filed');
   await dialog.getByRole('button', { name: 'Done' }).click();
   await dialog.waitFor({ state: 'hidden' });
+  await page.evaluate(() => localStorage.setItem('unfold.report.draft', JSON.stringify({ by: 'somebody-else', kind: 'broken', happened: 'What another person typed', expected: '', title: '', at: Date.now() })));
+  await page.keyboard.press('!');
+  await dialog.waitFor();
+  assert.equal(await page.locator('#report-happened').inputValue(), '', 'the unsent report of another person in the same browser stays theirs');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
   const stored = app.store.db.prepare('SELECT status, title, body FROM reports ORDER BY created_at DESC LIMIT 1').get();
   assert.equal(stored.status, 'kept');
   assert.equal(stored.title, `${pageTitle}: The waiting count did not match the rows.`);

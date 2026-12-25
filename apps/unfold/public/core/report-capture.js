@@ -63,11 +63,12 @@ export function buffers(now = Date.now()) {
   return { console: consoleEntries.filter(entry => now - entry.at <= consoleWindowMs).map(iso), requests: requestEntries.map(iso), trail: trailEntries.map(entry => entry.route) };
 }
 
-/** Empties the buffers, for tests. */
-export function clearBuffers() {
+/** Forgets everything kept so far and starts again at `route`, so a report never tells what somebody else did before in the same tab. */
+export function clearBuffers(route) {
   consoleEntries.length = 0;
   requestEntries.length = 0;
   trailEntries.length = 0;
+  if (route) rememberRoute(route);
 }
 
 /**

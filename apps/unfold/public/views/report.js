@@ -190,13 +190,13 @@ function target() {
 function readDraft() {
   try {
     const draft = JSON.parse(localStorage.getItem(draftKey) || 'null');
-    return draft && Date.now() - draft.at < draftDays * 86_400_000 && draft.happened?.trim() ? draft : null;
+    return draft && draft.by === state.bootstrap?.user?.id && Date.now() - draft.at < draftDays * 86_400_000 && draft.happened?.trim() ? draft : null;
   } catch { return null; }
 }
 
 function writeDraft(form) {
   if (!current || !form) return;
-  const draft = { kind: current.kind, impact: current.impact, happened: form.elements.happened.value, expected: form.elements.expected.value, title: current.titleEdited ? form.elements.title.value : '', at: Date.now() };
+  const draft = { by: state.bootstrap?.user?.id, kind: current.kind, impact: current.impact, happened: form.elements.happened.value, expected: form.elements.expected.value, title: current.titleEdited ? form.elements.title.value : '', at: Date.now() };
   try { if (draft.happened.trim() || draft.expected.trim()) localStorage.setItem(draftKey, JSON.stringify(draft)); else localStorage.removeItem(draftKey); } catch {}
 }
 
