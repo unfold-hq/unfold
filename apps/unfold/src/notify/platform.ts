@@ -44,13 +44,16 @@ const line = (text: string, limit = bodyLimit) => {
   const plain = plainRedactedText(text).replace(/\s+/g, ' ').trim();
   return plain.length > limit ? `${plain.slice(0, limit - 1).trimEnd()}…` : plain;
 };
-const pointer = ' Status says what to check.';
+const withRepair = (what: string, next = '') => {
+  const pointer = ' Status says what to check.';
+  return next && what.length + next.length < bodyLimit ? line(`${what} ${next}`) : `${line(what, bodyLimit - pointer.length)}${pointer}`;
+};
 const named = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
 function teamProblem(entry: TeamStarts): PlatformProblem | null {
   if (entry.state === 'budget') return { id: `budget:${entry.team}`, title: `The agents of ${entry.team} wait for budget`, body: 'The Team reached its spend cap, so its next work waits. Status says when it starts again.', route: 'status' };
   if (entry.state !== 'down') return null;
-  return { id: `team:${entry.team}`, title: `The agents of ${entry.team} do not start`, body: `${line(entry.reason, bodyLimit - pointer.length)}${pointer}`, route: 'status', again: `The agents of ${entry.team} start again`, ...(entry.last?.event === 'failed' ? { failedAt: entry.last.at } : {}) };
+  return { id: `team:${entry.team}`, title: `The agents of ${entry.team} do not start`, body: withRepair(entry.reason, entry.next), route: 'status', again: `The agents of ${entry.team} start again`, ...(entry.last?.event === 'failed' ? { failedAt: entry.last.at } : {}) };
 }
 
 function toolProblem(tool: ConnectedTool): PlatformProblem | null {
@@ -69,7 +72,7 @@ export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets'>, t
   const gatewayDown = checks.some(check => check.id === 'gateway' && check.state === 'down');
   const teams = gatewayDown ? null : report.tickets?.teams ?? null;
   const problems = [
-    ...checks.filter(check => check.state === 'down').map(check => ({ id: check.id, ...checkWords[check.id], body: line(check.summary), route: 'status' })),
+    ...checks.filter(check => check.state === 'down').map(check => ({ id: check.id, ...checkWords[check.id], body: check.next ? withRepair(check.summary, check.next) : line(check.summary), route: 'status' })),
     ...(teams ?? []).map(teamProblem),
     ...(tools ?? []).map(toolProblem),
   ].filter(problem => problem !== null);

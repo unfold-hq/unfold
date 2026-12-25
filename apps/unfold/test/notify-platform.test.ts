@@ -55,7 +55,7 @@ test('an administrator hears once that a Team stopped, after it lasted, and once
   await notify.tick();
   assert.equal(notices.length, 1, 'a timer that fires early does not cost another minute');
   await pass(29);
-  assert.deepEqual(notices.splice(0).map(({ title, message, click }) => ({ title, message, click })), [{ title: 'The agents of bronze do not start', message: 'Tickets wait, but no worker has started. Status says what to check.', click: 'https://unfold.example.org/#status' }]);
+  assert.deepEqual(notices.splice(0).map(({ title, message, click }) => ({ title, message, click })), [{ title: 'The agents of bronze do not start', message: 'Tickets wait, but no worker has started. An administrator checks the workers.', click: 'https://unfold.example.org/#status' }]);
   view.platform = {};
   await pass(10);
   assert.deepEqual(notices.map(({ title, message }) => ({ title, message })), [{ title: 'The agents of bronze start again', message: 'The problem lasted about 33 minutes.' }]);
@@ -89,8 +89,18 @@ test('Teams that stop together share a notice, and each administrator reads only
   await pass(10);
   assert.deepEqual(notices.map(({ title, message }) => ({ title, message })), [
     { title: 'The agents of 2 Teams do not start', message: 'bronze and silver. Status says why and what to check.' },
-    { title: 'The agents of silver do not start', message: 'Tickets wait, but no worker has started. Status says what to check.' },
+    { title: 'The agents of silver do not start', message: 'Tickets wait, but no worker has started. An administrator checks the workers.' },
   ]);
+});
+
+test('a notice says what to check where that fits, and points at Status where it does not', () => {
+  const body = (problem: Platform, next?: string) => {
+    const platform = readPlatform({ checks: [{ ...check('ploeg', problem.ploeg ?? 'ok', 'Ploeg did not answer.'), ...(next ? { next } : {}) }], tickets: { state: 'ok', teams: problem.teams ?? [] } }, null, { gateway: true });
+    return platform.problems[0].body;
+  };
+  assert.equal(body({ ploeg: 'down' }, 'Check that it runs.'), 'Ploeg did not answer. Check that it runs.');
+  assert.equal(body({ ploeg: 'down' }), 'Ploeg did not answer.');
+  assert.equal(body({ teams: [team('bronze', 'down', { next: 'Check one thing after another. '.repeat(8) })] }), 'Tickets wait, but no worker has started. Status says what to check.');
 });
 
 test('while the gateway or Ploeg is down only that is told, and Runs that failed before it came back open no problem', async () => {
