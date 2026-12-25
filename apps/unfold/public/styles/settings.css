@@ -5,6 +5,10 @@
   min-width: 0;
 }
 
+.settings-notice:empty {
+  display: none;
+}
+
 .settings-card {
   min-width: 0;
 }

@@ -11,7 +11,8 @@ import { TeamsChannel } from './teams.ts';
 import { NotifyError, followsHandedOff, followsReports, parsePreferences, quietUntil, refuse, type Preferences } from './preferences.ts';
 import { defaultBudgetThresholds, webPushSettings, type NotificationSettings } from './settings.ts';
 import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
-import { PlatformWatch, problemText, reliefText, unreadPlatform, type PlatformReading } from './platform.ts';
+import { PlatformWatch, problemText, reliefText, silentChannelOf, unreadPlatform, type NoticeStanding, type PlatformReading } from './platform.ts';
+import { silentChannels, silentForAll, type OwnSilence, type OwnSilentChannel } from './arrival.ts';
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
 import { readyProjectMessage, type NotifyProjects } from './project-notices.ts';
@@ -458,7 +459,7 @@ export class Notifications {
    * that lasted, and later that it is over. Each notice names only what that administrator's own reading shows. A
    * problem nobody could be told, for want of a channel with a target, stays due. The notice that something works
    * again goes only where the problem's notice arrived, and a problem that ended before its notice left, such as
-   * during quiet hours, tells nobody.
+   * during quiet hours, tells nobody. That a channel carries nothing is told on the other channels only.
    */
   async watchPlatform(): Promise<number> {
     const read = this.options.platform;
@@ -477,7 +478,9 @@ export class Notifications {
         let told = 0;
         for (const { recipient, reading } of views) {
           const own = news.problems.filter(problem => reading.problems.some(entry => entry.id === problem.id));
-          if (own.length) told += this.queue([recipient], news.key, platformMessage(problemText(own), news.key, this.options.baseUrl));
+          const silent = own.map(silentChannelOf);
+          const channels = new Set([...recipient.channels].filter(id => !silent.includes(id)));
+          if (own.length) told += this.queue([{ ...recipient, channels }], news.key, platformMessage(problemText(own), news.key, this.options.baseUrl));
         }
         if (told) this.watch.told(news, now);
         queued += told;
@@ -527,13 +530,47 @@ export class Notifications {
     return queued;
   }
 
-  /** The channels that carry notices to `userId` now, by the name people know them by: chosen, usable and with an address. */
+  /** How notices fare for everybody: the channels that carry nothing, unless that is one person's own address, and those that work. */
+  standing(): NoticeStanding {
+    const labels = new Map(this.registry.list().map(channel => [channel.id, channel.label]));
+    const silent = silentChannels(this.store.untold()).filter(entry => labels.has(entry.channel) && silentForAll(entry));
+    const chosen = silent.length ? this.store.subscribers().filter(entry => this.userOf(entry.userId)) : [];
+    return {
+      silent: silent.map(entry => ({ ...entry, label: labels.get(entry.channel)!, people: Math.max(entry.people, chosen.filter(({ preferences }) => preferences.channels.includes(entry.channel)).length) })),
+      arriving: this.store.arriving(),
+    };
+  }
+
+  private carries(userId: string, channel: string): boolean {
+    return this.store.targets(userId, channel).length > 0 && !silentChannels(this.store.untold(userId)).some(entry => entry.channel === channel);
+  }
+
+  /** The channels `user` counts on that carry nothing to them; undefined while each one works, for somebody who asked for no notices, and in the demo. */
+  async silence(user: User): Promise<OwnSilence | undefined> {
+    const chosen = this.store.subscribers().find(entry => entry.userId === user.id)?.preferences.channels ?? [];
+    if (this.options.demo || !chosen.length || !await this.options.enabled(user).catch(() => false)) return undefined;
+    const usable = await this.usable(user);
+    const own = new Map(silentChannels(this.store.untold(user.id)).map(entry => [entry.channel, entry]));
+    const everybody = new Set(this.standing().silent.map(entry => entry.channel));
+    const channels = chosen.flatMap((id): OwnSilentChannel[] => {
+      const label = this.registry.get(id)?.label ?? id;
+      const untried = { id, label, since: null, waiting: 0, lost: 0 };
+      if (!usable.has(id)) return [{ ...untried, reason: 'channel_off', everybody: true }];
+      if (!this.store.targets(user.id, id).length) return [{ ...untried, reason: 'no_target', everybody: false }];
+      const silent = own.get(id);
+      return silent ? [{ id, label, reason: silent.reason, since: silent.since, waiting: silent.waiting, lost: silent.lost, everybody: everybody.has(id) }] : [];
+    });
+    if (!channels.length) return undefined;
+    return { all: channels.length === chosen.length, another: [...usable].some(id => !everybody.has(id) && !channels.some(channel => channel.id === id)), channels };
+  }
+
+  /** The channels that carry notices to `userId` now, by the name people know them by: chosen, usable, with an address and not silent. */
   async reachedOn(userId: string): Promise<string[]> {
     const user = this.userOf(userId);
     const chosen = this.store.subscribers().find(entry => entry.userId === userId)?.preferences.channels ?? [];
     if (this.options.demo || !user || !chosen.length || !await this.options.enabled(user).catch(() => false)) return [];
     const usable = await this.usable(user);
-    return this.registry.list().filter(channel => chosen.includes(channel.id) && usable.has(channel.id) && this.store.targets(userId, channel.id).length > 0).map(channel => channel.label);
+    return this.registry.list().filter(channel => chosen.includes(channel.id) && usable.has(channel.id) && this.carries(userId, channel.id)).map(channel => channel.label);
   }
 
   /**
@@ -546,10 +583,10 @@ export class Notifications {
     return { told: told.length, you: told.some(entry => entry.id === user.id), possible: (await this.usable(user)).size > 0 };
   }
 
-  /** Everybody a notice of `want` reaches now: they chose the trigger, and a channel they set up works. */
+  /** Everybody a notice of `want` reaches now: they chose the trigger, and a channel they set up carries what is sent. */
   private async reached(want: TriggerId, filter: (user: User) => boolean): Promise<User[]> {
     const chosen = await this.recipients(want, filter);
-    return chosen.filter(({ user, preferences, channels }) => preferences.channels.some(id => channels.has(id) && this.store.targets(user.id, id).length)).map(entry => entry.user);
+    return chosen.filter(({ user, preferences, channels }) => preferences.channels.some(id => channels.has(id) && this.carries(user.id, id))).map(entry => entry.user);
   }
 
   /**
@@ -686,6 +723,7 @@ export class Notifications {
       const notices = summarised ? together : [entry];
       if (message.trigger !== 'test' && !notices.some(notice => this.store.arrived(user.id, notice.dedupeKey).length)) this.options.arrived?.(user, message.trigger);
       for (const notice of notices) this.store.settle(notice.id, 'delivered', iso, { attempts: notice.attempts + 1, lastError: '' });
+      this.store.retryNow(target.id, iso);
       return { done: true };
     }
     if (outcome.kind === 'gone') {
@@ -708,10 +746,11 @@ export class Notifications {
   private async view(user: User, enabled: boolean): Promise<Record<string, unknown>> {
     const demo = this.options.demo === true;
     if (!enabled) return { enabled: false, demo };
-    const usable = await this.usable(user);
+    const [usable, silence] = await Promise.all([this.usable(user), this.silence(user)]);
     return {
       enabled: true, demo, triggers: triggers.filter(trigger => !trigger.administrators || user.role === 'admin'), readsNoTeam: this.options.readsNoTeam?.(user) ?? false,
       preferences: this.store.preferences(user.id),
+      ...(silence ? { silence } : {}),
       channels: this.registry.list().filter(channel => !channel.flag || usable.has(channel.id)).map(channel => ({ id: channel.id, label: channel.label, available: usable.has(channel.id), ...(usable.has(channel.id) ? channel.describe(user.id) : channel.missing ? { missing: channel.missing } : {}) })),
       recent: this.store.recent(user.id, 20).map(entry => ({ id: entry.id, trigger: entry.message.trigger, title: entry.message.title, body: entry.message.body, route: entry.message.route ?? null, channel: entry.channel, state: entry.state, attempts: entry.attempts, createdAt: entry.createdAt, updatedAt: entry.updatedAt, nextAt: entry.nextAt, lastError: entry.lastError })),
     };

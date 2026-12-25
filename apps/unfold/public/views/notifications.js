@@ -7,11 +7,14 @@ import { proposedTriggers } from '../core/push-offer.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 import { administrator } from '../core/administrators.js';
+import { ownSilenceMarkup } from '../core/silent-notices.js';
+import { whyNotSent } from '../core/notice-trouble.js';
 
 const view = { data: null, error: null, busy: '' };
 onForget(() => Object.assign(view, { data: null, error: null, busy: '' }));
 
 const path = '/api/me/notifications';
+const testSettlesMs = 6000;
 const stateWords = { pending: ['Waiting', 'attention'], delivered: ['Sent', 'success'], dead: ['Gave up', 'danger'], dropped: ['Not sent', 'neutral'] };
 const reasonWords = { moved_on: 'Handled before it was sent', not_chosen: 'You turned it off', channel_off: 'This channel was off for you', too_old: 'Waited more than 24 hours' };
 const triggerHints = { report: 'at once when it stops them, otherwise at most one notice a day. Only administrators are told, never about their own report' };
@@ -113,7 +116,8 @@ function form(data) {
 </form>`;
 }
 
-const reason = code => reasonWords[code] ? `<span class="meta">${escape(reasonWords[code])}</span>` : `<span class="meta mono">${escape(code)}</span>`;
+const sentence = words => `${words[0].toUpperCase()}${words.slice(1)}`;
+const reason = code => reasonWords[code] ? `<span class="meta">${escape(reasonWords[code])}</span>` : `<span class="meta">${escape(sentence(whyNotSent(code)))} <span class="mono">${escape(code)}</span></span>`;
 const noticeCell = entry => `${escape(entry.title)}${entry.body ? `<br>${entry.route ? `<a class="meta" href="#${escape(entry.route)}">${escape(entry.body)}</a>` : `<span class="meta">${escape(entry.body)}</span>`}` : ''}`;
 
 /** The person's last notices: which Work Item each was about, and whether it arrived, still waits or was not sent. */
@@ -127,6 +131,8 @@ export function recentNotices(notices) {
   }) });
 }
 
+const silenceMarkup = data => ownSilenceMarkup(data.silence, { partly: true, actions: false, repairs: state.bootstrap?.user?.role === 'admin' });
+
 function render() {
   const data = view.data;
   let content;
@@ -136,9 +142,9 @@ function render() {
   else {
     const demo = data.demo ? callout({ tone: 'neutral', title: 'This is the demo', body: '<p>The demo saves your choices but sends no notifications.</p>' }) : '';
     const noTeam = data.readsNoTeam ? callout({ tone: 'attention', title: 'You are in no Team yet, so you get no notices about work', body: `<p>Notices about work go to the people in its Team. Ask ${escape(administrator())} to add you to one. What you choose here is kept and starts working then.</p>` }) : '';
-    content = `${demo}${noTeam}<section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off and what you reported, unless you turn that off.</p></div></header><div class="card-body">${form(data)}</div></section>
+    content = `${demo}${noTeam}<div class="settings-notice" id="notify-silence">${silenceMarkup(data)}</div><section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off and what you reported, unless you turn that off.</p></div></header><div class="card-body">${form(data)}</div></section>
 <section class="card settings-card" aria-labelledby="notify-channels"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-channels">Channels</h2></div></header><div class="card-body settings-rows">${data.channels.map(channelBlock).join('')}</div></section>
-<section class="card settings-card" aria-labelledby="notify-recent"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-recent">Recent</h2></div></header><div class="card-body">${recentNotices(data.recent)}</div></section>`;
+<section class="card settings-card" aria-labelledby="notify-recent"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-recent">Recent</h2></div></header><div class="card-body" id="notify-recent-list">${recentNotices(data.recent)}</div></section>`;
   }
   renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Notifications', subtitle: 'Be told when something waits for you, without Unfold open.' }));
 }
@@ -147,6 +153,17 @@ async function load() {
   view.error = null;
   try { view.data = await api(path); } catch (error) { if (error.status !== 401) view.error = failureOf(error); view.data = null; }
   if (state.view === 'notifications' && state.bootstrap) render();
+}
+
+/** Shows how the test notice fared, without touching the choices a person may be changing meanwhile. */
+async function showArrival() {
+  if (state.view !== 'notifications' || !view.data) return;
+  const { silence, recent } = await api(path);
+  const [callout, list] = ['notify-silence', 'notify-recent-list'].map(id => document.getElementById(id));
+  if (state.view !== 'notifications' || !callout || !list) return;
+  view.data = { ...view.data, silence, recent };
+  callout.innerHTML = silenceMarkup(view.data);
+  list.innerHTML = recentNotices(recent);
 }
 
 const show = data => { view.data = data; if (state.view === 'notifications' && state.bootstrap) render(); };
@@ -200,7 +217,7 @@ export default {
     'notify-push-remove': removeSubscription,
     'notify-ntfy-copy': async button => { try { await navigator.clipboard.writeText(button.dataset.topic); notify('Topic copied'); } catch { notify('Could not copy the topic. Select it and copy it by hand.', true); } },
     'notify-ntfy-topic': async () => { show(await api(`${path}/channels/ntfy/topic`, { method: 'POST', body: '{}' })); notify('Subscribe to the new topic in the ntfy app.'); },
-    'notify-test': async () => { const answer = await api(`${path}/test`, { method: 'POST', body: '{}' }); notify(answer.demo ? 'The demo sends no notifications.' : answer.queued ? 'A test notice is on its way.' : 'No channel to send to: choose one and save first.'); await load(); },
+    'notify-test': async () => { const answer = await api(`${path}/test`, { method: 'POST', body: '{}' }); notify(answer.demo ? 'The demo sends no notifications.' : answer.queued ? 'A test notice is on its way.' : 'No channel to send to: choose one and save first.'); await load(); if (answer.queued) setTimeout(() => { showArrival().catch(() => undefined); }, testSettlesMs); },
     'notify-slack-unlink': async () => { show(await api(`${path}/channels/slack/link`, { method: 'DELETE' })); notify('Slack is unlinked.'); },
     'notify-retry': () => { view.error = null; render(); return load(); },
     'notify-teams-remove': button => confirmAction(`Remove the workflow ${button.dataset.label}?`, 'Unfold stops posting to it and forgets its webhook URL. To add it back you copy the URL from Teams again.', 'Remove', async () => { show(await api(`${path}/channels/teams/webhooks/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE' })); notify('The workflow is removed.'); }, { tone: 'danger', dismiss: 'Keep it' }),

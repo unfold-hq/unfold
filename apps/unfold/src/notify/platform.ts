@@ -1,9 +1,11 @@
 import { brokenConnectionWords } from '../../public/core/connection-words.js';
+import { whyNotSent } from '../../public/core/notice-trouble.js';
 import type { AuditChange } from '../audit/service.ts';
 import type { ConnectedTool } from '../connected-tools.ts';
 import { plainRedactedText } from '../redaction.ts';
 import type { StatusReport } from '../status.ts';
 import type { TeamStarts } from '../ticket-starts.ts';
+import type { SilentChannel } from './arrival.ts';
 import type { NotifyStore } from './store.ts';
 
 /**
@@ -23,6 +25,8 @@ const restoredCursor = 'platform-restored';
 export type PlatformProblem = { id: string; title: string; body: string; route: string; again?: string; failedAt?: string };
 /** What the reading says about a subject without a problem: it works, it is no longer there to work, or nothing can be told. */
 export type PlatformVerdict = 'works' | 'over' | 'unknown';
+/** How notices fare: the channels on which none arrive, each with its label, and those whose last one did. */
+export type NoticeStanding = { silent: (SilentChannel & { label: string })[]; arriving: string[] };
 /** One administrator's reading of the platform. */
 export type PlatformReading = { problems: PlatformProblem[]; verdict: (id: string) => PlatformVerdict };
 /** Problems to tell together, under the key that queues their notice once. */
@@ -68,17 +72,25 @@ function toolProblem(tool: ConnectedTool): PlatformProblem | null {
   return { id: `tool:${tool.kind}`, title, body: line(`${consequence} Reconnect it on its page.`), route: (tool.href ?? '#settings/connections').slice(1), again: `${tool.name} is connected again` };
 }
 
+const channelKind = 'channel:';
+/** The channel a problem is about, or undefined for any other problem. */
+export const silentChannelOf = (problem: Pick<PlatformProblem, 'id'>): string | undefined => problem.id.startsWith(channelKind) ? problem.id.slice(channelKind.length) : undefined;
+
+function channelProblem({ channel, label, reason }: NoticeStanding['silent'][number]): PlatformProblem {
+  return { id: `${channelKind}${channel}`, title: `Notices through ${label} do not arrive`, body: line(`${label}: ${whyNotSent(reason)}. Whoever relies on it hears nothing. Status says since when.`), route: 'status', again: `Notices through ${label} arrive again` };
+}
+
 function auditProblem(change: AuditChange): PlatformProblem {
   const what = change.gone ? `Record ${change.record} and maybe more are gone.` : change.bySignedCopy ? `Record ${change.record} does not match its signed copy.` : `Record ${change.record} is not what Unfold wrote.`;
   return { id: `audit:${change.tenant}`, title: 'Somebody changed the audit trail', body: line(`${what} Keep the database as it is and compare it with your backups.`), route: 'settings/admin', again: 'The audit trail checks out again' };
 }
 
 /**
- * Reads a Status report, the connected tools and the last check of the audit trail as one list of problems. Teams are left out while the gateway is down,
+ * Reads a Status report, the connected tools, the last check of the audit trail and how notices arrive as one list of problems. Teams are left out while the gateway is down,
  * because every one of them fails on it, and unknown while Ploeg does not answer. `gateway` is false for an
  * installation without a model gateway in Unfold's configuration, which is a choice and not an outage.
  */
-export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | 'reading'>, tools: ConnectedTool[] | null, options: { gateway: boolean; audit?: AuditChange[] | null }): PlatformReading {
+export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | 'reading'>, tools: ConnectedTool[] | null, options: { gateway: boolean; audit?: AuditChange[] | null; notices?: NoticeStanding }): PlatformReading {
   const checks = report.checks.filter(check => check.id !== 'gateway' || options.gateway);
   const gatewayDown = checks.some(check => check.id === 'gateway' && check.state === 'down');
   const teams = gatewayDown ? null : report.tickets?.teams ?? null;
@@ -88,6 +100,7 @@ export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | '
     readingProblem(report.reading),
     ...(tools ?? []).map(toolProblem),
     ...(options.audit ?? []).map(auditProblem),
+    ...(options.notices?.silent ?? []).map(channelProblem),
   ].filter(problem => problem !== null);
   const verdict = (id: string): PlatformVerdict => {
     const [kind, name] = id.includes(':') ? [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)] : [id, ''];
@@ -102,6 +115,7 @@ export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | '
       return state === 'works' ? 'works' : state === 'absent' ? 'over' : 'unknown';
     }
     if (kind === 'audit') return options.audit ? 'works' : 'unknown';
+    if (kind === 'channel') return options.notices?.arriving.includes(name) ? 'works' : 'unknown';
     if (kind === 'reading') return report.reading?.state === 'ok' ? 'works' : 'unknown';
     const state = checks.find(check => check.id === kind)?.state;
     return state === 'ok' ? 'works' : state === 'degraded' ? 'unknown' : 'over';
@@ -121,7 +135,7 @@ export function lasted(ms: number): string {
 const teamOf = (problem: PlatformProblem) => problem.id.slice('team:'.length);
 const isTeam = (id: string) => id.startsWith('team:');
 const isBudget = (id: string) => id.startsWith('budget:');
-const stopsAgents = (id: string) => !['team', 'budget', 'audit', 'reading'].includes(id.split(':')[0]);
+const stopsAgents = (id: string) => !['team', 'budget', 'channel', 'audit', 'reading'].includes(id.split(':')[0]);
 
 /** The notice for problems told together: one in its own words, several Teams by name. */
 export function problemText(problems: PlatformProblem[]): PlatformText {
