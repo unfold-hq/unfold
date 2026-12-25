@@ -509,7 +509,8 @@
 }
 
 .report-follow-title,
-.report-follow-proof {
+.report-follow-proof,
+.report-follow-stayed {
   margin: 0;
 }
 
@@ -518,7 +519,8 @@
   font-weight: 600;
 }
 
-.report-follow-proof {
+.report-follow-proof,
+.report-follow-stayed {
   color: var(--text-muted);
   font-size: var(--text-xs);
 }

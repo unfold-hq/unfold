@@ -293,6 +293,7 @@ test('Report a problem files into a third registered tracker that declares issue
         form.append('file', new Blob([file.bytes], { type: file.type }), file.name);
         return (await call('POST', `/items/${issue.id}/files`, form) as { download: string }).download;
       },
+      holds: async (_source, _project, issue) => /^[A-Z]+-\d+$/.test(issue.id),
       async state(_source, _project, issue, _version, login, call) {
         const item = await call('GET', `/items/${issue.id}`) as { open: boolean; tags: string[]; owner: string | null; notes: { id: number; by: string; text: string; at: string }[] };
         return { open: item.open, labels: item.tags, assigned: Boolean(item.owner), comments: item.notes.map(note => ({ id: String(note.id), author: note.by, text: note.text, at: note.at, mine: note.by === login })) };

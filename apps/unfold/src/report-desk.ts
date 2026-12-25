@@ -123,7 +123,7 @@ export function reportWorkReader(ploeg: PloegReads): ReportWorkReader {
 }
 
 /**
- * Unfold's own list of the reports no tracker took: kept because none is set up, or refused for a day. The people who
+ * Unfold's own list of the reports no tracker took: kept because none is set up, or refused for good. The people who
  * administer Unfold read, answer and close them, and start work on them; the reporter follows and answers from Report a
  * problem.
  */

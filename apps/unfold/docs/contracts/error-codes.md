@@ -553,9 +553,11 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `report_answered_here` | 409 | Someone answered this report in Unfold or started work on it, so it stays there. | Answer or close it on the Reports page. |
 | `report_screenshot_gone` | 404 | The report has no screenshot, or it was deleted. | Nothing to do: Unfold deletes screenshots 90 days after a report was filed or closed. |
 | `report_unknown` | 404 | There is no such report of yours. | Open your reports from Report a problem. |
+| `report_elsewhere` | 409 | Reports go to another tracker now, and this one stayed in the earlier one. | Reply on the issue itself. |
 | `report_not_filed` | 409 | The report is not filed yet. | Add to it once it is filed. |
 | `report_provider_unsupported` | 422 | Report a problem cannot file into this tracker. | An administrator must choose a tracker the message names. |
 | `report_attachments_unsupported` | 422 | The report tracker takes no file uploads, so the files stay out of the issue. | Nothing to do: the issue names the files that were not attached. |
+| `report_target_closed` | 502 | The repository reports go to is archived, or its issues are off. | An administrator must point reports at another project. |
 | `report_target_missing` | 404 | The tracker cannot find the project reports go to. | An administrator must check the reports project. |
 | `report_write_forbidden` | 502 | The tracker refused the workbench's token. | An administrator must give the token permission to create issues and attachments. |
 | `report_tracker_failed` | 502 | The tracker did not file the report. | Nothing is lost: Unfold keeps the report and files it when the tracker answers. |

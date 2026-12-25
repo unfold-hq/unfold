@@ -78,6 +78,7 @@ export const clickupIssues: IssueFiling = {
     await call('POST', `/task/${encodeURIComponent(issue.id)}/attachment`, form);
     return undefined;
   },
+  holds: async (_source, _target, issue) => issue.url === taskUrl(issue.id),
   async state(_source, _target, issue, _version, login, call) {
     const task = record(await call('GET', `/task/${encodeURIComponent(issue.id)}`));
     const listed = record(await call('GET', `/task/${encodeURIComponent(issue.id)}/comment`).catch(() => ({})));

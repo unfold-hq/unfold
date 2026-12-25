@@ -34,6 +34,7 @@ export const vikunjaIssues: IssueFiling = {
     await call('PUT', `/tasks/${issue.id}/attachments`, form);
     return undefined;
   },
+  holds: async (source, _target, issue) => issue.url === taskUrl(source, issue.id),
   async state(_source, _target, issue, _version, login, call) {
     const task = record(await call('GET', `/tasks/${issue.id}`));
     const listed = await call('GET', `/tasks/${issue.id}/comments`).catch(() => []);
