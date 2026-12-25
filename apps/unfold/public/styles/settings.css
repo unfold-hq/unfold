@@ -1325,6 +1325,15 @@
   gap: var(--space-1);
 }
 
+.flag-check {
+  align-items: flex-start;
+}
+
+.flag-check > input {
+  flex: none;
+  margin-block: 0.15em;
+}
+
 .settings-card fieldset:has(> .flag-check) {
   display: grid;
   gap: var(--space-2);

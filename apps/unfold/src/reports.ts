@@ -5,6 +5,7 @@ import type { TaskSourceConfig } from './tasks.ts';
 import type { Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
 import { ReportDesk, deskProgress, keptInUnfold, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
 import { ReportError } from './report-error.ts';
+import type { ReportNews, ReportNewsKind, WaitingReport } from './notify/report-notices.ts';
 import { JobQueue } from './jobs/queue.ts';
 import { JobWorker, type JobOutcome } from './jobs/worker.ts';
 import { appCredentialFields, taskProvider } from './task-providers/index.ts';
@@ -33,6 +34,8 @@ const followOnReadGapMs = 2 * 60_000;
 const followWindowMs = 180 * 24 * 3_600_000;
 const followAfterCloseMs = 14 * 24 * 3_600_000;
 const maxAcknowledgement = 280;
+const ownReports = 5;
+const newsKinds: Partial<Record<ReportStage, ReportNewsKind>> = { replied: 'answered', 'needs-info': 'question', fixed: 'done', shipped: 'shipped', 'not-planned': 'declined', closed: 'closed', duplicate: 'closed' };
 const reportId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -424,17 +427,36 @@ export class ReportService {
   }
 
   /** The person's own latest reports, newest first: where each went, where it stands and whether the team did something they have not seen. */
-  mine(user: User, limit = 5): ReportSummary[] {
+  mine(user: User, limit = ownReports): ReportSummary[] {
     return this.store.userReports(user.id, limit).map(report => this.summary(user, report));
   }
 
-  private summary(user: User, report: StoredReport): ReportSummary {
+  /** The reports that wait for an administrator, as the notifier reads them. */
+  waiting(): WaitingReport[] { return this.desk.waiting(); }
+
+  /**
+   * What happened to a person's latest reports and they have not seen: an answer, a question, work that is over, or the
+   * end of the report. That somebody opened it or started work on it is no news worth a notice; their reports show it.
+   */
+  news(user: User): ReportNews[] {
+    return this.store.userReports(user.id, ownReports).flatMap(report => {
+      const { progress, unread, kept } = this.standing(user, report);
+      const kind = kept && progress.stage === 'fix-merged' ? 'check' : newsKinds[progress.stage];
+      return unread && kind ? [{ id: report.id, title: report.title, kind, at: progress.changedAt! }] : [];
+    });
+  }
+
+  private standing(user: User, report: StoredReport) {
     const follow = this.store.reportFollow(report.id);
     const state = report.status === 'filed' ? follow?.state : undefined;
-    const here = keptInUnfold(report);
-    const kept = here ? this.desk.state(report.id) : undefined;
+    const kept = keptInUnfold(report) ? this.desk.state(report.id) : undefined;
     const progress = kept ? deskProgress(report, kept, user.role === 'admin') : reportProgress(report, state);
     const seen = follow?.seenAt ?? report.filedAt ?? report.createdAt;
+    return { state, kept, progress, unread: Boolean(progress.changedAt && progress.changedAt > seen) };
+  }
+
+  private summary(user: User, report: StoredReport): ReportSummary {
+    const { state, kept, progress, unread } = this.standing(user, report);
     const filed = report.status === 'filed' && report.url;
     const work = kept?.desk.work;
     const fix = kept ? work?.fix : state?.fix;
@@ -443,12 +465,12 @@ export class ReportService {
       : (state?.comments ?? []).filter(comment => !(comment.mine && /^\**Someone else hit this too/.test(comment.text)));
     return {
       id: report.id, title: report.title, status: report.status, ...(filed ? { url: report.url } : {}), createdAt: report.createdAt,
-      stage: progress.stage, words: progress.words, unread: Boolean(progress.changedAt && progress.changedAt > seen),
+      stage: progress.stage, words: progress.words, unread,
       others: filed ? Math.max(0, this.store.reportsOnIssue(report.url!) - 1) : 0, joined: Boolean(report.issue?.joined),
       ...(fix ? { fix: { number: fix.number, url: fix.url, merged: fix.merged } } : {}),
       ...(state?.release ? { release: { tag: releaseName(state.release.tag), url: state.release.url, live: state.release.live } } : {}),
       comments: comments.slice(-3).map(({ author, text, at, mine }) => ({ author, text, at, mine })),
-      here, closed: kept ? Boolean(kept.desk.outcome) : state?.open === false, ...(work ? { work: reportWork(work) } : {}),
+      here: Boolean(kept), closed: kept ? Boolean(kept.desk.outcome) : state?.open === false, ...(work ? { work: reportWork(work) } : {}),
     };
   }
 
