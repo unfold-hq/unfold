@@ -3629,6 +3629,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -4043,6 +4044,10 @@ paths:
       operationId: listLinkedPermissions
       summary: 'Waiting tool prompts in all of the person''s own opted-in sessions'
       x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{requests}`'
@@ -4060,6 +4065,10 @@ paths:
       summary: 'The session''s waiting tool prompts and whether it opted in'
       description: 'The owner only; an administrator and anyone else get 404.'
       x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{requests, remoteApproval}`'
@@ -4119,6 +4128,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -6393,6 +6403,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -6765,6 +6776,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -6803,6 +6815,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
