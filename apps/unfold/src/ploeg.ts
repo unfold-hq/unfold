@@ -1747,12 +1747,16 @@ export class PloegClient {
     try { return { workItemId, runId, available: true, ...parseTranscriptPage(data, runId, cursor), demo: false, fetchedAt: new Date().toISOString() }; }
     catch (error) { if (error instanceof TranscriptError) throw new PloegError(502, 'ploeg_transcript_invalid', `Ploeg returned a Run transcript Unfold cannot read (${error.path}).`); throw error; }
   }
-  /** Reads the title and description of one Work Item for the progress checks, in the same scope as {@link PloegClient.followRunning} and for no viewer. */
-  async followTask(workItemId: string): Promise<{ title: string; description: string }> {
+  /** Reads one Work Item with its Runs for the course watch, in the same scope as {@link PloegClient.followRunning} and for no viewer. */
+  async followWorkItem(workItemId: string): Promise<PloegDetail> {
     if (this.demo || !this.config) throw new PloegError(503, 'ploeg_unconfigured', 'Connect the authenticated Ploeg operator API in the server configuration.');
     if (!/^[1-9][0-9]{0,19}$/.test(workItemId)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
-    const found = detail(await this.request(`work-items/${workItemId}`)).item;
-    return { title: found.title, description: found.description };
+    return { ...structuredClone(detail(await this.request(`work-items/${workItemId}`))), demo: false, fetchedAt: new Date().toISOString() };
+  }
+  /** The title and description of one Work Item for the progress checks, read like {@link PloegClient.followWorkItem}. */
+  async followTask(workItemId: string): Promise<{ title: string; description: string }> {
+    const { item } = await this.followWorkItem(workItemId);
+    return { title: item.title, description: item.description };
   }
   /** Lists Work Items waiting in state `proposed` across the caller's teams, with where each came from. */
   async proposed(user: User, fresh = false): Promise<PloegProposedPage> {

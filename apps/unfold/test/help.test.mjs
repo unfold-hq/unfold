@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answeredGuides, guidesMarkup, helpAnswer, helpBody, helpFacts, searchGuides, suggestGuides } from '../public/help.js';
 import { guideGroups, findGuide } from '../public/core/guides.js';
+import { setTrackers } from '../public/core/tracker-registry.js';
 
 const context = (extra = {}) => ({ demo: false, acts: true, starts: true, hasTasks: true, readsReports: true, tracker: 'Linear', handOver: 'button', ...extra });
 const entry = (id, state, extra = {}) => ({ id: String(id), title: `Task ${id}`, state, updatedAt: '2026-12-25T00:00:00Z', ...extra });
@@ -42,6 +43,9 @@ test('the first question is the one this moment raises', () => {
   assert.equal(first('settings/accounts'), 'notify');
   assert.equal(first('now'), 'answer');
   assert.equal(first('now', { now: nowData({ waiting: [], active: [], running: [] }) }), 'start-work', 'with nothing waiting, the next step is new work');
+  const moving = facts({ now: nowData({ waiting: [], active: [entry(6, 'queued')], running: [] }) });
+  assert.deepEqual(ids(suggestGuides('now', moving, context())), ['follow', 'notify', 'start-work'], 'somebody whose tasks are on their way wants to know how they go, and need not watch');
+  assert.deepEqual(helpAnswer('follow', moving).rows.map(row => row.detail), ['It waits for an agent.']);
 });
 
 test('Help never offers a question the person cannot act on, and never more than three at a time', () => {
@@ -62,7 +66,7 @@ test('search understands how people ask, in English and in Dutch', () => {
   const asked = {
     'how do i stop': 'stop', 'hoe stop ik het': 'stop', 'approve pull request': 'review', beoordelen: 'review', stuck: 'stopped', vastgelopen: 'stopped',
     'taak geven': 'give-task', kosten: 'costs', 'what does it cost': 'costs', melding: 'notify', slack: 'notify', 'vs code': 'editor',
-    veilig: 'live-code', 'antwoord geven op een vraag': 'answer', bug: 'report', 'gitlab koppelen': 'connect',
+    veilig: 'live-code', 'antwoord geven op een vraag': 'answer', bug: 'report', 'gitlab koppelen': 'connect', 'get started': 'connect',
   };
   for (const [typed, id] of Object.entries(asked)) assert.equal(best(typed), id, typed);
   assert.deepEqual(searchGuides('chocolate cake', context()), []);
@@ -86,6 +90,71 @@ test('an answer holds the person’s own work, with what can be done about it no
   assert.equal(helpAnswer('review', facts()).rows[0].actions[0].href, 'https://forge.test/acme/shop/pulls/3');
   assert.equal(helpAnswer('follow', facts()).rows[0].detail, 'The builder is working on it.');
   assert.equal(helpAnswer('stop', facts()).count, 2);
+});
+
+const source = { id: 'shop', name: 'Shop', provider: 'linear', repositoryId: 'acme/shop' };
+const task = (id, extra = {}) => ({ id: String(id), provider: 'linear', title: `Task ${id}`, status: 'open', labels: [], description: 'Change the price. Acceptance: the total is right.', ...extra });
+const withTasks = (tasks, extra = {}) => facts({ startTasks: { sources: [source], connections: null, lists: new Map([['shop', { tasks, ...extra }]]) } });
+
+test('giving a task away starts with the person’s own tasks that say when they are done', () => {
+  const answer = helpAnswer('give-task', withTasks([task(10, { description: 'Make it nicer.' }), task(11), task(12, { labels: [{ name: 'ready' }] }), task(13, { description: '' }), task(14, { status: 'done' })]));
+  assert.deepEqual(answer.rows.map(row => [row.title, row.detail]), [['Task 12', 'Marked ready, and it says when it is done.'], ['Task 11', 'It says when it is done.']]);
+  assert.equal(answer.rows[0].actions[0].href, '#tasks?source=shop&task=12');
+});
+
+test('a task that starts by assigning it opens where that happens', t => {
+  setTrackers([{ name: 'clickup', label: 'ClickUp' }]);
+  t.after(() => setTrackers([]));
+  const held = { ...source, provider: 'clickup', executionOwner: 'ploeg', held: { member: 'Ploeg', binding: { team: 'web', state: 'active' } }, ploeg: { target: { forge: 'gitlab', owner: 'acme', repo: 'shop' } } };
+  const startTasks = { sources: [held], connections: null, lists: new Map([['shop', { tasks: [task(11, { provider: 'clickup', url: 'https://tracker.test/t/11' })] }]]) };
+  const [action] = helpAnswer('give-task', facts({ startTasks })).rows[0].actions;
+  assert.deepEqual([action.label, action.href, action.external], ['Assign in ClickUp', 'https://tracker.test/t/11', true]);
+});
+
+test('when no task is clear enough, Help says what one needs, and says nothing about tasks it could not read', () => {
+  const vague = task(10, { description: 'Make it nicer.' });
+  assert.match(helpAnswer('give-task', withTasks([vague, { ...vague, id: '11' }])).note, /^None of the 2 tasks agents can take says when it is done\. Add that to a small one first/);
+  assert.match(helpAnswer('give-task', withTasks([vague])).note, /^The task agents can take does not say when it is done\./);
+  const titles = Array.from({ length: 3 }, (_, index) => task(20 + index, { titleOnly: true, description: '' }));
+  assert.match(helpAnswer('give-task', withTasks([vague, { ...vague, id: '11' }, ...titles])).note, /^None of the first 2 tasks says when it is done\./);
+  for (const unread of [facts(), withTasks([], { error: 'The tracker did not answer.' }), withTasks([task(10, { titleOnly: true, description: '' })])]) {
+    assert.equal(helpAnswer('give-task', unread).note, '');
+    assert.deepEqual(helpAnswer('give-task', unread).actions.map(action => action.href), ['#tasks']);
+  }
+});
+
+const untouched = { waiting: [], active: [], running: [] };
+const beforeWork = firstStep => facts({ now: nowData(untouched), firstStep });
+
+test('before any work Help starts with the one step that is left, on every page', () => {
+  const nothing = beforeWork({ stage: 'connect', offered: false, manage: true });
+  for (const path of ['now', 'tasks', 'work', 'runs', 'insights', 'settings/connections/gitlab']) assert.deepEqual(ids(suggestGuides(path, nothing, context())), ['connect', 'live-code', 'costs'], path);
+  assert.equal(suggestGuides('settings/notifications', nothing, context())[0].id, 'notify', 'a page about somebody’s own settings keeps its questions');
+  assert.match(helpBody({ typed: '', path: 'tasks', open: null, context: context(), facts: nothing, on: () => false }).html, />For you now</);
+  const project = { id: 'cp-1', name: 'Bakery', title: 'Get shop ready for agents', text: 'It has no guide yet.' };
+  const [row] = helpAnswer('connect', beforeWork({ stage: 'project', ...project })).rows;
+  assert.deepEqual([row.title, row.detail, row.actions[0].href], [project.title, project.text, '#projects/cp-1']);
+  assert.equal(suggestGuides('now', beforeWork({ stage: 'task', ...project }), context())[0].id, 'give-task', 'a List that takes tasks waits for the first one');
+});
+
+test('somebody who cannot connect anything gets a message to send instead of a button that leads nowhere', () => {
+  const offers = step => helpAnswer('connect', beforeWork(step)).actions.map(action => action.action ?? action.href);
+  assert.deepEqual(offers({ stage: 'connect', offered: false, manage: false }), ['help-copy-request']);
+  assert.deepEqual(offers({ stage: 'connect', offered: true, manage: false }), ['#projects/new']);
+  assert.deepEqual(offers({ stage: 'connect', offered: false, manage: true }), ['#projects/new']);
+  assert.deepEqual(offers(null), ['#projects/new']);
+});
+
+test('once an agent did something, the first step no longer counts', () => {
+  assert.equal(facts({ firstStep: { stage: 'connect', offered: false, manage: true } }).firstStep, null);
+  assert.equal(helpFacts({ now: nowData({ ...untouched, errors: { recent: 'Ploeg did not answer.' } }), firstStep: { stage: 'connect', offered: false, manage: true } }).firstStep, null, 'a list Unfold could not read is not an empty one');
+});
+
+test('Help names the account to assign a task to', () => {
+  const note = accounts => helpAnswer('give-task', facts({ accounts })).note;
+  assert.equal(note([{ list: 'Bakery', member: 'Ploeg' }]), 'In **Bakery** that account is **Ploeg**.');
+  assert.equal(note([{ list: 'Bakery', member: 'Ploeg' }, { list: 'Till', member: 'Ploeg' }, { list: 'App', member: 'Bot' }]), 'In **Bakery** and **Till** that account is **Ploeg**. In **App** that account is **Bot**.');
+  assert.deepEqual(helpAnswer('give-task', facts({ accounts: [{ list: 'Bakery', member: 'Ploeg' }] })).actions, [], 'the Tasks page shows nothing to somebody who cannot read the List');
 });
 
 test('an administrator hears in Help who waits for an answer to a report', () => {

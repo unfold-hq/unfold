@@ -61,6 +61,12 @@ test('people see the guides for what they may do', () => {
   assert(guidesFor(context({ acts: false })).every(group => group.guides.length), 'no empty group');
 });
 
+test('somebody who cannot read the task list walks to the project that names the account', () => {
+  const walk = extra => findGuide('give-task', context({ handOver: 'assign', ...extra })).steps.map(step => step.page);
+  assert.deepEqual(walk(), ['tasks', 'tasks']);
+  assert.deepEqual(walk({ hasTasks: false, hiddenTasks: true }), ['projects']);
+});
+
 test('handing a task over follows how the task lists of this installation work', () => {
   assert.equal(handOverFor([{ handoff: true }, { handoff: true }]), 'button');
   assert.equal(handOverFor([{ handoff: true }, { handoff: false }]), 'either');

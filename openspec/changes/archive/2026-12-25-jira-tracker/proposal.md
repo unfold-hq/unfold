@@ -2,7 +2,7 @@
 
 ## Why
 
-System [ADR-0050](../../../docs/adr/adr-0050-unfold-integrates-through-open-standards-and-registries-and-never-locks-a-customer-in.md)
+System [ADR-0050](../../../../docs/adr/adr-0050-unfold-integrates-through-open-standards-and-registries-and-never-locks-a-customer-in.md)
 orders the trackers: ClickUp, then Jira, then GitHub Issues and GitLab issues.
 An agency on Jira cannot browse, import or report into its own tracker today.
 The owner chose Jira "as an Atlassian Forge app"; a Forge panel inside Jira

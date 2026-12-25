@@ -22,8 +22,9 @@ const step = () => view.guide.steps[view.index];
 
 /** What the guides' words depend on, for the signed-in person. */
 export function guideContext() {
-  const { user, mode } = state.bootstrap ?? {};
+  const { user, mode, administratorTaskSources = 0 } = state.bootstrap ?? {};
   const sources = taskSources();
+  const hiddenTasks = !sources.length && administratorTaskSources > 0;
   const providers = [...new Set(sources.map(source => source.provider))];
   const demo = mode === 'demo';
   return {
@@ -31,9 +32,10 @@ export function guideContext() {
     acts: Boolean(user) && user.role !== 'viewer',
     starts: canStartWork(),
     hasTasks: sources.length > 0,
+    hiddenTasks,
     readsReports: user?.role === 'admin' && (!filing() || Boolean(state.reportDesk?.total)),
     tracker: !demo && providers.length === 1 ? providerName(providers[0]) : 'your task tracker',
-    handOver: demo ? 'button' : handOverFor(sources),
+    handOver: demo ? 'button' : hiddenTasks ? 'assign' : handOverFor(sources),
   };
 }
 
