@@ -155,7 +155,7 @@ export function markAround(tool, target, bounds, pad = 4) {
  */
 export function createAnnotation(base, { hidden = [] } = {}) {
   const marks = [];
-  const scale = Math.max(1, base.width / 1200);
+  const scale = Math.max(1, base.width / 1200, base.height / 900);
   function paint(context, extra, { guides = true } = {}) {
     context.drawImage(base, 0, 0);
     const all = extra && extra.kind !== 'hover' ? [...marks, extra] : marks;

@@ -45,6 +45,13 @@ What building it changed:
 * **Copy for Claude Code.** The success screen and *Your reports* copy one line for the person's own Claude Code. It reads the report with the MCP tool [`unfold_get_report`](../how-to/ask-from-an-ai-client.md#have-your-ai-client-do-what-you-marked-on-a-screen): the text, the page and the marked-up screenshot as a picture. Only the reporter's own reports open this way, and for an administrator the ones on the Reports page.
 * **A picture of another application.** Paste, drop or choose a picture and mark that up instead of the page. Unfold then sends no page, console messages or requests with it, and says that it hides nothing in the picture.
 
+**On a phone, built on 2026-12-25.** Whoever sees something on a phone wants to circle it there and then. Below 960 px the dialog showed only the top third of the screenshot, so most of the page could not be marked, and a tall picture was cut off on a wide screen too.
+
+* **One thing at a time.** On a phone or a tablet the dialog first shows the whole picture, as large as the screen allows, with the tools above it. **Next** asks for the words, with the marked picture small above them, and **Draw on it** goes back.
+* **Share from any other application.** An installed Unfold is in the share sheet of an Android phone, through [`share_target`](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/share_target) in the manifest. `public/sw.js` keeps the first picture and the words in the browser and opens Unfold, which takes them out again and starts the report with them. Nothing goes to the server before the person sends the report. Someone who is signed out signs in first; a picture that waited longer than an hour is thrown away. Chrome on Android offers this and Safari on an iPhone does not ([support](https://caniuse.com/mdn-manifests_webapp_share_target)), so *Other picture* stays the way there.
+* **Another website can post to the same address,** because the browser does not say who sent a share. All it reaches is an open dialog with a picture the person did not choose, which they close; it sends nothing and changes nothing.
+* **Marks grow with the picture.** A line drawn on a phone screenshot of 1080 by 2400 pixels was one pixel wide on the screen, too thin for the next person to see.
+
 **Who reads a report, built on 2026-12-25.** An installation without a tracker for reports kept what people wrote, and nobody ever saw it: no page listed the kept reports, so *Thanks, it's saved* was the end. The question behind this slice is who looks, and when:
 
 | Who | What they need | What Unfold does |

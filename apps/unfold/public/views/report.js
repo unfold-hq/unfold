@@ -21,6 +21,8 @@ export const kinds = Object.freeze({
   idea: { label: 'Missing', glyph: 'plus', question: 'What do you expect here?', example: 'A button that continues this work in my own Claude Code.' },
 });
 export const impacts = Object.freeze({ blocks: 'Blocks me', slows: 'Slows me down', minor: 'Small thing' });
+/** The width below which the dialog asks one thing at a time: first the marks on a picture as large as the screen allows, then the words. Keep in step with `styles/report.css`. */
+const narrowQuery = '(max-width: 60rem)';
 const toolSet = [
   { id: 'pen', glyph: 'marker', label: 'Marker', key: 'm', hint: 'Draw round what you mean, or click a thing to box it' },
   { id: 'box', glyph: 'square', label: 'Highlight', key: 'h', hint: 'Click a thing on the screenshot to box it, or drag a box' },
@@ -28,7 +30,7 @@ const toolSet = [
   { id: 'text', glyph: 'type', label: 'Label', key: 't', hint: 'Click where the label goes, type, then press Enter' },
   { id: 'blur', glyph: 'blur', label: 'Hide', key: 'b', hint: 'Click a thing to blur it, or drag over what to hide' },
 ];
-const pictureHint = 'Or paste a picture of any other app';
+const pictureHint = () => oneStepAtATime() ? 'Or choose a picture of any other app with the picture button' : 'Or paste a picture of any other app';
 const pictureWidth = 2000;
 const pictureHeight = 3000;
 const draftKey = 'unfold.report.draft';
@@ -168,13 +170,14 @@ function formMarkup(collected, context, draft, left) {
   const kind = kinds[current.kind];
   const toolbar = toolSet.map(tool => `<button type="button" class="report-tool" data-action="report-tool" data-tool="${tool.id}" aria-pressed="${tool.id === current.tool}" title="${escape(`${tool.hint} (${tool.key.toUpperCase()})`)}" aria-keyshortcuts="${tool.key}" aria-label="${tool.label}">${icon(tool.glyph)}<span aria-hidden="true">${tool.label}</span></button>`).join('');
   const mod = keyLabel('Mod', isMac());
-  return `<form data-form="report" novalidate>
+  return `<form data-form="report" data-step="mark" novalidate>
 <header class="dialog-header"><h2 id="report-title">Report a problem</h2>${mineLink()}${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header>
 <div class="dialog-body report-body">
   <section class="report-stage" aria-label="Screenshot">
-    <div class="report-tools" role="toolbar" aria-label="Mark up the screenshot">${toolbar}<span class="report-tools-gap"></span><button type="button" class="report-tool" data-action="report-picture" title="${pictureHint}" aria-label="Other picture">${icon('image')}<span aria-hidden="true">Other picture</span></button><input type="file" id="report-picture" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" hidden><button type="button" class="report-tool" data-action="report-undo" disabled aria-keyshortcuts="Control+Z Meta+Z" title="Undo the last mark (${escape(mod)} Z)" aria-label="Undo">${icon('undo')}<span aria-hidden="true">Undo</span></button></div>
+    <div class="report-tools" role="toolbar" aria-label="Mark up the screenshot">${toolbar}<span class="report-tools-gap"></span><button type="button" class="report-tool" data-action="report-picture" title="${pictureHint()}" aria-label="Other picture">${icon('image')}<span aria-hidden="true">Other picture</span></button><input type="file" id="report-picture" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" hidden><button type="button" class="report-tool" data-action="report-undo" disabled aria-keyshortcuts="Control+Z Meta+Z" title="Undo the last mark (${escape(mod)} Z)" aria-label="Undo">${icon('undo')}<span aria-hidden="true">Undo</span></button></div>
     <div class="report-canvas" data-report-canvas><p class="report-taking" role="status"><span class="spinner" aria-hidden="true"></span>Taking a screenshot of the page…</p></div>
-    <p class="report-stage-hint" data-report-hint>${escape(`${toolSet[0].hint}. ${pictureHint}.`)}</p>
+    <button type="button" class="report-mark-again" data-action="report-mark-again"><span>${icon('marker')}Draw on it</span></button>
+    <p class="report-stage-hint" data-report-hint>${escape(`${toolSet[0].hint}. ${pictureHint()}.`)}</p>
   </section>
   <section class="report-panel" aria-label="Your report">
     ${left ? `<p class="report-draft" role="status">${icon('clock')}<span>Your unsent report is back.</span>${button({ label: 'Start over', variant: 'ghost', size: 'xs', action: 'report-discard-draft' })}</p>` : ''}
@@ -197,7 +200,7 @@ function formMarkup(collected, context, draft, left) {
     <p class="field-error" data-report-error role="alert" hidden></p>
   </section>
 </div>
-<footer class="dialog-footer report-footer"><p class="report-target">${icon('send')}<span>${escape(target())}</span></p>${button({ label: 'Cancel', variant: 'ghost', action: 'close-dialog' })}${sendButtons(mod)}</footer>
+<footer class="dialog-footer report-footer"><p class="report-target">${icon('send')}<span>${escape(target())}</span></p>${button({ label: 'Cancel', variant: 'ghost', action: 'close-dialog' })}${button({ label: 'Next', variant: 'primary', action: 'report-next' })}${sendButtons(mod)}</footer>
 </form>`;
 }
 
@@ -385,7 +388,7 @@ function attachCanvas(shot) {
     start = null;
     repaint();
     const hint = $('#report-dialog [data-report-hint]');
-    if (hint && current.annotation.marks.length) hint.textContent = 'Marked. Add more, or say what you mean on the right.';
+    if (hint && current.annotation.marks.length) hint.textContent = oneStepAtATime() ? 'Marked. Add more, or choose Next.' : 'Marked. Add more, or say what you mean on the right.';
   });
   view.addEventListener('pointercancel', () => { start = null; repaint(); });
 }
@@ -422,7 +425,8 @@ export async function openReport(suggested = null, shared = null) {
   updateTitle(form);
   dialog.showModal();
   dialog.addEventListener('close', () => { writeDraft(form); current = null; }, { once: true });
-  form.elements.happened.focus({ preventScroll: true });
+  if (oneStepAtATime()) form.querySelector('.report-tool').focus({ preventScroll: true });
+  else form.elements.happened.focus({ preventScroll: true });
   takePictures(dialog);
   if (shared) { current.shot = useShared(dialog, shared); return; }
   const report = current;
@@ -581,6 +585,15 @@ function blob(canvas) {
   return new Promise(done => canvas.toBlob(done, 'image/png'));
 }
 
+const oneStepAtATime = () => window.matchMedia(narrowQuery).matches;
+
+function showStep(form, step) {
+  form.dataset.step = step;
+  if (!oneStepAtATime()) return;
+  if (step === 'say') form.elements.happened.focus();
+  else form.querySelector('.report-tool[aria-pressed="true"]').focus({ preventScroll: true });
+}
+
 function saidWhat(form) {
   const happened = form.elements.happened.value.trim();
   const error = form.querySelector('[data-error-for="report-happened"]');
@@ -588,6 +601,7 @@ function saidWhat(form) {
   if (happened) { form.elements.happened.removeAttribute('aria-invalid'); return happened; }
   error.textContent = 'Say it in a sentence or two. The screenshot and details are already attached.';
   form.elements.happened.setAttribute('aria-invalid', 'true');
+  form.dataset.step = 'say';
   form.elements.happened.focus();
   return '';
 }
@@ -870,6 +884,8 @@ export default {
     'report-tool': control => chooseTool(control.dataset.tool),
     'report-undo': () => undo(),
     'report-picture': () => $('#report-picture')?.click(),
+    'report-next': control => showStep(control.closest('form'), 'say'),
+    'report-mark-again': control => showStep(control.closest('form'), 'mark'),
     'report-work': control => workOn(control.closest('form'), control),
     'report-file': control => fileReport(control.closest('form'), control),
     'report-kind': control => chooseKind(control),
