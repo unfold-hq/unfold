@@ -490,6 +490,7 @@ A Work Item that waits for a review or a merge says where to look first, on top 
 
 * At most three points, the rest behind **1 more thing to look at**. Each has what it is, what to do and up to three files. A file opens its own place in the pull request's changes; a point about an agent opens that Run's log.
 * **The task does not mention it.** marks a change in a place the title and description of the task say nothing about.
+* **Two other changes went in after the agents finished this one** names, by their task, changes to the same branch that touch the same code file or the same kind of place, because a forge calls them free of conflicts while nobody read them together. **Send back and name them** opens the Send back dialog with a text that names each one; the person can change it before it goes. The page asks again every three minutes while it is open.
 * With nothing to name the part says how many files were looked at and that nothing stands out. While Ploeg does not know the changed files, it says that instead and asks again after a minute.
 * **Before you merge** leaves out an instruction file the points already name.
 

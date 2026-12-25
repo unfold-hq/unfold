@@ -8,7 +8,7 @@ import { compileShapeRules } from '../cards/playkpi-shape.ts';
 import type { CardRepositorySettings } from '../cards/settings.ts';
 import type { CourseAlertView } from '../run-health/alerts.ts';
 import type { WorkCourse } from '../run-health/course.ts';
-import { lookFirst, type ChangedFile, type LookPoint, type PathRules, type RunRemark } from './look-first.ts';
+import { lookFirst, type ChangedFile, type LaterMerge, type LookPoint, type PathRules, type RunRemark } from './look-first.ts';
 
 /** A point with, for every file it names, the address of that file in the pull request's changes. */
 export type LinkedPoint = Omit<LookPoint, 'paths'> & { paths: { path: string; url: string | null }[] };
@@ -20,6 +20,8 @@ export type LookFirstSource = {
   detail(user: User, id: string): Promise<PloegDetail>;
   workItemFacts(id: string, fresh?: boolean): Promise<WorkItemFacts>;
   course(user: User, id: string): Promise<AlertedCourse>;
+  /** The delivery facts of a Team's Work Items with news since that moment, the newest first. */
+  factsSince(team: string, since: string): Promise<WorkItemFacts[]>;
 };
 export type LookFirstOptions = { demo: boolean; repositories?: Record<string, CardRepositorySettings>; log?: (line: string) => void };
 
@@ -52,6 +54,18 @@ const changedFiles = (pullRequest: FactsPullRequest): ChangedFile[] | null => {
   return changed && (pullRequest.headSha === null || changed.headSha === pullRequest.headSha) ? changed.paths.map(({ path, status }) => ({ path, status })) : null;
 };
 
+/** When the agents last finished writing in this Work Item, or null while no writer did. */
+const writtenAt = (detail: Pick<PloegDetail, 'runs'>) => detail.runs.filter(run => run.writes && run.finishedAt).map(run => run.finishedAt!).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null;
+
+/** The pull requests of other Work Items that merged into the same branch of the same repository after `since`, with the files they changed. */
+export function laterMerges(facts: readonly WorkItemFacts[], workItemId: string, pullRequest: FactsPullRequest, since: string): LaterMerge[] {
+  const sameBranch = (other: FactsPullRequest) => (['forge', 'owner', 'repo'] as const).every(key => other[key].toLowerCase() === pullRequest[key].toLowerCase()) && (!other.baseBranch || !pullRequest.baseBranch || other.baseBranch === pullRequest.baseBranch);
+  return facts.filter(entry => entry.workItem.id !== workItemId).flatMap(entry => entry.pullRequests
+    .filter(other => other.state === 'merged' && other.mergedAt !== null && Date.parse(other.mergedAt) > Date.parse(since) && sameBranch(other))
+    .map(other => ({ mergedAt: Date.parse(other.mergedAt!), merge: { workItemId: entry.workItem.id, title: entry.workItem.title, number: other.number, files: changedFiles(other) ?? [] } })))
+    .sort((a, b) => b.mergedAt - a.mergedAt).map(({ merge }) => merge);
+}
+
 /**
  * Tells a reviewer where to look first (Unfold ADR 0082): it reads which files the open pull request changes from
  * Ploeg's delivery facts, the task from the Work Item and what the agents did from their courses. It reads for a person
@@ -67,18 +81,26 @@ export class LookFirstService {
     const demo = this.options.demo || detail.demo === true;
     const task = `${detail.item.title}\n${detail.item.description ?? ''}`;
     if (demo) return { workItemId, points: linked(lookFirst({ task, files: [...sampleFiles], lines: 60, ci: 'success', remarks: [], rules: pathRules(undefined) }), null), files: sampleFiles.length, truncated: false, headSha: '', capturedAt: null, demo };
-    const [facts, course] = await Promise.all([this.source.workItemFacts(workItemId), this.source.course(user, workItemId).catch(error => { this.missed(workItemId, error); return null; })]);
+    const [facts, course] = await Promise.all([this.source.workItemFacts(workItemId), this.source.course(user, workItemId).catch(error => { this.missed('course', workItemId, error); return null; })]);
     const pullRequest = commentPullRequest(facts.pullRequests);
     const files = pullRequest && changedFiles(pullRequest);
     const lines = pullRequest && pullRequest.additions !== null && pullRequest.deletions !== null ? pullRequest.additions + pullRequest.deletions : null;
+    const later = await this.later(detail, pullRequest);
     const rules = pathRules(pullRequest ? this.options.repositories?.[`${pullRequest.owner}/${pullRequest.repo}`.toLowerCase()] : undefined);
     return {
-      workItemId, points: linked(lookFirst({ task, files, lines, ci: pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course), rules }), pullRequest),
+      workItemId, points: linked(lookFirst({ task, files, lines, ci: pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course), rules, later }), pullRequest),
       files: files?.length ?? null, truncated: files !== null && pullRequest!.changedPaths!.truncated, headSha: pullRequest?.headSha ?? '', capturedAt: files ? pullRequest!.changedPaths!.capturedAt : null, demo,
     };
   }
 
-  private missed(workItemId: string, error: unknown): void {
-    (this.options.log ?? (line => console.error(line)))(JSON.stringify({ level: 'warn', event: 'look_first.course_unread', workItem: workItemId, message: String((error as Error)?.message ?? error).slice(0, 200) }));
+  private async later(detail: PloegDetail, pullRequest: FactsPullRequest | null): Promise<LaterMerge[]> {
+    const since = writtenAt(detail);
+    if (!pullRequest || !since) return [];
+    try { return laterMerges(await this.source.factsSince(detail.item.team, since), detail.item.id, pullRequest, since); }
+    catch (error) { this.missed('later_merges', detail.item.id, error); return []; }
+  }
+
+  private missed(what: 'course' | 'later_merges', workItemId: string, error: unknown): void {
+    (this.options.log ?? (line => console.error(line)))(JSON.stringify({ level: 'warn', event: `look_first.${what}_unread`, workItem: workItemId, message: String((error as Error)?.message ?? error).slice(0, 200) }));
   }
 }

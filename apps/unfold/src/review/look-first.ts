@@ -3,15 +3,19 @@ export type ChangedFile = { path: string; status: string };
 /** What a Run did that a reviewer should know: a problem of its course, with the moment it was at its worst. */
 export type RunRemark = { runId: string; role: string; round: number; problem: string; at: string | null };
 /** One thing to look at before the rest of the diff. `asked` is false when the task does not mention it, and null when that says nothing. */
-export type LookPoint = { kind: string; title: string; detail: string; asked: boolean | null; paths: string[]; files: number; runId: string | null; role: string; round: number | null; at: string | null };
+export type LookPoint = { kind: string; title: string; detail: string; asked: boolean | null; paths: string[]; files: number; changes: NamedChange[]; runId: string | null; role: string; round: number | null; at: string | null };
+/** Another Work Item's change, as a point names it. */
+export type NamedChange = { workItemId: string; title: string; number: number };
+/** A change that went into the same branch after the agents finished the one under review, with the files it touched. */
+export type LaterMerge = NamedChange & { files: ChangedFile[] };
 
 /** The questions about paths a repository answers in its own way (`cards.rules.repositories`). `marked` are the paths it calls sensitive itself. */
 export type PathRules = { test(path: string): boolean; doc(path: string): boolean; marked(path: string): boolean };
 export type LookFirstInput = {
-  task: string; files: ChangedFile[] | null; lines: number | null; ci: string; remarks: RunRemark[]; rules: PathRules;
+  task: string; files: ChangedFile[] | null; lines: number | null; ci: string; remarks: RunRemark[]; rules: PathRules; later?: LaterMerge[];
 };
 
-type Place = { kind: string; title: string; detail: string; paths: readonly RegExp[]; words: RegExp; always: boolean };
+type Place = { kind: string; title: string; detail: string; about?: string; paths: readonly RegExp[]; words: RegExp; always: boolean };
 
 /**
  * The places where a small change can do much harm, the most harmful first. `words` tells whether the task speaks of
@@ -24,17 +28,17 @@ const places: readonly Place[] = [
     words: /\b(secrets?|credentials?|sleutels?|geheim\w*)\b/i,
   },
   {
-    kind: 'access', title: 'Changes who can sign in or what they may do', detail: 'Try it as somebody who should not have access.', always: true,
+    kind: 'access', title: 'Changes who can sign in or what they may do', detail: 'Try it as somebody who should not have access.', about: 'who can sign in or what they may do', always: true,
     paths: [/(^|[/ _.-])(auth|authn|authz|authentication|authorization|login|signin|sign-in|permissions?|(?<!network[-_ ])polic(y|ies)|acl|rbac|oauth2?|oidc|sso|saml|passwords?)([/ _.-]|$)/i],
     words: /\b(auth\w*|log[- ]?in\w*|inlog\w*|sign[- ]?in\w*|sso|permissions?|access|toegang\w*|rechten|recht|roles?|rol|rollen|polic(y|ies)|passwords?|wachtwoord\w*)\b/i,
   },
   {
-    kind: 'money', title: 'Changes code about money', detail: 'Work one amount out yourself. An agent reviewer can miss a wrong one.', always: true,
+    kind: 'money', title: 'Changes code about money', detail: 'Work one amount out yourself. An agent reviewer can miss a wrong one.', about: 'code about money', always: true,
     paths: [/(^|[/ _.-])(payments?|billing|invoices?|invoicing|pric(e|es|ing)|tax(es)?|vat|refunds?|discounts?|facturen|factuur|betaling(en)?)([/ _.-]|$)/i],
     words: /\b(pric(e|es|ing)|prijs|prijzen|factu\w+|invoices?|betaal\w*|betaling\w*|payments?|btw|vat|tax\w*|korting\w*|discounts?|bedrag\w*|amounts?|totals?|totaal|totalen|billing|refunds?|cents?|euros?)\b/i,
   },
   {
-    kind: 'database', title: 'Changes the database', detail: 'Check that it runs on the data you have, and how to go back.', always: true,
+    kind: 'database', title: 'Changes the database', detail: 'Check that it runs on the data you have, and how to go back.', about: 'the database', always: true,
     paths: [/(^|\/)(migrations?|migrate|alembic)\//i, /\.sql$/i, /(^|\/)(schema\.prisma|schema\.rb|structure\.sql)$/],
     words: /\b(databases?|migrat\w+|tables?|tabel\w*|columns?|kolom\w*|schema\w*|sql|index(es)?)\b/i,
   },
@@ -75,16 +79,42 @@ const remarks: Readonly<Record<string, { title: string; detail: string }>> = Obj
 const reported = new Set(['success', 'failure', 'error', 'running', 'pending']);
 
 function point(kind: string, title: string, detail: string, rest: Partial<LookPoint> = {}): LookPoint {
-  return { kind, title, detail, asked: null, paths: [], files: 0, runId: null, role: '', round: null, at: null, ...rest };
+  return { kind, title, detail, asked: null, paths: [], files: 0, changes: [], runId: null, role: '', round: null, at: null, ...rest };
 }
 const withPaths = (paths: string[]) => ({ paths: paths.slice(0, shownPaths), files: paths.length });
+
+const sits = (place: Place, path: string) => place.paths.some(pattern => pattern.test(path) || pattern.test(wordsOf(path)));
+const placeOf = (path: string) => places.find(place => sits(place, path));
+
+/**
+ * The changes that went in after the agents finished and that touch the same code: the same file, or the same kind of
+ * place where a mistake costs money, data or access. A forge calls such a change free of conflicts, and nobody read the
+ * two together. Any other later change says nothing, because in a busy repository there always is one.
+ */
+function laterPoint(later: LaterMerge[], files: ChangedFile[], rules: PathRules): LookPoint[] {
+  const code = (changed: ChangedFile[]) => changed.map(file => file.path).filter(path => !rules.test(path) && !rules.doc(path));
+  const mine = code(files);
+  const about = new Set(mine.map(path => placeOf(path)?.about).filter(name => name !== undefined));
+  const related = later.map(({ files: theirs, ...change }) => {
+    const paths = code(theirs);
+    return { change, same: paths.filter(path => mine.includes(path)), places: [...about].filter(name => paths.some(path => placeOf(path)?.about === name)) };
+  }).filter(({ same, places: shared }) => same.length || shared.length);
+  if (!related.length) return [];
+  const same = [...new Set(related.flatMap(entry => entry.same))];
+  const shared = [...new Set(related.flatMap(entry => entry.places))];
+  const touched = [...(same.length ? [same.length === 1 ? 'the same file' : 'the same files'] : []), ...shared].join(' and ');
+  const one = related.length === 1;
+  return [point('later_merges', `${plural(related.length, 'other change', 'other changes')} went in after the agents finished this one`,
+    `${one ? 'It also changes' : 'They also change'} ${touched}. The agents did not see ${one ? 'it' : 'them'}: check that ${one ? 'both' : 'they all'} fit together, or send this back and name ${one ? 'it' : 'them'}.`,
+    { ...withPaths(same), changes: related.map(entry => entry.change) })];
+}
 
 function placePoints(task: string, files: ChangedFile[], rules: PathRules): LookPoint[] {
   const code = files.filter(file => !rules.test(file.path));
   const left = new Set(code.map(file => file.path));
   const named = (path: string) => { const name = path.split('/').at(-1)!; return name.length > 4 && task.toLowerCase().includes(name.toLowerCase()); };
   const points = places.flatMap(place => {
-    const found = [...left].filter(path => (place.kind === 'agents' || !rules.doc(path)) && place.paths.some(pattern => pattern.test(path) || pattern.test(wordsOf(path))));
+    const found = [...left].filter(path => (place.kind === 'agents' || !rules.doc(path)) && sits(place, path));
     for (const path of found) left.delete(path);
     const asked = place.words.test(task) || (found.length > 0 && found.every(named));
     return found.length && (place.always || !asked) ? [point(place.kind, place.title, place.detail, { asked, ...withPaths(found) })] : [];
@@ -96,10 +126,10 @@ function placePoints(task: string, files: ChangedFile[], rules: PathRules): Look
 
 /**
  * What a reviewer should look at before the rest of a change, the most important first. It names only what can be
- * checked: which files the pull request touches, what the task says, and what the agents did on the way. Files it does
- * not know (`files` null) are never guessed.
+ * checked: which files the pull request touches, what the task says, what the agents did on the way and what went in
+ * after them. Files it does not know (`files` null) are never guessed.
  */
-export function lookFirst({ task, files, lines, ci, remarks: runs, rules }: LookFirstInput): LookPoint[] {
+export function lookFirst({ task, files, lines, ci, remarks: runs, rules, later = [] }: LookFirstInput): LookPoint[] {
   const known = files ?? [];
   const gone = known.filter(file => file.status === 'deleted' && rules.test(file.path)).map(file => file.path);
   const found = placePoints(task, known, rules);
@@ -113,6 +143,7 @@ export function lookFirst({ task, files, lines, ci, remarks: runs, rules }: Look
     ...said.filter(entry => entry.kind === 'tripwire'),
     ...(gone.length ? [point('tests_removed', `Removes ${plural(gone.length, 'test file', 'test files')}`, `Check that what ${gone.length === 1 ? 'it' : 'they'} covered is still tested.`, withPaths(gone))] : []),
     ...said.filter(entry => entry.kind !== 'tripwire'),
+    ...laterPoint(later, known, rules),
     ...found.filter(entry => entry.asked === false),
     ...(untested ? [point('untested', 'The agent pushed without running a test', 'CI did not report a result either.', { runId: untested.runId, role: untested.role, round: untested.round, at: untested.at })] : []),
     ...found.filter(entry => entry.asked !== false),

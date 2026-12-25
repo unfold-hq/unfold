@@ -851,7 +851,7 @@ function needsYouBox(detail, model, reason, plan) {
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
   if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason)).join('')}</ul>`);
   if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
-  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? lookFirstPart(model.lookFirst, { id: item.id }) : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
+  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model) }) : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
   return ui.card({ id: 'work-decision', region: true, title: 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
 }
 
@@ -954,7 +954,7 @@ function reviewBox(detail, model, plan) {
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
   const actions = plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '';
-  const body = `${lookFirstPart(model.lookFirst, { id: item.id })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
+  const body = `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model) })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
   const blocked = hold?.code === 'ci_failed';
   return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
 }

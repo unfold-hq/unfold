@@ -21,7 +21,7 @@ model {
       }
 
       evidence = step 'Read what was checked' {
-        description 'One page shows where to look first in the change, the ticket with the marked-up screenshot it started from, findings and answers, checks, cost and the account of the writer.'
+        description 'One page shows where to look first in the change, which related changes went in after the agents finished, the ticket with the marked-up screenshot it started from, findings and answers, checks, cost and the account of the writer.'
         metadata {
           certainty 'implemented'
           source ['unfold:apps/unfold/src/ploeg.ts#detail', 'unfold:apps/unfold/src/review/look-first.ts#lookFirst']
