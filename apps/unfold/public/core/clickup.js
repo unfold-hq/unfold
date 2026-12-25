@@ -1,7 +1,7 @@
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { icon } from './icons.js';
-import { badge, button, callout, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
+import { badge, button, callout, connectNotOffered, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
 
 const plural = (count, one, many) => count === 1 ? one : many;
 const memberOf = data => data.connections.length === 1 && data.connections[0].account ? data.connections[0].account : 'the Unfold member';
@@ -118,6 +118,7 @@ export function clickupMarkup(view) {
   const { data } = view;
   if (!data) return view.error ? callout({ tone: 'danger', title: 'Unfold could not open this page', body: `<p role="alert">${escape(view.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) }) : skeleton({ rows: 4 });
   if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: '<p>The demo connects nothing. In your own Unfold, you connect ClickUp here.</p>' });
+  if (data.offered === false && !data.connections.length) return connectNotOffered({ name: 'ClickUp' });
   if (data.refused && data.manage) return connectionsRefused({ refused: data.refused, name: 'ClickUp', action: 'clickup-reload' });
   if (!data.connections.length && !data.manage) return `<div class="card">${emptyState({ icon: 'link', title: 'ClickUp is not connected yet', body: '<p>Ask an administrator to connect it.</p>' })}</div>`;
   if (!data.connections.length && data.steps.connect !== true) return connectNotServed({ name: 'ClickUp', served: data.steps.connect, action: 'clickup-reload' });

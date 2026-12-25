@@ -13,7 +13,7 @@ import type { ConnectionSource, SourceBinding, TrackerConnection, TrackerConnect
 import type { AppConfig, User } from './types.ts';
 
 /** What the onboarding needs from the checklist backbone (slice S1) and the spend-cap gate (slice S6). */
-type Steps = { manages(user: User): boolean; connects(user: User, keys: readonly string[]): boolean; admit(user: User, id: StepId, team?: string, keys?: readonly string[]): Promise<void>; notOptedIn(user: User, step: StepId, code: OptInRefusal): void; optedIn(step: StepId): void; available(user: User, id: StepId, fresh?: boolean): Promise<Availability>; unproven?(): ShownRefusal | null };
+type Steps = { manages(user: User): boolean; offers(kind: string): boolean; connects(user: User, keys: readonly string[]): boolean; admit(user: User, id: StepId, team?: string, keys?: readonly string[]): Promise<void>; notOptedIn(user: User, step: StepId, code: OptInRefusal): void; optedIn(step: StepId): void; available(user: User, id: StepId, fresh?: boolean): Promise<Availability>; unproven?(): ShownRefusal | null };
 type Reads = { connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }> };
 type Pending = { user: string; signIn: string; at: string };
 /** What identifies the signed-in Admin's own ClickUp account: its immutable user ids where Unfold knows them, and the names and email addresses it goes by. */
@@ -36,7 +36,7 @@ export type ShownCheck = PloegBindingCheck;
 export type ClickUpMethod = 'token' | 'oauth';
 /** What Connect ClickUp shows: the member guide for the method this installation takes, which steps this Ploeg serves, the connections Ploeg holds and the Lists bound through them. A connection's `ploeg` is null when Ploeg could not be asked, and its state `removed` when Ploeg no longer has it. */
 export type ClickUpView = {
-  manage: boolean; demo: boolean; method: ClickUpMethod; guide: { why: string; steps: string[]; docs: string; tokenLabel: string; tokenShape: string } | null;
+  manage: boolean; demo: boolean; offered: boolean; method: ClickUpMethod; guide: { why: string; steps: string[]; docs: string; tokenLabel: string; tokenShape: string } | null;
   steps: { connect: boolean | null; lists: boolean | null; bind: boolean | null }; refused: ShownRefusal | null;
   connections: { id: string; account: string; method: string; setAt: string | null; ploeg: { id: string; state: string; invalidReason: string | null } | null; sources: (ConnectionSource & { line: ChecklistLine })[] }[];
   unrecorded: { id: string; account: string; state: string }[];
@@ -91,7 +91,7 @@ export class ClickUpOnboarding {
     const recorded = new Set(this.held().map(connection => connection.ploeg.connection));
     const sources = this.connections.sources();
     return {
-      manage, demo: this.options.demo === true, method: this.method(), guide: this.guide(), steps: { connect, lists, bind }, refused: refused ? shownRefusal(refused) : connect && !held?.length ? this.options.steps.unproven?.() ?? null : null,
+      manage, demo: this.options.demo === true, offered: this.options.steps.offers(provider), method: this.method(), guide: this.guide(), steps: { connect, lists, bind }, refused: refused ? shownRefusal(refused) : connect && !held?.length ? this.options.steps.unproven?.() ?? null : null,
       connections: this.held().map(connection => {
         const found = held?.find(entry => entry.id === connection.ploeg!.connection);
         return { id: connection.id, account: connection.account ?? '', method: connection.ploeg!.method, setAt: connection.tokenSetAt ?? null, ploeg: found ? { id: found.id, state: found.state, invalidReason: found.invalidReason } : held ? { id: connection.ploeg.connection, state: 'removed', invalidReason: null } : null, sources: sources.filter(source => source.connection === connection.id).map(source => ({ ...source, line: sourceLine(source, manage) })) };
@@ -131,7 +131,7 @@ export class ClickUpOnboarding {
     const live = held.map(connection => ({ id: connection.id, account: connection.account || connection.ploeg.connection, state: read ? read.find(entry => entry.id === connection.ploeg.connection)?.state ?? 'removed' : 'unknown' }));
     const states = new Map(live.map(entry => [entry.id, entry.state]));
     const sources = this.connections.sources().filter(source => states.has(source.connection));
-    return { kind: provider, role: 'tasks', state: toolState(live.map(entry => entry.state)), reaches: sources.map(source => source.name), lost: lostAccounts(live), stopped: sources.filter(source => asksRepair(states.get(source.connection)!)).map(source => source.name) };
+    return { kind: provider, offered: this.options.steps.offers(provider), role: 'tasks', state: toolState(live.map(entry => entry.state)), reaches: sources.map(source => source.name), lost: lostAccounts(live), stopped: sources.filter(source => asksRepair(states.get(source.connection)!)).map(source => source.name) };
   }
 
   /** The checklist lines of Connect ClickUp and Add your Lists, from what Unfold holds, for a Ploeg that serves the steps. */

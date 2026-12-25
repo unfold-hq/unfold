@@ -29,7 +29,7 @@ Before you start:
 3. Unfold brings you back to the project. Choose the repository agents may work in, answer the other two questions and choose **Create project**. Add more repositories later on the page of the project.
 4. If adding fails because Unfold cannot give each Run its own GitLab credential, nothing is added: the person who installed Ploeg configures the projects in Ploeg's chart instead (`executor.gitlab`), as [Connect GitLab](../how-to/connect-gitlab.md#today-configure-gitlab-in-ploeg) describes, including the merge request webhook.
 
-If the page says that GitLab cannot be connected from this screen yet, the person who installed Ploeg must allow GitLab connections first (`connections.allow`); [Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#connect-gitlab-and-register-projects) has the details.
+If the page says that this installation does not connect GitLab, or that GitLab cannot be connected from this screen yet, the person who installed Ploeg and Unfold must allow GitLab connections first (`connections.allow` in Ploeg, `ploeg.connects` in Unfold); [Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#connect-gitlab-and-register-projects) has the details.
 
 **Part 2: let Maintainers connect their own repositories.**
 

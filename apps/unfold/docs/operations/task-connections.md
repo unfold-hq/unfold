@@ -439,6 +439,19 @@ Every stage stands in full under **All checks**, the **onboarding checklist** ([
 
 A step Ploeg does not serve is shown as **Not available yet** with the record that adds it and **Show the configuration entry**, the entry to keep in the configuration instead. Unfold learns it from the step's read route, a `404` meaning not served, a `403` or `422` with an opt-in code meaning served but not opted in, so the line waits for the installation rather than for Ploeg to answer, or, for a step without one, from the Ploeg bundle it is built against; it never sends a write to find out, and a step a later slice tries before Ploeg serves it is refused with `503 ploeg_step_unavailable`. The step routes, the first Ploeg release that ships each step and the release that ships Ploeg ADR-0192 are recorded in [`src/ploeg-steps.json`](../../src/ploeg-steps.json), next to the expectation set, and the bundle is the one [`ploeg-release.json`](../../ploeg-release.json) pins, which the image carries: Ploeg decodes `src/ploeg-expectations.json` strictly and checks every interaction in it against its served schemas, so a route no released Ploeg serves cannot be recorded there yet. When Ploeg serves the route, the step turns on without an Unfold restart.
 
+### Choose what people can connect
+
+Ploeg refuses a forge or tracker its `connections.allow` does not list, and does not tell Unfold which ones it lists. Trying one to find out would write a refusal to Ploeg's audit log each time. Name them in Unfold's configuration too:
+
+```yaml
+ploeg:
+  connects: [gitlab, clickup]
+```
+
+Unfold then offers only these on **New project**, on **Settings → Connections** and in the command palette. The page of another one says that this installation does not connect it. An account that is already connected stays and can be repaired. Without `connects`, Unfold offers GitHub, GitLab and ClickUp. The values made [from one settings file](../../../../docs/how-to/install-from-one-settings-file.md) fill it in from `connect`.
+
+`connects` changes only what Unfold offers. What may be connected is decided by Ploeg.
+
 ### Connect GitHub and register repositories
 
 **Settings → Connections → Connect GitHub** (`#settings/connections/github`, slice S4) connects GitHub through Ploeg. Ploeg owns the connection ([system ADR-0060](../../../../docs/adr/adr-0060-ploeg-owns-every-tracker-and-forge-connection-and-unfold-holds-none.md)): it starts every flow, issues its `state`, converts the App manifest code, holds the App's private key, webhook secret and client secret in its secret store and registers each repository ([Ploeg ADR-0195](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0195-a-proven-operator-makes-and-manages-a-tracker-or-forge-connection-through-a-flow-ploeg-starts-and-the-consumer-only-relays-codes.md), [Ploeg ADR-0193](https://github.com/ploeg-hq/ploeg/blob/development/docs/adrs/0193-a-proven-operator-registers-a-work-target-at-runtime-only-for-a-repository-ploegs-forge-connection-was-granted.md)). Unfold holds no GitHub credential. Only an Admin, and under `tenancy.enforce` an Admin of the Tenant, takes these steps; Ploeg also requires a proven person in every attribution mode.

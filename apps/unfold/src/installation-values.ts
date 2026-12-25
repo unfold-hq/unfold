@@ -71,6 +71,11 @@ export function installationValues(settings: Installation): Record<string, unkno
   /** Unfold lets an operator add only the GitLab repositories GitLab says they maintain. */
   const whoAddsRepositories = connect.gitlab ? { [claim]: [admin, operator] } : administrators;
   const { pair, gitlab } = ploegSteps;
+  const allow = [
+    ...(connect.github ? [{ port: 'forge', kind: pair.forge, instance: pair.forge, methods: ['github_app_manifest', 'github_app_installation'] }] : []),
+    ...(connect.gitlab ? [{ port: 'forge', kind: gitlab.forge, instance: gitlab.instance, methods: ['gitlab_service_account', 'token'] }] : []),
+    ...(connect.clickup ? [{ port: 'tracker', kind: pair.tracker, instance: pair.tracker, methods: ['token'] }] : []),
+  ];
 
   return {
     mode: 'live',
@@ -95,6 +100,7 @@ export function installationValues(settings: Installation): Record<string, unkno
         tokenEnv: operatorTokenEnv,
         teams: teamNames,
         sharedTeams: teamNames,
+        connects: allow.map(({ kind }) => kind),
         personTokens: { tokenUrl: exchange.url, clientId: exchange.clientId, clientSecretEnv: exchangeSecretEnv, audience: exchange.audience },
       },
       execution: { team: team.name },
@@ -134,11 +140,7 @@ export function installationValues(settings: Installation): Record<string, unkno
         connections: {
           enabled: true,
           requireClaims: administrators,
-          allow: [
-            ...(connect.github ? [{ port: 'forge', kind: pair.forge, instance: pair.forge, methods: ['github_app_manifest', 'github_app_installation'] }] : []),
-            ...(connect.gitlab ? [{ port: 'forge', kind: gitlab.forge, instance: gitlab.instance, methods: ['gitlab_service_account', 'token'] }] : []),
-            ...(connect.clickup ? [{ port: 'tracker', kind: pair.tracker, instance: pair.tracker, methods: ['token'] }] : []),
-          ],
+          allow,
           instances: {
             ...(connect.github ? { [pair.forge]: { kind: pair.forge, url: github } } : {}),
             ...(connect.gitlab ? { [gitlab.instance]: { kind: gitlab.forge, url: origin(connect.gitlab) } } : {}),
