@@ -143,6 +143,16 @@ function moment(value, title) {
   return `<time class="num" datetime="${escape(value)}" title="${escape(title)}">${escape(when)}</time> <span class="muted">(${escape(relativeWords(value))})</span>`;
 }
 
+/**
+ * The version of the Ploeg that runs, and the one this Unfold was tested with when that is another; null when Ploeg says neither.
+ * @param {{ version: string | null, testedWith: string } | undefined} ploeg
+ */
+export function ploegVersion(ploeg) {
+  if (!ploeg?.version) return null;
+  const other = ploeg.version !== ploeg.testedWith && ploeg.testedWith !== 'unknown';
+  return `<span class="num">${escape(ploeg.version)}</span>${other ? ` <span class="muted">(this Unfold was tested with ${escape(ploeg.testedWith)})</span>` : ''}`;
+}
+
 function facts() {
   const boot = state.bootstrap;
   const policy = boot.gatewayPolicy;
@@ -152,6 +162,7 @@ function facts() {
     ['Version', state.health?.version ? `<span class="num">${escape(state.health.version)}</span>` : null],
     ['Released', moment(state.health?.releasedAt, 'When this release was published')],
     ['Deployed', moment(state.health?.startedAt, 'When this server started: its last deploy or restart')],
+    ['Ploeg', ploegVersion(state.health?.ploeg)],
     ['Session ceiling', `<span class="num">${escape(money(boot.maxBudgetUsd))}</span> per session`],
     ['Sessions at once', `<span class="num">${escape(boot.maxConcurrentSessions)}</span>`],
     ['Shared execution', boot.sharedExecution ? 'On: tasks continue Ploeg Work Items' : 'Off'],

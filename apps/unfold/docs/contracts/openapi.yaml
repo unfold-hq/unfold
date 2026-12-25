@@ -692,6 +692,12 @@ paths:
                   status: { const: ok }
                   mode: { type: string }
                   version: { type: string }
+                  ploeg:
+                    type: object
+                    description: 'The Ploeg Unfold talks to: the version it answered with, or null before its first answer and for a Ploeg that does not say, and the version this Unfold was tested with. Absent without Ploeg and in the demo.'
+                    properties:
+                      version: { type: [string, 'null'] }
+                      testedWith: { type: string }
                   releasedAt: { type: [string, 'null'], format: date-time, description: 'When this release was published; null for a build that is not a release.' }
                   startedAt: { type: string, format: date-time, description: 'When this server process started, which is when this instance was deployed or last restarted.' }
                   runtimes: { type: array, items: { type: string } }
