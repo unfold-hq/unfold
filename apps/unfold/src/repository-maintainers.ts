@@ -7,7 +7,7 @@ import type { User } from './types.ts';
  * until they link their own account there, `linked`, `nothing` when they maintain no repository there, `relink` when that link no longer shows what they maintain, or
  * `unread` while the forge does not answer. `text` says why for the last two.
  */
-export type OwnStanding = { provider: string; oauth: boolean; state: 'unlinked' | 'linked' | 'nothing' | 'relink' | 'unread'; text: string };
+export type OwnStanding = { provider: string; oauth: boolean; approval: boolean; state: 'unlinked' | 'linked' | 'nothing' | 'relink' | 'unread'; text: string };
 /** A forge an administrator connected from the screen, as far as asking for its Maintainers needs it. */
 export type MaintainedForge = {
   origin: string; usable(): number; usableConnections(user: User): Promise<{ id: string }[]>; registersFor(user: User): Promise<boolean>;
@@ -44,7 +44,7 @@ export class RepositoryMaintainers {
   async standing(user: User, forge: MaintainedForge): Promise<OwnStanding | undefined> {
     const link = await this.openLink(user, forge);
     if (!link) return undefined;
-    const at = (state: OwnStanding['state'], text = ''): OwnStanding => ({ provider: link.provider, oauth: link.oauth, state, text });
+    const at = (state: OwnStanding['state'], text = ''): OwnStanding => ({ provider: link.provider, oauth: link.oauth, approval: link.approval, state, text });
     if (!link.linked) return at('unlinked');
     try { return at((await this.maintained(user, forge, link)).length ? 'linked' : 'nothing'); }
     catch (error) {

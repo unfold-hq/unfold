@@ -1,5 +1,6 @@
 import type { AppConfig } from '../types.ts';
 import { RuntimeFailure } from '../failures.ts';
+import type { DeviceApplication } from '../device-approvals.ts';
 import type { ChangeReads, LinkContext, LinkProviderAdapter, LinkRecord, MaintainerReads } from './registry.ts';
 import { LinkError } from './shared.ts';
 
@@ -10,7 +11,16 @@ const maintainedPages = 20;
 const changedPages = 5;
 const readTimeoutMs = 5_000;
 const settings = (config: AppConfig) => config.links?.gitlab;
-const baseUrl = (config: AppConfig) => settings(config)?.baseUrl ?? 'https://gitlab.com';
+const gitlabCom = 'https://gitlab.com';
+const baseUrl = (config: AppConfig) => settings(config)?.baseUrl ?? gitlabCom;
+const unfoldOnGitlabCom = 'dd732aebe1a5f88f8cbf3011531c53333b8dccfbbcf60c90320fa6b9f3917b57';
+const ownApplication = (config: AppConfig) => new URL(baseUrl(config)).origin === gitlabCom ? unfoldOnGitlabCom : undefined;
+const applicationId = (config: AppConfig) => settings(config)?.clientId ?? ownApplication(config);
+const deviceApplication = (config: AppConfig, clientId: string | undefined, scope: string): DeviceApplication | undefined =>
+  clientId ? { name: 'GitLab', origin: baseUrl(config).replace(/\/+$/, ''), clientId, scope } : undefined;
+
+/** The public OAuth application an Owner approves to connect a group: Unfold's own on gitlab.com, because one an installation registered to link accounts there need not allow this, and the configured one at any other GitLab. */
+export const connectionApplication = (config: AppConfig): DeviceApplication | undefined => deviceApplication(config, ownApplication(config) ?? settings(config)?.clientId, 'api');
 
 async function exchangeToken(context: LinkContext, url: string, params: Record<string, string>): Promise<{ accessToken: string; refreshToken?: string; expiresAt?: string; scopes: string[] }> {
   let response: Response;
@@ -122,13 +132,14 @@ const changes: ChangeReads = {
   },
 };
 
-/** GitLab links: OAuth with PKCE when an application is configured, otherwise a pasted personal token. A link also clones private repositories on the GitLab host and refreshes an OAuth token five minutes before it expires. */
+/** GitLab links: OAuth with PKCE when the installation names an application, an approval with a code when Unfold's own is known at this address, otherwise a pasted personal token. A link also clones private repositories on the GitLab host and refreshes an OAuth token five minutes before it expires. */
 export const gitlabLinks: LinkProviderAdapter = {
   name: 'gitlab',
   label: 'GitLab',
   listed: config => Boolean(settings(config)),
   configured: config => Boolean(settings(config)?.clientId) || Boolean(settings(config)),
   oauth: config => Boolean(settings(config)?.clientId),
+  application: config => settings(config) && deviceApplication(config, applicationId(config), settings(config)!.scopes.join(' ')),
   host: config => new URL(baseUrl(config)).host,
   repositoryOrigin: config => { const configured = settings(config); return configured ? new URL(configured.baseUrl).origin : undefined; },
   authorizeUrl(context, state, challenge) {
@@ -149,14 +160,18 @@ export const gitlabLinks: LinkProviderAdapter = {
     const account = await profile(context, url, token.accessToken);
     return { ...token, verifier, login: account.login, webUrl: account.webUrl, linkedAt: new Date().toISOString(), method: 'oauth' };
   },
+  async approved(context, tokens): Promise<LinkRecord> {
+    const account = await profile(context, baseUrl(context.config), tokens.accessToken);
+    return { ...tokens, login: account.login, webUrl: account.webUrl, linkedAt: new Date().toISOString(), method: 'oauth' };
+  },
   async paste(context, token) {
     const account = await profile(context, baseUrl(context.config), token, 'PRIVATE-TOKEN');
     return { accessToken: token, scopes: [], login: account.login, webUrl: account.webUrl, linkedAt: new Date().toISOString(), method: 'token' };
   },
   async revoke(context, record, log) {
-    const configured = settings(context.config);
-    if (!configured?.clientId) { log('info', 'link.revoke_unsupported', {}, 'GitLab has no OAuth application configured; the token stays valid until the person removes the app at the provider.'); return; }
-    const { baseUrl: url, clientId } = configured;
+    const clientId = applicationId(context.config);
+    if (!clientId) { log('info', 'link.revoke_unsupported', {}, 'GitLab has no OAuth application configured; the token stays valid until the person removes the app at the provider.'); return; }
+    const url = baseUrl(context.config);
     for (const [kind, token] of [['access', record.accessToken], ['refresh', record.refreshToken]] as const) {
       if (!token) continue;
       let status: number | undefined;
@@ -178,18 +193,19 @@ export const gitlabLinks: LinkProviderAdapter = {
     return access ? { token: access.password, type: 'bearer' } : undefined;
   },
   async repositoryAccess(context, repositoryUrl, stored, save) {
-    const configured = settings(context.config) ?? { baseUrl: 'https://gitlab.com', clientId: undefined, scopes: [] };
+    const url = baseUrl(context.config);
+    const clientId = applicationId(context.config);
     let origin: string;
     try { origin = new URL(repositoryUrl).origin; } catch { return undefined; }
-    if (origin !== new URL(configured.baseUrl).origin) return undefined;
+    if (origin !== new URL(url).origin) return undefined;
     let record = stored;
     if (!record) return undefined;
     if (record.method === 'token') return { username: 'oauth2', password: record.accessToken };
-    if (!configured.clientId) return undefined;
+    if (!clientId) return undefined;
     if (record.expiresAt && Date.parse(record.expiresAt) - Date.now() < refreshWindowMs) {
       if (!record.refreshToken) throw new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', undefined, 'The GitLab link expired and cannot be refreshed. Link GitLab again.');
-      const renewal = { client_id: configured.clientId, grant_type: 'refresh_token', refresh_token: record.refreshToken, redirect_uri: context.redirectUri, code_verifier: record.verifier ?? '' };
-      const refreshed = await renewed(record.refreshToken, () => exchangeToken(context, configured.baseUrl, renewal));
+      const renewal = { client_id: clientId, grant_type: 'refresh_token', refresh_token: record.refreshToken, ...(record.verifier ? { redirect_uri: context.redirectUri, code_verifier: record.verifier } : {}) };
+      const refreshed = await renewed(record.refreshToken, () => exchangeToken(context, url, renewal));
       record = { ...record, ...refreshed };
       save(record);
     }

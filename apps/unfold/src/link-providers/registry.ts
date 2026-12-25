@@ -1,3 +1,4 @@
+import type { ApprovedTokens, DeviceApplication } from '../device-approvals.ts';
 import type { AppConfig, RepositoryAccess } from '../types.ts';
 
 /** A person's stored link: the tokens, how they were obtained, and the account they belong to. */
@@ -45,6 +46,10 @@ export interface LinkProviderAdapter {
   authorizeUrl(context: LinkContext, state: string, challenge: string): string;
   exchange(context: LinkContext, code: string, verifier: string): Promise<LinkRecord>;
   paste(context: LinkContext, token: string): Promise<LinkRecord>;
+  /** The application a person approves with a code, without coming back to an address of this installation. Absent or undefined when the provider has none here. */
+  application?(config: AppConfig): DeviceApplication | undefined;
+  /** The link an approval of `application` gives. */
+  approved?(context: LinkContext, tokens: ApprovedTokens): Promise<LinkRecord>;
   /** Revokes an OAuth link upstream where the provider allows it, and logs when it cannot. */
   revoke(context: LinkContext, record: LinkRecord, log: LinkLog): Promise<void>;
   token(context: LinkContext, record: LinkRecord, save: (record: LinkRecord) => void): Promise<LinkedToken | undefined>;

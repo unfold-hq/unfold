@@ -52,9 +52,10 @@ export function withOnlyChoices(chosen, options) {
 }
 
 /**
- * Every repository a project can take, in one list: first those Ploeg knows, then those the connected accounts reach.
+ * Every repository a project can take, in one list: first those Ploeg knows, then those the connected accounts reach,
+ * each once and through an account that may write to it when there is one.
  * @param {object} options A `GET /api/client-projects/options` answer.
- * @param {Record<string, { repositories?: object[], error?: string }>} reached What each forge account reaches, by account id.
+ * @param {Record<string, { repositories?: object[], more?: boolean, error?: string }>} reached What each forge account reaches, by account id.
  * @param {string[]} [named] The keys the project names already.
  */
 export function repositoryChoices(options, reached, named = []) {
@@ -62,7 +63,12 @@ export function repositoryChoices(options, reached, named = []) {
   const names = new Set(options.repositories.map(({ forge, name }) => `${forge}:${name.toLowerCase()}`));
   const others = accountsOf(options.forges).flatMap(({ id, tool }) => (reached[id]?.repositories ?? []).filter(entry => !names.has(`${tool.kind}:${entry.repository.toLowerCase()}`)).map(entry => ({ id: `${tool.kind}:${id}:${entry.repository}`, name: entry.repository, usable: entry.canWrite, note: entry.canWrite ? '' : 'Unfold may only read it', choice: { forge: tool.kind, connection: id, repository: entry.repository } })));
   const byName = (one, other) => one.name.localeCompare(other.name);
-  return [...known.sort(byName), ...others.sort((one, other) => Number(other.usable) - Number(one.usable) || byName(one, other))];
+  const reachedOnce = new Map();
+  for (const entry of others.sort((one, other) => Number(other.usable) - Number(one.usable) || byName(one, other))) {
+    const place = `${entry.choice.forge}:${entry.name.toLowerCase()}`;
+    if (!reachedOnce.has(place)) reachedOnce.set(place, entry);
+  }
+  return [...known.sort(byName), ...reachedOnce.values()];
 }
 
 const connectedName = tools => andList(tools.map(tool => tool.name));
@@ -122,10 +128,10 @@ function missingRepository(options) {
   const connected = options.forges.filter(tool => tool.href && tool.accounts.length);
   const others = options.forges.filter(tool => tool.href && tool.state === 'absent');
   if (!connected.length && !others.length) return '';
-  const access = connected.map(({ kind, name, accounts: [{ account }] }) => kind === 'gitlab' ? `Make ${account || 'the Unfold account'} a Maintainer of it in GitLab.` : `Give Unfold access to it on ${name}.`);
+  const access = connected.map(({ kind, name, accounts: [{ account }] }) => kind === 'gitlab' ? `Connect more of GitLab, or make ${account || 'the Unfold account'} a Maintainer of it there.` : `Give Unfold access to it on ${name}.`);
   const actions = [
     ...(connected.length ? [lookAgain] : []),
-    ...connected.filter(tool => tool.kind !== 'gitlab').map(tool => leave(tool, `Change access on ${tool.name}`, 'ghost')),
+    ...connected.map(tool => leave(tool, tool.kind === 'gitlab' ? 'Connect more of GitLab' : `Change access on ${tool.name}`, 'ghost')),
     ...others.map(tool => leave(tool, `Connect ${tool.name}`, 'ghost')),
   ];
   return missing(['Not in the list?', ...access], actions);
@@ -137,7 +143,7 @@ function missingRepository(options) {
  */
 export function repositoryPicker({ options, reached, query, named = [] }) {
   const accounts = accountsOf(options.forges);
-  const reading = accounts.some(({ id }) => !reached[id]);
+  const reading = accounts.some(({ id }) => !reached[id] || reached[id].more);
   const choices = repositoryChoices(options, reached, named);
   const repairs = options.forges.map(tool => repair(tool, 'repositories')).join('') + own(options).map(ownAccountProblem).join('');
   if (!choices.length && !accounts.length) return repairs || connectCode(options);

@@ -30,6 +30,7 @@ import { parseEditorWindow } from './ahp/editor-window.ts';
 import { agentHostTokenId, type AgentsWindowTarget, repositoryFolderPaths, protocolBaselines as agentHostProtocolVersions, protocolVersion as agentHostProtocolVersion } from './ahp/host.ts';
 import { agentHostAuthority, agentsWindowSessionLinks } from '../public/core/agents-window.js';
 import { isLinkProvider, linkProviders, type Links } from './links.ts';
+import { connectionApplication } from './link-providers/gitlab.ts';
 import type { Oidc, OidcIdentity } from './oidc.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -484,7 +485,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const gitlab = new GitlabConnections({
     db: store.db, store, ploeg, steps: onboarding, repositories: trackerConnections.repositories, stored: storedRepositories, usedBy: usesRepository,
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
-    gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', pinned: pinnedRelease(), plan: ploegSteps,
+    gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', application: connectionApplication(config), pinned: pinnedRelease(), plan: ploegSteps,
   });
   const maintainers = new RepositoryMaintainers({ links, forges: [github, gitlab] });
   const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
@@ -968,7 +969,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         const grantedRoute = path.match(/^\/api\/onboarding\/github\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\/repositories$/);
         if (grantedRoute) {
-          if (method === 'GET') return json(res, 200, sanitize(await github.granted(await projectSetup.ownOn(user, github.kind), grantedRoute[1])));
+          if (method === 'GET') return json(res, 200, sanitize(await github.grantedPage(await projectSetup.ownOn(user, github.kind), grantedRoute[1], url.searchParams.get('after'))));
           fault(405, 'method', 'List the repositories a GitHub connection reaches with GET.');
         }
         if (path === '/api/onboarding/github/targets') {
@@ -993,6 +994,21 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           if (method === 'POST') return json(res, 201, sanitize(await gitlab.connect(user, await body(req))));
           fault(405, 'method', 'Connect GitLab with POST.');
         }
+        if (path === '/api/onboarding/gitlab/approvals') {
+          if (method === 'POST') return json(res, 201, sanitize(await gitlab.approve(user, await body(req))));
+          fault(405, 'method', 'Start approving Unfold in GitLab with POST.');
+        }
+        const gitlabApproval = path.match(/^\/api\/onboarding\/gitlab\/approvals\/([A-Za-z0-9_-]{16,64})$/);
+        if (gitlabApproval) {
+          if (method === 'GET') return json(res, 200, sanitize(await gitlab.approval(user, gitlabApproval[1])));
+          if (method === 'DELETE') { await gitlab.cancelApproval(user, gitlabApproval[1]); return json(res, 200, { ok: true }); }
+          fault(405, 'method', 'Read an approval with GET, or cancel it with DELETE.');
+        }
+        const gitlabEverything = path.match(/^\/api\/onboarding\/gitlab\/approvals\/([A-Za-z0-9_-]{16,64})\/connections$/);
+        if (gitlabEverything) {
+          if (method === 'POST') return json(res, 201, sanitize(await gitlab.connectEverything(user, gitlabEverything[1])));
+          fault(405, 'method', 'Connect everything an approval reaches with POST.');
+        }
         const gitlabConnection = path.match(/^\/api\/onboarding\/gitlab\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})$/);
         if (gitlabConnection) {
           if (method === 'DELETE') return json(res, 200, sanitize(await gitlab.remove(user, gitlabConnection[1])));
@@ -1000,7 +1016,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         const gitlabGranted = path.match(/^\/api\/onboarding\/gitlab\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\/repositories$/);
         if (gitlabGranted) {
-          if (method === 'GET') return json(res, 200, sanitize(await gitlab.granted(await projectSetup.ownOn(user, gitlab.kind), gitlabGranted[1])));
+          if (method === 'GET') return json(res, 200, sanitize(await gitlab.grantedPage(await projectSetup.ownOn(user, gitlab.kind), gitlabGranted[1], url.searchParams.get('after'))));
           fault(405, 'method', 'List the projects a GitLab connection reaches with GET.');
         }
         if (path === '/api/onboarding/gitlab/targets') {
@@ -1115,6 +1131,13 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           }
           if (method === 'PUT') { const data = await body(req); return json(res, 200, { link: await links.paste(provider, user.id, typeof data.token === 'string' ? data.token : '') }); }
           if (method === 'DELETE') { await links.revoke(provider, user.id); return json(res, 200, { ok: true }); }
+        }
+        const linkApprovals = path.match(/^\/api\/links\/([a-z][a-z0-9-]{0,63})\/approvals(?:\/([A-Za-z0-9_-]{16,64}))?$/);
+        if (linkApprovals && isLinkProvider(linkApprovals[1]) && links) {
+          const [, provider, approval] = linkApprovals;
+          if (!approval && method === 'POST') return json(res, 201, sanitize(await links.approve(provider, user.id)));
+          if (approval && method === 'GET') return json(res, 200, sanitize(await links.approval(provider, user.id, approval)));
+          if (approval && method === 'DELETE') { await links.cancelApproval(user.id, approval); return json(res, 200, { ok: true }); }
         }
         const withUserToken = async (source: NonNullable<AppConfig['taskSources']>[number]) => {
           const provider = sourceLinkProvider(source);

@@ -1,7 +1,9 @@
 import { state, onForget, disconnect as closeStream } from '../core/state.js';
 import { api } from '../core/api.js';
 import { renderHtml, announce, notify } from '../core/dom.js';
-import { connectionsOf, forgeMarkup, forgeWords, freshForge } from '../core/forge.js';
+import { approvalFor, cancelApproval, forgetApproval, startApproval } from '../core/approval.js';
+import { approvalKey, connectionsOf, forgeMarkup, forgeWords, freshForge, groupOf } from '../core/forge.js';
+import { andList } from '../core/setup.js';
 import { backToProject, projectBackLink } from '../core/project-draft.js';
 import { shell, underConnections } from '../shell.js';
 import { confirmAction } from './dialogs.js';
@@ -16,6 +18,7 @@ const plainly = error => String(error.message || 'That did not work. Try again i
 
 function render() {
   if (state.view !== 'connect-forge') return;
+  view.approval = view.approved ? null : approvalFor(approvalKey(view.replacing));
   const { name, subtitle } = forgeWords(view.kind);
   const title = view.data && (connectionsOf(view.data).length || view.data.accounts.length) ? name : `Connect ${name}`;
   renderHtml(shell(`<div class="settings-page connect-page">${forgeMarkup(view)}</div>`, { ...underConnections(title), ...projectBackLink(title), subtitle }));
@@ -62,6 +65,7 @@ async function load() {
 }
 
 async function enter({ kind }) {
+  cancelApproval();
   Object.assign(view, freshForge(kind));
   closeStream(); state.session = null; state.view = 'connect-forge';
   if (returnedFromForge()) return;
@@ -116,20 +120,71 @@ function disconnect(control) {
   confirmAction(`Disconnect ${connection.account || name}?`, `Unfold stops working there. ${leaving}`, 'Disconnect', () => takeDown(connection, repositories), { tone: 'danger', details: repositories.map(entry => `Agents no longer work in ${entry.repository}.`) });
 }
 
-async function connectWithToken(data, form) {
-  const { connection } = form.dataset;
-  const method = data.group === undefined ? 'token' : 'service_account';
-  Object.assign(view, { busy: 'connect', busySince: Date.now(), formError: '', warnings: [], left: [], group: data.group ?? view.group, way: form.dataset.way });
+async function connect(path, input, waiting) {
+  const choosing = view.approved && !view.approved.connection;
+  Object.assign(view, { busy: 'connect', busySince: Date.now(), formError: '', warnings: [], refused: [], left: [], ...waiting });
   render();
   try {
-    const done = await api(`${base()}/connections`, { method: 'POST', body: JSON.stringify({ method, token: data.token.trim(), ...(data.group === undefined ? {} : { group: data.group.trim() }), ...(connection ? { connection } : {}) }) });
-    Object.assign(view, freshForge(view.kind), { data: view.data, warnings: done.warnings });
+    const done = await api(`${base()}/${path}`, { method: 'POST', body: JSON.stringify(input) });
+    forgetApproval();
+    Object.assign(view, freshForge(view.kind), { data: view.data, warnings: done.warnings, refused: done.refused ?? [] });
     notify('GitLab is connected.'); announce('GitLab is connected.');
-    if (!done.warnings.length && backToProject()) return;
+    if (!view.warnings.length && !view.refused.length && backToProject()) return;
   } catch (error) { if (error.status !== 401) view.formError = plainly(error); }
   view.busy = '';
+  if (view.formError && !choosing) stopApproving();
   await load();
-  focus(view.formError ? 'forge-token' : 'forge-project');
+  focus(!view.formError ? 'forge-project' : choosing ? 'forge-connect-title' : 'token' in input ? 'forge-token' : 'forge-approve');
+}
+
+function connectWithToken(data, form) {
+  const { connection, way } = form.dataset;
+  const group = data.group?.trim();
+  return connect('connections', { method: group === undefined ? 'token' : 'service_account', token: data.token.trim(), ...(group === undefined ? {} : { group }), ...(connection ? { connection } : {}) }, { group: group ?? view.group, way });
+}
+
+const connectEverything = (id, groups) => connect(`approvals/${encodeURIComponent(id)}/connections`, {}, { group: andList(groups) });
+
+function connectGroup(group) {
+  const { id, connection } = view.approved;
+  return connect('connections', { method: 'service_account', approval: id, group, ...(connection ? { connection } : {}) }, { group });
+}
+
+function stopApproving() {
+  cancelApproval();
+  Object.assign(view, { approved: null, query: '' });
+}
+
+function approved({ login, groups }, id, connection) {
+  if (state.view !== 'connect-forge') { cancelApproval(); return; }
+  const repairs = connectionsOf(view.data).find(entry => entry.id === connection);
+  const known = repairs ? groupOf(view.data, repairs) : '';
+  if (known && !groups.some(({ path }) => path === known)) {
+    stopApproving();
+    view.formError = `${login} is not an Owner of ${known}. Approve Unfold as an Owner of that group.`;
+    render();
+    return;
+  }
+  const everything = connection || view.oneGroup ? [] : groups.map(({ path }) => path).filter(path => !path.includes('/'));
+  if (everything.length) { void connectEverything(id, everything); return; }
+  Object.assign(view, { approved: { id, login, groups, connection }, query: '' });
+  if (known || groups.length === 1) { void connectGroup(known || groups[0].path); return; }
+  render();
+  focus(groups.length ? 'forge-group-query' : 'forge-connect-title');
+}
+
+function approve(control) {
+  const connection = control.dataset.connection ?? '';
+  Object.assign(view, { approved: null, formError: '', query: '', replacing: connection, another: !connection, ...(connection ? { way: '' } : {}) });
+  return startApproval({
+    key: approvalKey(connection), name: forgeWords(view.kind).name, path: `${base()}/approvals`, input: connection ? { connection } : {},
+    changed: render, approved: (answer, id) => approved(answer, id, connection),
+    failed: (reason, code) => {
+      if (code === 'approval_unavailable') view.approvalRefused = reason; else view.formError = reason;
+      render();
+      focus('forge-approve');
+    },
+  });
 }
 
 async function toGitHub(busy, input) {
@@ -151,12 +206,17 @@ export default {
   render,
   actions: {
     'forge-reload': reload,
-    'forge-way': control => { Object.assign(view, { way: control.dataset.way, formError: '' }); render(); focus('forge-way'); },
+    'forge-approve': approve,
+    'forge-one-group': () => { Object.assign(view, { oneGroup: !view.oneGroup, formError: '' }); render(); focus('forge-approve'); },
+    'forge-group': control => connectGroup(control.dataset.group),
+    'forge-approve-cancel': () => { stopApproving(); render(); focus('forge-approve'); },
+    'forge-way': control => { stopApproving(); Object.assign(view, { way: control.dataset.way, formError: '' }); render(); focus('forge-way'); },
     'forge-install': control => toGitHub(`install-${control.dataset.app}`, { method: 'install', app: control.dataset.app, ...(control.dataset.connection ? { connection: control.dataset.connection } : {}) }),
-    'forge-another': () => { Object.assign(view, { another: !view.another, replacing: '', formError: '', group: '', way: view.another ? '' : 'new' }); render(); focus(view.another ? 'forge-connect-title' : 'forge-another'); },
-    'forge-replace': control => { Object.assign(view, { replacing: view.replacing === control.dataset.connection ? '' : control.dataset.connection, another: false, formError: '', way: '', group: '' }); render(); focus('forge-token'); },
+    'forge-another': () => { stopApproving(); Object.assign(view, { another: !view.another, replacing: '', formError: '', group: '', way: view.another ? '' : 'new' }); render(); focus(view.another ? 'forge-connect-title' : 'forge-another'); },
+    'forge-replace': control => { stopApproving(); Object.assign(view, { replacing: view.replacing === control.dataset.connection ? '' : control.dataset.connection, another: false, formError: '', way: '', group: '' }); render(); focus('forge-token'); },
     'forge-remove': removeRepository,
     'forge-disconnect': disconnect,
   },
+  inputs: { '[data-forge-query]': control => { view.query = control.value; render(); } },
   forms: { 'forge-token': connectWithToken, 'forge-app': data => toGitHub('connect', { method: 'manifest', ...(data.owner.trim() ? { owner: data.owner.trim() } : {}) }) },
 };

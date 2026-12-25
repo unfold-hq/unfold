@@ -3,14 +3,14 @@ type: how-to
 audience: [operator, developer, product-owner]
 owner: unfold
 last_verified: 2026-12-25
-verified_by: "Read docs/how-to/connect-gitlab.md, docs/how-to/review-an-agent-pr.md, apps/unfold/src/gitlab-connections.ts, apps/unfold/src/ploeg-steps.json, apps/unfold/src/onboarding.ts (available), apps/unfold/public/views/connect-forge.js, apps/unfold/public/core/forge.js, apps/unfold/src/links.ts, apps/unfold/src/link-providers/gitlab.ts, apps/unfold/src/config.ts (links), apps/unfold/src/http.ts (the link callback), apps/unfold/public/views/account.js, apps/unfold/public/app.js, apps/unfold/public/shell.js, apps/unfold/public/views/session.js (What to do), apps/unfold/docs/operations/configuration.md (links.gitlab), apps/unfold/ops/helm/unfold/values.schema.json (config.links.gitlab) and apps/unfold/docs/operations/task-connections.md; read apps/unfold/src/engine.ts (linkHint, requireCloneLink), apps/unfold/src/error-catalogue.ts and apps/unfold/changes/ on origin/development at 235877dd. Nothing was run: no test, no installation, no GitLab. On 2026-11-26 the Status, Before you start and the table were updated for the 0.2.0-rc.131 release that src/ploeg-steps.json records for connect-gitlab-service-account and gitlab.mint, checked by test/connect-gitlab.test.ts against a fake Ploeg. On 2026-12-25 the parts about hearing of a merge request and sending it back were walked on a GitLab CE 19.7 with a mailbox, Ploeg and Unfold"
+verified_by: "Read docs/how-to/connect-gitlab.md, docs/how-to/review-an-agent-pr.md, apps/unfold/src/gitlab-connections.ts, apps/unfold/src/ploeg-steps.json, apps/unfold/src/onboarding.ts (available), apps/unfold/public/views/connect-forge.js, apps/unfold/public/core/forge.js, apps/unfold/src/links.ts, apps/unfold/src/link-providers/gitlab.ts, apps/unfold/src/config.ts (links), apps/unfold/src/http.ts (the link callback), apps/unfold/public/views/account.js, apps/unfold/public/app.js, apps/unfold/public/shell.js, apps/unfold/public/views/session.js (What to do), apps/unfold/docs/operations/configuration.md (links.gitlab), apps/unfold/ops/helm/unfold/values.schema.json (config.links.gitlab) and apps/unfold/docs/operations/task-connections.md; read apps/unfold/src/engine.ts (linkHint, requireCloneLink), apps/unfold/src/error-catalogue.ts and apps/unfold/changes/ on origin/development at 235877dd. Nothing was run: no test, no installation, no GitLab. On 2026-11-26 the Status, Before you start and the table were updated for the 0.2.0-rc.131 release that src/ploeg-steps.json records for connect-gitlab-service-account and gitlab.mint, checked by test/connect-gitlab.test.ts against a fake Ploeg. On 2026-12-25 the parts about hearing of a merge request and sending it back were walked on a GitLab CE 19.7 with a mailbox, Ploeg and Unfold. On 2026-12-25 connecting by approval (every group an Owner has, one group, a broken connection repaired, a person's own account) was walked on a GitLab CE 19.7 with Ploeg and Unfold; on gitlab.com only the start of an approval was checked, no group was connected"
 ---
 
 # GitLab onboarding
 
 With GitLab connected, agents clone your GitLab projects, push their branches and open merge requests there for you to review. GitLab has two separate connections: the one Ploeg pushes and opens merge requests with (the Admin sets it up once), and each person's own GitLab link, which shows Unfold what that person maintains, so they connect their own repositories without an Admin.
 
-**Status:** GitLab is **Experimental** as a forge: Ploeg has tested its per-Run tokens only against a fake GitLab, which keeps it outside Ploeg's supported profile ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md), [Connect GitLab](../how-to/connect-gitlab.md)). Creating the connection from a temporary Owner token needs Ploeg 0.2.0-rc.131 or later, the release this Unfold records for it ([ploeg-steps.json](../../apps/unfold/src/ploeg-steps.json)); the pinned Ploeg is newer, so it is offered. It was not run against a live GitLab.
+**Status:** GitLab is **Experimental** as a forge: Ploeg has tested its per-Run tokens only against a fake GitLab, which keeps it outside Ploeg's supported profile ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md), [Connect GitLab](../how-to/connect-gitlab.md)). Connecting needs Ploeg 0.2.0-rc.131 or later ([ploeg-steps.json](../../apps/unfold/src/ploeg-steps.json)); the pinned Ploeg is newer. It was walked on a GitLab CE 19.7 on 2026-12-25. On gitlab.com no group has been connected this way yet.
 
 ## Admin: connect GitLab once
 
@@ -19,17 +19,26 @@ Before you start:
 - You are an Admin in Unfold, and you know your Unfold address, for example `https://unfold.example.org`.
 - People sign in to your Unfold with single sign-on, and Unfold can [prove them to Ploeg](../../apps/unfold/docs/operations/live.md#proving-people-to-ploeg). Without that, the page shows the setting that is missing instead of the form.
 - Your Ploeg is 0.2.0-rc.131 or later if it already pushes to another forge: below that release Unfold refuses GitLab next to another forge.
-- Your GitLab is not gitlab.com: `links.gitlab.baseUrl` in Unfold's configuration (Helm: `config.links.gitlab.baseUrl`) names it, or the page sends you to gitlab.com to make the token. The [settings file](../how-to/install-from-one-settings-file.md) sets it for you.
-- You are an Owner of the top-level GitLab group agents work in, or you have a GitLab service account that is Maintainer on its projects. For part 2 you can create an OAuth application on `https://gitlab.example.org`.
+- You are an Owner of the top-level GitLab groups agents work in, or you have a GitLab service account that is Maintainer on their projects. On gitlab.com those groups need Premium or Ultimate, and your account must be identity-verified.
+- On a GitLab of your own, Unfold needs its address and [an application to approve](#a-gitlab-of-your-own). On gitlab.com nothing has to be registered.
 
 **Part 1: the forge connection Ploeg uses.**
 
 1. Open **Projects › New project** and choose **Connect GitLab** (or go to `https://unfold.example.org/#settings/connections/gitlab`).
-2. Choose **Make a token in GitLab**. The name and the scope are filled in; let the token expire tomorrow. Paste it with the path of your group and choose **Connect**. Ploeg uses the token once to make a service account in the group, then revokes it. With a service account of your own, choose **I already have a service account** and paste its token (scope `api`) instead; Unfold hands it to Ploeg once and keeps no copy.
+2. Choose **Continue to GitLab**. GitLab opens in a new tab and shows the same code as Unfold. Choose **Authorize** and then **Confirm**. The tab closes, and Unfold connects every top-level group you own. You make and paste no token.
 3. Unfold brings you back to the project. Choose the repository agents may work in, answer the other two questions and choose **Create project**. Add more repositories later on the page of the project.
 4. If adding fails because Unfold cannot give each Run its own GitLab credential, nothing is added: the person who installed Ploeg configures the projects in Ploeg's chart instead (`executor.gitlab`), as [Connect GitLab](../how-to/connect-gitlab.md#today-configure-gitlab-in-ploeg) describes, including the merge request webhook.
 
 If the page says that this installation does not connect GitLab, or that GitLab cannot be connected from this screen yet, the person who installed Ploeg and Unfold must allow GitLab connections first (`connections.allow` in Ploeg, `ploeg.connects` in Unfold); [Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#connect-gitlab-and-register-projects) has the details.
+
+What Unfold can reach after that:
+
+- In each group GitLab gets a service account of its own, which is Maintainer there. Ploeg keeps its token. Unfold uses your approval only to make those accounts and then withdraws it, so agents never work as you.
+- An agent works only in repositories somebody added to a project. Each Run gets a project access token for that one repository, which Ploeg revokes when the Run settles.
+- To keep something out, such as the repository that deploys your servers, open **Other ways to connect** and choose **Connect one group only**. It takes a subgroup too.
+- A group you make later is not connected by itself. Choose **Connect more of GitLab** on the same page and approve again; what works stays as it is.
+
+With a service account of your own, choose **I already have a service account** under **Other ways to connect** and paste its token (scope `api`). Unfold hands it to Ploeg once and keeps no copy.
 
 **Part 2: let Maintainers connect their own repositories.**
 
@@ -38,12 +47,16 @@ Whoever is Maintainer of a repository on GitLab can add it to a project themselv
 - `links.gitlab` in Unfold's configuration, so that people can link their own account. For this alone, `links.gitlab.scopes: [read_api]` is enough.
 - The operators' group next to the administrators' group in Ploeg's `targetRegistration.requireClaims`. With only administrators there, Unfold keeps adding repositories with them.
 
-People paste a personal token, unless you let them sign in at GitLab instead:
+On gitlab.com people then link their account the way you connected the groups: **Link GitLab**, **Authorize**, **Confirm**.
 
-1. In GitLab, create an OAuth application with the redirect URI `https://unfold.example.org/api/links/gitlab/callback` and the scopes `read_api`, `read_repository` and `write_repository`. Untick **Confidential**: Unfold uses OAuth with PKCE and holds no client secret.
-2. In Unfold's configuration (Helm: `config.links.gitlab`), set `links.gitlab.baseUrl` to `https://gitlab.example.org` and `links.gitlab.clientId` to the application id (or `UNFOLD_GITLAB_CLIENT_ID`). Unfold's `baseUrl` must be its public address, because the redirect URI is built from it.
+#### A GitLab of your own
 
-The scopes `read_repository` and `write_repository` are for Sessions that clone private repositories as the person who starts them; leave them out in both places when you do not use those. Without `links.gitlab` at all, **Linked accounts** shows no GitLab card. A demo installation refuses `links`. Every key is in the [configuration reference](../../apps/unfold/docs/operations/configuration.md).
+Without an application there, you and your colleagues paste tokens. With one, everybody approves instead:
+
+1. In GitLab, create an OAuth application with the redirect URI `https://unfold.example.org/api/links/gitlab/callback` and the scopes `api`, `read_api`, `read_repository` and `write_repository`. Untick **Confidential**, because Unfold holds no client secret, and leave **Device authorization grant** ticked. Approving this way needs GitLab 17.9 or later.
+2. In Unfold's configuration (Helm: `config.links.gitlab`), set `links.gitlab.baseUrl` to `https://gitlab.example.org` and `links.gitlab.clientId` to the application id (or `UNFOLD_GITLAB_CLIENT_ID`). Unfold's `baseUrl` must be its public address, because the redirect URI is built from it. The [settings file](../how-to/install-from-one-settings-file.md) sets the address; the application id goes in your second values file.
+
+`api` is for connecting groups: Unfold asks for it only there. `read_repository` and `write_repository` are for Sessions that clone private repositories as the person who starts them; leave them out in both places when you do not use those. Without `links.gitlab` at all, **Linked accounts** shows no GitLab card. A demo installation refuses `links`. Every key is in the [configuration reference](../../apps/unfold/docs/operations/configuration.md).
 
 **Done when** the page lists your projects under **Repositories** without **Paused** next to them, and a developer sees a GitLab card for `gitlab.example.org` under **Settings › Linked accounts**.
 
@@ -51,7 +64,7 @@ The scopes `read_repository` and `write_repository` are for Sessions that clone 
 
 You are Maintainer or Owner of the repository on GitLab, and an operator in Unfold.
 
-1. Open **Projects › New project** and choose **Link GitLab**. Sign in at GitLab and authorize the application, or choose **Make a token in GitLab**, create it there, paste it into **Personal token** and choose **Save token**. You do this once.
+1. Open **Projects › New project** and choose **Link GitLab**. Approve Unfold in GitLab, and it brings you back. Where Unfold has no application in your GitLab, choose **Make a token in GitLab** instead, create it there, paste it into **Personal token** and choose **Save token**. You do this once.
 2. Unfold brings you back. Choose your repository. If it is not in the list, make the GitLab account that Unfold names there Maintainer of it.
 3. Say where the tasks come from: a ClickUp List, or you start work in Unfold yourself.
 4. Name the project and choose **Create project**. Its page says the next step until agents take its tasks.
@@ -76,6 +89,8 @@ You are Maintainer or Owner of the repository on GitLab, and an operator in Unfo
 | --- | --- | --- |
 | "The provider refused the exchange. For GitLab that means the application is marked Confidential…" | The OAuth application is confidential; Unfold sends no client secret | Admin: edit the application in GitLab, untick **Confidential**; then link again |
 | "The link attempt expired or was started elsewhere. Start it again from this page." | More than ten minutes passed, or you finished in another browser | Choose **Link GitLab** again in the same browser |
+| "You cannot approve Unfold here yet" | This GitLab does not know the application, or its **Device authorization grant** is off | Admin: check `links.gitlab.clientId` and that box ([A GitLab of your own](#a-gitlab-of-your-own)). Until then the page takes a token |
+| "GitLab did not let Unfold make an account there…" | The plan of that group has no service accounts, or GitLab still asks you to verify your identity | Do what GitLab asks and choose **Try again**, or connect with a service account you made |
 | "You declined the authorization at GitLab." | You chose not to authorize | Link again and authorize |
 | "GitLab refused the linked account lookup with HTTP 401." | The pasted token is wrong, expired or lacks `read_api` | Choose **Make a token in GitLab** again and save the new one |
 | "Unfold cannot see what you maintain in GitLab" | Your token expired, was revoked, or may not read projects | Choose **Link GitLab again** |
@@ -83,7 +98,7 @@ You are Maintainer or Owner of the repository on GitLab, and an operator in Unfo
 | "Unfold clones *repository* with your own *host* link, and your account has none…" (`link_required`) | You have no GitLab link, and the repository is cloned with it | Link GitLab under **Settings › Linked accounts**, then start again |
 | A failed session whose **What to do** says "Your *host* link exists but the clone was refused. Unlink and link *host* again…" | Your link no longer works for that repository | Unlink and link GitLab again, then try again |
 | "The GitLab link expired and cannot be refreshed. Link GitLab again." | The OAuth link has no refresh token left | Link GitLab again |
-| "Unfold cannot give each agent its own GitLab access through this connection…" | Ploeg does not mint per-Run GitLab tokens through this connection: a Ploeg older than 0.2.0-rc.131, or a token without `api` or Maintainer reach | Configure the projects in Ploeg's chart ([Connect GitLab](../how-to/connect-gitlab.md)) |
+| "Unfold cannot give each agent its own GitLab access through this connection…" | Ploeg does not mint per-Run GitLab tokens through this connection: a Ploeg older than 0.2.0-rc.131, or a token without `api` or Maintainer reach | Connect the group again with **Connect more of GitLab**, or make the account Maintainer. On an older Ploeg, configure the projects in Ploeg's chart ([Connect GitLab](../how-to/connect-gitlab.md)) |
 | "The token lacks the api scope. Create it again with api ticked." | The service account's token has the wrong scope | Create a token with `api` and connect again |
 
 The `link_required` refusal and the git output kept on a failed Kubernetes clone are on the development line and arrive with the next Unfold release; until then a session without a link fails after starting with "The workspace could not be prepared."

@@ -12,7 +12,7 @@
     { "name": "UNFOLD_LOCAL_LOGIN", "type": "true | false", "default": "true", "overrides": "auth.localLogin", "description": "Whether people may sign in with a local name and password." },
     { "name": "UNFOLD_STORE_KEY", "type": "secret", "description": "32-byte key sealing internal state, as base64, base64url or 64 hex characters. Unset, Unfold keeps a key file next to the database." },
     { "name": "UNFOLD_STORE_KEY_PREVIOUS", "type": "secret", "description": "The key UNFOLD_STORE_KEY replaces, set for one start while the key is rotated. What only this key opens is sealed again under UNFOLD_STORE_KEY." },
-    { "name": "UNFOLD_GITLAB_CLIENT_ID", "type": "string", "overrides": "links.gitlab.clientId", "description": "OAuth application id for linking GitLab accounts." },
+    { "name": "UNFOLD_GITLAB_CLIENT_ID", "type": "string", "overrides": "links.gitlab.clientId", "description": "Id of the application people approve in your GitLab." },
     { "name": "UNFOLD_CLICKUP_CLIENT_ID", "type": "string", "overrides": "links.clickup.clientId", "description": "OAuth application id for linking ClickUp accounts." },
     { "name": "UNFOLD_FLAGS_FILE", "type": "path", "overrides": "flags.file", "description": "flagd file that wins over the inline flag rules and is watched." },
     { "name": "UNFOLD_AUDIT_RETENTION_DAYS", "type": "integer", "default": "400", "overrides": "audit.retentionDays", "description": "Days audit records are kept, 1 to 3650." },

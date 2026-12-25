@@ -2,7 +2,7 @@ import { escape, safeUrl } from './dom.js';
 import { icon } from './icons.js';
 import { amountText, decimal, namedDate, plural } from './format.js';
 import { badge, button, disclosure } from './ui.js';
-import { nameOf } from './own-account.js';
+import { linkData, nameOf } from './own-account.js';
 
 /** The most changes shown at once; the rest is behind a fold. */
 export const shownWords = 6;
@@ -102,7 +102,7 @@ function footnote({ provider, unread, hidden, otherLines, complete, changes, dem
 }
 
 const part = body => `<div class="work-decision-part work-words" data-insight="work.wording"><h4 class="overline">Words and amounts that change</h4>${body}</div>`;
-const linkAccount = ({ provider, oauth }, label) => `<div class="work-decision-actions">${button({ id: 'work-own-account', label, icon: 'link', size: 'sm', action: 'work-own-account', data: { provider, ...(oauth ? { oauth: '1' } : {}) } })}</div>`;
+const linkAccount = (answer, label) => `<div class="work-decision-actions">${button({ id: 'work-own-account', label, icon: 'link', size: 'sm', action: 'work-own-account', data: linkData(answer) })}</div>`;
 
 /**
  * The words, amounts and days a pull request changes, for the decision box of a Work Item that waits for a review or a

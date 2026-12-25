@@ -61,7 +61,8 @@ test('the first changes show, the rest is behind a fold, and what is not listed 
 test('without an account the part says what linking it gives, and other silences say why', () => {
   const at = (state, oauth = true) => part([], { state, oauth });
   assert.match(at('unlinked'), /Link your GitLab account to read here which texts, prices and dates this changes[^]*data-action="work-own-account"[^]*data-oauth="1"[^]*Link GitLab/);
-  assert.doesNotMatch(at('unlinked', false), /data-oauth/);
+  assert.doesNotMatch(at('unlinked', false), /data-oauth|data-approval/);
+  assert.match(part([], { state: 'unlinked', oauth: false, approval: true }), /data-approval="1"/);
   assert.match(at('relink'), /no longer lets Unfold read this[^]*Link GitLab again/);
   assert.match(at('unseen'), /may not see this pull request/);
   assert.match(at('unread'), /did not answer/);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { application, login, request } from './api-support.ts';
+import { approvingGitlab, nextLook } from './approving-gitlab.ts';
 
 async function gitlab() {
   const revoked: string[] = [];
@@ -29,7 +30,7 @@ test('links are absent until configured and a start is refused without an applic
   const { cookie } = await login(app.url);
   const listed = await request(app.url, '/api/links', { cookie });
   assert.equal(listed.status, 200);
-  assert.deepEqual(listed.body.links, [{ provider: 'gitlab', host: 'gitlab.example', configured: true, oauth: false, linked: false, tokenPage: 'https://gitlab.example/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api' }]);
+  assert.deepEqual(listed.body.links, [{ provider: 'gitlab', host: 'gitlab.example', configured: true, oauth: false, approval: false, linked: false, tokenPage: 'https://gitlab.example/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api' }]);
   const started = await request(app.url, '/api/links/gitlab', { method: 'POST', body: {}, cookie, csrf: true });
   assert.equal(started.status, 409);
   assert.equal(started.body.error.code, 'link_unconfigured');
@@ -64,6 +65,28 @@ test('a person links GitLab through the browser, sees the account without its to
   assert.deepEqual(fake.revoked.sort(), ['access-secret-1', 'refresh-secret-1']);
   const after = await request(app.url, '/api/links', { cookie });
   assert.equal(after.body.links[0].linked, false);
+});
+
+test('a person links GitLab by approving it there, and the browser never sees a token', async t => {
+  const fake = await approvingGitlab(t);
+  const app = await application('live', config => { config.links = { gitlab: { baseUrl: fake.base, clientId: 'application-id-1234', scopes: ['read_api'] } }; });
+  t.after(() => app.close());
+  const { cookie } = await login(app.url);
+  assert.equal((await request(app.url, '/api/links', { cookie })).body.links[0].approval, true);
+  const started = await request(app.url, '/api/links/gitlab/approvals', { method: 'POST', body: {}, cookie, csrf: true });
+  assert.equal(started.status, 201, started.text);
+  const at = `/api/links/gitlab/approvals/${started.body.id}`;
+  await nextLook();
+  assert.deepEqual((await request(app.url, at, { cookie })).body, { state: 'waiting' });
+  fake.approve('access-secret-1');
+  await nextLook();
+  const given = await request(app.url, at, { cookie });
+  assert.equal(given.body.state, 'approved');
+  assert.equal(given.body.link.login, 'ada');
+  assert.doesNotMatch(given.text, /secret/);
+  assert.equal((await request(app.url, at, { method: 'DELETE', cookie, csrf: true })).status, 200);
+  assert.equal((await request(app.url, '/api/links', { cookie })).body.links[0].linked, true, 'a link that stands is not taken back');
+  assert.equal((await request(app.url, '/api/links/clickup/approvals', { method: 'POST', body: {}, cookie, csrf: true })).body.error.code, 'link_unconfigured');
 });
 
 test('a task connection without its own token uses the person\'s link and says so when there is none', async t => {

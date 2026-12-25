@@ -1746,7 +1746,7 @@ paths:
           description: '`{links}`'
           content:
             application/json:
-              schema: { type: object, properties: { links: { type: array, items: { type: object, properties: { provider: { type: string }, state: { type: string }, tokenPage: { type: string, description: 'The page of the provider that makes a personal token, filled in with a name and the scopes Unfold asks for.' } }, additionalProperties: true } } } }
+              schema: { type: object, properties: { links: { type: array, items: { type: object, properties: { provider: { type: string }, state: { type: string }, approval: { type: boolean, description: 'Whether the person can link by approving Unfold at the provider, without an address to come back to.' }, tokenPage: { type: string, description: 'The page of the provider that makes a personal token, filled in with a name and the scopes Unfold asks for.' } }, additionalProperties: true } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/links/{provider}:
@@ -1817,6 +1817,78 @@ paths:
               schema: { type: object, properties: { ok: { type: boolean } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/links/{provider}/approvals:
+    parameters:
+      - $ref: '#/components/parameters/LinkProvider'
+    post:
+      tags: [Linked accounts]
+      operationId: beginLinkApproval
+      summary: 'Start linking an account by approval'
+      description: 'Asks the provider for an approval with the device authorization grant (RFC 8628) of the application this installation knows there. The person opens `url`, sees `code` there and approves; no token is pasted and the provider needs no address of this workbench. A person has one approval at a time, so this drops the one they had. 409 `link_unconfigured` where a provider has no such application (`approval` is false in `GET /api/links`), 409 `approval_unavailable` when it refuses the application, 503 `approval_unreachable` when it does not answer.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '201':
+          description: '`{id, url, code, expiresAt}`: the page to open, the code that page shows, and when the request runs out.'
+          content:
+            application/json:
+              schema: { type: object, required: [id, url, code, expiresAt], properties: { id: { type: string }, url: { type: string, format: uri }, code: { type: string }, expiresAt: { type: string, format: date-time } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/links/{provider}/approvals/{approval}:
+    parameters:
+      - $ref: '#/components/parameters/LinkProvider'
+      - { name: approval, in: path, required: true, example: 3q2-7wEjRWeJq83vEjRWeJq8, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,64}$' } }
+    get:
+      tags: [Linked accounts]
+      operationId: readLinkApproval
+      summary: 'Where linking by approval stands'
+      description: 'Asks the provider no more often than it allows. `waiting` until the person approved, `over` when nobody did in time (`expired`) or someone declined (`denied`), and `approved` once, with the link that was stored.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{state, reason, link}`; never a token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  state: { type: string, enum: [waiting, approved, over] }
+                  reason: { type: string, enum: [expired, denied], description: 'With `over`.' }
+                  link: { type: object, description: 'With `approved`: the link, as `GET /api/links` lists it.', additionalProperties: true }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Linked accounts]
+      operationId: cancelLinkApproval
+      summary: 'Stop waiting for an approval'
+      description: 'Forgets the approval, and withdraws it at GitLab when it was given but not used.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{ok}`'
+          content:
+            application/json:
+              schema: { type: object, properties: { ok: { type: boolean } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/links/{provider}/callback:
     parameters:
@@ -5838,18 +5910,21 @@ paths:
       tags: [Ploeg]
       operationId: listGithubGrantedRepositories
       summary: 'The repositories a GitHub connection reaches'
-      description: 'Ploeg''s `GET /api/v1/operator/forge-connections/{connection}/repositories` (Ploeg ADR-0193): each repository the installation was granted, whether the grant may write, whether Ploeg registered it and under which key, and whether Unfold stored it. Unfold pages through Ploeg''s answer, which holds at most 100 per page, up to 1000 repositories. 403 for someone who does not manage the Tenant.'
+      description: 'Ploeg''s `GET /api/v1/operator/forge-connections/{connection}/repositories` (Ploeg ADR-0193): each repository the installation was granted, whether the grant may write, whether Ploeg registered it and under which key, and whether Unfold stored it. At most 100 per answer: ask for the next ones with `after`, until `nextCursor` is null. 403 for someone who does not manage the Tenant.'
       x-unfold-role: admin
+      parameters:
+        - { name: after, in: query, schema: { type: string, maxLength: 512 }, description: 'The previous answer''s `nextCursor`.' }
       responses:
         '200':
-          description: '`{connection, repositories}`'
+          description: '`{connection, repositories, nextCursor}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [connection, repositories]
+                required: [connection, repositories, nextCursor]
                 properties:
                   connection: { type: string }
+                  nextCursor: { type: [string, 'null'] }
                   repositories: { type: array, items: { type: object, required: [repository, private, canWrite, registered, key, stored], properties: { repository: { type: string }, private: { type: boolean }, canWrite: { type: boolean, description: 'Whether the installation may push and open pull requests there; a read-only grant is not offered.' }, registered: { type: boolean }, key: { type: [string, 'null'] }, stored: { type: boolean } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -5930,12 +6005,12 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
+          description: '`{demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
+                required: [demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
@@ -5944,6 +6019,7 @@ paths:
                   instance: { type: string, description: 'The Ploeg instance name Unfold starts GitLab flows on.' }
                   tokenPage: { type: string }
                   serviceAccountDocs: { type: string }
+                  approval: { type: boolean, description: 'Whether an Owner can approve Unfold at this GitLab instead of making a token: this installation knows an application there.' }
                   served: { type: object, required: [connect, register], properties: { connect: { type: [boolean, 'null'] }, register: { type: [boolean, 'null'] } } }
                   methods: { type: array, items: { type: object, required: [method, served, text, waitsFor, refused], properties: { method: { type: string, enum: [gitlab_service_account, token] }, served: { type: [boolean, 'null'] }, text: { type: [string, 'null'] }, waitsFor: { type: [object, 'null'], properties: { record: { type: string }, release: { type: [string, 'null'] } } }, refused: { type: [object, 'null'], properties: { code: { type: string }, instance: { type: string }, at: { type: string } } } } } }
                   secondForge: { type: [object, 'null'], properties: { forges: { type: array, items: { type: string } }, unread: { type: boolean }, waitsFor: { type: object, properties: { record: { type: string }, release: { type: [string, 'null'] } } } } }
@@ -5955,12 +6031,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/onboarding/gitlab/connections:
+  /api/onboarding/gitlab/approvals:
     post:
       tags: [Ploeg]
-      operationId: connectGitlab
-      summary: 'Connect GitLab through Ploeg with a pasted token'
-      description: 'Starts a Ploeg connection flow (`port: forge, kind: gitlab`, Ploeg ADR-0195) and completes it with the token in the request body, once. `{method: "service_account", token, group}` hands Ploeg a temporary personal access token of a top-level group Owner and the group path: Ploeg creates a service account, makes it Maintainer on the group, keeps only that account''s token and revokes the pasted one (ploeg-hq/ploeg#464), and the answer names the service account. `{method: "token", token}` hands Ploeg the token of a service account the Admin made. `connection` names the connection to connect again, which keeps its id and its repositories. Unfold stores, logs, audits and answers no token; it keeps the Ploeg connection id as an Integration Account. Refused before anything is sent: 403 for someone who does not manage the Tenant, 400 `connection_token_invalid` or `invalid_input`, 503 `ploeg_step_unavailable` for a method the pinned Ploeg does not serve (`service_account` until its release), 409 `second_forge_unsupported` on an installation that already pushes to another forge, 409 `forge_address_refused` for a new connection to a GitLab Unfold can add no repository from (no HTTPS, a port of its own, an IP address or a private name). Ploeg''s refusals come back as 409 `method_not_allowed` (the installation''s `connections.allow` does not list the method), 422 `connections_not_accepted`, 403 `permission_required` or `person_claim_required`, 409 `gitlab_flow_refused` and 503 `connection_unavailable`. `warnings` carries Ploeg''s warnings: `owner_token_not_revoked` means the person must revoke the Owner token in GitLab by hand.'
+      operationId: beginGitlabApproval
+      summary: 'Start connecting GitLab by approval'
+      description: 'Asks GitLab for an approval of Unfold with the device authorization grant (RFC 8628), scope `api`, of the application this installation knows there: `links.gitlab.clientId`, or on gitlab.com Unfolds own. An Owner of the group opens `url`, sees `code` there and approves; nobody makes or pastes a token. What would refuse the connection later is checked first, so 403, 409 and 503 mean the same as for `POST /api/onboarding/gitlab/connections`. 409 `approval_unavailable` when there is no application or GitLab refuses it, 503 `approval_unreachable` when GitLab does not answer. A person has one approval at a time, so this drops the one they had.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -5971,9 +6047,122 @@ paths:
           application/json:
             schema:
               type: object
-              required: [method, token]
+              properties:
+                connection: { type: string, maxLength: 128, description: 'The GitLab connection to connect again.' }
+      responses:
+        '201':
+          description: '`{id, url, code, expiresAt}`: the page to open, the code that page shows, and when the request runs out.'
+          content:
+            application/json:
+              schema: { type: object, required: [id, url, code, expiresAt], properties: { id: { type: string }, url: { type: string, format: uri }, code: { type: string }, expiresAt: { type: string, format: date-time } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/onboarding/gitlab/approvals/{approval}:
+    parameters:
+      - { name: approval, in: path, required: true, example: 3q2-7wEjRWeJq83vEjRWeJq8, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,64}$' } }
+    get:
+      tags: [Ploeg]
+      operationId: readGitlabApproval
+      summary: 'Where an approval for GitLab stands'
+      description: 'Asks GitLab no more often than it allows. `waiting` until someone approved, `over` when nobody did in time (`expired`) or someone declined (`denied`), and `approved` with the account that approved and the groups it can connect: those it owns under a top-level group it owns, because GitLab makes a service account only there. Unfold keeps the token in memory, for `POST /api/onboarding/gitlab/connections`, and withdraws it at GitLab once GitLab is connected, on DELETE, or after a quarter of an hour.'
+      x-unfold-role: admin
+      responses:
+        '200':
+          description: '`{state, reason, login, groups}`; never a token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  state: { type: string, enum: [waiting, approved, over] }
+                  reason: { type: string, enum: [expired, denied], description: 'With `over`.' }
+                  login: { type: string, description: 'With `approved`: the GitLab account that approved.' }
+                  groups: { type: array, description: 'With `approved`.', items: { type: object, required: [path, name], properties: { path: { type: string }, name: { type: string } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Ploeg]
+      operationId: cancelGitlabApproval
+      summary: 'Stop waiting for an approval'
+      description: 'Forgets the approval, and withdraws it at GitLab when it was given but not used.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{ok}`'
+          content:
+            application/json:
+              schema: { type: object, properties: { ok: { type: boolean } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/onboarding/gitlab/approvals/{approval}/connections:
+    parameters:
+      - { name: approval, in: path, required: true, example: 3q2-7wEjRWeJq83vEjRWeJq8, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,64}$' } }
+    post:
+      tags: [Ploeg]
+      operationId: connectEverythingInGitlab
+      summary: 'Connect every group an approval reaches'
+      description: 'Connects each top-level group the approving account owns, as `POST /api/onboarding/gitlab/connections` does for one: Ploeg makes a service account in it. A group whose connection works is left alone, and a broken one is repaired under its own id. One group that GitLab or Ploeg refuses does not stop the others and is named in `refused`; when all are refused, the answer is the first refusal and the approval stays usable. Otherwise Unfold withdraws the approval at GitLab. 409 `approval_over` when nobody approved yet, or the approval ran out, was used or was withdrawn.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '201':
+          description: '`{login, connected, refused, warnings}`; never a token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [login, connected, refused, warnings]
+                properties:
+                  login: { type: string, description: 'The GitLab account that approved.' }
+                  connected: { type: array, items: { type: string }, description: 'The groups that are connected now, the ones that already were included.' }
+                  refused: { type: array, items: { type: object, required: [group, code, message], properties: { group: { type: string }, code: { type: string }, message: { type: string } } } }
+                  warnings: { type: array, items: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/onboarding/gitlab/connections:
+    post:
+      tags: [Ploeg]
+      operationId: connectGitlab
+      summary: 'Connect GitLab through Ploeg with an approval or a pasted token'
+      description: 'Starts a Ploeg connection flow (`port: forge, kind: gitlab`, Ploeg ADR-0195) and completes it with a token, once. `{method: "service_account", approval, group}` uses the approval an Owner of the top-level group gave (`/api/onboarding/gitlab/approvals`) and the group path: Ploeg creates a service account, makes it Maintainer on the group and keeps only that account''s token, Unfold withdraws the approval at GitLab, and the answer names the service account. With `token` instead of `approval` it takes a temporary personal access token of such an Owner, which Ploeg revokes (ploeg-hq/ploeg#464). `{method: "token", token}` hands Ploeg the token of a service account the Admin made. `connection` names the connection to connect again, which keeps its id and its repositories. Unfold stores, logs, audits and answers no token; it keeps the Ploeg connection id as an Integration Account. Refused before anything is sent: 403 for someone who does not manage the Tenant, 400 `connection_token_invalid` or `invalid_input`, 503 `ploeg_step_unavailable` for a method the pinned Ploeg does not serve (`service_account` until its release), 409 `second_forge_unsupported` on an installation that already pushes to another forge, 409 `forge_address_refused` for a new connection to a GitLab Unfold can add no repository from (no HTTPS, a port of its own, an IP address or a private name). Ploeg''s refusals come back as 409 `method_not_allowed` (the installation''s `connections.allow` does not list the method), 422 `connections_not_accepted`, 403 `permission_required` or `person_claim_required`, 409 `gitlab_flow_refused` and 503 `connection_unavailable`. `warnings` carries Ploeg''s warnings: `owner_token_not_revoked` means the person must revoke the Owner token in GitLab by hand, and `approval_not_withdrawn` that they must remove Unfold from their authorized applications there. 409 `approval_over` when the approval was not given, ran out or was used; after a refusal of Ploeg it can be used again.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method]
               properties:
                 method: { type: string, enum: [service_account, token] }
+                approval: { type: string, maxLength: 64, description: 'The approval to use instead of `token`, for `service_account`.' }
                 token: { type: string, writeOnly: true, maxLength: 4096 }
                 group: { type: string, maxLength: 255 }
                 connection: { type: string, maxLength: 128 }
@@ -6037,18 +6226,21 @@ paths:
       tags: [Ploeg]
       operationId: listGitlabGrantedProjects
       summary: 'The projects a GitLab connection reaches'
-      description: 'As for GitHub: Ploeg''s `GET /api/v1/operator/forge-connections/{connection}/repositories`, with paths such as `group/subgroup/project`. An administrator gets every project; someone else gets those they maintain on GitLab themselves, read with their own linked account, and 403 without one. 409 `link_rejected` or `link_scope` when that account no longer answers for them, 503 `link_unreachable` when GitLab does not.'
+      description: 'As for GitHub: Ploeg''s `GET /api/v1/operator/forge-connections/{connection}/repositories`, with paths such as `group/subgroup/project`. An administrator gets every project; someone else gets those they maintain on GitLab themselves, read with their own linked account, and 403 without one. Each answer is a page of at most 100 that Ploeg listed, so one can hold fewer while `nextCursor` still names a next one. 409 `link_rejected` or `link_scope` when that account no longer answers for them, 503 `link_unreachable` when GitLab does not.'
       x-unfold-role: operator
+      parameters:
+        - { name: after, in: query, schema: { type: string, maxLength: 512 }, description: 'The previous answer''s `nextCursor`.' }
       responses:
         '200':
-          description: '`{connection, repositories}`'
+          description: '`{connection, repositories, nextCursor}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [connection, repositories]
+                required: [connection, repositories, nextCursor]
                 properties:
                   connection: { type: string }
+                  nextCursor: { type: [string, 'null'] }
                   repositories: { type: array, items: { type: object, required: [repository, private, canWrite, registered, key, stored], properties: { repository: { type: string }, private: { type: boolean }, canWrite: { type: boolean }, registered: { type: boolean }, key: { type: [string, 'null'] }, stored: { type: boolean } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -7499,7 +7691,7 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{workItemId, state, provider, oauth, url, changes, hidden, files, unread, otherLines, complete, demo}`'
+          description: '`{workItemId, state, provider, oauth, approval, url, changes, hidden, files, unread, otherLines, complete, demo}`'
           content:
             application/json:
               schema:
@@ -7509,6 +7701,7 @@ paths:
                   state: { enum: [read, none, unlinked, relink, unseen, unread] }
                   provider: { type: string }
                   oauth: { type: boolean }
+                  approval: { type: boolean }
                   url: { type: string }
                   changes:
                     type: array
@@ -11274,10 +11467,11 @@ components:
     OwnStanding:
       type: object
       description: 'How the person''s own account at a forge stands, for someone who may add the repositories they maintain there. Left out for an administrator, for a viewer and where this installation leaves adding repositories to administrators.'
-      required: [provider, oauth, state, text]
+      required: [provider, oauth, approval, state, text]
       properties:
         provider: { type: string, example: gitlab }
-        oauth: { type: boolean, description: 'Whether the person links by signing in there; otherwise with a personal token.' }
+        oauth: { type: boolean, description: 'Whether the person links by signing in there.' }
+        approval: { type: boolean, description: 'Whether the person links by approving Unfold there; with neither, they paste a personal token.' }
         state: { type: string, enum: [unlinked, linked, nothing, relink, unread] }
         text: { type: string, description: 'Why the person has to link again, or why the forge could not be read; else empty.' }
     ProjectTeam:

@@ -48,6 +48,93 @@ test('someone with a service account of their own pastes only its token', () => 
   assert.ok(buttons(markup).includes('Let Unfold make the account'));
 });
 
+const approving = { ...both, ...forges.gitlab, approval: true };
+const brokenOwn = { connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })], accounts: [account({ group: 'acme/web' })] };
+
+test('where GitLab lets an Owner approve Unfold, one press asks for everything they own, without a token or a group', () => {
+  const markup = show('gitlab', approving);
+  assert.deepEqual(buttons(markup), ['Continue to GitLab', 'Connect one group only', 'I already have a service account']);
+  assert.match(markup, /reaches every group you own, and there is nothing to copy or paste/);
+  assert.match(markup, /Agents only work in repositories you add to a project\. Each one gets a token for that one repository/);
+  const narrow = show('gitlab', approving, { oneGroup: true });
+  assert.match(narrow, /Then you choose the group it may reach/);
+  assert.ok(buttons(narrow).includes('Connect everything I own'));
+  assert.match(markup, /data-action="forge-approve"/);
+  assert.doesNotMatch(markup, /<form|type="password"|connect-steps/);
+  assert.match(show('gitlab', approving, { way: 'token' }), /Token of that account/, 'someone with their own service account still pastes its token');
+});
+
+test('while a person approves, the page says what to press there, which code to expect and that it goes on by itself', () => {
+  const approval = { name: 'GitLab', since: Date.now(), opened: true, request: { id: 'a1', url: 'https://gitlab.example/oauth/device?user_code=ABCD1234', code: 'ABCD1234' } };
+  const markup = show('gitlab', approving, { approval });
+  assert.match(markup, /<strong>Authorize<\/strong> and then <strong>Confirm<\/strong>[\s\S]*goes on by itself[\s\S]*ABCD1234[\s\S]*do not approve/);
+  assert.deepEqual(buttons(markup), ['Open GitLab again', 'Cancel']);
+  const blocked = show('gitlab', approving, { approval: { ...approval, opened: false } });
+  assert.deepEqual(buttons(blocked), ['Open GitLab', 'Cancel'], 'a browser that blocks the tab leaves a button to press');
+  assert.match(blocked, /class="button primary[^>]*href="https:\/\/gitlab\.example\/oauth\/device/);
+  assert.match(show('gitlab', approving, { approval: { ...approval, request: null } }), /Asking GitLab for a page to approve Unfold/);
+  const connecting = show('gitlab', approving, { approval, busy: 'connect', busySince: Date.now(), group: 'acme and garden' });
+  assert.match(connecting, /GitLab gives Unfold an account in acme and garden/, 'once approved, the page no longer asks for the approval');
+  assert.doesNotMatch(connecting, /Waiting for your approval|Open GitLab/);
+});
+
+test('after approving, one press on a group connects it, and somebody who owns none hears that', () => {
+  const groups = names => ({ approved: { id: 'a1', login: 'ada', connection: '', groups: names.map(path => ({ path, name: path })) } });
+  const few = show('gitlab', approving, groups(['acme', 'acme/web']));
+  assert.deepEqual([...few.matchAll(/data-action="forge-group" data-group="([^"]+)"/g)].map(([, path]) => path), ['acme', 'acme/web']);
+  assert.match(few, /You approved as ada/);
+  assert.doesNotMatch(few, /data-forge-query/);
+  const many = Array.from({ length: 60 }, (_, index) => `acme/team-${index}`);
+  const long = show('gitlab', approving, groups(many));
+  assert.match(long, /data-forge-query[\s\S]*Showing 50 of 60\./);
+  assert.equal(show('gitlab', approving, { ...groups(many), query: 'TEAM-59' }).match(/forge-group"/g).length, 1);
+  assert.match(show('gitlab', approving, { ...groups(many), query: '<b>' }), /No group has “&lt;b&gt;” in its name/);
+  assert.match(show('gitlab', approving, groups([])), /<strong>ada<\/strong> is not an Owner of a top-level GitLab group[\s\S]*Approve as someone else/);
+  assert.match(show('gitlab', approving, { ...groups(['acme']), busy: 'connect', busySince: Date.now(), group: 'acme' }), /GitLab gives Unfold an account in acme/);
+  const refused = show('gitlab', approving, { ...groups(['acme', 'beta']), formError: 'GitLab did not let Unfold make its account in this group.' });
+  assert.match(refused, /did not let Unfold[\s\S]*data-group="beta"/, 'another group is one press away');
+});
+
+test('Reconnect goes straight to GitLab for an account Unfold made, and keeps the token way for one made by hand', () => {
+  const own = show('gitlab', { ...approving, ...brokenOwn });
+  assert.match(own, /data-action="forge-approve"[^>]*data-connection="c1"[^>]*>[\s\S]*Reconnect/);
+  const failed = show('gitlab', { ...approving, ...brokenOwn }, { replacing: 'c1', formError: 'ada is not an Owner of acme/web.' });
+  assert.match(failed, /ada is not an Owner of acme\/web\.[\s\S]*data-action="forge-approve"[^>]*data-connection="c1"/);
+  const byHand = show('gitlab', { ...approving, connections: [connection({ state: 'invalid', invalidReason: 'credential_refused', method: 'token' })] });
+  assert.match(byHand, /data-action="forge-replace"/);
+  assert.doesNotMatch(byHand, /data-action="forge-approve"/);
+});
+
+test('a GitLab that refuses the approval falls back to a token and says why', () => {
+  const markup = show('gitlab', approving, { approvalRefused: 'You cannot approve Unfold at this GitLab: the application lacks a scope Unfold needs.' });
+  assert.match(markup, /You cannot approve Unfold here yet[\s\S]*lacks a scope[\s\S]*data-form="forge-token"/);
+});
+
+test('while everything is being connected the page names the groups, and says afterwards which one is not connected and why', () => {
+  assert.match(show('gitlab', approving, { busy: 'connect', busySince: Date.now(), group: 'acme and beta' }), /GitLab gives Unfold an account in acme and beta/);
+  const refused = [{ group: 'beta', code: 'gitlab_flow_refused', message: 'GitLab did not let Unfold make an account there. (Ploeg: probe_failed)' }];
+  const markup = show('gitlab', { ...approving, ...connected }, { refused });
+  assert.match(markup, /Unfold is not connected to beta[\s\S]*did not let Unfold make an account there\.<[\s\S]*data-action="forge-approve"/);
+  assert.doesNotMatch(markup, /probe_failed/);
+  assert.match(show('gitlab', { ...approving, ...connected }, { refused: [...refused, { ...refused[0], group: 'gamma' }] }), /not connected to beta and gamma[\s\S]*<strong>gamma<\/strong>/);
+});
+
+test('a whole group without a repository yet is no reason to warn, an account made by hand that reaches none is', () => {
+  assert.doesNotMatch(show('gitlab', { ...approving, connections: [connection({ canMint: false })] }), /may need more access/);
+  assert.match(show('gitlab', { ...approving, connections: [connection({ canMint: false, method: 'token' })] }), /may need more access/);
+});
+
+test('a connection for a whole group goes by the name of that group', () => {
+  const whole = { ...approving, connections: [connection({ account: 'ploeg-unfold-service-account-for-acme' })], accounts: [account({ group: 'acme' })] };
+  assert.match(show('gitlab', whole), /Connected to <strong>acme<\/strong>/);
+  assert.match(show('gitlab', { ...approving, ...brokenOwn }), /Connect acme\/web again/);
+});
+
+test('an approval GitLab did not withdraw is on the page with the place to do it', () => {
+  const markup = show('gitlab', { ...approving, ...connected }, { warnings: [{ code: 'approval_not_withdrawn', message: 'x' }] });
+  assert.match(markup, /Withdraw your approval in GitLab[\s\S]*href="https:\/\/gitlab\.example\/-\/user_settings\/applications"/);
+});
+
 test('a way this installation refused before is not the one it offers first', () => {
   const [service, token] = forges.gitlab.methods;
   const refused = { ...service, refused: { code: 'method_not_allowed', instance: 'gitlab', at: '2026-12-01T10:00:00Z' } };
@@ -111,8 +198,8 @@ test('repairing an account somebody made by hand offers no way that would act as
     const form = show('gitlab', broken, { replacing: 'c1', way });
     assert.match(form, /data-way="token"/);
     assert.ok(!buttons(form).includes('Let Unfold make the account'), 'an Owner’s token would be used up for nothing');
-    assert.match(form, /must still be Maintainer of the repositories below[\s\S]*choose <strong>Connect another group<\/strong>/);
-    assert.ok(buttons(form).includes('Connect another group'));
+    assert.match(form, /must still be Maintainer of the repositories below[\s\S]*choose <strong>Connect more of GitLab<\/strong>/);
+    assert.ok(buttons(form).includes('Connect more of GitLab'));
   }
   const made = show('gitlab', { ...broken, connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })] }, { replacing: 'c1' });
   assert.match(made, /makes a new token for <strong>acme<\/strong>/);
@@ -121,7 +208,7 @@ test('repairing an account somebody made by hand offers no way that would act as
 test('while the only connection is broken, another group or organisation can still be connected, and no form is open that would repair the wrong one', () => {
   const broken = { connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })], accounts: [account({ group: 'acme/web' })] };
   assert.doesNotMatch(show('gitlab', broken), /data-form/);
-  assert.ok(buttons(show('gitlab', broken)).includes('Connect another group'));
+  assert.ok(buttons(show('gitlab', broken)).includes('Connect more of GitLab'));
   const another = show('gitlab', broken, { another: true });
   assert.equal(another.match(/data-form/g).length, 1);
   assert.doesNotMatch(another, /<form[^>]*data-connection/, 'the token would go to the broken connection');
@@ -174,8 +261,8 @@ test('an installation that cannot connect from the screen says who can change th
 test('a forge this installation does not offer is not asked for, and one connected before stays without a way to add more', () => {
   for (const manage of [true, false]) assert.match(show('github', { offered: false, manage }), /This installation does not connect GitHub/);
   assert.deepEqual(buttons(show('github', { offered: false })), ['Open Connections']);
-  assert(buttons(show('gitlab', connected)).includes('Connect another group'));
-  assert(!buttons(show('gitlab', { ...connected, offered: false })).includes('Connect another group'));
+  assert(buttons(show('gitlab', connected)).includes('Connect more of GitLab'));
+  assert(!buttons(show('gitlab', { ...connected, offered: false })).includes('Connect more of GitLab'));
 });
 
 test('a forge Unfold has no page for has no words', () => { assert.equal(forgeWords('forgejo'), undefined); });

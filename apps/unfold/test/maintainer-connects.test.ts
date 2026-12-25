@@ -29,7 +29,7 @@ test('only an administrator, or someone who maintains every repository named, co
 test('a Maintainer makes a project of their own repository and List without an administrator', async t => {
   const { world, op, list, opOnGitlab } = await workbench(t);
   const before = await op('GET', '/api/client-projects/options');
-  assert.deepEqual(gitlabOf(before.body).you, { provider: 'gitlab', oauth: false, state: 'unlinked', text: '' });
+  assert.deepEqual(gitlabOf(before.body).you, { provider: 'gitlab', oauth: false, approval: true, state: 'unlinked', text: '' });
   assert.deepEqual([gitlabOf(before.body).accounts, before.body.trackers[0].accounts], [[], []]);
   assert.equal((await op('GET', granted)).status, 403);
 

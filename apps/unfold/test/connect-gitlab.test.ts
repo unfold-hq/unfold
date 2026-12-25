@@ -7,13 +7,17 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hashPassword } from '../src/auth.ts';
-import { GitlabConnections, gitlabRefusalTable, tokenPage } from '../src/gitlab-connections.ts';
+import { GitlabConnections, connectable, gitlabRefusalTable, tokenPage } from '../src/gitlab-connections.ts';
 import { errorCatalogue } from '../src/error-catalogue.ts';
 import { Onboarding, ploegSteps } from '../src/onboarding.ts';
 import { PloegOperatorRefusal } from '../src/ploeg.ts';
+import { object } from '../src/forge-connections.ts';
 import { Store } from '../src/store.ts';
+import { connectionApplication } from '../src/link-providers/gitlab.ts';
+import type { AppConfig } from '../src/types.ts';
 import { ensureIntegrationSchema } from '../src/integration-store.ts';
 import { application, login, request } from './api-support.ts';
+import { approvingGitlab, nextLook } from './approving-gitlab.ts';
 
 const serviceToken = `glpat-${randomBytes(16).toString('hex')}`;
 const ownerToken = `glpat-${randomBytes(16).toString('hex')}`;
@@ -22,10 +26,11 @@ const flowState = `st${randomBytes(16).toString('hex')}`;
 const secrets = [serviceToken, ownerToken, otherToken, flowState];
 
 type Call = { method: string; url: string; body: Record<string, unknown> };
-type FakeOptions = { served?: boolean; refuseMethod?: string; refuseComplete?: string; mints?: boolean; refuseTarget?: string; inUse?: boolean; alreadyHeld?: boolean; states?: Record<string, string> };
+type FakeOptions = { served?: boolean; refuseMethod?: string; refuseComplete?: string; mints?: boolean; refuseTarget?: string; inUse?: boolean; alreadyHeld?: boolean; mintsOnceProbed?: boolean; states?: Record<string, string> };
 
 async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
   const calls: Call[] = [];
+  const mints = () => options.mints === true || Boolean(options.mintsOnceProbed && calls.some(call => call.url.endsWith('/probe')));
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -40,7 +45,7 @@ async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
     if (req.method === 'GET' && path === 'connections') return send(200, { checkedAt: null, eventWindowDays: 30, boards: [], repositories: [] });
     if (req.method === 'GET' && path === 'work-items/5') return send(200, { item: { id: '5', provider: 'manual', externalId: '5', revision: 'r1', team: 'bronze', state: 'leased', title: 'Add opening hours', description: '', url: '', priority: 0, attempts: 1, infraFailures: 0, nextEligibleAt: null, createdAt: '2026-11-19T10:00:00Z', updatedAt: '2026-11-19T10:00:00Z', target: { forge: 'gitlab', owner: 'acme/web', repo: 'shop', baseBranch: 'main' }, latestShift: null, lease: null }, shifts: [], runs: [], checkpoints: [], events: [], truncated: { shifts: false, runs: false, checkpoints: false, events: false } });
     if (options.served === false && (path === 'forge-connections' || path === 'targets')) return res.writeHead(404).end();
-    const connection = { id: 'gitlab-acme', port: 'forge', kind: 'gitlab', instance: 'gitlab', method: 'token', account: { id: '77', login: 'unfold-bot' }, source: 'runtime', state: 'active', invalidReason: null, canMint: options.mints === true, label: 'Unfold service account', revision: 1, secrets: { token: { store: 'kv', path: 'forge/gitlab-acme', version: 1 } }, lastProbe: null, usedBy: [], createdBy: 'oidc-admin', createdAt: '2026-11-19T10:00:00Z', updatedBy: 'oidc-admin', updatedAt: '2026-11-19T10:00:00Z' };
+    const connection = { id: 'gitlab-acme', port: 'forge', kind: 'gitlab', instance: 'gitlab', method: 'token', account: { id: '77', login: 'unfold-bot' }, source: 'runtime', state: 'active', invalidReason: null, canMint: mints(), label: 'Unfold service account', revision: 1, secrets: { token: { store: 'kv', path: 'forge/gitlab-acme', version: 1 } }, lastProbe: null, usedBy: [], createdBy: 'oidc-admin', createdAt: '2026-11-19T10:00:00Z', updatedBy: 'oidc-admin', updatedAt: '2026-11-19T10:00:00Z' };
     const otherGroup = { ...connection, id: 'gitlab-other', account: { id: '78', login: 'unfold-other' } };
     if (req.method === 'GET' && path === 'forge-connections') return send(200, { connections: [connection, otherGroup].filter((_, index) => calls.some(call => call.url.endsWith('/complete') && call.body.token === [serviceToken, otherToken][index])).map(entry => ({ ...entry, state: options.states?.[entry.id] ?? entry.state })), nextCursor: null });
     if (req.method === 'GET' && path === 'targets') return send(200, { targets: [] });
@@ -56,13 +61,17 @@ async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
       return refuse(404, 'unknown_flow');
     }
     if (req.method === 'GET' && path === 'forge-connections/gitlab-acme/repositories') return send(200, { repositories: [{ id: '5', fullName: 'acme/web/shop', private: true, canWrite: true, registered: false, key: null }, { id: '6', fullName: 'acme/docs', private: false, canWrite: false, registered: false, key: null }], nextCursor: null });
+    if (req.method === 'POST' && path === 'forge-connections/gitlab-acme/probe') return send(200, { connection, probe: {} });
     if (req.method === 'DELETE' && path === 'forge-connections/gitlab-acme') {
       if (options.inUse) return refuse(409, 'connection_in_use', 'used', { usedBy: [{ kind: 'target', id: 'acme-shop' }] });
       return send(200, { leftAtVendor: [{ kind: 'service_account', id: 'unfold-bot', url: 'https://gitlab.com/groups/acme/-/settings/service_accounts' }] });
     }
     if (req.method === 'POST' && path === 'targets') {
       if (options.refuseTarget) return refuse(422, options.refuseTarget);
-      if (!options.mints) return refuse(422, 'capability_missing', 'GitLab connections mint no per-Run credential yet.');
+      if (!mints()) {
+        const refusal = { status: 422, code: 'capability_missing', message: 'GitLab connections mint no per-Run credential yet.' };
+        return url.searchParams.get('dryRun') ? send(200, { dryRun: true, wouldRegister: false, refusal, target: { key: body.key }, checks: [{ name: 'capability', result: 'fail', detail: 'this gitlab connection mints no per-Run credential' }] }) : refuse(refusal.status, refusal.code, refusal.message);
+      }
       const target = { key: body.key, repository: body.repository, branch: 'main', state: url.searchParams.get('dryRun') ? 'not_registered' : 'active', readiness: { state: 'ready', reasons: [] } };
       return send(url.searchParams.get('dryRun') ? 200 : 201, { target, checks: [{ name: 'granted', result: 'pass' }] });
     }
@@ -76,13 +85,14 @@ async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
   return { calls, url: `http://127.0.0.1:${address.port}`, writes: () => calls.filter(call => call.method !== 'GET') };
 }
 
-async function live(t: TestContext, options: FakeOptions = {}) {
+async function live(t: TestContext, options: FakeOptions = {}, links?: AppConfig['links']) {
   const ploeg = await fakePloeg(t, options);
   const env = `UNFOLD_CONNECT_GITLAB_${randomBytes(6).toString('hex').toUpperCase()}`;
   process.env[env] = randomBytes(24).toString('hex');
   const api = await application('live', config => {
     config.ploeg = { url: ploeg.url, tokenEnv: env, userTeams: { 'u-reader': ['bronze'] } };
     config.baseUrl = 'http://127.0.0.1';
+    if (links) config.links = links;
     config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'on' } } }, unknown: [] };
   });
   t.after(async () => { await api.close(); delete process.env[env]; });
@@ -158,6 +168,7 @@ test('an Admin pastes a service account’s token; Ploeg gets it once and Unfold
   responses.push(dry.text);
   assert.equal(dry.body.outcome, 'refused');
   assert.equal(dry.body.reason, 'capability_missing');
+  assert.deepEqual(dry.body.checks.map((check: { name: string; result: string }) => [check.name, check.result]), [['capability', 'fail']], 'a dry run Ploeg answers without an error still tells what stands in the way');
   assert.match(dry.body.message, /cannot give each agent its own GitLab access through this connection/);
   assert.match(dry.body.message, /Ploeg says: GitLab connections mint no per-Run credential yet\./, 'Ploeg’s own reason is shown');
   assert.deepEqual(dry.body.waitsFor, ploegSteps.gitlab.mint, 'the refusal names what it waits for');
@@ -235,6 +246,20 @@ test('a Ploeg that mints GitLab credentials registers the project under its GitL
   assert.equal(registered.status, 201, registered.text);
   assert.equal(registered.body.repository.key, 'gitlab.com/acme/web/shop');
   assert.equal(registered.body.repository.ploeg.target, 'acme-shop');
+});
+
+test('the first repository of a group that was empty when it was connected is added: Ploeg looks again before it refuses', async t => {
+  const body = { connection: 'gitlab-acme', repository: 'acme/web/shop', key: 'acme-shop', dryRun: false };
+  const connected = { method: 'POST', body: { method: 'token', token: serviceToken } };
+  const { api, ploeg, cookie } = await live(t, { mintsOnceProbed: true });
+  await request(api.url, '/api/onboarding/gitlab/connections', { ...connected, cookie });
+  const added = await request(api.url, '/api/onboarding/gitlab/targets', { method: 'POST', cookie, body });
+  assert.equal(added.status, 201, added.text);
+  assert.equal(ploeg.calls.filter(call => call.url.endsWith('/probe')).length, 1);
+  const never = await live(t);
+  await request(never.api.url, '/api/onboarding/gitlab/connections', { ...connected, cookie: never.cookie });
+  const refused = await request(never.api.url, '/api/onboarding/gitlab/targets', { method: 'POST', cookie: never.cookie, body: { ...body, dryRun: true } });
+  assert.deepEqual([refused.body.outcome, refused.body.reason], ['refused', 'capability_missing']);
 });
 
 test('with a Ploeg that serves gitlab_service_account, the Owner token and group go to Ploeg once and its warning is shown', async t => {
@@ -507,4 +532,183 @@ test('listing a connection’s repositories asks Ploeg with the slow timeout, be
   assert.equal(calls.length, 1);
   assert.equal(calls[0].slow, true, 'the listing gets the 45 second timeout, not the default 5');
   assert.equal(calls[0].method, undefined, 'the listing stays a GET');
+});
+
+test('an approval connects only groups GitLab makes a service account in: owned, under an owned top-level group, and still there', () => {
+  const owned = [
+    { full_path: 'acme/web', name: 'Web' }, { full_path: 'acme', name: 'Acme' }, { full_path: 'someone-else/ours', name: 'Ours' },
+    { full_path: 'old', name: 'Old', archived: true }, { full_path: 'gone', name: 'Gone', marked_for_deletion_on: '2026-12-31' }, { full_path: 'old/shop', name: 'Shop' }, { full_path: 7 }, {},
+  ];
+  assert.deepEqual(connectable(owned), [{ path: 'acme', name: 'Acme' }, { path: 'acme/web', name: 'Web' }]);
+});
+
+type Held = { id: string; group: string; state: string };
+
+async function approving(t: TestContext, options: { refuse?: (group: string) => string; held?: Held[] } = {}) {
+  const directory = await mkdtemp(join(tmpdir(), 'unfold-gitlab-'));
+  const store = new Store(join(directory, 'gitlab.sqlite'));
+  ensureIntegrationSchema(store.db, '2026-11-19T10:00:00.000Z');
+  t.after(async () => { try { store.close(); } catch {} await rm(directory, { recursive: true, force: true }); });
+  const fake = await approvingGitlab(t);
+  const sent: Record<string, unknown>[] = [];
+  const repaired: unknown[] = [];
+  const connectionOf = (id: string, state = 'active') => ({ id, kind: 'gitlab', instance: 'gitlab', method: 'gitlab_service_account', account: { login: id.replace('gitlab', 'unfold') }, source: 'runtime', state, canMint: true });
+  for (const { id, group } of options.held ?? []) store.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,account_id,created_at,body) VALUES(?,'default','forge','gitlab','https://gitlab.example.com',?,'2026-12-01T10:00:00.000Z',?)").run(`ia-${id}`, id, JSON.stringify({ id: `ia-${id}`, tenant: 'default', role: 'forge', provider: 'gitlab', baseUrl: 'https://gitlab.example.com', ploegConnection: id, account: id, group, state: 'active', createdAt: '2026-12-01T10:00:00.000Z', createdBy: 'Admin' }));
+  const gitlab = new GitlabConnections({
+    db: store.db, store,
+    ploeg: {
+      isDemo: false,
+      connections: async () => ({ demo: false, supported: true, checkedAt: null, eventWindowDays: 30, repositories: [], boards: [], unrouted: [], fetchedAt: '' }),
+      operatorCall: async (_user, path, call) => {
+        if (path.startsWith('forge-connections?') && options.held) return { connections: options.held.map(entry => connectionOf(entry.id, entry.state)), nextCursor: null };
+        if (path === 'connection-flows') { repaired.push(object(call?.body).connection); return { flow: { id: 'flow-1', method: 'gitlab_service_account', state: flowState }, next: {} }; }
+        if (path !== 'connection-flows/complete') throw new PloegOperatorRefusal(404, 'not_found', 'not found', {});
+        sent.push(call?.body as Record<string, unknown>);
+        const group = String(object(call?.body).group);
+        const refusal = options.refuse?.(group);
+        if (refusal) throw new PloegOperatorRefusal(422, refusal, 'refused', {});
+        return { connection: connectionOf(`gitlab-${group}`), serviceAccount: { username: `unfold-${group}`, group, topGroup: group, created: true }, warnings: [{ code: 'owner_token_not_revoked', message: 'Revoke it in GitLab.' }], replayed: false };
+      },
+    },
+    steps: { manages: user => user.role === 'admin', offers: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
+    repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
+    stored: async () => true, usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.240', plan: ploegSteps,
+    gitlabUrl: 'https://gitlab.example.com', application: { name: 'GitLab', origin: fake.base, clientId: 'application-id-1234', scope: 'api' },
+    fetch: ((input: string, init?: RequestInit) => fetch(input.replace('https://gitlab.example.com', fake.base), init)) as typeof fetch,
+  });
+  return { gitlab, fake, sent, repaired, store, admin: { id: 'admin-1', name: 'Admin', role: 'admin' as const } };
+}
+
+test('a group on gitlab.com is connected through the application of Unfold itself, and at another GitLab through the configured one', () => {
+  const at = (gitlab?: { baseUrl: string; clientId?: string }) => connectionApplication({ ...(gitlab ? { links: { gitlab: { ...gitlab, scopes: ['read_api'] } } } : {}) } as AppConfig);
+  const own = at();
+  assert.deepEqual([own?.origin, own?.scope], ['https://gitlab.com', 'api']);
+  assert.match(own!.clientId, /^[0-9a-f]{64}$/);
+  assert.deepEqual(at({ baseUrl: 'https://gitlab.com/', clientId: 'only-links-accounts' }), own);
+  assert.deepEqual(at({ baseUrl: 'https://gitlab.example.com', clientId: 'application-id-1234' }), { name: 'GitLab', origin: 'https://gitlab.example.com', clientId: 'application-id-1234', scope: 'api' });
+  assert.equal(at({ baseUrl: 'https://gitlab.example.com' }), undefined);
+});
+
+test('an Owner approves Unfold in GitLab and chooses a group; nobody makes a token and Unfold keeps none', async t => {
+  const { gitlab, fake, sent, store, admin } = await approving(t);
+  assert.equal((await gitlab.overview(admin)).approval, true);
+  const started = await gitlab.approve(admin, {});
+  assert.deepEqual(fake.asked, [{ client_id: 'application-id-1234', scope: 'api' }]);
+  await nextLook();
+  assert.deepEqual(await gitlab.approval(admin, started.id), { state: 'waiting' });
+  await assert.rejects(gitlab.connect(admin, { method: 'service_account', approval: started.id, group: 'acme' }), (error: { code?: string }) => error.code === 'approval_over');
+  fake.groups = [...Array.from({ length: 100 }, (_, index) => ({ full_path: `acme/t${index}`, name: `T${index}` })), { full_path: 'acme', name: 'Acme' }];
+  fake.approve(ownerToken);
+  await nextLook();
+  const given = await gitlab.approval(admin, started.id);
+  assert(given.state === 'approved');
+  assert.equal(given.login, 'ada');
+  assert.equal(given.groups.length, 101, 'every page of groups is read');
+  assert(fake.pages.every(search => search.includes('min_access_level=50')));
+  assert(!JSON.stringify(given).includes(ownerToken));
+  const done = await gitlab.connect(admin, { method: 'service_account', approval: started.id, group: 'acme' });
+  assert.deepEqual(sent, [{ state: flowState, token: ownerToken, group: 'acme' }]);
+  assert.deepEqual(fake.revoked.sort(), [ownerToken, `${ownerToken}-refresh`]);
+  assert.deepEqual(done.warnings, [], 'Unfold withdrew the approval itself, so nothing is left to do by hand');
+  assert.deepEqual(await gitlab.approval(admin, started.id), { state: 'over', reason: 'expired' });
+  assert(!everyRow(store.db).includes(ownerToken));
+});
+
+async function approvedFor(gitlab: GitlabConnections, fake: Awaited<ReturnType<typeof approvingGitlab>>, admin: { id: string; name: string; role: 'admin' }, paths: string[]) {
+  fake.groups = paths.map(path => ({ full_path: path, name: path }));
+  fake.approve(ownerToken);
+  const { id } = await gitlab.approve(admin, {});
+  await nextLook();
+  return id;
+}
+
+test('one approval connects every top-level group its Owner has, repairs the broken one and leaves the working one alone', async t => {
+  const { gitlab, fake, sent, repaired, store, admin } = await approving(t, {
+    refuse: group => group === 'beta' ? 'probe_failed' : '',
+    held: [{ id: 'gitlab-old', group: 'delta', state: 'invalid' }, { id: 'gitlab-fine', group: 'epsilon', state: 'active' }, { id: 'gitlab-part', group: 'acme/web', state: 'active' }],
+  });
+  const id = await approvedFor(gitlab, fake, admin, ['acme', 'acme/web', 'beta', 'delta', 'epsilon', 'someone-else/ours']);
+  const done = await gitlab.connectEverything(admin, id);
+  assert.deepEqual(done.connected, ['acme', 'delta', 'epsilon']);
+  assert.deepEqual(done.refused.map(({ group, code }) => [group, code]), [['beta', 'gitlab_flow_refused']]);
+  assert.match(done.refused[0].message, /did not let Unfold make an account there/);
+  assert.deepEqual([done.login, done.warnings], ['ada', []]);
+  assert.deepEqual(sent.map(({ group }) => group), ['acme', 'beta', 'delta'], 'a group above another reaches it too, and one that works needs nothing');
+  assert.deepEqual(repaired, [undefined, undefined, 'gitlab-old']);
+  assert.deepEqual(fake.revoked.sort(), [ownerToken, `${ownerToken}-refresh`]);
+  assert(!everyRow(store.db).includes(ownerToken));
+  assert(!JSON.stringify(done).includes(ownerToken));
+});
+
+test('when GitLab refuses every group nothing is connected, the reason is the answer, and the approval can be used again', async t => {
+  let refusal = 'probe_failed';
+  const { gitlab, fake, admin } = await approving(t, { refuse: () => refusal });
+  const id = await approvedFor(gitlab, fake, admin, ['acme', 'beta']);
+  await assert.rejects(gitlab.connectEverything(admin, id), (error: { code?: string }) => error.code === 'gitlab_flow_refused');
+  assert.deepEqual(fake.revoked, []);
+  refusal = '';
+  assert.deepEqual((await gitlab.connectEverything(admin, id)).connected, ['acme', 'beta']);
+  await assert.rejects(gitlab.connectEverything(admin, id), (error: { code?: string }) => error.code === 'approval_over', 'an approval connects once');
+});
+
+test('a group GitLab refuses can be swapped for another without approving again', async t => {
+  let refusal = 'probe_failed';
+  const { gitlab, fake, admin } = await approving(t, { refuse: () => refusal });
+  fake.approve(ownerToken);
+  const { id } = await gitlab.approve(admin, {});
+  await nextLook();
+  await assert.rejects(gitlab.connect(admin, { method: 'service_account', approval: id, group: 'acme' }), (error: Error) => /did not let Unfold make an account there/.test(error.message) && !/token/i.test(error.message));
+  assert.deepEqual(fake.revoked, []);
+  refusal = '';
+  assert.equal((await gitlab.connect(admin, { method: 'service_account', approval: id, group: 'acme' })).connection.id, 'gitlab-acme');
+});
+
+test('an approval GitLab did not confirm as withdrawn is left to the person, and cancelling withdraws it', async t => {
+  const { gitlab, fake, admin } = await approving(t);
+  fake.refuseRevoke = true;
+  fake.approve(ownerToken);
+  const { id } = await gitlab.approve(admin, {});
+  await nextLook();
+  const done = await gitlab.connect(admin, { method: 'service_account', approval: id, group: 'acme' });
+  assert.deepEqual(done.warnings.map(entry => entry.code), ['approval_not_withdrawn']);
+  fake.refuseRevoke = false;
+  const again = await gitlab.approve(admin, {});
+  await nextLook();
+  await gitlab.approval(admin, again.id).catch(() => undefined);
+  fake.revoked.length = 0;
+  await gitlab.cancelApproval(admin, again.id);
+  assert.deepEqual(fake.revoked.sort(), [ownerToken, `${ownerToken}-refresh`]);
+});
+
+test('only an administrator starts, reads or cancels an approval, and without an application there is none', async t => {
+  const { gitlab, fake } = await approving(t);
+  const colleague = { id: 'user-2', name: 'Grace', role: 'operator' as const };
+  for (const refused of [gitlab.approve(colleague, {}), gitlab.approval(colleague, 'some-approval-id-1'), gitlab.cancelApproval(colleague, 'some-approval-id-1'), gitlab.connectEverything(colleague, 'some-approval-id-1')]) await assert.rejects(refused, (error: { code?: string }) => error.code === 'forbidden');
+  assert.deepEqual(fake.asked, []);
+  const { api, cookie } = await live(t, {}, { gitlab: { baseUrl: 'https://gitlab.example.com', scopes: ['read_api'] } });
+  assert.equal((await request(api.url, '/api/onboarding/gitlab', { cookie })).body.approval, false);
+  const none = await request(api.url, '/api/onboarding/gitlab/approvals', { method: 'POST', cookie, body: {} });
+  assert.deepEqual([none.status, none.body.error.code], [409, 'approval_unavailable']);
+});
+
+test('a broken connection is repaired by approving, over the API and without the token in an answer or a log', async t => {
+  const output = captureOutput(t);
+  const fake = await approvingGitlab(t);
+  const { api, ploeg, cookie } = await live(t, {}, { gitlab: { baseUrl: fake.base, clientId: 'application-id-1234', scopes: ['read_api'] } });
+  const first = await request(api.url, '/api/onboarding/gitlab/approvals', { method: 'POST', cookie, body: {} });
+  assert.equal(first.body.error.code, 'forge_address_refused', 'nobody approves for a GitLab whose repositories cannot be added');
+  assert.deepEqual(fake.asked, []);
+  const started = await request(api.url, '/api/onboarding/gitlab/approvals', { method: 'POST', cookie, body: { connection: 'gitlab-acme' } });
+  assert.equal(started.status, 201, started.text);
+  fake.groups = [{ full_path: 'acme', name: 'Acme' }];
+  fake.approve(serviceToken);
+  await nextLook();
+  const at = `/api/onboarding/gitlab/approvals/${started.body.id}`;
+  const given = await request(api.url, at, { cookie });
+  assert.deepEqual(given.body, { state: 'approved', login: 'ada', groups: [{ path: 'acme', name: 'Acme' }] });
+  const repaired = await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'service_account', approval: started.body.id, group: 'acme', connection: 'gitlab-acme' } });
+  assert.equal(repaired.status, 201, repaired.text);
+  assert.equal(ploeg.calls.find(call => call.url.endsWith('/connection-flows'))?.body.connection, 'gitlab-acme');
+  assert.equal((await request(api.url, at, { method: 'DELETE', cookie })).status, 200);
+  assertNowhere(everyRow(api.app.store.db), output(), [started.text, given.text, repaired.text]);
 });
