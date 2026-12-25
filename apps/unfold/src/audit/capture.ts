@@ -3,7 +3,7 @@ import type { User } from '../types.ts';
 import { defaultTenant, validTenancyId } from '../tenancy.ts';
 import type { AuditFact, AuditOutcome, AuditPerson } from './ocsf.ts';
 import { isLinkProvider, linkProviderLabel } from '../links.ts';
-import { accessTarget } from '../identity/people.ts';
+import { personTarget } from '../identity/people.ts';
 
 /** What the request tap knows about one finished request, with the lookups a rule may need. */
 export type TapRequest = {
@@ -53,6 +53,7 @@ const downloads: Array<{ pattern: RegExp; resource: (match: RegExpExecArray, que
   { pattern: /^\/api\/linked-sessions\/([^/]+)\/agent-trace$/, resource: match => ({ type: 'Agent Trace records', uid: match[1], name: `Agent Trace records of Linked Session ${match[1]}` }) },
   { pattern: /^\/api\/admin\/audit$/, resource: (_match, query) => ({ type: 'Audit records', ...(query.get('tenant') ? { uid: query.get('tenant')! } : {}), name: `Audit records${query.get('tenant') ? ` of Tenant ${query.get('tenant')}` : ''}` }) },
   { pattern: /^\/api\/admin\/tenant-exports\/([^/]+)\/download$/, resource: match => ({ type: 'Tenant export', uid: match[1], name: `Tenant export ${match[1]}` }) },
+  { pattern: /^\/api\/admin\/people\/([^/]+)\/data$/, resource: match => ({ type: 'Personal data', uid: match[1], name: 'What Unfold keeps about a person' }) },
   { pattern: /^\/api\/billing\/lines$/, resource: (_match, query) => ({ type: 'Billing lines', name: `Billing lines (${query.get('format') ?? 'csv'})` }) },
   { pattern: /^\/api\/ploeg\/cost-export$/, resource: (_match, query) => ({ type: 'FOCUS cost export', name: `FOCUS cost export (${query.get('format') ?? 'csv'})` }) },
 ];
@@ -67,6 +68,7 @@ const entityRules: readonly EntityRule[] = [
   { method: 'POST', pattern: /^\/api\/admin\/scim\/tenants\/([^/]+)\/token$/, entity: 'SCIM token', action: 'update', change: 'token_issued', tenant: 'path' },
   { method: 'DELETE', pattern: /^\/api\/admin\/scim\/tenants\/([^/]+)\/token$/, entity: 'SCIM token', action: 'delete', tenant: 'path' },
   { method: 'PUT', pattern: /^\/api\/admin\/scim\/tenants\/([^/]+)\/group-mappings$/, entity: 'SCIM group mapping', action: 'update', tenant: 'path' },
+  { method: 'DELETE', pattern: /^\/api\/admin\/people\/([^/]+)\/data$/, entity: 'Personal data', action: 'delete' },
   { method: 'POST', pattern: /^\/api\/intake\/sources$/, entity: 'Intake source', action: 'create', tenant: 'body' },
   { method: 'DELETE', pattern: /^\/api\/intake\/sources\/([^/]+)$/, entity: 'Intake source', action: 'delete' },
   { method: 'POST', pattern: /^\/api\/intake\/sources\/([^/]+)\/secret$/, entity: 'Intake source', action: 'update', change: 'secret_replaced' },
@@ -168,8 +170,8 @@ export function capture(request: TapRequest): Captured | undefined {
     const failed = reason(status);
     return { actor: user, fact: { kind: 'credential', credential: 'linked_account', action: method === 'DELETE' ? 'revoke' : 'issue', user: person(user), name: linkProviderLabel(link[1]), outcome: failed ? 'failure' : 'success', ...(failed ? { reason: failed } : {}) } };
   }
-  const turned = method === 'PUT' && done === 'success' ? accessTarget(path) : undefined;
-  if (turned !== undefined) return { actor: user, fact: { kind: 'account', action: request.inputs().on === true ? 'enable' : 'disable', user: person(request.userById(turned)) } };
+  const turned = method === 'PUT' && done === 'success' ? personTarget(path) : undefined;
+  if (turned?.about === 'access') return { actor: user, fact: { kind: 'account', action: request.inputs().on === true ? 'enable' : 'disable', user: person(request.userById(turned.id)) } };
   const flag = /^\/api\/admin\/flags\/([a-z][a-z0-9.-]{2,100})\/(override|rollout)$/.exec(path);
   if (method === 'PUT' && flag) {
     const inputs = recordedInputs(request.inputs()) as Record<string, unknown>;

@@ -67,7 +67,7 @@ function people(t: test.TestContext, options: Partial<PeopleOptions> = {}) {
     store.setMemberships(id, memberships);
     return { id, name: id, role, memberships };
   };
-  const service = new People({ store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store), enforced: false, singleSignOn: true, sessionHours: 12, providerReports: async () => false, noticesTo: async () => [], alerted: async () => undefined, ...options });
+  const service = new People({ store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store), enforced: false, singleSignOn: true, sessionHours: 12, providerReports: async () => false, noticesTo: async () => [], alerted: async () => undefined, unlink: async () => {}, secrets: [], auditDays: 400, ...options });
   return { service, add };
 }
 const tenant = (name: string, role: 'viewer' | 'developer' | 'admin'): Membership => ({ kind: 'tenant', tenant: name, role });

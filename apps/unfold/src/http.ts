@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { type ActionContext, type ActionRecord, type ActionTarget, actionContext, channelOf, confirmationOf, describeAction, isAction, outcomeOf, recordedInputs } from './action-records.ts';
 import type { AppConfig, User, RuntimeKind, Session } from './types.ts';
 import { trackerDisplay } from './tracker-display.ts';
@@ -27,7 +29,7 @@ import type { AgentHost } from './ahp/host.ts';
 import { parseEditorWindow } from './ahp/editor-window.ts';
 import { agentHostTokenId, type AgentsWindowTarget, repositoryFolderPaths, protocolBaselines as agentHostProtocolVersions, protocolVersion as agentHostProtocolVersion } from './ahp/host.ts';
 import { agentHostAuthority, agentsWindowSessionLinks } from '../public/core/agents-window.js';
-import { isLinkProvider, type Links } from './links.ts';
+import { isLinkProvider, linkProviders, type Links } from './links.ts';
 import type { Oidc, OidcIdentity } from './oidc.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -118,7 +120,7 @@ import { AuditTrail } from './audit/service.ts';
 import { TenantExports, isTenantExportRoute, tenantExportRoute } from './tenant-export-jobs.ts';
 import { AccountAdministration } from './identity/administration.ts';
 import { administratorsToAsk } from './identity/administrators.ts';
-import { People, isPeopleRoute, peopleRoute } from './identity/people.ts';
+import { People, isPeopleRoute, peopleRoute, type PersonCopy } from './identity/people.ts';
 import { ScimAdministration, isScimAdminRoute, scimAdminRoute } from './identity/scim-admin.ts';
 import { identityAccounts } from './identity/accounts.ts';
 import { scimBase } from './identity/scim.ts';
@@ -285,6 +287,11 @@ function text(value: unknown, name: string, max: number, optional = false): stri
   if (optional && (value === undefined || value === '')) return '';
   if (typeof value !== 'string' || !value.trim() || value.length > max) fault(400, 'invalid_input', `${name} must be text between 1 and ${max} characters.`);
   return (value as string).trim();
+}
+
+async function sendPersonCopy(res: ServerResponse, copy: PersonCopy): Promise<void> {
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${copy.filename}"` });
+  await pipeline(Readable.from(copy.parts), res).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error; });
 }
 
 /** The `from` and `to` of a list of actions in the notation they are stored in, or a 400 for anything but two ISO times in order. */
@@ -523,6 +530,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     providerReports: async user => (Boolean(config.identity?.sharedSignals) && await flags.getBooleanValue('identity.shared-signals', false, { targetingKey: `tenant:${defaultTenant}`, tenantId: defaultTenant, mode: config.mode })) || await scimAdmin.reports(user),
     noticesTo: userId => notifications.reachedOn(userId),
     alerted: async user => (await notifications.platformAudience(user))?.told,
+    unlink: async userId => { for (const provider of linkProviders()) await links?.revoke(provider, userId); },
+    secrets, auditDays: audit.retentionDays,
   });
   notifications.start();
   const traceComments = config.ploeg && !ploeg.isDemo ? new AgentTraceComments(ploeg, linked.store, { jobs, enabled: team => flags.getBooleanValue('linked.trace-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
@@ -903,7 +912,13 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           console.log(JSON.stringify({ level: 'info', event: override ? 'flag.override_set' : 'flag.override_cleared', actor: user.id, 'feature_flag.key': flagOverride[1], variant }));
           return json(res, 200, await adminFlags(user));
         }
-        if (isPeopleRoute(path)) { const answer = await peopleRoute(people, { method, path, user, scope: auth.scope(req), body: () => body(req) }); return json(res, answer.status, answer.body); }
+        if (isPeopleRoute(path)) {
+          const answer = await peopleRoute(people, { method, path, user, scope: auth.scope(req), body: () => body(req) });
+          if (!('copy' in answer)) return json(res, answer.status, answer.body);
+          const { action, target } = describeAction(method, path);
+          store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel: 'browser', action, method, target, inputs: {}, confirmation: null, status: 200, outcome: 'done' });
+          return sendPersonCopy(res, answer.copy);
+        }
         if (isScimAdminRoute(path)) { const answer = await scimAdminRoute(scimAdmin, { method, path, user, scope: auth.scope(req), body: () => body(req) }); return json(res, answer.status, answer.body); }
         if (isTenantExportRoute(path)) {
           const answer = await tenantExportRoute(tenantExports, { method, path, user, scope: auth.scope(req), body: () => body(req), res });

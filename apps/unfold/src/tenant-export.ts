@@ -222,7 +222,8 @@ function columnsOf(db: DatabaseSync, table: string): Column[] {
   return db.prepare(`PRAGMA table_info(${JSON.stringify(table)})`).all() as unknown as Column[];
 }
 
-function rowOrder(db: DatabaseSync, table: string): string {
+/** The order the rows of a table are read in: its rowid, or its primary key where it has none. */
+export function rowOrder(db: DatabaseSync, table: string): string {
   const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table) as { sql?: string } | undefined)?.sql ?? '';
   if (!/WITHOUT\s+ROWID/i.test(sql)) return 'rowid';
   return columnsOf(db, table).filter(column => column.pk > 0).sort((left, right) => left.pk - right.pk).map(column => JSON.stringify(column.name)).join(', ');
@@ -387,7 +388,8 @@ function urlOrigin(value: string): string {
   } catch { return '[redacted]'; }
 }
 
-function tableRow(entity: TableEntity, row: Row): Row {
+/** A stored row as an export writes it: camelCase fields, JSON parsed, and without the columns the entity drops. */
+export function tableRow(entity: TableEntity, row: Row): Row {
   const out: Row = {};
   for (const [name, value] of Object.entries(row)) {
     if (entity.drop?.includes(name)) continue;

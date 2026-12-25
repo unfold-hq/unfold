@@ -30,6 +30,7 @@ Unfold provides durable operator sessions, agent workspaces, intervention and re
 - [Export AI cost per Client (FinOps FOCUS)](operations/focus-cost-export.md): model cost per Run or Work Item as a FOCUS 1.4 file for any FinOps tool
 - [Get notified (ntfy, Web Push, Slack and Microsoft Teams)](operations/notifications.md)
 - [Provision and deprovision people](operations/provision-and-deprovision-people.md): SCIM provisioning and the Shared Signals receiver
+- [What Unfold keeps about a person](operations/personal-data.md): a copy for whoever asks, removing somebody who left, and what goes by itself
 - [Storage](operations/storage.md): SQLite durability, upkeep and the daily integrity check
 - [Background jobs](operations/background-jobs.md): the durable job queue behind webhooks, notices, billing and reports, retries, dead jobs and `GET /api/admin/jobs`
 - [Send Unfold's audit to your SIEM (OCSF)](operations/audit-siem.md): what is recorded, the hash chain, retention, signed daily checkpoints in a locked bucket, OTLP and NDJSON export

@@ -562,6 +562,13 @@ export class Store {
   /** Every account, by name. */
   listUsers(): StoredUser[] { return this.db.prepare(`${userQuery} ORDER BY users.name COLLATE NOCASE`).all().map(row => this.user(row)!); }
 
+  /** Gives an account another name and returns the one it got: `name`, or a numbered variant when another account holds it. */
+  renameUser(userId: string, name: string): string {
+    const free = this.nameFreeFor(userId, name);
+    this.db.prepare('UPDATE users SET name=? WHERE id=?').run(free, userId);
+    return free;
+  }
+
   setPasswordHash(userId: string, passwordHash: string): void { this.db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(passwordHash, userId); }
 
   getUserByName(name: string): StoredUser | undefined {

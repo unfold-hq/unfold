@@ -10124,7 +10124,7 @@ paths:
         - sessionCookie: []
       responses:
         '200':
-          description: '`{people, leaving, sessionHours, alerted}`'
+          description: '`{people, leaving, sessionHours, alerted, auditDays}`'
           content:
             application/json:
               schema:
@@ -10134,6 +10134,7 @@ paths:
                   leaving: { type: string, enum: [provider, by_hand, here] }
                   sessionHours: { type: number }
                   alerted: { type: [integer, 'null'] }
+                  auditDays: { type: integer, description: 'How many days the audit trail keeps a record.' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/admin/people/{id}/access:
@@ -10175,6 +10176,72 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/admin/people/{id}/data:
+    parameters:
+      - { name: id, in: path, required: true, example: ann, schema: { type: string } }
+    get:
+      tags: [Administration]
+      operationId: getPersonData
+      summary: 'A copy of everything Unfold keeps that names a person'
+      description: |
+        A JSON file with the account and, per kind of record, what it is and every row that names the person. It holds
+        no secret, and may name other people. The download is an Action Record and an audit record. 404
+        `person_not_found` for an account the caller does not manage. A browser session only (403 `browser_only`).
+      x-unfold-role: admin
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: 'The copy, as a download'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  format: { type: string, const: unfold-personal-data }
+                  formatVersion: { type: integer }
+                  createdAt: { type: string, format: date-time }
+                  person: { type: object, additionalProperties: true }
+                  keptElsewhere: { type: array, items: { type: string } }
+                  kept:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        description: { type: string }
+                        rows: { type: array, items: { type: object, additionalProperties: true } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Administration]
+      operationId: removePerson
+      summary: 'Remove a person who left from what Unfold keeps'
+      description: |
+        Deletes what only the person used and puts a name that says nothing about them where other records name them.
+        The audit trail is not changed and names them until `auditUntil`. Text people typed stays. 409
+        `person_still_on` while the account is on, `provider_lists_person` while SCIM still lists them, and
+        `person_has_work` while an agent works in one of their sessions. A browser session only (403 `browser_only`).
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{person, deleted, renamed, auditUntil}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  person: { $ref: '#/components/schemas/Person' }
+                  deleted: { type: integer, description: 'Records that are gone.' }
+                  renamed: { type: integer, description: 'Records in which the name changed.' }
+                  auditUntil: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/scim:
     get:
@@ -11451,6 +11518,7 @@ components:
           properties:
             at: { type: string, format: date-time }
             by: { type: string, enum: [administrator, 'identity provider'] }
+        removed: { type: boolean, description: 'Whether the person was removed, so the name says nothing about them.' }
     ScimGroupMapping:
       type: object
       required: [value]

@@ -134,6 +134,19 @@ model {
           source 'unfold:apps/unfold/src/identity/lifecycle.ts#revoke'
         }
       }
+
+      remove-person = step 'Give a copy, or remove the person' {
+        description '''
+          Somebody who asks gets everything Unfold keeps about them as one file. Whoever left can be removed: their settings go, and their work stays without the name.
+
+          **Watch out:** The audit trail names them until its records are 400 days old.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/identity/personal-data.ts#removePerson'
+          test 'unfold:apps/unfold/test/personal-data.test.ts#"removing a person who left leaves their name in the audit trail and in typed text only"'
+        }
+      }
     }
   }
 
@@ -160,6 +173,8 @@ model {
   idp -[does]-> access.leave.tell-unfold
   access.leave.tell-unfold -[uses]-> product.unfold
   product.unfold -[does]-> access.leave.end-access
+  administrator -[does]-> access.leave.remove-person
+  access.leave.remove-person -[uses]-> product.unfold
 }
 
 views {
@@ -219,6 +234,9 @@ views {
     }
     product.unfold -> product.unfold 'End every session and key' {
       notes '[[access.leave.end-access]]'
+    }
+    administrator -> product.unfold 'Give a copy, or remove the person' {
+      notes '[[access.leave.remove-person]]'
     }
   }
 }
