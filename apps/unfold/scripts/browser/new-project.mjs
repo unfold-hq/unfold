@@ -15,7 +15,7 @@ async function standIn(page) {
   const held = { gitlab: false, clickup: false, made: null, repository: 'needs_guide', list: 'waiting', refuseOnce: true };
   const sent = [];
   const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], budgetUsd: null, createdAt: at, createdBy: 'Sam', updatedAt: at, updatedBy: 'Sam', name: held.made.name, targets: ['webshop'], team: held.made.team });
-  const links = () => ({ manage: true, unread: false, team: { id: 'silver', spendCap: cap }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: held.repository, reason: '', pullRequestUrl: held.repository === 'review' ? 'https://git.example.test/pulls/4' : '', workItemId: held.repository === 'preparing' ? '41' : '' }], lists: [{ id: '777', name: 'Sprint 12', member: 'Unfold Bot', state: held.list, reason: '', fix: '' }] });
+  const links = () => ({ manage: true, unread: false, team: { id: 'silver', spendCap: cap, guideUsd: 2 }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: held.repository, reason: '', pullRequestUrl: held.repository === 'review' ? 'https://git.example.test/pulls/4' : '', workItemId: held.repository === 'preparing' ? '41' : '' }], lists: [{ id: '777', name: 'Sprint 12', member: 'Unfold Bot', state: held.list, reason: '', fix: '' }] });
   const options = () => ({
     demo: false, manage: true, tenants: ['default'], home: 'default', repositories: [], lists: [], teams: [{ id: 'silver', spendCap: cap }],
     forges: [tool('github', 'GitHub', '#settings/connections/github', false), tool('gitlab', 'GitLab', '#settings/connections/gitlab', held.gitlab, { id: 'g1', account: 'unfold-acme' })],
@@ -113,7 +113,7 @@ export async function run({ app, page, assert, screenshot }) {
       await heading('Get acme/webshop ready for agents').waitFor();
       assert.equal(unfold.sent.length, 4, 'something ran that nobody asked for');
       await shown('guide');
-      await page.getByText(/It costs at most USD 20\.00/).waitFor();
+      await page.getByText(/It costs at most USD 2\.00/).waitFor();
       await press('Let an agent write it');
       await heading('An agent is getting acme/webshop ready').waitFor();
       unfold.held.repository = 'review';

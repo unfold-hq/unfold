@@ -370,7 +370,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     audit: change => audit.record({ actor: auditActor(change.user), tenants: [change.tenant], fact: { kind: 'entity', action: change.action, entity: { type: change.entity, uid: change.uid, name: change.name, data: change.data }, outcome: 'success' } }),
   });
   agentHost?.automations.useBoundLists(clickup);
-  const readinessPrepare = new ReadinessPrepare({ store, ploeg, onboarding, targets });
+  const readinessPrepare = new ReadinessPrepare({ store, ploeg, onboarding, targets, maxBudgetUsd: config.maxBudgetUsd });
   onboarding.useReadiness(readinessPrepare);
   onboarding.useFirstTask(new FirstTask({ ploeg, onboarding, lists: () => clickup.handOverLists() }));
   const reports = new ReportService(store, config, applicationVersion, undefined, { jobs });

@@ -29,8 +29,8 @@ export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; 
 export type RepositoryStanding = { key: string; name: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string };
 /** One List of a project: `waiting` until its repository is ready and a person links it, else how its binding fares. */
 export type ListStanding = { id: string; list: string; connection: string; name: string; member: string; repository: string; state: 'waiting' | 'works' | 'attention' | 'stopped' | 'paused'; text: string; action: ChecklistLine['action'] | null };
-/** What a project is connected to, read from Ploeg now. */
-export type ProjectLinks = { manage: boolean; repositories: RepositoryStanding[]; lists: ListStanding[]; team: SetupTeam | null; unread: boolean };
+/** What a project is connected to, read from Ploeg now. `guideUsd` is the most an agent of the Team may spend on writing a repository's AGENTS.md. */
+export type ProjectLinks = { manage: boolean; repositories: RepositoryStanding[]; lists: ListStanding[]; team: SetupTeam & { guideUsd?: number } | null; unread: boolean };
 /** A project after a step of its setup. `problem` says why a step after the project itself did not go through; the project keeps what did. */
 export type SetupOutcome = { project: PublicProject; links: ProjectLinks; problem: { code: string; message: string } | null };
 
@@ -53,12 +53,12 @@ type Sources = {
   repositories: { repositories(): { id: string; tenant: string; name: string; ploeg?: { target: string } }[]; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
 };
 type Ploeg = { isDemo: boolean; connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }>; teams(user: User): Promise<PloegTeam[]> };
-type Guide = { standing(user: User, target: string): Promise<PrepareRecord | undefined>; start(user: User, input: unknown): Promise<unknown> };
+type Guide = { cap(team: PloegTeam | undefined): number | null; standing(user: User, target: string): Promise<PrepareRecord | undefined>; start(user: User, input: unknown): Promise<unknown> };
 type Steps = { manages(user: User): boolean; confirmCap(user: User, input: unknown): Promise<unknown> };
 type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean> };
 
 type ChosenRepository = { key: string } | { forge: string; connection: string; repository: string };
-type ChosenGuide = { usd: number; period: string };
+type ChosenGuide = { usd: number; period: string; guideUsd?: number };
 
 const listLimit = 10;
 const keyPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
@@ -84,10 +84,13 @@ function listChoice(value: unknown): WaitingList | null {
   return { ...chosen, name: chosen.name || `List ${chosen.id}` };
 }
 
+const guideInput = 'Send the spend cap the page showed, and the cost of the guide when it showed one: {usd, period, guideUsd}.';
 function guideChoice(value: unknown): ChosenGuide | null {
   if (value === undefined || value === null) return null;
   const data = object(value);
-  return typeof data.usd === 'number' && typeof data.period === 'string' ? { usd: data.usd, period: data.period } : invalid('Send the spend cap the page showed: {usd, period}.');
+  if (typeof data.usd !== 'number' || typeof data.period !== 'string') return invalid(guideInput);
+  if (data.guideUsd === undefined) return { usd: data.usd, period: data.period };
+  return typeof data.guideUsd === 'number' ? { usd: data.usd, period: data.period, guideUsd: data.guideUsd } : invalid(guideInput);
 }
 
 /** The key a repository gets in Ploeg: its whole path in lower case with hyphens, and a number behind it when another repository has that key. */
@@ -195,9 +198,10 @@ export class ProjectSetup {
     const standings = await Promise.all((project.targets ?? []).map(key => this.repositoryStanding(user, key, repositories)));
     const waiting = await this.waitingLists(user, project, standings[0]);
     const team = project.team ? teams?.find(entry => entry.id === project.team) : undefined;
+    const guideUsd = this.options.guide.cap(team);
     return {
       manage, unread: repositories === null, repositories: standings,
-      team: project.team ? { id: project.team, ...(team?.spendCap === undefined ? {} : { spendCap: team.spendCap }) } : null,
+      team: project.team ? { id: project.team, ...(team?.spendCap === undefined ? {} : { spendCap: team.spendCap }), ...(guideUsd === null ? {} : { guideUsd }) } : null,
       lists: [...linked.map(({ line, paused, ...list }) => ({ ...list, state: listState(line, paused), text: line.status === 'ok' ? '' : [line.text, line.fix].filter(Boolean).join(' '), action: line.action ?? null })), ...waiting],
     };
   }
@@ -275,11 +279,11 @@ export class ProjectSetup {
     return this.outcome(user, id, async () => {});
   }
 
-  /** Lets an agent write the AGENTS.md of a repository of the project, for at most the Team's spend cap the person was shown. */
+  /** Lets an agent write the AGENTS.md of a repository of the project, once the person confirmed the Team's spend cap and the most the guide may cost. */
   async writeGuide(user: User, id: string, input: Record<string, unknown>): Promise<SetupOutcome> {
     const project = this.options.desk.editableProject(user, id);
     this.admitHome(user, project.tenant);
-    const guide = guideChoice(input) ?? invalid('Send the spend cap the page showed: {usd, period}.');
+    const guide = guideChoice(input) ?? invalid(guideInput);
     const key = short(input.repository);
     if (!project.targets?.includes(key)) throw new TaskError(404, 'repository_not_found', 'This project does not name that repository. Reload the page.');
     await this.write(user, id, key, guide);
@@ -363,11 +367,15 @@ export class ProjectSetup {
     }
   }
 
-  private async write(user: User, id: string, target: string, { usd, period }: ChosenGuide): Promise<void> {
+  private async write(user: User, id: string, target: string, { usd, period, guideUsd }: ChosenGuide): Promise<void> {
     const team = this.projects.project(id)?.team;
     if (!team) throw new TaskError(409, 'project_without_team', 'Choose the Team of this project first; it writes the guide.');
     await this.options.steps.confirmCap(user, { team, usd, period });
-    await this.options.guide.start(user, { target, team, usd });
+    await this.options.guide.start(user, { target, team, usd: guideUsd ?? await this.guideCap(user, team) ?? usd });
+  }
+
+  private async guideCap(user: User, id: string): Promise<number | null> {
+    return this.options.guide.cap((await this.options.ploeg.teams(user)).find(team => team.id === id));
   }
 }
 
