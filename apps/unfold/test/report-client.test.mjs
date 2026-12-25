@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 globalThis.location ??= new URL('https://unfold.test/#now');
 const { buffers, clearBuffers, consoleLimit, inlineSvgPaint, privateRegions, rememberConsole, rememberRequest, rememberRoute, requestLimit, trailLimit } = await import('../public/core/report-capture.js');
-const { arrowHead, markAround, markFrom, spanned, targetAt } = await import('../public/core/annotate.js');
+const { arrowHead, markAround, markFrom, spanned, strokeBounds, strokeFrom, targetAt, targetOf } = await import('../public/core/annotate.js');
 
 const publicDir = new URL('../public/', import.meta.url);
 
@@ -129,13 +129,44 @@ test('the trail keeps the last pages visited without their queries or repeats', 
   assert.equal(buffers().trail.length, trailLimit);
 });
 
-test('the suggested title is the page name and the first sentence of what happened, and says when it is an idea or confusing', async () => {
+test('the suggested title is the page name and the first sentence of what happened, and says when something is missing or confusing', async () => {
   const { suggestTitle } = await import('../public/views/report.js');
   assert.equal(suggestTitle('Now', 'The count says 9. Only 7 rows show.'), 'Now: The count says 9.');
-  assert.equal(suggestTitle('Runs', 'Filter by repository.', 'idea'), 'Idea for Runs: Filter by repository.');
+  assert.equal(suggestTitle('Runs', 'Filter by repository.', 'idea'), 'Missing on Runs: Filter by repository.');
   assert.equal(suggestTitle('Runs', 'Is it still going?', 'confusing'), 'Confusing on Runs: Is it still going?');
   assert.equal(suggestTitle('Work', 'Retry does nothing\nsecond line'), 'Work: Retry does nothing');
   assert.equal(suggestTitle('Now', '  '), '');
+  assert.equal(suggestTitle('', 'A button for Claude Code. Here.', 'idea'), 'A button for Claude Code', 'a picture of another app has no page of Unfold to name');
+});
+
+test('a marker stroke becomes a mark once it goes somewhere, and leaves out the points a slow hand repeats', () => {
+  assert.equal(strokeFrom([]), null);
+  assert.equal(strokeFrom([{ x: 10, y: 10 }, { x: 12, y: 11 }]), null, 'a click with a shaky hand is no stroke');
+  assert.equal(strokeFrom([{ x: 0, y: 0 }, { x: 9, y: 0 }], 12), null, 'a wide screenshot shown small asks for a longer stroke');
+  const stroke = strokeFrom([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 20, y: 5 }, { x: 40, y: 0 }]);
+  assert.deepEqual(stroke, { kind: 'pen', points: [{ x: 0, y: 0 }, { x: 20, y: 5 }, { x: 40, y: 0 }] });
+  assert.deepEqual(strokeBounds(stroke.points), { x: 0, y: 0, w: 40, h: 5 });
+});
+
+test('a circle names what it is drawn round, and in an empty spot the part of the page it is in', () => {
+  const card = { id: 'card', x: 0, y: 0, w: 400, h: 300 };
+  const button = { id: 'button', x: 100, y: 100, w: 80, h: 30 };
+  const glyph = { id: 'glyph', x: 104, y: 106, w: 16, h: 16 };
+  const targets = [card, button, glyph];
+  assert.deepEqual(targetOf(targets, { x: 92, y: 92, w: 96, h: 46 }), { target: button, inside: false });
+  assert.deepEqual(targetOf(targets, { x: 102, y: 104, w: 20, h: 20 }, target => (target === glyph ? button : undefined)), { target: button, inside: false }, 'a circle round the icon of a button names the button');
+  assert.deepEqual(targetOf(targets, { x: 250, y: 200, w: 60, h: 40 }), { target: card, inside: true });
+  assert.equal(targetOf(targets, { x: 500, y: 500, w: 40, h: 40 }), null);
+});
+
+test('a marked-up picture as work says what is expected, where it was seen and which file shows it', async () => {
+  const { workBrief, workPicture } = await import('../public/views/report.js');
+  assert.equal(workBrief({ happened: ' I expect a button here. ', page: 'Retry webhooks', route: '#work/184', elements: ['inside article “Claude Code”'], files: [workPicture, 'console.json'] }), [
+    'I expect a button here.', '',
+    'Where:', '- Page: Retry webhooks (#work/184)', '- Marked: inside article “Claude Code”', '- marked-up-screenshot.png shows it, with my marks drawn on it', '- console.json holds what the browser logged',
+  ].join('\n'));
+  assert.equal(workBrief({ happened: 'It says 9.', expected: 'It says 7.', files: [workPicture] }), 'It says 9.\n\nWhat I expected:\nIt says 7.\n\nWhere:\n- marked-up-screenshot.png shows it, with my marks drawn on it', 'a picture of another app names no page of Unfold');
+  assert.equal(workBrief({ happened: 'Only words.' }), 'Only words.');
 });
 
 test('a followed report shows where it stands, the proof and the team’s words as text, and a reply box only when filed', async () => {

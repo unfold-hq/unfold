@@ -185,7 +185,7 @@ test('a report must say what happened, carry only allowed files and stay under t
   assert.match(kept.body.message, /No tracker is set up for reports/);
 });
 
-test('an idea is filed under its own heading without an expectation, and each person lists only their own reports, newest first', async t => {
+test('something missing is filed under its own heading without a second expectation, and each person lists only their own reports, newest first', async t => {
   const app = await application('live');
   t.after(() => app.close());
   const { cookie } = await login(app.url);
@@ -196,7 +196,7 @@ test('an idea is filed under its own heading without an expectation, and each pe
   const stored = app.app.store.report(kept.body.id)!;
   assert.deepEqual({ kind: stored.body.kind, expected: stored.body.expected, impact: stored.body.impact }, { kind: 'idea', expected: '', impact: undefined });
   const { markdownBody } = await import('../src/reports.ts');
-  assert.match(markdownBody(stored, '1.0.0'), /^## What would help\n/);
+  assert.match(markdownBody(stored, '1.0.0'), /^## What I expect here\n/);
   assert.doesNotMatch(markdownBody(stored, '1.0.0'), /What I expected/);
   await post(app.url, cookie, report({ title: 'Second' }));
 
