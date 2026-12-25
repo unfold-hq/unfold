@@ -1,6 +1,7 @@
 import { brokenConnectionWords } from '../../public/core/connection-words.js';
 import { whyNotSent } from '../../public/core/notice-trouble.js';
 import type { AuditChange } from '../audit/service.ts';
+import type { BackupNews } from '../backup/service.ts';
 import type { ConnectedTool } from '../connected-tools.ts';
 import { plainRedactedText } from '../redaction.ts';
 import type { StatusReport } from '../status.ts';
@@ -85,12 +86,23 @@ function auditProblem(change: AuditChange): PlatformProblem {
   return { id: `audit:${change.tenant}`, title: 'Somebody changed the audit trail', body: line(`${what} Keep the database as it is and compare it with your backups.`), route: 'settings/admin', again: 'The audit trail checks out again' };
 }
 
+const ago = (at: string, now: number) => `${lasted(now - Date.parse(at))} old`;
+
+function backupProblems(news: BackupNews, now: number): PlatformProblem[] {
+  const { late, restored } = news;
+  const age = late?.last ? `The newest one is ${ago(late.last, now)}.` : 'There is none yet.';
+  return [
+    ...(late ? [{ id: 'backup', title: 'Unfold has no recent backup', body: line(`${age} ${late.reason ? `The last try failed: ${late.reason}.` : 'Administration says more.'}`), route: 'settings/admin', again: 'Unfold makes backups again' }] : []),
+    ...(restored ? [{ id: `restored:${restored.name}`, title: 'Unfold came back from a backup', body: line(`${restored.because === 'asked' ? 'An administrator asked for it.' : 'Its data volume was empty.'} The backup was ${ago(restored.at, Date.parse(restored.restoredAt))}: what people did in Unfold after it is gone. The agents’ work is in Ploeg and stays.`, 260), route: 'settings/admin' }] : []),
+  ];
+}
+
 /**
- * Reads a Status report, the connected tools, the last check of the audit trail and how notices arrive as one list of problems. Teams are left out while the gateway is down,
+ * Reads a Status report, the connected tools, the last check of the audit trail, how notices arrive and the state of the backups as one list of problems. Teams are left out while the gateway is down,
  * because every one of them fails on it, and unknown while Ploeg does not answer. `gateway` is false for an
  * installation without a model gateway in Unfold's configuration, which is a choice and not an outage.
  */
-export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | 'reading'>, tools: ConnectedTool[] | null, options: { gateway: boolean; audit?: AuditChange[] | null; notices?: NoticeStanding }): PlatformReading {
+export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | 'reading'>, tools: ConnectedTool[] | null, options: { gateway: boolean; audit?: AuditChange[] | null; notices?: NoticeStanding; backup?: BackupNews; now?: number }): PlatformReading {
   const checks = report.checks.filter(check => check.id !== 'gateway' || options.gateway);
   const gatewayDown = checks.some(check => check.id === 'gateway' && check.state === 'down');
   const teams = gatewayDown ? null : report.tickets?.teams ?? null;
@@ -101,6 +113,7 @@ export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | '
     ...(tools ?? []).map(toolProblem),
     ...(options.audit ?? []).map(auditProblem),
     ...(options.notices?.silent ?? []).map(channelProblem),
+    ...(options.backup ? backupProblems(options.backup, options.now ?? Date.now()) : []),
   ].filter(problem => problem !== null);
   const verdict = (id: string): PlatformVerdict => {
     const [kind, name] = id.includes(':') ? [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)] : [id, ''];
@@ -114,6 +127,8 @@ export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | '
       const state = tools?.find(tool => tool.kind === name)?.state;
       return state === 'works' ? 'works' : state === 'absent' ? 'over' : 'unknown';
     }
+    if (kind === 'backup') return options.backup ? 'works' : 'unknown';
+    if (kind === 'restored') return 'over';
     if (kind === 'audit') return options.audit ? 'works' : 'unknown';
     if (kind === 'channel') return options.notices?.arriving.includes(name) ? 'works' : 'unknown';
     if (kind === 'reading') return report.reading?.state === 'ok' ? 'works' : 'unknown';
@@ -135,7 +150,7 @@ export function lasted(ms: number): string {
 const teamOf = (problem: PlatformProblem) => problem.id.slice('team:'.length);
 const isTeam = (id: string) => id.startsWith('team:');
 const isBudget = (id: string) => id.startsWith('budget:');
-const stopsAgents = (id: string) => !['team', 'budget', 'channel', 'audit', 'reading'].includes(id.split(':')[0]);
+const stopsAgents = (id: string) => !['team', 'budget', 'channel', 'audit', 'reading', 'backup', 'restored'].includes(id.split(':')[0]);
 
 /** The notice for problems told together: one in its own words, several Teams by name. */
 export function problemText(problems: PlatformProblem[]): PlatformText {

@@ -86,6 +86,23 @@ function sourcesCheck() {
   return { id: 'sources', title: 'Task connections', status: 'ok', label: plural(sources.length, 'connection'), detail: `${list}.`, action: button({ label: 'Check the wiring', href: '#settings/connections', size: 'sm' }) };
 }
 
+/**
+ * The health check of the backups of Unfold's own database, or null for somebody who is told nothing about them.
+ * @param {{ state: 'off' | 'none' | 'made' | 'failed' | 'late', last: string | null } | undefined} backup
+ */
+export function backupsCheck(backup) {
+  if (!backup) return null;
+  const newest = backup.last ? `The newest one was made ${relativeWords(backup.last)}.` : 'There is none yet.';
+  const cases = {
+    off: { status: 'setup', label: 'None', detail: 'If the data volume of Unfold is lost, so is everything people did in Unfold.', next: `Give Unfold a bucket in ${code('backup.url')}, or make sure your platform copies its volume.` },
+    none: { status: 'info', label: 'Not made yet', detail: 'Unfold makes the first one within minutes after it starts.' },
+    made: { status: 'ok', label: 'Backed up', detail: newest },
+    failed: { status: 'setup', label: 'The last try failed', detail: newest, next: 'Administration says why. Unfold tries again every half hour.' },
+    late: { status: 'failing', label: 'No recent backup', detail: newest, next: 'Administration says why.' },
+  };
+  return { id: 'backups', title: 'Backups of Unfold', ...cases[backup.state], action: button({ label: 'Open Administration', href: '#settings/admin', size: 'sm' }) };
+}
+
 function dashboardLinks() {
   const o = state.bootstrap.observability;
   const grafana = safeUrl(o?.grafanaUrl || '');
@@ -110,7 +127,7 @@ function checkRow(check) {
 
 function checklist() {
   if (loading && !state.health) return `<header class="card-header health-summary"><div class="card-heading"><h2 class="card-title" id="health-title">Health checks</h2><p class="card-subtitle">Checking the workbench…</p></div></header><div class="health-loading">${skeleton({ rows: 5 })}</div>`;
-  const checks = [ploegCheck(), gatewayCheck(), runtimeCheck(), placementCheck(), sourcesCheck(), dashboardsCheck()];
+  const checks = [ploegCheck(), gatewayCheck(), runtimeCheck(), placementCheck(), sourcesCheck(), backupsCheck(state.health?.backup), dashboardsCheck()].filter(check => check !== null);
   const ready = checks.filter(check => ['ok', 'listed'].includes(check.status)).length;
   const open = checks.filter(check => toDo.includes(check.status)).length;
   const unused = checks.filter(check => check.status === 'info').length;

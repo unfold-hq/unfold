@@ -154,6 +154,7 @@ executor:
 {{- if and $v.delivery.publisher.enabled (not $v.delivery.publisher.existingSecret) -}}{{- $_ := set $envs $v.delivery.publisher.tokenEnv "delivery.publisher.tokenEnv" -}}{{- end -}}
 {{- end -}}
 {{- if and $v.decider.enabled (not $v.decider.existingSecret) -}}{{- $_ := set $envs $v.decider.keyEnv "decider.keyEnv" -}}{{- end -}}
+{{- if get (default (dict) (get (default (dict) $v.config) "backup")) "url" -}}{{- range $env := list "UNFOLD_BACKUP_ACCESS_KEY_ID" "UNFOLD_BACKUP_SECRET_ACCESS_KEY" -}}{{- $_ := set $envs $env "config.backup.url" -}}{{- end -}}{{- end -}}
 {{- $references := list (dict "value" "credentialsSecret" "namespace" .Release.Namespace "name" $v.credentialsSecret) -}}
 {{- $elsewhere := concat (keys $refs) (keys $external) (fromJsonArray (include "unfold.extraEnvNames" .)) -}}
 {{- range $env, $path := set $envs "UNFOLD_ADMIN_PASSWORD" "auth.localLogin" -}}

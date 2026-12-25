@@ -58,6 +58,14 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_AUDIT_CHECKPOINT_LOCK_DAYS` | integer |  | `audit.checkpoints.lockDays` | Days S3 Object Lock retains each checkpoint, 1 to 36500. |
 | `UNFOLD_AUDIT_CHECKPOINT_ACCESS_KEY_ID` | secret |  |  | Access key id of the checkpoint bucket; environment only. |
 | `UNFOLD_AUDIT_CHECKPOINT_SECRET_ACCESS_KEY` | secret |  |  | Secret access key of the checkpoint bucket; environment only. |
+| `UNFOLD_BACKUP_URL` | URL |  | `backup.url` | S3-compatible bucket Unfold backs its own database up to. |
+| `UNFOLD_BACKUP_REGION` | string | `us-east-1` | `backup.region` | Region in the request signature; auto for Cloudflare R2. |
+| `UNFOLD_BACKUP_PREFIX` | string | `unfold-backup` | `backup.prefix` | Object key prefix; its own for each installation. |
+| `UNFOLD_BACKUP_EVERY_HOURS` | integer | `6` | `backup.everyHours` | Hours between two backups, 1 to 168. |
+| `UNFOLD_BACKUP_KEEP_DAYS` | integer | `30` | `backup.keepDays` | Days a backup is kept, 1 to 3650. |
+| `UNFOLD_BACKUP_RESTORE` | string |  | `backup.restore` | Name of the backup to go back to at the next start, once. |
+| `UNFOLD_BACKUP_ACCESS_KEY_ID` | secret |  |  | Access key id of the backup bucket; environment only. |
+| `UNFOLD_BACKUP_SECRET_ACCESS_KEY` | secret |  |  | Secret access key of the backup bucket; environment only. |
 | `UNFOLD_INSIGHT_EVENTS` | on \| off | `on` |  | Whether product events from the browser are recorded. |
 | `UNFOLD_INSIGHT_EXPORT` | off \| faro \| otlp | `off` |  | Sink product events are exported to. |
 | `UNFOLD_INSIGHT_EXPORT_URL` | URL |  |  | Collector URL of the export; required for faro and otlp. |
@@ -422,6 +430,21 @@ The security audit.
 | `audit.checkpoints.lockDays` | integer, 1–36500 |  | Days S3 Object Lock retains each object in compliance mode. UNFOLD_AUDIT_CHECKPOINT_LOCK_DAYS overrides it. |
 | `audit.checkpoints.accessKeyId` | refused |  | Not read from the configuration file; set UNFOLD_AUDIT_CHECKPOINT_ACCESS_KEY_ID from a secret. |
 | `audit.checkpoints.secretAccessKey` | refused |  | Not read from the configuration file; set UNFOLD_AUDIT_CHECKPOINT_SECRET_ACCESS_KEY from a secret. |
+
+### `backup`
+
+The S3-compatible bucket Unfold backs its own database up to. Off without a URL. Needs UNFOLD_STORE_KEY, which encrypts each backup. The access key pair is read from the environment only.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `backup.url` | string |  | The bucket's URL, path style or virtual-hosted. UNFOLD_BACKUP_URL overrides it. |
+| `backup.region` | string | `us-east-1` | The region in the request signature; auto for Cloudflare R2. UNFOLD_BACKUP_REGION overrides it. |
+| `backup.prefix` | string | `unfold-backup` | The object key prefix. Give each installation its own. UNFOLD_BACKUP_PREFIX overrides it. |
+| `backup.everyHours` | integer, 1–168 | `6` | Hours between two backups. UNFOLD_BACKUP_EVERY_HOURS overrides it. |
+| `backup.keepDays` | integer, 1–3650 | `30` | Days a backup is kept: all of the last two days, then one a day. UNFOLD_BACKUP_KEEP_DAYS overrides it. |
+| `backup.restore` | string |  | The name of the backup to go back to at the next start, once. Administration lists the names. Take it out again after. UNFOLD_BACKUP_RESTORE overrides it. |
+| `backup.accessKeyId` | refused |  | Not read from the configuration file; set UNFOLD_BACKUP_ACCESS_KEY_ID from a secret. |
+| `backup.secretAccessKey` | refused |  | Not read from the configuration file; set UNFOLD_BACKUP_SECRET_ACCESS_KEY from a secret. |
 
 ### `cards`
 

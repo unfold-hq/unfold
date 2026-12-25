@@ -34,7 +34,7 @@ function billingSecrets(config: AppConfig): string[] {
   return value ? [value, ...value.split(':').filter(part => part.length >= 8)] : [];
 }
 
-/** The configured secret values the workbench never serves: card theme, delivery verifier and publisher, gateway, runtime, bootstrap, Ploeg, token exchange, task source, reports and billing credentials, task source and reports app private keys, every secret remembered while running, the Sentry DSN, the ntfy token, the VAPID private key and the Slack bot token and signing secret. */
+/** The configured secret values the workbench never serves: card theme, delivery verifier and publisher, gateway, runtime, bootstrap, Ploeg, token exchange, task source, reports and billing credentials, task source and reports app private keys, every secret remembered while running, the Sentry DSN, the keys of the audit and backup buckets, the ntfy token, the VAPID private key and the Slack bot token and signing secret. */
 export function knownSecrets(config: AppConfig): string[] {
   return [
     config.cardThemes?.ai ? process.env[config.cardThemes.ai.keyEnv] : undefined,
@@ -46,6 +46,7 @@ export function knownSecrets(config: AppConfig): string[] {
     config.ploeg?.personTokens ? process.env[config.ploeg.personTokens.clientSecretEnv] : undefined,
     ...[...(config.taskSources ?? []), ...(config.reports ? [config.reports.source] : [])].flatMap(source => [source.token, ...secretParts(appKey(source.app))]),
     config.errorReports?.sentryDsn,
+    config.audit?.checkpointStorage?.secretAccessKey, config.backup?.bucket.secretAccessKey,
     ...billingSecrets(config),
     config.notifications?.ntfy?.tokenEnv ? process.env[config.notifications.ntfy.tokenEnv] : undefined,
     config.notifications?.webPush && config.notifications.webPush.privateKeyEnv ? process.env[config.notifications.webPush.privateKeyEnv] : undefined,

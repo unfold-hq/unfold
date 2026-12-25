@@ -610,6 +610,8 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['audit_limit', [400], 'The limit is outside what a page holds.', 'Choose a limit within the range the message names.'],
     ['audit_since', [400], 'since is not a UTC time.', 'Give it as an ISO 8601 UTC time, such as 2026-10-01T00:00:00Z.'],
     ['job_kind', [400], 'The job kind is not a kind name.', 'Name a kind GET /api/admin/jobs lists, such as outbound.delivery.'],
+    ['backup_off', [409], 'Unfold has no bucket to back up to.', 'Set backup.url in the installation\'s settings.'],
+    ['backup_failed', [502], 'The backup was not made.', 'Fix what the message names. Unfold also tries again by itself every half hour.'],
     ['cost_export_filter', [400], 'A cost export filter is not valid.', 'Fix the parameter the message names.'],
     ['tenant', [400], 'The Tenant id is not valid.', 'Use lower-case letters, digits and inner hyphens.'],
     ['tenant_not_found', [404], 'There is no such Tenant here.', 'Use the Tenant the message names.'],

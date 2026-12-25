@@ -80,6 +80,7 @@ const phrases = [
   ['POST', `admin/scim/tenants/${id}/token`, 'gave a Tenant a new provisioning token'],
   ['DELETE', `admin/scim/tenants/${id}/token`, 'withdrew a Tenant’s provisioning token'],
   ['PUT', `admin/scim/tenants/${id}/group-mappings`, 'changed which rights a customer’s groups give'],
+  ['POST', 'admin/backups', 'made a backup of Unfold'],
   ['POST', 'admin/tenant-exports', 'started an export of all data of a Tenant'],
   ['GET', `admin/tenant-exports/${id}/download`, 'downloaded an export of all data of a Tenant'],
   ['DELETE', `admin/tenant-exports/${id}`, 'deleted an export of all data of a Tenant'],

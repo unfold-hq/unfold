@@ -20,7 +20,7 @@ export const triggers: readonly TriggerSpec[] = [
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },
   { id: 'late_work', label: 'Work that waits longer than a day, once every working day', detectedFrom: 'the Work Items that wait for a review, an answer or a decision, or that stopped, read as the person who is told' },
   { id: 'week', label: 'The past week in short, on Monday morning', detectedFrom: 'the past seven days on Insights and what waits now, read as the person who is told' },
-  { id: 'platform', label: 'Agents stop starting, a connection breaks, or somebody changed the audit trail', detectedFrom: 'the Status report, the connected tools and the daily check of the audit trail, read once a minute as the administrator who is told', administrators: true },
+  { id: 'platform', label: 'Agents stop starting, a connection breaks, backups stop, or somebody changed the audit trail', detectedFrom: 'the Status report, the connected tools and the daily check of the audit trail, read once a minute as the administrator who is told', administrators: true },
   { id: 'report', label: 'Somebody is stuck and reported it, or a report waits longer than a day', detectedFrom: 'the reports no tracker holds, which administrators answer on the Reports page', administrators: true },
 ];
 

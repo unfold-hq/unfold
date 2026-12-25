@@ -21,6 +21,7 @@ import { configuredOwnership, describeOwnership, ownership, repositoryKey, sameO
 import { tenancySettings } from './tenant-scope.ts';
 import { costExportReaderSettings } from './cost-export-readers.ts';
 import { auditSettings } from './audit/settings.ts';
+import { backupSettings } from './backup/settings.ts';
 import { outboundEventsSettings } from './outbound/address.ts';
 import { intakeConfig } from './intake/limiter.ts';
 import { rateLimitSettings } from './rate-limits.ts';
@@ -566,6 +567,7 @@ export function loadConfig(argv = process.argv.slice(2)): AppConfig {
     observability,
     insight: insightSettings(),
     audit: auditSettings(raw.audit),
+    ...(mode === 'live' ? { backup: backupSettings(raw.backup) } : {}),
     errorReports: errorReportSettings(mode),
     mcpServers: mcpServerSettings(),
     productEvents: productEventsSetting(),

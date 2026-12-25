@@ -4,6 +4,7 @@ import { createECDH } from 'node:crypto';
 import { Store } from '../src/store.ts';
 import type { User } from '../src/types.ts';
 import type { AuditChange } from '../src/audit/service.ts';
+import type { BackupNews } from '../src/backup/service.ts';
 import type { ConnectedTool, ToolState } from '../src/connected-tools.ts';
 import type { StatusCheck } from '../src/status.ts';
 import type { TeamStarts, TicketStartState } from '../src/ticket-starts.ts';
@@ -19,9 +20,9 @@ const at = '2026-12-25T01:00:00.000Z';
 const check = (id: StatusCheck['id'], state: StatusCheck['state'], summary = `${id} is ${state}.`): StatusCheck => ({ id, title: id, state, summary, checkedAt: at });
 const team = (name: string, state: TicketStartState, extra: Partial<TeamStarts> = {}): TeamStarts => ({ team: name, state, reason: 'Tickets wait, but no worker has started.', next: 'An administrator checks the workers.', last: null, items: [], ...extra });
 const tool = (kind: string, state: ToolState, extra: Partial<ConnectedTool> = {}): ConnectedTool => ({ kind, role: kind === 'clickup' ? 'tasks' : 'code', name: kind === 'clickup' ? 'ClickUp' : 'GitLab', state, href: `#settings/${kind}`, reaches: [], lost: [], stopped: [], configured: false, ...extra });
-type Platform = { ploeg?: StatusCheck['state']; gateway?: StatusCheck['state']; teams?: TeamStarts[] | null; tools?: ConnectedTool[] | null; audit?: AuditChange[] | null };
-const reading = ({ ploeg = 'ok', gateway = 'ok', teams = [team('bronze', 'ok')], tools = [tool('gitlab', 'works')], audit = [] }: Platform = {}, configured = true): PlatformReading =>
-  readPlatform({ checks: [check('ploeg', ploeg), check('gateway', gateway), check('workspaces', 'idle')], ...(teams && ploeg === 'ok' ? { tickets: { state: 'ok', teams } } : {}) }, tools, { gateway: configured, audit });
+type Platform = { ploeg?: StatusCheck['state']; gateway?: StatusCheck['state']; teams?: TeamStarts[] | null; tools?: ConnectedTool[] | null; audit?: AuditChange[] | null; backup?: BackupNews };
+const reading = ({ ploeg = 'ok', gateway = 'ok', teams = [team('bronze', 'ok')], tools = [tool('gitlab', 'works')], audit = [], backup }: Platform = {}, configured = true): PlatformReading =>
+  readPlatform({ checks: [check('ploeg', ploeg), check('gateway', gateway), check('workspaces', 'idle')], ...(teams && ploeg === 'ok' ? { tickets: { state: 'ok', teams } } : {}) }, tools, { gateway: configured, audit, backup, now: Date.parse(at) });
 
 type Notice = { title: string; message: string; click?: string; priority: number };
 function fixture(options: { platforms?: Record<string, Platform>; demo?: boolean } = {}) {
@@ -165,6 +166,26 @@ test('a repair that starts no agents does not silence a Team that failed before 
   view.platform = { teams: [team('bronze', 'down', { last: { event: 'failed', at: '2026-12-25T01:03:00.000Z' } })] };
   await pass(4);
   assert.deepEqual(titles(), ['The agents of bronze do not start']);
+});
+
+test('an administrator hears that backups stopped and why, that they are made again, and once that Unfold came back from one', async () => {
+  const { view, person, subscribe, pass, notices, titles } = fixture();
+  await subscribe(person('ada'));
+  const team404 = { teams: [team('bronze', 'down', { last: { event: 'failed', at } as TeamStarts['last'] })] };
+  view.platform = { backup: { late: { last: '2026-12-24T12:00:00.000Z', reason: 'the bucket answered PUT with HTTP 403 AccessDenied' }, restored: null } };
+  await pass(4);
+  assert.deepEqual(notices.splice(0).map(notice => [notice.title, notice.message, notice.click]), [['Unfold has no recent backup', 'The newest one is 13 hours old. The last try failed: the bucket answered PUT with HTTP 403 AccessDenied.', 'https://unfold.example.org/#settings/admin']]);
+  view.platform = { backup: { late: null, restored: null }, ...team404 };
+  await pass(10);
+  assert.deepEqual(titles().sort(), ['The agents of bronze do not start', 'Unfold makes backups again'], 'a backup that works again hides no Team that stopped before it did');
+  const restored = { name: 'x', at: '2026-12-24T22:00:00.000Z', restoredAt: at, because: 'empty_volume' as const };
+  view.platform = { backup: { late: null, restored } };
+  await pass(20);
+  const told = notices.splice(0).filter(notice => notice.title === 'Unfold came back from a backup');
+  assert.deepEqual(told.map(notice => notice.message), ['Its data volume was empty. The backup was 3 hours old: what people did in Unfold after it is gone. The agents’ work is in Ploeg and stays.']);
+  view.platform = { backup: { late: null, restored: null } };
+  await pass(10);
+  assert.deepEqual(titles(), [], 'nothing follows a restore a day later');
 });
 
 test('an administrator hears that somebody changed the audit trail, and an audit not checked yet changes nothing about that', async () => {

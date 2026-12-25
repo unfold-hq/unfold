@@ -288,18 +288,18 @@ Then:
 
 | What | How | Restore |
 | --- | --- | --- |
-| Unfold's state: `/data/workbench` on the application volume, with `unfold.sqlite`, its WAL and retained evidence | A SQLite-aware snapshot, or stop the single replica and copy the directory ([Routine intervention and recovery](../../apps/unfold/docs/operations/live.md#routine-intervention-and-recovery)) | [When the check fails](../../apps/unfold/docs/operations/storage.md#when-the-check-fails) |
+| Unfold's database, `unfold.sqlite` on the application volume | Unfold does it: give it a bucket with `config.backup` ([Backups](../../apps/unfold/docs/operations/storage.md#backups)). It sends an encrypted copy every 6 hours and before each upgrade, and tells administrators when that stops | By itself on an empty volume, or [a backup you name](../../apps/unfold/docs/operations/storage.md#going-back-to-a-backup) |
 | Unfold's store key | In your vault, apart from the database backups. A key still in `unfold.sqlite.key` can be moved there ([Moving the key off the volume](../../apps/unfold/docs/operations/storage.md#moving-the-key-off-the-volume)), and a new key replaces it with one restart ([Rotating the key](../../apps/unfold/docs/operations/storage.md#rotating-the-key)) | The same key opens every backup taken under it |
 | Ploeg's PostgreSQL | Your PostgreSQL's own backup tool | [Restore Ploeg after a database outage](../../apps/ploeg/docs/how-to/restore-after-a-database-outage.md) |
 | Workspace volumes | Kept for `workspaceRetentionDays` (default 7) after a finished session; a captured candidate lives in Unfold's data directory, not on the volume | Not needed to review or accept a candidate |
 
-Test a restore before you rely on it. Encrypt the backup target: [Protect data at rest and in transit](protect-data-at-rest-and-in-transit.md#5-encrypt-volumes-and-backups).
+Test a restore before you rely on it: [delete Unfold's volume](../../apps/unfold/docs/operations/storage.md#coming-back-after-the-volume-is-lost) before your people use it, and see it come back. Encrypt the backup target of Ploeg's database: [Protect data at rest and in transit](protect-data-at-rest-and-in-transit.md#5-encrypt-volumes-and-backups).
 
 ## 11. Upgrade
 
 A cluster moves one version: the Unfold chart. Each release carries the Ploeg chart it was tested with, and an Unfold release supports the Ploeg it carries and the Ploeg minor before it ([ADR-0044](../adr/adr-0044-unfold-refuses-a-ploeg-that-does-not-serve-the-contract-majors-it-requires.md)).
 
-1. Back up Ploeg's database and Unfold's data directory.
+1. Back up Ploeg's database. With a bucket, Unfold copies its own database before the new version opens it.
 2. Read the release notes of the Unfold release and of the Ploeg release it carries.
 3. Move the chart version in your HelmRelease, or run `helm upgrade` with the same values file and `--rollback-on-failure --timeout 5m`. [An upgrade that goes back by itself](../../apps/unfold/ops/helm/unfold/README.md#an-upgrade-that-goes-back-by-itself) has the settings for both, and what does not go back.
 4. The chart first starts the new Unfold next to the running one with your settings. When it does not start, the upgrade fails, the old version keeps running and `kubectl logs unfold-start-check -n unfold` says what to change ([start check on upgrade](../../apps/unfold/ops/helm/unfold/README.md#start-check-on-upgrade)).

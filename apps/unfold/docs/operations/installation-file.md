@@ -155,3 +155,15 @@ Ploeg's PostgreSQL.
 | --- | --- | --- | --- |
 | `database.secret` | string | `ploeg-app` | Secret with the connection URI under the key uri, in the namespace you install into. |
 | `database.namespace` | string |  | Namespace PostgreSQL runs in, when that is not the one you install into. |
+
+### `backup`
+
+Where Unfold backs up its own database every six hours: the accounts, connections, projects, notes and who did what. Without it, a lost volume takes those along. Ploeg's PostgreSQL needs a backup of its own.
+
+| Setting | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `backup.bucket` | string | required | Address of an S3-compatible bucket outside the cluster, with the bucket's name in it. Its key pair goes in the Secret unfold-credentials. |
+| `backup.region` | string | `us-east-1` | Region of the bucket; auto for Cloudflare R2. |
+| `backup.prefix` | string | `unfold-backup` | Path in the bucket. Give each installation its own, or one would come back from another's backup. |
+| `backup.accessKeyId` | refused |  | This file never holds a secret; the bucket's key pair goes in the Secret unfold-credentials under UNFOLD_BACKUP_ACCESS_KEY_ID and UNFOLD_BACKUP_SECRET_ACCESS_KEY. |
+| `backup.secretAccessKey` | refused |  | This file never holds a secret; the bucket's key pair goes in the Secret unfold-credentials under UNFOLD_BACKUP_ACCESS_KEY_ID and UNFOLD_BACKUP_SECRET_ACCESS_KEY. |

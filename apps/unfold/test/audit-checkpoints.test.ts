@@ -13,6 +13,7 @@ import { checkpointKey, checkpointPayload, type AuditCheckpoint } from '../src/a
 import { signS3Request } from '../src/audit/object-store.ts';
 import type { AuditConfig } from '../src/types.ts';
 import { application, login, request } from './api-support.ts';
+import { bucketStandIn } from './bucket-support.ts';
 
 const dayMs = 86_400_000;
 const ada = { id: 'u-ada', name: 'ada@example.test', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'default', role: 'admin' as const }] };
@@ -61,47 +62,12 @@ async function fakeTransit(options: { token?: string; role?: string; jwt?: strin
   return { url, calls, state, tokens, rotate: () => { keys = [...keys, generateKeyPairSync('ed25519')]; }, close: () => new Promise<void>(resolve => server.close(() => resolve())) };
 }
 
-/** An S3 stand-in: checks the SigV4 signature, keeps objects, refuses to overwrite a locked one, pages listings by two. */
-async function fakeBucket(credentials: { accessKeyId: string; secretAccessKey: string; region: string }) {
-  const objects = new Map<string, { body: string; headers: IncomingMessage['headers'] }>();
-  const state = { down: false, refusedSignatures: 0 };
-  const server = createServer(async (req, res) => {
-    const text = await body(req);
-    const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
-    const sent = Object.fromEntries(Object.entries(req.headers).filter(([name]) => /^(x-amz-|content-md5$|content-type$)/.test(name)).map(([name, value]) => [name, String(value)]));
-    const { 'x-amz-date': date, 'x-amz-content-sha256': payloadHash, ...signedExtra } = sent;
-    const at = new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T${date.slice(9, 11)}:${date.slice(11, 13)}:${date.slice(13, 15)}Z`);
-    const expected = signS3Request({ method: req.method ?? 'GET', url, headers: signedExtra, payloadHash, region: credentials.region, accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey, at });
-    if (state.down) { res.writeHead(503); return res.end('<Error><Code>SlowDown</Code></Error>'); }
-    if (expected.authorization !== req.headers.authorization) { state.refusedSignatures++; res.writeHead(403); return res.end('<Error><Code>SignatureDoesNotMatch</Code></Error>'); }
-    const key = decodeURIComponent(url.pathname.replace(/^\/bucket\/?/, ''));
-    if (req.method === 'PUT') {
-      if (objects.has(key)) { res.writeHead(403); return res.end('<Error><Code>AccessDenied</Code></Error>'); }
-      objects.set(key, { body: text, headers: req.headers });
-      res.writeHead(200); return res.end();
-    }
-    if (url.searchParams.get('list-type') === '2') {
-      const all = [...objects.keys()].filter(name => name.startsWith(url.searchParams.get('prefix') ?? '')).sort();
-      const from = Number(url.searchParams.get('continuation-token') ?? 0);
-      const page = all.slice(from, from + 2);
-      const more = from + 2 < all.length;
-      res.writeHead(200, { 'content-type': 'application/xml' });
-      return res.end(`<ListBucketResult>${page.map(name => `<Contents><Key>${name.replace(/&/g, '&amp;')}</Key></Contents>`).join('')}<IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${from + 2}</NextContinuationToken>` : ''}</ListBucketResult>`);
-    }
-    const found = objects.get(key);
-    if (!found) { res.writeHead(404); return res.end('<Error><Code>NoSuchKey</Code></Error>'); }
-    res.writeHead(200); res.end(found.body);
-  });
-  const url = await listen(server);
-  return { url: `${url}/bucket`, objects, state, close: () => new Promise<void>(resolve => server.close(() => resolve())) };
-}
-
 const credentials = { accessKeyId: 'AKIDTESTONLY', secretAccessKey: randomBytes(20).toString('hex'), region: 'eu-central-1' };
 
 async function rig(t: test.TestContext, options: { signer?: boolean; bucket?: boolean; lockDays?: number } = {}) {
   const token = randomBytes(12).toString('hex');
   const transit = await fakeTransit({ token });
-  const bucket = await fakeBucket(credentials);
+  const bucket = await bucketStandIn(credentials);
   t.after(async () => { await transit.close(); await bucket.close(); });
   const clock = { now: new Date('2026-10-30T09:00:00Z') };
   const env: NodeJS.ProcessEnv = {
@@ -247,7 +213,7 @@ test('checkpoint settings: absent unless configured, secrets only from the envir
 test('GET /api/admin/audit/verify checks the newest stored checkpoint, or every one with checkpoints=all', async t => {
   const token = randomBytes(12).toString('hex');
   const transit = await fakeTransit({ token });
-  const bucket = await fakeBucket(credentials);
+  const bucket = await bucketStandIn(credentials);
   t.after(async () => { await transit.close(); await bucket.close(); });
   const app = await application('live', config => {
     config.audit = auditSettings(undefined, { UNFOLD_AUDIT_OPENBAO_ADDR: transit.url, UNFOLD_AUDIT_OPENBAO_TOKEN: token, UNFOLD_AUDIT_CHECKPOINT_URL: bucket.url, UNFOLD_AUDIT_CHECKPOINT_REGION: credentials.region, UNFOLD_AUDIT_CHECKPOINT_ACCESS_KEY_ID: credentials.accessKeyId, UNFOLD_AUDIT_CHECKPOINT_SECRET_ACCESS_KEY: credentials.secretAccessKey });

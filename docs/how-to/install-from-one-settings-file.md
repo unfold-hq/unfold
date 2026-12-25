@@ -106,7 +106,20 @@ Sign in at `url` as a member of the administrators' group and open **Projects �
 
 Colleagues need nothing more than their group at your identity provider: operators start work with every Team in the file, viewers read. To give somebody fewer Teams, name those in your second values file under `config.ploeg.userTeams` with the person's Unfold user id ([Set up sign-in](self-host-the-whole-stack.md#5-set-up-sign-in), step 5).
 
-Then set up [backups](self-host-the-whole-stack.md#10-back-up) before you rely on it.
+## 6. Turn on backups
+
+Unfold backs its own database up when the file names a bucket, best one outside the cluster:
+
+```yaml
+backup:
+  bucket: https://s3.eu-central-1.amazonaws.com/acme-backups
+  region: eu-central-1
+  prefix: unfold/production
+```
+
+Add the key pair of that bucket to the Secret `unfold-credentials`, under `UNFOLD_BACKUP_ACCESS_KEY_ID` and `UNFOLD_BACKUP_SECRET_ACCESS_KEY`. Then write the values again (step 2) and [check and install](#4-check-the-cluster-then-install) them with `helm upgrade`. Half a minute after the start, **Settings › Administration › Backups** shows the first one. [Backups](../../apps/unfold/docs/operations/storage.md#backups) says how often they are made and how one comes back.
+
+Ploeg's PostgreSQL and the store key need [a backup of their own](self-host-the-whole-stack.md#10-back-up).
 
 ## Add another Team
 

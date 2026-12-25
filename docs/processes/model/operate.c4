@@ -94,7 +94,7 @@ model {
       }
 
       back-up = step 'Make a backup first' {
-        description "This covers Ploeg's database, Unfold's folder and, apart from those, Unfold's key."
+        description "This covers Ploeg's database and Unfold's key. With a bucket, Unfold copies its own database before the new version opens it."
         metadata {
           certainty 'documented'
           source 'unfold:docs/how-to/self-host-the-whole-stack.md'
@@ -132,6 +132,37 @@ model {
         metadata {
           certainty 'documented'
           source 'ploeg:docs/how-to/recover-from-a-failed-upgrade.md'
+        }
+      }
+    }
+
+    back-up = part 'Keep a way back' {
+
+      make = step 'Copy the database to a bucket' {
+        description 'Unfold does this by itself every few hours, checks the copy and encrypts it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/backup/service.ts#Backups'
+          test 'unfold:apps/unfold/test/backup.test.ts#"a lost volume comes back from the newest backup, with everything people had stored"'
+          guide ['unfold:apps/unfold/docs/operations/storage.md']
+        }
+      }
+
+      tell = step 'Say when there is no recent backup' {
+        description 'Administrators get a notice, so nobody has to look.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/backup/service.ts#news'
+          test 'unfold:apps/unfold/test/backup.test.ts#"administrators hear that backups stopped, why, and nothing after a single failure"'
+        }
+      }
+
+      restore = step 'Come back from a backup' {
+        description 'An empty disk gets the newest one by itself. An administrator can also name an earlier one.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/backup/restore.ts#restoreAtStart'
+          test 'unfold:apps/unfold/test/backup.test.ts#"an administrator goes back to a named backup once, and the replaced database is kept aside"'
         }
       }
     }
@@ -190,6 +221,9 @@ model {
   operate.upgrade.check-pair -[uses]-> product.ploeg
   administrator -[does]-> operate.upgrade.go-back
   operate.upgrade.go-back -[uses]-> cluster
+  product.unfold -[does]-> operate.back-up.make
+  product.unfold -[does]-> operate.back-up.tell
+  product.unfold -[does]-> operate.back-up.restore
   administrator -[does]-> operate.settings.flags
   operate.settings.flags -[uses]-> product.unfold
   administrator -[does]-> operate.settings.rotate
@@ -253,6 +287,20 @@ views {
     }
     administrator -> cluster 'Go back when it fails' {
       notes '[[operate.upgrade.go-back]]'
+    }
+  }
+
+  dynamic view operate_back-up {
+    title 'Keep a way back'
+    variant sequence
+    product.unfold -> product.unfold 'Copy the database to a bucket' {
+      notes '[[operate.back-up.make]]'
+    }
+    product.unfold -> administrator 'Say when there is no recent backup' {
+      notes '[[operate.back-up.tell]]'
+    }
+    product.unfold -> product.unfold 'Come back from a backup' {
+      notes '[[operate.back-up.restore]]'
     }
   }
 

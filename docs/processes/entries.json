@@ -33,6 +33,7 @@
       {"entries": "* /api/admin/people*", "step": "access.leave.end-access"},
       {"entries": "* /api/status*", "step": "recover.outage.status-page"},
       {"entries": "GET /api/admin/jobs", "step": "recover.unfold-restart.redo-jobs"},
+      {"entries": "* /api/admin/backups", "step": "operate.back-up.make"},
       {"entries": "* /api/reports/seen", "step": "upkeep.report.follow-report"},
       {"entries": "GET /api/reports/inbox", "step": "upkeep.report.answer-report"},
       {"entries": "* /api/reports/{reportId}/opened", "step": "upkeep.report.answer-report"},
