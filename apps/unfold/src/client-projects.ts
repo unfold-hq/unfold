@@ -104,6 +104,14 @@ function presented(project: ClientProject, files: ProjectFile[]): PublicProject 
   };
 }
 
+/** Who started work, as its project shows it: the person, and the AI client they started it through. */
+function starter(user: User): string {
+  const { scope, via = '' } = actionContext.getStore() ?? {};
+  if (scope !== 'mcp') return user.name;
+  const client = via.replace(/^mcp:/, '').replace(/ v?\d[\w.+-]*$/, '');
+  return `${user.name}, through ${client && client !== 'unnamed client' ? client : 'an AI client'}`;
+}
+
 const revisionOf = (project: PublicProject) => createHash('sha256').update(JSON.stringify([project.name, project.goal, project.brief, project.targets, project.team, project.budgetUsd, project.files.map(file => [file.name, file.sha256])])).digest('hex').slice(0, 16);
 const givesNothing = (project: PublicProject) => !project.goal && !project.brief && !project.targets.length && !project.team && project.budgetUsd === null && !project.files.length;
 
@@ -269,7 +277,7 @@ export class ProjectDesk {
 
   /** Records a Work Item Ploeg admitted from a project and sends it the project's files. A file that fails never undoes the start; the answer says why. */
   async started(user: User, projectId: string, workItemId: string): Promise<SentFiles> {
-    this.projects.recordWork(projectId, workItemId, { by: user.name, at: this.now() });
+    this.projects.recordWork(projectId, workItemId, { by: starter(user), at: this.now() });
     const sent: SentFiles = { stored: [], failed: [] };
     const name = this.projects.project(projectId)?.name ?? '';
     for (const file of this.projects.files(projectId)) {

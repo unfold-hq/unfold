@@ -1941,7 +1941,7 @@ paths:
       tags: [Tasks]
       operationId: writeClientProjectGuide
       summary: 'Let an agent write AGENTS.md'
-      description: 'Confirms the spend cap of the project''s Team that the person was shown and asks Ploeg for one pull request that adds AGENTS.md to a repository of the project. 409 `spend_cap_changed` when Ploeg reports another cap.'
+      description: 'Confirms the spend cap of the project''s Team and the most the guide may cost (`team.guideUsd` of the project''s links) that the person was shown, and asks Ploeg for one pull request that adds AGENTS.md to a repository of the project. 409 `spend_cap_changed` when Ploeg reports another cap.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -1949,7 +1949,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [repository, usd, period], properties: { repository: { type: string, description: The key of the repository. }, usd: { type: number }, period: { type: string, enum: [day, week, month] } } }
+            schema: { type: object, required: [repository, usd, period], properties: { repository: { type: string, description: The key of the repository. }, usd: { type: number }, period: { type: string, enum: [day, week, month] }, guideUsd: { type: number, description: 'The most the guide may cost, as the person was shown. Left out, what Ploeg lets the Team spend on it now, never above usd.' } } }
       responses:
         '200':
           description: '`{project, links, problem}`'
@@ -3629,6 +3629,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -4043,6 +4044,10 @@ paths:
       operationId: listLinkedPermissions
       summary: 'Waiting tool prompts in all of the person''s own opted-in sessions'
       x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{requests}`'
@@ -4060,6 +4065,10 @@ paths:
       summary: 'The session''s waiting tool prompts and whether it opted in'
       description: 'The owner only; an administrator and anyone else get 404.'
       x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{requests, remoteApproval}`'
@@ -4119,6 +4128,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -5647,6 +5657,10 @@ paths:
       summary: 'Teams, Work Targets and Client Projects a person can start work with'
       description: 'The person''s Teams with their Roles and spend cap, Ploeg''s ready Work Targets they reach, and the Client Projects work can start from.'
       x-unfold-role: operator
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{demo, teams, targets, message, projects}`'
@@ -5722,10 +5736,11 @@ paths:
       tags: [Ploeg]
       operationId: startWorkItem
       summary: 'Admit a Work Item without a tracker task'
-      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. A browser session only (403 `browser_only`). The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
+      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. An editor credential or an AI client needs `X-Unfold-Confirmation` naming what the person agreed to (else 403 `confirmation_required`). The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -6393,6 +6408,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -6810,6 +6826,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -6848,6 +6865,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -9975,6 +9993,7 @@ components:
       properties:
         id: { type: string }
         spendCap: { type: [object, 'null'], description: 'Its spend cap as Ploeg reports it: null when it has none, left out when Ploeg does not say.', additionalProperties: true }
+        guideUsd: { type: number, description: 'On the links of a project: the most an agent of the Team may spend on writing an AGENTS.md. Left out when the Team has no spend cap.' }
     ProjectOptions:
       type: object
       required: [demo, manage, tenants, home, forges, trackers, repositories, lists, teams]

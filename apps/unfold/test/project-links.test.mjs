@@ -5,13 +5,13 @@ import { linksCard, nextCard, nextStep } from '../public/core/project-links.js';
 const project = extra => ({ id: 'cp-0123456789ab', name: 'Web shop', team: 'silver', isDefault: false, ...extra });
 const repository = (state, extra) => ({ key: 'shop', name: 'acme/shop', state, reason: '', workItemId: '', pullRequestUrl: '', ...extra });
 const list = (state, extra) => ({ id: '777', name: 'Sprint 12', member: 'Unfold Bot', state, reason: '', fix: '', ...extra });
-const team = { id: 'silver', spendCap: { usd: 20, period: 'day' } };
+const team = { id: 'silver', spendCap: { usd: 20, period: 'day' }, guideUsd: 2 };
 const links = extra => ({ unread: false, manage: true, team, repositories: [repository('ready')], lists: [], ...extra });
 const step = (linked, detail = {}, mayStart = true) => nextStep({ detail: { project: project(), mayEdit: true, started: 0, ...detail }, links: links(linked), mayStart });
 
 test('a project asks for one thing at a time, from its code to its first task', () => {
   assert.equal(step({ repositories: [] }).title, 'Choose the code');
-  assert.match(step({ repositories: [repository('needs_guide')] }).actions, /data-action="project-guide" data-repository="shop" data-usd="20" data-period="day"/);
+  assert.match(step({ repositories: [repository('needs_guide')] }).actions, /data-action="project-guide" data-repository="shop" data-usd="20" data-period="day" data-guide-usd="2"/);
   assert.match(step({ repositories: [repository('preparing', { workItemId: '41' })] }).actions, /#work\/41/);
   assert.match(step({ repositories: [repository('review', { pullRequestUrl: 'https://git.example.test/pulls/4' })] }).actions, /https:\/\/git\.example\.test\/pulls\/4/);
   assert.match(step({ lists: [list('waiting')] }).actions, /project-link-lists/);
@@ -22,7 +22,7 @@ test('a project asks for one thing at a time, from its code to its first task', 
 
 test('the guide costs money, so its step names the most it can cost and is offered only to who may spend it', () => {
   const needs = extra => step({ repositories: [repository('needs_guide')], ...extra });
-  assert.match(needs({}).text, /costs at most USD 20\.00/);
+  assert.match(needs({}).text, /costs at most USD 2\.00/);
   assert.equal(needs({ manage: false }).actions, undefined);
   assert.match(needs({ team: null }).actions, /project-edit/);
   assert.equal(needs({ team: { id: 'silver', spendCap: null } }).actions, undefined, 'without a cap nobody can say what it costs');

@@ -94,7 +94,7 @@ async function step(busy, rest, request, done) {
   focus('project-next-title');
 }
 
-const writeGuide = control => step('guide', '/guide', { method: 'POST', body: JSON.stringify({ repository: control.dataset.repository, usd: Number(control.dataset.usd), period: control.dataset.period }) });
+const writeGuide = control => step('guide', '/guide', { method: 'POST', body: JSON.stringify({ repository: control.dataset.repository, usd: Number(control.dataset.usd), period: control.dataset.period, guideUsd: Number(control.dataset.guideUsd) }) });
 const linkLists = () => step('lists', '/lists', { method: 'POST', body: '{}' }, 'Agents now take their tasks from the List.');
 
 function removeRepository({ dataset: { key, name } }) {

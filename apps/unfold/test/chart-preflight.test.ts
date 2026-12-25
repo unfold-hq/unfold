@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseAllDocuments } from 'yaml';
 import type { PreflightValues } from '../src/preflight.ts';
+import { ploegEgress } from '../src/preflight-fences.ts';
 import { standInPorts } from '../src/preflight-stand-in.ts';
 import { minimalLive, minimalLiveValues, setValues } from './chart-support.ts';
 
@@ -86,6 +87,7 @@ const secretKeys = (node: unknown): string[] => {
     return field === 'secretName' ? [`${child}/`] : secretKeys(child);
   });
 };
+const sorted = (node: any): unknown => Array.isArray(node) ? node.map(sorted) : node && typeof node === 'object' ? Object.fromEntries(Object.keys(node).sort().map(key => [key, sorted(node[key])])) : node;
 const documents = (yaml: string) => parseAllDocuments(yaml).map(document => document.toJS() as Manifest | null).filter((manifest): manifest is Manifest => Boolean(manifest?.kind));
 
 test('the check knows every Secret key the installed pods read, Ploeg\'s defaults included', { skip }, () => {
@@ -133,6 +135,40 @@ test('the check calls the addresses the values name with the credentials that be
   });
   assert.equal(preflight([...complete, '--set', 'ploeg.executor.type=cronjob']).passed.reach.scaler, undefined, 'a CronJob asks no database whether work waits');
   assert.deepEqual(preflight(['--set', 'ploeg.enabled=false']).passed.reach, { models: [], issuers: [], forges: [], repositories: [], gitRewrites: [] }, 'the demo reaches nothing');
+});
+
+const connectedGitlab = ['--set-json', 'ploeg.config.connections={"enabled":true,"requireClaims":{"groups":["admins"]},"allow":[{"port":"forge","kind":"gitlab","instance":"gitlab","methods":["token"]}],"instances":{"gitlab":{"kind":"gitlab","url":"https://gitlab.example.com/"},"clickup":{"kind":"clickup"}}}', '--set-json', 'ploeg.secretStore={"type":"kubernetes","kubernetes":{"namespace":"unfold-connections"}}'];
+
+test('a forge that can be connected on screen is called too', { skip }, () => {
+  const { reach, fences } = preflight([...complete, ...connectedGitlab]).passed;
+  assert.deepEqual(reach.forges.at(-1), { value: 'ploeg.config.connections.instances.gitlab.url', kind: 'gitlab', url: 'https://gitlab.example.com' });
+  assert.deepEqual(fences?.connectedForgeUrls, ['https://gitlab.example.com']);
+  assert.equal(preflight(['--set', 'mode=demo']).passed.fences, undefined);
+  assert.equal(preflight([...complete, '--set', 'ploeg.networkPolicy.enabled=false']).passed.fences?.ploeg, undefined);
+});
+
+test('the check expects the network rules that Ploeg\'s chart renders', { skip }, () => {
+  const peers = '[{"ipBlock":{"cidr":"192.168.7.4/32"}}]';
+  const extra = '[{"to":[{"ipBlock":{"cidr":"203.0.113.7/32"}}],"ports":[{"protocol":"TCP","port":443}]}]';
+  const behindGateway = ['--set', 'ploeg.executor.credentialGateway.enabled=true', '--set-json', `ploeg.executor.credentialGateway.mcp={"egress":${extra}}`];
+  const cases: { args: string[]; workers?: string }[] = [
+    { args: [] },
+    { args: [...connectedGitlab, '--set', 'ploeg.networkPolicy.runtimeForgeUrls={https://gitlab.example.com,http://10.1.2.3:8080}', '--set', 'ploeg.networkPolicy.privateCidrs={10.0.0.0/8}'] },
+    { args: ['--set-json', `ploeg.networkPolicy={"database":{"peers":${peers},"port":6432},"gateway":{"peers":${peers},"port":4001},"forge":{"peers":${peers}},"ploegd":{"extraEgress":${extra}},"worker":{"extraEgress":${extra}}}`] },
+    { args: ['--set', 'ploeg.executor.litellm.adminUrl=http://litellm:4000', '--set', 'ploeg.executor.forgejo.url=https://forge.example.com'] },
+    { args: behindGateway, workers: 'ploeg-credential-gateway' },
+  ];
+  for (const { args, workers = 'ploeg-worker' } of cases) {
+    const { fences, reach } = preflight([...complete, ...args]).passed;
+    const installed = helm([...complete, ...args]);
+    assert.equal(installed.status, 0, installed.stderr);
+    const policies = documents(installed.stdout).filter(({ kind }) => kind === 'NetworkPolicy');
+    const rendered = (name: string) => policies.find(({ metadata }) => metadata.name === name)!.spec.egress.map((rule: unknown) => JSON.stringify(sorted(rule)));
+    const expected = ploegEgress(fences!.ploeg!, reach.gateway?.url);
+    for (const [name, rules] of [['ploeg-ploegd', expected.ploegd], [workers, expected.workers]] as const) {
+      for (const rule of rules) assert.ok(rendered(name).includes(JSON.stringify(sorted(rule))), `${name} has no rule ${JSON.stringify(rule)} with ${args.join(' ') || 'the complete values'}, only ${rendered(name).join('\n')}`);
+    }
+  }
 });
 
 test('the check may read the Secrets the values name, one by one, and no other', { skip }, () => {

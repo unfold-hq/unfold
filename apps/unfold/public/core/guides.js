@@ -127,8 +127,8 @@ export const guideGroups = [
     { id: 'stop', title: 'stop work', keywords: 'cancel halt abort end running', when: acts, steps: [
       { page: 'take-on', target: ['[data-action="take-on-stop"]'], text: '**Take on** lists everything that is running or waiting. **Stop** ends it. You are asked to confirm first.', none: 'Is there no **Stop** button? Then nothing is running or waiting.' },
     ] },
-    { id: 'report', title: 'report a problem with Unfold', keywords: 'bug broken feedback issue flag wrong', steps: [
-      { page: 'now', target: ['[data-report-flag]'], text: 'Choose the flag on the page where it goes wrong. Your report says which page you were on.' },
+    { id: 'report', title: 'report a problem with Unfold', keywords: 'bug broken feedback issue flag wrong missing expect idea screenshot marker draw', steps: [
+      { page: 'now', target: ['[data-report-flag]'], text: 'Choose the flag on the page where something goes wrong or is missing. Draw round it on the screenshot and say what you expect.' },
     ] },
   ] },
   { id: 'setup', label: 'Costs and settings', guides: [
