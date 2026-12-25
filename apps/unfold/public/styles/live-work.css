@@ -118,6 +118,7 @@
 .lv-task-conditions { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0 0 0 var(--space-4); font-size: var(--text-md); overflow-wrap: anywhere; }
 .lv-task-empty { color: var(--text-subtle); }
 .lv-task-toggle { align-self: flex-start; }
+.lv-task > .asked-picture { margin: 0; }
 
 @container (max-width: 30rem) {
   .lv-task-head > .button { margin-inline-start: 0; }

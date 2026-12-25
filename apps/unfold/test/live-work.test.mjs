@@ -58,6 +58,16 @@ test('the task card comes first on the page and names the tracker, the key, the 
   assert.equal((html.match(/data-link-out="tracker"/g) ?? []).length, 1);
 });
 
+test('the marked-up screenshot a task started from shows under its text, and any other file does not', () => {
+  const input = workInputOf('running', { origin: 'tracker' });
+  const shown = files => taskCard(workView({ ...input, context: { items: files } }));
+  const html = shown([{ id: 'ctx_a1', name: 'marked-up-screenshot.png', picture: true }, { id: 'ctx_b2', name: 'requests.json' }]);
+  assert.equal((html.match(/<img /g) ?? []).length, 1);
+  assert.match(html, new RegExp(`src="/api/ploeg/work-items/${input.detail.item.id}/context/ctx_a1/picture" alt="The screenshot this task is about, with the marks drawn on it"`));
+  assert.doesNotMatch(shown([{ id: 'ctx_b2', name: 'requests.json' }]), /<img /);
+  assert.doesNotMatch(taskCard(workView({ ...input, context: null })), /<img /);
+});
+
 test('a long task folds to its first lines behind a button, a short one shows whole, and no description says so', () => {
   const long = taskOf({ descriptionMarkdown: 'A sentence about the work that keeps going. '.repeat(20) });
   assert.match(taskCard(long), /data-clamped[\s\S]*aria-expanded="false"[\s\S]*Show the whole task/);
