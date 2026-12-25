@@ -70,6 +70,13 @@ test('Unfold sends people to the GitLab the file names', () => {
   assert.equal(linked(), undefined);
 });
 
+test('everyone the identity provider lets in may use every Team of the file, without a list of people', () => {
+  const { config } = installationValues(readInstallation(changed(...threeTeams))) as { config: { ploeg: { teams: string[]; sharedTeams: string[]; userTeams?: unknown } } };
+  assert.deepEqual(config.ploeg.sharedTeams, ['delivery', 'marketing', 'support']);
+  assert.deepEqual(config.ploeg.sharedTeams, config.ploeg.teams);
+  assert.equal(config.ploeg.userTeams, undefined);
+});
+
 test('with GitLab an operator may add repositories, which Unfold allows for those they maintain; with GitHub only an administrator', () => {
   const adding = (...change: [string, string][]) => (installationValues(readInstallation(changed(...change))) as { ploeg: { config: Record<'targetRegistration' | 'connections', { requireClaims: Record<string, string[]> }> } }).ploeg.config;
   assert.deepEqual(Object.values(adding().targetRegistration.requireClaims), [['unfold-admins']]);

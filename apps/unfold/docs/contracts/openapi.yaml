@@ -10130,7 +10130,7 @@ components:
       properties:
         provider: { type: string, example: gitlab }
         oauth: { type: boolean, description: 'Whether the person links by signing in there; otherwise with a personal token.' }
-        state: { type: string, enum: [unlinked, linked, relink, unread] }
+        state: { type: string, enum: [unlinked, linked, nothing, relink, unread] }
         text: { type: string, description: 'Why the person has to link again, or why the forge could not be read; else empty.' }
     ProjectTeam:
       type: object

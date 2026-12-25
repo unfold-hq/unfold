@@ -14,7 +14,7 @@ import { backToProject, projectBackLink } from '../core/project-draft.js';
 const tokenHelp = {
   gitlab: {
     where: 'GitLab fills in the name and what the token may do. Create it there and copy it here.', placeholder: 'glpat-…',
-    gives: 'add the repositories you maintain there to a project, and to work with GitLab in Unfold as yourself.',
+    gives: 'add the repositories you maintain there to a project. Unfold asks GitLab with it which ones those are.',
     notFor: 'Agents do not need it: they have their own access.',
     kept: 'Used for your requests only, never given to an agent.',
   },

@@ -334,7 +334,8 @@ The Ploeg API Unfold reads from and acts through. Live mode requires it.
 | `ploeg.url` | string |  | Ploeg API origin or base path, without credentials, query or fragment. |
 | `ploeg.tokenEnv` | string |  | Environment variable holding Unfold's Ploeg operator consumer token; required unless demo. |
 | `ploeg.teams` | list of string (at most 50 entries) |  | Ploeg Teams Unfold's consumer may use. |
-| `ploeg.userTeams` | map of user id to list of string (at most 50 entries) |  | Ploeg Teams each Unfold user may use, by user id. |
+| `ploeg.userTeams` | map of user id to list of string (at most 50 entries) |  | Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams. |
+| `ploeg.sharedTeams` | list of string (at most 50 entries) |  | Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead. |
 | `ploeg.forgeLogins` | map of user id to string |  | Forge login of each Unfold user, by user id. |
 | `ploeg.trackerUrl` | string |  | Link to the tracker Ploeg dispatches from. |
 | `ploeg.demo` | `true` |  | Shows Ploeg's illustrative demo records; demo mode only. |

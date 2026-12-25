@@ -87,8 +87,17 @@ test('a developer is asked for their own GitLab account before they can add what
   assert.match(open(show(operator({ forges: [{ ...gitlab, href: null, accounts: [], you: at('unread', { text: 'GitLab did not answer.' }) }] }))), /GitLab did not answer[\s\S]*project-look/);
 });
 
+test('a linked developer who maintains nothing reads that, with no failure and nothing to repair', () => {
+  const nothing = operator({ forges: [{ ...gitlab, href: null, accounts: [], you: at('nothing') }] });
+  for (const options of [nothing, { ...nothing, repositories: [] }]) {
+    const html = open(show(options));
+    assert.match(html, /You maintain no repository in GitLab\. A Maintainer of the code or an administrator adds it\.[\s\S]*project-look/);
+    assert.doesNotMatch(html, /callout|project-own-account/);
+  }
+});
+
 test('a Maintainer chooses a List for the repositories they maintain, and for no other', () => {
-  assert.match(open(show(maintainer(), {}, { reached })), /You add a repository you maintain in GitLab\. Make unfold-acme a Maintainer of it there\./);
+  assert.match(open(show(maintainer(), {}, { reached })), /Not in the list\? You and unfold-acme both need to be Maintainer of it in GitLab\.[\s\S]*project-look/);
   assert.equal(openStep(draft({ repository: code }), maintainer()), 'tasks');
   assert.equal(openStep(draft({ repository: known('shop', 'acme/web-shop') }), maintainer()), 'tasks');
   assert.equal(openStep(draft({ repository: known('pay', 'acme/payroll') }), maintainer()), 'finish');

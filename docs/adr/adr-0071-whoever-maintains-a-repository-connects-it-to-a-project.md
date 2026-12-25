@@ -40,6 +40,7 @@ Chosen option: "**A. The person links their own GitLab account, and Unfold asks 
 5. **The link proves a role and does nothing else.** Unfold keeps it sealed for that person. Ploeg does the work with the group's connection as before, and an agent never gets the link. A fresh installation asks for `read_api` only.
 6. **Ploeg decides whether this is open.** Ploeg's `targetRegistration.requireClaims` names the groups that may register a repository. With only the administrators' group in it, Unfold offers nobody else to connect, and asks nobody to link. The [settings file](../how-to/install-from-one-settings-file.md) of a fresh installation with GitLab names the operators' group too.
 7. **GitHub stays with an administrator for now.** Unfold has no GitHub account link to ask with. The rule is the same for every forge; GitHub follows once there is one.
+8. **Nobody writes down user ids first.** Until now a new colleague had no Team before the installer added their Unfold user id to the configuration, which stopped a Maintainer at the first screen. `ploeg.sharedTeams` names the Teams everyone who can sign in may use, as far as their role goes, and the settings file fills it. `ploeg.userTeams` wins for the people it names, so an installation can still give somebody fewer.
 
 ### What changes in existing records
 

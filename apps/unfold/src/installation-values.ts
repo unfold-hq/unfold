@@ -94,6 +94,7 @@ export function installationValues(settings: Installation): Record<string, unkno
         url: `http://${ploegService}:${ploegPort}`,
         tokenEnv: operatorTokenEnv,
         teams: teamNames,
+        sharedTeams: teamNames,
         personTokens: { tokenUrl: exchange.url, clientId: exchange.clientId, clientSecretEnv: exchangeSecretEnv, audience: exchange.audience },
       },
       execution: { team: team.name },

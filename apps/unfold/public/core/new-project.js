@@ -91,10 +91,15 @@ function repositoryList(choices, query, reading) {
   return `${search}<div class="scope-picker"${reading ? ' aria-busy="true"' : ''}>${rows ? `<ul class="scope-list" id="project-repositories">${rows}</ul>` : nothing}${reading ? skeleton({ rows: 2 }) : ''}</div>${more}`;
 }
 
+const maintainsNothing = you => `You maintain no repository in ${nameOf(you.provider)}. A Maintainer of the code or an administrator adds it.`;
+const lookAgain = button({ id: 'project-look', label: 'Look again', icon: 'refresh', size: 'sm', variant: 'ghost', action: 'project-look' });
+
 function connectCode(options) {
   const connectable = options.forges.filter(tool => tool.href && tool.state === 'absent');
   const unlinked = own(options).find(you => you.state === 'unlinked');
   if (unlinked) return `<p>${agentsWork}</p><p>Link your own ${escape(nameOf(unlinked.provider))} account, and choose from the repositories you maintain there.</p><div class="connect-actions">${linkOwnButton(unlinked, 'primary')}</div>`;
+  const without = own(options).find(you => you.state === 'nothing');
+  if (without) return `<p>${escape(maintainsNothing(without))}</p><div class="connect-actions">${lookAgain}</div>`;
   if (!options.manage) return '<p>There is no repository here yet. Ask an administrator to connect one.</p>';
   if (!connectable.length) return '<p>This installation connects no code from the screen. The person who installed Unfold adds the repositories.</p>';
   return `<p>${agentsWork}</p><div class="connect-actions">${connectable.map(tool => leave(tool, `Connect ${tool.name}`, connectable.length === 1 ? 'primary' : 'secondary')).join('')}</div>`;
@@ -104,11 +109,11 @@ function missingOwnRepository(options) {
   const unlinked = own(options).find(you => you.state === 'unlinked');
   if (unlinked) return missing(['Not in the list?', `Link your own ${nameOf(unlinked.provider)} account, and the repositories you maintain there show up too.`], [linkOwnButton(unlinked, 'ghost')]);
   const linked = options.forges.filter(tool => tool.you?.state === 'linked');
-  if (!linked.length) return missing(['Not in the list?', 'An administrator adds it.'], []);
-  return missing([`Not in the list? You add a repository you maintain in ${connectedName(linked)}.`, ...linked.flatMap(tool => tool.accounts.slice(0, 1).map(({ account }) => `Make ${account || 'the Unfold account'} a Maintainer of it there.`))], [lookAgain]);
+  const without = own(options).find(you => you.state === 'nothing');
+  if (!linked.length) return missing(['Not in the list?', without ? maintainsNothing(without) : 'An administrator adds it.'], without ? [lookAgain] : []);
+  return missing(['Not in the list?', `You and ${andList(linked.flatMap(tool => tool.accounts.slice(0, 1).map(({ account }) => account || 'the Unfold account')))} both need to be Maintainer of it in ${connectedName(linked)}.`], [lookAgain]);
 }
 
-const lookAgain = button({ id: 'project-look', label: 'Look again', icon: 'refresh', size: 'sm', variant: 'ghost', action: 'project-look' });
 const missing = (sentences, actions) => `<div class="connect-missing"><p class="field-hint">${escape(sentences.join(' '))}</p>${actions.length ? `<div class="connect-actions">${actions.join('')}</div>` : ''}</div>`;
 
 function missingRepository(options) {

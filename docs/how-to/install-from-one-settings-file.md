@@ -104,7 +104,7 @@ Helm returns before Unfold runs. It prints the command that follows the start un
 
 Sign in at `url` as a member of the administrators' group and open **Projects › New project**. It asks where your code and your tasks are, connects them, and then says the next step until the first pull request ([how it works](../../apps/unfold/docs/browser-ui.md#projects)).
 
-Until you say which Teams they may use, only administrators can start work. After a person's first sign-in, add their Unfold user id to `config.ploeg.userTeams` in your second values file ([Set up sign-in](self-host-the-whole-stack.md#5-set-up-sign-in), step 5).
+Colleagues need nothing more than their group at your identity provider: operators start work with every Team in the file, viewers read. To give somebody fewer Teams, name those in your second values file under `config.ploeg.userTeams` with the person's Unfold user id ([Set up sign-in](self-host-the-whole-stack.md#5-set-up-sign-in), step 5).
 
 Then set up [backups](self-host-the-whole-stack.md#10-back-up) before you rely on it.
 

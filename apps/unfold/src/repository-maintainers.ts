@@ -4,10 +4,10 @@ import type { User } from './types.ts';
 
 /**
  * How a person who is no administrator stands at a forge whose repositories its Maintainers add themselves: `unlinked`
- * until they link their own account there, `linked`, `relink` when that link no longer shows what they maintain, or
+ * until they link their own account there, `linked`, `nothing` when they maintain no repository there, `relink` when that link no longer shows what they maintain, or
  * `unread` while the forge does not answer. `text` says why for the last two.
  */
-export type OwnStanding = { provider: string; oauth: boolean; state: 'unlinked' | 'linked' | 'relink' | 'unread'; text: string };
+export type OwnStanding = { provider: string; oauth: boolean; state: 'unlinked' | 'linked' | 'nothing' | 'relink' | 'unread'; text: string };
 /** A forge an administrator connected from the screen, as far as asking for its Maintainers needs it. */
 export type MaintainedForge = {
   origin: string; usable(): number; usableConnections(user: User): Promise<{ id: string }[]>; registersFor(user: User): Promise<boolean>;
@@ -43,7 +43,7 @@ export class RepositoryMaintainers {
     if (!link) return undefined;
     const at = (state: OwnStanding['state'], text = ''): OwnStanding => ({ provider: link.provider, oauth: link.oauth, state, text });
     if (!link.linked) return at('unlinked');
-    try { await this.maintained(user, forge, link); return at('linked'); }
+    try { return at((await this.maintained(user, forge, link)).length ? 'linked' : 'nothing'); }
     catch (error) {
       if (!(error instanceof LinkError)) throw error;
       return at(error.code === 'link_unreachable' ? 'unread' : 'relink', error.message);

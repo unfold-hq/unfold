@@ -144,6 +144,13 @@ test('a link GitLab no longer accepts, or that may not read projects, asks to li
   assert.equal((await op('GET', '/api/client-projects/options')).status, 200);
 });
 
+test('a linked person who maintains nothing is offered no connection to read', async t => {
+  const { op, opOnGitlab } = await workbench(t);
+  await opOnGitlab({ 'acme/website': 30 });
+  const gitlabTool = gitlabOf((await op('GET', '/api/client-projects/options')).body);
+  assert.deepEqual([gitlabTool.you.state, gitlabTool.accounts], ['nothing', []]);
+});
+
 test('someone who maintains only repositories this installation never sees reads no List names', async t => {
   const { op, list, opOnGitlab } = await workbench(t);
   await opOnGitlab({ 'op/toys': 50 });
