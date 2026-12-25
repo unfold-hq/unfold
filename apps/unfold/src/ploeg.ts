@@ -2148,10 +2148,11 @@ export class PloegClient {
   /**
    * Admits a `prepare_repository` Work Item (Ploeg ADR-0194) as that person: one Run whose only deliverable is a pull
    * request adding `AGENTS.md`, capped at `budgetUsd`. Ploeg owns its title and brief. The same `requestId` replays
-   * Ploeg's first answer, so a retried confirmation never admits a second one.
+   * Ploeg's first answer, so a retried confirmation never admits a second one. Who may prepare a repository is
+   * decided before this, by the readiness service.
    */
   async admitPrepare(user: User, admission: PloegPrepareAdmission): Promise<PloegAdmitted> {
-    if (user.role !== 'admin') throw new PloegError(403, 'forbidden', 'Only an administrator prepares a repository.');
+    if (user.role === 'viewer') throw new PloegError(403, 'forbidden', 'Viewers cannot prepare a repository.');
     this.connected(user);
     if (this.demo) throw new PloegError(409, 'ploeg_demo', 'The demo opens no readiness pull request: no Run starts and no money is spent.');
     if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(user.id)) throw new PloegError(403, 'ploeg_actor', 'Your account identity cannot be recorded by Ploeg. Ask an administrator.');

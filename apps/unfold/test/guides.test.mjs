@@ -5,7 +5,7 @@ import { createRegistry, findRoute } from '../public/core/registry.js';
 import { paletteEntries, searchPalette } from '../public/views/palette.js';
 import { views } from '../public/views/index.js';
 
-const context = (extra = {}) => ({ demo: false, admin: true, acts: true, starts: true, tracker: 'Linear', handOver: 'button', ...extra });
+const context = (extra = {}) => ({ demo: false, acts: true, starts: true, tracker: 'Linear', handOver: 'button', ...extra });
 const all = guideGroups.flatMap(group => group.guides);
 const steps = all.flatMap(guide => guide.steps.map(step => ({ guide: guide.id, ...step })));
 const idsFor = extra => guidesFor(context(extra)).flatMap(group => group.guides.map(guide => guide.id));
@@ -42,12 +42,11 @@ test('the words speak to the person: no unfilled value, no unpaired bold, nothin
 
 test('people see the guides for what they may do', () => {
   assert(idsFor().includes('connect') && idsFor().includes('start-work'));
-  assert(!idsFor({ admin: false }).includes('connect'), 'only an administrator connects code and tasks');
   assert(!idsFor({ starts: false }).includes('start-work'), 'without the Start work button there is nothing to point at');
-  assert.deepEqual(idsFor({ admin: false, acts: false, starts: false }), ['follow', 'not-started', 'report', 'costs', 'notify'], 'a viewer changes no work');
-  assert.equal(findGuide('connect', context({ admin: false })), null);
+  assert.deepEqual(idsFor({ acts: false, starts: false }), ['follow', 'not-started', 'report', 'costs', 'notify'], 'a viewer changes no work');
+  assert.equal(findGuide('connect', context({ acts: false })), null);
   assert.equal(findGuide('nothing', context()), null);
-  assert(guidesFor(context({ acts: false, admin: false })).every(group => group.guides.length), 'no empty group');
+  assert(guidesFor(context({ acts: false })).every(group => group.guides.length), 'no empty group');
 });
 
 test('handing a task over follows how the task lists of this installation work', () => {

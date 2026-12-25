@@ -1,9 +1,13 @@
 import type { AppConfig } from '../types.ts';
 import { RuntimeFailure } from '../failures.ts';
-import type { LinkContext, LinkProviderAdapter, LinkRecord } from './registry.ts';
+import type { LinkContext, LinkProviderAdapter, LinkRecord, MaintainerReads } from './registry.ts';
 import { LinkError } from './shared.ts';
 
 const refreshWindowMs = 5 * 60_000;
+const maintainerLevel = 40;
+const pageSize = 100;
+const maintainedPages = 20;
+const readTimeoutMs = 8_000;
 const settings = (config: AppConfig) => config.links?.gitlab;
 const baseUrl = (config: AppConfig) => settings(config)?.baseUrl ?? 'https://gitlab.com';
 
@@ -25,6 +29,17 @@ async function exchangeToken(context: LinkContext, url: string, params: Record<s
   return { accessToken: data.access_token, refreshToken: typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : undefined, expiresAt, scopes };
 }
 
+const renewals = new Map<string, ReturnType<typeof exchangeToken>>();
+
+/** Uses a refresh token once: GitLab refuses it the second time, so everyone who needs it at the same moment shares one answer. */
+function renewed(refreshToken: string, exchange: () => ReturnType<typeof exchangeToken>): ReturnType<typeof exchangeToken> {
+  const running = renewals.get(refreshToken);
+  if (running) return running;
+  const exchanged = exchange().finally(() => renewals.delete(refreshToken));
+  renewals.set(refreshToken, exchanged);
+  return exchanged;
+}
+
 async function profile(context: LinkContext, url: string, accessToken: string, header: 'Bearer' | 'PRIVATE-TOKEN' = 'Bearer'): Promise<{ login: string; webUrl: string }> {
   let response: Response;
   try {
@@ -37,6 +52,53 @@ async function profile(context: LinkContext, url: string, accessToken: string, h
   const webUrl = typeof data.web_url === 'string' && /^https?:\/\//.test(data.web_url) ? data.web_url.slice(0, 500) : `${url}/${data.username}`;
   return { login: data.username, webUrl };
 }
+
+const linkAgain = () => new LinkError(409, 'link_rejected', 'GitLab no longer accepts your linked account. Link it again under Linked accounts.');
+const unreachable = () => new LinkError(503, 'link_unreachable', 'GitLab did not answer, so Unfold cannot see which repositories you maintain. Try again in a minute.');
+
+/** Reads GitLab's API as the linked person, with one token for every read; a read answers undefined when GitLab shows them no such thing. */
+async function readerFor(context: LinkContext, record: LinkRecord, save: (record: LinkRecord) => void): Promise<(path: string) => Promise<unknown>> {
+  let held: Awaited<ReturnType<LinkProviderAdapter['token']>>;
+  try { held = await gitlabLinks.token(context, record, save); }
+  catch (error) { throw error instanceof RuntimeFailure && error.category !== 'connectivity' ? linkAgain() : unreachable(); }
+  if (!held) throw linkAgain();
+  const headers: Record<string, string> = { ...(held.type === 'bearer' ? { authorization: `Bearer ${held.token}` } : { 'private-token': held.token }), accept: 'application/json' };
+  return path => read(context, path, headers);
+}
+
+async function read(context: LinkContext, path: string, headers: Record<string, string>): Promise<unknown> {
+  let response: Response;
+  try { response = await context.fetch(`${baseUrl(context.config)}/api/v4/${path}`, { headers, signal: AbortSignal.timeout(readTimeoutMs), redirect: 'error' }); }
+  catch { throw unreachable(); }
+  if (response.ok) { try { return await response.json(); } catch { throw unreachable(); } }
+  await response.body?.cancel().catch(() => undefined);
+  if (response.status === 404) return undefined;
+  if (response.status === 401) throw linkAgain();
+  if (response.status === 403) throw new LinkError(409, 'link_scope', 'The GitLab token you linked may not read your projects. Link GitLab again with a token that has read_api.');
+  throw unreachable();
+}
+
+/** Reads what GitLab calls Maintainer or Owner, inherited from a group or given through a shared one included. */
+const maintainer: MaintainerReads = {
+  async all(context, record, save) {
+    const ask = await readerFor(context, record, save);
+    const found: string[] = [];
+    for (let page = 1; page <= maintainedPages; page += 1) {
+      const answer = await ask(`projects?min_access_level=${maintainerLevel}&archived=false&simple=true&order_by=id&sort=desc&per_page=${pageSize}&page=${page}`);
+      const projects = Array.isArray(answer) ? answer as { path_with_namespace?: unknown }[] : [];
+      found.push(...projects.flatMap(project => typeof project?.path_with_namespace === 'string' ? [project.path_with_namespace] : []));
+      if (projects.length < pageSize) break;
+    }
+    return found;
+  },
+  async has(context, record, save, path) {
+    const ask = await readerFor(context, record, save);
+    const person = await ask('user') as { id?: unknown } | undefined;
+    if (!Number.isSafeInteger(person?.id)) throw unreachable();
+    const member = await ask(`projects/${encodeURIComponent(path)}/members/all/${person!.id}`) as { id?: unknown; access_level?: unknown; state?: unknown } | undefined;
+    return member?.id === person!.id && typeof member?.access_level === 'number' && member.access_level >= maintainerLevel && member.state === 'active';
+  },
+};
 
 /** GitLab links: OAuth with PKCE when an application is configured, otherwise a pasted personal token. A link also clones private repositories on the GitLab host and refreshes an OAuth token five minutes before it expires. */
 export const gitlabLinks: LinkProviderAdapter = {
@@ -104,10 +166,13 @@ export const gitlabLinks: LinkProviderAdapter = {
     if (!configured.clientId) return undefined;
     if (record.expiresAt && Date.parse(record.expiresAt) - Date.now() < refreshWindowMs) {
       if (!record.refreshToken) throw new RuntimeFailure('workspace_setup', 'workspace', 'not_submitted', undefined, 'The GitLab link expired and cannot be refreshed. Link GitLab again.');
-      const refreshed = await exchangeToken(context, configured.baseUrl, { client_id: configured.clientId, grant_type: 'refresh_token', refresh_token: record.refreshToken, redirect_uri: context.redirectUri, code_verifier: record.verifier ?? '' });
+      const renewal = { client_id: configured.clientId, grant_type: 'refresh_token', refresh_token: record.refreshToken, redirect_uri: context.redirectUri, code_verifier: record.verifier ?? '' };
+      const refreshed = await renewed(record.refreshToken, () => exchangeToken(context, configured.baseUrl, renewal));
       record = { ...record, ...refreshed };
       save(record);
     }
     return { username: 'oauth2', password: record.accessToken };
   },
+  tokenPage: config => `${baseUrl(config)}/-/user_settings/personal_access_tokens?${new URLSearchParams({ name: 'Unfold', scopes: (settings(config)?.scopes ?? ['read_api']).join(',') })}`,
+  maintainer,
 };

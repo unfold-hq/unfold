@@ -5,6 +5,7 @@ import { listPicker } from './list-picker.js';
 import { andList } from './setup.js';
 import { button, callout, demoNote, skeleton } from './ui.js';
 import { capWording } from '../connections.js';
+import { linkOwnButton, nameOf, ownAccountProblem } from './own-account.js';
 
 const shownAtOnce = 50;
 const searchFrom = 9;
@@ -13,14 +14,17 @@ const agentsWork = 'Agents read your code and open pull requests there. Nothing 
 /** The accounts of every forge or tracker in `tools` that work now, each with its tool. */
 export const accountsOf = tools => tools.flatMap(tool => tool.accounts.map(account => ({ ...account, tool })));
 
-/** The steps this person answers: a List is asked only of whoever may add one. */
-export const stepsOf = options => options.manage && options.trackers.length ? ['code', 'tasks', 'finish'] : ['code', 'finish'];
+const yours = ({ choice }, options) => !choice.key || options.repositories.some(({ key, yours: mine }) => key === choice.key && mine);
+const choosesLists = ({ repository }, options) => options.manage ? options.trackers.length > 0 : Boolean(repository && yours(repository, options)) && accountsOf(options.trackers).length > 0;
+
+/** The steps this person answers: a List is asked only of whoever may send its work to the repository they chose. */
+export const stepsOf = (draft, options) => choosesLists(draft, options) ? ['code', 'tasks', 'finish'] : ['code', 'finish'];
 
 const answered = { code: draft => Boolean(draft.repository), tasks: draft => Boolean(draft.tasks), finish: () => false };
 
 /** The step that is open: the one a person opened again, else the first without an answer. */
 export function openStep(draft, options) {
-  const steps = stepsOf(options);
+  const steps = stepsOf(draft, options);
   return steps.includes(draft.open) ? draft.open : steps.find(step => !answered[step](draft)) ?? 'finish';
 }
 
@@ -38,8 +42,9 @@ const addsFromScreen = draft => Boolean(draft.list || (draft.repository && !draf
 /** The Tenants a project can go to. A repository or List added from the screen belongs to the installation's own Tenant. */
 export const tenantsFor = (draft, options) => addsFromScreen(draft) ? options.tenants.filter(tenant => tenant === options.home) : options.tenants;
 
-/** The draft with the answers that have one possibility filled in, and without a Team or Tenant that is not offered. */
-export function withOnlyChoices(draft, options) {
+/** The draft with the answers that have one possibility filled in, and without a List, Team or Tenant that is not offered. */
+export function withOnlyChoices(chosen, options) {
+  const draft = chosen.repository && !choosesLists(chosen, options) ? { ...chosen, tasks: '', list: null } : chosen;
   const teams = teamsFor(draft, options).map(team => team.id);
   const tenants = tenantsFor(draft, options);
   return { ...draft, team: teams.includes(draft.team) ? draft.team : teams.length === 1 ? teams[0] : '', tenant: tenants.includes(draft.tenant) ? draft.tenant : tenants.includes(options.home) ? options.home : tenants[0] ?? '' };
@@ -59,10 +64,14 @@ export function repositoryChoices(options, reached, named = []) {
   return [...known.sort(byName), ...others.sort((one, other) => Number(other.usable) - Number(one.usable) || byName(one, other))];
 }
 
+const connectedName = tools => andList(tools.map(tool => tool.name));
+const own = options => options.forges.flatMap(tool => tool.you ?? []);
+
 const leave = (tool, label, variant = 'secondary') => button({ label, size: 'sm', variant, href: tool.href, action: 'project-leave' });
 
 function repair(tool, what) {
   if (tool.state === 'waiting') return callout({ tone: 'attention', title: `An owner still has to approve Unfold on ${tool.name}`, body: `<p>After that you choose ${what} here.</p>` });
+  if (!tool.href) return tool.state === 'broken' ? callout({ tone: 'attention', title: `Unfold can no longer reach ${tool.name}`, body: `<p>An administrator repairs it. Until then you choose from what is here.</p>` }) : '';
   if (tool.lost?.length) return callout({ tone: 'neutral', title: `Unfold can no longer reach ${tool.name} as ${andList(tool.lost)}`, body: `<p>You can choose ${what} of your other ${tool.accounts.length === 1 ? 'account' : 'accounts'} here.</p>`, actions: leave(tool, `Repair ${tool.name}`) });
   return tool.state === 'broken' ? callout({ tone: 'attention', title: `Unfold can no longer reach ${tool.name}`, body: `<p>Repair the connection to choose ${what} from it.</p>`, actions: leave(tool, `Repair ${tool.name}`, 'primary') }) : '';
 }
@@ -84,23 +93,36 @@ function repositoryList(choices, query, reading) {
 
 function connectCode(options) {
   const connectable = options.forges.filter(tool => tool.href && tool.state === 'absent');
+  const unlinked = own(options).find(you => you.state === 'unlinked');
+  if (unlinked) return `<p>${agentsWork}</p><p>Link your own ${escape(nameOf(unlinked.provider))} account, and choose from the repositories you maintain there.</p><div class="connect-actions">${linkOwnButton(unlinked, 'primary')}</div>`;
   if (!options.manage) return '<p>There is no repository here yet. Ask an administrator to connect one.</p>';
   if (!connectable.length) return '<p>This installation connects no code from the screen. The person who installed Unfold adds the repositories.</p>';
   return `<p>${agentsWork}</p><div class="connect-actions">${connectable.map(tool => leave(tool, `Connect ${tool.name}`, connectable.length === 1 ? 'primary' : 'secondary')).join('')}</div>`;
 }
 
+function missingOwnRepository(options) {
+  const unlinked = own(options).find(you => you.state === 'unlinked');
+  if (unlinked) return missing(['Not in the list?', `Link your own ${nameOf(unlinked.provider)} account, and the repositories you maintain there show up too.`], [linkOwnButton(unlinked, 'ghost')]);
+  const linked = options.forges.filter(tool => tool.you?.state === 'linked');
+  if (!linked.length) return missing(['Not in the list?', 'An administrator adds it.'], []);
+  return missing([`Not in the list? You add a repository you maintain in ${connectedName(linked)}.`, ...linked.flatMap(tool => tool.accounts.slice(0, 1).map(({ account }) => `Make ${account || 'the Unfold account'} a Maintainer of it there.`))], [lookAgain]);
+}
+
+const lookAgain = button({ id: 'project-look', label: 'Look again', icon: 'refresh', size: 'sm', variant: 'ghost', action: 'project-look' });
+const missing = (sentences, actions) => `<div class="connect-missing"><p class="field-hint">${escape(sentences.join(' '))}</p>${actions.length ? `<div class="connect-actions">${actions.join('')}</div>` : ''}</div>`;
+
 function missingRepository(options) {
-  if (!options.manage) return '';
+  if (!options.manage) return missingOwnRepository(options);
   const connected = options.forges.filter(tool => tool.href && tool.accounts.length);
   const others = options.forges.filter(tool => tool.href && tool.state === 'absent');
   if (!connected.length && !others.length) return '';
   const access = connected.map(({ kind, name, accounts: [{ account }] }) => kind === 'gitlab' ? `Make ${account || 'the Unfold account'} a Maintainer of it in GitLab.` : `Give Unfold access to it on ${name}.`);
   const actions = [
-    ...(connected.length ? [button({ id: 'project-look', label: 'Look again', icon: 'refresh', size: 'sm', variant: 'ghost', action: 'project-look' })] : []),
+    ...(connected.length ? [lookAgain] : []),
     ...connected.filter(tool => tool.kind !== 'gitlab').map(tool => leave(tool, `Change access on ${tool.name}`, 'ghost')),
     ...others.map(tool => leave(tool, `Connect ${tool.name}`, 'ghost')),
   ];
-  return `<div class="connect-missing"><p class="field-hint">${escape(['Not in the list?', ...access].join(' '))}</p><div class="connect-actions">${actions.join('')}</div></div>`;
+  return missing(['Not in the list?', ...access], actions);
 }
 
 /**
@@ -111,7 +133,7 @@ export function repositoryPicker({ options, reached, query, named = [] }) {
   const accounts = accountsOf(options.forges);
   const reading = accounts.some(({ id }) => !reached[id]);
   const choices = repositoryChoices(options, reached, named);
-  const repairs = options.forges.map(tool => repair(tool, 'repositories')).join('');
+  const repairs = options.forges.map(tool => repair(tool, 'repositories')).join('') + own(options).map(ownAccountProblem).join('');
   if (!choices.length && !accounts.length) return repairs || connectCode(options);
   const failed = accounts.filter(({ id }) => reached[id]?.error).map(({ id, account, tool }) => callout({ tone: 'attention', title: `Unfold could not read the repositories of ${account || tool.name}`, body: `<p>${escape(reached[id].error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'project-look' }) })).join('');
   return `${repairs}${failed}${repositoryList(choices, query, reading)}${missingRepository(options)}`;
@@ -134,6 +156,7 @@ export function taskPicker({ options, picker }) {
     const taken = new Map(options.lists.filter(list => list.connection === account.id).map(list => [list.id, list.project]));
     return `${repairs}<p>Agents start on the tasks you assign to <strong>${escape(account.account || 'the Unfold member')}</strong> in this List.</p>${accountChoice(accounts, account.id)}${listPicker(picker, { top: account.tool.name, taken })}`;
   }
+  if (!options.manage) return repairs || '<p>No tracker is connected here yet. An administrator connects it once; after that you choose the List here.</p>';
   const connectable = options.trackers.filter(tool => tool.href && tool.state === 'absent');
   return repairs || (connectable.length ? `<p>Assign a task to Unfold in your tracker, and an agent starts on it.</p><div class="connect-actions">${connectable.map(tool => leave(tool, `Connect ${tool.name}`, 'primary')).join('')}</div>` : '');
 }
@@ -194,7 +217,7 @@ export function newProjectMarkup(view) {
   if (denied) return cannotMake(denied);
   if (!options) return error ? unread(error) : skeleton({ rows: 4 });
   if (!options.tenants.length) return cannotMake('Ask an operator or administrator to make one.');
-  return `${options.demo ? demoNote('A project you make here stays in this demo') : ''}<section class="card settings-card" aria-label="New project"><ol class="setup-steps">${stepsOf(options).map((step, index) => stepRow(view, step, index)).join('')}</ol></section>`;
+  return `${options.demo ? demoNote('A project you make here stays in this demo') : ''}<section class="card settings-card" aria-label="New project"><ol class="setup-steps">${stepsOf(view.draft, options).map((step, index) => stepRow(view, step, index)).join('')}</ol></section>`;
 }
 
 /**

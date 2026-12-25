@@ -1389,7 +1389,7 @@ paths:
           description: '`{links}`'
           content:
             application/json:
-              schema: { type: object, properties: { links: { type: array, items: { type: object } } } }
+              schema: { type: object, properties: { links: { type: array, items: { type: object, properties: { provider: { type: string }, state: { type: string }, tokenPage: { type: string, description: 'The page of the provider that makes a personal token, filled in with a name and the scopes Unfold asks for.' } }, additionalProperties: true } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/links/{provider}:
@@ -1787,7 +1787,7 @@ paths:
       tags: [Tasks]
       operationId: readProjectOptions
       summary: 'What a project can be made of'
-      description: 'The forges and trackers people connect from the screen with the accounts that work now, the repositories Ploeg knows, and the Teams with their spend caps. `manage` says whether the person may add repositories and Lists; without it the accounts are left out.'
+      description: 'The forges and trackers people connect from the screen with the accounts that work now, the repositories Ploeg knows, and the Teams with their spend caps. `manage` says whether the person may connect accounts and add any repository and List. Without it each forge says in `you` how the person''s own account there stands, an account is named once that is `linked`, and `yours` marks the repositories they maintain (system ADR-0071).'
       x-unfold-role: viewer
       responses:
         '200':
@@ -1803,7 +1803,7 @@ paths:
       tags: [Tasks]
       operationId: setUpClientProject
       summary: 'Make a project and connect it'
-      description: 'Registers the repository in Ploeg when it is new, makes the project and links the List to the Team. It spends nothing. A List whose repository is not ready waits on the project. A refusal before the project exists makes nothing; after it, `problem` says what did not go through and the project keeps the rest. A browser session only. An operator may use repositories Ploeg already knows; only an administrator adds a repository or a List.'
+      description: 'Registers the repository in Ploeg when it is new, makes the project and links the List to the Team. It spends nothing. A List whose repository is not ready waits on the project. A refusal before the project exists makes nothing; after it, `problem` says what did not go through and the project keeps the rest. A browser session only. An operator may use repositories Ploeg already knows. An administrator, or a Maintainer of the repository on GitLab, adds a repository or a List (system ADR-0071); 403 `team_forbidden` when a List would send work to a Team that is not theirs.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -1871,7 +1871,7 @@ paths:
       tags: [Tasks]
       operationId: updateClientProject
       summary: 'Change a Client Project'
-      description: 'Changes the fields the body names; an empty text, an empty list or null clears one. A browser session only (403 `browser_only`). `updatedAt`, when sent, must be the one the person read: 409 `project_changed` otherwise. Own work keeps its name (409 `project_own_work`). With Lists linked, only an administrator changes the Team or the repositories, neither can be cleared (409 `project_without_team`, `project_without_repository`), and Unfold links the Lists again; `problem` says why that did not go through.'
+      description: 'Changes the fields the body names; an empty text, an empty list or null clears one. A browser session only (403 `browser_only`). `updatedAt`, when sent, must be the one the person read: 409 `project_changed` otherwise. Own work keeps its name (409 `project_own_work`). With Lists linked, only an administrator, or a Maintainer of every repository involved, changes the Team or the repositories, neither can be cleared (409 `project_without_team`, `project_without_repository`), and Unfold links the Lists again; `problem` says why that did not go through.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -1941,8 +1941,8 @@ paths:
       tags: [Tasks]
       operationId: writeClientProjectGuide
       summary: 'Let an agent write AGENTS.md'
-      description: 'Confirms the spend cap of the project''s Team and the most the guide may cost (`team.guideUsd` of the project''s links) that the person was shown, and asks Ploeg for one pull request that adds AGENTS.md to a repository of the project. 409 `spend_cap_changed` when Ploeg reports another cap.'
-      x-unfold-role: admin
+      description: 'Confirms the spend cap of the project''s Team and the most the guide may cost (`team.guideUsd` of the project''s links) that the person was shown, and asks Ploeg for one pull request that adds AGENTS.md to a repository of the project. 409 `spend_cap_changed` when Ploeg reports another cap. For an administrator, or a Maintainer of that repository on GitLab.'
+      x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
       requestBody:
@@ -1972,7 +1972,7 @@ paths:
       tags: [Tasks]
       operationId: addClientProjectRepository
       summary: 'Add a repository to a project'
-      description: 'Registers the repository in Ploeg first when it is new. The Lists of the project are linked again, so their tasks may go there too.'
+      description: 'Registers the repository in Ploeg first when it is new. The Lists of the project are linked again, so their tasks may go there too. For a new repository, or a project with Lists, the person is an administrator or a Maintainer of the repositories on GitLab.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -2028,8 +2028,8 @@ paths:
       tags: [Tasks]
       operationId: addClientProjectList
       summary: 'Link a List to a project'
-      description: 'Links one List, or with an empty body the Lists that wait on the project. A List belongs to one project (409 `list_in_project`).'
-      x-unfold-role: admin
+      description: 'Links one List, or with an empty body the Lists that wait on the project. A List belongs to one project (409 `list_in_project`). For an administrator, or a Maintainer on GitLab of every repository of the project.'
+      x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
       requestBody:
@@ -2060,8 +2060,8 @@ paths:
       tags: [Tasks]
       operationId: removeClientProjectList
       summary: 'Take a List off a project'
-      description: 'Ploeg stops taking tasks from it. Nothing changes in the tracker.'
-      x-unfold-role: admin
+      description: 'Ploeg stops taking tasks from it. Nothing changes in the tracker. For an administrator, or a Maintainer on GitLab of every repository of the project.'
+      x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
       responses:
@@ -4925,8 +4925,8 @@ paths:
       tags: [Ploeg]
       operationId: listClickUpLists
       summary: 'One level of the containers a ClickUp connection Ploeg holds reaches, read through Ploeg'
-      description: 'Ploeg''s Scope read (Ploeg ADR-0196, `GET /api/v1/operator/tracker-connections/{id}/scopes`), passed on as Ploeg answers it: without `parent` the top level (ClickUp Workspaces), else the level under the `ref` of a browsable Scope (Workspace → Space → Folder or folderless List → List). Only a `bindable` Scope, a ClickUp List, can be bound. Tracker text sits under `untrusted` and is only ever shown escaped. 503 `ploeg_step_unavailable` until the pinned Ploeg release serves the read; Ploeg''s refusals pass through with their code (`permission_required` without `readTrackers`, `unknown_connection`, `capability_missing`, `not_found`, `tracker_unavailable`, `invalid_request`). Unfold never asks ClickUp itself.'
-      x-unfold-role: admin
+      description: 'Ploeg''s Scope read (Ploeg ADR-0196, `GET /api/v1/operator/tracker-connections/{id}/scopes`), passed on as Ploeg answers it: without `parent` the top level (ClickUp Workspaces), else the level under the `ref` of a browsable Scope (Workspace → Space → Folder or folderless List → List). Only a `bindable` Scope, a ClickUp List, can be bound. Tracker text sits under `untrusted` and is only ever shown escaped. 503 `ploeg_step_unavailable` until the pinned Ploeg release serves the read; Ploeg''s refusals pass through with their code (`permission_required` without `readTrackers`, `unknown_connection`, `capability_missing`, `not_found`, `tracker_unavailable`, `invalid_request`). Unfold never asks ClickUp itself. For an administrator, or someone who maintains a GitLab repository of this installation or one its connections reach: 409 `link_rejected` or `link_scope` when their own GitLab account no longer answers for them, 503 `link_unreachable` when GitLab does not.'
+      x-unfold-role: operator
       parameters:
         - { name: parent, in: query, schema: { type: string, pattern: '^[a-z][a-z_]{0,31}:[\x21-\x7e]{1,256}$' }, description: 'A listed Scope''s `ref`, such as `folder:51`.' }
         - { name: after, in: query, schema: { type: string, maxLength: 512 }, description: 'The previous answer''s `nextCursor`.' }
@@ -5502,8 +5502,8 @@ paths:
       tags: [Ploeg]
       operationId: listGitlabGrantedProjects
       summary: 'The projects a GitLab connection reaches'
-      description: 'As for GitHub: Ploeg''s `GET /api/v1/operator/forge-connections/{connection}/repositories`, with paths such as `group/subgroup/project`. 403 for someone who does not manage the Tenant.'
-      x-unfold-role: admin
+      description: 'As for GitHub: Ploeg''s `GET /api/v1/operator/forge-connections/{connection}/repositories`, with paths such as `group/subgroup/project`. An administrator gets every project; someone else gets those they maintain on GitLab themselves, read with their own linked account (system ADR-0071), and 403 without one. 409 `link_rejected` or `link_scope` when that account no longer answers for them, 503 `link_unreachable` when GitLab does not.'
+      x-unfold-role: operator
       responses:
         '200':
           description: '`{connection, repositories}`'
@@ -10018,7 +10018,18 @@ components:
         name: { type: string }
         href: { type: [string, 'null'], description: 'The page that connects it, or null when this person or this installation cannot.' }
         state: { type: string, enum: [works, waiting, broken, unknown, absent] }
-        accounts: { type: array, description: 'The accounts that work now.', items: { type: object, required: [id, account], properties: { id: { type: string }, account: { type: string } } } }
+        accounts: { type: array, description: 'The accounts that work now; empty for whoever may add nothing from them.', items: { type: object, required: [id, account], properties: { id: { type: string }, account: { type: string } } } }
+        lost: { type: array, items: { type: string }, description: 'The accounts that need a repair next to those that work.' }
+        you: { $ref: '#/components/schemas/OwnStanding' }
+    OwnStanding:
+      type: object
+      description: 'How the person''s own account at a forge stands, for someone who may add the repositories they maintain there. Left out for an administrator, for a viewer and where this installation leaves adding repositories to administrators.'
+      required: [provider, oauth, state, text]
+      properties:
+        provider: { type: string, example: gitlab }
+        oauth: { type: boolean, description: 'Whether the person links by signing in there; otherwise with a personal token.' }
+        state: { type: string, enum: [unlinked, linked, relink, unread] }
+        text: { type: string, description: 'Why the person has to link again, or why the forge could not be read; else empty.' }
     ProjectTeam:
       type: object
       required: [id]
@@ -10040,13 +10051,14 @@ components:
           type: array
           items:
             type: object
-            required: [key, name, forge, ready, projects]
+            required: [key, name, forge, ready, projects, yours]
             properties:
               key: { type: string }
               name: { type: string, example: acme/website }
               forge: { type: string }
               ready: { type: boolean }
               projects: { type: array, items: { type: string }, description: 'The names of the projects that name it.' }
+              yours: { type: boolean, description: 'Whether the person may send the work of a List to it: an administrator, or a Maintainer of it on GitLab.' }
         lists:
           type: array
           description: 'The Lists that belong to a project already; empty for whoever may not add one.'
@@ -10079,9 +10091,10 @@ components:
             list: { oneOf: [{ $ref: '#/components/schemas/ProjectListChoice' }, { type: 'null' }] }
     ProjectLinks:
       type: object
-      required: [manage, unread, repositories, lists, team]
+      required: [manage, own, unread, repositories, lists, team]
       properties:
-        manage: { type: boolean, description: 'Whether the person may add repositories and Lists to the project.' }
+        manage: { type: boolean, description: 'Whether the person may add repositories and Lists to the project: an administrator, or a Maintainer on GitLab of every repository of it.' }
+        own: { oneOf: [{ $ref: '#/components/schemas/OwnStanding' }, { type: 'null' }], description: 'How a person who may not stands at the forge of those repositories; null when they may, or when no account of theirs would change it.' }
         unread: { type: boolean, description: 'True when Ploeg did not answer which repositories it has.' }
         repositories:
           type: array

@@ -6,7 +6,6 @@ import { button } from './ui.js';
  * What a guide's words depend on.
  * @typedef {object} GuideContext
  * @property {boolean} demo
- * @property {boolean} admin
  * @property {boolean} acts Whether the person may change work, so is no viewer.
  * @property {boolean} starts Whether the person has the Start work button.
  * @property {string} tracker The name of the task tracker, for example its product name.
@@ -143,7 +142,7 @@ export const guideGroups = [
       { page: 'settings/editors', target: ['[aria-labelledby="vscode-connect-title"]', '#vscode-connect-title'], text: 'Do you use VS Code? Connect it under **Signed-in editors**. You then work with Unfold in its Agents window.', none: 'Is it not there? An administrator has to turn VS Code access on first.' },
       { page: 'settings/agent-sessions', target: ['#linked-setup'], text: 'Do you use Claude Code? Follow the steps under **Agent sessions**. Its sessions then show up in Unfold.', none: 'Your sessions are on this page.' },
     ] },
-    { id: 'connect', title: 'make a project from our code and tasks', keywords: 'setup connect install tracker repository list administrator github gitlab clickup', when: context => context.admin, steps: [
+    { id: 'connect', title: 'make a project from our code and tasks', keywords: 'setup connect install tracker repository list github gitlab clickup', when: acts, steps: [
       { page: 'projects/new', target: ['.setup-steps', '#page-title'], text: 'A project holds your code, your tasks and the Team that does the work. Unfold asks for them one at a time and connects them. After that, the page of the project says what the next step is.' },
     ] },
   ] },

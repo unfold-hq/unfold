@@ -30,7 +30,6 @@ export function guideContext() {
   const demo = mode === 'demo';
   return {
     demo,
-    admin: user?.role === 'admin',
     acts: Boolean(user) && user.role !== 'viewer',
     starts: canStartWork(),
     tracker: !demo && providers.length === 1 ? providerName(providers[0]) : 'your task tracker',

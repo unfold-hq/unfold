@@ -7,6 +7,7 @@ import type { FirstTaskLines } from './first-task.ts';
 import { onboardingClocks, type OnboardingClocks, type TenantClocks } from './onboarding-clocks.ts';
 import { connectedTools, type ConnectedTool, type ScreenTool } from './connected-tools.ts';
 import { defaultTenant } from './tenancy.ts';
+import { connects } from './tenant-scope.ts';
 import type { AppConfig, InsightEvent, User } from './types.ts';
 
 /** One onboarding step a later slice builds, with the Ploeg read route that tells whether Ploeg serves it and the release that adds it. */
@@ -109,6 +110,8 @@ type FirstTaskStages = { lines(user: User, input: { manage: boolean; fresh: bool
 type Options = { pinned?: string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines; targets?: (user: User) => Promise<PloegWorkTarget[]>; provesPeople?: boolean };
 
 const stateId = (tenant: string) => `onboarding:${tenant}`;
+/** Who may connect a repository, for someone who may not. */
+export const maintainersOnly = 'Only an administrator, or a Maintainer of the repository who linked their own account, connects it.';
 const askAdmin = 'Ask an administrator to connect this.';
 const list = (items: string[]) => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 const cap = (team: PloegTeam) => team.spendCap ? `${team.id}: ${amount(team.spendCap)}` : team.id;
@@ -194,6 +197,11 @@ export class Onboarding {
     return this.config.tenancy?.enforce !== true || (user.memberships ?? []).some(held => held.kind === 'tenant' && held.tenant === tenant && held.role === 'admin');
   }
 
+  /** Whether `user` may connect the repositories `keys` names, and the Lists whose work goes there: who {@link manages} may, and a Maintainer of every one of them (system ADR-0071). */
+  connects(user: User, keys: readonly string[]): boolean {
+    return this.manages(user) || connects(user, keys, { tenant: defaultTenant }, this.config.tenancy?.enforce === true);
+  }
+
   /** Whether the Tenant has no task source and no repository at all, configured or stored, whether or not a stored one is in use. */
   empty(): boolean { return !(this.config.repositories ?? []).length && !(this.config.taskSources ?? []).length && !this.stored.repositories().length && !this.stored.sources(); }
 
@@ -232,10 +240,11 @@ export class Onboarding {
   /**
    * Admits one step that writes to Ploeg, before anything is sent: 403 for someone who does not manage the Tenant,
    * and `503 ploeg_step_unavailable` naming the release that adds it when this Ploeg does not serve the step. It
-   * learns that from the step's read route or the pinned bundle, never by sending the write.
+   * learns that from the step's read route or the pinned bundle, never by sending the write. A step on the
+   * repositories `keys` names is also open to whoever {@link connects} them.
    */
-  async admit(user: User, id: StepId, team?: string): Promise<void> {
-    if (!this.manages(user)) throw new PloegError(403, 'forbidden', 'Only an administrator connects accounts and adds repositories and Lists.');
+  async admit(user: User, id: StepId, team?: string, keys: readonly string[] = []): Promise<void> {
+    if (!this.connects(user, keys)) throw new PloegError(403, 'forbidden', keys.length ? maintainersOnly : 'Only an administrator connects accounts.');
     await this.served(user, id);
     if (capGatedSteps.has(id)) await this.capGate(user, id, team);
   }
@@ -279,10 +288,11 @@ export class Onboarding {
   /**
    * Records that `user` confirmed a Team's spend cap, bound to the cap they were shown: `{team, usd, period}` must be
    * what Ploeg's Teams read reports now, or `409 spend_cap_changed`. `409 budget_missing` for a Team without a cap,
-   * `501 ploeg_unsupported` when this Ploeg reports no caps, `409 ploeg_demo` in the demo. Only an Admin confirms.
+   * `501 ploeg_unsupported` when this Ploeg reports no caps, `409 ploeg_demo` in the demo. An Admin confirms, and
+   * whoever {@link connects} the repositories `keys` the money is spent on.
    */
-  async confirmCap(user: User, input: unknown): Promise<CapConfirmation> {
-    if (!this.manages(user)) throw new PloegError(403, 'forbidden', 'Only an administrator confirms a Team’s spend cap.');
+  async confirmCap(user: User, input: unknown, keys: readonly string[] = []): Promise<CapConfirmation> {
+    if (!this.connects(user, keys)) throw new PloegError(403, 'forbidden', keys.length ? maintainersOnly : 'Only an administrator confirms a Team’s spend cap.');
     const data = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {};
     const team = typeof data.team === 'string' ? data.team.trim() : '';
     const period = periods.find(entry => entry === data.period);
@@ -308,6 +318,7 @@ export class Onboarding {
    * value until the step goes through, and `onboarding.step_refused` is recorded. A step holds its last refusal only.
    */
   notOptedIn(user: User, step: StepId, code: OptInRefusal): void {
+    if (code === 'person_claim_required' && !this.manages(user)) return;
     const state = this.read();
     if (state.optInRefused[step] !== code) { state.optInRefused[step] = code; this.write(state); }
     this.refused(user, step, this.pinned, code);

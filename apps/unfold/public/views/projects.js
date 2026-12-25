@@ -4,6 +4,7 @@ import { $, renderHtml, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { projectBody, projectDetail, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectTeams, projectValues } from '../core/projects.js';
+import { linkOwnAccount } from '../core/own-account.js';
 import { shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork } from './start-work.js';
@@ -234,6 +235,7 @@ export default {
     'project-remove': removeProject,
     'project-file-remove': removeFile,
     'project-guide': writeGuide,
+    'project-own-account': control => linkOwnAccount({ provider: control.dataset.provider, oauth: Boolean(control.dataset.oauth) }),
     'project-link-lists': linkLists,
     'project-check': checkAgain,
     'project-repository-remove': removeRepository,

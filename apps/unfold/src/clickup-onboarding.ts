@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { PloegError, PloegOperatorRefusal, type PloegConnections, type PloegTeam } from './ploeg.ts';
+import { PloegError, PloegOperatorRefusal, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText, type Availability, type ChecklistAction, type ChecklistLine, type OptInRefusal, type ShownRefusal, type StepId } from './onboarding.ts';
 import { findDeliveryPublisher } from './delivery-publishers/index.ts';
@@ -8,12 +8,12 @@ import type { HandOverList } from './first-task.ts';
 import { matchListStatuses, type ListStatuses } from './list-statuses.ts';
 import { findTaskProvider, type ServiceAccountGuide } from './task-providers/index.ts';
 import { apiRoot, type TaskTarget } from './tasks.ts';
-import { defaultTenant } from './tenancy.ts';
+import { defaultTenant, repositoryKey } from './tenancy.ts';
 import type { ConnectionSource, SourceBinding, TrackerConnection, TrackerConnections } from './tracker-connections.ts';
 import type { AppConfig, User } from './types.ts';
 
 /** What the onboarding needs from the checklist backbone (slice S1) and the spend-cap gate (slice S6). */
-type Steps = { manages(user: User): boolean; admit(user: User, id: StepId, team?: string): Promise<void>; notOptedIn(user: User, step: StepId, code: OptInRefusal): void; optedIn(step: StepId): void; available(user: User, id: StepId, fresh?: boolean): Promise<Availability>; unproven?(): ShownRefusal | null };
+type Steps = { manages(user: User): boolean; connects(user: User, keys: readonly string[]): boolean; admit(user: User, id: StepId, team?: string, keys?: readonly string[]): Promise<void>; notOptedIn(user: User, step: StepId, code: OptInRefusal): void; optedIn(step: StepId): void; available(user: User, id: StepId, fresh?: boolean): Promise<Availability>; unproven?(): ShownRefusal | null };
 type Reads = { connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }> };
 type Pending = { user: string; signIn: string; at: string };
 /** What identifies the signed-in Admin's own ClickUp account: its immutable user ids where Unfold knows them, and the names and email addresses it goes by. */
@@ -67,6 +67,8 @@ export class ClickUpOnboarding {
   private get connections(): TrackerConnections { return this.options.connections; }
   private now(): Date { return this.options.now?.() ?? new Date(); }
   private manage(user: User): void { if (!this.options.steps.manages(user)) throw fail(403, 'forbidden', 'Only an administrator connects ClickUp and adds Lists.'); }
+  /** Admits whoever chooses Lists: an administrator, or a Maintainer of these repositories (system ADR-0071). */
+  private admitLists(user: User, keys: readonly string[]): void { if (!this.options.steps.connects(user, keys)) throw fail(403, 'forbidden', 'Only an administrator, or a Maintainer of every repository the work goes to, adds and removes Lists.'); }
 
   /** The member guide of the ClickUp adapter's setup capability, in plain words, ending in the step this installation's method takes. */
   guide(): ClickUpView['guide'] {
@@ -295,10 +297,11 @@ export class ClickUpOnboarding {
    * ClickUp List) can be bound. Refused with `503 ploeg_step_unavailable` until the pinned Ploeg serves the read.
    */
   async lists(user: User, id: string, parent?: string, after?: string): Promise<PloegScopeLevel> {
-    this.manage(user);
+    const own = [...user.maintains ?? []];
+    this.admitLists(user, own);
     const connection = this.connection(id);
     if (parent !== undefined && !scopeRef.test(parent)) throw fail(400, 'invalid_input', 'Open a level from the list Unfold showed; its reference is kind:id.');
-    await this.options.steps.admit(user, 'read-scopes');
+    await this.options.steps.admit(user, 'read-scopes', undefined, own);
     return this.ploeg(user, 'read-scopes', () => this.options.api.scopes(user, connection.ploeg.connection, parent, after && /^[\x21-\x7e]{1,512}$/.test(after) ? after : undefined));
   }
 
@@ -314,13 +317,31 @@ export class ClickUpOnboarding {
     try { return await this.options.api.targets(user); } catch { return []; }
   }
 
+  private keysOf(repositoryIds: string[]): string[] {
+    const held = this.connections.repositoriesOf(defaultTenant);
+    return repositoryIds.map(id => { const found = held.find(repository => repository.id === id); return found ? repositoryKey(found.url) : ''; });
+  }
+
+  /** The repositories a bound List sends work to, by repository key; an empty one for a repository Unfold cannot name. */
+  private async routedKeys(user: User, source: ConnectionSource): Promise<string[]> {
+    const { default: main = '', allow = [] } = source.binding ?? {};
+    const [connections, registered] = await Promise.all([this.options.reads.connections(user, true), this.registeredTargets(user)]);
+    const targets = this.targetsOf(connections, registered);
+    return this.keysOf([source.repositoryId, ...[main, ...allow].filter(Boolean).map(key => { const target = targets.find(entry => entry.key === key); return target && this.repositoryOf(target)?.id || ''; })]);
+  }
+
+  private targetsOf(connections: PloegConnections, registered: PloegWorkTarget[]): PloegConnectionRepository[] { return [...connections.repositories, ...runtimeRepositories(registered, connections.repositories)]; }
+
+  private repositoryOf(target: PloegConnectionRepository) {
+    const path = `${target.owner}/${target.repo}`.toLowerCase();
+    return this.connections.repositoriesOf(defaultTenant).find(repository => repositoryPath(repository.url) === path && repository.baseBranch === target.baseBranch);
+  }
+
   private bindable(connections: PloegConnections, registered: PloegWorkTarget[]): { ready: BindableRepository[]; waiting: string[] } {
-    const repositories = this.connections.repositoriesOf(defaultTenant);
     const ready: BindableRepository[] = [];
     const waiting: string[] = [];
-    for (const target of [...connections.repositories, ...runtimeRepositories(registered, connections.repositories)]) {
-      const path = `${target.owner}/${target.repo}`.toLowerCase();
-      const own = repositories.find(repository => repositoryPath(repository.url) === path && repository.baseBranch === target.baseBranch);
+    for (const target of this.targetsOf(connections, registered)) {
+      const own = this.repositoryOf(target);
       if (!own) continue;
       if (target.readiness !== 'ready') { waiting.push(`${target.owner}/${target.repo}`); continue; }
       ready.push({ key: target.key, repositoryId: own.id, name: own.name, target: { forge: target.forge, owner: target.owner, repo: target.repo, baseBranch: target.baseBranch } });
@@ -336,7 +357,8 @@ export class ClickUpOnboarding {
    * `statuses` are the List's statuses its tasks move to while agents work (design D18), found by name.
    */
   async bind(user: User, input: Record<string, unknown>): Promise<{ dryRun: boolean; checks: ShownCheck[]; binding: PloegBinding | null; source?: ConnectionSource; created: boolean; statuses: ListStatuses }> {
-    this.manage(user);
+    const own = [...user.maintains ?? []];
+    this.admitLists(user, own);
     const connection = this.connection(typeof input.connection === 'string' ? input.connection : '');
     const list = input.list && typeof input.list === 'object' && !Array.isArray(input.list) ? input.list as Record<string, unknown> : {};
     const scope = typeof list.id === 'string' ? list.id.trim() : '';
@@ -344,11 +366,12 @@ export class ClickUpOnboarding {
     const defaultKey = typeof input.default === 'string' ? input.default : '';
     const allow = Array.isArray(input.allow) ? [...new Set(input.allow.filter((key): key is string => typeof key === 'string'))] : [];
     if (!listId.test(scope) || !team || team.length > 128 || !targetKey.test(defaultKey) || allow.length > 20 || allow.some(key => !targetKey.test(key))) throw fail(400, 'invalid_input', 'Send the connection, the List id, the Team, the default repository key and at most 20 further repository keys.');
-    await this.options.steps.admit(user, 'bind-lists', team);
+    await this.options.steps.admit(user, 'bind-lists', team, own);
     const [connections, registered] = await Promise.all([this.options.reads.connections(user, true), this.registeredTargets(user)]);
     const { ready, waiting } = this.bindable(connections, registered);
     const chosen = [defaultKey, ...allow].map(key => ready.find(repository => repository.key === key));
     if (chosen.some(found => !found)) throw fail(409, 'repository_not_ready', `That repository is not ready for agents yet, so the List was not added${waiting.length ? `. ${waiting.join(', ')} ${waiting.length === 1 ? 'waits' : 'wait'} until someone merges the pull request that prepares it` : ''}.`);
+    this.admitLists(user, this.keysOf(chosen.map(repository => repository!.repositoryId)));
     const name = typeof list.name === 'string' && list.name.trim() ? list.name.trim().slice(0, 100) : '';
     const named = { connection: connection.ploeg.connection, scope: { id: scope }, default: defaultKey, allow: allow.filter(key => key !== defaultKey), ...(name ? { label: name } : {}) };
     const withStatuses = (statuses: ListStatuses) => Object.keys(statuses).length ? { ...named, statuses } : named;
@@ -402,8 +425,8 @@ export class ClickUpOnboarding {
 
   /** Removes a List: its binding in Ploeg and the saved source. Ploeg answers an already removed binding with success, and a List that is already gone answers null, so a retry succeeds and records nothing twice. */
   async unbind(user: User, sourceId: string): Promise<{ removed: string | null }> {
-    this.manage(user);
     const source = this.heldSource(sourceId);
+    if (!this.options.steps.manages(user)) this.admitLists(user, source ? await this.routedKeys(user, source) : []);
     if (!source && !this.connections.sources().some(entry => entry.id === sourceId)) return { removed: null };
     if (!source) throw fail(404, 'source_not_found', 'This List no longer exists here. Reload the page to see the ones there are.');
     if (!source.binding) {

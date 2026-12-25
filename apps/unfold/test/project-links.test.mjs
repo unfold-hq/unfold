@@ -24,8 +24,27 @@ test('the guide costs money, so its step names the most it can cost and is offer
   const needs = extra => step({ repositories: [repository('needs_guide')], ...extra });
   assert.match(needs({}).text, /costs at most USD 2\.00/);
   assert.equal(needs({ manage: false }).actions, undefined);
+  assert.match(needs({ manage: false, own: null }).text, /An administrator lets an agent write it\.$/);
+  assert.match(needs({ manage: false, own: { provider: 'gitlab', oauth: false, state: 'linked', text: '' } }).text, /An administrator, or a Maintainer of the code in GitLab, lets/);
+  const unlinked = needs({ manage: false, own: { provider: 'gitlab', oauth: false, state: 'unlinked', text: '' } });
+  assert.match(`${unlinked.text} ${unlinked.actions}`, /Do you maintain this code\? Link your own GitLab account[\s\S]*data-action="project-own-account"/);
   assert.match(needs({ team: null }).actions, /project-edit/);
   assert.equal(needs({ team: { id: 'silver', spendCap: null } }).actions, undefined, 'without a cap nobody can say what it costs');
+});
+
+test('someone who may not change what a project is connected to sees no control that is refused, and how they could', () => {
+  const at = state => ({ provider: 'gitlab', oauth: false, state, text: state === 'unread' ? 'GitLab did not answer.' : '' });
+  const card = (own, linked = {}) => linksCard(project(), links({ manage: false, own, repositories: [repository('ready'), repository('ready', { key: 'api', name: 'acme/api' })], lists: [list('works')], ...linked }), true);
+  assert.doesNotMatch(card(at('linked')), /project-repository-remove|project-list-remove|\/code"|project-own-account/);
+  assert.match(card(at('linked')), /An administrator, or a Maintainer of the code in GitLab, changes this\./);
+  assert.match(card(null), /An administrator changes this\./);
+  assert.match(card(at('unlinked')), /project-own-account/);
+  assert.doesNotMatch(card(at('unlinked'), { lists: [list('waiting')] }), /project-own-account/, 'the next step asks already');
+  assert.match(card(at('unlinked'), { lists: [] }), /\/code"/, 'without a List an operator chooses from the repositories that are there');
+  assert.match(step({ manage: false, own: at('unlinked'), lists: [list('waiting')] }).actions, /project-own-account/);
+  assert.match(step({ manage: false, own: at('linked'), lists: [list('waiting')] }).actions, /start-work/, 'they can still start work themselves');
+  const unread = step({ manage: false, own: at('unread'), repositories: [repository('needs_guide')] });
+  assert.match(`${unread.text} ${unread.actions}`, /GitLab did not answer\.[\s\S]*project-check/);
 });
 
 test('what broke comes before work, and nothing is guessed when Ploeg does not answer', () => {

@@ -65,8 +65,16 @@ test('agents run the image of the Ploeg this Unfold carries, unless the file nam
 
 test('Unfold sends people to the GitLab the file names', () => {
   const linked = (...change: [string, string][]) => (installationValues(readInstallation(changed(...change))) as { config: { links?: unknown } }).config.links;
-  assert.deepEqual(linked(['github: true', 'gitlab: https://gitlab.example.org/']), { gitlab: { baseUrl: 'https://gitlab.example.org' } });
+  assert.deepEqual(linked(['github: true', 'gitlab: https://gitlab.example.org/']), { gitlab: { baseUrl: 'https://gitlab.example.org', scopes: ['read_api'] } }, 'and asks people for nothing but reading');
   assert.equal(linked(), undefined);
+});
+
+test('with GitLab an operator may add repositories, which Unfold allows for those they maintain; with GitHub only an administrator', () => {
+  const adding = (...change: [string, string][]) => (installationValues(readInstallation(changed(...change))) as { ploeg: { config: Record<'targetRegistration' | 'connections', { requireClaims: Record<string, string[]> }> } }).ploeg.config;
+  assert.deepEqual(Object.values(adding().targetRegistration.requireClaims), [['unfold-admins']]);
+  const { targetRegistration, connections } = adding(['github: true', 'gitlab: https://gitlab.example.org']);
+  assert.deepEqual(Object.values(targetRegistration.requireClaims), [['unfold-admins', 'unfold-operators']]);
+  assert.deepEqual(Object.values(connections.requireClaims), [['unfold-admins']], 'connecting an account stays with administrators');
 });
 
 test('the settings schema is a valid JSON Schema 2020-12 that ajv and the reader judge alike', () => {

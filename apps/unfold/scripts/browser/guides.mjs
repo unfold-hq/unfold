@@ -1,6 +1,6 @@
 import { guidesFor } from '../../public/core/guides.js';
 
-const demoOperator = { demo: true, admin: true, acts: true, starts: true, tracker: '', handOver: 'button' };
+const demoOperator = { demo: true, acts: true, starts: true, tracker: '', handOver: 'button' };
 
 /** How do I…: the page with every guide, a guide opened by its address, every step of every guide finding what it points at in the demo and keeping it clear of the panel, the tour on a phone, the panel following the person to the next page, surviving a reload and closing with Escape, and the tour offered on a first visit. */
 export async function run({ page, app, assert, screenshot }) {

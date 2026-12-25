@@ -200,6 +200,10 @@
   margin-top: var(--space-4);
 }
 
+.project-links-who {
+  margin-top: var(--space-4);
+}
+
 .project-links {
   display: grid;
   gap: var(--space-2);

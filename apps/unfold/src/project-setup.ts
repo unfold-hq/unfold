@@ -6,19 +6,22 @@ import type { ClientProject, ClientProjects, WaitingList } from './integration-s
 import { registeredRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import type { PrepareRecord } from './readiness-prepare.ts';
+import { LinkError } from './links.ts';
+import { maintainersOnly } from './onboarding.ts';
+import type { MaintainedForge, OwnStanding, RepositoryMaintainers } from './repository-maintainers.ts';
 import { TaskError } from './task-providers/shared.ts';
-import { defaultTenant } from './tenancy.ts';
-import type { User } from './types.ts';
+import { defaultTenant, repositoryKey } from './tenancy.ts';
+import type { Repository, User } from './types.ts';
 
 /** An account a project can take repositories or Lists from: its id and the name it goes by. */
 export type SetupAccount = { id: string; account: string };
-/** A forge or tracker the New project page offers, with the page that connects it, the accounts that work now and those that need a repair next to them. */
-export type SetupTool = { kind: string; name: string; href: string | null; state: ToolState; accounts: SetupAccount[]; lost: string[] };
-/** A repository Ploeg already knows: `ready` when agents can work in it, and the projects that name it. */
-export type SetupRepository = { key: string; name: string; forge: string; ready: boolean; projects: string[] };
+/** A forge or tracker the New project page offers, with the page that connects it, the accounts that work now and those that need a repair next to them. `you` is there only for someone who may add their own repositories of it. */
+export type SetupTool = { kind: string; name: string; href: string | null; state: ToolState; accounts: SetupAccount[]; lost: string[]; you?: OwnStanding };
+/** A repository Ploeg already knows: `ready` when agents can work in it, the projects that name it, and whether the reader may send the work of a List to it. */
+export type SetupRepository = { key: string; name: string; forge: string; ready: boolean; projects: string[]; yours: boolean };
 /** A Team a project can name, with its spend cap; null when it has none, left out when Ploeg does not say. */
 export type SetupTeam = { id: string; spendCap?: TeamSpendCap | null };
-/** What the New project page offers `user`. `manage` says whether they may add repositories and Lists; `tenants` are those they may add a project to; `lists` are those that belong to a project already. */
+/** What the New project page offers `user`. `manage` says whether they may connect accounts and add any repository and List; `tenants` are those they may add a project to; `lists` are those that belong to a project already. */
 export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; home: string; forges: SetupTool[]; trackers: SetupTool[]; repositories: SetupRepository[]; lists: { connection: string; id: string; project: string }[]; teams: SetupTeam[] };
 
 /**
@@ -29,13 +32,13 @@ export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; 
 export type RepositoryStanding = { key: string; name: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string };
 /** One List of a project: `waiting` until its repository is ready and a person links it, else how its binding fares. */
 export type ListStanding = { id: string; list: string; connection: string; name: string; member: string; repository: string; state: 'waiting' | 'works' | 'attention' | 'stopped' | 'paused'; text: string; action: ChecklistLine['action'] | null };
-/** What a project is connected to, read from Ploeg now. `guideUsd` is the most an agent of the Team may spend on writing a repository's AGENTS.md. */
-export type ProjectLinks = { manage: boolean; repositories: RepositoryStanding[]; lists: ListStanding[]; team: SetupTeam & { guideUsd?: number } | null; unread: boolean };
+/** What a project is connected to, read from Ploeg now. `manage` says whether the reader may change that: an administrator, or a Maintainer of every repository of the project; `own` is how a reader who may not stands at the forge of those repositories, where its Maintainers may change it. `guideUsd` is the most an agent of the Team may spend on writing a repository's AGENTS.md. */
+export type ProjectLinks = { manage: boolean; own: OwnStanding | null; repositories: RepositoryStanding[]; lists: ListStanding[]; team: SetupTeam & { guideUsd?: number } | null; unread: boolean };
 /** A project after a step of its setup. `problem` says why a step after the project itself did not go through; the project keeps what did. */
 export type SetupOutcome = { project: PublicProject; links: ProjectLinks; problem: { code: string; message: string } | null };
 
 /** A forge people connect from the screen, as far as a project needs it. */
-export type SetupForge = {
+export type SetupForge = Omit<MaintainedForge, 'usableConnections'> & {
   kind: string; tool(user: User): Promise<ScreenTool>; usableConnections(user: User): Promise<SetupAccount[]>;
   register(user: User, input: unknown): Promise<{ outcome: 'accepted' | 'refused'; message: string; reason: string | null; checks: { result: string; text: string }[]; target: { key: string } | null }>;
 };
@@ -48,14 +51,16 @@ export type SetupTracker = {
 };
 type Sources = {
   projects: ClientProjects;
+  repositoriesOf(tenant: string): Pick<Repository, 'url' | 'baseBranch'>[];
   sources(): { id: string; name: string; connection: string; project: string; clientProject?: string }[];
   placeSource(user: User, sourceId: string, project: ClientProject): unknown;
-  repositories: { repositories(): { id: string; tenant: string; name: string; ploeg?: { target: string } }[]; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
+  repositories: { repositories(): { id: string; key: string; tenant: string; name: string; ploeg?: { target: string } }[]; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
 };
 type Ploeg = { isDemo: boolean; connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }>; teams(user: User): Promise<PloegTeam[]> };
-type Guide = { cap(team: PloegTeam | undefined): number | null; standing(user: User, target: string): Promise<PrepareRecord | undefined>; start(user: User, input: unknown): Promise<unknown> };
-type Steps = { manages(user: User): boolean; confirmCap(user: User, input: unknown): Promise<unknown> };
-type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean> };
+type Guide = { cap(team: PloegTeam | undefined): number | null; standing(user: User, target: string): Promise<PrepareRecord | undefined>; start(user: User, input: unknown, keys?: readonly string[]): Promise<unknown> };
+type Steps = { manages(user: User): boolean; connects(user: User, keys: readonly string[]): boolean; confirmCap(user: User, input: unknown, keys?: readonly string[]): Promise<unknown> };
+type Maintainers = Pick<RepositoryMaintainers, 'standing' | 'on' | 'among' | 'withinReach'>;
+type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; maintainers: Maintainers; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean> };
 
 type ChosenRepository = { key: string } | { forge: string; connection: string; repository: string };
 type ChosenGuide = { usd: number; period: string; guideUsd?: number };
@@ -100,6 +105,7 @@ export function repositoryKeyFor(repository: string, taken: ReadonlySet<string>)
   for (let number = 2; ; number += 1) if (!taken.has(`${key}-${number}`)) return `${key}-${number}`;
 }
 
+const onlyThese = (keys: unknown[]): ChosenRepository[] => keys.filter((key): key is string => typeof key === 'string').map(key => ({ key }));
 const sameList = (one: { connection: string; id: string }, other: { connection: string; id: string }) => one.connection === other.connection && one.id === other.id;
 
 const listState = (line: ChecklistLine, paused: boolean): ListStanding['state'] => paused ? 'paused' : line.status === 'ok' ? 'works' : line.status === 'problem' || line.status === 'pending' ? 'stopped' : 'attention';
@@ -107,8 +113,9 @@ const listState = (line: ChecklistLine, paused: boolean): ListStanding['state'] 
 /**
  * Makes a Client Project and connects it in one go (system ADR-0069): the repository is registered in Ploeg when it
  * is new, the List is bound to the project's Team, and a List whose repository is not ready yet waits on the project
- * until a person links it. Every step runs through the same admission as on its own page, as the person who asked, so
- * the project adds no authority of its own.
+ * until a person links it. Every step runs through the same admission as on its own page, as the person who asked. A
+ * Maintainer of the repositories a step touches may take it as an administrator may (system ADR-0071): this is the one
+ * place that asks the forge whether they are, and each step checks the answer itself.
  */
 export class ProjectSetup {
   private readonly options: Options;
@@ -121,32 +128,61 @@ export class ProjectSetup {
     return [...repositories, ...await registeredRepositories(user, repositories, this.options.targets)];
   }
 
-  private async tools(user: User, manage: boolean, tools: (SetupForge | SetupTracker)[]): Promise<SetupTool[]> {
-    const screens = await Promise.all(tools.map(tool => tool.tool(user)));
-    const accounts = await Promise.all(tools.map(tool => manage ? tool.usableConnections(user) : []));
-    return connectedTools(screens, null).map((tool, index) => ({ kind: tool.kind, name: tool.name, href: manage ? tool.href : null, state: tool.state, accounts: accounts[index], lost: tool.lost }));
+  private async tools(user: User, manage: boolean, offered: { tool: SetupForge | SetupTracker; open: boolean; you?: OwnStanding }[]): Promise<SetupTool[]> {
+    const screens = await Promise.all(offered.map(({ tool }) => tool.tool(user)));
+    const accounts = await Promise.all(offered.map(({ tool, open }) => open ? tool.usableConnections(user) : []));
+    return connectedTools(screens, null).map((tool, index) => ({ kind: tool.kind, name: tool.name, href: manage ? tool.href : null, state: tool.state, accounts: accounts[index], lost: tool.lost, ...(offered[index].you ? { you: offered[index].you } : {}) }));
   }
+
+  private async ownRepositories(user: User): Promise<User> {
+    try { return await this.options.maintainers.withinReach(user, this.options.links.repositoriesOf(defaultTenant).map(repository => repository.url)); }
+    catch (error) { if (error instanceof LinkError || error instanceof PloegError) return user; throw error; }
+  }
+
+  private urlOf(target: PloegConnectionRepository): string | undefined {
+    const forge = this.options.forges.find(entry => entry.kind === target.forge);
+    const url = forge && `${forge.origin}/${named(target)}`;
+    return url && this.options.links.repositoriesOf(defaultTenant).some(held => held.baseBranch === target.baseBranch && repositoryKey(held.url) === repositoryKey(url)) ? url : undefined;
+  }
+
+  private keysOf(urls: (string | undefined)[]): string[] { return urls.map(url => url ? repositoryKey(url) : ''); }
+
+  /** `user` with everything they maintain on the forge `kind`, for reading what a connection an administrator made reaches (system ADR-0071). */
+  async ownOn(user: User, kind: string): Promise<User> {
+    const forge = this.options.forges.find(entry => entry.kind === kind);
+    return forge && !this.options.steps.manages(user) ? this.options.maintainers.on(user, forge) : user;
+  }
+
+  /** `user` with the repositories they maintain among those this installation works with, for choosing a List (system ADR-0071). */
+  async ownForLists(user: User): Promise<User> { return this.options.steps.manages(user) ? user : this.ownRepositories(user); }
 
   /** Everything the New project page can offer `user` before a forge or tracker is asked for its repositories or Lists. */
   async offered(user: User): Promise<SetupOptions> {
     const { ploeg, desk, trackers, steps, addsRepositories } = this.options;
     const forges = await addsRepositories() ? this.options.forges : [];
     const manage = steps.manages(user);
-    const [repositories, teams, offeredForges, offeredTrackers] = await Promise.all([this.repositories(user), manage ? ploeg.routing(user).then(answer => answer.all) : ploeg.teams(user), this.tools(user, manage, forges), this.tools(user, manage, trackers)]);
+    const standings = await Promise.all(forges.map(forge => manage ? undefined : this.options.maintainers.standing(user, forge)));
+    const person = standings.some(you => you?.state === 'linked') ? await this.ownRepositories(user) : user;
+    const connecting = manage || Boolean(person.maintains?.size);
+    const [repositories, teams, offeredForges, offeredTrackers] = await Promise.all([
+      this.repositories(user), manage ? ploeg.routing(user).then(answer => answer.all) : ploeg.teams(user),
+      this.tools(user, manage, forges.map((tool, index) => ({ tool, open: manage || standings[index]?.state === 'linked', you: standings[index] }))),
+      this.tools(user, manage, trackers.map(tool => ({ tool, open: connecting }))),
+    ]);
     const tenants = desk.list(user).filter(entry => entry.mayEdit);
     const naming = (key: string) => tenants.flatMap(entry => entry.projects).filter(project => project.targets.includes(key)).map(project => project.name);
     return {
       demo: ploeg.isDemo, manage, tenants: tenants.map(entry => entry.tenant), home: defaultTenant, forges: offeredForges, trackers: offeredTrackers,
-      repositories: repositories.map(repository => ({ key: repository.key, name: named(repository), forge: repository.forge, ready: repository.readiness === 'ready', projects: naming(repository.key) })),
-      lists: manage ? this.listsInProjects() : [],
+      repositories: repositories.map(repository => ({ key: repository.key, name: named(repository), forge: repository.forge, ready: repository.readiness === 'ready', projects: naming(repository.key), yours: steps.connects(person, this.keysOf([this.urlOf(repository)])) })),
+      lists: connecting ? this.listsInProjects(new Set(tenants.flatMap(entry => entry.projects).map(project => project.id))) : [],
       teams: teams.map(team => ({ id: team.id, ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })),
     };
   }
 
-  private listsInProjects(): SetupOptions['lists'] {
+  private listsInProjects(shown: ReadonlySet<string>): SetupOptions['lists'] {
     return this.options.links.sources().flatMap(source => {
       const project = source.clientProject ? this.projects.project(source.clientProject) : undefined;
-      return project && !project.isDefault ? [{ connection: source.connection, id: source.project, project: project.name }] : [];
+      return project && !project.isDefault ? [{ connection: source.connection, id: source.project, project: shown.has(project.id) ? project.name : 'another project' }] : [];
     });
   }
 
@@ -158,52 +194,67 @@ export class ProjectSetup {
     const chosen = repositoryChoice(input.repository);
     const list = listChoice(input.list);
     this.options.desk.admitNew(user, input);
-    if (chosen && !('key' in chosen) || list) this.admitHome(user, input.tenant);
+    const adds = chosen && !('key' in chosen) || list;
+    const person = adds ? await this.admitHome(user, input.tenant, chosen ? [chosen] : []) : user;
     if (list && !chosen) return invalid('Choose the repository the work of this List goes to.');
     if (list && !short(input.team)) return invalid('Choose the Team that does the work of this List.');
     if (list) this.admitList(list);
-    const key = chosen && await this.register(user, chosen);
+    if (list) await this.admitTeam(user, short(input.team));
+    const key = chosen && await this.register(person, chosen);
     const made = this.options.desk.create(user, { ...input, targets: key ? [key] : [] });
     const project = this.projects.project(made.id)!;
-    if (key) this.grant(user, project, key);
+    if (key) this.grant(person, project, key);
     if (list) this.projects.save({ ...project, waiting: [list] });
-    return this.outcome(user, project.id, () => this.linkWaiting(user, project.id));
+    return this.outcome(user, project.id, () => this.linkWaiting(person, project.id));
   }
 
-  /** Changes what people wrote or chose on a project. A new Team or other repositories reach the Lists that are linked already, so with Lists only an administrator changes those. */
+  /** Changes what people wrote or chose on a project. A new Team or other repositories reach the Lists that are linked already, so with Lists only an administrator, or a Maintainer of all of them, changes those. */
   async change(user: User, id: string, input: Record<string, unknown>): Promise<Pick<SetupOutcome, 'project' | 'problem'>> {
     const before = this.options.desk.editableProject(user, id);
     const team = input.team === undefined ? before.team ?? '' : short(input.team);
     const targets = input.targets === undefined ? before.targets ?? [] : input.targets;
     const reroutes = team !== (before.team ?? '') || JSON.stringify(targets) !== JSON.stringify(before.targets ?? []);
     const lists = reroutes ? await this.linkedLists(user, id) : [];
+    let person = user;
     if (lists.length) {
       if (!team) throw new TaskError(409, 'project_without_team', 'The Lists of this project need a Team. Take the Lists off first.');
       if (Array.isArray(targets) && !targets.length) throw new TaskError(409, 'project_without_repository', 'The Lists of this project need a repository. Take the Lists off first.');
-      if (!this.options.steps.manages(user)) throw new TaskError(403, 'forbidden', 'The Lists of this project send their work to its Team and repositories, so only an administrator changes those.');
+      person = await this.maintaining(user, onlyThese([...before.targets ?? [], ...Array.isArray(targets) ? targets : []]), 'The Lists of this project send their work to its Team and repositories, so only an administrator, or a Maintainer of all of them, changes those.');
+      await this.admitTeam(user, team);
     }
     this.options.desk.change(user, id, input);
-    const problem = lists.length ? await this.attempt(() => this.linkAgain(user, id, lists)) : null;
+    const problem = lists.length ? await this.attempt(() => this.linkAgain(person, id, lists)) : null;
     return { project: this.options.desk.shown(user, id), problem };
   }
 
   /** What `project` is connected to now, as `user` may see it. */
   async standing(user: User, id: string): Promise<ProjectLinks> {
     const project = this.options.desk.held(user, id);
-    const manage = this.options.steps.manages(user) && project.tenant === defaultTenant;
     const [repositories, teams, linked] = await Promise.all([
       this.repositories(user).catch(() => null), this.options.ploeg.teams(user).catch(() => null),
       Promise.all(this.options.trackers.map(tracker => tracker.projectLists(user, id))).then(answers => answers.flat()),
     ]);
-    const standings = await Promise.all((project.targets ?? []).map(key => this.repositoryStanding(user, key, repositories)));
+    const [standings, { person, own }] = await Promise.all([Promise.all((project.targets ?? []).map(key => this.repositoryStanding(user, key, repositories))), this.reader(user, project, repositories ?? [])]);
+    const manage = project.tenant === defaultTenant && this.options.steps.connects(person, this.keysOf((project.targets ?? []).map(key => this.knownUrl(key, repositories ?? []))));
     const waiting = await this.waitingLists(user, project, standings[0]);
     const team = project.team ? teams?.find(entry => entry.id === project.team) : undefined;
     const guideUsd = this.options.guide.cap(team);
     return {
-      manage, unread: repositories === null, repositories: standings,
+      manage, own: manage ? null : own, unread: repositories === null, repositories: standings,
       team: project.team ? { id: project.team, ...(team?.spendCap === undefined ? {} : { spendCap: team.spendCap }), ...(guideUsd === null ? {} : { guideUsd }) } : null,
       lists: [...linked.map(({ line, paused, ...list }) => ({ ...list, state: listState(line, paused), text: line.status === 'ok' ? '' : [line.text, line.fix].filter(Boolean).join(' '), action: line.action ?? null })), ...waiting],
     };
+  }
+
+  private async reader(user: User, project: ClientProject, known: PloegConnectionRepository[]): Promise<{ person: User; own: OwnStanding | null }> {
+    if (project.tenant !== defaultTenant || this.options.steps.manages(user)) return { person: user, own: null };
+    const urls = (project.targets ?? []).flatMap(key => this.knownUrl(key, known) ?? []);
+    const hosting = this.options.forges.filter(forge => urls.some(url => url.startsWith(`${forge.origin}/`)));
+    const standings = (await Promise.all(hosting.map(forge => this.options.maintainers.standing(user, forge)))).filter(standing => standing !== undefined);
+    const own = standings.find(standing => standing.state !== 'linked') ?? standings[0] ?? null;
+    if (own?.state !== 'linked') return { person: user, own };
+    try { return { person: await this.options.maintainers.among(user, urls), own }; }
+    catch (error) { if (error instanceof LinkError) return { person: user, own }; throw error; }
   }
 
   private async waitingLists(user: User, project: ClientProject, first: RepositoryStanding | undefined): Promise<ListStanding[]> {
@@ -230,12 +281,12 @@ export class ProjectSetup {
     const project = this.options.desk.editableProject(user, id);
     const chosen = repositoryChoice(input) ?? invalid('Choose the repository from the list.');
     const lists = await this.linkedLists(user, id);
-    if (!('key' in chosen) || lists.length) this.admitHome(user, project.tenant);
-    const key = await this.register(user, chosen);
+    const person = !('key' in chosen) || lists.length ? await this.admitHome(user, project.tenant, [chosen, ...lists.length ? onlyThese(project.targets ?? []) : []]) : user;
+    const key = await this.register(person, chosen);
     const targets = project.targets ?? [];
     if (!targets.includes(key)) this.options.desk.change(user, id, { targets: [...targets, key] });
-    this.grant(user, this.projects.project(id)!, key);
-    return this.outcome(user, id, () => this.linkAgain(user, id, lists));
+    this.grant(person, this.projects.project(id)!, key);
+    return this.outcome(user, id, () => this.linkAgain(person, id, lists));
   }
 
   /** Takes a repository off a project. It stays connected to Unfold. Refused while the project's Lists send their work there by default. */
@@ -245,36 +296,36 @@ export class ProjectSetup {
     if (!targets.includes(key)) throw new TaskError(404, 'repository_not_found', 'This project does not name that repository. Reload the page.');
     const lists = await this.linkedLists(user, id);
     if (targets[0] === key && (lists.length || project.waiting?.length)) throw new TaskError(409, 'repository_in_use', 'The Lists of this project send their work to this repository. Take the Lists off first.');
-    if (lists.length) this.admitHome(user, project.tenant);
+    const person = lists.length ? await this.admitHome(user, project.tenant, onlyThese(targets)) : user;
     this.options.desk.change(user, id, { targets: targets.filter(entry => entry !== key) });
     for (const stored of this.stored(key)) this.options.links.repositories.revoke(user, project, stored.id);
-    return this.outcome(user, id, () => this.linkAgain(user, id, lists));
+    return this.outcome(user, id, () => this.linkAgain(person, id, lists));
   }
 
   /** Links a List to a project, or the Lists that wait on it when the input names none. */
   async addList(user: User, id: string, input: Record<string, unknown>): Promise<SetupOutcome> {
     const project = this.options.desk.editableProject(user, id);
-    this.admitHome(user, project.tenant);
     const list = Object.keys(input).length ? listChoice(input) : null;
+    if (list && !project.targets?.length) throw new TaskError(409, 'project_without_repository', 'Choose the repository of this project first; the work of the List goes there.');
+    const person = await this.admitHome(user, project.tenant, onlyThese(project.targets ?? []));
     if (list) {
       this.admitList(list, id);
-      if (!project.targets?.length) throw new TaskError(409, 'project_without_repository', 'Choose the repository of this project first; the work of the List goes there.');
       if (!project.team) throw new TaskError(409, 'project_without_team', 'Choose the Team of this project first; it does the work of the List.');
       this.projects.save({ ...project, waiting: [...(project.waiting ?? []).filter(entry => !sameList(entry, list)), list] });
     }
-    return this.outcome(user, id, () => this.linkWaiting(user, id));
+    return this.outcome(user, id, () => this.linkWaiting(person, id));
   }
 
   /** Takes a List off a project: Ploeg stops taking its tasks. A List that still waits is only forgotten. */
   async removeList(user: User, id: string, listId: string): Promise<SetupOutcome> {
     const project = this.options.desk.editableProject(user, id);
-    this.admitHome(user, project.tenant);
+    const person = await this.admitHome(user, project.tenant, onlyThese(project.targets ?? []));
     const waiting = project.waiting?.find(entry => `waiting:${entry.id}` === listId);
     if (waiting) this.projects.save({ ...project, waiting: project.waiting!.filter(entry => entry !== waiting) });
     else {
       const linked = (await this.linkedLists(user, id)).find(entry => entry.source === listId);
       if (!linked) throw new TaskError(404, 'source_not_found', 'This project has no such List. Reload the page.');
-      await linked.tracker.unbind(user, linked.source);
+      await linked.tracker.unbind(person, linked.source);
     }
     return this.outcome(user, id, async () => {});
   }
@@ -282,11 +333,11 @@ export class ProjectSetup {
   /** Lets an agent write the AGENTS.md of a repository of the project, once the person confirmed the Team's spend cap and the most the guide may cost. */
   async writeGuide(user: User, id: string, input: Record<string, unknown>): Promise<SetupOutcome> {
     const project = this.options.desk.editableProject(user, id);
-    this.admitHome(user, project.tenant);
-    const guide = guideChoice(input) ?? invalid(guideInput);
     const key = short(input.repository);
+    const person = await this.admitHome(user, project.tenant, [{ key }]);
+    const guide = guideChoice(input) ?? invalid(guideInput);
     if (!project.targets?.includes(key)) throw new TaskError(404, 'repository_not_found', 'This project does not name that repository. Reload the page.');
-    await this.write(user, id, key, guide);
+    await this.write(person, id, key, guide);
     return this.outcome(user, id, async () => {});
   }
 
@@ -303,9 +354,36 @@ export class ProjectSetup {
     return { project: this.options.desk.shown(user, id), links: await this.standing(user, id), problem };
   }
 
-  private admitHome(user: User, tenant: unknown): void {
-    if (!this.options.steps.manages(user)) throw new TaskError(403, 'forbidden', 'Only an administrator adds repositories and Lists. You can use the repositories that are there.');
+  private async admitHome(user: User, tenant: unknown, chosen: ChosenRepository[]): Promise<User> {
+    const person = await this.maintaining(user, chosen, `${maintainersOnly} You can use the repositories that are there.`);
     if (tenant !== undefined && tenant !== '' && tenant !== null && tenant !== defaultTenant) throw new TaskError(409, 'project_tenant', 'Repositories and Lists added from the screen belong to the installation’s own Tenant. For this Tenant the person who installed Unfold adds them.');
+    return person;
+  }
+
+  /** Admits an administrator, or a Maintainer of every one of `chosen`, and answers the person with what their forge said of them, for the steps that follow. */
+  private async maintaining(user: User, chosen: ChosenRepository[], refusal: string): Promise<User> {
+    if (this.options.steps.manages(user)) return user;
+    const known = chosen.some(one => 'key' in one) ? await this.repositories(user) : [];
+    const urls = chosen.map(one => 'key' in one ? this.knownUrl(one.key, known) : this.newUrl(one));
+    const person = await this.options.maintainers.among(user, urls.filter(url => url !== undefined));
+    if (!this.options.steps.connects(person, this.keysOf(urls))) throw new TaskError(403, 'forbidden', refusal);
+    return person;
+  }
+
+  private knownUrl(key: string, known: PloegConnectionRepository[]): string | undefined {
+    const target = known.find(entry => entry.key === key);
+    return target && this.urlOf(target);
+  }
+
+  private newUrl({ forge: kind, repository }: { forge: string; repository: string }): string | undefined {
+    const forge = this.options.forges.find(entry => entry.kind === kind);
+    return forge && `${forge.origin}/${repository}`;
+  }
+
+  /** Refuses a Team that is not one of the person's: with a List or a guide its agents spend money. */
+  private async admitTeam(user: User, team: string): Promise<void> {
+    if (this.options.steps.manages(user) || (await this.options.ploeg.teams(user)).some(entry => entry.id === team)) return;
+    throw new TaskError(403, 'team_forbidden', 'Choose one of your Teams for this project; its agents do the work.');
   }
 
   private admitList(list: WaitingList, project = ''): void {
@@ -331,8 +409,8 @@ export class ProjectSetup {
   private stored(key: string) { return this.options.links.repositories.repositories().filter(entry => entry.tenant === defaultTenant && entry.ploeg?.target === key); }
 
   private grant(user: User, project: ClientProject, key: string): void {
-    if (project.tenant !== defaultTenant || !this.options.steps.manages(user)) return;
-    for (const stored of this.stored(key)) this.options.links.repositories.grant(user, stored.id, project);
+    if (project.tenant !== defaultTenant) return;
+    for (const stored of this.stored(key)) if (this.options.steps.connects(user, [stored.key])) this.options.links.repositories.grant(user, stored.id, project);
   }
 
   private async linkedLists(user: User, id: string): Promise<{ tracker: SetupTracker; source: string; waiting: WaitingList }[]> {
@@ -357,6 +435,7 @@ export class ProjectSetup {
     const known = await this.repositories(user);
     const ready = (key: string) => known.find(entry => entry.key === key)?.readiness === 'ready';
     if (!ready(target)) return;
+    await this.admitTeam(user, project.team);
     for (const list of project.waiting) {
       const tracker = this.options.trackers.find(entry => entry.kind === list.tracker);
       const answer = await tracker?.bind(user, { connection: list.connection, list: { id: list.id, name: list.name }, team: project.team, default: target, allow: others.filter(ready), dryRun: false });
@@ -370,8 +449,10 @@ export class ProjectSetup {
   private async write(user: User, id: string, target: string, { usd, period, guideUsd }: ChosenGuide): Promise<void> {
     const team = this.projects.project(id)?.team;
     if (!team) throw new TaskError(409, 'project_without_team', 'Choose the Team of this project first; it writes the guide.');
-    await this.options.steps.confirmCap(user, { team, usd, period });
-    await this.options.guide.start(user, { target, team, usd: guideUsd ?? await this.guideCap(user, team) ?? usd });
+    await this.admitTeam(user, team);
+    const proven = [...user.maintains ?? []];
+    await this.options.steps.confirmCap(user, { team, usd, period }, proven);
+    await this.options.guide.start(user, { target, team, usd: guideUsd ?? await this.guideCap(user, team) ?? usd }, proven);
   }
 
   private async guideCap(user: User, id: string): Promise<number | null> {

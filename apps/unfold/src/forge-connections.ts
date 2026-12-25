@@ -49,7 +49,8 @@ type PloegCalls = {
 };
 type Steps = {
   manages(user: User): boolean;
-  admit(user: User, id: StepId): Promise<void>;
+  connects(user: User, keys: readonly string[]): boolean;
+  admit(user: User, id: StepId, team?: string, keys?: readonly string[]): Promise<void>;
   available(user: User, id: StepId, fresh?: boolean): Promise<{ served: boolean | null }>;
   notOptedIn(user: User, step: StepId, code: OptInRefusal): void;
   optedIn(step: StepId): void;
@@ -126,6 +127,8 @@ export const githubRefusalTable = [
 ] as const;
 const optInStatus: Record<string, number> = { connections_not_accepted: 422, registration_not_accepted: 422, bindings_not_accepted: 422, permission_required: 403, person_claim_required: 403 };
 
+const registrarMs = 5 * 60_000;
+const keptRegistrars = 1_000;
 const optIn: ReadonlySet<string> = new Set(Object.keys(optInRefusals));
 /** The words for Ploeg's flow refusals every forge shares. */
 export const sharedFlowWords: Record<string, string> = {
@@ -210,6 +213,7 @@ export class ForgeConnections {
   protected readonly options: ForgeOptions;
   protected readonly now: () => Date;
   protected readonly forge: Forge;
+  private readonly registrars = new Map<string, { until: number; may: boolean }>();
 
   constructor(options: ForgeOptions, forge: Forge) { this.options = options; this.forge = forge; this.now = options.now ?? (() => new Date()); }
 
@@ -295,9 +299,29 @@ export class ForgeConnections {
     return this.accounts().map(entry => { const found = live.get(entry.connection); return { ...entry, state: found ? found.state : 'removed', account: found?.account ?? entry.account }; });
   }
 
-  /** The repositories a forge connection's grant reaches, as Ploeg lists them, marked where Unfold already stored one. */
+  /** The web origin the repositories of this forge live on. */
+  get origin(): string { return this.forge.origin; }
+
+  /**
+   * Whether Ploeg lets `user` register a repository, asked with an empty dry run: Ploeg checks who asks before it reads
+   * what was asked, so it answers `invalid_request` to whoever its `targetRegistration.requireClaims` admits and writes
+   * nothing. The answer is kept for five minutes per person; a Ploeg that does not answer counts as no.
+   */
+  async registersFor(user: User): Promise<boolean> {
+    const held = this.registrars.get(user.id);
+    if (held && held.until > this.now().getTime()) return held.may;
+    const may = await this.call(user, 'targets?dryRun=true', {}).then(() => false, error => error instanceof PloegOperatorRefusal ? error.code === 'invalid_request' : undefined);
+    if (may === undefined) return false;
+    if (this.registrars.size >= keptRegistrars) this.registrars.clear();
+    this.registrars.set(user.id, { until: this.now().getTime() + registrarMs, may });
+    return may;
+  }
+
+  private keyOf(repository: string): string { return repositoryKey(`${this.forge.origin}/${repository}`); }
+
+  /** The repositories a forge connection's grant reaches, as Ploeg lists them, marked where Unfold already stored one: all of them for an administrator, for anyone else those they maintain. */
   async granted(user: User, connection: string): Promise<{ connection: string; repositories: GrantedRepository[] }> {
-    if (!this.options.steps.manages(user)) throw new PloegError(403, 'forbidden', 'Only an administrator connects accounts and adds repositories and Lists.');
+    if (!this.options.steps.manages(user) && !user.maintains?.size) throw new PloegError(403, 'forbidden', 'Only an administrator, or a Maintainer of a repository who linked their own account, sees what this connection reaches.');
     if (!connectionId.test(connection)) throw new PloegError(400, 'invalid_input', `Name a ${this.forge.name} connection Ploeg holds.`);
     this.admitAddress();
     let listed: Record<string, unknown>[];
@@ -306,8 +330,8 @@ export class ForgeConnections {
     const stored = new Set(this.options.repositories.repositories().filter(entry => entry.tenant === defaultTenant).map(entry => entry.key));
     const repositories = listed.map(entry => {
       const repository = short(entry.fullName, 300);
-      return { repository, private: entry.private === true, canWrite: entry.canWrite === true, registered: entry.registered === true, key: short(entry.key, 128) || null, stored: stored.has(repositoryKey(`${this.forge.origin}/${repository}`)) };
-    }).filter(entry => this.forge.repository.test(entry.repository));
+      return { repository, private: entry.private === true, canWrite: entry.canWrite === true, registered: entry.registered === true, key: short(entry.key, 128) || null, stored: stored.has(this.keyOf(repository)) };
+    }).filter(entry => this.forge.repository.test(entry.repository) && this.options.steps.connects(user, [this.keyOf(entry.repository)]));
     return { connection, repositories };
   }
 
@@ -327,7 +351,7 @@ export class ForgeConnections {
     if (!keyPattern.test(key)) throw new PloegError(400, 'invalid_input', 'Name the repository’s key yourself, in lower case: letters, digits and . _ : - only, such as acme-shop. Tasks pick it with the label repo/<key>.');
     this.admitAddress();
     if (!dryRun && !await this.options.stored()) throw new PloegError(404, 'repositories_off', 'Adding repositories from the screen is off: turn on the repositories.stored flag.');
-    await this.options.steps.admit(user, this.forge.register);
+    await this.options.steps.admit(user, this.forge.register, undefined, [this.keyOf(repository)]);
     this.options.repositories.admitRegistration(user, `${this.forge.origin}/${repository}`);
     const body = { connection, repository, key, ...(branch ? { branch } : {}) };
     const trial = await this.attempt(user, 'targets?dryRun=true', body, true);

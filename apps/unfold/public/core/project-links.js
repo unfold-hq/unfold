@@ -2,6 +2,7 @@ import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { badge, button, card, iconButton, skeleton } from './ui.js';
 import { capWording } from '../connections.js';
+import { linkOwnButton, nameOf } from './own-account.js';
 
 const repositoryLooks = {
   ready: { tone: 'success', label: 'Ready' },
@@ -23,7 +24,8 @@ const listLooks = {
 const linkRow = ({ name, look, remove }) => `<li class="project-link"><span class="project-link-name">${escape(name)}</span>${badge({ ...look, size: 'sm' })}${remove}</li>`;
 const addLink = (label, href) => button({ label, icon: 'plus', size: 'sm', variant: 'ghost', href });
 
-function codeLinks(project, { repositories, lists }, mayEdit) {
+function codeLinks(project, { repositories, lists, manage }, mayEditProject) {
+  const mayEdit = mayEditProject && (manage || !lists.length);
   const rows = repositories.map((entry, index) => linkRow({ name: entry.name, look: repositoryLooks[entry.state], remove: mayEdit && (index || !lists.length) ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-repository-remove', data: { key: entry.key, name: entry.name } }) : '' })).join('');
   return `<h3 class="project-links-title">Code</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">Any ready repository.</p>'}${mayEdit ? addLink('Add a repository', `#projects/${project.id}/code`) : ''}`;
 }
@@ -39,19 +41,34 @@ function teamLink(project, team) {
   return `<h3 class="project-links-title">Team</h3><p class="project-link-name">${escape(project.team || 'Chosen at each start')}</p>${cap}`;
 }
 
-/** The card beside a project with its code, its Lists and its Team, each with how it fares and, for whoever may, how to change it. */
+const unlinked = own => Boolean(own) && (own.state === 'unlinked' || own.state === 'relink');
+const whoChanges = own => own ? `An administrator, or a Maintainer of the code in ${nameOf(own.provider)},` : 'An administrator';
+const nextStepAsks = links => links.repositories.some(entry => entry.state === 'needs_guide') || links.lists.some(list => list.state === 'waiting');
+
+function whoElse(links, mayEdit) {
+  if (links.manage || !mayEdit || !links.lists.length) return '';
+  return `<p class="meta project-links-who">${escape(whoChanges(links.own))} changes this.</p>${unlinked(links.own) && !nextStepAsks(links) ? linkOwnButton(links.own) : ''}`;
+}
+
+/** The card beside a project with its code, its Lists and its Team, each with how it fares and, for whoever may, how to change it; somebody else reads who can. */
 export function linksCard(project, links, mayEdit) {
   if (!links) return card({ id: 'project-links', title: 'Connected', body: skeleton({ rows: 3 }) });
-  return card({ id: 'project-links', title: 'Connected', body: `${codeLinks(project, links, mayEdit)}${taskLinks(project, links, mayEdit)}${teamLink(project, links.team)}` });
+  return card({ id: 'project-links', title: 'Connected', body: `${codeLinks(project, links, mayEdit)}${taskLinks(project, links, mayEdit)}${teamLink(project, links.team)}${whoElse(links, mayEdit)}` });
 }
 
 const checkAgain = button({ id: 'project-check', label: 'Check again', icon: 'refresh', size: 'sm', action: 'project-check' });
 const follow = (workItemId, label) => workItemId ? button({ label, variant: 'primary', href: `#work/${workItemId}` }) : checkAgain;
 
-function guideStep(entry, { manage, team }) {
+function someoneElse(own, text, mine, theirs) {
+  if (unlinked(own)) return { text: `${text} Do you maintain this code? Link your own ${nameOf(own.provider)} account, and you can ${mine}.`, actions: linkOwnButton(own, 'primary') };
+  if (own?.state === 'unread') return { text: `${text} ${own.text}`, actions: checkAgain };
+  return { text: `${text} ${whoChanges(own)} ${theirs}.` };
+}
+
+function guideStep(entry, { manage, own, team }) {
   const text = `Agents work from a short guide in the repository, a file named AGENTS.md. ${entry.name} has none yet.`;
   const title = `Get ${entry.name} ready for agents`;
-  if (!manage) return { title, text: `${text} An administrator lets an agent write it.` };
+  if (!manage) return { title, ...someoneElse(own, text, 'let an agent write it', 'lets an agent write it') };
   if (!team) return { title: 'Choose the Team', text: `${text} The Team of this project writes it.`, actions: button({ label: 'Choose a Team', variant: 'primary', action: 'project-edit' }) };
   if (!team.spendCap) return { title, text: `${text} An agent of Team ${team.id} can write it once that Team has a spending limit. The person who installed Unfold sets it.` };
   return { title, text: `${text} An agent can write it and open a pull request for you to review. It costs at most USD ${team.guideUsd.toFixed(2)}.`, actions: button({ id: 'project-guide', label: 'Let an agent write it', variant: 'primary', action: 'project-guide', data: { repository: entry.key, usd: String(team.spendCap.usd), period: team.spendCap.period, guideUsd: String(team.guideUsd) } }) };
@@ -94,6 +111,7 @@ export function nextStep({ detail: { project, mayEdit, started }, links, mayStar
   if (first && first.state !== 'ready') return repositorySteps[first.state](first, links);
   if (waiting.length && links.manage && !links.team) return { title: 'Choose the Team', text: `It does the work of ${names(waiting)}.`, actions: button({ label: 'Choose a Team', variant: 'primary', action: 'project-edit' }) };
   if (waiting.length && links.manage) return { title: `Start taking tasks from ${names(waiting)}`, text: `${first?.name ?? 'The repository'} is ready. From now on, a task you assign to ${waiting[0].member || 'the Unfold member'} starts an agent.`, actions: button({ id: 'project-link-lists', label: 'Start taking tasks', variant: 'primary', action: 'project-link-lists' }) };
+  if (waiting.length && unlinked(links.own)) return { title: `Start taking tasks from ${names(waiting)}`, ...someoneElse(links.own, `${first?.name ?? 'The repository'} is ready.`, 'start this', '') };
   const broken = links.lists.find(list => list.state === 'stopped' || list.state === 'attention');
   if (broken) return listStep(broken);
   const unready = others.find(entry => entry.state !== 'ready');

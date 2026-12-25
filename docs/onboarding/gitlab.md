@@ -8,7 +8,7 @@ verified_by: "Read docs/how-to/connect-gitlab.md, docs/how-to/review-an-agent-pr
 
 # GitLab onboarding
 
-With GitLab connected, agents clone your GitLab projects, push their branches and open merge requests there for you to review. GitLab has two separate connections: the one Ploeg pushes and opens merge requests with (the Admin sets it up once), and each person's own GitLab link, which Unfold clones with for that person's sessions.
+With GitLab connected, agents clone your GitLab projects, push their branches and open merge requests there for you to review. GitLab has two separate connections: the one Ploeg pushes and opens merge requests with (the Admin sets it up once), and each person's own GitLab link, which shows Unfold what that person maintains, so they connect their own repositories without an Admin.
 
 **Status:** GitLab is **Experimental** as a forge: Ploeg has tested its per-Run tokens only against a fake GitLab, which keeps it outside Ploeg's supported profile ([support matrix](../../apps/ploeg/docs/reference/support-matrix.md), [Connect GitLab](../how-to/connect-gitlab.md)). Creating the connection from a temporary Owner token needs Ploeg 0.2.0-rc.131 or later, the release this Unfold records for it ([ploeg-steps.json](../../apps/unfold/src/ploeg-steps.json)); the pinned Ploeg is newer, so it is offered. It was not run against a live GitLab.
 
@@ -31,24 +31,33 @@ Before you start:
 
 If the page says that GitLab cannot be connected from this screen yet, the person who installed Ploeg must allow GitLab connections first (`connections.allow`); [Diagnose a connection](../../apps/unfold/docs/operations/task-connections.md#connect-gitlab-and-register-projects) has the details.
 
-**Part 2: let people link their own GitLab account.**
+**Part 2: let Maintainers connect their own repositories.**
+
+Whoever is Maintainer of a repository on GitLab can add it to a project themselves, and let its Lists send work there ([ADR-0071](../adr/adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md)). An installation made from the [settings file](../how-to/install-from-one-settings-file.md) with GitLab allows this. Otherwise, set two things:
+
+- `links.gitlab` in Unfold's configuration, so that people can link their own account. For this alone, `links.gitlab.scopes: [read_api]` is enough.
+- The operators' group next to the administrators' group in Ploeg's `targetRegistration.requireClaims`. With only administrators there, Unfold keeps adding repositories with them.
+
+People paste a personal token, unless you let them sign in at GitLab instead:
 
 1. In GitLab, create an OAuth application with the redirect URI `https://unfold.example.org/api/links/gitlab/callback` and the scopes `read_api`, `read_repository` and `write_repository`. Untick **Confidential**: Unfold uses OAuth with PKCE and holds no client secret.
 2. In Unfold's configuration (Helm: `config.links.gitlab`), set `links.gitlab.baseUrl` to `https://gitlab.example.org` and `links.gitlab.clientId` to the application id (or `UNFOLD_GITLAB_CLIENT_ID`). Unfold's `baseUrl` must be its public address, because the redirect URI is built from it.
 
-Without `links.gitlab.clientId`, people paste a personal token instead of signing in. Without `links.gitlab` at all, **Linked accounts** shows no GitLab card. A demo installation refuses `links`. Every key is in the [configuration reference](../../apps/unfold/docs/operations/configuration.md).
+The scopes `read_repository` and `write_repository` are for Sessions that clone private repositories as the person who starts them; leave them out in both places when you do not use those. Without `links.gitlab` at all, **Linked accounts** shows no GitLab card. A demo installation refuses `links`. Every key is in the [configuration reference](../../apps/unfold/docs/operations/configuration.md).
 
 **Done when** the page lists your projects under **Repositories** without **Paused** next to them, and a developer sees a GitLab card for `gitlab.example.org` under **Settings › Linked accounts**.
 
-## Developer: link your GitLab account and review merge requests
+## Developer: connect your repository and review merge requests
 
-1. Open **Settings › Linked accounts** (`#settings/accounts`). The GitLab card shows your GitLab host and **Not linked**.
-2. Choose **Link GitLab**, sign in at GitLab and authorize the application. Back in Unfold you see "GitLab is linked to your account."
-3. No **Link GitLab** button, or you prefer a token: in GitLab open **Preferences › Access tokens**, create a token with `read_api`, `read_repository` and `write_repository`, paste it into **Personal token** (under **Use a personal token instead** when OAuth is offered) and choose **Save token**.
-4. Start sessions as usual. Unfold clones repositories on that GitLab host with your link; the agent workspace never receives it.
+You are Maintainer or Owner of the repository on GitLab, and an operator in Unfold.
+
+1. Open **Projects › New project** and choose **Link GitLab**. Sign in at GitLab and authorize the application, or choose **Make a token in GitLab**, create it there, paste it into **Personal token** and choose **Save token**. You do this once.
+2. Unfold brings you back. Choose your repository. If it is not in the list, make the GitLab account that Unfold names there Maintainer of it.
+3. Say where the tasks come from: a ClickUp List, or you start work in Unfold yourself.
+4. Name the project and choose **Create project**. Its page says the next step until agents take its tasks.
 5. When a Work Item waits for you, open it from **Now** (**Ready for your review**) and follow **Open pull request #N** to the merge request on GitLab. Check the evidence, then merge or close it on GitLab; Unfold does not merge. [Review an agent's pull request](../how-to/review-an-agent-pr.md) has the full checklist.
 
-**When it works**, the card reads **Linked**, with **Signed in as**, **Method** (**Signed in with OAuth** or **Personal token**) and, for OAuth, **Access: Renews when used**. A token link shows its expiry and **Expires soon** in its last week.
+**When it works**, the GitLab card on **Settings › Linked accounts** (`#settings/accounts`) reads **Linked**, with **Signed in as**, **Method** (**Signed in with OAuth** or **Personal token**) and, for OAuth, **Access: Renews when used**. A token link shows its expiry and **Expires soon** in its last week.
 
 **To send work back on GitLab**, put the requested changes in the ticket description, then remove the assignee and assign it again. Requesting changes in a GitLab review sends nothing back; only Forgejo reviews are read ([Send it back](../how-to/review-an-agent-pr.md#send-it-back)).
 
@@ -66,7 +75,9 @@ Without `links.gitlab.clientId`, people paste a personal token instead of signin
 | "The provider refused the exchange. For GitLab that means the application is marked Confidential…" | The OAuth application is confidential; Unfold sends no client secret | Admin: edit the application in GitLab, untick **Confidential**; then link again |
 | "The link attempt expired or was started elsewhere. Start it again from this page." | More than ten minutes passed, or you finished in another browser | Choose **Link GitLab** again in the same browser |
 | "You declined the authorization at GitLab." | You chose not to authorize | Link again and authorize |
-| "GitLab refused the linked account lookup with HTTP 401." | The pasted token is wrong, expired or lacks `read_api` | Create a new token with the three scopes and save it again |
+| "GitLab refused the linked account lookup with HTTP 401." | The pasted token is wrong, expired or lacks `read_api` | Choose **Make a token in GitLab** again and save the new one |
+| "Unfold cannot see what you maintain in GitLab" | Your token expired, was revoked, or may not read projects | Choose **Link GitLab again** |
+| "Only an administrator, or a Maintainer of the repository…" | GitLab does not give you Maintainer or Owner on it now, or this installation keeps connecting with administrators | Ask an Owner of the GitLab group for the role, or an administrator to add it |
 | "Unfold clones *repository* with your own *host* link, and your account has none…" (`link_required`) | You have no GitLab link, and the repository is cloned with it | Link GitLab under **Settings › Linked accounts**, then start again |
 | A failed session whose **What to do** says "Your *host* link exists but the clone was refused. Unlink and link *host* again…" | Your link no longer works for that repository | Unlink and link GitLab again, then try again |
 | "The GitLab link expired and cannot be refreshed. Link GitLab again." | The OAuth link has no refresh token left | Link GitLab again |
