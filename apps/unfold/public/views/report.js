@@ -96,7 +96,7 @@ function nameAndPlace(element, letters = 60) {
   const labelled = element.getAttribute('aria-labelledby')?.split(/\s+/).map(id => element.ownerDocument.getElementById(id)).filter(Boolean).map(words).join(' ');
   const field = /^(input|select|textarea)$/.test(tag) ? element.labels?.[0]?.textContent || element.getAttribute('placeholder') : '';
   const headed = parts.has(tag) ? element.querySelector(headings) : null;
-  const name = hidden ? '' : squish(element.getAttribute('aria-label') || labelled || field || element.getAttribute('title') || element.getAttribute('alt') || (headed || !landmarks.has(tag) ? words(headed ?? element) : ''), letters);
+  const name = hidden ? '' : squish(element.getAttribute('aria-label') || labelled || field || (headed || !landmarks.has(tag) ? words(headed ?? element) : '') || element.getAttribute('title') || element.getAttribute('alt'), letters);
   const region = element.parentElement?.closest('section,article,aside,dialog,[role="region"]');
   const above = region && !region.closest('[data-private]') ? region.querySelector(headings) : null;
   const heading = above && above !== headed ? squish(words(above), 40) : '';
