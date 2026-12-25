@@ -61,7 +61,7 @@ export function liveSentence(model) {
   }
   if (model.state === 'done' && !model.landed) return { head: 'Finished.', sub: 'No pull request is recorded.', tone: 'neutral' };
   if (model.state === 'done') return { head: 'Landed.', sub: `${usd(model.spend.usd)} over ${model.runs.length} Runs.`, tone: 'success' };
-  if (model.state === 'withdrawn') return { head: 'Withdrawn.', sub: 'Someone stopped this Work Item; its Runs are kept.', tone: 'neutral' };
+  if (model.state === 'withdrawn') return { head: 'Withdrawn.', sub: `${model.withdrawn} ${model.runs.length ? 'Its Runs are kept.' : ''}`.trim(), tone: 'neutral' };
   if (model.state === 'stale') return { head: 'Stopped retrying.', sub: `Ploeg gave up after ${model.lost.runs + model.lost.agentFailures} failed Runs.`, tone: 'severe' };
   const pending = model.runs.filter(run => run.status === 'pending');
   const queued = [...new Set(pending.map(run => run.role))];

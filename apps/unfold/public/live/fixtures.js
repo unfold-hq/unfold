@@ -372,7 +372,7 @@ export const scenarios = {
   withdrawn: {
     label: 'Withdrawn mid-Run',
     description: 'Someone cancelled the Work Item while the builder worked.',
-    input: () => ({ detail: { ...empty, item: item({ state: 'withdrawn', createdAt: at(-40) }), shifts: [shift('184', -35, { closedAt: at(-20), closeReason: 'withdrawn' })], runs: [run('1', '184', -34, -20, { outcome: null, summary: 'cancelled: work item withdrawn (withdrawn_by_operator)', costStatus: 'settled', usage: { inputTokens: 900000, outputTokens: 14000, costUsd: 0.09 } })] }, now: fixtureNow, allowance }),
+    input: () => ({ detail: { ...empty, item: item({ state: 'withdrawn', createdAt: at(-40) }), shifts: [shift('184', -35, { closedAt: at(-20), closeReason: 'withdrawn_by_operator' })], events: [{ id: '148', at: at(-20), action: 'work_item.withdrawn', actor: 'operator:unfold:demo-operator', actorName: 'Robin', detail: { shiftId: '184', reason: 'withdrawn_by_operator' } }], runs: [run('1', '184', -34, -20, { outcome: null, summary: 'cancelled: work item withdrawn (withdrawn_by_operator)', costStatus: 'settled', usage: { inputTokens: 900000, outputTokens: 14000, costUsd: 0.09 } })] }, now: fixtureNow, allowance }),
   },
   queued: {
     label: 'Queued, no Run yet',

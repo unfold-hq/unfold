@@ -1,5 +1,12 @@
 import { clock, cx, escape, healthWarning, span, usd } from './parts.js';
 
+const ended = new Set(['done', 'withdrawn']);
+
+function costStanding({ spend, running, state }) {
+  const settling = running ? ', settles when the Run ends' : ', not settled yet';
+  return `${ended.has(state) && !running ? '' : ' so far'}${spend.status === 'settled' ? ', settled' : settling}`;
+}
+
 /**
  * The questions people ask about a live Work Item, answered from the record. Every answer names its source:
  * `record` for facts Ploeg reported, `estimate` only when the caller passed one. Unfold never writes a guess here.
@@ -32,13 +39,13 @@ export function standingAnswers(model) {
     : model.landed ? { answer: 'It is merged; there is nothing left to review.', source: 'record' }
     : model.pullRequest && writers.length && model.state !== 'done' ? { answer: `After the agents. The pull request is open, but ${writers.join(' and ')} still ${writers.length === 1 ? 'changes' : 'change'} it. You get a notice when it waits for you.`, source: 'record' }
     : model.state === 'done' ? { answer: 'No pull request is recorded for this Work Item.', source: 'record' }
-    : model.state === 'withdrawn' ? { answer: model.pullRequest ? 'Not any more: somebody cancelled this work. Close its pull request on the forge if you do not want it.' : 'Not any more: somebody cancelled this work before it had a pull request.', source: 'record' }
+    : model.state === 'withdrawn' ? { answer: `Not any more. ${model.withdrawn} ${model.pullRequest ? 'Close its pull request on the forge if you do not want it.' : 'There was no pull request yet.'}`, source: 'record' }
     : model.state === 'needs_human' || model.state === 'stale' ? { answer: 'Not yet: the agents stopped, and they go on only after a person decided what happens next.', source: 'record' }
       : model.estimate ? { answer: `${model.estimate.text}. You get a notice when the pull request opens.`, source: 'estimate' }
         : { answer: 'Unfold has no estimate for this Team yet. You get a notice when the pull request opens; nothing is needed before then.', source: 'none' };
   list.push({ id: 'review', question: 'When do I review?', ...review });
   const held = model.spend.budgetUsd !== null ? ` The attempt’s budget is ${usd(model.spend.budgetUsd)}.` : '';
-  list.push({ id: 'cost', question: 'What does it cost?', answer: model.spend.usd === null ? `No Run reported a cost yet.${held}` : `${usd(model.spend.usd)} so far${model.spend.status === 'settled' ? ', settled' : ', settles when the Run ends'}.${held}`, source: 'record' });
+  list.push({ id: 'cost', question: 'What does it cost?', answer: model.spend.usd === null ? `No Run reported a cost yet.${held}` : `${usd(model.spend.usd)}${costStanding(model)}.${held}`, source: 'record' });
   return list;
 }
 

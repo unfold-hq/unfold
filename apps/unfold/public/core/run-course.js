@@ -87,7 +87,7 @@ function problemsOf(readings, running) {
     const level = here?.level ?? 0;
     const before = here ? earlier(readings, readings[end].at, each => levelAt(each, problem.key)) : null;
     const trend = !here ? 'gone' : !running ? 'open' : !before ? 'new' : moved(level, before);
-    return { ...problem, open: Boolean(here), level, trend, health: here?.health ?? peakHealth, reason: here?.reason ?? peakReason, to: here ? null : readings[lastIndex + 1].at };
+    return { ...problem, open: Boolean(here), level, trend, health: here?.health ?? peakHealth, reason: here ? running ? here.reason : here.said : peakReason, to: here ? null : readings[lastIndex + 1].at };
   }).filter(problem => problem.open || problem.peak >= problemFloor).sort((a, b) => Number(b.open) - Number(a.open) || b.level - a.level || b.peakAt - a.peakAt);
 }
 

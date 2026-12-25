@@ -5,6 +5,7 @@ import { waitsForForge } from '../core/connection-words.js';
 import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
 import { cancelledRun, runFailure as failureOf } from '../core/states.js';
+import { runAccount, withdrawalWords } from '../core/withdrawal.js';
 import { combineHealth, healthMeta, reportsSteps, runHealth } from '../core/run-health.js';
 import { guardSignals, policyDrift } from '../core/guard.js';
 import { tripwireChecks, tripwireHitScore, tripwireMaxScore } from '../core/tripwire.js';
@@ -269,7 +270,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
         agent: runAgent(run),
         stepless: run.state === 'running' && !reportsSteps(run, !transcriptRunId || String(run.id) === String(transcriptRunId) ? entries : []),
         authorizedUsd: isAmount(run.authorizedUsd) ? run.authorizedUsd : null, outcome: run.outcome, verdict: run.verdict || null,
-        said: String(run.solution || run.summary || '').split(/\n\s*\n/)[0].trim(),
+        said: String(run.solution || runAccount(run, detail.events) || '').split(/\n\s*\n/)[0].trim(),
         course: courses.get(String(run.id)) ?? null,
         cause: causes.get(String(run.id))?.text ?? '',
       };
@@ -340,6 +341,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     team: item.team,
     state: item.state,
     blocked: blockedSentence(item),
+    withdrawn: withdrawalWords(detail),
     unfunded: running ? '' : budgetSentence(item),
     behind: running || !roleWaitOf(item) ? null : { role: roleWaitOf(item).role, sentence: roleWaitSentence(item) },
     waitsForForge: waitsForForge(detail),
