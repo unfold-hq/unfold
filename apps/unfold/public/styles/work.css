@@ -840,6 +840,16 @@
   overflow-wrap: anywhere;
 }
 
+.work-look-paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.work-look-paths code {
+  overflow-wrap: anywhere;
+}
+
 .work-check-title {
   font-weight: var(--weight-medium);
 }

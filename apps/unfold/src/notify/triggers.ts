@@ -129,6 +129,11 @@ export function handedOffMessage(trigger: 'needs_you' | 'question' | 'review', w
   return { ...workItemMessage(trigger, { ...workItem, team: undefined }, baseUrl), title: handedHeadlines[trigger], about: 'handed_off' };
 }
 
+/** The review notice with where to look first in the change, in Unfold's own words: never a path, a diff or an agent's text. */
+export function withLookFirst(message: NotificationMessage, title: string | undefined): NotificationMessage {
+  return title ? { ...message, body: `Look first: ${title} · ${message.body}` } : message;
+}
+
 /** The notice for a tool-permission request in the person's own agent session. It never carries the tool or its arguments. */
 export function permissionMessage(sessionId: string, baseUrl?: string, requestId?: string): NotificationMessage {
   return {
