@@ -44,14 +44,17 @@ function fixture(options: { platforms?: Record<string, Platform>; demo?: boolean
 }
 
 test('an administrator hears once that a Team stopped, after it lasted, and once that it works again', async () => {
-  const { view, person, subscribe, pass, notices } = fixture();
+  const { notify, clock, view, person, subscribe, pass, notices } = fixture();
   await subscribe(person('ada'));
   await pass(2);
   assert.equal(notices.length, 0);
   view.platform = { teams: [team('bronze', 'down')] };
   await pass(3);
   assert.equal(notices.length, 0, 'three minutes have not passed since it was first seen');
-  await pass(30);
+  clock.now += minute - 20;
+  await notify.tick();
+  assert.equal(notices.length, 1, 'a timer that fires early does not cost another minute');
+  await pass(29);
   assert.deepEqual(notices.splice(0).map(({ title, message, click }) => ({ title, message, click })), [{ title: 'The agents of bronze do not start', message: 'Tickets wait, but no worker has started. Status says what to check.', click: 'https://unfold.example.org/#status' }]);
   view.platform = {};
   await pass(10);

@@ -5,8 +5,11 @@ import type { StatusReport } from '../status.ts';
 import type { TeamStarts } from '../ticket-starts.ts';
 import type { NotifyStore } from './store.ts';
 
-/** How long a problem lasts before administrators are told, and how long it stays away before they hear that it is over. */
-export const platformConfirmMs = 3 * 60_000;
+/**
+ * How long a problem lasts before administrators are told, and how long it stays away before they hear that it is over:
+ * three readings a minute apart. A little less than three minutes, so a timer that fires early does not cost a fourth.
+ */
+export const platformConfirmMs = 3 * 60_000 - 5_000;
 /** How long a Team has to stay clear of its spend cap before reaching it again is told again. */
 export const budgetSettleMs = 2 * 3_600_000;
 const restoredCursor = 'platform-restored';
