@@ -175,7 +175,7 @@ export function decisionDock(view, extras = {}) {
 }
 
 /**
- * The Roles: one seat per Role that ran, with its Runs, time, spend and how its last Run ended, the working seat
+ * The Roles: one seat per Role that ran, with the agent of its last Run, its Runs, time, spend and how its last Run ended, the working seat
  * marked live.
  * @param {object} view A `workView` result.
  * @returns {string}
@@ -183,7 +183,7 @@ export function decisionDock(view, extras = {}) {
 export function roleRoster(view) {
   if (!view.roles.length) return '<p class="lv-role-empty">No Role has run yet.</p>';
   const seats = view.roles.map(seat => {
-    const figures = [seat.writes ? 'writes' : 'reads only', `${seat.runs} ${seat.runs === 1 ? 'Run' : 'Runs'}`, span(seat.seconds), seat.costUsd === null ? '' : usd(seat.costUsd), seat.lost ? `${seat.lost} lost to infrastructure faults` : ''].filter(Boolean).map(figure => `<span class="lv-role-figure">${escape(figure)}</span>`).join(' · ');
+    const figures = [seat.agent, seat.writes ? 'writes' : 'reads only', `${seat.runs} ${seat.runs === 1 ? 'Run' : 'Runs'}`, span(seat.seconds), seat.costUsd === null ? '' : usd(seat.costUsd), seat.lost ? `${seat.lost} lost to infrastructure faults` : ''].filter(Boolean).map(figure => `<span class="lv-role-figure">${escape(figure)}</span>`).join(' · ');
     return `<li class="${cx('lv-role-seat', `is-${seat.status}`, seat.writes ? 'is-writer' : 'is-reader')}"><span class="lv-role-mark" aria-hidden="true">${escape(seat.initials)}</span><span class="lv-role-text"><span class="lv-role-role">${escape(seat.role)}</span><span class="lv-role-figures">${figures}</span></span><span class="lv-role-state">${escape(seatWords[seat.status] ?? seat.status)}</span></li>`;
   }).join('');
   return `<ol class="lv-roles" aria-label="Roles">${seats}</ol>`;

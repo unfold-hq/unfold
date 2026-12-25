@@ -5,7 +5,8 @@ import type { TeamSpendCap } from './hand-off-spend.ts';
 import { LinkedSessionError } from './linked-sessions.ts';
 import { admissionTargets, startInput } from './linked-handoff.ts';
 import { registeredRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
-import { PloegError, type PloegAdmitted, type PloegClient } from './ploeg.ts';
+import { PloegError, type PloegAdmitted, type PloegClient, type PloegTeam } from './ploeg.ts';
+import { startAgents, type StartAgents } from './start-agents.ts';
 import { permissionConfirmation, type StartPermission, type StartPermissions } from './start-permissions.ts';
 import { TaskError } from './task-providers/shared.ts';
 import type { TenantScope } from './tenant-scope.ts';
@@ -13,8 +14,8 @@ import type { User } from './types.ts';
 
 /** The Ploeg calls starting work without a tracker task needs. */
 export type StartPloeg = Pick<PloegClient, 'teams' | 'connections' | 'admitWorkItem' | 'isDemo'>;
-/** A Team a person can start work with: its Roles by name, which is not the order they work in, and its `spendCap` as Ploeg reports it, left out when Ploeg reports none of that. */
-export type StartTeam = { id: string; roles: string[]; spendCap?: TeamSpendCap | null };
+/** A Team a person can start work with: its Roles by name, which is not the order they work in, and its `spendCap` as Ploeg reports it, left out when Ploeg reports none of that. `agents` is there when the person can choose which agent does the work. */
+export type StartTeam = { id: string; roles: string[]; spendCap?: TeamSpendCap | null; agents?: StartAgents };
 /** What the Start work form offers. `message` says in plain words why there is nothing to choose, or is empty; `projects` are the Client Projects the work can start from. */
 export type StartOptions = { demo: boolean; teams: StartTeam[]; targets: { key: string; repository: string; baseBranch: string }[]; message: string; projects: StartProject[] };
 /** The admitted Work Item, and for work started from a project which of its files went along. */
@@ -53,7 +54,7 @@ export class StartWork {
     const message = !teams.length ? 'You have no Team to start work with. An administrator gives you one.'
       : !connections.supported ? 'This Ploeg cannot list its repositories, so none can be offered.'
       : !targets.length ? 'Ploeg has no ready repository to start work in. Connections shows what each one still needs.' : '';
-    return { demo: this.ploeg.isDemo, teams: teams.map(team => ({ id: team.id, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })), targets, message, projects: this.offered(user, this.projects.startable(user, ready)) };
+    return { demo: this.ploeg.isDemo, teams: teams.map(startTeam), targets, message, projects: this.offered(user, this.projects.startable(user, ready)) };
   }
 
   private offered(user: User, projects: StartProject[]): StartProject[] {
@@ -78,12 +79,13 @@ export class StartWork {
     const permission = scope === 'mcp' && !confirmation ? this.permitted(user, input) : undefined;
     if (scope !== 'browser' && !confirmation && !permission) throw new PloegError(403, 'confirmation_required', 'Starting work from an editor or an AI client needs your confirmation of what it starts.');
     const { brief, ...admission } = startInput(input, 'unfold-start');
-    const { targets, projects } = await this.options(user);
+    const { teams, targets, projects } = await this.options(user);
     if (!targets.some(target => target.key === admission.target)) throw new PloegError(404, 'unknown_target', 'Choose a repository from the list. This one is not ready in Ploeg, or you do not reach it.');
-    if (input.project === undefined || input.project === null || input.project === '') return { workItem: await this.ploeg.admitWorkItem(user, { ...admission, description: brief }) };
+    const agent = chosenAgent(teams.find(team => team.id === admission.team), input.agent);
+    if (input.project === undefined || input.project === null || input.project === '') return { workItem: await this.ploeg.admitWorkItem(user, { ...admission, ...agent, description: brief }) };
     const project = this.chosen(projects, input, admission.target);
     const description = [brief, project.gives].filter(Boolean).join('\n\n');
-    const start = { ...admission, description, ...(project.budgetUsd === null ? {} : { budgetUsd: project.budgetUsd }) };
+    const start = { ...admission, ...agent, description, ...(project.budgetUsd === null ? {} : { budgetUsd: project.budgetUsd }) };
     const workItem = await (permission ? this.startPermitted(user, start, permission) : this.ploeg.admitWorkItem(user, start)).catch(error => { throw overBudget(error, project); });
     return { workItem, projectFiles: await this.projects.started(user, project.id, workItem.id) };
   }
@@ -115,6 +117,18 @@ export class StartWork {
     if (!project.targets.includes(target)) throw new TaskError(409, 'project_target', `${project.name} does not name this repository. Choose one of its own, or start without the project.`);
     return project;
   }
+}
+
+function startTeam(team: PloegTeam): StartTeam {
+  const agents = startAgents(team);
+  return { id: team.id, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }), ...(agents ? { agents } : {}) };
+}
+
+function chosenAgent(team: StartTeam | undefined, agent: unknown): Pick<Admission, 'harness'> {
+  if (agent === undefined || agent === null || agent === '') return {};
+  const choice = team?.agents?.choices.find(entry => entry.key === agent);
+  if (!choice) throw new PloegError(404, 'unknown_agent', 'Choose an agent from the list, or leave the choice to the Team. This Team does not offer this one.');
+  return { harness: choice.key };
 }
 
 function overBudget(error: unknown, project: StartProject): unknown {

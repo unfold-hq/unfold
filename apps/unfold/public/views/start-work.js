@@ -2,13 +2,13 @@ import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
-import { chosenProject, chosenWhere, lateFiles, requestFor, startBody, startRequestId, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
+import { chosenAgent, chosenProject, chosenWhere, lateFiles, requestFor, startBody, startRequestId, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
 import { contextErrors } from '../ploeg.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 
 const whereKey = 'unfold.startWork';
-const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', files: [], request: null, started: null });
+const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: '', files: [], request: null, started: null });
 const view = { draft: emptyDraft(), kept: [], options: null, error: '', opened: 0, sending: false };
 onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], options: null, error: '', opened: view.opened + 1 }));
 
@@ -163,7 +163,8 @@ async function submit(data, form) {
 async function start(form) {
   const draft = view.draft;
   const where = chosenWhere(view.options, draft, remembered());
-  const body = startBody(draft, where, chosenProject(view.options, draft));
+  const team = view.options?.teams.find(entry => entry.id === where.team);
+  const body = startBody(draft, where, chosenProject(view.options, draft), chosenAgent(team, draft));
   const invalid = [
     fieldError(form, 'start-work-brief', body.brief ? '' : 'Say what should be done.'),
     fieldError(form, 'start-work-title', body.title || !body.brief ? '' : 'Give the work a title.'),
@@ -196,6 +197,6 @@ export default {
   id: 'start-work',
   actions: { 'start-work': openStartWork, 'start-work-retry': () => void loadOptions(), 'start-work-done-when': addDoneWhen, 'start-work-file-remove': removeFile },
   inputs: { '#start-work-brief': writeBrief, '#start-work-title': writeTitle },
-  changes: { '#start-work-project-choice': element => { pickProject(element.value); renderFacts(); }, '#start-work-team': keepWhere('team'), '#start-work-target': keepWhere('target'), '#start-work-file': addFiles },
+  changes: { '#start-work-project-choice': element => { pickProject(element.value); renderFacts(); }, '#start-work-team': keepWhere('team'), '#start-work-target': keepWhere('target'), '#start-work-agent': keepWhere('agent'), '#start-work-file': addFiles },
   forms: { 'start-work': submit },
 };

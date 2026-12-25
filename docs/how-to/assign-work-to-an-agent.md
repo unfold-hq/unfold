@@ -78,6 +78,8 @@ When the work has no ticket, an operator or administrator can start it from Unfo
 2. Say what should be done and when it is done. This text and its title are all the agents read from you, next to the repository and the files you add.
 3. Check the Team, the repository and what is left of the Team's spend cap, then choose **Start work**.
 
+When the Team allows more than one coding agent, the sheet also has **Agent**. Leave it on the Team's own, or choose another one for this work alone, for example to compare Claude Code with OpenHands on the same kind of task. The budget and the rules stay the same. A Role that may not use the agent you chose keeps its own, and the sheet says which. An administrator decides what a Team offers with [`executor.teams[].harnesses`](../../apps/ploeg/docs/reference/configuration.md) in Ploeg's chart. The page of the Work Item and the **Runs** page show which agent, and which version of it, did each Run.
+
 Ploeg queues a Work Item under your name; no task is made in the tracker. Unfold sends your files right after that. If a Run had already started, Unfold says which files it did not get; the next Run gets them.
 
 ### Write it once in a project

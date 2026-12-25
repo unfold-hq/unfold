@@ -127,8 +127,9 @@ function decisionsOf(live, { detail, session, linked, sentence }) {
 function rolesOf(live) {
   const roles = new Map();
   for (const run of live.runs) {
-    const seat = roles.get(run.role) ?? { role: run.role, initials: initial(run.role), runs: 0, lost: 0, seconds: 0, costUsd: null, writes: run.writes, status: 'done', live: false };
+    const seat = roles.get(run.role) ?? { role: run.role, agent: '', initials: initial(run.role), runs: 0, lost: 0, seconds: 0, costUsd: null, writes: run.writes, status: 'done', live: false };
     seat.runs += 1;
+    if (run.agent) seat.agent = run.agent;
     if (run.machine) seat.lost += 1;
     seat.seconds += run.seconds;
     if (run.costUsd !== null) seat.costUsd = (seat.costUsd ?? 0) + run.costUsd;
