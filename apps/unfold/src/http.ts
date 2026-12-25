@@ -429,6 +429,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const themes = new CardThemes(store, config);
   const cardArt = new CardArtGenerator(config);
   const upkeep = new StoreUpkeep(store, errors);
+  const testedPloeg = pinnedRelease();
   const backups = new Backups({ store, settings: config.backup, dataDir: config.dataDir, version: applicationVersion, storeKey: storeKeyFromEnvironment() });
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
   const onboarding = new Onboarding({ store, ploeg, config, insight, targets, provesPeople: Boolean(proof), stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
@@ -1048,7 +1049,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         const statusNote = path.match(/^\/api\/status\/notes\/([0-9a-f-]{36})\/resolve$/);
         if (method === 'POST' && statusNote) return json(res, 200, sanitize(status.resolveNote(user, statusNote[1])));
         if (method === 'GET' && path === '/api/changelog') return json(res, 200, { version: applicationVersion, ...changelog() });
-        if (method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok', mode: config.mode, version: applicationVersion, releasedAt: applicationReleasedAt, startedAt: applicationStartedAt, runtimes: runtimeKinds, litellm: Boolean(config.litellm), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined, workspaceBackend: config.mode === 'demo' ? 'demo' : config.runtime.backend, workspaceBackends: placements(config).map(item => item.id), ...(user.role === 'admin' && config.mode === 'live' ? { backup: backups.standing() } : {}) });
+        if (method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok', mode: config.mode, version: applicationVersion, ploeg: ploegCompatibility ? { version: 'ploeg' in ploegCompatibility.status ? ploegCompatibility.status.ploeg : null, testedWith: testedPloeg } : undefined, releasedAt: applicationReleasedAt, startedAt: applicationStartedAt, runtimes: runtimeKinds, litellm: Boolean(config.litellm), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined, workspaceBackend: config.mode === 'demo' ? 'demo' : config.runtime.backend, workspaceBackends: placements(config).map(item => item.id), ...(user.role === 'admin' && config.mode === 'live' ? { backup: backups.standing() } : {}) });
         if (method === 'GET' && path === '/api/mcp-servers') return json(res, 200, { servers: config.mcpServers?.ploeg ? [{ id: 'ploeg', label: 'Ploeg', type: 'http', url: config.mcpServers.ploeg.url, oauth: { clientId: config.mcpServers.ploeg.clientId } }] : [] });
         const agentHostToken = path.match(/^\/api\/agent-host\/tokens\/([0-9a-f]{64})$/);
         const agentsWindowLink = path.match(/^\/api\/agent-host\/(sessions|work-items)\/([^/]{1,100})\/link$/);
