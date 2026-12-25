@@ -144,6 +144,7 @@
       {"entries": "POST /api/ploeg/work-items/{workItemId}/evolved", "step": "learn.look-back.link-bug"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/card", "step": "learn.look-back.run-card"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/value-stream", "step": "learn.look-back.run-card"},
+      {"entries": "GET /api/ploeg/work-items/{workItemId}/look-first", "step": "decide.judge.evidence"},
       {"entries": "GET /api/ploeg/work-items*", "step": "decide.judge.open-now"},
       {"entries": "GET /api/ploeg/economics", "step": "money.see-costs.economics"},
       {"entries": "GET /api/ploeg/deliveries", "step": "money.see-costs.economics"},

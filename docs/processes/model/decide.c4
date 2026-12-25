@@ -21,10 +21,11 @@ model {
       }
 
       evidence = step 'Read what was checked' {
-        description 'One page shows the ticket, findings and answers, checks, cost and the account of the writer.'
+        description 'One page shows where to look first in the change, the ticket, findings and answers, checks, cost and the account of the writer.'
         metadata {
           certainty 'implemented'
-          source 'unfold:apps/unfold/src/ploeg.ts#detail'
+          source ['unfold:apps/unfold/src/ploeg.ts#detail', 'unfold:apps/unfold/src/review/look-first.ts#lookFirst']
+          test 'unfold:apps/unfold/test/look-first.test.ts#"the open pull request is read with the rules of its repository"'
           changes-with 'work.unified'
         }
       }

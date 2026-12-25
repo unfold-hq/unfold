@@ -35,6 +35,8 @@ export interface DeliveryPublisherAdapter {
   acceptsRepository(url: string): boolean;
   /** The request that answers which account `token` belongs to, on the forge a person opens at `address`. */
   accountRequest(address: string, token: string): AccountRequest;
+  /** The address of one changed file on the page of a pull request, or null when `pullRequestUrl` is no pull request address. */
+  changedFileUrl(pullRequestUrl: string, path: string): string | null;
   create(config: PublisherConfig, options?: { plainHttp?: boolean }): DeliveryPublisher;
 }
 
