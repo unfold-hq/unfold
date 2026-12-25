@@ -178,7 +178,7 @@ test('what somebody marked urgent in the tracker comes first and says so', () =>
   assert.deepEqual(byWaitingSince(rows).map(entry => entry.id), ['urgent', 'new']);
   const html = nowMarkup(view({ data: { ...nowData(), waiting: rows.map(entry => ({ ...entry, title: `Item ${entry.id}` })) } }), options, nowAt);
   assert(html.indexOf('id="now-row-w-urgent"') < html.indexOf('id="now-row-w-new"'), 'a newer Work Item does not push it down');
-  assert.equal([...html.matchAll(/<span class="chip" data-tone="severe" title="Someone set this priority in [^"]+"><span>Urgent<\/span><\/span>/g)].length, 1, 'high is not urgent');
+  assert.equal([...html.matchAll(/<span class="chip" data-tone="severe" title="Priority set in [^"]+"><span>Urgent<\/span><\/span>/g)].length, 1, 'high is not urgent');
 });
 
 test('every moment is a time element, and a running Run shows its elapsed time as a duration', () => {

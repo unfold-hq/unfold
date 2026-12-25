@@ -53,7 +53,7 @@ import { budgetAdvice, budgetSentence } from './core/budget-wait.js';
 import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 import { heldWorkMarkup } from './core/broken-connection.js';
 import { waitsForForge } from './core/connection-words.js';
-import { priorityWord, urgentChip, urgentFirst } from './core/urgency.js';
+import { prioritySource, priorityWord, urgentChip, urgentFirst } from './core/urgency.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -1445,7 +1445,7 @@ function technicalMarkup(detail, model) {
     ['Tracker', `${escape(trackerName(item.provider) || item.provider || '—')} · <span class="mono">${escape(item.externalId || '—')}</span>`],
     ['Revision', item.revision ? `<span class="mono">${escape(item.revision)}</span>` : null],
     ['Team', escape(item.team)],
-    ['Priority', priorityWord(item) ? `${escape(priorityWord(item))} <span class="subtle">(set in ${escape(trackerOr(item.provider))})</span>` : null],
+    ['Priority', priorityWord(item) ? `${escape(priorityWord(item))}${prioritySource(item) ? ` <span class="subtle">(${escape(prioritySource(item))})</span>` : ''}` : null],
     ['Repository', item.target ? `${escape(item.target.forge)} · ${escape(repoName(item.target))} → ${escape(item.target.baseBranch)}` : item.provider === 'manual' ? 'Registered in a Unfold session' : '<span class="subtle">Not routed</span>'],
     ['Branch', shift?.branch || branches.length ? `<span class="mono">${escape(shift?.branch || branches.join(', '))}</span>` : null],
     ['Attempts', `${escape(item.attempts ?? '—')} agent · ${escape(item.infraFailures ?? '—')} infrastructure`],

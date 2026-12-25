@@ -1,3 +1,4 @@
+import { heldByTracker } from './terms.js';
 import { trackerOf, trackerOr } from './trackers.js';
 
 const urgentRank = 4;
@@ -20,9 +21,13 @@ export const isUrgent = item => ranked(item?.priority) && item.priority >= urgen
 /** Sorts urgent Work Items before the others and leaves the rest to the next comparison. */
 export const urgentFirst = (a, b) => Number(isUrgent(b)) - Number(isUrgent(a));
 
+/** Where a person set the priority, "set in ClickUp", or '' for work that only Ploeg holds. */
+export const prioritySource = item => heldByTracker(item) ? `set in ${trackerOr(item.provider)}` : '';
+
 /** The words of the chip on an urgent Work Item, or null for any other. */
 export function urgentChip(item) {
   if (!isUrgent(item)) return null;
   const word = priorityWord(item);
-  return { label: /^level \d+$/.test(word) ? 'Urgent' : `${word.charAt(0).toUpperCase()}${word.slice(1)}`, tone: 'severe', title: `Someone set this priority in ${trackerOr(item.provider)}.` };
+  const source = prioritySource(item);
+  return { label: /^level \d+$/.test(word) ? 'Urgent' : `${word.charAt(0).toUpperCase()}${word.slice(1)}`, tone: 'severe', ...(source ? { title: `Priority ${source}` } : {}) };
 }
