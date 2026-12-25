@@ -1,5 +1,6 @@
 import { compactDuration, listed } from '../../public/core/format.js';
 import type { DeliveryPace } from '../delivery-economics.ts';
+import { morningOf } from './mornings.ts';
 import { routed, type NotificationMessage } from './triggers.ts';
 
 /** What the past seven days brought in the Teams a person reads, and what waits for a person now. */
@@ -12,8 +13,8 @@ const mondayMorning = 8;
  * moment of the week: a summary that could not leave on Monday is not sent on Tuesday.
  */
 export function weekDue(at: number, timeZone: string): string | null {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(at)).map(part => [part.type, part.value]));
-  return parts.weekday === 'Mon' && Number(parts.hour) >= mondayMorning ? `${parts.year}-${parts.month}-${parts.day}` : null;
+  const morning = morningOf(at, timeZone, mondayMorning);
+  return morning?.weekday === 'Mon' ? morning.date : null;
 }
 
 const pieces = (n: number) => n === 1 ? '1 piece of work was' : `${n} pieces of work were`;

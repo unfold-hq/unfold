@@ -2061,6 +2061,11 @@ export class PloegClient {
     const truncated: PloegNowTruncatedState[] = [...states.filter(state => reads.some(read => read.state === state && read.truncated)), ...(proposed.truncated ? ['proposed' as const] : [])];
     return { rows: rows.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1)), truncated };
   }
+  /** Every Work Item of the person's Teams that waits for a person: for a review, for an answer or a decision, or because agents kept failing. */
+  async waitingOnPeople(user: User): Promise<PloegPresentedItem[]> {
+    const reads = await Promise.all((await this.teams(user)).flatMap(team => (['awaiting_review', 'needs_human', 'stale'] as const).map(state => this.stateItems(user, team.id, state, false))));
+    return reads.flatMap(read => read.items);
+  }
   private async stateItems(user: User, team: string, state: PloegState, fresh: boolean): Promise<{ items: PloegPresentedItem[]; truncated: boolean }> {
     const items: PloegPresentedItem[] = [];
     let after = '0';

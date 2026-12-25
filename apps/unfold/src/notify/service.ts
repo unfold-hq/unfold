@@ -17,6 +17,7 @@ import { alertRule } from '../../public/core/course-alert.js';
 import { readyProjectMessage, type NotifyProjects } from './project-notices.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
 import { correctionFailedMessage, handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, traceable, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { lateWorkMessage, reminderDue, type WaitingWork } from './late-work.ts';
 import { weekDue, weekMessage, type WeekReading } from './week.ts';
 
 export { NotifyError };
@@ -39,7 +40,6 @@ const offCourseCursor = 'course-alerts';
 const clockSkewMs = 10_000;
 const failedCorrectionMs = 60 * 60_000;
 const lateReportsCursor = 'late-reports';
-const weekCursor = 'week';
 const serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const movedOn = new Set(['run.finished', 'work_item.approved', 'work_item.handed_off', 'work_item.done']);
 
@@ -83,6 +83,8 @@ export type NotificationsOptions = {
   arrived?: (user: User, trigger: TriggerId) => void;
   /** What the past seven days brought and what waits now, as a person reads it. Absent, nobody gets the Monday summary. */
   week?: (user: User) => Promise<WeekReading>;
+  /** The work that waits for a person, as a person reads it. Absent, nobody is told again of work that keeps waiting. */
+  waiting?: (user: User) => Promise<WaitingWork[]>;
   baseUrl?: string;
   demo?: boolean;
   /** Channels to register instead of ntfy, Web Push, Slack and Microsoft Teams from `settings`. */
@@ -121,7 +123,7 @@ export class Notifications {
   private readonly jobs: JobWorker;
   private readonly watch: PlatformWatch;
   private timers: NodeJS.Timeout[] = [];
-  private busy = { follow: false, platform: false, week: false };
+  private busy = { follow: false, platform: false, mornings: false };
   private stopped = false;
 
   constructor(store: Store, options: NotificationsOptions) {
@@ -164,14 +166,14 @@ export class Notifications {
     if (!this.options.jobs) every(5_000, () => this.dispatch());
     every(15_000, () => this.collect());
     every(60_000, () => this.watchPlatform());
-    every(300_000, () => this.collectWeek());
+    every(300_000, () => this.collectMornings());
     every(3_600_000, async () => this.store.prune(new Date(this.clock() - retentionDays * 86_400_000).toISOString()));
   }
   /** Stops the loops. A send in flight finishes; a notice not yet settled is sent again after the next start. */
   stop(): void { this.stopped = true; if (!this.options.jobs) this.jobs.stop(); for (const timer of this.timers) clearInterval(timer); this.timers = []; }
 
   /** One round of every source and then of delivery; public so a test can drive it. */
-  async tick(): Promise<void> { await this.collect(); await this.watchPlatform(); await this.collectWeek(); await this.dispatch(); }
+  async tick(): Promise<void> { await this.collect(); await this.watchPlatform(); await this.collectMornings(); await this.dispatch(); }
 
   /** Reads every source once. Idle while nobody chose a trigger, and always in the demo. */
   async collect(): Promise<void> {
@@ -481,27 +483,32 @@ export class Notifications {
   }
 
   /**
-   * Queues the summary of the past week for everybody who chose it, once per Monday, from eight in the morning in the
-   * time zone of their quiet hours, or this server's without them. A summary that cannot be read is tried again until
-   * that Monday is over.
+   * Queues what comes in the morning for everybody who chose it: work that waits longer than a day, from nine on every
+   * working day, and the summary of the past week, from eight on Monday. The hour is that of a person's quiet hours, or
+   * this server's without them. What cannot be read is tried again until that day is over.
    */
-  async collectWeek(): Promise<number> {
-    const read = this.options.week;
-    if (this.options.demo || !read || this.busy.week) return 0;
-    this.busy.week = true;
-    let queued = 0;
+  async collectMornings(): Promise<number> {
+    if (this.options.demo || this.busy.mornings) return 0;
+    this.busy.mornings = true;
     try {
-      for (const recipient of await this.recipients('week', () => true)) {
-        const monday = weekDue(this.clock(), recipient.preferences.quietHours?.timeZone ?? serverTimeZone);
-        const cursor = `${weekCursor}:${recipient.user.id}`;
-        if (!monday || this.store.cursor(cursor) === monday) continue;
-        const reading = await read(recipient.user).catch((error: Error) => { this.log('notify.week_unread', { message: String(error?.message ?? error).slice(0, 200) }); return null; });
-        if (!reading) continue;
-        const message = weekMessage(reading, monday, this.options.baseUrl);
-        if (message) queued += this.queue([recipient], `week:${monday}`, message);
-        this.store.setCursor(cursor, monday, this.now());
-      }
-    } finally { this.busy.week = false; }
+      const late = await this.eachMorning('late_work', reminderDue, this.options.waiting, (work, date) => lateWorkMessage(work, date, this.clock(), this.options.baseUrl));
+      return late + await this.eachMorning('week', weekDue, this.options.week, (reading, monday) => weekMessage(reading, monday, this.options.baseUrl));
+    } finally { this.busy.mornings = false; }
+  }
+
+  private async eachMorning<Reading>(trigger: 'late_work' | 'week', due: (at: number, timeZone: string) => string | null, read: ((user: User) => Promise<Reading>) | undefined, message: (reading: Reading, date: string) => NotificationMessage | null): Promise<number> {
+    if (!read) return 0;
+    let queued = 0;
+    for (const recipient of await this.recipients(trigger, () => true)) {
+      const date = due(this.clock(), recipient.preferences.quietHours?.timeZone ?? serverTimeZone);
+      const cursor = `${trigger}:${recipient.user.id}`;
+      if (!date || this.store.cursor(cursor) === date) continue;
+      const reading = await read(recipient.user).catch((error: Error) => { this.log(`notify.${trigger}_unread`, { message: String(error?.message ?? error).slice(0, 200) }); return null; });
+      if (!reading) continue;
+      const notice = message(reading, date);
+      if (notice) queued += this.queue([recipient], `${trigger}:${date}`, notice);
+      this.store.setCursor(cursor, date, this.now());
+    }
     return queued;
   }
 

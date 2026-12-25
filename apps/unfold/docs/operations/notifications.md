@@ -25,6 +25,7 @@ The page shows the four moments that ask something of a person already ticked fo
 | A pull request is ready for review, opening with [where to look first](../browser-ui.md#look-here-first) when something stands out | `work_item.awaiting_review` | Readers of the Work Item |
 | A Client Sign-off was recorded | A current Client Sign-off is stored | Readers of the Work Item |
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |
+| Work that waits longer than a day, once every working day ([below](#work-that-keeps-waiting)) | From nine in the morning, Monday to Friday, in the time zone of the person's quiet hours, or the server's without them | Whoever chose it, about the Teams and Clients they read |
 | The past week in short, on Monday morning ([below](#the-week-in-short)) | From eight on Monday morning in the time zone of the person's quiet hours, or the server's without them | Whoever chose it, about the Teams and Clients they read |
 | Agents stop starting, or a connection breaks | [The platform needs an administrator](#when-the-platform-needs-an-administrator) for three minutes, and again when it works | Administrators only, each for the Teams they see |
 | Somebody is stuck and reported it, or a report waits longer than a day | In [Report a problem](../../../../docs/design/rfc-0002-report-a-problem.md) without a tracker, a report whose person chose *Blocks me* starts waiting, or a report waits longer than a day | Administrators only, who alone can choose it, never about their own report. The first kind at once; the second in one notice that names all of them, at most once a day |
@@ -87,7 +88,7 @@ The person's own view of what they handed off is the **Handed off by you** card 
 
 ### What interrupts
 
-Three moments mean agents stopped until somebody acts: a Work Item needs you, a question or tool permission waits for you, and the platform needs an administrator. A fourth means an agent spends its time on the wrong thing: it goes off course. A fifth means a colleague stopped: somebody is stuck and reported it. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off, the past week in short, the news that the platform works again, every other notice about a report and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
+Three moments mean agents stopped until somebody acts: a Work Item needs you, a question or tool permission waits for you, and the platform needs an administrator. A fourth means an agent spends its time on the wrong thing: it goes off course. A fifth means a colleague stopped: somebody is stuck and reported it. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off, work that waits longer than a day, the past week in short, the news that the platform works again, every other notice about a report and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
 
 A task that somebody marked urgent in its tracker (ClickUp's **Urgent**, Vikunja's **urgent** and **do now**) changes this for the notices that wait for a person: the headline starts with "Urgent:", as in "Urgent: a pull request is ready for review", and a review goes out with high urgency too. Unfold reads the priority from Ploeg when it writes the notice; when that read fails, the notice goes out as usual.
 * The demo follows nothing and sends nothing; the page says so.
@@ -184,6 +185,18 @@ Either answer is remembered in this browser (the `pushOffer` preference), so the
 
 Whoever just sent a report, or opens **Your reports**, and chose no channel yet is offered a message when it is answered or done. **Tell me here** subscribes this browser and turns on no other moment; where the browser cannot subscribe the button reads **Choose how** and opens **Settings › Notifications**.
 
+### Work that keeps waiting
+
+A notice that a pull request is ready or that an agent has a question is sent once. When nobody acts on it that day, one notice in the morning names what still waits, the longest wait first:
+
+> **4 pieces of work wait longer than a day**
+> Say what free delivery still takes: 5 days for a review
+> Cart total one cent off: 4 days because agents kept failing
+> Pick-up on Sunday: 1 day for an answer or a decision
+> and 1 more
+
+It comes at most once a day and not at the weekend, uses the [normal level](#what-interrupts), and stops when somebody acts. The days are counted from the Work Item's last change. One piece of work opens its own page, several open Now. It is among the moments ticked for a person who has not chosen any yet; whoever saved a choice before it existed ticks it under **Settings › Notifications**.
+
 ### The week in short
 
 The person who pays for the work or plans it seldom opens Unfold, so the first sentences of [Insights](../browser-ui.md) can come to them:
@@ -206,6 +219,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 | Somebody is stuck and reported it, or one report waits longer than a day | That report on the Reports page, `#reports/<id>`; `#reports` when several wait |
 | Your own report | **Your reports** on top of Now with that report in view, `#your-reports/<id>`, where its answer and a reply box are |
 | The summary after quiet hours | `#now`, everything that waits |
+| Work that waits longer than a day | `#work/<id>` for one, `#now` for several |
 | The past week in short | `#insights`, with the same seven days |
 | The test notice | `#settings/notifications` |
 
