@@ -6,6 +6,7 @@ import { Auth, hashPassword } from '../src/auth.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { projectText } from '../src/client-projects.ts';
 import { ClientProjects } from '../src/integration-store.ts';
+import { notificationSettings } from '../src/notify/settings.ts';
 import type { Membership } from '../src/tenancy.ts';
 import type { AppConfig, User } from '../src/types.ts';
 import { application, login, request } from './api-support.ts';
@@ -206,6 +207,26 @@ test('the page of a project shows what waits for a person first, however much ne
 
   const shown = (await op('GET', `/${project.id}`)).body;
   assert.deepEqual([shown.work.map((entry: any) => entry.id), shown.waitingShown, shown.started], [[old.id], true, newer.length + 13], 'the twelve newest are gone from Ploeg, and the old one that waits is still here');
+});
+
+test('whoever may edit a project reads who hears that its work waits, of the Teams they share', async t => {
+  const ploeg = await fakePloeg(t);
+  const app = await application('live', config => { ploeg.connect(config, { op: ['delivery'], sam: ['delivery'], kim: ['research'], guest: ['delivery'] }); config.notifications = notificationSettings({ ntfy: { server: 'https://ntfy.example.org' } }); });
+  t.after(() => app.close());
+  const [op, guest] = [call(app, await person(app, 'op', 'operator')), call(app, await person(app, 'guest', 'viewer'))];
+  const [sam, kim] = [await person(app, 'sam', 'operator'), await person(app, 'kim', 'operator')];
+  const follow = (cookie: string) => request(app.url, '/api/me/notifications', { method: 'PUT', cookie, body: { channels: ['ntfy'], triggers: ['question', 'needs_you'] } });
+  const { project } = (await op('POST', '', { name: 'Checkout', team: 'delivery' })).body;
+  const audience = async (as: typeof op) => (await as('GET', `/${project.id}`)).body.audience;
+  assert.equal(await audience(op), null, 'there is no work yet');
+
+  const waiting = ploegDemo.items.find(entry => entry.team === 'delivery' && entry.state === 'needs_human')!;
+  new ClientProjects(app.app.store.db, app.config).recordWork(project.id, waiting.id, { by: 'op', at: '2026-12-01T10:00:00Z' });
+  assert.equal((await follow(kim)).status, 200);
+  assert.deepEqual(await audience(op), { you: false, others: [], untold: ['question', 'needs_you', 'review'], possible: true }, 'Kim cannot see the work of this Team');
+  assert.equal((await follow(sam)).status, 200);
+  assert.deepEqual(await audience(op), { you: false, others: ['sam'], untold: ['review'], possible: true });
+  assert.equal(await audience(guest), null, 'a viewer can be a client');
 });
 
 test('work started from a project carries its text, budget and files, shows on its page, and is refused when the project changed', async t => {

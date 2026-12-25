@@ -130,6 +130,11 @@
   overflow-wrap: anywhere;
 }
 
+.project-audience,
+#project-work .callout {
+  margin-bottom: var(--space-3);
+}
+
 .project-work-row {
   display: grid;
   gap: var(--space-1);

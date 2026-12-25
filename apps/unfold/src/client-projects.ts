@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { actionContext } from './action-records.ts';
 import type { ClientProject, ClientProjects, ProjectFile, ProjectSettings } from './integration-store.ts';
+import type { WorkAudience } from './notify/service.ts';
 import type { ShownPermission, StandingPermission } from './start-permissions.ts';
 import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository } from './ploeg.ts';
 import { projectUpdate, updateDays, updateReads, type ProjectUpdate } from './project-update.ts';
@@ -26,8 +27,8 @@ export type PublicProject = { id: string; tenant: string; client?: string; slug:
 export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[] };
 /** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. */
 export type StartedWork = { id: string; title: string; state: string; team: string; repository: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
-/** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`; `permissions` holds what people let the AI clients they connected start here without asking, or null where Unfold serves none over HTTPS. */
-export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; waitingShown: boolean; started: number; workError: string; permissions: ShownPermission[] | null };
+/** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`; `permissions` holds what people let the AI clients they connected start here without asking, or null where Unfold serves none over HTTPS; `audience` says who hears that its work waits, or null for a person who may not edit it, before any work and where Unfold tells nobody anything. */
+export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; waitingShown: boolean; started: number; workError: string; permissions: ShownPermission[] | null; audience: WorkAudience | null };
 /** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get, and an AI client reads in `permission` what its person allows it to start here without asking. */
 export type StartProject = { id: string; name: string; gives: string; team: string; targets: string[]; budgetUsd: number | null; files: { name: string; bytes: number }[]; revision: string; permission?: StandingPermission | null };
 /** What became of each project file after the work started: when Ploeg stored it, or why it did not. */
@@ -35,6 +36,8 @@ export type SentFiles = { stored: { name: string; addedAt: string }[]; failed: {
 
 /** The Ploeg calls a Client Project needs. */
 export type ProjectPloeg = Pick<PloegClient, 'detail' | 'addContext' | 'teams' | 'items'>;
+/** Who hears that work waits, for the work `teams` do in one Tenant, as `user` may read it. */
+export type ProjectAudience = (user: User, tenant: string, teams: string[]) => Promise<WorkAudience | undefined>;
 /** Who reaches and edits which Tenant's projects. */
 export type ProjectReach = { enforced: boolean; reachedTenants(user: User): string[] };
 
@@ -132,7 +135,8 @@ export class ProjectDesk {
   private readonly release: (user: User, project: ClientProject) => void;
   private readonly arrivals: (user: User, project: ClientProject) => Promise<void>;
   private readonly permissions: (user: User, projectId: string) => ShownPermission[] | null;
-  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; now?: () => string }) {
+  private readonly audience: ProjectAudience;
+  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, audience = async () => undefined, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; audience?: ProjectAudience; now?: () => string }) {
     this.projects = projects;
     this.reach = reach;
     this.tenants = tenants;
@@ -141,6 +145,7 @@ export class ProjectDesk {
     this.release = release;
     this.arrivals = arrivals;
     this.permissions = permissions;
+    this.audience = audience;
   }
 
   private mayEdit(user: User, tenant: string): boolean { return user.role !== 'viewer' && (!this.reach.enforced || actsFor(user, { tenant })); }
@@ -204,7 +209,15 @@ export class ProjectDesk {
     }));
     const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
     const work = read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []);
-    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: [...work.filter(entry => waitingStates.has(entry.state)), ...work.filter(entry => !waitingStates.has(entry.state))], waitingShown: waiting.complete, started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '', permissions: this.permissions(user, id) };
+    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: [...work.filter(entry => waitingStates.has(entry.state)), ...work.filter(entry => !waitingStates.has(entry.state))], waitingShown: waiting.complete, started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '', permissions: this.permissions(user, id), audience: await this.hears(user, project, work) };
+  }
+
+  /** Who hears that work of `project` waits: of its own Team and of every Team whose work waits now, or of the Teams that did its work when it has none. */
+  private async hears(user: User, project: ClientProject, work: StartedWork[]): Promise<WorkAudience | null> {
+    if (!work.length || !this.mayEdit(user, project.tenant)) return null;
+    const busy = project.team ? work.filter(entry => waitingStates.has(entry.state)) : work;
+    const teams = [...new Set([project.team ?? '', ...busy.map(entry => entry.team)])].filter(Boolean);
+    return await this.audience(user, project.tenant, teams).catch(() => undefined) ?? null;
   }
 
   /** What there is to tell about a project over the last `days`, for a client or a colleague. Throws a {@link TaskError} for a period outside {@link updateDays}. */

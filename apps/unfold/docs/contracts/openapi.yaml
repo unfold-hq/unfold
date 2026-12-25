@@ -2193,16 +2193,16 @@ paths:
       tags: [Tasks]
       operationId: getClientProject
       summary: 'One Client Project with the work started from it'
-      description: '`gives` is the text every Work Item started from the project gets after the person''s own, word for word, or empty. `work` holds the Work Items of the project that wait for a person, however old, and then the newest 12, all that the person''s Teams let them see; `waitingShown` says that nothing of theirs that waits is missing, `started` counts all of them, and `workError` says that Ploeg could not be read.'
+      description: '`gives` is the text every Work Item started from the project gets after the person''s own, word for word, or empty. `work` holds the Work Items of the project that wait for a person, however old, and then the newest 12, all that the person''s Teams let them see; `waitingShown` says that nothing of theirs that waits is missing, `started` counts all of them, and `workError` says that Ploeg could not be read. `audience` says who hears that its work waits; it is null for whoever may not edit the project, before there is work, and where Unfold sends no notices.'
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{project, mayEdit, gives, work, waitingShown, started, workError}`'
+          description: '`{project, mayEdit, gives, work, waitingShown, started, workError, audience}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [project, mayEdit, gives, work, waitingShown, started, workError]
+                required: [project, mayEdit, gives, work, waitingShown, started, workError, audience]
                 properties:
                   project: { $ref: '#/components/schemas/ClientProject' }
                   mayEdit: { type: boolean }
@@ -2225,6 +2225,14 @@ paths:
                   waitingShown: { type: boolean }
                   started: { type: integer, minimum: 0 }
                   workError: { type: string }
+                  audience:
+                    type: [object, 'null']
+                    required: [you, others, untold, possible]
+                    properties:
+                      you: { type: boolean, description: 'Whether the reader hears it.' }
+                      others: { type: array, items: { type: string }, description: 'The names of the colleagues who hear it.' }
+                      untold: { type: array, items: { enum: [question, needs_you, review] }, description: 'The moments that reach nobody for the work of at least one Team of the project.' }
+                      possible: { type: boolean, description: 'Whether this installation can send the reader a notice.' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
