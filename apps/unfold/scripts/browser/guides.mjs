@@ -91,6 +91,7 @@ export async function run({ page, app, assert, screenshot }) {
 
   const project = { id: 'cp-000000000001', name: 'Bakery', isDefault: false, targets: ['shop'], team: 'web', updatedAt: '2026-12-25T00:00:00Z' };
   const answers = {
+    '/api/prepared-starts': { starts: [] },
     '/api/ploeg/now': { demo: false, teams: ['web'], waiting: [], active: [], refused: [], running: [], recent: [], truncatedStates: [], errors: {}, fetchedAt: new Date().toISOString() },
     '/api/client-projects': { tenants: [{ tenant: 'default', visible: false, mayEdit: true, projects: [project] }] },
     [`/api/client-projects/${project.id}`]: { project, mayEdit: true, started: 0 },
