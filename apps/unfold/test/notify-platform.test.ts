@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createECDH } from 'node:crypto';
 import { Store } from '../src/store.ts';
 import type { User } from '../src/types.ts';
+import type { AuditChange } from '../src/audit/service.ts';
 import type { ConnectedTool, ToolState } from '../src/connected-tools.ts';
 import type { StatusCheck } from '../src/status.ts';
 import type { TeamStarts, TicketStartState } from '../src/ticket-starts.ts';
@@ -18,9 +19,9 @@ const at = '2026-12-25T01:00:00.000Z';
 const check = (id: StatusCheck['id'], state: StatusCheck['state'], summary = `${id} is ${state}.`): StatusCheck => ({ id, title: id, state, summary, checkedAt: at });
 const team = (name: string, state: TicketStartState, extra: Partial<TeamStarts> = {}): TeamStarts => ({ team: name, state, reason: 'Tickets wait, but no worker has started.', next: 'An administrator checks the workers.', last: null, items: [], ...extra });
 const tool = (kind: string, state: ToolState, extra: Partial<ConnectedTool> = {}): ConnectedTool => ({ kind, role: kind === 'clickup' ? 'tasks' : 'code', name: kind === 'clickup' ? 'ClickUp' : 'GitLab', state, href: `#settings/${kind}`, reaches: [], lost: [], stopped: [], configured: false, ...extra });
-type Platform = { ploeg?: StatusCheck['state']; gateway?: StatusCheck['state']; teams?: TeamStarts[] | null; tools?: ConnectedTool[] | null };
-const reading = ({ ploeg = 'ok', gateway = 'ok', teams = [team('bronze', 'ok')], tools = [tool('gitlab', 'works')] }: Platform = {}, configured = true): PlatformReading =>
-  readPlatform({ checks: [check('ploeg', ploeg), check('gateway', gateway), check('workspaces', 'idle')], ...(teams && ploeg === 'ok' ? { tickets: { state: 'ok', teams } } : {}) }, tools, { gateway: configured });
+type Platform = { ploeg?: StatusCheck['state']; gateway?: StatusCheck['state']; teams?: TeamStarts[] | null; tools?: ConnectedTool[] | null; audit?: AuditChange[] | null };
+const reading = ({ ploeg = 'ok', gateway = 'ok', teams = [team('bronze', 'ok')], tools = [tool('gitlab', 'works')], audit = [] }: Platform = {}, configured = true): PlatformReading =>
+  readPlatform({ checks: [check('ploeg', ploeg), check('gateway', gateway), check('workspaces', 'idle')], ...(teams && ploeg === 'ok' ? { tickets: { state: 'ok', teams } } : {}) }, tools, { gateway: configured, audit });
 
 type Notice = { title: string; message: string; click?: string; priority: number };
 function fixture(options: { platforms?: Record<string, Platform>; demo?: boolean } = {}) {
@@ -150,6 +151,25 @@ test('a broken connection opens the page that repairs it, and a tool that was ta
   view.platform = { tools: [tool('gitlab', 'works'), tool('clickup', 'absent')] };
   await pass(5);
   assert.deepEqual(titles(), ['GitLab is connected again']);
+});
+
+test('an administrator hears that somebody changed the audit trail, and an audit not checked yet changes nothing about that', async () => {
+  const { view, person, subscribe, pass, notices } = fixture();
+  await subscribe(person('ada'));
+  view.platform = { audit: [{ tenant: 'default', record: 30, gone: false, bySignedCopy: false }] };
+  await pass(4);
+  assert.deepEqual(notices.splice(0).map(notice => [notice.title, notice.message, notice.click]), [['Somebody changed the audit trail', 'Record 30 is not what Unfold wrote. Keep the database as it is and compare it with your backups.', 'https://unfold.example.org/#settings/admin']]);
+  view.platform = { audit: null };
+  await pass(10);
+  view.platform = { audit: [{ tenant: 'default', record: 30, gone: false, bySignedCopy: false }] };
+  await pass(10);
+  assert.equal(notices.length, 0, 'a restart does not tell it again');
+  view.platform = {};
+  await pass(4);
+  assert.equal(notices.splice(0)[0].title, 'The audit trail checks out again');
+  view.platform = { audit: [{ tenant: 'default', record: 41, gone: true, bySignedCopy: false }] };
+  await pass(4);
+  assert.match(notices[0].message, /^Record 41 and maybe more are gone\./);
 });
 
 test('a Team at its spend cap is told once, not each time a Run frees some of it, and never with an amount', async () => {

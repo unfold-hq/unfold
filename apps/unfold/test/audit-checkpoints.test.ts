@@ -165,6 +165,8 @@ test('a chain rolled back or rewritten behind the triggers no longer matches its
   assert.equal(audit.chain.verify('default').ok, true, 'the shortened chain still verifies on its own');
   const rolledBack = await audit.checkpoints!.verify('default');
   assert.deepEqual([rolledBack.ok, rolledBack.problems.map(problem => problem.reason)], [false, ['ahead_of_chain']]);
+  await audit.checkChains();
+  assert.equal(audit.changesFor({ id: 'root', name: 'root', role: 'admin' })?.[0]?.bySignedCopy, true, 'the daily check reads the signed copy too');
   record(); record();
   const replaced = await audit.checkpoints!.verify('default');
   assert.deepEqual(replaced.problems.map(problem => problem.reason), ['hash_mismatch'], 'records written again in place of the removed ones have other hashes');

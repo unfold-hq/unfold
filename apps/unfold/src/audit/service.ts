@@ -24,6 +24,11 @@ import { requestUrl } from '../request-url.ts';
 const hourMs = 3_600_000;
 const dayMs = 86_400_000;
 const startupCheckpointDelayMs = 1_000;
+const startupCheckDelayMs = 60_000;
+const tampering: ReadonlySet<string> = new Set(['ahead_of_chain', 'hash_mismatch', 'missing_record', 'bad_signature']);
+
+/** A Tenant's audit that no longer is what Unfold wrote: the first record that shows it, and whether only a signed copy does. */
+export type AuditChange = { tenant: string; record: number; gone: boolean; bySignedCopy: boolean };
 
 /** What the audit trail receives: a fact, who did it, from where, and optionally its Tenants and target. */
 export type AuditInput = { fact: AuditFact; actor?: AuditActor; origin?: AuditOrigin; at?: Date; tenants?: string[]; target?: ActionTarget | null };
@@ -37,7 +42,7 @@ export type AuditTrailOptions = {
   config?: Pick<AppConfig, 'mode' | 'repositories' | 'taskSources' | 'auth' | 'trustedProxies' | 'tenancy'>;
   /** Whether a Tenant's records may leave Unfold: the `audit.export` flag. Off when absent. */
   exportEnabled?: (tenant: string) => Promise<boolean>;
-  /** Runs retention and checkpoints at start and hourly, and sends to the OTLP endpoint after each record. */
+  /** Runs retention and checkpoints at start and hourly, checks every chain a minute after start and daily, and sends to the OTLP endpoint after each record. */
   schedule?: boolean;
   fetch?: typeof fetch;
   now?: () => Date;
@@ -77,6 +82,9 @@ export class AuditTrail {
   private readonly jobs: JobWorker | undefined;
   private readonly ownJobs: boolean;
   private readonly lastWarnAt = new Map<string, number>();
+  private readonly checked = new Map<string, AuditChange | null>();
+  private readonly lastHead = new Map<string, number>();
+  private checkedAt = -Infinity;
 
   constructor(options: AuditTrailOptions) {
     this.store = options.store;
@@ -108,7 +116,15 @@ export class AuditTrail {
         first.unref();
         this.timers.push(first);
       }
-      const hourly = setInterval(() => { this.prune(); this.queueExport(0); void this.checkpoint(); }, hourMs);
+      const check = setTimeout(() => void this.checkChains(), startupCheckDelayMs);
+      check.unref();
+      this.timers.push(check);
+      const hourly = setInterval(() => {
+        this.prune();
+        this.queueExport(0);
+        void this.checkpoint();
+        if (this.now().getTime() - this.checkedAt >= dayMs - hourMs / 2) void this.checkChains();
+      }, hourMs);
       hourly.unref();
       this.timers.push(hourly);
     }
@@ -265,6 +281,36 @@ export class AuditTrail {
     try { await this.checkpoints?.run(); } catch (error) { this.warn('audit.checkpoint_failed', String((error as Error)?.message ?? error)); }
   }
 
+  /** Checks every Tenant's chain, and its newest checkpoint where there is one, for records that are not what Unfold wrote. */
+  async checkChains(): Promise<void> {
+    this.checkedAt = this.now().getTime();
+    for (const tenant of new Set([...this.chain.tenants(), ...this.lastHead.keys()])) {
+      try { this.found(tenant, await this.change(tenant)); }
+      catch (error) { this.warn('audit.check_failed', String((error as Error)?.message ?? error)); }
+    }
+  }
+
+  private async change(tenant: string): Promise<AuditChange | null> {
+    const { break: broken, head } = await this.chain.verifyInSlices(tenant);
+    if (broken) return { tenant, record: broken.sequence, gone: broken.reason === 'sequence_gap', bySignedCopy: false };
+    const reached = head?.sequence ?? 0;
+    if (reached < (this.lastHead.get(tenant) ?? 0)) return { tenant, record: reached + 1, gone: true, bySignedCopy: false };
+    this.lastHead.set(tenant, reached);
+    const problem = (await this.checkpoints?.verify(tenant))?.problems.find(entry => tampering.has(entry.reason));
+    return problem ? { tenant, record: problem.sequence ?? 0, gone: problem.reason === 'ahead_of_chain' || problem.reason === 'missing_record', bySignedCopy: true } : null;
+  }
+
+  private found(tenant: string, change: AuditChange | null): void {
+    this.checked.set(tenant, change);
+    if (change) this.log(JSON.stringify({ level: 'error', event: 'audit.changed', tenant, record: change.record, gone: change.gone, bySignedCopy: change.bySignedCopy }));
+  }
+
+  /** What the last check found changed in the audits an administrator reads, or null while one of them was not checked yet. */
+  changesFor(user: User): AuditChange[] | null {
+    const tenants = this.administered(user).filter(tenant => tenant !== defaultTenant || this.chain.head(tenant) || this.checked.has(tenant));
+    return tenants.every(tenant => this.checked.has(tenant)) ? tenants.flatMap(tenant => this.checked.get(tenant) ?? []) : null;
+  }
+
   /** Sends pending records to the OTLP endpoint, when one is configured. */
   async flush(): Promise<void> { await this.exporter?.flush(); }
 
@@ -305,7 +351,7 @@ export class AuditTrail {
     if (!tenant) return fail(400, 'audit_tenant', `Name the Tenant with ?tenant=. You administer ${administered.length ? administered.join(', ') : 'no Tenant'}.`);
     if (!administered.includes(tenant)) return fail(403, 'audit_tenant_forbidden', 'You are not an administrator of this Tenant.');
     if (request.path === '/api/admin/audit/verify') {
-      const chain = this.chain.verify(tenant);
+      const chain = await this.chain.verifyInSlices(tenant);
       const checkpoints = this.checkpoints ? await this.checkpoints.verify(tenant, { all: request.query.get('checkpoints') === 'all' }) : null;
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ ...chain, ok: chain.ok && (checkpoints?.ok ?? true), checkpoints }));
