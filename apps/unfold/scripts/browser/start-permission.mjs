@@ -8,6 +8,8 @@ async function standIn(page) {
   const sent = [];
   const detail = /\/api\/client-projects\/cp-[0-9a-f]{12}$/;
   const permissions = /\/api\/client-projects\/cp-[0-9a-f]{12}\/start-permissions/;
+  const notices = '**/api/me/notifications';
+  await page.route(notices, route => route.fulfill({ json: { enabled: true, demo: false, triggers: [], channels: [{ id: 'ntfy', label: 'ntfy', available: true }], preferences: { channels: [], triggers: [], quietHours: null }, recent: [] } }));
   await page.route(detail, async route => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), permissions: held.permissions } });
@@ -23,10 +25,10 @@ async function standIn(page) {
     held.permissions = [{ id: 'sp-00000000000a', person: 'Robin', mine: true, mayEnd: true, team: offer.team, repositories: offer.repositories, perDay: body.perDay, budgetUsd: body.budgetUsd, until: body.until, startedToday: 0, givenAt: '', statement: body.statement }, ...others];
     return route.fulfill({ status: 201, json: { permissions: held.permissions } });
   });
-  return { held, sent, remove: async () => { await page.unroute(detail); await page.unroute(permissions); } };
+  return { held, sent, remove: async () => { await page.unroute(detail); await page.unroute(permissions); await page.unroute(notices); } };
 }
 
-/** Letting AI clients start work in a project: what the project needs first, three limits that are checked, the exact text a person agrees to, changing it and stopping it, at 1440 and 390 pixels. */
+/** Letting AI clients start work in a project: what the project needs first, three limits that are checked, the exact text a person agrees to, whether they hear about the work, changing it and stopping it, at 1440 and 390 pixels. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('dialog[open]')].every(dialog => dialog.scrollWidth <= dialog.clientWidth));
@@ -63,6 +65,7 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByRole('button', { name: 'Allow this' }).click();
   await card.getByText(/^Yours start work here without asking: at most 2 jobs a day, each at most \D*1[.,]50 for one attempt/).waitFor();
   await card.getByText('0 of 2 started today.').waitFor();
+  assert.equal(await card.getByRole('link', { name: 'Turn on notifications' }).getAttribute('href'), '#settings/notifications');
   assert.deepEqual([sent[0].perDay, sent[0].budgetUsd], [2, 1.5]);
   await screenshot('start-permission');
 

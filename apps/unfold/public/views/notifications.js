@@ -84,7 +84,7 @@ function form(data) {
   const moments = proposedTriggers(chosen, data.triggers);
   const zone = chosen.quietHours?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const channels = data.channels.map(channel => check(`channel.${channel.id}`, channel.label, chosen.channels.includes(channel.id), channel.available ? '' : 'not configured', !channel.available)).join('');
-  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id))).join('') + check('handedOff', 'Notify me about work I handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready. This covers hand-offs from Unfold, your editor and Claude or ChatGPT, not a task you assign in the tracker itself: the moments above tell you about those');
+  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id))).join('') + check('handedOff', 'Notify me about work I started or handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready. This covers work from Unfold, your editor and Claude or ChatGPT, also what they start for you, not a task you assign in the tracker itself: the moments above tell you about those');
   const quiet = chosen.quietHours;
   return `<form data-form="notify-preferences" class="settings-rows">
 <fieldset><legend class="settings-row-label">Send to</legend>${channels}</fieldset>

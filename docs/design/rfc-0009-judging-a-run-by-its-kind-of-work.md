@@ -99,7 +99,7 @@ With Expectations, Run health gains five signals beside RFC-0007's six, computed
 | --- | --- | --- |
 | **Overstay** | reading (Orient, Explore, Wait, Other) without a Change, Verify, Ship or Setup for longer than the kind's `readMinutes` | twice that |
 | **First change** | no Change past the Work Kind's p90 | past twice its p90 |
-| **Order** | Ship without a Verify after the last Change | a push without a Verify |
+| **Order** | Ship without a Verify after the last Change; it fades in ten minutes, and a commit alone counts half | never, since 2026-12-25: [on real Runs](../research/2026-12-25-run-course-on-real-runs.md) it called every repository that leaves its tests to CI Off track |
 | **Churn** | more Change-then-Verify cycles than the kind's `cycles` | twice that |
 | **Out of role** | a Change in a Review Run (a write to a ticket's protected area: proposed) | two Changes |
 

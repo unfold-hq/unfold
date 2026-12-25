@@ -61,9 +61,16 @@ function spendOf(item, demo) {
   return typeof shift?.budgetUsd === 'number' && shift.budgetUsd > 0 ? `${format.moneyHtml(spent)} of ${format.moneyHtml(shift.budgetUsd)}` : `${format.moneyHtml(spent)} spent`;
 }
 
+function placeOf(row) {
+  if (row.origin?.kind === 'task') return '#tasks';
+  if (row.origin?.kind === 'started') return row.origin.project ? `#projects/${encodeURIComponent(row.origin.project.id)}` : '#now';
+  return '#settings/agent-sessions';
+}
+
 function titleOf(row) {
   if (row.workItem?.title) return row.workItem.title;
   if (row.origin?.kind === 'task') return `Task ${row.origin.taskId} in ${row.origin.sourceName || row.origin.sourceId}`;
+  if (row.origin?.kind === 'started') return row.origin.project ? `Work you started in ${row.origin.project.name}` : 'Work you started in Unfold';
   return 'A session you handed to Ploeg';
 }
 
@@ -77,11 +84,12 @@ function rowMarkup(row, { now, demo }) {
   const spend = spendOf(item, demo);
   const facts = [
     `<span>From ${escape(channelLabel(row.channel))}</span>`,
+    row.origin?.project ? `<span>${escape(row.origin.project.name)}</span>` : '',
     row.team ? `<span>${escape(row.team)}</span>` : '',
     spend ? `<span>${spend}</span>` : '',
   ].filter(Boolean).join('');
   const why = reason?.fix ? `<span class="now-why now-why-fix">${escape(reason.fix)}</span>` : !item && row.note ? `<span class="now-why">${escape(row.note)}</span>` : '';
-  const href = item?.id ? `#work/${encodeURIComponent(item.id)}` : row.origin?.kind === 'task' ? '#tasks' : '#settings/agent-sessions';
+  const href = item?.id ? `#work/${encodeURIComponent(item.id)}` : placeOf(row);
   const title = titleOf(row);
   const actions = [
     standing === 'needs' && item ? button({ id: `now-handed-open-${row.id}`, label: asksAPerson(reason) ? 'Answer' : 'Open', icon: asksAPerson(reason) ? 'send' : 'arrow', size: 'sm', href: asksAPerson(reason) ? `${href}?answer=open` : href, ariaLabel: `${asksAPerson(reason) ? 'Answer the question on' : 'Open'} “${title}”` }) : '',
@@ -95,7 +103,7 @@ function rowMarkup(row, { now, demo }) {
     lead: icon(reason ? reasonGlyph(reason) : item ? meta.glyph : 'circle-dashed'),
     title,
     meta: `${state}<span class="now-facts"><span class="now-facts-list">${facts}</span></span>${why}`,
-    trail: row.at ? `<span class="now-when"><span class="now-when-label">Handed off </span>${format.timeHtml(row.at, { now })}</span>` : '',
+    trail: row.at ? `<span class="now-when"><span class="now-when-label">${row.origin?.kind === 'started' ? 'Started' : 'Handed off'} </span>${format.timeHtml(row.at, { now })}</span>` : '',
   })}${actionRow}</li>`;
 }
 
@@ -112,5 +120,5 @@ export function handedOffCard(data, { now = Date.now() } = {}) {
   if (!rows.length) return '';
   const demo = Boolean(data.demo);
   const waiting = rows.filter(row => ['needs', 'review'].includes(handedStanding(row))).length;
-  return `<section class="card flush now-card now-handed" aria-labelledby="now-handed-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="now-handed-title">Handed off by you${waiting ? count(waiting, { tone: 'attention', label: `${waiting} wait on you` }) : ''}</h2></div></header><div class="card-body"><p class="now-group-hint">What you handed off, from the browser, your editor or an AI app. Open one to answer its question or review its pull request.</p><ul class="list now-list" aria-labelledby="now-handed-title">${rows.map(row => rowMarkup(row, { now, demo })).join('')}</ul></div></section>`;
+  return `<section class="card flush now-card now-handed" aria-labelledby="now-handed-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="now-handed-title">Handed off by you${waiting ? count(waiting, { tone: 'attention', label: `${waiting} wait on you` }) : ''}</h2></div></header><div class="card-body"><p class="now-group-hint">What you started or handed off, from the browser, your editor or an AI app. Open one to answer its question or review its pull request.</p><ul class="list now-list" aria-labelledby="now-handed-title">${rows.map(row => rowMarkup(row, { now, demo })).join('')}</ul></div></section>`;
 }

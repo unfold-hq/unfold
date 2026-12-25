@@ -357,6 +357,7 @@
       {"entries": "unfold_ask", "step": "follow.question.ask"},
       {"entries": "unfold_digest", "step": "follow.now.needs-you"},
       {"entries": "unfold_find_work", "step": "follow.now.needs-you"},
+      {"entries": "unfold_my_work", "step": "follow.now.own-hand-offs"},
       {"entries": "unfold_get_work", "step": "decide.judge.open-now"},
       {"entries": "unfold_get_report", "step": "upkeep.report.report-problem"},
       {"entries": "unfold_hand_off", "step": "start.ticket.assign"},

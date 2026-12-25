@@ -1464,7 +1464,6 @@
             "webPush": {
               "type": ["object", "boolean"],
               "additionalProperties": false,
-              "dependentRequired": { "publicKeyEnv": ["privateKeyEnv"], "privateKeyEnv": ["publicKeyEnv"] },
               "description": "Browser notifications through Web Push. Left out, Unfold offers them once baseUrl is an https address, with a key pair it makes itself and keeps in its store; false turns them off.",
               "properties": {
                 "subject": {

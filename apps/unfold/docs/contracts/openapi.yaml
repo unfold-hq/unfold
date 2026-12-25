@@ -520,7 +520,7 @@ paths:
       tags: [Workbench]
       operationId: getStatus
       summary: 'The Status page'
-      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `ploegContract`, `personProof` and `residency` when they apply. `detail` and other administrator-only fields are left out for other roles.'
+      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `ploegContract`, `personProof`, `residency` and, for an administrator, `alerts` when they apply. `detail` and other administrator-only fields are left out for other roles.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -540,6 +540,14 @@ paths:
                   ploegContract: { type: object }
                   personProof: { type: object }
                   residency: { type: object }
+                  alerts:
+                    type: object
+                    description: 'Administrators only: how many administrators are told when agents stop starting or a connection breaks, whether the reader is one, and whether any channel is available.'
+                    required: [told, you, possible]
+                    properties:
+                      told: { type: integer, minimum: 0 }
+                      you: { type: boolean }
+                      possible: { type: boolean }
               example:
                 generatedAt: '2026-10-30T09:00:00.000Z'
                 overall: degraded
@@ -3426,9 +3434,13 @@ paths:
     get:
       tags: [Workbench]
       operationId: listHandOffs
-      summary: 'The caller''s own hand-offs from any channel, with the Work Item each became'
-      description: 'Read from the caller''s own Action Records, newest first, one entry per task or Work Item, left out once taken back. A task whose source the caller no longer reaches, and a Work Item outside their Teams or Tenant, is left out. `workItem` is null with a `note` until Ploeg lists one.'
+      summary: 'What the caller handed off or started from any channel, with the Work Item each became'
+      description: 'Read from the caller''s own Action Records, newest first, one entry per task or Work Item, left out once taken back. Work started with `POST /api/ploeg/work-items` counts as handed off, with `origin.project` naming its project while the caller can read it. A task whose source the caller no longer reaches, and a Work Item outside their Teams or Tenant, is left out. `workItem` is null with a `note` until Ploeg lists one.'
       x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       parameters:
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
         - { name: refresh, in: query, required: false, schema: { type: string, enum: ['1'] } }
@@ -3451,7 +3463,7 @@ paths:
                         at: { type: string, format: date-time }
                         channel: { type: string }
                         team: { type: [string, 'null'] }
-                        origin: { type: object, required: [kind], properties: { kind: { type: string, enum: [task, session] }, sourceId: { type: string }, sourceName: { type: string }, taskId: { type: string } } }
+                        origin: { type: object, required: [kind], properties: { kind: { type: string, enum: [task, session, started] }, sourceId: { type: string }, sourceName: { type: string }, taskId: { type: string }, project: { type: [object, 'null'], required: [id, name], properties: { id: { type: string }, name: { type: string } } } } }
                         workItem: { type: [object, 'null'] }
                         note: { type: string }
                   demo: { type: boolean }
@@ -10805,9 +10817,9 @@ components:
             properties:
               enabled: { type: boolean }
               demo: { type: boolean }
-              triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string } } } }
+              triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string }, administrators: { type: boolean, const: true } } } }
               preferences: { type: object, properties: { channels: { type: array, items: { type: string } }, triggers: { type: array, items: { type: string } }, quietHours: {}, handedOff: { type: boolean, const: false } } }
-              channels: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, available: { type: boolean } } } }
+              channels: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, available: { type: boolean }, missing: { type: string } } } }
               recent: { type: array, items: { type: object } }
               result: {}
     BillingLine:

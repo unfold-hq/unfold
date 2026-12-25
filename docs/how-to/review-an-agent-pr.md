@@ -86,7 +86,7 @@ Both paths need a forge provider (`PLOEG_FORGEJO_URL` or `PLOEG_GITLAB_URL`) and
 
 ## Send it back
 
-From Unfold: open the Work Item, press **Send back** in **Ready for your review** and say what is not right yet. Ploeg starts a new attempt from Round 1, its Runs read what you wrote, and the writer continues on the same pull request. The attempt spends from the Team's budget. The button is there for an operator or administrator while a pull request waits for review.
+From Unfold: open the Work Item, press **Send back** in **Ready for your review**, or in **Why this needs you** when the agents approved it and it waits for your merge, and say what is not right yet. Ploeg starts a new attempt from Round 1, its Runs read what you wrote, and the writer continues on the same pull request. The attempt spends from the Team's budget. The button is there for an operator or administrator while a pull request waits for review or for the merge.
 
 On the forge: if the Team sets `forgeFollowUps.reworkOnChangesRequested`, submit a review on the forge that **requests changes** and put what you want in the review body. Ploeg queues the Work Item again. The new Shift works the same branch, and its writer receives your review body as a finding. With an empty body, the writer is told to read the review's line comments on the pull request instead ([forge_followup.go](../../apps/ploeg/pkg/httpapi/forge_followup.go)). If a Shift is still running, its plan finishes first and then runs a fix Round for your review. Only Forgejo reviews are classified today. A plain comment or an approval sends nothing back.
 
