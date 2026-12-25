@@ -52,7 +52,8 @@ import guides from './guides.js';
 import walk from './walk.js';
 import help from './help.js';
 import practice from './practice.js';
+import retryTogether from './retry-together.js';
 import { chrome } from '../shell.js';
 
 /** Every view descriptor. The order is the dispatch order for key bindings and page loaders. */
-export const views = [login, walk, help, guides, practice, session, now, sessions, tasks, work, startWork, projects, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, account, system, webhooks, people, scim, connections, connectForge, taskSetup, connectClickUp, intake, billing, admin, status, preferences, cardIdentity, editors, labs, teams, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, binder, card, packs, season, palette, chrome, whatsNew, dialogs, report, design, designer];
+export const views = [login, walk, help, guides, practice, session, now, sessions, tasks, work, startWork, projects, newProject, proposed, reports, takeOn, runs, activity, actions, insights, ploegFeeds, retryTogether, account, system, webhooks, people, scim, connections, connectForge, taskSetup, connectClickUp, intake, billing, admin, status, preferences, cardIdentity, editors, labs, teams, notifications, linkedSessions, usage, linkedPermissions, editorSignIn, binder, card, packs, season, palette, chrome, whatsNew, dialogs, report, design, designer];

@@ -163,6 +163,20 @@ export function withLookFirst(message: NotificationMessage, title: string | unde
   return title ? { ...message, body: `Look first: ${title} · ${message.body}` } : message;
 }
 
+const sharedStops: Readonly<Record<string, string>> = { shared_budget_spent: 'A shared model budget is spent', writing_run_killed_repeatedly: 'The cluster kept stopping the agent' };
+/** What stopped a Work Item, in a few words, when the cause lies outside the work and stops other work as well; undefined for every other close reason of its Shift. */
+export const sharedStop = (closeReason: string): string | undefined => Object.hasOwn(sharedStops, closeReason) ? sharedStops[closeReason] : undefined;
+
+/** The notice that a Work Item needs a person, with the shared cause that stopped it in front. */
+export function withSharedStop(message: NotificationMessage, cause: string): NotificationMessage {
+  return { ...message, body: `${cause} · ${message.body}` };
+}
+
+/** One notice for all the work that stops on a shared cause after the first: it opens Now, which lists that work under its cause and starts it again together. */
+export function moreStoppedMessage(cause: string, team: string, tag: string, about: 'handed_off' | undefined, baseUrl?: string): NotificationMessage {
+  return { trigger: 'needs_you', title: `More work${about ? ' you handed off' : ''} stopped for the same reason`, body: `${cause} · Team ${noticeTitle(team)} · Now lists it all and can start it again together`, ...routed(baseUrl, 'now'), tag, ...(about ? { about } : {}) };
+}
+
 /** The notice to whoever corrected a running agent that their words did not reach it, so the work waits for them after all. */
 export function correctionFailedMessage(workItem: NoticeWorkItem, baseUrl?: string): NotificationMessage {
   return { ...workItemMessage('needs_you', { ...workItem, team: undefined }, baseUrl), title: 'Your correction did not reach the agent', workItemId: undefined };

@@ -62,6 +62,8 @@ test('a spent shared budget points at the budget in LiteLLM, not at the Team’s
   assert.equal(reason.run.text, 'the Team budget is spent');
   assert.match(reason.caution, /fails again until/);
   assert.equal(closeReasonLabel('shared_budget_spent'), 'A shared model budget is spent');
+  const named = detailReason({ item: item('shared_budget_spent'), shifts: [shift('shared_budget_spent')], runs: [{ ...run, summary: 'openhands stopped before it was done, because its last model call failed: the LiteLLM end user budget for ada is spent' }], events: [] });
+  assert.equal(named.sentence, 'The LiteLLM end user budget for ada is spent, so the model gateway refused the agent and Ploeg stopped instead of retrying.');
 });
 
 test('plan_exhausted in needs_human names both causes, never "out of attempts"', () => {

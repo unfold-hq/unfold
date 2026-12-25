@@ -195,6 +195,11 @@ export class NotifyStore {
     }
     return told;
   }
+  /** The key of the first notice of a group a person was told about since `since`: its keys start with `group`, and `more` ends the key of the one notice for the rest. */
+  firstOf(userId: string, group: string, more: string, since: string): string | undefined {
+    const row = this.db.prepare('SELECT dedupe_key FROM notify_outbox WHERE user_id=? AND created_at>=? AND substr(dedupe_key,1,length(?))=? AND substr(dedupe_key,-length(?))<>? ORDER BY id DESC LIMIT 1').get(userId, since, group, group, more, more) as { dedupe_key: string } | undefined;
+    return row?.dedupe_key;
+  }
   /** Where the notice with this key arrived for a person. */
   arrived(userId: string, dedupeKey: string): { channel: string; targetId: string }[] {
     return (this.db.prepare("SELECT channel, target_id FROM notify_outbox WHERE user_id=? AND dedupe_key=? AND state='delivered' ORDER BY id").all(userId, dedupeKey) as Row[]).map(row => ({ channel: String(row.channel), targetId: String(row.target_id) }));

@@ -76,6 +76,7 @@ This follows hand-offs Unfold records, and work a person started in Unfold or le
 Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037](../../../../docs/adr/adr-0037-people-act-on-work-through-either-mcp-server-and-every-action-names-its-person-channel-and-confirmation.md)): a tracker task handed to the Work Item's Team from a task connection of its tracker, or a Linked Session's Work Item handed to Ploeg, from the browser, an editor credential or `unfold-mcp`. A later take-back cancels a person's hand-off. A hand-off made in the tracker itself names no Unfold person, so nobody gets these notices for it.
 
 * **One per transition.** Unfold keeps the last moment it notified about per Work Item: needs you or ready for review. The same moment again, such as `work_item.stale` after `work_item.needs_human`, notifies nobody. A finished Run (`run.finished`), an approval, a new hand-off or `work_item.done` clears it, so needing the person again after the agent ran is a new notice. Each notice is also keyed by its Ploeg event, so reading an event twice queues nothing new.
+* **One cause, two notices at most an hour.** A spent shared model budget and a cluster that keeps stopping the agent stop every ticket of a Team. The first Work Item that stops on one is told in full, with the cause. The ones that stop on it within the next hour share one more notice, **More work stopped for the same reason**, which opens Now with all of them.
 * **Instead of, not as well as.** The person who handed the Work Item off gets the hand-off notice ("Work you handed off needs you", "… asks you a question", "… has a pull request ready") in place of the general one for that event, also when they chose that trigger.
 * **Their choice holds.** Turning **Notify me about work I started or handed off** off drops notices already waiting. Quiet hours, the channel flags and the reader rules apply as for every notice, and the notice carries the same fields: the Work Item's number, its title with secrets masked and cut to 120 characters, and its link.
 
@@ -276,6 +277,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 | Notice | Opens |
 | --- | --- |
 | Work an AI client prepared and nobody started for ten minutes | `#start/<id>`, the Start work sheet with what the client wrote, or its Work Item once it started |
+| More work stopped for the same reason | `#now`, which lists the Work Items under that reason with **Try all again** |
 | A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
 | Agents stop starting, a spend cap, Ploeg, the gateway or the workspaces | `#status` |
