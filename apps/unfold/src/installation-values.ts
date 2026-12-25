@@ -87,6 +87,7 @@ export function installationValues(settings: Installation): Record<string, unkno
         personTokens: { tokenUrl: exchange.url, clientId: exchange.clientId, clientSecretEnv: exchangeSecretEnv, audience: exchange.audience },
       },
       execution: { team: team.name },
+      ...(connect.gitlab ? { links: { gitlab: { baseUrl: origin(connect.gitlab) } } } : {}),
     },
     ploeg: {
       env: { PLOEG_PUBLIC_WEBHOOK_BASE: origin(settings.webhookUrl), PLOEG_REPORT_WORK_ITEM_URL: `${url}/#work/{id}` },

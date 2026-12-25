@@ -18,6 +18,7 @@ Before you start:
 
 - You are an Admin in Unfold, and you know your Unfold address, for example `https://unfold.example.org`.
 - Your Ploeg is 0.2.0-rc.131 or later if it already pushes to another forge: below that release Unfold refuses GitLab next to another forge.
+- Your GitLab is not gitlab.com: `links.gitlab.baseUrl` in Unfold's configuration (Helm: `config.links.gitlab.baseUrl`) names it, or the page sends you to gitlab.com to make the token. The [settings file](../how-to/install-from-one-settings-file.md) sets it for you.
 - You are an Owner of the top-level GitLab group agents work in, or you have a GitLab service account that is Maintainer on its projects. For part 2 you can create an OAuth application on `https://gitlab.example.org`.
 
 **Part 1: the forge connection Ploeg uses.**

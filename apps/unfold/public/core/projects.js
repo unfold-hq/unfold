@@ -85,12 +85,19 @@ function workSection({ work, started, workError }) {
   return section({ id: 'project-work', title: 'Work', count: started || undefined, body: `${work.length ? `<ul class="project-work">${work.map(workRow).join('')}</ul>` : ''}${empty}${hidden}${note}` });
 }
 
-function details(project, mayEdit) {
+function removal(links) {
+  const lists = (links?.lists ?? []).filter(list => list.state !== 'waiting');
+  if (!lists.length) return button({ label: 'Remove project', variant: 'danger-ghost', size: 'sm', action: 'project-remove' });
+  const names = lists.map(list => list.name).join(', ');
+  return `<p class="meta">${escape(links.manage ? `To remove this project, take ${names} off first: a task you assign there starts an agent here.` : `To remove this project, ask an administrator to take ${names} off first: a task assigned there starts an agent here.`)}</p>`;
+}
+
+function details(project, mayEdit, links) {
   const facts = dl([
     ['Budget', escape(project.budgetUsd === null ? 'What the Team allows' : `At most ${money(project.budgetUsd)} for one attempt`)],
     ['Last changed', `${timeAgo(project.updatedAt)} by ${escape(project.updatedBy)}`],
   ], { rows: true });
-  return card({ id: 'project-details', title: 'Details', body: `${facts}${mayEdit && !project.isDefault ? button({ label: 'Remove project', variant: 'danger-ghost', size: 'sm', action: 'project-remove' }) : ''}` });
+  return card({ id: 'project-details', title: 'Details', body: `${facts}${mayEdit && !project.isDefault ? removal(links) : ''}` });
 }
 
 /** One project: what to do next, what every agent gets, its files and the work started from it, and beside them its code, Lists, Team and budget. */
@@ -100,7 +107,7 @@ export function projectDetail({ detail, links = null, error = '', uploading = fa
   const { project, mayEdit, gives } = detail;
   const files = section({ id: 'project-files', title: 'Files', count: project.files.length || undefined, description: 'Every agent gets them as evidence, not as instructions.', body: `<div id="project-files-body">${projectFiles(project, { mayEdit, uploading })}</div>` });
   const goal = project.goal ? `<p data-private class="project-goal">${escape(project.goal)}</p>` : '';
-  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workSection(detail)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${details(project, mayEdit)}</aside></div>`;
+  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workSection(detail)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${details(project, mayEdit, links)}</aside></div>`;
 }
 
 /** What the project form shows for a project: every field as the text a person edits. */
