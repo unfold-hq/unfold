@@ -355,17 +355,34 @@ export function deliveriesCsvLink(view, windowId, demo, { escape }) {
   return `<a class="button secondary sm" id="insights-deliveries-csv" href="/api/ploeg/deliveries?window=${escape(encodeURIComponent(windowId))}&amp;format=csv" download>Download CSV</a>`;
 }
 
+/** How many calendar months back the FOCUS cost downloads reach, this month included. */
+const costMonthsBack = 13;
+
+/** The UTC calendar months the FOCUS cost downloads offer, newest first: `{ id: 'YYYY-MM', label }`. This month says it is not over. */
+export function costMonths(now = Date.now()) {
+  const today = new Date(now);
+  const name = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return Array.from({ length: costMonthsBack }, (_, back) => {
+    const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - back, 1));
+    return { id: start.toISOString().slice(0, 7), label: back ? name.format(start) : `${name.format(start)}, so far` };
+  });
+}
+
 /**
- * The FinOps FOCUS 1.4 cost downloads for this calendar month, as CSV for a spreadsheet and as Parquet for a data tool,
- * beside the Deliveries CSV, for operators and administrators (`helpers.costExport`). The demo exports nothing and says so.
+ * The FinOps FOCUS 1.4 cost downloads for one calendar month, as CSV for a spreadsheet and as Parquet for a data tool,
+ * beside the Deliveries CSV, for operators and administrators (`helpers.costExport`). `view.costMonth` is the chosen
+ * month; without one it is this month. The demo exports nothing and says so.
  */
-export function focusCostLink(view, demo, { escape, costExport }) {
+export function focusCostLink(view, demo, { escape, costExport }, now = Date.now()) {
   if (!costExport) return '';
   if (demo || view.deliveries?.demo) return `<span class="meta" id="insights-focus-demo">${escape('Demo · no cost to export')}</span>`;
   if (!view.deliveries) return '';
-  const what = 'This month’s settled model cost per Run as FinOps FOCUS 1.4, in US$';
-  const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" href="/api/ploeg/cost-export?format=${format}" download aria-label="${escape(`Download this month’s FOCUS cost as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
-  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">Cost this month (FOCUS)</span>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
+  const months = costMonths(now);
+  const chosen = months.find(({ id }) => id === view.costMonth) ?? months[0];
+  const what = `Settled model cost per Run in ${chosen.label} as FinOps FOCUS 1.4, in US$`;
+  const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" href="/api/ploeg/cost-export?month=${chosen.id}&amp;format=${format}" download aria-label="${escape(`Download the FOCUS cost of ${chosen.label} as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
+  const options = months.map(({ id, label }) => `<option value="${id}"${id === chosen.id ? ' selected' : ''}>${escape(label)}</option>`).join('');
+  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><label class="meta" id="insights-focus-label" for="insights-focus-month">Cost per month (FOCUS)</label><select id="insights-focus-month">${options}</select>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
 }
 
 function teamTable({ caption, columns, rows }, { escape }) {
@@ -472,7 +489,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
   const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers, now)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {

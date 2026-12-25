@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { WorkItemFacts } from './cards/facts.ts';
 import { BillingSendError, billingCsv, billingSizes, billingTarget, priceCents, ublInvoiceLines, type BilledAcceptance, type BillingExporter, type BillingExporterDefinition, type BillingLine, type BillingSettings, type BillingSize, type BillingTarget } from './billing-export.ts';
-import { economicsPageBound, economicsWindows, type FactsSource } from './delivery-economics.ts';
+import { economicsWindows, type FactsSource } from './delivery-economics.ts';
 import { defaultAcceptanceCalendar, deliveryRow, type AcceptanceCalendar } from './delivery-ledger.ts';
 import { ownership, validTenancyId, type Ownership } from './tenancy.ts';
 import { actsFor, reaches, type TenantScope } from './tenant-scope.ts';
@@ -117,6 +117,7 @@ export type BillingOptions = {
 export type BillingSyncResult = { added: number; unmapped: number; sent: number; failed: number; waiting: number };
 
 const day = 86_400_000;
+const factsPageBound = 400;
 const dateText = /^\d{4}-\d{2}-\d{2}$/;
 const billed = new Set<string>(['merged', 'approved', 'silent']);
 const ownerOf = (line: BillingLine): Ownership => ({ tenant: line.tenant, ...(line.client ? { client: line.client } : {}) });
@@ -181,7 +182,7 @@ export class BillingService {
       const since = until - economicsWindows['30d'];
       const seen = new Set<string>();
       let before: string | undefined;
-      for (let page = 0; page < economicsPageBound; page++) {
+      for (let page = 0; page < factsPageBound; page++) {
         const found = await this.options.facts.factsPage({ since: this.iso(since), limit: 25, ...(before ? { before } : {}) }, true);
         for (const facts of found.facts) {
           if (seen.has(facts.workItem.id)) continue;

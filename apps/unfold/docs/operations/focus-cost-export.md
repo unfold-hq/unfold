@@ -18,7 +18,7 @@ Operators and administrators, and the billing systems configured as cost export 
 
 ## Download it from Insights
 
-Open **Insights**. The **Deliveries** section has **Cost this month (FOCUS)** with two downloads next to **Download CSV**: **CSV** for a spreadsheet and **Parquet** for a data tool such as DuckDB or BigQuery. Both hold this calendar month's settled cost per Run, in US$. For another period, Client, currency or JSON Lines, use the API.
+Open **Insights**. The **Deliveries** section has **Cost per month (FOCUS)** with two downloads next to **Download CSV**: **CSV** for a spreadsheet and **Parquet** for a data tool such as DuckDB or BigQuery. Choose the calendar month (UTC) in the list before them: this month so far, or one of the twelve before it. Both files hold that month's settled cost per Run, in US$. For another period, one Client, another currency or JSON Lines, use the API.
 
 ## Fetch it from the API
 
@@ -49,7 +49,7 @@ The response headers say what the file leaves out:
 | `X-Unfold-Unsettled-Runs` | Runs in the period whose cost is not settled yet |
 | `X-Unfold-Unreported-Runs` | Runs that finished without reporting a cost. They have no row |
 | `X-Unfold-Unowned-Work-Items` | Work Items whose repository is registered to more than one owner. They have no row |
-| `X-Unfold-Truncated` | `true` when Unfold stopped after 1000 Work Items with activity since the period began, or, with `linkedSessions=include`, after 2000 Linked Sessions or 500 of their Work Items. Export a shorter period |
+| `X-Unfold-Truncated` | `true` when Unfold stopped after 10,000 Work Items with activity since the period began, or, with `linkedSessions=include`, after 2000 Linked Sessions or 500 of their Work Items. The file is then incomplete. Ploeg lists the newest activity first, so the oldest work is what is missing, and a shorter period does not help unless it begins later. An export of a month further back takes longer, because Unfold reads past everything that came after it |
 | `X-Unfold-Linked-Session-Rows` | With `linkedSessions=include`: how many Linked Session rows the file has |
 
 ## Read the export from a billing system
