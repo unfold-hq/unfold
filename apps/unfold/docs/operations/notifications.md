@@ -23,7 +23,7 @@ The page shows the three moments that ask something of a person already ticked f
 | A pull request is ready for review | `work_item.awaiting_review` | Readers of the Work Item |
 | A Client Sign-off was recorded | A current Client Sign-off is stored | Readers of the Work Item |
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |
-| Work I handed off (**Notify me about work I handed off**, on unless turned off) | A Work Item the person handed off starts needing a person (`work_item.needs_human` or `work_item.stale`) or reaches `work_item.awaiting_review` | The people whose latest hand-off of it, through any channel, still stands and who read it; once per transition |
+| Work I handed off (**Notify me about work I started or handed off**, on unless turned off) | A Work Item the person handed off starts needing a person (`work_item.needs_human` or `work_item.stale`) or reaches `work_item.awaiting_review` | The people whose latest hand-off of it, through any channel, still stands and who read it; once per transition |
 
 "Readers" means people whose Teams include the Work Item's Team and, while `tenancy.enforce` is on, whose Tenant or Client membership reaches it (system ADR-0017).
 
@@ -37,7 +37,7 @@ Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037]
 
 * **One per transition.** Unfold keeps the last moment it notified about per Work Item: needs you or ready for review. The same moment again, such as `work_item.stale` after `work_item.needs_human`, notifies nobody. A finished Run (`run.finished`), an approval, a new hand-off or `work_item.done` clears it, so needing the person again after the agent ran is a new notice. Each notice is also keyed by its Ploeg event, so reading an event twice queues nothing new.
 * **Instead of, not as well as.** The person who handed the Work Item off gets the hand-off notice ("Work you handed off needs you", "… asks you a question", "… has a pull request ready") in place of the general one for that event, also when they chose that trigger.
-* **Their choice holds.** Turning **Notify me about work I handed off** off drops notices already waiting. Quiet hours, the channel flags and the reader rules apply as for every notice, and the notice carries the same fields: the Work Item's number, its title with secrets masked and cut to 120 characters, and its link.
+* **Their choice holds.** Turning **Notify me about work I started or handed off** off drops notices already waiting. Quiet hours, the channel flags and the reader rules apply as for every notice, and the notice carries the same fields: the Work Item's number, its title with secrets masked and cut to 120 characters, and its link.
 
 The person's own view of what they handed off is the **Handed off by you** card on Now, read from `GET /api/handoffs` ([Follow the work you handed off](../../../../docs/how-to/follow-handed-off-work.md)).
 

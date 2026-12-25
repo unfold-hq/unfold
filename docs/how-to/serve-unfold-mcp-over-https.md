@@ -140,7 +140,7 @@ What to expect:
 2. Set how many jobs may start a day, the most for one attempt, and the last day.
 3. Read what you allow and choose **Allow this**.
 
-From then on `unfold_start_work` starts work in that project at once, for every AI client you signed in to Unfold over HTTPS, and only for you. It keeps asking when the day's jobs are used up, for another repository or Team than the text names, and for every other action. The same title and brief start once a day, so a client that repeats itself starts nothing twice. The project's page shows what each person allowed and how many started today; **Stop** ends it at once, and an administrator can stop anyone's. Each start leaves an Action Record that names the permission and the text you agreed to ([why it works this way](../adr/adr-0070-a-person-lets-the-ai-clients-they-connected-start-work-in-one-project-within-limits-they-set.md)).
+From then on `unfold_start_work` starts work in that project at once, for every AI client you signed in to Unfold over HTTPS, and only for you. It keeps asking when the day's jobs are used up, for another repository or Team than the text names, and for every other action. The same title and brief start once a day, so a client that repeats itself starts nothing twice. The project's page shows what each person allowed, how many started today and whether you get a notice when their work needs you; **Stop** ends it at once, and an administrator can stop anyone's. Each start leaves an Action Record that names the permission and the text you agreed to ([why it works this way](../adr/adr-0070-a-person-lets-the-ai-clients-they-connected-start-work-in-one-project-within-limits-they-set.md)).
 
 ### Open WebUI
 

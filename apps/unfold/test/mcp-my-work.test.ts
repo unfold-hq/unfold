@@ -29,11 +29,11 @@ test('one call says how everything a person handed over is going, what needs the
   assert.deepEqual(answer.work.map((entry: Json) => [entry.standing, entry.workItem?.id ?? null, entry.app, entry.project, entry.task]), [
     ['needs_you', '109', 'Claude 1.0', checkout, null],
     ['ready_for_review', '110', 'Claude 1.0', checkout, null],
-    ['running', '112', 'Claude 1.0', checkout, null],
+    ['in_progress', '112', 'Claude 1.0', checkout, null],
     ['not_picked_up', null, 'the browser', null, 'board/17'],
     ['finished', '111', 'Claude 1.0', checkout, null],
   ]);
-  assert.match(answer.summary, /^Of the last 5 you handed over, 1 needs you, 1 has a pull request ready for review, 1 is being worked on, 1 is not picked up yet, 1 is finished\. Work Item 109: \S/);
+  assert.match(answer.summary, /^5 handed over: 1 needs you, 1 has a pull request ready for review, 1 is queued or being worked on, 1 is not picked up yet, 1 is finished\. Work Item 109: \S/);
   assert.doesNotMatch(answer.summary, /Work 109/, 'a title is text of someone else, so it stays out of the summary');
   assert.equal(answer.work[0].workItem.untrusted.title, 'Work 109');
   assert.equal(answer.work[1].workItem.pullRequestUrl, 'https://forge.example/pulls/7');
@@ -42,8 +42,10 @@ test('one call says how everything a person handed over is going, what needs the
 
 test('a project narrows the answer to the work started in it, by id or name', async () => {
   const { asked, myWork } = served([started('112', 'active'), started('111', 'needs_human', { id: 'cp-00000000000b', name: 'Shop' }), started('110', 'needs_human', null), started('109', 'done'), waiting]);
-  assert.deepEqual((await myWork({ project: 'checkout' })).work.map((entry: Json) => entry.workItem.id), ['112', '109']);
-  assert.deepEqual((await myWork({ project: checkout.id, limit: 1 })).work.map((entry: Json) => entry.workItem.id), ['112']);
+  const narrowed = await myWork({ project: 'checkout' });
+  assert.deepEqual([narrowed.work.map((entry: Json) => entry.workItem.id), narrowed.summary], [['112', '109'], '2 handed over in Checkout: 1 is queued or being worked on, 1 is finished.']);
+  const newest = await myWork({ project: checkout.id, limit: 1 });
+  assert.deepEqual([newest.work.map((entry: Json) => entry.workItem.id), newest.summary], [['112'], 'The newest 1 handed over in Checkout: 1 is queued or being worked on.']);
   assert.equal((await myWork({ project: 'Payments' })).summary, 'You handed nothing over in Payments yet.');
   assert.deepEqual(new Set(asked), new Set(['/api/handoffs?limit=50']), 'the newest 50 are looked through, whatever the limit');
 });

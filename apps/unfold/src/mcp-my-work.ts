@@ -6,11 +6,11 @@ type HandedOff = { handedStanding(row: { workItem: object | null }): Standing; o
 
 const { handedStanding, orderHanded, channelLabel } = await import(new URL('../public/core/handed-off.js', import.meta.url).href) as HandedOff;
 
-const names: Record<Standing, string> = { needs: 'needs_you', review: 'ready_for_review', running: 'running', waiting: 'not_picked_up', finished: 'finished' };
+const names: Record<Standing, string> = { needs: 'needs_you', review: 'ready_for_review', running: 'in_progress', waiting: 'not_picked_up', finished: 'finished' };
 const counted: Record<Standing, [one: string, more: string]> = {
   needs: ['needs you', 'need you'],
   review: ['has a pull request ready for review', 'have a pull request ready for review'],
-  running: ['is being worked on', 'are being worked on'],
+  running: ['is queued or being worked on', 'are queued or being worked on'],
   waiting: ['is not picked up yet', 'are not picked up yet'],
   finished: ['is finished', 'are finished'],
 };
@@ -50,13 +50,15 @@ function startedIn(handoff: HandOff, project: string): boolean {
  */
 export function myWork(list: HandOffList, { project, limit }: { project: string; limit: number }, row: (item: Json) => Json): { summary: string; demo: boolean; work: Json[] } {
   const asked = (project ? list.handoffs.filter(handoff => startedIn(handoff, project)) : list.handoffs).slice(0, limit);
-  const where = project ? ` in ${project}` : '';
+  const [first] = asked;
+  const where = project ? ` in ${first?.origin.kind === 'started' && first.origin.project ? first.origin.project.name : project}` : '';
   const work = orderHanded(asked).map(({ at, channel, team, origin, workItem, note, ...rest }) => ({
     standing: names[handedStanding({ workItem, ...rest })], handedOverAt: at, app: channelLabel(channel), team,
     project: origin.kind === 'started' ? origin.project : null, task: origin.kind === 'task' ? `${origin.sourceId}/${origin.taskId}` : null,
     note, workItem: workItem ? row(workItem) : null,
   }));
   const needing = work.filter(entry => entry.standing === names.needs).map(entry => `Work Item ${entry.workItem!.id}: ${entry.workItem!.reason?.sentence ?? 'it stopped.'}`);
-  const said = work.length ? `Of the last ${work.length} you handed over${where}, ${counts(work)}.${needing.length ? ` ${needing.join(' ')}` : ''}` : `You handed nothing over${where} yet.`;
+  const newest = work.length === limit ? 'The newest ' : '';
+  const said = work.length ? `${newest}${work.length} handed over${where}: ${counts(work)}.${needing.length ? ` ${needing.join(' ')}` : ''}` : `You handed nothing over${where} yet.`;
   return { summary: list.demo ? `${said} This is the illustrative demo: nothing ran and nothing was spent.` : said, demo: list.demo, work };
 }

@@ -36,7 +36,7 @@ A hand-off made in the tracker itself, such as a label or an assignment set ther
 
 A task you assign in the tracker itself sends you the notices ticked under **Tell me when**, not the hand-off notice.
 
-**Notify me about work I handed off** is on unless you turn it off. You get one notice when an item you handed off starts needing you, and one when its pull request becomes ready. A repeat of the same moment, such as an item going stale while it still waits on you, sends nothing new; the next notice comes after an agent has run again. Quiet hours hold these notices like any other.
+**Notify me about work I started or handed off** is on unless you turn it off. You get one notice when an item you handed off starts needing you, and one when its pull request becomes ready. A repeat of the same moment, such as an item going stale while it still waits on you, sends nothing new; the next notice comes after an agent has run again. Quiet hours hold these notices like any other.
 
 A notice carries a fixed headline, the Work Item's number and its title cut to 120 characters, and a link to the Work Item. It never carries the question, the agent's text or any amount. If you also chose **A Work Item needs you** or **A pull request is ready for review**, you get the hand-off notice instead, not both.
 
