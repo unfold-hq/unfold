@@ -10,6 +10,7 @@ const repositoryLooks = {
   review: { tone: 'attention', label: 'Waits for review' },
   stopped: { tone: 'danger', label: 'Stopped' },
   not_ready: { tone: 'danger', label: 'Not ready' },
+  disconnected: { tone: 'danger', label: 'Disconnected' },
   unknown: { tone: 'neutral', label: 'Unknown' },
 };
 const listLooks = {
@@ -35,11 +36,17 @@ function routeNote([first, ...others]) {
   return `<p class="meta">A task goes to ${escape(first.name)}. For another repository, give the task its tag before you assign it:</p><ul class="project-link-tags meta">${tags}</ul>`;
 }
 
+/** Whom to assign a task to, for as long as the Lists take tasks. */
+function assignNote(lists) {
+  const members = [...new Set(lists.filter(entry => entry.state === 'works' && entry.member).map(entry => entry.member))];
+  return members.length ? `<p class="meta">Assign a task to ${escape(new Intl.ListFormat('en', { type: 'disjunction' }).format(members))} to start an agent.</p>` : '';
+}
+
 function taskLinks(project, { lists, manage, repositories, team }, mayEdit) {
   const rows = lists.map(entry => linkRow({ name: entry.name, look: listLooks[entry.state], remove: manage && mayEdit ? iconButton({ icon: 'x', label: `Take ${entry.name} off this project`, size: 'xs', action: 'project-list-remove', data: { list: entry.id, name: entry.name } }) : '' })).join('');
   const route = lists.length ? routeNote(repositories) : '';
   const add = manage && mayEdit && repositories.length && team ? addLink('Add a List', `#projects/${project.id}/tasks`) : '';
-  return `<h3 class="project-links-title">Tasks</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">You start work in Unfold.</p>'}${route}${add}`;
+  return `<h3 class="project-links-title">Tasks</h3>${rows ? `<ul class="project-links">${rows}</ul>` : '<p class="meta">You start work in Unfold.</p>'}${assignNote(lists)}${route}${add}`;
 }
 
 function teamLink(project, team) {
@@ -70,7 +77,8 @@ const repositorySteps = {
   preparing: entry => ({ title: `An agent is getting ${entry.name} ready`, text: 'It writes the guide for agents and opens a pull request. You review and merge that.', actions: follow(entry.workItemId, 'Follow the work') }),
   review: entry => ({ title: 'Review and merge the guide', text: `The pull request adds the guide for agents to ${entry.name}. After you merge it, agents can start.`, actions: `${button({ label: 'Open the pull request', variant: 'primary', href: entry.pullRequestUrl, external: true })}${checkAgain}` }),
   stopped: entry => ({ title: 'The agent that writes the guide needs you', text: `It stopped before ${entry.name} was ready.`, actions: follow(entry.workItemId, 'See what it needs') }),
-  not_ready: entry => ({ title: `Agents cannot work in ${entry.name} yet`, text: entry.reason || 'Ploeg does not say why.', actions: checkAgain }),
+  not_ready: entry => ({ title: `Agents cannot work in ${entry.name}`, text: entry.reason || 'Ploeg does not say why.', actions: checkAgain }),
+  disconnected: (entry, { manage }) => ({ title: `Agents can no longer get into ${entry.name}`, text: `The account they use there stopped working. ${manage ? 'Connect it again' : 'Ask an administrator to connect it again'}; work that waits then goes on by itself.`, actions: `${manage ? button({ label: 'Open Connections', variant: 'primary', href: '#settings/connections' }) : ''}${checkAgain}` }),
   unknown: entry => ({ title: `Unfold cannot find ${entry.name}`, text: entry.reason, actions: checkAgain }),
 };
 
@@ -83,16 +91,16 @@ const names = lists => new Intl.ListFormat('en').format(lists.map(list => list.n
 
 function firstWork(project, links, mayStart) {
   const [list] = links.lists.filter(entry => entry.state === 'works');
-  if (list) return { title: 'Hand over the first task', text: `Assign a task in ${list.name} to ${list.member || 'the Unfold member'}. An agent then opens a pull request for it.` };
+  if (list) return { connected: true, title: 'Hand over the first task', text: `Assign a task in ${list.name} to ${list.member || 'the Unfold member'}. An agent then opens a pull request for it.` };
   if (!mayStart) return null;
-  return { title: 'Start the first work', text: 'Say what should be done. An agent then opens a pull request for you to review.', actions: button({ label: 'Start work', variant: 'primary', action: 'start-work', data: { project: project.id } }) };
+  return { connected: true, title: 'Start the first work', text: 'Say what should be done. An agent then opens a pull request for you to review.', actions: button({ label: 'Start work', variant: 'primary', action: 'start-work', data: { project: project.id } }) };
 }
 
 /**
  * The one thing to do now to get work through a project, or null once it runs: its code, the guide in its repository,
- * the Lists that wait, what broke, and then the first task.
+ * the Lists that wait, what broke, and then the first task. `connected` says that only the first task is left.
  * @param {{ detail: object, links: object, mayStart?: boolean }} model
- * @returns {{ title: string, text: string, actions?: string } | null}
+ * @returns {{ title: string, text: string, actions?: string, connected?: boolean } | null}
  */
 export function nextStep({ detail: { project, mayEdit, started }, links, mayStart = false }) {
   if (links.unread) return { title: 'Unfold cannot see where this project stands', text: 'Ploeg, the part that runs the agents, did not answer. Check again in a minute.', actions: checkAgain };

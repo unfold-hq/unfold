@@ -26,6 +26,7 @@ import { attachSession, sessionParts } from './session.js';
 import { startWorkButton } from './start-work.js';
 import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
+import { answerAlerts } from '../core/off-course.js';
 import { tracksRangeEvent } from '../core/time-cursor.js';
 
 const lanes = ploegLanes.map(lane => lane.id);
@@ -942,9 +943,9 @@ async function pollRunHealth() {
   return true;
 }
 
-const drawsCourse = () => flagValues()['work.unified'] === true || flagValues()['work.live-view'] === true;
+const drawsCourse = () => flagValues()['work.unified'] === true || flagValues()['work.live-view'] === true || runningRuns().length > 0;
 const courseStamp = () => (state.ploegDetail?.runs || []).map(run => `${run.id}:${run.state}`).join(' ');
-const courseShape = entry => JSON.stringify([(entry.data?.runs || []).map(run => [run.runId, run.share, run.trend, run.points.length, run.problems.length, run.reason, run.judgements.length]), entry.data?.reading, entry.data?.judging]);
+const courseShape = entry => JSON.stringify([(entry.data?.runs || []).map(run => [run.runId, run.share, run.trend, run.points.length, run.problems.length, run.reason, run.judgements.length, (run.alerts || []).map(alert => [alert.problem, alert.endedAt])]), entry.data?.reading, entry.data?.judging]);
 
 async function loadCourse() {
   const id = work.detailId;
@@ -975,6 +976,20 @@ function loadUnreadCourse() {
 async function pollCourse() {
   if (!visible() || !work.detailId || !drawsCourse() || (!runningRuns().length && !work.course?.error)) return false;
   return loadCourse();
+}
+
+async function sayFine(button) {
+  const { id, run } = button.dataset;
+  const standing = (work.course?.data?.runs || []).find(entry => String(entry.runId) === run)?.alerts?.filter(alert => alert.endedAt === null) ?? [];
+  if (!id || id !== work.detailId || !standing.length) return;
+  button.disabled = true;
+  try {
+    await answerAlerts(api, { workItemId: id, runId: run, problems: standing.map(alert => alert.problem) });
+    announce('Noted: the agent is fine. This alert stays quiet for the rest of its Run.');
+    if (work.detailId !== id) return;
+    renderWork();
+    void loadCourse();
+  } catch (error) { button.disabled = false; notify(error.message, true); }
 }
 
 async function judgeWrong(button) {
@@ -1725,6 +1740,7 @@ export default {
     'work-run-transcript-retry': retryRunTranscript,
     'work-run-judge-wrong': judgeWrong,
     'work-tripwire-verdict': tripwireVerdict,
+    'work-course-fine': sayFine,
     'work-section': jumpToSection,
     fold: rememberFold,
     'work-context-add': () => openContext(),

@@ -35,10 +35,10 @@ test('a phone that cannot subscribe here is sent to the Notifications page inste
 });
 
 test('accepting adds Web Push and the moments that need the person, and keeps what they chose before', () => {
-  assert.deepEqual(offeredTriggers, ['needs_you', 'question', 'review']);
-  assert.deepEqual(acceptedPreferences({ channels: [], triggers: [], quietHours: null }), { channels: ['web-push'], triggers: ['needs_you', 'question', 'review'], handedOff: true, quietHours: null });
+  assert.deepEqual(offeredTriggers, ['needs_you', 'question', 'off_course', 'review']);
+  assert.deepEqual(acceptedPreferences({ channels: [], triggers: [], quietHours: null }), { channels: ['web-push'], triggers: ['needs_you', 'question', 'off_course', 'review'], handedOff: true, quietHours: null });
   const quiet = { start: '22:00', end: '07:00', timeZone: 'Europe/Amsterdam' };
-  assert.deepEqual(acceptedPreferences({ channels: ['ntfy'], triggers: ['budget', 'review'], handedOff: false, quietHours: quiet }), { channels: ['ntfy', 'web-push'], triggers: ['budget', 'review', 'needs_you', 'question'], handedOff: false, quietHours: quiet });
+  assert.deepEqual(acceptedPreferences({ channels: ['ntfy'], triggers: ['budget', 'review'], handedOff: false, quietHours: quiet }), { channels: ['ntfy', 'web-push'], triggers: ['budget', 'review', 'needs_you', 'question', 'off_course'], handedOff: false, quietHours: quiet });
 });
 
 test('the offer says what it sends in plain words, with a clear Not now and no dialog', () => {
@@ -64,7 +64,7 @@ test('the offer appears only on the phone layout, and a matchMedia that throws r
 
 test('the Notifications page proposes the same moments until the person chose something', () => {
   assert.deepEqual(proposedTriggers(), offeredTriggers);
-  assert.deepEqual(proposedTriggers({ channels: [], triggers: [] }), ['needs_you', 'question', 'review']);
+  assert.deepEqual(proposedTriggers({ channels: [], triggers: [] }), ['needs_you', 'question', 'off_course', 'review']);
   assert.deepEqual(proposedTriggers({ channels: ['ntfy'], triggers: [] }), [], 'a person who saved a channel without a moment keeps that choice');
   assert.deepEqual(proposedTriggers({ channels: [], triggers: ['budget'] }), ['budget']);
   assert.deepEqual(proposedTriggers({ channels: ['ntfy'], triggers: ['review'] }), ['review']);
@@ -118,16 +118,16 @@ test('Now asks for the browser permission only from the Turn on tap, never on lo
 
 test('an administrator is offered the moment agents stop starting, and nobody else sees it', () => {
   const administrators = [{ id: 'needs_you' }, { id: 'platform', administrators: true }];
-  assert.deepEqual(momentsFor(administrators), ['needs_you', 'question', 'review', 'platform']);
+  assert.deepEqual(momentsFor(administrators), ['needs_you', 'question', 'off_course', 'review', 'platform']);
   assert.deepEqual(momentsFor([{ id: 'needs_you' }]), offeredTriggers);
-  assert.deepEqual(acceptedPreferences({ channels: [], triggers: [] }, administrators).triggers, ['needs_you', 'question', 'review', 'platform']);
+  assert.deepEqual(acceptedPreferences({ channels: [], triggers: [] }, administrators).triggers, ['needs_you', 'question', 'off_course', 'review', 'platform']);
   assert.match(pushOfferMarkup('push', { administrator: true }), /As an administrator you also hear when agents stop starting or a connection breaks/);
   assert.doesNotMatch(pushOfferMarkup('push'), /administrator/);
 });
 
 test('subscribing a browser turns Web Push on, with the moments the page showed ticked, and keeps what was chosen', () => {
   assert.deepEqual(subscribedPreferences({ preferences: { channels: [], triggers: [], quietHours: null }, triggers: [{ id: 'platform' }] }),
-    { channels: ['web-push'], triggers: ['needs_you', 'question', 'review', 'platform'], handedOff: true, quietHours: null });
+    { channels: ['web-push'], triggers: ['needs_you', 'question', 'off_course', 'review', 'platform'], handedOff: true, quietHours: null });
   assert.deepEqual(subscribedPreferences({ preferences: { channels: ['ntfy'], triggers: ['budget'], handedOff: false, quietHours: null }, triggers: [{ id: 'platform' }] }),
     { channels: ['ntfy', 'web-push'], triggers: ['budget'], handedOff: false, quietHours: null });
 });

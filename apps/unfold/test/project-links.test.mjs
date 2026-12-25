@@ -34,6 +34,15 @@ test('what broke comes before work, and nothing is guessed when Ploeg does not a
   assert.equal(nextCard({ detail: {}, links: null }, '', 0), '');
 });
 
+test('a repository whose account stopped working sends an administrator to Connections and asks anyone else to get one', () => {
+  const lost = extra => step({ repositories: [repository('disconnected')], lists: [list('works')], ...extra }, { started: 3 });
+  assert.match(lost({}).title, /no longer get into acme\/shop/);
+  assert.match(lost({}).actions, /href="#settings\/connections"/);
+  assert.match(lost({ manage: false }).text, /Ask an administrator/);
+  assert.doesNotMatch(lost({ manage: false }).actions, /#settings/);
+  assert.match(linksCard(project(), links({ repositories: [repository('disconnected')] }), false), /Disconnected/);
+});
+
 test('while a step runs its button makes way for what Unfold waits for', () => {
   const model = { detail: { project: project(), mayEdit: true, started: 0 }, links: links({ lists: [list('waiting')] }), mayStart: true };
   assert.match(nextCard(model, '', 0), /project-link-lists/);
@@ -60,6 +69,8 @@ test('with more repositories the card says where a task goes and which tag sends
   assert.match(card, /A task goes to acme\/shop\.[\s\S]*<code>repo\/acme-till<\/code> for acme\/till/);
   assert.doesNotMatch(card, /repo\/shop/);
   assert.doesNotMatch(linksCard(project(), links({ lists: [list('works')] }), false), /repo\//, 'one repository leaves nothing to choose');
+  assert.match(linksCard(project(), links({ lists: [list('works')] }), false), /Assign a task to [^<]+ to start an agent\./, 'who to assign to stays on the page after the first task');
+  assert.doesNotMatch(linksCard(project(), links({ lists: [list('stopped')] }), false), /Assign a task to/, 'a List that stopped starts nothing');
   assert.doesNotMatch(linksCard(project(), links({ repositories: both }), false), /repo\//, 'without a List no task comes in');
 });
 

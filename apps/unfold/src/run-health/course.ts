@@ -1,6 +1,6 @@
 import type { User } from '../types.ts';
 import type { PloegDetail, PloegRun } from '../ploeg.ts';
-import type { TranscriptEntry } from '../run-transcript.ts';
+import type { RunTranscript, TranscriptEntry } from '../run-transcript.ts';
 import type { Store } from '../store.ts';
 import { noCourse, runCourse, withMoments } from '../../public/core/run-course.js';
 import { transcriptStates } from '../../public/core/run-health.js';
@@ -30,6 +30,9 @@ export type RunCourseOptions = {
   now?: () => Date;
 };
 
+/** One thing the decider said about what the agent wrote, as the course and its alerts read it. */
+export type DeciderHit = { id: string; runId?: string; check: string; score: number; at: string; verdict: string | null };
+type TranscriptReader = (after: string) => Promise<RunTranscript>;
 type Hit = { id: string; severity: string; label: string; at: number | null };
 type Transcript = { entries: TranscriptEntry[]; cursor: number; state: 'loaded' | 'unsupported' | 'failed'; complete: boolean; readAt: number; reading: Promise<void> | null };
 type Kept = { key: string; readAt: number; course: RunCourse };
@@ -67,28 +70,36 @@ export class RunCourseService {
     const detail = await this.workItems.detail(user, workItemId);
     const demo = this.options.demo || detail.demo === true;
     const started = detail.runs.filter(run => run.startedAt).sort((a, b) => Date.parse(a.startedAt!) - Date.parse(b.startedAt!)).slice(-courseLimits.runs);
-    const hits = demo ? [] : this.store.tripwireHits(workItemId).filter(hit => isProgressCheck(hit.check));
+    const hits = demo ? [] : this.hits(workItemId);
     const runs: WorkCourse['runs'] = [];
     for (let index = 0; index < started.length; index += courseLimits.together) {
       const group = started.slice(index, index + courseLimits.together);
-      runs.push(...await Promise.all(group.map(async run => ({ runId: run.id, judgements: demo ? [] : this.store.runJudgements(run.id, verdictsRead), ...(demo ? this.sample(detail, run) : await this.read(user, detail, run, hits.filter(hit => hit.runId === run.id))) }))));
+      runs.push(...await Promise.all(group.map(async run => ({ runId: run.id, judgements: demo ? [] : this.store.runJudgements(run.id, verdictsRead), ...(demo ? this.sampled(detail, run) : await this.read(detail, run, hits.filter(hit => hit.runId === run.id), after => this.workItems.runTranscript(user, workItemId, run.id, after, false))) }))));
     }
     return { workItemId, runs, reading: demo ? 'off' : await this.options.reading(detail.item.team), judging: !demo && await this.options.judging(user, detail.item.team), demo, asOf: new Date(this.clock()).toISOString() };
   }
 
-  private sample(detail: PloegDetail, run: PloegRun): RunCourse {
-    const now = this.clock();
-    const record = demoCourseRecord(run, now);
-    return isoMoments(runCourse({ item: detail.item, ...record, now }));
+  /** The course of one running Run for no viewer, over the transcript `read` answers, and what the decider said about it. */
+  async followed(detail: PloegDetail, run: PloegRun, read: TranscriptReader): Promise<{ course: RunCourse; checks: DeciderHit[] }> {
+    const checks = this.hits(detail.item.id).filter(hit => hit.runId === run.id);
+    return { course: await this.read(detail, run, checks, read), checks };
   }
 
-  private async read(user: User, detail: PloegDetail, run: PloegRun, checks: { id: string; check: string; score: number; at: string; verdict: string | null }[]): Promise<RunCourse> {
+  /** The course of one of the demo's Runs, whose record is sample data. */
+  sampled(detail: PloegDetail, run: PloegRun): RunCourse {
+    const now = this.clock();
+    return isoMoments(runCourse({ item: detail.item, ...demoCourseRecord(run, now), now }));
+  }
+
+  private hits(workItemId: string): DeciderHit[] { return this.store.tripwireHits(workItemId).filter(hit => isProgressCheck(hit.check)); }
+
+  private async read(detail: PloegDetail, run: PloegRun, checks: DeciderHit[], read: TranscriptReader): Promise<RunCourse> {
     const judgements = this.store.runJudgements(run.id, verdictsRead);
     const kind = this.store.deciderKind(run.id) ?? null;
     const key = JSON.stringify([run.finishedAt, checks.map(hit => [hit.id, hit.verdict]), judgements.map(judgement => judgement.id), kind?.kind]);
     const kept = this.courses.get(run.id);
     if (kept?.key === key && kept.readAt === settled) return kept.course;
-    const transcript = await this.transcript(user, detail.item.id, run);
+    const transcript = await this.transcript(run, read);
     if (kept?.key === key && kept.readAt === transcript.readAt) return kept.course;
     if (transcript.state !== 'loaded' && !transcript.entries.length) return noCourse(transcriptStates[transcript.state], run.state === 'running') as RunCourse;
     const tripwires = guardSignals(transcriptCalls(transcript.entries)) as Hit[];
@@ -102,7 +113,7 @@ export class RunCourseService {
     return course;
   }
 
-  private async transcript(user: User, workItemId: string, run: PloegRun): Promise<Transcript> {
+  private async transcript(run: PloegRun, read: TranscriptReader): Promise<Transcript> {
     let transcript = this.transcripts.get(run.id);
     if (!transcript) {
       transcript = { entries: [], cursor: 0, state: 'loaded', complete: false, readAt: 0, reading: null };
@@ -110,22 +121,22 @@ export class RunCourseService {
       oldestOut(this.transcripts, courseLimits.transcripts);
     }
     if (run.state === 'running' && transcript.readAt && this.clock() - transcript.readAt < courseLimits.freshMs) return transcript;
-    transcript.reading ??= this.readOn(user, workItemId, run, transcript).finally(() => { transcript.reading = null; });
+    transcript.reading ??= this.readOn(run, transcript, read).finally(() => { transcript.reading = null; });
     await transcript.reading;
     return transcript;
   }
 
-  private async readOn(user: User, workItemId: string, run: PloegRun, transcript: Transcript): Promise<void> {
+  private async readOn(run: PloegRun, transcript: Transcript, read: TranscriptReader): Promise<void> {
     const ended = run.state !== 'running' && this.clock() - Date.parse(run.finishedAt ?? '') >= courseLimits.settleMs;
     try {
       for (let page = 0; page < courseLimits.pages; page += 1) {
-        const read = await this.workItems.runTranscript(user, workItemId, run.id, String(transcript.cursor), false);
-        if (!read.available) { transcript.state = 'unsupported'; transcript.complete = run.state !== 'running'; break; }
+        const found = await read(String(transcript.cursor));
+        if (!found.available) { transcript.state = 'unsupported'; transcript.complete = run.state !== 'running'; break; }
         transcript.state = 'loaded';
-        transcript.entries.push(...read.entries.filter(entry => entry.seq > transcript.cursor));
-        transcript.cursor = Math.max(transcript.cursor, read.nextAfter);
-        transcript.complete = run.state !== 'running' && !read.hasMore && (read.complete || ended);
-        if (!read.hasMore) break;
+        transcript.entries.push(...found.entries.filter(entry => entry.seq > transcript.cursor));
+        transcript.cursor = Math.max(transcript.cursor, found.nextAfter);
+        transcript.complete = run.state !== 'running' && !found.hasMore && (found.complete || ended);
+        if (!found.hasMore) break;
       }
       transcript.entries.sort((a, b) => a.seq - b.seq);
     } catch { transcript.state = 'failed'; }

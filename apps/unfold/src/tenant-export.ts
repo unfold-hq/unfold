@@ -100,6 +100,7 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'card-comments', table: 'card_comments', scope: workItem('work_item_id'), description: 'The Run card comment Unfold keeps on each pull request.' },
   { entity: 'run-judgements', table: 'run_judgements', scope: workItem('work_item_id'), json: ['body'], description: 'Run health judgements Unfold made while a Run ran.' },
   { entity: 'tripwire-hits', table: 'tripwire_hits', scope: workItem('work_item_id'), description: 'Tool calls and messages the decider flagged, with the verdicts people gave.' },
+  { entity: 'course-alerts', table: 'course_alerts', scope: workItem('work_item_id'), description: 'Every time a running agent went off course and called a person: the problem, when it started and ended, and what the person said about it.' },
   { entity: 'tripwire-runs', table: 'tripwire_runs', scope: workItem('work_item_id'), json: ['transcript', 'seen'], description: 'How far the decider read each Run.' },
   { entity: 'decider-kinds', table: 'decider_kinds', scope: workItem('work_item_id'), description: 'The Work Kind the decider guessed for a Run.' },
   { entity: 'audit-records', table: 'audit_records', scope: byTenant('tenant_id'), json: ['event'], description: 'The security audit trail of the Tenant as OCSF events, each chained to the one before it by its SHA-256 hash.' },

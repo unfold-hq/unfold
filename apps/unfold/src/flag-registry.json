@@ -373,6 +373,20 @@
         "labs": false
       }
     },
+    "runs.course-alerts": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "on",
+      "metadata": {
+        "kind": "permission",
+        "owner": "Ryan Grippeling",
+        "created": "2026-12-25",
+        "title": "Off course alerts",
+        "description": "Calls a person when a running agent of the Team goes off course (ADR 0081): Unfold reads the course of every running Run once a minute, whether or not a page is open, lists the ones that need a person on Now under Going off course, and sends one notice per Run to whoever chose it and to who handed the work off. Without a decider it sees a severe tripwire, the same command again and again, change-and-test circles, no change at all and endless reading; with one, and runs.progress-checks on, also an agent that says it does something else, thinks the work is done or says it is stuck. It never stops, cancels, steers or notes a Run. Evaluated per Team: the context carries the Run's team.",
+        "client": false,
+        "labs": false
+      }
+    },
     "runs.progress-checks": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },

@@ -17,12 +17,12 @@ export async function run({ app, page, assert, screenshot }) {
   await loop.waitFor();
   await page.locator('.boot').first().waitFor({ state: 'detached' });
   const titles = await loop.locator('.loop-lanes > section h2').allTextContents();
-  assert.deepEqual(titles.map(title => title.replace(/\d+$/, '')), ['Decide', 'Unstick', 'Up next'], `the lanes are out of order: ${titles.join(', ')}`);
+  assert.deepEqual(titles.map(title => title.replace(/\d+$/, '')), ['Going off course', 'Decide', 'Unstick', 'Up next'], `the lanes are out of order: ${titles.join(', ')}`);
   const day = await loop.locator('.loop-day').textContent();
-  assert.match(day, /things need you: \d+ to decide, \d+ to unstick, \d+ could not start/);
+  assert.match(day, /things need you: 1 off course, \d+ to decide, \d+ to unstick, \d+ could not start/);
   assert.match(day, /no spend in the demo/);
   const counted = Number(day.match(/(\d+) things need you/)[1]);
-  const listed = Number((await loop.locator('#loop-decide-title .count').textContent()) || 0) + Number((await loop.locator('#loop-unstick-title .count').textContent()) || 0);
+  const listed = 1 + Number((await loop.locator('#loop-decide-title .count').textContent()) || 0) + Number((await loop.locator('#loop-unstick-title .count').textContent()) || 0);
   assert.equal(counted, listed, 'the day line and the lane counts disagree');
   const badge = Number(await page.locator('[data-count-for="waiting"]').first().textContent());
   assert.equal(badge, counted, 'the Now badge and the day line disagree');

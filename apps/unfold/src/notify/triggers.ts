@@ -4,7 +4,7 @@ import { findTaskProvider } from '../task-providers/index.ts';
 import { taskMention } from '../tracker-display.ts';
 
 /** What can notify a person. */
-export const triggerIds = ['needs_you', 'question', 'review', 'sign_off', 'budget', 'platform'] as const;
+export const triggerIds = ['needs_you', 'question', 'off_course', 'review', 'sign_off', 'budget', 'platform'] as const;
 export type TriggerId = typeof triggerIds[number];
 
 /** One trigger as the Notifications page lists it, with where Unfold detects it. Only administrators are offered an `administrators` trigger, and only they get its notices. */
@@ -14,6 +14,7 @@ export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string; 
 export const triggers: readonly TriggerSpec[] = [
   { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale' },
   { id: 'question', label: 'A question or tool permission waits for you', detectedFrom: 'work_item.needs_human after a Shift closed question_for_person or with a question from Ploeg\'s check before the first Run, and a pending tool-permission request in your own agent session' },
+  { id: 'off_course', label: 'A running agent goes off course', detectedFrom: 'the course of every running Run, which Unfold reads once a minute while runs.course-alerts is on for its Team' },
   { id: 'review', label: 'A pull request is ready for review', detectedFrom: 'Ploeg audit action work_item.awaiting_review' },
   { id: 'sign_off', label: 'A Client Sign-off was recorded', detectedFrom: 'Unfold\'s Client Sign-off store' },
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },
@@ -22,8 +23,8 @@ export const triggers: readonly TriggerSpec[] = [
 
 /** The Work Item states in which a notice of a trigger is still true. A trigger that is not here tells what happened, which stays true. */
 export const waitingStates: Readonly<Partial<Record<TriggerId | 'test', readonly string[]>>> = { needs_you: ['needs_human', 'stale'], question: ['needs_human', 'stale'], review: ['awaiting_review'] };
-/** The triggers that interrupt a person: agents have stopped until somebody answers. The others can wait until the person looks. */
-export const interrupts: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question', 'platform']);
+/** The triggers that interrupt a person: agents have stopped until somebody answers, or one spends time on the wrong thing. The others can wait until the person looks. */
+export const interrupts: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question', 'off_course', 'platform']);
 /** Whether a notice interrupts a person. One that says a problem is over never does. */
 export const interrupting = (message: Pick<NotificationMessage, 'trigger' | 'over'>): boolean => interrupts.has(message.trigger) && !message.over;
 
@@ -38,10 +39,11 @@ export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: 
  * route without its `#` that shows the decision the notice is about; `url` is that route under the configured base URL,
  * or null without one. A notice queued before `route` existed has none. `about` is `handed_off` when the notice goes
  * to the person who handed the Work Item off, under their "work I handed off" choice instead of the trigger.
- * `workItemId` names the Work Item whose state the notice is about, for a notice that is only true while it waits.
+ * `workItemId` names the Work Item whose state the notice is about, and `runId` the Run that is off course, for a notice that is
+ * only true while it waits.
  * `over` marks the notice that says a problem with the platform is over.
  */
-export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off'; task?: NoticeTask; workItemId?: string; over?: true };
+export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off'; task?: NoticeTask; workItemId?: string; runId?: string; over?: true };
 
 /** The tracker task a Work Item came from, as a notice carries it: how to name it (`ClickUp #86c0abc12`), the label of its link (`Open in ClickUp`) and its web address. */
 export type NoticeTask = { mention: string; label: string; url: string | null };
@@ -50,6 +52,7 @@ export type NoticeTask = { mention: string; label: string; url: string | null };
 export type NoticeWorkItem = { id: string; title: string; team?: string; provider?: string; externalId?: string; url?: string };
 
 const headlines: Record<Exclude<TriggerId, 'budget' | 'platform'>, string> = {
+  off_course: 'An agent goes off course',
   needs_you: 'A Work Item needs you',
   question: 'A question waits for you',
   review: 'A pull request is ready for review',
@@ -105,7 +108,17 @@ function webLink(value: string | undefined): string | null {
   try { const url = new URL(value ?? ''); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; }
 }
 
-const handedHeadlines: Record<'needs_you' | 'question' | 'review', string> = {
+/**
+ * The notice that a running agent goes off course: a fixed headline, the Work Item's number and title, and `what` is
+ * wrong in Unfold's own words. It never carries what the agent wrote or ran. Later notices about the same Run replace it.
+ */
+export function offCourseMessage(workItem: NoticeWorkItem, runId: string, what: string, handedOff: boolean, baseUrl?: string): NotificationMessage {
+  const message = workItemMessage('off_course', handedOff ? { ...workItem, team: undefined } : workItem, baseUrl);
+  return { ...message, body: `${what} · ${message.body}`, runId, tag: `off_course-${runId}`, ...(handedOff ? { title: handedHeadlines.off_course, about: 'handed_off' as const } : {}) };
+}
+
+const handedHeadlines: Record<'needs_you' | 'question' | 'review' | 'off_course', string> = {
+  off_course: 'Work you handed off goes off course',
   needs_you: 'Work you handed off needs you',
   question: 'Work you handed off asks you a question',
   review: 'Work you handed off has a pull request ready',
@@ -148,7 +161,7 @@ export const maxSummarised = 5;
 export function summaryMessage(messages: readonly NotificationMessage[], baseUrl?: string): NotificationMessage {
   const ordered = [...messages].sort((a, b) => Number(interrupts.has(b.trigger)) - Number(interrupts.has(a.trigger)));
   const of = (...triggers: string[]) => messages.filter(message => triggers.includes(message.trigger)).length;
-  const counts = [...counted(of('question'), 'question', 'questions'), ...counted(of('needs_you'), 'needs you', 'need you'), ...counted(of('review'), 'pull request to review', 'pull requests to review'), ...counted(of('sign_off', 'budget'), 'other notice', 'other notices')].join(' · ');
+  const counts = [...counted(of('question'), 'question', 'questions'), ...counted(of('needs_you'), 'needs you', 'need you'), ...counted(of('off_course'), 'agent off course', 'agents off course'), ...counted(of('review'), 'pull request to review', 'pull requests to review'), ...counted(of('sign_off', 'budget'), 'other notice', 'other notices')].join(' · ');
   const more = ordered.length - maxSummarised;
   return {
     trigger: ordered.some(message => interrupts.has(message.trigger)) ? 'needs_you' : 'review', title: `${messages.length} notices from your quiet hours`,

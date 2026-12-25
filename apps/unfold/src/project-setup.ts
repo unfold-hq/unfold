@@ -3,7 +3,7 @@ import type { ChecklistLine } from './onboarding.ts';
 import { connectedTools, type ScreenTool, type ToolState } from './connected-tools.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import type { ClientProject, ClientProjects, WaitingList } from './integration-store.ts';
-import { registeredRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
+import { registeredRepositories, type PloegWorkTarget, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import type { PrepareRecord } from './readiness-prepare.ts';
 import { TaskError } from './task-providers/shared.ts';
@@ -24,9 +24,10 @@ export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; 
 /**
  * Where one repository of a project stands: `ready`, `needs_guide` when only AGENTS.md is missing, `preparing` while an
  * agent writes it, `review` while its pull request waits for a person, `stopped` when that agent needs one, `not_ready`
- * for anything Ploeg offers no repair for, or `unknown` when Ploeg does not list it.
+ * for anything Ploeg offers no repair for, `disconnected` when the account behind it no longer works, or `unknown` when
+ * Ploeg does not list it.
  */
-export type RepositoryStanding = { key: string; name: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string };
+export type RepositoryStanding = { key: string; name: string; state: 'ready' | 'needs_guide' | 'preparing' | 'review' | 'stopped' | 'not_ready' | 'disconnected' | 'unknown'; reason: string; pullRequestUrl: string; workItemId: string };
 /** One List of a project: `waiting` until its repository is ready and a person links it, else how its binding fares. */
 export type ListStanding = { id: string; list: string; connection: string; name: string; member: string; repository: string; state: 'waiting' | 'works' | 'attention' | 'stopped' | 'paused'; text: string; action: ChecklistLine['action'] | null };
 /** What a project is connected to, read from Ploeg now. `guideUsd` is the most an agent of the Team may spend on writing a repository's AGENTS.md. */
@@ -102,6 +103,13 @@ export function repositoryKeyFor(repository: string, taken: ReadonlySet<string>)
 
 const sameList = (one: { connection: string; id: string }, other: { connection: string; id: string }) => one.connection === other.connection && one.id === other.id;
 
+const unusable: Record<string, string> = {
+  installation_suspended: 'Unfold is suspended on the forge. Allow it there again.',
+  grant_revoked: 'The account agents use may no longer push to it. Give that account access again on the forge.',
+  repository_gone: 'The forge no longer has this repository. Take it off this project and choose another.',
+  repository_moved: 'The repository has another name or place on the forge now. Take it off this project and add it again.',
+};
+
 const listState = (line: ChecklistLine, paused: boolean): ListStanding['state'] => paused ? 'paused' : line.status === 'ok' ? 'works' : line.status === 'problem' || line.status === 'pending' ? 'stopped' : 'attention';
 
 /**
@@ -116,9 +124,9 @@ export class ProjectSetup {
 
   private get projects(): ClientProjects { return this.options.links.projects; }
 
-  private async repositories(user: User): Promise<PloegConnectionRepository[]> {
+  private async repositories(user: User, targets: RegisteredTargets = this.options.targets): Promise<PloegConnectionRepository[]> {
     const { repositories } = await this.options.ploeg.connections(user, true);
-    return [...repositories, ...await registeredRepositories(user, repositories, this.options.targets)];
+    return [...repositories, ...await registeredRepositories(user, repositories, targets)];
   }
 
   private async tools(user: User, manage: boolean, tools: (SetupForge | SetupTracker)[]): Promise<SetupTool[]> {
@@ -191,11 +199,12 @@ export class ProjectSetup {
   async standing(user: User, id: string): Promise<ProjectLinks> {
     const project = this.options.desk.held(user, id);
     const manage = this.options.steps.manages(user) && project.tenant === defaultTenant;
-    const [repositories, teams, linked] = await Promise.all([
-      this.repositories(user).catch(() => null), this.options.ploeg.teams(user).catch(() => null),
+    const registered = this.options.targets(user).catch((): PloegWorkTarget[] => []);
+    const [repositories, targets, teams, linked] = await Promise.all([
+      this.repositories(user, () => registered).catch(() => null), registered, this.options.ploeg.teams(user).catch(() => null),
       Promise.all(this.options.trackers.map(tracker => tracker.projectLists(user, id))).then(answers => answers.flat()),
     ]);
-    const standings = await Promise.all((project.targets ?? []).map(key => this.repositoryStanding(user, key, repositories)));
+    const standings = await Promise.all((project.targets ?? []).map(key => this.repositoryStanding(user, key, repositories, targets.find(target => target.key === key && target.state === 'invalid'))));
     const waiting = await this.waitingLists(user, project, standings[0]);
     const team = project.team ? teams?.find(entry => entry.id === project.team) : undefined;
     const guideUsd = this.options.guide.cap(team);
@@ -212,9 +221,11 @@ export class ProjectSetup {
     return project.waiting.map(list => ({ id: `waiting:${list.id}`, list: list.id, connection: list.connection, name: list.name, member: members.get(list.connection) ?? '', repository: first?.name ?? '', state: 'waiting' as const, text: '', action: null }));
   }
 
-  private async repositoryStanding(user: User, key: string, repositories: PloegConnectionRepository[] | null): Promise<RepositoryStanding> {
+  private async repositoryStanding(user: User, key: string, repositories: PloegConnectionRepository[] | null, invalid?: PloegWorkTarget): Promise<RepositoryStanding> {
     const found = repositories?.find(entry => entry.key === key);
     const at = (state: RepositoryStanding['state'], more: Partial<RepositoryStanding> = {}): RepositoryStanding => ({ key, name: found ? named(found) : key, state, reason: '', pullRequestUrl: '', workItemId: '', ...more });
+    if (!found && invalid?.invalidReason === 'connection_unusable') return at('disconnected', { name: invalid.repository });
+    if (!found && invalid) return at('not_ready', { name: invalid.repository, reason: unusable[invalid.invalidReason ?? ''] ?? '' });
     if (!found) return at('unknown', { reason: repositories ? 'Ploeg does not list this repository any more.' : 'Ploeg did not answer.' });
     if (found.readiness === 'ready') return at('ready');
     const record = await this.options.guide.standing(user, key).catch(() => undefined);

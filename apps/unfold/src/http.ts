@@ -66,6 +66,7 @@ import { ChatService, type ChatAuthority } from './chat/service.ts';
 import { mcpToolbox } from './chat/tools.ts';
 import { ChatStore } from './chat/store.ts';
 import { RunCourseService } from './run-health/course.ts';
+import { CourseAlerts } from './run-health/alerts.ts';
 import { RunHealthService } from './run-health/service.ts';
 import { RunJudge, defaultJudgeModels } from './run-health/judge.ts';
 import { ChatDecider } from './decider/decider.ts';
@@ -462,6 +463,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     judging: async (user, team) => Boolean(runJudge) && await judgeEnabled(user, team),
     expectations: pinnedExpectations,
   });
+  const courseAlertsEnabled = (team: string) => flags.getBooleanValue('runs.course-alerts', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
+  const courseAlerts = new CourseAlerts(store, ploeg, runCourses, { demo: askDemo, enabled: courseAlertsEnabled, record: recordWork, secrets });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
   const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), ...(config.ploeg && !ploeg.isDemo ? { ploeg, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   notifications.start();
@@ -1343,6 +1346,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const answered = /^\/api\/ploeg\/work-items\/([^/]+)\/questions\/([^/]+)\/answer$/.exec(path);
           const health = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/health$/.exec(path);
           const course = /^\/api\/ploeg\/work-items\/([^/]+)\/course$/.exec(path);
+          const courseVerdict = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/course\/verdict$/.exec(path);
           const wrong = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/health\/judgements\/([A-Za-z0-9-]{1,64})\/wrong$/.exec(path);
           const tripwireRead = /^\/api\/ploeg\/work-items\/([^/]+)\/tripwire$/.exec(path);
           const fireRoutine = /^\/api\/ploeg\/work-items\/([^/]+)\/fire-routine$/.exec(path);
@@ -1377,10 +1381,15 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               throw error;
             }
           }
-          if (course) {
+          if (course || courseVerdict) {
             try {
+              if (courseVerdict) {
+                if (method !== 'POST') fault(405, 'method', 'Say whether an alert was right with POST.');
+                const data = await body(req);
+                return json(res, 200, await courseAlerts.answer(user, courseVerdict[1], courseVerdict[2], data.verdict));
+              }
               if (method !== 'GET') fault(405, 'method', 'Read the course of a Work Item with GET.');
-              return json(res, 200, sanitize(await runCourses.course(user, course[1])));
+              return json(res, 200, sanitize(courseAlerts.on(await runCourses.course(user, course![1]))));
             } catch (error) {
               if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
               throw error;
@@ -1473,7 +1482,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (path === '/api/ploeg/runs') return json(res, 200, sanitize(await ploeg.runs(user, { team: optional('team'), state: optional('state'), outcome: optional('outcome'), before: optional('before') }, fresh)));
             if (path === '/api/ploeg/events') return json(res, 200, sanitize(withNamedEvents(await ploeg.events(user, { team: optional('team'), before: optional('before') }, fresh))));
             if (path === '/api/ploeg/proposed') return json(res, 200, sanitize(await ploeg.proposed(user, fresh)));
-            if (path === '/api/ploeg/now') return json(res, 200, sanitize(await ploeg.now(user, fresh)));
+            if (path === '/api/ploeg/now') {
+              const now = await ploeg.now(user, fresh);
+              return json(res, 200, sanitize({ ...now, ...await courseAlerts.now(user, now.running) }));
+            }
             if (path === '/api/ploeg/connections') {
               const connections = await ploeg.connections(user, fresh);
               return json(res, 200, sanitize({ ...connections, registered: await registeredRepositories(user, connections.repositories, targets) }));
@@ -1680,5 +1692,5 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, cards, tripwire, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
+  return { server, cards, tripwire, courseAlerts, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
 }

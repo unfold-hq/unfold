@@ -8,15 +8,15 @@ import { application, login, request } from './api-support.ts';
 
 type Target = { key: string; repository: string; ready: boolean };
 type Binding = { id: string; team: string; scope: { id: string; name: string }; default: string; allow: string[]; state: string };
-type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[] };
+type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; lost: Map<string, string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[] };
 
 const cap = { usd: 20, period: 'day', periodEnd: '2026-12-25T00:00:00Z', remainingUsd: 20 };
 const at = '2026-12-24T10:00:00Z';
 const consumerLimitUsd = 5;
 
-/** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md. */
+/** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md, one in `lost` is invalid for the reason given. */
 async function connectedPloeg(t: TestContext): Promise<{ world: World; url: string }> {
-  const world: World = { targets: [], bindings: [], unready: new Set(), admitted: [], pullRequest: '', refuseTargets: false, writes: [] };
+  const world: World = { targets: [], bindings: [], unready: new Set(), lost: new Map(), admitted: [], pullRequest: '', refuseTargets: false, writes: [] };
   const readiness = (ready: boolean) => ready ? { state: 'ready', reasons: [], prepareAvailable: false } : { state: 'not_ready', reasons: ['instruction_file_missing'], reason: 'AGENTS.md is missing', prepareAvailable: true };
   const server = createServer(async (req, res) => {
     let raw = '';
@@ -37,7 +37,7 @@ async function connectedPloeg(t: TestContext): Promise<{ world: World; url: stri
     if (path === 'connection-flows/complete') return body.state.includes('clickup')
       ? send(201, { connection: { id: 'clickup-unfold', kind: 'clickup', instance: 'clickup', method: 'token', source: 'runtime', state: 'active', account: { id: '42', login: 'unfold', email: 'unfold@agency.example' } } })
       : send(200, { connection: { id: 'gitlab-acme', kind: 'gitlab', instance: 'gitlab', method: 'gitlab_service_account', source: 'runtime', state: 'active', account: { id: '77', login: 'unfold-acme' } }, serviceAccount: { username: 'unfold-acme', group: body.group, topGroup: 'acme', created: true, tokenExpiresAt: null }, replayed: false });
-    if (path === 'targets' && req.method === 'GET') return send(200, { targets: world.targets.map(target => ({ key: target.key, source: 'runtime', state: 'active', forge: 'gitlab', repository: target.repository, branch: 'main', label: target.key, readiness: readiness(!world.unready.has(target.repository)) })) });
+    if (path === 'targets' && req.method === 'GET') return send(200, { targets: world.targets.map(target => ({ key: target.key, source: 'runtime', state: world.lost.has(target.repository) ? 'invalid' : 'active', invalidReason: world.lost.get(target.repository) ?? null, forge: 'gitlab', repository: target.repository, branch: 'main', label: target.key, readiness: readiness(!world.unready.has(target.repository)) })) });
     if (path === 'targets') {
       if (world.refuseTargets) return send(422, { error: { code: 'grant_insufficient', message: 'read only' } });
       if (!dryRun) world.targets.push({ key: body.key, repository: body.repository, ready: true });
@@ -170,6 +170,20 @@ test('a List waits on the project until its repository is ready, and one press l
   assert.equal(linked.status, 200, linked.text);
   assert.deepEqual(linked.body.links.lists.map((entry: any) => entry.state), ['works']);
   assert.equal(world.bindings.length, 1);
+});
+
+test('a project says why agents lost its repository, and when its account must be connected again', async t => {
+  const { world, admin, list } = await workbench(t);
+  const made = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() });
+  assert.equal(made.status, 201, made.text);
+  const standing = async (reason: string) => {
+    world.lost.set('acme/website', reason);
+    const { name, state, reason: said } = (await admin('GET', `/api/client-projects/${made.body.project.id}/links`)).body.repositories[0];
+    return [name, state, said];
+  };
+  assert.deepEqual(await standing('connection_unusable'), ['acme/website', 'disconnected', '']);
+  assert.deepEqual(await standing('repository_gone'), ['acme/website', 'not_ready', 'The forge no longer has this repository. Take it off this project and choose another.']);
+  assert.deepEqual(await standing('something_new'), ['acme/website', 'not_ready', '']);
 });
 
 test('a refused repository leaves no project behind', async t => {
