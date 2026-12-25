@@ -157,7 +157,7 @@ export function unfinishedCard(data, { mayStart = false } = {}) {
     const step = stepToFinish({ detail, links, mayStart });
     return step ? [`<li class="now-unfinished-row"><div><p class="now-unfinished-step">${escape(step.title)}</p><p class="meta">${escape(detail.project.name)}</p></div>${button({ label: 'Continue', size: 'sm', href: `#projects/${detail.project.id}`, ariaLabel: `Continue with ${detail.project.name}: ${step.title}` })}</li>`] : [];
   });
-  return rows.length ? card({ id: 'now-unfinished', title: rows.length > 1 ? 'Your projects are not ready yet' : 'Your project is not ready yet', body: `<ul class="now-unfinished">${rows.join('')}</ul>` }) : '';
+  return rows.length ? card({ id: 'now-unfinished', title: rows.length > 1 ? 'Continue with your projects' : 'Continue with your project', body: `<ul class="now-unfinished">${rows.join('')}</ul>` }) : '';
 }
 
 const waits = { guide: 'Unfold hands the guide to an agent.', lists: 'Unfold links the List to the Team.', removing: 'Unfold takes it off the project.' };

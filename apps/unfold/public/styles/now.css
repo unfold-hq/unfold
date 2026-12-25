@@ -931,6 +931,23 @@
   line-height: var(--leading-xs);
 }
 
+.now-handed .now-group-hint {
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  text-align: start;
+}
+
+@container now (min-width: 40rem) {
+  .now-handed .now-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .now-handed .now-item-actions {
+    padding: max(0px, calc(var(--density-pad-y) - (var(--control-sm) - var(--leading-sm)) / 2)) var(--space-4) 0 0;
+  }
+}
+
 .now-handed .now-facts-list > span {
   white-space: normal;
   overflow-wrap: anywhere;
