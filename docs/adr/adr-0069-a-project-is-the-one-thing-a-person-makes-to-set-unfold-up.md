@@ -95,4 +95,5 @@ Two things a person will ask for stay out, because Ploeg would have to serve the
 
 * Fills in where the declaration of ADR-0048, layer 3, is made. Its layers and its rule that a Work Item has one origin stand.
 * Moves the checklist of ADR-0059 from the front of **Connections** to **All checks**; the page of the project now says what comes next.
+* 2026-12-25 — [ADR-0071](adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md) (proposed) lets a Maintainer of a GitLab repository do what the last paragraph of the decision keeps with an administrator, except connecting an account.
 * [How the screens work](../../apps/unfold/docs/browser-ui.md#projects) and [the API](../../apps/unfold/docs/contracts/api.md#client-projects).

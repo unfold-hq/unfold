@@ -33,7 +33,7 @@ If the page says that this installation does not connect GitLab, or that GitLab 
 
 **Part 2: let Maintainers connect their own repositories.**
 
-Whoever is Maintainer of a repository on GitLab can add it to a project themselves, and let its Lists send work there. An installation made from the [settings file](../how-to/install-from-one-settings-file.md) with GitLab allows this. Otherwise, set two things:
+Whoever is Maintainer of a repository on GitLab can add it to a project themselves, and let its Lists send work there ([ADR-0071](../adr/adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md)). An installation made from the [settings file](../how-to/install-from-one-settings-file.md) with GitLab allows this. Otherwise, set two things:
 
 - `links.gitlab` in Unfold's configuration, so that people can link their own account. For this alone, `links.gitlab.scopes: [read_api]` is enough.
 - The operators' group next to the administrators' group in Ploeg's `targetRegistration.requireClaims`. With only administrators there, Unfold keeps adding repositories with them.
