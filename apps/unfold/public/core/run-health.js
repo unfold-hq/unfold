@@ -223,7 +223,8 @@ function expectationSignals(work, now) {
     const limit = expect.readMinutes * 60;
     const read = since(tally.readingSince);
     const word = pinnedWord(work, 'readMinutes');
-    const said = `Reading for ${minutes(read)} min without changing, testing or shipping; ${label} work usually moves on within ${minutes(limit)} min (${word})`;
+    const missing = expect.changes ? 'without changing, testing or shipping' : 'without a verdict';
+    const said = `Reading for ${minutes(read)} min ${missing}; ${label} work usually moves on within ${minutes(limit)} min (${word})`;
     out.push(read >= 2 * limit ? signal('overstay', 'off_track', said) : read >= limit ? signal('overstay', 'watch', said, between(read, limit, 2 * limit)) : signal('overstay', 'on_track', `reading for ${minutes(read)} min`));
   } else if (expect.readMinutes) out.push(signal('overstay', 'on_track', `${activityWord(tally.last)} now`));
   if (expect.cycles) {

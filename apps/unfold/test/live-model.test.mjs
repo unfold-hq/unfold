@@ -7,7 +7,7 @@ import { healthEntry } from '../public/live/stories/shared.js';
 import { standingAnswers } from '../public/live/answers.js';
 import { instruments } from '../public/live/instruments.js';
 import { fixtureNow, scenarios } from '../public/live/fixtures.js';
-import { liveSentence } from '../public/live/parts.js';
+import { liveSentence, moveWords } from '../public/live/parts.js';
 import { flightLegs } from '../public/live/flight-path.js';
 import { foldStrip } from '../public/live/fold-strip.js';
 
@@ -91,6 +91,15 @@ test('with two Runs at once the live sentence speaks for the Run whose transcrip
   const live = liveModel(twoRunning('acp', '23'));
   assert.deepEqual([live.running.id, live.followed.id], ['23', '23'], 'not the Run that started last');
   assert.equal(liveSentence(live).head, 'Tests · Feature · Harness started for role tests');
+});
+
+test('the live sentence says what the agent does in words and leaves the shell command to the log', () => {
+  assert.equal(moveWords('Re-read exact test lines: $ cd /mnt/work && sed -n 180,202p tests/PageTest.php'), 'Re-read exact test lines');
+  assert.deepEqual(['$ npm test', 'Edit src/cart.ts', 'Compare US$ 5 and US$ 6', ''].map(moveWords), ['', 'Edit src/cart.ts', 'Compare US$ 5 and US$ 6', '']);
+  const live = liveModel(twoRunning('acp', '23'));
+  const says = title => liveSentence({ ...live, moves: [{ live: true, title, activity: 'explore' }] }).head;
+  assert.equal(says('Re-read exact test lines: $ sed -n 1,9p a.php'), 'Tests · Feature · Explore: Re-read exact test lines');
+  assert.equal(says('$ sed -n 1,9p a.php'), 'Tests · Feature · Explore');
 });
 
 test('a Run whose Harness reports no steps says so, with no move, no call count and no claim about changed files', () => {

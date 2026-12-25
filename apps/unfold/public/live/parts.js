@@ -34,6 +34,14 @@ export function plane(size = 28, className = 'lv-plane') {
 export const currentMove = model => model.moves.findLast(move => move.live) ?? null;
 
 /**
+ * What a move does in the agent's own words, without the shell command a harness puts behind them ("Run the tests:
+ * $ npm test"). The command itself is in the log. '' when a title is only a command.
+ * @param {string} title A move's title.
+ * @returns {string}
+ */
+export const moveWords = title => String(title ?? '').replace(/(^|:\s+)\$\s[^]*$/, '').trim();
+
+/**
  * One sentence that says where the Work Item stands, and a second line with the most recent trouble or what
  * happens next. Both come from the record; nothing is guessed.
  * @param {object} model A `liveModel` result.
@@ -66,9 +74,9 @@ export function liveSentence(model) {
   const warning = healthWarning(model.health);
   const tone = healthTone(model.health);
   if (!model.transcriptKnown) return { head: `${role} is working.`, sub: warning ?? model.transcriptMissing ?? 'Open the Run to follow its calls.', tone };
-  const doing = move?.activity ? `${activityMeta(move.activity).label}: ` : '';
   const kind = model.work?.label ? ` · ${model.work.label}` : '';
-  const head = move ? `${role}${kind} · ${doing}${move.title}` : `${role}${kind} is starting.`;
+  const doing = move ? [move.activity ? activityMeta(move.activity).label : '', moveWords(move.title)].filter(Boolean).join(': ') : '';
+  const head = !move ? `${role}${kind} is starting.` : doing ? `${role}${kind} · ${doing}` : `${role}${kind} is working.`;
   const trouble = model.lastTrouble;
   const sub = warning ?? (trouble ? `Ran into trouble at ${clock(trouble.at)}: ${trouble.title.toLowerCase()}.` : model.edits ? `${model.edits} ${model.edits === 1 ? 'file' : 'files'} changed so far.` : model.activity?.calls?.change ? 'Files changed through the shell; the count is not known.' : 'No file changed yet.');
   return { head, sub, tone };
