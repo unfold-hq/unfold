@@ -40,6 +40,15 @@ export function pathRules(repository: CardRepositorySettings | undefined): PathR
   return { test: shape.test, doc: shape.doc, marked: marked.sensitive };
 }
 
+const newestWriter = (runs: PloegDetail['runs']) => runs.filter(run => run.writes && run.startedAt).reduce<PloegDetail['runs'][number] | null>((last, run) => !last || Date.parse(run.startedAt!) > Date.parse(last.startedAt!) ? run : last, null);
+const delivered = new Set(['pr_opened', 'pr_updated']);
+/** Whether an agent delivered a change after Ploeg last read the pull request, so that what it read is about the change before. */
+function readBeforeTheRepair(runs: PloegDetail['runs'], pullRequest: FactsPullRequest): boolean {
+  const last = newestWriter(runs);
+  const readAt = pullRequest.changedPaths?.capturedAt;
+  return Boolean(last && readAt && delivered.has(last.outcome ?? '') && Date.parse(readAt) < Date.parse(last.startedAt!));
+}
+
 /** What a later writing Run settles: how the change was tested before it says nothing about the change as it is now. */
 const aboutTheLastPush = new Set(['failing_ship', 'order']);
 
@@ -49,7 +58,7 @@ const aboutTheLastPush = new Set(['failing_ship', 'order']);
  */
 export function runRemarks(detail: Pick<PloegDetail, 'runs'>, course: Pick<AlertedCourse, 'runs'> | null): RunRemark[] {
   const runs = new Map(detail.runs.map(run => [run.id, run]));
-  const lastWriter = detail.runs.filter(run => run.writes && run.startedAt).reduce<PloegDetail['runs'][number] | null>((last, run) => !last || Date.parse(run.startedAt!) > Date.parse(last.startedAt!) ? run : last, null);
+  const lastWriter = newestWriter(detail.runs);
   const holds = (problem: { key: string; open: boolean }, runId: string) => !aboutTheLastPush.has(problem.key) || ((!lastWriter || runId === lastWriter.id) && (problem.open || problem.key === 'order'));
   return (course?.runs ?? []).flatMap(flown => {
     const run = runs.get(flown.runId);
@@ -81,11 +90,12 @@ export class LookFirstService {
     if (demo) return { workItemId, points: linked(lookFirst({ task, files: [...sampleFiles], lines: 60, ci: 'success', remarks: [], rules: pathRules(undefined) }), null), files: sampleFiles.length, truncated: false, headSha: '', capturedAt: null, demo };
     const [facts, course] = await Promise.all([this.source.workItemFacts(workItemId), this.source.course(user, workItemId).catch(error => { this.missed(workItemId, error); return null; })]);
     const pullRequest = commentPullRequest(facts.pullRequests);
-    const files = pullRequest && changedFiles(pullRequest);
+    const old = pullRequest !== null && readBeforeTheRepair(detail.runs, pullRequest);
+    const files = pullRequest && !old ? changedFiles(pullRequest) : null;
     const lines = pullRequest && pullRequest.additions !== null && pullRequest.deletions !== null ? pullRequest.additions + pullRequest.deletions : null;
     const rules = pathRules(pullRequest ? this.options.repositories?.[`${pullRequest.owner}/${pullRequest.repo}`.toLowerCase()] : undefined);
     return {
-      workItemId, points: linked(lookFirst({ task, files, lines, ci: pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course), rules }), pullRequest),
+      workItemId, points: linked(lookFirst({ task, files, lines, ci: old ? '' : pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course), rules }), pullRequest),
       files: files?.length ?? null, truncated: files !== null && pullRequest!.changedPaths!.truncated, headSha: pullRequest?.headSha ?? '', capturedAt: files ? pullRequest!.changedPaths!.capturedAt : null, demo,
     };
   }

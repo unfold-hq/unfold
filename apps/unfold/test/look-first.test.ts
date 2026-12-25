@@ -94,9 +94,9 @@ test('files nobody knows are never guessed', () => {
 const ann: User = { id: 'ann', name: 'Ann', role: 'viewer' };
 const pullRequest = (extra: object = {}) => ({ forge: 'github', url: 'https://github.com/example/shop/pull/5', state: 'open', openedAt: '2026-12-20T08:00:00Z', firstSeenAt: '2026-12-20T08:00:00Z', number: 5, owner: 'Example', repo: 'shop', headSha: 'abc', additions: 10, deletions: 2, commitStatus: null, changedPaths: { headSha: 'abc', truncated: false, capturedAt: '2026-12-20T09:00:00Z', paths: [{ path: 'src/engine/core.ts', status: 'modified' }, { path: tested, status: 'modified' }] }, ...extra });
 
-function service(pullRequests: object[], course: () => Promise<AlertedCourse> = async () => ({ runs: [] }) as unknown as AlertedCourse) {
+function service(pullRequests: object[], course: () => Promise<AlertedCourse> = async () => ({ runs: [] }) as unknown as AlertedCourse, runs: object[] = [{ id: '7', role: 'implementer', round: 1 }]) {
   const lines: string[] = [];
-  const detail = { item: { id: '42', team: 'bronze', title: 'Make the date readable', description: '' }, runs: [{ id: '7', role: 'implementer', round: 1 }], demo: false } as unknown as PloegDetail;
+  const detail = { item: { id: '42', team: 'bronze', title: 'Make the date readable', description: '' }, runs, demo: false } as unknown as PloegDetail;
   const reader = new LookFirstService({ detail: async () => detail, workItemFacts: async () => ({ pullRequests }) as unknown as WorkItemFacts, course }, { demo: false, repositories: { 'example/shop': { rarity: { sensitivePaths: ['src/engine/**'] } } }, log: line => lines.push(line) });
   return { reader, lines };
 }
@@ -133,6 +133,15 @@ test('the part says so when nothing stands out, when the files are not known and
   assert.match(part({ files: 200, truncated: true }), /read the first 200 changed files of this change, not all of them/);
   assert.equal(lookFirstPart(null, { id: '42' }), '');
   assert.match(lookFirstPart({ data: null, error: { message: 'Ploeg did not answer.' } }, { id: '42' }), /Ploeg did not answer/);
+});
+
+test('after a repair the files count as not known until Ploeg has read the pull request again', async () => {
+  const run = (id: string, startedAt: string, extra: object = {}) => ({ id, role: 'builder', round: Number(id), writes: true, startedAt, outcome: Number(id) > 1 ? 'pr_updated' : 'pr_opened', ...extra });
+  const read = async (...runs: object[]) => { const { reader } = service([pullRequest({ commitStatus: { state: 'success' } })], async () => ({ runs: [{ runId: '2', problems: [{ key: 'failing_ship', peak: 50, open: true, peakAt: null }] }] }) as unknown as AlertedCourse, runs); const { files, points } = await reader.read(ann, '42'); return [files, kinds(points)]; };
+  const first = run('1', '2026-12-20T07:00:00Z');
+  assert.deepEqual(await read(first, run('2', '2026-12-20T10:00:00Z')), [null, ['tests_failed']], 'and what CI said was about the change before');
+  assert.deepEqual(await read(first, run('2', '2026-12-20T08:30:00Z')), [2, ['marked']]);
+  assert.deepEqual(await read(first, run('2', '2026-12-20T10:00:00Z', { outcome: 'no_change_needed' })), [2, ['marked']]);
 });
 
 test('a list of files from before the last push, or no pull request at all, counts as not known', async () => {
