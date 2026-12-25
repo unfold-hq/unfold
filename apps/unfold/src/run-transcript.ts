@@ -53,11 +53,11 @@ function object(value: unknown, path: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-const compactJson = /^\{["}]/;
+const folderAlone = /^\{(?:"(?:cwd|workdir|directory)":"(?:[^"\\]|\\.)*")?\}$/;
 const shellName = /^(?:bash|shell|sh|terminal|execute|exec|command|powershell)$/i;
 
 function whatItDoes(input: string | undefined, title: string | undefined, toolKind: string | undefined): string | undefined {
-  if (toolKind !== 'execute' || !compactJson.test(input ?? '')) return input === '{}' ? undefined : input;
+  if (toolKind !== 'execute' || !folderAlone.test(input ?? '')) return input === '{}' ? undefined : input;
   const command = title?.replace(/^`([\s\S]*)`$/, '$1').trim();
   return command && !shellName.test(command) ? command : undefined;
 }

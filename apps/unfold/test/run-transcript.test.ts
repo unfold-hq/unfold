@@ -181,6 +181,7 @@ test('a command recorded by its folder takes its title, and one that is still be
   assert.equal(call({ title: '`npm run lint`', input: folder }), 'npm run lint');
   assert.equal(call({ title: 'bash', input: folder }), undefined);
   assert.equal(call({ title: 'Runs the tests', input: 'npm test' }), 'npm test');
+  assert.equal(call({ title: 'Run the tests', input: '{"command":"npm test"}' }), '{"command":"npm test"}', 'a title in words never replaces the command');
   assert.equal(call({ title: 'Search', toolKind: 'search', input: '{"limit":5}' }), '{"limit":5}');
   assert.equal(call({ title: 'src/cart.js', toolKind: 'read', input: '{}' }), undefined);
 });
