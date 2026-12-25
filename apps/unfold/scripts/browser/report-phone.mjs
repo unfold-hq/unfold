@@ -55,8 +55,11 @@ export async function run({ page, app, assert, screenshot }) {
   const share = (words, pictures) => page.evaluate(async ({ target, words, pictures }) => {
     const form = Object.assign(document.createElement('form'), { method: target.method, enctype: target.enctype, action: new URL(target.action, new URL('/site.webmanifest', location.origin)).href });
     for (const [name, value] of Object.entries(words)) form.append(Object.assign(document.createElement('input'), { name: target.params[name], value }));
-    const phone = Object.assign(document.createElement('canvas'), { width: 540, height: 1200 });
-    phone.getContext('2d').fillRect(0, 0, 540, 1200);
+    const phone = Object.assign(document.createElement('canvas'), { width: 1080, height: 2400 });
+    const photographs = new ImageData(phone.width, phone.height);
+    for (let at = 0; at < photographs.data.length; at += 65536) crypto.getRandomValues(photographs.data.subarray(at, at + 65536));
+    for (let at = 3; at < photographs.data.length; at += 4) photographs.data[at] = 255;
+    phone.getContext('2d').putImageData(photographs, 0, 0);
     const png = await new Promise(done => phone.toBlob(done, 'image/png'));
     const files = new DataTransfer();
     for (let count = 0; count < pictures; count++) files.items.add(new File([png], `shot-${count}.png`, { type: 'image/png' }));
@@ -78,7 +81,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise(done => navigator.serviceWorker.addEventListener('controllerchange', done, { once: true })); });
   await share({ title: 'Order 1042', url: 'https://shop.example.org/orders/1042' }, 2);
   await dialog.getByRole('img', { name: 'Your picture, with your marks' }).waitFor();
-  assert.deepEqual(await canvas.evaluate(view => [view.width, view.height]), [540, 1200]);
+  assert.deepEqual(await canvas.evaluate(view => [view.width, view.height]), [1080, 2400]);
   assert((await whole()).inside, 'a phone screenshot is whole on a phone');
   await dialog.getByText('This is the first of the 2 pictures you shared.', { exact: false }).waitFor();
   await screenshot('report-phone-shared');
@@ -95,6 +98,8 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByRole('button', { name: 'File report' }).click();
   await dialog.getByRole('status').filter({ hasText: 'This is the demo, so nothing leaves this computer.' }).waitFor();
   const { context } = JSON.parse(app.store.db.prepare('SELECT body FROM reports ORDER BY created_at DESC LIMIT 1').get().body);
+  const kept = await page.evaluate(async () => { const { reports } = await fetch('/api/reports').then(answer => answer.json()); return fetch(`/api/reports/${reports[0].id}`).then(answer => answer.json()); });
+  assert(kept.report.screenshot.length <= 5_000_000, `a phone full of photographs still reaches an AI client: ${kept.report.screenshot.length} characters`);
   assert.deepEqual(Object.keys(context).sort(), ['browser', 'locale', 'viewport'], 'the page they happened to be on is not sent with a picture of another app');
   await dialog.getByRole('button', { name: 'Done' }).click();
   await dialog.waitFor({ state: 'hidden' });

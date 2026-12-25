@@ -252,3 +252,24 @@ export function createAnnotation(base, { hidden = [] } = {}) {
     },
   };
 }
+
+/** The largest screenshot a report carries: within what a report accepts, and small enough to reach an AI client. */
+export const largestPicture = 3_700_000;
+
+const pngOf = canvas => new Promise(done => canvas.toBlob(done, 'image/png'));
+
+/**
+ * The canvas as a PNG of at most `limit` bytes, made smaller until it fits. A screen full of photographs can be
+ * several times as large as a page of text.
+ * @returns {Promise<Blob>}
+ */
+export async function pngWithin(canvas, limit = largestPicture) {
+  const png = await pngOf(canvas);
+  if (png.size <= limit) return png;
+  const ratio = Math.min(0.9, Math.sqrt(limit / png.size));
+  const smaller = document.createElement('canvas');
+  smaller.width = Math.floor(canvas.width * ratio);
+  smaller.height = Math.floor(canvas.height * ratio);
+  smaller.getContext('2d').drawImage(canvas, 0, 0, smaller.width, smaller.height);
+  return pngWithin(smaller, limit);
+}

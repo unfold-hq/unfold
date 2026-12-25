@@ -7,7 +7,7 @@ import { browserName, buffers, captureScreen, privateRegions, rememberRequest } 
 import { applyReports, filing, markReportsSeen, refreshReports } from '../core/report-follow.js';
 import { claudeCodePrompt, stageLooks, workBrief, workPicture } from '../core/report-looks.js';
 import { api, uploadRefusal } from '../core/api.js';
-import { createAnnotation, markAround, markFrom, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
+import { createAnnotation, markAround, markFrom, pngWithin, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
 import { screenFields } from '../core/insight.js';
 import { parseHash } from '../core/route.js';
 import { followingPreferences, pushOffer, reportOfferMarkup } from '../core/push-offer.js';
@@ -581,10 +581,6 @@ function reportKeys(event) {
   return false;
 }
 
-function blob(canvas) {
-  return new Promise(done => canvas.toBlob(done, 'image/png'));
-}
-
 const oneStepAtATime = () => window.matchMedia(narrowQuery).matches;
 
 function showStep(form, step) {
@@ -615,7 +611,7 @@ async function evidence(form, report) {
   await Promise.race([report.shot, new Promise(done => setTimeout(done, 15000))]);
   const attach = new Set([...form.querySelectorAll('input[name="attach"]:checked')].map(box => box.value));
   const log = name => attach.has(name) && report.collected[name].length ? new Blob([JSON.stringify(report.collected[name])], { type: 'application/json' }) : null;
-  return { screenshot: attach.has('screenshot') && report.annotation ? await blob(report.annotation.flatten()) : null, console: log('console'), requests: log('requests') };
+  return { screenshot: attach.has('screenshot') && report.annotation ? await pngWithin(report.annotation.flatten()) : null, console: log('console'), requests: log('requests') };
 }
 
 const titleOf = (form, report, happened) => form.elements.title.value.trim() || suggestTitle(report.page, happened, report.kind);
