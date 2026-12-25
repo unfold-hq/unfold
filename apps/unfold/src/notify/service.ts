@@ -777,5 +777,5 @@ export class Notifications {
 
 function noticeItem(id: string, facts: WorkItemFacts | undefined): NoticeWorkItem {
   const item = facts?.workItem;
-  return item ? { id, title: item.title, team: item.team, provider: item.provider, externalId: item.externalId, url: item.url } : { id, title: '' };
+  return item ? { id, title: item.title, team: item.team, provider: item.provider, externalId: item.externalId, url: item.url, ...(reasonOf(facts) === 'nothing_changed' ? { answered: true as const } : {}) } : { id, title: '' };
 }

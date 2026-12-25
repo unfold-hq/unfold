@@ -88,6 +88,18 @@ test('the person who started work, themselves or through an AI client, hears whe
   assert.deepEqual(f.sent.map(entry => [entry.to, entry.notice.title]), [[f.topic('ann'), 'Work you handed off needs you'], [f.topic('ann'), 'Work you handed off has a pull request ready']]);
 });
 
+test('whoever handed a question off hears that it has an answer', async () => {
+  const f = fixture();
+  const ann = f.user('ann');
+  f.record(ann, {});
+  await optIn(f, ann);
+  await f.notify.tick();
+  f.facts['7'] = facts('Which products have no VAT?', 'nothing_changed');
+  f.events.push(event('1', 'work_item.needs_human'));
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => entry.notice.title), ['Work you handed off has an answer for you']);
+});
+
 test('a handed-off Work Item notifies its person once per transition, with only the clipped title and a deep link', async () => {
   const f = fixture();
   const ann = f.user('ann');

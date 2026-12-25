@@ -380,7 +380,7 @@
         {
           "value": "nothing_changed",
           "label": "The writer changed nothing",
-          "chip": "The writer changed nothing",
+          "chip": "An answer, no change",
           "mcp": "nothing_changed",
           "acceptedAhead": "Ploeg sends it from the first release with ploeg-hq/ploeg#528; until then such a Shift ends as `plan_exhausted` or on a stuck reviewer."
         },
