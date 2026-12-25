@@ -520,7 +520,7 @@ paths:
       tags: [Workbench]
       operationId: getStatus
       summary: 'The Status page'
-      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `ploegContract`, `personProof` and `residency` when they apply. `detail` and other administrator-only fields are left out for other roles.'
+      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `ploegContract`, `personProof`, `residency` and, for an administrator, `alerts` when they apply. `detail` and other administrator-only fields are left out for other roles.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -551,6 +551,14 @@ paths:
                   ploegContract: { type: object }
                   personProof: { type: object }
                   residency: { type: object }
+                  alerts:
+                    type: object
+                    description: 'Administrators only: how many administrators are told when agents stop starting or a connection breaks, whether the reader is one, and whether any channel is available.'
+                    required: [told, you, possible]
+                    properties:
+                      told: { type: integer, minimum: 0 }
+                      you: { type: boolean }
+                      possible: { type: boolean }
               example:
                 generatedAt: '2026-10-30T09:00:00.000Z'
                 overall: degraded
@@ -11195,10 +11203,10 @@ components:
             properties:
               enabled: { type: boolean }
               demo: { type: boolean }
-              triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string } } } }
+              triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string }, administrators: { type: boolean, const: true } } } }
               readsNoTeam: { type: boolean, description: 'True for a person in no Team, whom no Work Item can tell anything.' }
               preferences: { type: object, properties: { channels: { type: array, items: { type: string } }, triggers: { type: array, items: { type: string } }, quietHours: {}, handedOff: { type: boolean, const: false } } }
-              channels: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, available: { type: boolean } } } }
+              channels: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, available: { type: boolean }, missing: { type: string } } } }
               recent: { type: array, items: { type: object } }
               result: {}
     BillingLine:

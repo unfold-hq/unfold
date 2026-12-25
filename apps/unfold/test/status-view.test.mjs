@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, phaseLabel, proofMarkup, residencyMarkup, returnTo, startLine, ticketsMarkup, waitingMarkup } from '../public/views/status.js';
+import { alertsMarkup, answer, phaseLabel, proofMarkup, residencyMarkup, returnTo, startLine, ticketsMarkup, waitingMarkup } from '../public/views/status.js';
 import { contractBanner, contractFrom, signalFrom } from '../public/core/status-signal.js';
 
 const check = (id, state, summary = `${id} ${state}`) => ({ id, title: id, state, summary, checkedAt: '2026-10-05T06:29:14Z' });
@@ -175,4 +175,16 @@ test('a session that waits for a workspace is listed with what it waits for', ()
   assert.match(markup, /0\/3 nodes are available/);
   assert.match(markup, /1 other person’s session/);
   assert.match(waitingMarkup({ checks: [], waiting: [] }), /Nothing is waiting/);
+});
+
+test('an administrator sees when nobody would be told that agents stop, and otherwise who is', () => {
+  assert.equal(alertsMarkup(report(['ok', 'ok', 'ok'])), '', 'a person who is no administrator gets no answer');
+  const nobody = alertsMarkup({ alerts: { told: 0, you: false, possible: true } });
+  assert.match(nobody, /Nobody is told when agents stop/);
+  assert.match(nobody, /href="#settings\/notifications"/);
+  assert.match(alertsMarkup({ alerts: { told: 0, you: false, possible: false } }), /offers no way to send a notice yet/);
+  const another = alertsMarkup({ alerts: { told: 1, you: false, possible: true } });
+  assert.match(another, /1 administrator is told/);
+  assert.match(another, /Tell me too/);
+  assert.match(alertsMarkup({ alerts: { told: 2, you: true, possible: true } }), /You are told/);
 });
