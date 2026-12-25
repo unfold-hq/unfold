@@ -8,7 +8,7 @@ async function askWithoutForm(origin, name, args) {
   return answer.result.structuredContent;
 }
 
-/** Work an AI client could not confirm, ready for the person: the link opens it on a phone, it says who wrote it and that nothing started, it waits on Now, keeps what the person changed, is put away, and is sent with what it was prepared as. */
+/** Work an AI client could not confirm, ready for the person: the link opens it on a phone, it says who wrote it and that nothing started, it waits on Now, keeps what the person changed, is put away, and is sent with what it was prepared as. An answer to an agent's question comes the same way. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const noSidewaysScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('dialog[open]')].every(dialog => dialog.scrollWidth <= dialog.clientWidth));
@@ -64,4 +64,16 @@ export async function run({ app, page, assert, screenshot }) {
   await waiting.getByRole('link').click();
   await sheet.getByRole('button', { name: 'Put it away' }).click();
   await waiting.waitFor({ state: 'detached' });
+
+  const said = 'Round half away from zero (as in 2024)!';
+  const answer = await askWithoutForm(origin, 'unfold_answer_question', { id: '111', text: said });
+  assert.equal(answer.done, false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(answer.link);
+  const form = page.locator('dialog[open] form[data-form="work-answer"]');
+  await form.getByText('This answer came with the link you opened').waitFor();
+  assert.equal(await form.getByLabel('Your answer').first().inputValue(), said);
+  assert.doesNotMatch(page.url(), /say=/, 'the address keeps the answer after the form opened');
+  assert.ok(await noSidewaysScroll(), 'the answer form scrolls sideways at 390px');
+  await screenshot('answer-from-a-link-phone');
 }

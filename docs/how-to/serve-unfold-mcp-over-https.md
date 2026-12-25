@@ -140,7 +140,9 @@ What to expect:
 2. Open the link, on your phone or your computer. **Start work** shows what the client wrote: the project, the text, the Team, the repository and what it may spend. Change what you want.
 3. Press **Start work**, or **Put it away** when you do not want it.
 
-Nothing runs and nothing is spent before you press **Start work**. Until then the start also stands on Now, for a week. If you have not acted after ten minutes and [notifications](follow-handed-off-work.md#get-notified-on-your-phone) reach you, you get one notice that opens it. The conversation sees with `unfold_my_work` that it waits for you, and afterwards the Work Item it became, named after the client that prepared it and with the link you got. `unfold_get_work` takes that link too: ask "how is it going?" in the same conversation, and Claude finds its own job among your other work. Asking for the same work again gives the same link. The other actions are still refused in such a client, with a link to do them in Unfold.
+Nothing runs and nothing is spent before you press **Start work**. Until then the start also stands on Now, for a week. If you have not acted after ten minutes and [notifications](follow-handed-off-work.md#get-notified-on-your-phone) reach you, you get one notice that opens it. The conversation sees with `unfold_my_work` that it waits for you, and afterwards the Work Item it became, named after the client that prepared it and with the link you got. `unfold_get_work` takes that link too: ask "how is it going?" in the same conversation, and Claude finds its own job among your other work. Asking for the same work again gives the same link. 
+
+When an agent asks something, answer in the conversation too. The client gives you a link that opens the answer form with your words filled in, next to the question and what continuing costs. Nothing is sent before you send it there. An answer that is too long for a link you paste yourself. The other actions are still refused in such a client, with a link to do them in Unfold.
 
 #### Let your AI clients start work without asking
 

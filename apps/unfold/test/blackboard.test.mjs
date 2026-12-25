@@ -90,6 +90,19 @@ test('what Ploeg asks before the first Run is a question in Unfold too, and the 
   assert.match(dialog, /Answer Ploeg[^]*This starts the work[^]*Answer and start/);
 });
 
+test('an answer that came with a link fills the field of its question, as text, and says where it came from', () => {
+  const detail = checked('ask', 'Which day do we close early?');
+  const questions = [{ id: 'q1-1', text: 'Which day?', role: 'builder', round: 1 }, { id: 'q1-2', text: 'Which hour?', role: 'builder', round: 1 }];
+  const fields = filled => [...answerDialogMarkup(detail, questions, { filled }).matchAll(/<textarea[^>]*>([^]*?)<\/textarea>/g)].map(([, text]) => text);
+  assert.deepEqual(fields({ say: 'At 5 </textarea><b>', question: 'q1-2' }), ['', '\nAt 5 &lt;/textarea&gt;&lt;b&gt;']);
+  assert.deepEqual(fields({ say: 'Friday', question: '' }), ['\nFriday', '']);
+  assert.match(answerDialogMarkup(detail, questions, { filled: { say: 'Friday', question: '' } }), /This answer came with the link you opened/);
+  for (const filled of [null, { say: '', question: '' }, { say: 'Friday', question: 'q1-9' }]) {
+    assert.deepEqual(fields(filled), ['', '']);
+    assert.doesNotMatch(answerDialogMarkup(detail, questions, { filled }), /came with the link/);
+  }
+});
+
 test('a task Ploeg finds too big shows the suggested split, and a person says how to go on', () => {
   const detail = checked('too_big', 'First the export, then the import.');
   const reason = detailReason(detail);

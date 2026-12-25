@@ -492,16 +492,22 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
 
   function actionTools(): Tool[] {
     const workId = { id: string('Work Item id, or an Unfold link to it') };
-    const workAction = (name: string, title: string, description: string, extra: Json, required: string[], destructive: boolean, plan: (id: string, args: Json, item: Json, detail: Json, demo: boolean) => Planned, check: (args: Json) => unknown[] = () => []): Tool => ({
+    const workAction = (name: string, title: string, description: string, extra: Json, required: string[], destructive: boolean, plan: (id: string, args: Json, item: Json, detail: Json, demo: boolean) => Planned, check: (args: Json) => unknown[] = () => [], leftReady?: (id: string, args: Json) => Ready): Tool => ({
       name, title, readOnly: false, confirms: true, ...(destructive ? { destructive: true as const } : {}), description,
       inputSchema: object({ ...workId, ...extra }, ['id', ...required]), outputSchema: actionOutput,
       async run(args, call) {
         const id = workItemId(args.id);
         const subject = [name, id, ...check(args)];
-        return confirmThen(name, link(id), subject, call, async demo => {
+        const planned = async (demo: boolean) => {
           const detail = await get(`/api/ploeg/work-items/${id}`);
           return plan(id, args, detail.item ?? {}, detail, demo || Boolean(detail.demo));
-        });
+        };
+        return confirmThen(name, link(id), subject, call, planned, leftReady && (async () => {
+          const demo = await mayAct();
+          await planned(demo);
+          const ready = leftReady(id, args);
+          return { summary: `${demoSays(demo)}${ready.summary}`, done: false, demo, link: ready.link, result: null };
+        }));
       },
     });
     const spentOf = (detail: Json) => cents((detail.shifts ?? []).reduce((sum: number, shift: Json) => sum + (Number(shift.spentUsd) || 0), 0));
@@ -632,7 +638,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
           } };
         }, args => [boundedText(args, 'note', false)]),
       workAction('unfold_answer_question', 'Answer the question a Work Item waits on',
-        'Answer a question an agent asked a person on a Work Item that needs you. Once no question of that Round waits any more, Unfold resumes the Round that asked when Ploeg offers it, otherwise starts the Work Item over, so its Runs read the answer. That spends from the Team\'s budget, so it asks the person to confirm first; nothing changes without that. questionId picks one of several waiting questions; leave it out for the oldest.',
+        'Answer a question an agent asked a person on a Work Item that needs you. Once no question of that Round waits any more, Unfold resumes the Round that asked when Ploeg offers it, otherwise starts the Work Item over, so its Runs read the answer. That spends from the Team\'s budget, so it asks the person to confirm first; nothing changes without that. questionId picks one of several waiting questions; leave it out for the oldest. A client that cannot ask gets a link for the person, with the answer filled in.',
         { text: string('Your answer, at most 2000 characters'), questionId: string('The question to answer, as unfold_get_work lists it under questions') }, ['text'], false, (id, args, item, detail, demo) => {
           const listed = board.waitingQuestions(detail);
           const fallback = listed.length ? null : board.waitingQuestion(detail, reasons.detailReason(detail));
@@ -643,7 +649,10 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
           if (text.length > 2000) throw new UnfoldAnswer(400, 'mcp_argument', 'text must be at most 2000 characters.');
           const answer = answerPlan(id, item, detail, question, demo);
           return { message: `${demoSays(demo)}Answer the question on ${quoted(item)}? ${answer.next} Answer: ${clip(text, 300)}`, perform: (confirmation, nonce) => answer.perform(text, confirmation, nonce) };
-        }, args => [boundedText(args, 'text', true), typeof args.questionId === 'string' ? args.questionId : '']),
+        }, args => [boundedText(args, 'text', true), typeof args.questionId === 'string' ? args.questionId : ''], (id, args) => {
+          const { link: page, filled } = answerLink(link(id), boundedText(args, 'text', true), typeof args.questionId === 'string' ? args.questionId : '');
+          return { link: page, summary: filled ? `Nothing sent yet. The answer is filled in and waits for the person: ${page} Give them this link. They read it, change what they want and send it.` : `Nothing sent yet: the answer is too long to go along in a link. Give the person the answer and this link, where they paste and send it: ${page}` };
+        }),
       workAction('unfold_add_note', 'Leave a note for the next Run',
         'Leave a note on a queued or running Work Item for its next Run; the running Run never sees it. Asks the person to confirm first; nothing changes without that.',
         { text: string('The note, at most 4096 characters') }, ['text'], false, (id, args, item, detail, demo) => {
@@ -1224,6 +1233,22 @@ function linkedRow(session: Json): Json {
 }
 
 const amount = (count: number, one: string, more = `${one}s`): string => `${count} ${count === 1 ? one : more}`;
+
+/** What waits in Unfold for the person when their client could not ask them: where it is, and one sentence about it. */
+type Ready = { link: string; summary: string };
+
+/** The longest link that still carries an answer; a client copies a longer one wrong or cuts it off. */
+const answerLinkLimit = 1200;
+
+/** Text for a link in a chat: also escapes what `encodeURIComponent` leaves and what would end a Markdown link early. */
+const inChatLink = (text: string): string => encodeURIComponent(text).replace(/[!'()*]/g, mark => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/** The link that opens the answer form of a Work Item, with the answer filled in when that fits. The answer never ends the link, because a chat leaves closing punctuation out of one. */
+function answerLink(page: string, text: string, question: string): { link: string; filled: boolean } {
+  const open = `${page}?answer=open`;
+  const full = `${page}?say=${inChatLink(text)}${question ? `&question=${inChatLink(question)}` : ''}&answer=open`;
+  return full.length <= answerLinkLimit ? { link: full, filled: true } : { link: open, filled: false };
+}
 
 function workItemId(value: unknown): string {
   const ref = String(value ?? '').trim();

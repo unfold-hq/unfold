@@ -63,18 +63,21 @@ export function answerField(question) {
  * costs in Ploeg's own numbers. When Ploeg offers to resume the Round that asked and these answers are all it waits
  * for, resuming is the main action, with the most it costs from `resume`, and starting over
  * is the secondary one with its own cost line. Without an offer (an older ploegd, or a question without an id) the
- * only action starts the Work Item over.
+ * only action starts the Work Item over. `filled` is the answer a link carried (`say`) and the id of the question it
+ * is for; it fills that question's field, or the first one's without an id.
  */
-export function answerDialogMarkup(detail, questions, { demo = false, budget = '', resume = null } = {}) {
+export function answerDialogMarkup(detail, questions, { demo = false, budget = '', resume = null, filled = null } = {}) {
   const list = (Array.isArray(questions) ? questions : [questions]).filter(Boolean);
   const several = list.length > 1;
   const starts = list.some(question => question.beforeStart);
+  const said = filled?.say ? list.findIndex((question, index) => filled.question ? question.id === filled.question : index === 0) : -1;
   const fields = list.map((question, index) => {
     const id = `work-answer-text-${index}`;
     const quote = `<blockquote class="work-quote"><p data-private>${escape(`${several ? `Question ${index + 1}: ` : ''}“${question.text}”`)}</p><footer class="meta">${escape(`${asker(question)}${question.round ? ` · Round ${question.round}` : ''}`)}</footer></blockquote>`;
-    return `${quote}<div class="field"><label class="field-label" for="${id}">${escape(several ? `Your answer to question ${index + 1}` : 'Your answer')}</label><textarea id="${id}" name="${escape(answerField(question))}" rows="4" maxlength="${answerLimit}" required aria-describedby="work-answer-hint"></textarea><p class="field-error" data-error-for="${escape(answerField(question))}" hidden></p></div>`;
+    return `${quote}<div class="field"><label class="field-label" for="${id}">${escape(several ? `Your answer to question ${index + 1}` : 'Your answer')}</label><textarea id="${id}" name="${escape(answerField(question))}" rows="4" maxlength="${answerLimit}" required aria-describedby="work-answer-hint">${index === said ? escape(`\n${filled.say}`) : ''}</textarea><p class="field-error" data-error-for="${escape(answerField(question))}" hidden></p></div>`;
   }).join('');
   const hint = `<p class="field-hint" id="work-answer-hint">${escape(`Say what the agent should do, as you would to a colleague. At most ${answerLimit} characters${several ? ' each. The work goes on once every question has an answer' : ''}. It is stored under your name.`)}</p>`;
+  const came = said === -1 ? '' : ui.callout({ tone: 'accent', title: 'This answer came with the link you opened', body: `<p>${escape('Read it and change what you want. Nothing is sent before you press the button below.')}</p>` });
   const ids = list.map(question => question.id).filter(Boolean);
   const canResume = Boolean(resume) && ids.length === list.length && resume.readyAfter(ids);
   const restartCost = `It spends from the Team’s budget${budget ? `, up to ${budget} like the last attempt` : ''}.`;
@@ -93,7 +96,7 @@ export function answerDialogMarkup(detail, questions, { demo = false, budget = '
     effect = ui.callout({ tone: 'attention', title: 'The agents start again', body: `<p>${escape(`They read the question and your answer. ${restartCost}`)}</p>` });
     actions = ui.button({ label: 'Answer and restart', variant: 'primary', type: 'submit', value: 'restart' });
   }
-  return `<form data-form="work-answer" data-id="${escape(detail.item.id)}" class="work-answer-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape(several ? `Answer the agent’s ${list.length} questions` : starts ? 'Answer Ploeg' : 'Answer the agent')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body">${fields}${hint}${effect}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${actions}</footer></form>`;
+  return `<form data-form="work-answer" data-id="${escape(detail.item.id)}" class="work-answer-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape(several ? `Answer the agent’s ${list.length} questions` : starts ? 'Answer Ploeg' : 'Answer the agent')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body">${came}${fields}${hint}${effect}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${actions}</footer></form>`;
 }
 
 /** The Leave a note action for queued or running work, or '' when the person may not write or Ploeg would refuse. */
