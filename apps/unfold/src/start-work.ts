@@ -8,6 +8,7 @@ import { admissionTargets, startInput } from './linked-handoff.ts';
 import { connectedRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegTeam } from './ploeg.ts';
 import { startAgents, type StartAgents } from './start-agents.ts';
+import type { PreparedStarts } from './prepared-starts.ts';
 import { permissionConfirmation, type StartPermission, type StartPermissions } from './start-permissions.ts';
 import { TaskError } from './task-providers/shared.ts';
 import type { TenantScope } from './tenant-scope.ts';
@@ -39,7 +40,8 @@ export class StartWork {
   private readonly projects: StartProjects;
   private readonly registered: RegisteredTargets;
   private readonly permissions: StartPermissions;
-  constructor({ ploeg, tenants, projects, registered, permissions }: { ploeg: StartPloeg; tenants: Pick<TenantScope, 'reachesWorkItem'>; projects: StartProjects; registered: RegisteredTargets; permissions: StartPermissions }) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.registered = registered; this.permissions = permissions; }
+  private readonly prepared: Pick<PreparedStarts, 'started'>;
+  constructor({ ploeg, tenants, projects, registered, permissions, prepared }: { ploeg: StartPloeg; tenants: Pick<TenantScope, 'reachesWorkItem'>; projects: StartProjects; registered: RegisteredTargets; permissions: StartPermissions; prepared: Pick<PreparedStarts, 'started'> }) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.registered = registered; this.permissions = permissions; this.prepared = prepared; }
 
   private refuseViewer(user: User): void {
     if (user.role === 'viewer') throw new PloegError(403, 'forbidden', 'Viewers cannot start work.');
@@ -66,11 +68,13 @@ export class StartWork {
    * Admits the Work Item. The browser's own form is the person's go-ahead; from an editor or an AI client it takes the
    * confirmation of what it starts (system ADR-0037), or for an AI client the permission the person gave in the project
    * (system ADR-0070). Work started from a project carries the project's text after what the person wrote, its budget
-   * and its files; `projectRevision` must still be the project the person saw.
+   * and its files; `projectRevision` must still be the project the person saw. `prepared` names the start an AI client
+   * put ready for them, which is then no longer waiting.
    */
   async start(user: User, input: Record<string, unknown>): Promise<StartedWorkItem> {
     const started = await this.admit(user, input);
     startedWorkItem(started.workItem.id);
+    if (typeof input.prepared === 'string') this.prepared.started(user.id, input.prepared, started.workItem.id);
     return started;
   }
 

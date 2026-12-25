@@ -3,6 +3,7 @@ import { button, callout, demoNote, disclosure, iconButton, skeleton } from './u
 import { money, plural } from './format.js';
 import { icon } from './icons.js';
 import { spendCapLine } from './spend-cap.js';
+import { preparedStartNote } from './prepared-start.js';
 import { briefCheck } from './linked-handoff.js';
 import { contextAccept, contextSize } from '../ploeg.js';
 
@@ -50,9 +51,9 @@ export function chosenWhere(options, draft = {}, remembered = {}) {
 /** The agent the person chose, or undefined when each Role uses its own: they chose none, or the Team they switched to does not offer it. */
 export function chosenAgent(team, draft = {}) { return team?.agents?.choices.find(choice => choice.key === draft.agent); }
 
-/** What a draft is sent as. Work without a project says nothing about one, and neither does work that leaves the agent to the Team. */
+/** What a draft is sent as. Work without a project says nothing about one, and neither does work that leaves the agent to the Team. Work an AI client prepared names what it was prepared as. */
 export function startBody(draft, where, project, agent) {
-  return { team: where.team, target: where.target, ...(agent ? { agent: agent.key } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}) };
+  return { team: where.team, target: where.target, ...(agent ? { agent: agent.key } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}), ...(draft.prepared ? { prepared: draft.prepared.id } : {}) };
 }
 
 /** The request a draft is sent as: the same id while nothing in it changed, so a retry never starts the work twice, and a new one after an edit. */
@@ -152,7 +153,7 @@ export function startWorkCheck(brief) { return briefCheck(brief, { action: 'star
  */
 export function startWorkMarkup(model) {
   const { draft, demo = false } = model;
-  return `<form data-form="start-work" class="sheet start-work" novalidate><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">Start work</h2></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body">${demo ? demoNote('No agents run in the demo, so nothing starts and nothing is spent') : ''}<div id="start-work-project">${startWorkProject(model)}</div>
+  return `<form data-form="start-work" class="sheet start-work" novalidate><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">Start work</h2></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body">${demo ? demoNote('No agents run in the demo, so nothing starts and nothing is spent') : ''}${draft.prepared ? preparedStartNote(draft.prepared) : ''}<div id="start-work-project">${startWorkProject(model)}</div>
     <div class="field"><label class="field-label" for="start-work-brief">What should be done?</label><textarea id="start-work-brief" name="brief" rows="7" maxlength="20000" required aria-describedby="start-work-brief-check start-work-brief-error" placeholder="${escape('Retry failed webhooks with backoff.\n\nDone when:\n- a failed delivery is tried five times')}">${escape(draft.brief)}</textarea><div class="linked-start-check" id="start-work-brief-check" aria-live="polite">${startWorkCheck(draft.brief)}</div><p class="field-error" id="start-work-brief-error" data-error-for="start-work-brief" hidden></p></div>
     <div class="field"><label class="field-label" for="start-work-title">Title</label><input id="start-work-title" name="title" maxlength="200" required autocomplete="off" value="${escape(draft.title)}" aria-describedby="start-work-title-hint start-work-title-error"><p class="field-hint" id="start-work-title-hint">Follows your first line until you change it.</p><p class="field-error" id="start-work-title-error" data-error-for="start-work-title" hidden></p></div>
     <div class="field"><label class="field-label" for="start-work-file">Files</label><input id="start-work-file" type="file" multiple accept="${escape(contextAccept)}" aria-describedby="start-work-file-hint start-work-file-error"><p class="field-hint" id="start-work-file-hint">Optional: a specification, a log, a screenshot. At most 20 MiB each.</p><p class="field-error" id="start-work-file-error" data-error-for="start-work-file" hidden></p><div id="start-work-files">${startWorkFiles(draft.files)}</div></div>

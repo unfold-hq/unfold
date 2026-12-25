@@ -2193,16 +2193,16 @@ paths:
       tags: [Tasks]
       operationId: getClientProject
       summary: 'One Client Project with the work started from it'
-      description: '`gives` is the text every Work Item started from the project gets after the person''s own, word for word, or empty. `work` holds the Work Items of the project that wait for a person, however old, and then the newest 12, all that the person''s Teams let them see; `waitingShown` says that nothing of theirs that waits is missing, `started` counts all of them, and `workError` says that Ploeg could not be read.'
+      description: '`gives` is the text every Work Item started from the project gets after the person''s own, word for word, or empty. `work` holds the Work Items of the project that wait for a person, however old, and then the newest 12, all that the person''s Teams let them see; `waitingShown` says that nothing of theirs that waits is missing, `started` counts all of them, and `workError` says that Ploeg could not be read. `audience` says who hears that its work waits; it is null for whoever may not edit the project, before there is work, and where Unfold sends no notices.'
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{project, mayEdit, gives, work, waitingShown, started, workError}`'
+          description: '`{project, mayEdit, gives, work, waitingShown, started, workError, audience}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [project, mayEdit, gives, work, waitingShown, started, workError]
+                required: [project, mayEdit, gives, work, waitingShown, started, workError, audience]
                 properties:
                   project: { $ref: '#/components/schemas/ClientProject' }
                   mayEdit: { type: boolean }
@@ -2225,6 +2225,14 @@ paths:
                   waitingShown: { type: boolean }
                   started: { type: integer, minimum: 0 }
                   workError: { type: string }
+                  audience:
+                    type: [object, 'null']
+                    required: [you, others, untold, possible]
+                    properties:
+                      you: { type: boolean, description: 'Whether the reader hears it.' }
+                      others: { type: array, items: { type: string }, description: 'The names of the colleagues who hear it.' }
+                      untold: { type: array, items: { enum: [question, needs_you, review] }, description: 'The moments that reach nobody for the work of at least one Team of the project.' }
+                      possible: { type: boolean, description: 'Whether this installation can send the reader a notice.' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -6343,6 +6351,7 @@ paths:
                 requestId: { type: string, minLength: 1, maxLength: 128 }
                 project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
                 projectRevision: { type: string, description: 'The `revision` the person saw; required with `project`.' }
+                prepared: { type: string, pattern: '^ps-[0-9a-f]{12}$', description: 'The prepared start the person pressed, which then no longer waits.' }
                 permission: { type: string, pattern: '^sp-[0-9a-f]{12}$', description: 'The start permission the start rests on, from the project in `GET /api/ploeg/start-options`. Only an AI client over HTTPS uses it.' }
       responses:
         '200':
@@ -6365,6 +6374,99 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/prepared-starts:
+    get:
+      tags: [Ploeg]
+      operationId: listPreparedStarts
+      summary: 'What your AI clients prepared and you still have to start'
+      description: 'The caller''s own starts that wait, newest first. A start waits at most seven days, and at most 20 wait for one person.'
+      x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
+      responses:
+        '200':
+          description: '`{starts}`'
+          content:
+            application/json:
+              schema: { type: object, properties: { starts: { type: array, items: { $ref: '#/components/schemas/PreparedStart' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Ploeg]
+      operationId: prepareStart
+      summary: 'Put work ready for the person to start'
+      description: 'What `unfold_start_work` does when its client cannot ask the person to confirm. Nothing reaches Ploeg and nothing is spent. The same words are the same start: it answers with the one that waits, or for a day after the person started it with its `workItemId`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [team, target, title, brief]
+              properties:
+                team: { type: string, minLength: 1, maxLength: 128 }
+                target: { type: string, minLength: 1, maxLength: 128, description: 'A `key` of `GET /api/ploeg/start-options`.' }
+                title: { type: string, minLength: 1, maxLength: 200 }
+                brief: { type: string, minLength: 1, maxLength: 20000 }
+                agent: { type: string, maxLength: 129, description: 'A `key` of the Team''s `agents.choices`.' }
+                project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
+      responses:
+        '201':
+          description: '`{start}`'
+          content:
+            application/json:
+              schema: { type: object, properties: { start: { $ref: '#/components/schemas/PreparedStart' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/prepared-starts/{preparedStartId}:
+    parameters:
+      - { name: preparedStartId, in: path, required: true, example: ps-0123456789ab, schema: { type: string, pattern: '^ps-[0-9a-f]{12}$' } }
+    get:
+      tags: [Ploeg]
+      operationId: readPreparedStart
+      summary: 'One prepared start of your own'
+      description: 'Also after it was started: `workItemId` then names the Work Item it became. 404 `prepared_start_not_found` once it was put away or waited longer than seven days.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{start}`'
+          content:
+            application/json:
+              schema: { type: object, properties: { start: { $ref: '#/components/schemas/PreparedStart' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Ploeg]
+      operationId: putPreparedStartAway
+      summary: 'Put a prepared start away without starting it'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{starts}` that are left'
+          content:
+            application/json:
+              schema: { type: object, properties: { starts: { type: array, items: { $ref: '#/components/schemas/PreparedStart' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/ploeg/work-items/{workItemId}:
     parameters:
       - $ref: '#/components/parameters/WorkItemId'
@@ -9677,7 +9779,8 @@ paths:
       summary: 'A Tenant''s OCSF security audit as NDJSON'
       description: |
         One OCSF 1.9.0 event per line, oldest first, after sequence `cursor` and from ISO time `since`. Needs an Admin
-        membership of the Tenant asked for; `tenant` may be left out by someone who administers exactly one Tenant
+        membership of the Tenant asked for, or, while `tenancy.enforce` is off, an administrator without any Tenant
+        membership; `tenant` may be left out by someone who administers exactly one Tenant
         (400 `audit_tenant` otherwise, 403 `audit_tenant_forbidden`). 404 `audit_export_off` while the Tenant's
         `audit.export` flag is off; 400 `audit_since`, `audit_cursor` or `audit_limit`. Each read is itself recorded.
       x-unfold-role: admin
@@ -10771,6 +10874,22 @@ components:
         createdBy: { type: string }
         updatedAt: { type: string, format: date-time }
         updatedBy: { type: string }
+    PreparedStart:
+      type: object
+      description: 'Work an AI client asked to start where nobody could confirm it.'
+      required: [id, title, brief, project, target, repository, team, agent, channel, preparedAt, workItemId]
+      properties:
+        id: { type: string, pattern: '^ps-[0-9a-f]{12}$' }
+        title: { type: string }
+        brief: { type: string }
+        project: { type: [object, 'null'], properties: { id: { type: string }, name: { type: string } } }
+        target: { type: string, description: 'The `key` of the repository in `GET /api/ploeg/start-options`.' }
+        repository: { type: string }
+        team: { type: string }
+        agent: { type: [object, 'null'], properties: { key: { type: string }, name: { type: string } } }
+        channel: { type: string, description: 'The client that asked, as an Action Record names it.' }
+        preparedAt: { type: string, format: date-time }
+        workItemId: { type: string, description: 'The Work Item it became, or empty while it waits.' }
     StartedWorkItem:
       type: object
       required: [workItem]

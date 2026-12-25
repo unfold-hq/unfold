@@ -12,7 +12,7 @@ Unfold can tell people when something waits for them, while Unfold is closed. It
 
 The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on Now ([below](#the-offer-on-now)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
 
-The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. An administrator also finds **Agents stop starting, or a connection breaks** ticked. Saving a channel turns them on; untick what you do not want.
+The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. An administrator also finds **Agents stop starting, a connection breaks, or somebody changed the audit trail** ticked. Saving a channel turns them on; untick what you do not want.
 
 ## What tells a person
 
@@ -27,7 +27,7 @@ The page shows the four moments that ask something of a person already ticked fo
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |
 | Work that waits longer than a day, once every working day ([below](#work-that-keeps-waiting)) | From nine in the morning, Monday to Friday, in the time zone of the person's quiet hours, or the server's without them | Whoever chose it, about the Teams and Clients they read |
 | The past week in short, on Monday morning ([below](#the-week-in-short)) | From eight on Monday morning in the time zone of the person's quiet hours, or the server's without them | Whoever chose it, about the Teams and Clients they read |
-| Agents stop starting, or a connection breaks | [The platform needs an administrator](#when-the-platform-needs-an-administrator) for three minutes, and again when it works | Administrators only, each for the Teams they see |
+| Agents stop starting, a connection breaks, or somebody changed the audit trail | [The platform needs an administrator](#when-the-platform-needs-an-administrator) for three minutes, and again when it works | Administrators only, each for the Teams they see |
 | Somebody is stuck and reported it, or a report waits longer than a day | In [Report a problem](../../../../docs/design/rfc-0002-report-a-problem.md) without a tracker, a report whose person chose *Blocks me* starts waiting, or a report waits longer than a day | Administrators only, who alone can choose it, never about their own report. The first kind at once; the second in one notice that names all of them, at most once a day |
 | Work I handed off (**Notify me about work I started or handed off**, on unless turned off) | A Work Item the person handed off starts needing a person (`work_item.needs_human` or `work_item.stale`) or reaches `work_item.awaiting_review` | The people whose latest hand-off of it, through any channel, still stands and who read it; once per transition |
 | What I reported (**Notify me about what I reported**, on unless turned off) | The person's own report gets an answer or a question, the work on it is over and they can check whether it is there now, or somebody closes it | The person who made the report, while they have not seen it in Unfold |
@@ -40,7 +40,7 @@ A notice carries a fixed headline, the Work Item's number, its title with secret
 
 ## When the platform needs an administrator
 
-The Status page and Settings › Connections show what stopped, but only to someone who looks. Once a minute Unfold reads both as each administrator who ticked **Agents stop starting, or a connection breaks** sees them, and tells them about:
+The Status page and Settings › Connections show what stopped, but only to someone who looks. Once a minute Unfold reads both as each administrator who ticked **Agents stop starting, a connection breaks, or somebody changed the audit trail** sees them, and tells them about:
 
 | Problem | Read from | Opens |
 | --- | --- | --- |
@@ -50,6 +50,7 @@ The Status page and Settings › Connections show what stopped, but only to some
 | The model gateway does not answer | Step 2 of Status, when `litellm` is configured | Status |
 | New sessions cannot start: every machine is busy, or the workspace image cannot be downloaded | Step 3 of Status | Status |
 | GitHub, GitLab or ClickUp is no longer connected, or one of its accounts is not | The connection's state in Ploeg | The page that reconnects it |
+| Somebody changed the audit trail: a record is not what Unfold wrote, or is gone | [The daily check of the audit trail](audit-siem.md#how-the-audit-is-kept-and-what-that-guarantees) | Settings › Administration, which checks it again |
 
 * **Only what lasts.** A problem is told after it lasted three minutes, so an upgrade, a restart or one failed check tells nobody. A Team whose tickets wait counts as stopped after ten minutes, so that notice comes after about thirteen.
 * **Once, and once when it is over.** The second notice ("The agents of delivery start again") goes only where the first one arrived, and on a device it replaces it. It is sent only when Unfold saw it work: a Team's agents started, Ploeg answered, the connection is active. A problem that ends without such proof, such as a Team that got no new ticket for a day, ends without a notice. So does one that ends before its notice left, for example during quiet hours, and a spend cap that resets.
@@ -60,6 +61,10 @@ The Status page and Settings › Connections show what stopped, but only to some
 Ploeg finds out that a forge or tracker connection lost its access when it uses it or at its hourly check, so that notice can come up to an hour late.
 
 These notices need Unfold itself. When Unfold or its machine is down, nothing in it can tell you: point an uptime check outside the cluster at `/readyz` of its public address, which needs no sign-in, and turn on [Ploeg's alerts](../../../ploeg/docs/ops/alerts.md) if you run Prometheus.
+
+## Work an AI client prepared
+
+An AI client that cannot show a confirmation leaves work for its person to start ([Prepared starts](../contracts/api.md#prepared-starts)). The conversation gives them the link at once, so Unfold tells them only when that did not work out: one notice, ten minutes after the start was prepared, while it still waits. It goes to the person whose client asked, on the channels they chose, under **Notify me about work I started or handed off**. It names the app, the title and the project and opens `#start/<id>` with **Start work** ready to press. A start that was started or put away before the notice left is not sent.
 
 ## Work a person handed off
 
@@ -74,6 +79,17 @@ Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037]
 * **When their project is ready.** Once the guide they asked for is merged (`work_item.done`), they hear "Agents can start in your project", its name and what is left to do: start taking tasks from the Lists that wait, or give the project its first work. It names the project and its Lists, links to the project, comes once, does not wake the screen, and is dropped when the project no longer waits. The merge itself often happens at the forge, by somebody else, so nobody would otherwise come back for the last step.
 
 The person's own view of what they handed off is the **Handed off by you** card on Now, read from `GET /api/handoffs` ([Follow the work you handed off](../../../../docs/how-to/follow-handed-off-work.md)).
+
+## Who hears that the work of a project waits
+
+A notice goes to whoever ticked its moment, so work can wait while everybody thinks a colleague hears it. Most of all with tasks from a tracker: nobody started those in Unfold, so nobody hears about them as [work they handed off](#work-a-person-handed-off).
+
+The page of a project therefore says it above its work, to whoever may edit the project, once there is work:
+
+* **Unfold tells you and Sam when work here waits for a person**, or who else does, with the moments that reach nobody: an agent has a question, an agent stops, a pull request is ready for review.
+* **Nobody is told when work here waits**, as a warning with **Set up notifications**.
+
+Somebody counts when their account is on, they may see the work of that Team, they ticked the moment and at least one channel they chose works. When Teams share a project, a moment counts as told only when somebody hears it for each of them. Viewers do not see this, because a viewer can be a client.
 
 ## How delivery behaves
 
@@ -175,7 +191,7 @@ Now offers notifications once in each browser, as a card on the page and never a
 
 The card stands on top while nothing waits for the person, and below everything that does otherwise.
 
-* **Turn on** asks the browser's permission, which the browser shows only after that press, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review**, for an administrator also **Agents stop starting, or a connection breaks** and **Somebody is stuck and reported it, or a report waits longer than a day**, to the person's choices, keeping what they chose before. Then it sends the test notice, so the person sees at once whether notices arrive: a computer can hold back a browser's notices in its own settings without the browser knowing.
+* **Turn on** asks the browser's permission, which the browser shows only after that press, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review**, for an administrator also **Agents stop starting, a connection breaks, or somebody changed the audit trail** and **Somebody is stuck and reported it, or a report waits longer than a day**, to the person's choices, keeping what they chose before. Then it sends the test notice, so the person sees at once whether notices arrive: a computer can hold back a browser's notices in its own settings without the browser knowing.
 * Where this browser cannot subscribe (Safari outside the Home Screen, or Web Push not configured but ntfy is), the button reads **Choose how** and opens **Settings › Notifications**.
 * **Not now** removes the card and sends nothing.
 
@@ -195,7 +211,7 @@ A notice that a pull request is ready or that an agent has a question is sent on
 > Pick-up on Sunday: 1 day for an answer or a decision
 > and 1 more
 
-It comes at most once a day and not at the weekend, uses the [normal level](#what-interrupts), and stops when somebody acts. The days are counted from the Work Item's last change. One piece of work opens its own page, several open Now. It is among the moments ticked for a person who has not chosen any yet; whoever saved a choice before it existed ticks it under **Settings › Notifications**.
+It comes at most once a day and not at the weekend, uses the [normal level](#what-interrupts), and stops when somebody acts. The days are counted from the Work Item's last change. A pull request that agents repaired or rebased is one piece of work, as on Now. One piece of work opens its own page, several open Now. It is among the moments ticked for a person who has not chosen any yet; whoever saved a choice before it existed ticks it under **Settings › Notifications**.
 
 ### The week in short
 
@@ -212,6 +228,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 
 | Notice | Opens |
 | --- | --- |
+| Work an AI client prepared and nobody started for ten minutes | `#start/<id>`, the Start work sheet with what the client wrote, or its Work Item once it started |
 | A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
 | Agents stop starting, a spend cap, Ploeg, the gateway or the workspaces | `#status` |
@@ -229,7 +246,7 @@ The link also names the moment, such as `#work/12?notice=question`. Unfold count
 
 ## Personal data
 
-Preferences, the ntfy topic, Web Push subscriptions, the Slack link and Teams workflows are a person's personal data, and **Turn everything off** deletes them after the person confirms it. The Tenant export carries the preferences and the Slack link (workspace and member id); topics, subscriptions, Slack direct-message targets and Teams workflow URLs are secrets and stay out. The VAPID keys, also the pair Unfold made, the ntfy token, the Slack bot token and the Slack signing secret are deployment secrets and are never exported.
+Preferences, the ntfy topic, Web Push subscriptions, the Slack link and Teams workflows are a person's personal data, and **Turn everything off** deletes them after the person confirms it. Colleagues who may edit a project see the name of whoever hears about its work, not on which channel. The Tenant export carries the preferences and the Slack link (workspace and member id); topics, subscriptions, Slack direct-message targets and Teams workflow URLs are secrets and stay out. The VAPID keys, also the pair Unfold made, the ntfy token, the Slack bot token and the Slack signing secret are deployment secrets and are never exported.
 
 ## Slack
 

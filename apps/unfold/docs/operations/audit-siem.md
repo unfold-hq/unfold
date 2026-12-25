@@ -67,6 +67,8 @@ Records older than the retention are removed once an hour. Before that, an ancho
 
 Check a Tenant's chain on **Settings › Administration** with **Check the audit trail**, which says in sentences whether it is intact and, if not, which record broke it and why, or with `GET /api/admin/audit/verify?tenant=<id>`. It answers `{tenant, ok, checked, anchor, head, break, checkpoints}`, where `break` names the first sequence whose link or fingerprint does not match, and `checkpoints` is the check against the signed copies of the next section (`null` when none are configured).
 
+Nobody has to remember that. Unfold checks every chain a minute after it starts and once a day, with the newest signed copy where there is one. When a record was changed or removed, it logs `audit.changed` at level `error` with the Tenant and the first record that shows it, and tells the administrators of that Tenant who chose **Agents stop starting, a connection breaks, or somebody changed the audit trail** under Settings › Notifications: "Somebody changed the audit trail". Without signed copies a restart forgets how far the chain reached, so records removed from its end between two checks and a restart go unnoticed; [sign the chain head](#sign-the-chain-head-and-copy-it-off-the-box) to catch those too.
+
 ## Sign the chain head and copy it off the box
 
 A SIEM copy is one way to keep a copy Unfold cannot edit. The other is a checkpoint: once a day Unfold signs each Tenant's chain head with an [OpenBao](https://openbao.org/) Transit key and writes it to an S3-compatible bucket whose retention Unfold cannot shorten. Someone who rewrites the database can then neither forge the signature (the key never leaves OpenBao) nor remove the copy (the bucket keeps it). [ADR 0061](../adrs/0061-unfold-signs-the-audit-chain-head-with-openbao-transit-and-copies-it-to-a-locked-bucket-daily.md) records why.
@@ -172,7 +174,7 @@ Set `UNFOLD_AUDIT_OTLP_URL`. About a second after a new record, and every hour, 
 
 ### NDJSON from the API
 
-`GET /api/admin/audit?tenant=<id>&since=<ISO time>&cursor=<sequence>&limit=<1-1000>` answers `application/x-ndjson`, one OCSF event per line, oldest first. Only an administrator who holds the Admin role in that Tenant may read it. `tenant` may be left out when you administer one Tenant. When more records follow, `X-Unfold-Audit-Next-Cursor` and a `Link: <…>; rel="next"` header give the next page. A cron job can poll it with a session cookie or an editor credential and pass the lines on:
+`GET /api/admin/audit?tenant=<id>&since=<ISO time>&cursor=<sequence>&limit=<1-1000>` answers `application/x-ndjson`, one OCSF event per line, oldest first. Only an administrator who holds the Admin role in that Tenant may read it. While `tenancy.enforce` is off, an administrator without any Tenant membership may read every Tenant's: that is what single sign-on makes of somebody in an `auth.oidc.roles.admin` group. `tenant` may be left out when you administer one Tenant. When more records follow, `X-Unfold-Audit-Next-Cursor` and a `Link: <…>; rel="next"` header give the next page. A cron job can poll it with a session cookie or an editor credential and pass the lines on:
 
 ```sh
 curl -fsS -H "Authorization: Bearer $UNFOLD_EDITOR_TOKEN" \

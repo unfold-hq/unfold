@@ -641,9 +641,11 @@ test('under a permission the person gave in the browser, a client that cannot as
   const { elicitation: _unable, ...able } = clientMeta['io.modelcontextprotocol/clientCapabilities'] as Record<string, unknown>;
   const cannotAsk = { _meta: { ...clientMeta, 'io.modelcontextprotocol/clientCapabilities': able } };
   const page = `/api/client-projects/${project.id}`;
-  const refused = (await start(1, cannotAsk)).json.result;
-  assert.equal(refused.isError, true);
-  assert.ok(refused.content[0].text.endsWith(`Do it in Unfold instead, or allow your AI clients there to start work in this project without asking: ${resource.replace('/mcp', '')}/#projects/${project.id}`), refused.content[0].text);
+  const prepared = (await start(1, cannotAsk)).json.result;
+  assert.equal(prepared.structuredContent?.done, false, JSON.stringify(prepared));
+  assert.match(prepared.structuredContent.link, /\/#start\/ps-[0-9a-f]{12}$/);
+  assert.ok(prepared.content[0].text.includes(`choose Start without asking on ${resource.replace('/mcp', '')}/#projects/${project.id}`), prepared.content[0].text);
+  assert.equal(admitted.length, 0, 'nothing reaches Ploeg before the person presses Start work');
 
   const { offer } = (await request(unfold.url, `${page}/start-permissions`, { cookie })).body;
   const limits = { perDay: 1, budgetUsd: 2, until: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) };
@@ -667,7 +669,7 @@ test('under a permission the person gave in the browser, a client that cannot as
   assert.deepEqual(shown.map((entry: any) => [entry.person, entry.startedToday, entry.perDay]), [['Robin', 1, 1]]);
 
   assert.deepEqual((await request(unfold.url, `${page}/start-permissions/${permission.id}`, { method: 'DELETE', cookie })).body.permissions, []);
-  assert.equal((await start(4, cannotAsk)).json.result.isError, true);
+  assert.equal((await start(4, cannotAsk)).json.result.structuredContent.done, false);
   assert.equal(admitted.length, 1);
 });
 

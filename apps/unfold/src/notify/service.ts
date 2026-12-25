@@ -15,6 +15,7 @@ import { PlatformWatch, problemText, reliefText, unreadPlatform, type PlatformRe
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
 import { readyProjectMessage, type NotifyProjects } from './project-notices.ts';
+import { isUnanswered, preparedStartMessage, type NotifyPreparedStarts } from './prepared-notices.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
 import { correctionFailedMessage, handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, traceable, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 import { lateWorkMessage, reminderDue, type WaitingWork } from './late-work.ts';
@@ -79,6 +80,8 @@ export type NotificationsOptions = {
   platform?: (user: User) => Promise<PlatformReading>;
   /** The reports that wait for an administrator, and the news about a person's own. Absent, nobody gets notices about reports. */
   reports?: NotifyReports;
+  /** The starts AI clients prepared that wait for their person. Absent, nobody gets notices about them. */
+  preparedStarts?: NotifyPreparedStarts;
   /** Counts a notice that arrived, once per person whatever the number of channels. Absent, nothing is counted and links carry no moment. */
   arrived?: (user: User, trigger: TriggerId) => void;
   /** What the past seven days brought and what waits now, as a person reads it. Absent, nobody gets the Monday summary. */
@@ -94,6 +97,12 @@ export type NotificationsOptions = {
   /** The application's job worker; the service makes its own over the same store when absent. */
   jobs?: JobWorker;
 };
+
+/** The moments at which work waits for a person, as the person who is told chose them. */
+export const workMoments = ['question', 'needs_you', 'review'] as const satisfies readonly TriggerId[];
+export type WorkMoment = typeof workMoments[number];
+/** Who hears that work waits: `you` for the reader, the names of the `others`, the moments that reach nobody for some of the work, and whether this installation can reach the reader at all. */
+export type WorkAudience = { you: boolean; others: string[]; untold: WorkMoment[]; possible: boolean };
 
 type Recipient = { user: User; preferences: Preferences; channels: Set<string> };
 const reasonOf = (facts: WorkItemFacts | undefined) => facts?.shifts.at(-1)?.closeReason ?? '';
@@ -183,6 +192,7 @@ export class Notifications {
     await this.collectOffCourse();
     await this.collectFailedCorrections();
     await this.collectReports();
+    await this.collectPreparedStarts();
     await this.followPloeg();
   }
 
@@ -532,8 +542,32 @@ export class Notifications {
    */
   async platformAudience(user: User): Promise<{ told: number; you: boolean; possible: boolean } | undefined> {
     if (this.options.demo || !this.options.platform || user.role !== 'admin' || !await this.options.enabled(user).catch(() => false)) return undefined;
-    const told = (await this.recipients('platform', entry => entry.role === 'admin')).filter(entry => entry.preferences.channels.some(id => entry.channels.has(id) && this.store.targets(entry.user.id, id).length));
-    return { told: told.length, you: told.some(entry => entry.user.id === user.id), possible: (await this.usable(user)).size > 0 };
+    const told = await this.reached('platform', entry => entry.role === 'admin');
+    return { told: told.length, you: told.some(entry => entry.id === user.id), possible: (await this.usable(user)).size > 0 };
+  }
+
+  /** Everybody a notice of `want` reaches now: they chose the trigger, and a channel they set up works. */
+  private async reached(want: TriggerId, filter: (user: User) => boolean): Promise<User[]> {
+    const chosen = await this.recipients(want, filter);
+    return chosen.filter(({ user, preferences, channels }) => preferences.channels.some(id => channels.has(id) && this.store.targets(user.id, id).length)).map(entry => entry.user);
+  }
+
+  /**
+   * Who hears that work waits for a person, for work that several groups of people can see: each entry of `readers` says
+   * who sees one part of it. Undefined where `user` has no notifications, and in the demo. Somebody who only hears about
+   * work they handed off is not counted.
+   */
+  async workAudience(user: User, readers: readonly ((person: User) => boolean)[]): Promise<WorkAudience | undefined> {
+    if (this.options.demo || !this.options.ploeg || !readers.length || !await this.options.enabled(user).catch(() => false)) return undefined;
+    const told = new Map<string, string>();
+    const untold: WorkMoment[] = [];
+    for (const moment of workMoments) {
+      const people = await this.reached(moment, person => readers.some(reads => reads(person)));
+      for (const person of people) told.set(person.id, person.name);
+      if (readers.some(reads => !people.some(reads))) untold.push(moment);
+    }
+    const you = told.delete(user.id);
+    return { you, others: [...told.values()].sort((one, other) => one.localeCompare(other)), untold, possible: (await this.usable(user)).size > 0 };
   }
 
   /**
@@ -571,10 +605,26 @@ export class Notifications {
     return queued;
   }
 
-  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, the report still waits or has news its reporter has not seen, or the project still waits for its next step. What cannot be read counts as so. */
+  /** Queues one notice for each start an AI client prepared that its person left unanswered, under their choice about work they handed off. */
+  async collectPreparedStarts(): Promise<number> {
+    const { preparedStarts, baseUrl } = this.options;
+    if (!preparedStarts) return 0;
+    let queued = 0;
+    for (const { userId, preferences } of this.store.subscribers()) {
+      const user = followsHandedOff(preferences) ? this.userOf(userId) : undefined;
+      const unanswered = user ? preparedStarts.waiting(userId).filter(start => isUnanswered(start, this.clock()) && this.clock() - Date.parse(start.preparedAt) < maxNoticeAgeMs) : [];
+      if (!user || !unanswered.length || !await this.options.enabled(user).catch(() => false)) continue;
+      const recipient = { user, preferences, channels: await this.usable(user) };
+      for (const start of unanswered) queued += this.queue([recipient], `prepared-start:${start.id}:${start.preparedAt}`, preparedStartMessage(start, baseUrl));
+    }
+    return queued;
+  }
+
+  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, the report still waits or has news its reporter has not seen, the prepared start still waits for its person, or the project still waits for its next step. What cannot be read counts as so. */
   private async stillTrue({ message: { trigger, workItemId, runId, subject, project }, userId }: OutboxEntry): Promise<boolean> {
     if (runId) return !this.store.hasTable('course_alerts') || this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND ended_at IS NULL LIMIT 1').get(runId) !== undefined;
     if (subject?.kind === 'permission') return !this.store.hasTable('linked_session_permissions') || (this.store.db.prepare('SELECT state FROM linked_session_permissions WHERE id=?').get(subject.requestId) as { state: string } | undefined)?.state === 'pending';
+    if (subject?.kind === 'prepared-start') return this.options.preparedStarts?.waiting(userId).some(start => start.id === subject.id) ?? true;
     if (subject) return this.reportStands(subject, userId);
     if (project) return this.options.projects?.waits(project) ?? true;
     const states = waitingStates[trigger];
@@ -583,7 +633,7 @@ export class Notifications {
     return state === undefined || states.includes(state);
   }
 
-  private reportStands(subject: Exclude<NoticeSubject, { kind: 'permission' }>, userId: string): boolean {
+  private reportStands(subject: Exclude<NoticeSubject, { kind: 'permission' | 'prepared-start' }>, userId: string): boolean {
     const { reports } = this.options;
     if (!reports) return true;
     if (subject.kind === 'report') return reports.waiting().some(report => report.id === subject.id);

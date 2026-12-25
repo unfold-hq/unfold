@@ -20,7 +20,7 @@ export const triggers: readonly TriggerSpec[] = [
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },
   { id: 'late_work', label: 'Work that waits longer than a day, once every working day', detectedFrom: 'the Work Items that wait for a review, an answer or a decision, or that stopped, read as the person who is told' },
   { id: 'week', label: 'The past week in short, on Monday morning', detectedFrom: 'the past seven days on Insights and what waits now, read as the person who is told' },
-  { id: 'platform', label: 'Agents stop starting, or a connection breaks', detectedFrom: 'the Status report and the connected tools, read once a minute as the administrator who is told', administrators: true },
+  { id: 'platform', label: 'Agents stop starting, a connection breaks, or somebody changed the audit trail', detectedFrom: 'the Status report, the connected tools and the daily check of the audit trail, read once a minute as the administrator who is told', administrators: true },
   { id: 'report', label: 'Somebody is stuck and reported it, or a report waits longer than a day', detectedFrom: 'the reports no tracker holds, which administrators answer on the Reports page', administrators: true },
 ];
 
@@ -39,7 +39,7 @@ export function isTrigger(value: unknown): value is TriggerId { return typeof va
  * may offer an action on, a report that waits for an administrator, all of those that wait too long, or news about the
  * person's own report.
  */
-export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: string } | { kind: 'report'; id: string } | { kind: 'late-reports' } | { kind: 'own-report'; id: string; news: string };
+export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: string } | { kind: 'report'; id: string } | { kind: 'late-reports' } | { kind: 'own-report'; id: string; news: string } | { kind: 'prepared-start'; id: string };
 /**
  * What a channel sends: a headline, one line of body, where a click goes, a tag that collapses repeats of the same
  * notice, and optionally what it is about, for a channel that offers an action on it. `route` is the workbench hash

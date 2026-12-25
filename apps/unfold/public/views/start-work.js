@@ -9,12 +9,15 @@ import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 
 const whereKey = () => view.draft.ofUnfold ? 'unfold.startWork.unfold' : 'unfold.startWork';
-const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: '', files: [], request: null, started: null });
-const view = { draft: emptyDraft(), kept: [], options: null, error: '', opened: 0, sending: false };
-onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], options: null, error: '', opened: view.opened + 1 }));
+const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: '', files: [], request: null, started: null, prepared: null });
+const view = { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: 0, sending: false };
+onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: view.opened + 1 }));
 
 /** Whether the signed-in person can start work from the browser: they are no viewer and Ploeg is connected. */
 export const canStartWork = () => Boolean(state.bootstrap?.user) && state.bootstrap.user.role !== 'viewer' && state.ploegStatus !== 'unconfigured';
+
+/** Fires on `window` when a start an AI client prepared was started or put away here. */
+export const preparedStartsChanged = 'unfold:prepared-starts';
 
 /** The Start work button of a page header, or '' when the person cannot start work. */
 export const startWorkButton = () => canStartWork() ? button({ label: 'Start work', icon: 'plus', variant: 'primary', action: 'start-work' }) : '';
@@ -74,7 +77,7 @@ function openStartWork(element) {
   if (project && !chosenProject(view.options, view.draft)) view.options = null;
   const dialog = openPloegDialog(startWorkMarkup(model()));
   dialog.classList.add('sheet-dialog');
-  dialog.querySelector('#start-work-brief')?.focus();
+  if (!view.draft.prepared) dialog.querySelector('#start-work-brief')?.focus();
   void loadOptions();
 }
 
@@ -92,6 +95,41 @@ export function startWorkFrom({ title, brief, files, ofUnfold = false, started =
   if (view.draft.brief.trim()) view.kept.push(view.draft);
   view.draft = { ...emptyDraft(), title, titled: true, brief, files, started, ...(ofUnfold ? { ofUnfold, project: '' } : {}) };
   openStartWork();
+}
+
+const preparedPath = id => `/api/prepared-starts/${encodeURIComponent(id)}`;
+
+function preparedDraft(start) {
+  const kept = view.prepared.get(start.id);
+  if (kept) return kept;
+  const draft = { ...emptyDraft(), title: start.title, titled: true, brief: start.brief, project: start.project?.id ?? '', team: start.team, target: start.target, agent: start.agent?.key ?? '', prepared: start };
+  view.prepared.set(start.id, draft);
+  return draft;
+}
+
+/**
+ * Opens what an AI client prepared, with what the person changed in it before. Once it has started its link leads to
+ * the Work Item. Closing the sheet brings back what the person was writing themselves.
+ */
+async function openPrepared({ id }) {
+  location.replace('#now');
+  let start;
+  try { ({ start } = await api(preparedPath(id))); } catch (error) { notify(error.message, true); return; }
+  if (start.workItemId) { location.hash = `work/${start.workItemId}`; return; }
+  if (!canStartWork()) return;
+  view.kept.push(view.draft);
+  view.draft = preparedDraft(start);
+  openStartWork();
+  $('#confirm-dialog').addEventListener('close', () => { if (view.draft.prepared?.id === id) nextDraft(); }, { once: true });
+}
+
+async function putAway(element) {
+  const { id } = view.draft.prepared;
+  await api(preparedPath(id), { method: 'DELETE' });
+  view.prepared.delete(id);
+  element.closest('dialog')?.close();
+  globalThis.dispatchEvent?.(new Event(preparedStartsChanged));
+  notify('Put away. Nothing started.');
 }
 
 function writeBrief(textarea) {
@@ -182,8 +220,10 @@ async function start(form) {
   remember(where);
   const files = await sendFiles(workItem.id, draft.files, projectFiles);
   const unlinked = await draft.started?.(String(workItem.id)).then(() => '', error => ` It is not linked to the report: ${error.message}`) ?? '';
+  if (draft.prepared) view.prepared.delete(draft.prepared.id);
   nextDraft();
   form.closest('dialog')?.close();
+  if (draft.prepared) globalThis.dispatchEvent?.(new Event(preparedStartsChanged));
   const notice = startedNotice({ id: workItem.id, team: workItem.team, ...files });
   location.hash = `work/${workItem.id}`;
   notify(`${notice.text}${unlinked}`, notice.problem || Boolean(unlinked));
@@ -193,11 +233,13 @@ const keepWhere = key => element => { view.draft[key] = element.value; renderFac
 
 /**
  * Start work: a sheet that starts a Work Item from what the person writes, without a tracker task. A draft survives
- * closing the sheet until the work starts or the person signs out.
+ * closing the sheet until the work starts or the person signs out. `#start/<id>` opens what an AI client prepared.
  */
 export default {
   id: 'start-work',
-  actions: { 'start-work': openStartWork, 'start-work-retry': () => void loadOptions(), 'start-work-done-when': addDoneWhen, 'start-work-file-remove': removeFile },
+  match(path) { const found = /^start\/(ps-[0-9a-f]{12})$/.exec(path); return found ? { id: found[1] } : null; },
+  enter: openPrepared,
+  actions: { 'start-work': openStartWork, 'start-work-put-away': putAway, 'start-work-retry': () => void loadOptions(), 'start-work-done-when': addDoneWhen, 'start-work-file-remove': removeFile },
   inputs: { '#start-work-brief': writeBrief, '#start-work-title': writeTitle },
   changes: { '#start-work-project-choice': element => { pickProject(element.value); renderFacts(); }, '#start-work-team': keepWhere('team'), '#start-work-target': keepWhere('target'), '#start-work-agent': keepWhere('agent'), '#start-work-file': addFiles },
   forms: { 'start-work': submit },
