@@ -601,7 +601,7 @@ test('the infrastructure step is said once per Work Item, naming each failure wh
   assert.equal([...html.matchAll(/<span class="runs-note" data-tone="severe">Infrastructure stopped the Run<\/span>/g)].length, 2, 'each failed row and card keeps its short label');
 });
 
-test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled spend, and the demo shows no amounts', () => {
+test('Insights lists Deliveries with Acceptance, model cost and what is not settled yet, and the demo shows no amounts', () => {
   const deliveries = {
     demo: false, window: '30d', scanned: 3, truncated: false,
     calendar: { workingDays: 'monday-friday', nonWorkingDates: ['2026-12-25'], silentAfterWorkingDays: 10, timeZone: 'UTC' },
@@ -617,9 +617,10 @@ test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled
   assert.match(html, /<td>Merged<\/td><td>05-10-2026<\/td><td class="num">US\$\s1,25<\/td><td class="num"><span class="subtle">—<\/span><\/td>/);
   assert.match(html, /<td>Accepted by silence<\/td><td>17-10-2026<\/td><td class="num">US\$\s2,25<\/td><td class="num">1 Run not reported<\/td>/);
   assert.match(html, /<td>Open<\/td><td>10-11-2026 if nobody decides<\/td><td class="num">US\$\s0,00<\/td><td class="num">US\$\s0,20 · 1 Run<\/td>/);
-  assert.match(html, /1 merged · 1 accepted by silence · 1 open · Token Charge base US\$\s3,50 · US\$\s0,20 unsettled/);
+  assert.match(html, /1 merged · 1 accepted by silence · 1 open · US\$\s3,50 in model use · US\$\s0,20 not settled yet/);
   assert.match(html, /Monday to Friday, less 1 configured date\./);
-  assert.match(html, /nothing is charged, and Credits, the Delivery Fee and invoices are not built/);
+  assert.doesNotMatch(html, /Token Charge/, 'the billing word stays in the glossary and the CSV');
+  assert.match(html, /covers every attempt, failed ones included, before any Markup\. These are figures only: Unfold charges nothing for them\./);
   assert.doesNotMatch(html, /<svg|<canvas|role="region"/);
   assert.match(deliveriesCsvLink({ deliveries }, '30d', false, helpers), /href="\/api\/ploeg\/deliveries\?window=30d&amp;format=csv" download>Download CSV</);
   const demo = deliveriesMarkup({ deliveries: { demo: true, window: '30d' } }, '30 days', true, helpers);
@@ -627,7 +628,7 @@ test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled
   assert.doesNotMatch(demo, /US\$/);
   assert.equal(deliveriesCsvLink({ deliveries: { demo: true } }, '30d', true, helpers), '');
   const focus = focusCostLink({ deliveries }, false, { ...helpers, costExport: true });
-  assert.match(focus, /role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">FOCUS cost</);
+  assert.match(focus, /role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">Cost this month \(FOCUS\)</);
   assert.match(focus, /href="\/api\/ploeg\/cost-export\?format=csv" download aria-label="Download this month’s FOCUS cost as CSV" title="[^"]*FinOps FOCUS 1\.4[^"]*">CSV</);
   assert.match(focus, /id="insights-focus-parquet" href="\/api\/ploeg\/cost-export\?format=parquet" download aria-label="Download this month’s FOCUS cost as Parquet" title="[^"]*data tool[^"]*">Parquet</, 'the Parquet download sits next to the CSV one');
   assert.equal(focusCostLink({ deliveries }, false, { ...helpers, costExport: false }), '', 'a viewer gets no cost export');

@@ -204,6 +204,10 @@
   padding-block: var(--space-2);
 }
 
+.insights-deliveries-table .table tbody th {
+  width: 45%;
+}
+
 .insights-delivery-cards {
   display: none;
   margin: 0;

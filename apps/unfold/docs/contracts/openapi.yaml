@@ -521,7 +521,7 @@ paths:
       tags: [Workbench]
       operationId: getStatus
       summary: 'The Status page'
-      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `ploegContract`, `personProof`, `residency` and, for an administrator, `alerts` when they apply. `detail` and other administrator-only fields are left out for other roles.'
+      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `reading`, `ploegContract`, `personProof`, `residency` and, for an administrator, `alerts` when they apply. `detail` and other administrator-only fields are left out for other roles.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -536,6 +536,18 @@ paths:
                   checks: { type: array, items: { type: object } }
                   tickets: { type: object }
                   brokenConnections: { type: array, items: { $ref: '#/components/schemas/BrokenConnection' } }
+                  reading:
+                    type: object
+                    description: 'Whether the model that reads along with the agents answers. Absent without one, and while it was asked nothing in the last day.'
+                    required: [state, asked, missed, summary, checkedAt]
+                    properties:
+                      state: { type: string, enum: [ok, degraded, down] }
+                      asked: { type: integer, minimum: 0 }
+                      missed: { type: integer, minimum: 0 }
+                      summary: { type: string }
+                      next: { type: string, description: 'Administrators only.' }
+                      detail: { type: string, description: 'Administrators only.' }
+                      checkedAt: { type: string, format: date-time }
                   waiting: { type: array, items: { type: object } }
                   failures: { type: object }
                   notes: { type: array, items: { $ref: '#/components/schemas/StatusNote' } }

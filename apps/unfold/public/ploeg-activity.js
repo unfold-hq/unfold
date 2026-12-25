@@ -314,11 +314,11 @@ function openSpendNote(economics, helpers) {
 
 /** The words for each Acceptance kind of `/api/ploeg/deliveries`. */
 export const acceptanceLabels = { merged: 'Merged', approved: 'Approved', silent: 'Accepted by silence', closed_without_acceptance: 'Closed without acceptance', open: 'Open' };
-const deliveriesDemo = '<p class="meta">Demo · no model calls, so there is no Token Charge base or Acceptance to show.</p>';
+const deliveriesDemo = '<p class="meta">Demo · no model calls, so there is no model cost or Acceptance to show.</p>';
 
 /**
  * The Deliveries section's body for the window, from `/api/ploeg/deliveries`: per Work Item its Acceptance kind and
- * date, Token Charge base and unsettled spend. Figures only; the demo shows no amounts.
+ * date, model cost (the base of a Token Charge) and the spend not settled yet. Figures only; the demo shows no amounts.
  */
 export function deliveriesMarkup(view, windowName, demo, helpers) {
   const { escape } = helpers;
@@ -328,14 +328,14 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   if (missing) return `<p class="meta">${escape(missing)}</p>`;
   if (ledger.demo) return deliveriesDemo;
   const { kinds } = ledger.totals;
-  const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), `Token Charge base ${money(ledger.totals.tokenChargeBaseUsd)}`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} unsettled` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
+  const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), `${money(ledger.totals.tokenChargeBaseUsd)} in model use`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} not settled yet` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
   const none = '<span class="subtle">—</span>';
   const when = entry => entry.acceptance.kind === 'open' ? entry.silentDueAt ? escape(`${calendarDate(entry.silentDueAt)} if nobody decides`) : none : entry.acceptance.at ? escape(calendarDate(entry.acceptance.at)) : none;
   const open = entry => {
     if (!entry.unsettled.runs && !entry.unknownRuns) return none;
     return escape(parts(entry.unsettled.runs ? `${money(entry.unsettled.usd)} · ${plural(entry.unsettled.runs, 'Run')}` : '', entry.unknownRuns ? `${plural(entry.unknownRuns, 'Run')} not reported` : ''));
   };
-  const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Token Charge base', true], ['Unsettled', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
+  const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Model cost', true], ['Not settled yet', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
   const rows = ledger.rows.map(entry => ({
     0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a><span class="insights-delivery-ref">${escape(parts(entry.externalRef, entry.team))}</span>`,
     1: escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind)),
@@ -343,10 +343,10 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
     3: escape(money(entry.tokenChargeBaseUsd)),
     4: open(entry),
   }));
-  const cards = ledger.rows.map((entry, index) => `<li class="insights-delivery">${rows[index][0]}<dl><div><dt>${rows[index][1]}</dt><dd>${rows[index][2]}</dd></div><div><dt>Token Charge base</dt><dd class="num">${rows[index][3]}</dd></div>${rows[index][4] === none ? '' : `<div><dt>Unsettled</dt><dd class="num">${rows[index][4]}</dd></div>`}</dl></li>`).join('');
-  const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
+  const cards = ledger.rows.map((entry, index) => `<li class="insights-delivery">${rows[index][0]}<dl><div><dt>${rows[index][1]}</dt><dd>${rows[index][2]}</dd></div><div><dt>Model cost</dt><dd class="num">${rows[index][3]}</dd></div>${rows[index][4] === none ? '' : `<div><dt>Not settled yet</dt><dd class="num">${rows[index][4]}</dd></div>`}</dl></li>`).join('');
+  const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table insights-deliveries-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
   const extra = ledger.calendar.nonWorkingDates.length ? `, less ${plural(ledger.calendar.nonWorkingDates.length, 'configured date')}` : '';
-  const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after the agents' last writing Run; Ploeg records no ready-for-review moment, so that Run stands in for it. Working days are Monday to Friday${extra}. The Token Charge base is the settled cost of every attempt, failed Runs included, before any Markup. These are figures only: nothing is charged, and Credits, the Delivery Fee and invoices are not built.`;
+  const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after an agent last wrote to it. Working days are Monday to Friday${extra}. The model cost covers every attempt, failed ones included, before any Markup. These are figures only: Unfold charges nothing for them.`;
   return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${cards ? `<ul class="insights-delivery-cards">${cards}</ul>` : ''}${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
 }
 
@@ -366,7 +366,7 @@ export function focusCostLink(view, demo, { escape, costExport }) {
   if (!view.deliveries) return '';
   const what = 'This month’s settled model cost per Run as FinOps FOCUS 1.4, in US$';
   const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" href="/api/ploeg/cost-export?format=${format}" download aria-label="${escape(`Download this month’s FOCUS cost as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
-  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">FOCUS cost</span>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
+  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">Cost this month (FOCUS)</span>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
 }
 
 function teamTable({ caption, columns, rows }, { escape }) {
