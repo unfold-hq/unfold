@@ -36,11 +36,11 @@ On the light ground, accent text, links and filled buttons use Baken Diep, and B
 
 English is the default locale at `/`; Dutch is at `/nl`. Astro's i18n routing is configured with `prefixDefaultLocale: false`. Each page is a thin file under `src/pages` that passes a locale to a shared component (`Home.astro`, `NotFound.astro`). `src/i18n/routes.ts` builds paths and the `hreflang` alternates, including `x-default` pointing at English, and `BaseHead.astro` emits them with the canonical URL, Open Graph locale tags and JSON-LD. The sitemap lists every indexable page in both locales with its alternates and leaves out both 404 pages.
 
-Copy is a typed dictionary per locale. `nl.ts` is typed against `en.ts`, and `src/i18n/dictionary.test.ts` checks at runtime that both declare the same keys and list lengths, that no entry is empty or carries emoji, and that the glossary terms keep their spelling.
+Copy is a typed dictionary per locale, except for the [articles](#articles). `nl.ts` is typed against `en.ts`, and `src/i18n/dictionary.test.ts` checks at runtime that both declare the same keys and list lengths, that no entry is empty or carries emoji, and that the glossary terms keep their spelling.
 
 ## Output and security
 
-`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, `integrations.html`, `for/agencies.html` and the other three audience pages, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
+`build.format: 'file'` writes one HTML file per page and locale (`index.html`, `nl.html`, `features.html`, `integrations.html`, `for/agencies.html` and the other three audience pages, `articles.html`, one file per article under `articles/`, `privacy.html`, `thanks.html`, `signup-problem.html`, `404.html` and their `nl/` twins); Cloudflare's `html_handling = "auto-trailing-slash"` serves them at clean URLs, and `not_found_handling = "404-page"` serves the nearest `404.html`. `trailingSlash: 'never'` keeps canonical URLs without a trailing slash.
 
 Stylesheets are inlined (`inlineStylesheets: 'always'`), and Vite never inlines assets as `data:` URIs (`assetsInlineLimit: 0`), because `font-src 'self'` would block an inlined font. `compressHTML` stays off: the compressor can remove the space between a text node and a following element.
 
@@ -71,6 +71,19 @@ Ploeg's unattended worker workflow can publish pull requests. Unfold's managed c
 The homepage uses distinct paper, ink and accent chapters. The evidence section has its own dark semantic tokens in both themes; the human-control interlude uses the approved deep accent with on-accent text. These fixed contrast contexts also apply to the hero's paper illustration and the dark footer. The footer's enlarged wordmark still uses the generated outline, not live type. The evidence, architecture and current/planned disclosures remain semantic text.
 
 The [October 2026 design record](design/redesign-2026-10.md) preserves the research rationale, product boundaries and measured validation results.
+
+## Articles
+
+`/articles` lists the articles and `/articles/<name>` shows one, in both locales at the same path. An article is a Markdown file per locale in `src/content/articles/<locale>/<name>.md`; the file name is the address. `src/content.config.ts` checks the front matter:
+
+| Field         | Holds                                                               |
+| ------------- | ------------------------------------------------------------------- |
+| `title`       | The heading, the page title and the headline in search results      |
+| `description` | One sentence for the list and the search result, 200 characters max |
+| `published`   | The day it was written, as `YYYY-MM-DD`                             |
+| `updated`     | Optional: the day its facts were last checked and changed           |
+
+To add one, write both files, add both addresses to `lighthouserc.json` and run `mise exec -- corepack pnpm test`. `src/content/articles.test.ts` fails when a translation is missing, when the two differ in dates, links or commands, or when the accessibility scan doesn't cover the new page. `ArticlePage.astro` sets the page's JSON-LD to an `Article` and ends with the sign-up form. An article goes live with the next stable site release, like any other page.
 
 ## Audience, feature and integration pages
 
