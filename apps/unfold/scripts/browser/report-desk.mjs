@@ -1,4 +1,4 @@
-/** The Reports page on the demo's own server, with only the start of the work itself answered at the network because the demo admits none: a report of another person waits on Now and in the sidebar, is read with its screenshot, answered, turned into work, closed and opened again, and a person's own finished work asks whether it is there now. */
+/** The Reports page on the demo's own server, with only the start of the work itself answered at the network because the demo admits none: a report of another person waits on Now and in the sidebar, is read with its screenshot, answered, turned into work, closed and opened again, a person's own finished work asks whether it is there now, and the link of a message opens the report it is about. */
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   await page.goto(`${base}/#now`);
@@ -88,6 +88,11 @@ export async function run({ page, app, assert, screenshot }) {
   await row.getByText('Waits for an answer').waitFor();
   await row.getByRole('button', { name: 'No longer needed' }).click();
   await row.getByText('Done', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.evaluate(next => { location.hash = `your-reports/${next}`; }, own.id);
+  await mine.locator('.report-follow[data-chosen]', { hasText: 'Missing on Runs: a filter' }).waitFor();
+  assert.deepEqual(await page.evaluate(() => [location.hash, document.activeElement?.hasAttribute('data-chosen')]), ['#now', true], 'the link of a message opens that report on top of Now');
+  assert.equal(await page.locator('.report-tell').count(), 0, 'the demo sends nothing, so it offers no message');
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 390, height: 844 });

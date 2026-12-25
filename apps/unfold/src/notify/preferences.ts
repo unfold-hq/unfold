@@ -4,12 +4,16 @@ import { isTrigger, type TriggerId } from './triggers.ts';
 export type QuietHours = { start: string; end: string; timeZone: string };
 /**
  * What a person chose: the channels by registry id, the triggers, and optional quiet hours. Empty means nothing is sent.
- * `handedOff` is `false` when they turned off notices about work they handed off; absent, those notices are on.
+ * `handedOff` is `false` when they turned off notices about work they handed off, and `reports` when they turned off
+ * those about what they reported; absent, those notices are on.
  */
-export type Preferences = { channels: string[]; triggers: TriggerId[]; quietHours: QuietHours | null; handedOff?: false };
+export type Preferences = { channels: string[]; triggers: TriggerId[]; quietHours: QuietHours | null; handedOff?: false; reports?: false };
 
 /** Whether a person gets notices about the work they handed off: on unless they turned it off. */
 export const followsHandedOff = (preferences: Preferences): boolean => preferences.handedOff !== false;
+
+/** Whether a person gets notices about what they reported: on unless they turned it off. */
+export const followsReports = (preferences: Preferences): boolean => preferences.reports !== false;
 
 /** The choice of a person who never chose: nothing. */
 export const noPreferences: Preferences = Object.freeze({ channels: [], triggers: [], quietHours: null }) as Preferences;
@@ -32,7 +36,7 @@ export function validTimeZone(zone: unknown): zone is string {
   try { new Intl.DateTimeFormat('en-GB', { timeZone: zone }); return true; } catch { return false; }
 }
 
-/** Reads a preferences body, keeping only channels in `known`. Refuses an unknown trigger, a bad clock time or time zone, or a `handedOff` that is not a boolean. */
+/** Reads a preferences body, keeping only channels in `known`. Refuses an unknown trigger, a bad clock time or time zone, or a `handedOff` or `reports` that is not a boolean. */
 export function parsePreferences(raw: unknown, known: readonly string[]): Preferences {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) refuse(400, 'notify_preferences', 'Send channels, triggers and quietHours.');
   const value = raw as Record<string, unknown>;
@@ -48,7 +52,8 @@ export function parsePreferences(raw: unknown, known: readonly string[]): Prefer
     quietHours = { start: quiet.start as string, end: quiet.end as string, timeZone: quiet.timeZone as string };
   }
   if (value.handedOff !== undefined && typeof value.handedOff !== 'boolean') refuse(400, 'notify_handed_off', 'handedOff is true or false.');
-  return { channels: [...new Set(channels as string[])], triggers: [...new Set(chosen as TriggerId[])], quietHours, ...(value.handedOff === false ? { handedOff: false as const } : {}) };
+  if (value.reports !== undefined && typeof value.reports !== 'boolean') refuse(400, 'notify_reports', 'reports is true or false.');
+  return { channels: [...new Set(channels as string[])], triggers: [...new Set(chosen as TriggerId[])], quietHours, ...(value.handedOff === false ? { handedOff: false as const } : {}), ...(value.reports === false ? { reports: false as const } : {}) };
 }
 
 function localMinutes(at: number, timeZone: string): number {

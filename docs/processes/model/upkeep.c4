@@ -168,7 +168,7 @@ model {
         description '''
           Without a tracker the report waits on the Reports page. An administrator answers it, starts work on it or closes it.
 
-          **Watch out:** Now names it only while somebody waits. Nobody gets a message.
+          **Watch out:** Now names it only while somebody waits. A message goes only to administrators who chose to get one: at once when somebody is stuck, otherwise after a day.
         '''
         metadata {
           certainty 'observed'

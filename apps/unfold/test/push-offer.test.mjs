@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { acceptedPreferences, momentsFor, offeredTriggers, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup } from '../public/core/push-offer.js';
+import { acceptedPreferences, followingPreferences, momentsFor, offeredTriggers, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup, reportOfferMarkup } from '../public/core/push-offer.js';
 import { createPrefs } from '../public/core/prefs.js';
 import { ntfyAppLink, recentNotices, subscribedPreferences } from '../public/views/notifications.js';
 
@@ -36,9 +36,10 @@ test('a phone that cannot subscribe here is sent to the Notifications page inste
 
 test('accepting adds Web Push and the moments that need the person, and keeps what they chose before', () => {
   assert.deepEqual(offeredTriggers, ['needs_you', 'question', 'off_course', 'review']);
-  assert.deepEqual(acceptedPreferences({ channels: [], triggers: [], quietHours: null }), { channels: ['web-push'], triggers: ['needs_you', 'question', 'off_course', 'review'], handedOff: true, quietHours: null });
+  assert.deepEqual(acceptedPreferences({ channels: [], triggers: [], quietHours: null }), { channels: ['web-push'], triggers: ['needs_you', 'question', 'off_course', 'review'], handedOff: true, reports: true, quietHours: null });
   const quiet = { start: '22:00', end: '07:00', timeZone: 'Europe/Amsterdam' };
-  assert.deepEqual(acceptedPreferences({ channels: ['ntfy'], triggers: ['budget', 'review'], handedOff: false, quietHours: quiet }), { channels: ['ntfy', 'web-push'], triggers: ['budget', 'review', 'needs_you', 'question', 'off_course'], handedOff: false, quietHours: quiet });
+  assert.deepEqual(acceptedPreferences({ channels: ['ntfy'], triggers: ['budget', 'review'], handedOff: false, reports: false, quietHours: quiet }), { channels: ['ntfy', 'web-push'], triggers: ['budget', 'review', 'needs_you', 'question', 'off_course'], handedOff: false, reports: false, quietHours: quiet });
+  assert.deepEqual(followingPreferences({ channels: [], triggers: [], quietHours: null }), { channels: ['web-push'], triggers: [], handedOff: true, reports: true, quietHours: null }, 'who only follows a report chooses no other moment');
 });
 
 test('the offer says what it sends in plain words, with a clear Not now and no dialog', () => {
@@ -68,6 +69,7 @@ test('the Notifications page proposes the same moments until the person chose so
   assert.deepEqual(proposedTriggers({ channels: ['ntfy'], triggers: [] }), [], 'a person who saved a channel without a moment keeps that choice');
   assert.deepEqual(proposedTriggers({ channels: [], triggers: ['budget'] }), ['budget']);
   assert.deepEqual(proposedTriggers({ channels: ['ntfy'], triggers: ['review'] }), ['review']);
+  assert.deepEqual(proposedTriggers({}, [{ id: 'review' }, { id: 'report', administrators: true }]), ['needs_you', 'question', 'off_course', 'review', 'report'], 'an administrator also hears who is stuck');
 });
 
 test('the Notifications page says that a task assigned in the tracker is not a hand-off it follows', async () => {
@@ -116,12 +118,19 @@ test('Now asks for the browser permission only from the Turn on tap, never on lo
   assert.doesNotMatch(load, /subscribeBrowser|Notification/);
 });
 
+test('whoever follows a report is offered a message about it, and nothing when there is no way to send one', () => {
+  assert.match(reportOfferMarkup('push'), /when your report is answered or done.*data-action="report-tell".*Tell me here/s);
+  assert.match(reportOfferMarkup('settings'), /data-action="report-tell-settings".*Choose how/s);
+  assert.match(reportOfferMarkup('settings', { refused: true }), /This browser cannot get messages now.*Choose how/s);
+  assert.equal(reportOfferMarkup(null), '');
+});
+
 test('an administrator is offered the moment agents stop starting, and nobody else sees it', () => {
   const administrators = [{ id: 'needs_you' }, { id: 'platform', administrators: true }];
   assert.deepEqual(momentsFor(administrators), ['needs_you', 'question', 'off_course', 'review', 'platform']);
   assert.deepEqual(momentsFor([{ id: 'needs_you' }]), offeredTriggers);
   assert.deepEqual(acceptedPreferences({ channels: [], triggers: [] }, administrators).triggers, ['needs_you', 'question', 'off_course', 'review', 'platform']);
-  assert.match(pushOfferMarkup('push', { administrator: true }), /As an administrator you also hear when agents stop starting or a connection breaks/);
+  assert.match(pushOfferMarkup('push', { administrator: true }), /As an administrator you also hear when agents stop starting, a connection breaks or somebody is stuck and reported it/);
   assert.doesNotMatch(pushOfferMarkup('push'), /administrator/);
 });
 
