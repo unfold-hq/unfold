@@ -5,6 +5,7 @@ import { amountText, money, parseAmount, plural } from './format.js';
 import { workItemState } from './states.js';
 import { budgetInput, button, callout, card, demoNote, disclosure, dl, emptyState, iconButton, section, skeleton, stateBadge, timeAgo } from './ui.js';
 import { linksCard, nextCard } from './project-links.js';
+import { permissionCard } from './start-permission-view.js';
 import { contextAccept, contextSize } from '../ploeg.js';
 
 const limits = Object.freeze({ files: 10, bytes: 5 * 1024 * 1024 });
@@ -107,7 +108,7 @@ export function projectDetail({ detail, links = null, error = '', uploading = fa
   const { project, mayEdit, gives } = detail;
   const files = section({ id: 'project-files', title: 'Files', count: project.files.length || undefined, description: 'Every agent gets them as evidence, not as instructions.', body: `<div id="project-files-body">${projectFiles(project, { mayEdit, uploading })}</div>` });
   const goal = project.goal ? `<p data-private class="project-goal">${escape(project.goal)}</p>` : '';
-  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workSection(detail)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${details(project, mayEdit, links)}</aside></div>`;
+  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workSection(detail)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${permissionCard(detail)}${details(project, mayEdit, links)}</aside></div>`;
 }
 
 /** What the project form shows for a project: every field as the text a person edits. */

@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AppConfig, Repository, User } from './types.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { defaultTenant, ownership, repositoryKey, validTenancyId } from './tenancy.ts';
 import type { ClientProject, ClientProjects } from './integration-store.ts';
+import { forgeAddressRefusal, internalHost } from './forge-address.ts';
 
 /** What Ploeg reported when it registered a repository as a runtime Work Target (Ploeg ADR-0193): the target key, the forge connection that holds the grant, and the readiness of its last inspection. */
 export type PloegRegistration = { target: string; connection: string; readiness: 'ready' | 'not_ready' | 'unknown'; reasons: string[]; prepareAvailable: boolean; registeredAt: string };
@@ -28,19 +28,12 @@ type Access = { enforced: boolean; manages(user: User, tenant: string): boolean;
 const repositoryId = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Every stored repository id starts with this, and the ids Unfold gives them never equal a configured id. */
 export const storedIdPrefix = 'r-';
-const internalSuffixes = ['.local', '.localhost', '.internal', '.lan', '.home.arpa', '.svc', '.cluster.local', '.corp', '.intranet'];
 const branch = /^(?!.*\.\.)(?!\/)(?!.*\/$)[A-Za-z0-9._/-]{1,255}$/;
 const maxRepositories = 500;
 
 function text(value: unknown, label: string, max: number): string {
   if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/.test(value)) throw new TaskError(400, 'repository_invalid', `${label} must be text of 1 to ${max} characters.`);
   return value.trim();
-}
-
-/** A host Unfold never reaches for a stored repository: an IP address, a name without a dot, or a name only a private network resolves. */
-export function internalHost(host: string): boolean {
-  const name = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  return isIP(name) !== 0 || !name.includes('.') || name === 'localhost' || internalSuffixes.some(suffix => name.endsWith(suffix));
 }
 
 const hostOf = (key: string) => key.startsWith('path:') ? undefined : key.slice(0, key.indexOf('/'));
@@ -50,9 +43,9 @@ function forgeUrl(value: unknown): { url: string; key: string } {
   const url = text(value, 'Repository URL', 2048);
   let parsed: URL;
   try { parsed = new URL(url); } catch { throw new TaskError(400, 'repository_invalid', 'Repository URL must be an HTTPS address such as https://github.com/acme/shop.'); }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) throw new TaskError(400, 'repository_invalid', 'Repository URL must be an HTTPS address without a user name, password, query or fragment.');
-  if (parsed.port) throw new TaskError(400, 'repository_invalid', 'Repository URL must use the forge\'s standard HTTPS port.');
-  if (internalHost(parsed.hostname)) throw new TaskError(400, 'repository_invalid', 'Repository URL must name a public forge host, not an address or an internal name.');
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new TaskError(400, 'repository_invalid', 'Repository URL must be an HTTPS address without a user name, password, query or fragment.');
+  const refusal = forgeAddressRefusal(url);
+  if (refusal) throw new TaskError(400, 'repository_invalid', `Repository URL must be ${refusal.needs}. ${refusal.found}.`);
   const key = repositoryKey(url);
   if (key.split('/').length < 3) throw new TaskError(400, 'repository_invalid', 'Repository URL must name the owner and the repository, such as https://github.com/acme/shop.');
   return { url: url.replace(/\/+$/, ''), key };

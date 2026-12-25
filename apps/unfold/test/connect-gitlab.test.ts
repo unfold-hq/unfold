@@ -275,7 +275,7 @@ test('with a Ploeg that serves gitlab_service_account, the Owner token and group
   assert.equal(tokenPage('https://gitlab.example.com/').split('?')[0], 'https://gitlab.example.com/-/user_settings/personal_access_tokens');
 });
 
-async function pinnedTo(t: TestContext, pinned: string, otherForge = false) {
+async function pinnedTo(t: TestContext, pinned: string, otherForge = false, gitlabUrl = 'https://gitlab.example.com/') {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-gitlab-'));
   const sent: string[] = [];
   const store = new Store(join(directory, 'gitlab.sqlite'));
@@ -298,7 +298,7 @@ async function pinnedTo(t: TestContext, pinned: string, otherForge = false) {
     },
     steps,
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
-    stored: async () => true, usedBy: () => [], audit: () => undefined, pinned, plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
+    stored: async () => true, usedBy: () => [], audit: () => undefined, pinned, plan: ploegSteps, gitlabUrl,
   });
   return { gitlab, sent, store };
 }
@@ -332,6 +332,21 @@ test('from Ploeg 0.2.0-rc.131, an installation on another forge connects GitLab 
   const done = await gitlab.connect(gitlabAdmin, { method: 'token', token: serviceToken });
   assert.equal(done.connection.id, 'gitlab-acme');
   assert.deepEqual(sent, ['connection-flows', 'connection-flows/complete']);
+});
+
+test('a GitLab whose repositories Unfold could not add is refused before a token is sent, and only a repair still goes through', async t => {
+  const addresses = { 'http://gitlab.example.com': /at an HTTPS address\. gitlab\.example\.com is reached without HTTPS/, 'https://gitlab.example.com:8443': /standard HTTPS port\. gitlab\.example\.com uses port 8443/, 'https://gitlab.acme.internal': /public host name\. gitlab\.acme\.internal is an IP address or a name only your own network knows/, 'https://10.0.0.7': /public host name\. 10\.0\.0\.7/ };
+  for (const [address, says] of Object.entries(addresses)) {
+    const { gitlab, sent } = await pinnedTo(t, '0.2.0-rc.131', false, address);
+    const refused = (error: unknown) => error instanceof Error && (error as { status?: number }).status === 409 && (error as { code?: string }).code === 'forge_address_refused' && says.test(error.message);
+    await assert.rejects(gitlab.connect(gitlabAdmin, { method: 'token', token: serviceToken }), refused, address);
+    await assert.rejects(gitlab.granted(gitlabAdmin, 'gitlab-acme'), refused, address);
+    await assert.rejects(gitlab.register(gitlabAdmin, { connection: 'gitlab-acme', repository: 'acme/shop', key: 'acme-shop' }), refused, address);
+    assert.deepEqual(sent, [], address);
+    assert.match((await gitlab.overview(gitlabAdmin)).addressRefused ?? '', says);
+    assert.equal((await gitlab.connect(gitlabAdmin, { method: 'token', token: serviceToken, connection: 'gitlab-acme' })).connection.id, 'gitlab-acme');
+  }
+  assert.equal((await (await pinnedTo(t, '0.2.0-rc.131')).gitlab.overview(gitlabAdmin)).addressRefused, null);
 });
 
 test('a token pasted for a GitLab account Ploeg already holds replaces that connection’s token', async t => {

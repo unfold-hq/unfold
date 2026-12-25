@@ -407,7 +407,7 @@ function trackerLogin(source: TaskSourceConfig): Promise<string> {
   let login = trackerLogins.get(key);
   if (!login) {
     const app = source.app ? taskProvider(source.provider).appAuth : undefined;
-    login = app ? app.login(source) : fileRequest(source, 'GET', filing(source).loginPath ?? '/user').then(value => String(record(value)[filing(source).loginField] ?? ''));
+    login = app ? app.login(source) : fileRequest(source, 'GET', filing(source).loginPath ?? '/user').then(value => String(filing(source).loginField.split('.').reduce<unknown>((held, name) => record(held)[name], value) ?? ''));
     login.catch(() => trackerLogins.delete(key));
     trackerLogins.set(key, login);
   }

@@ -200,7 +200,7 @@ test('work started from a project carries its text, budget and files, shows on i
   await putFile(app, cookie, project.id, 'refused.pdf', 'x');
   const offered = async () => (await request(app.url, '/api/ploeg/start-options', { cookie })).body.projects;
   const [offer] = await offered();
-  assert.deepEqual({ ...offer, revision: undefined }, { id: project.id, name: 'Checkout', gives: projectText({ name: 'Checkout', brief: 'Amounts are cents.' }), team: 'delivery', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'refused.pdf', bytes: 1 }, { name: 'terms.md', bytes: 15 }], revision: undefined });
+  assert.deepEqual({ ...offer, revision: undefined }, { id: project.id, name: 'Checkout', gives: projectText({ name: 'Checkout', brief: 'Amounts are cents.' }), team: 'delivery', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'refused.pdf', bytes: 1 }, { name: 'terms.md', bytes: 15 }], revision: undefined, permission: null });
   const start = (fields: object) => request(app.url, '/api/ploeg/work-items', { method: 'POST', cookie, body: { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.', requestId: 'unfold-start-test-1', project: project.id, projectRevision: offer.revision, ...fields } });
 
   assert.deepEqual([(await start({ target: 'checkout' })).body.error.code, (await start({ project: 'cp-ffffffffffff' })).body.error.code, (await start({ projectRevision: 'older' })).body.error.code, (await start({ projectRevision: undefined })).body.error.code], ['project_target', 'project_not_found', 'project_changed', 'project_changed']);

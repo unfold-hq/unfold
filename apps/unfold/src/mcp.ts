@@ -7,7 +7,7 @@ import { strictBase64url } from './mcp-auth.ts';
 import { appOnlyTool, cardRevision, cardRevisionDefinition, mcpAppResources, mcpAppToolMeta, mcpAppsExtension, readMcpAppResource, supportsMcpApps, withRevision } from './mcp-apps.ts';
 import { mcpSkillsExtension, readSkillResource, skillCatalogue, skillEntry, skillResourceList } from './mcp-skills.ts';
 import { mcpTasksExtension, openStartedId, openTaskId, sealStartedId, sealTaskId, supportsTasks, taskCacheMs, taskPollIntervalMs, type HandOffRef, type McpTasks, type StartedRef } from './mcp-tasks.ts';
-import { listedProjects, startChoice, startExtras } from './mcp-start-work.ts';
+import { coveringPermission, listedProjects, startChoice, startExtras, type StartChoice } from './mcp-start-work.ts';
 import { handOffSpend, startSpend, teamSpendCap } from './hand-off-spend.ts';
 import type { McpEventsHandler } from './mcp-events.ts';
 import type { McpIcon } from './mcp-icons.ts';
@@ -427,9 +427,9 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     },
     {
       name: 'unfold_projects', title: 'Projects I can start work in',
-      description: 'The projects a person can start work in with unfold_start_work: each with its ready repositories, its Team, the budget of one attempt and what every agent there gets, plus the Teams and ready repositories the person may use outside a project. It only reads.',
+      description: 'The projects a person can start work in with unfold_start_work: each with its ready repositories, its Team, the budget of one attempt and what every agent there gets, and whether the person lets you start work there without asking; plus the Teams and ready repositories the person may use outside a project. It only reads.',
       inputSchema: object({}),
-      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, projects: { type: 'array', items: object({ id: { type: 'string' }, name: { type: 'string' }, repositories: { type: 'array', items: { type: 'string' } }, team: { type: 'string', description: 'The Team its work goes to; empty when a start must name one' }, budgetUsd: { type: ['number', 'null'], description: 'The most one attempt may spend; null when the Team decides' }, files: { type: 'array', items: { type: 'string' } }, gives: { type: 'string', description: 'The text every agent of the project gets after the brief' } }) }, repositories: { type: 'array', items: { type: 'string' } }, teams: { type: 'array', items: { type: 'object' } } }, ['summary', 'demo', 'projects', 'repositories', 'teams']),
+      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, projects: { type: 'array', items: object({ id: { type: 'string' }, name: { type: 'string' }, repositories: { type: 'array', items: { type: 'string' } }, team: { type: 'string', description: 'The Team its work goes to; empty when a start must name one' }, budgetUsd: { type: ['number', 'null'], description: 'The most one attempt may spend; null when the Team decides' }, files: { type: 'array', items: { type: 'string' } }, gives: { type: 'string', description: 'The text every agent of the project gets after the brief' }, withoutAsking: { type: ['object', 'null'], description: 'What the person lets this client start here without confirming: perDay, leftToday, budgetUsd for one attempt and until, the last UTC day; null when each start is confirmed' } }) }, repositories: { type: 'array', items: { type: 'string' } }, teams: { type: 'array', items: { type: 'object' } } }, ['summary', 'demo', 'projects', 'repositories', 'teams']),
       async run() {
         const options = await get('/api/ploeg/start-options');
         const projects = listedProjects(options);
@@ -500,7 +500,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       },
       {
         name: 'unfold_start_work', title: 'Start work', readOnly: false, confirms: true,
-        description: 'Start a Work Item from a title and a brief, with no tracker task: Ploeg queues it for a Team, whose agents work on it and open a pull request. Name the project it belongs to, as unfold_projects lists it, so the agents get its goal, brief and files and its budget applies; repository and team are needed only when the project leaves a choice. Asks the person to confirm the exact start and its cost first; nothing starts without that. Use it when the person asks for work Ploeg should do. In a Claude project, the project\'s own conversation starts the work and follows it; a thread asks that conversation for it. For a task that is already in a tracker, use unfold_hand_off.',
+        description: 'Start a Work Item from a title and a brief, with no tracker task: Ploeg queues it for a Team, whose agents work on it and open a pull request. Name the project it belongs to, as unfold_projects lists it, so the agents get its goal, brief and files and its budget applies; repository and team are needed only when the project leaves a choice. Asks the person to confirm the exact start and its cost first, unless they allowed work in that project without asking, as withoutAsking in unfold_projects says; nothing starts without one of the two. The same title and brief start once a day that way. Use it when the person asks for work Ploeg should do. In a Claude project, the project\'s own conversation starts the work and follows it; a thread asks that conversation for it. For a task that is already in a tracker, use unfold_hand_off.',
         inputSchema: object({ title: string('What should change, in one line of at most 200 characters'), brief: string('What the agents should do, know and leave alone, and how to tell that it is done; at most 20,000 characters'), project: string('Project id or name, as unfold_projects lists it; leave out for work that belongs to no project'), repository: string('Repository, such as acme/web; leave out when the project has one'), team: string('Ploeg Team id; leave out for the project\'s own Team') }, ['title', 'brief']),
         outputSchema: actionOutput,
         async run(args, call) {
@@ -512,18 +512,27 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
           const title = words('title', 200, true);
           const brief = words('brief', 20_000, true);
           const request = { project: words('project', 128), repository: words('repository', 256), team: words('team', 128) };
-          const page = `${base}/#projects`;
-          const started = await confirmThen('unfold_start_work', page, ['unfold_start_work', title, brief, request.project, request.repository, request.team], call, async demo => {
+          const choose = async () => {
             const choice = startChoice(await get('/api/ploeg/start-options'), request);
             if (typeof choice === 'string') throw new UnfoldAnswer(409, 'mcp_start_refused', `${choice} Nothing was started.`);
+            return choice;
+          };
+          const admit = async ({ project, target, team }: StartChoice, demo: boolean, sent: Json, confirmation?: string) => {
+            const { workItem, projectFiles } = await get('/api/ploeg/work-items', { ...sent, team: team.id, target: target.key, title, brief, ...(project ? { project: project.id, projectRevision: project.revision } : {}) }, confirmation);
+            const failed = ((projectFiles?.failed ?? []) as Json[]).map(file => ` ${clip(file.name, 200)} did not go along: ${clip(file.message, 200)}`).join('');
+            const did = workItem.replayed ? `Work Item ${workItem.id} "${title}" was already started today from the same words` : `Started Work Item ${workItem.id} "${title}"`;
+            return settle(String(workItem.id), demo, `${did} in ${target.repository} with Team ${team.id}; it is ${plain(workItem.state)}.${failed}`, { workItemId: String(workItem.id), state: String(workItem.state ?? ''), team: team.id, repository: target.repository, project: project ? { id: project.id, name: project.name } : null });
+          };
+          const asked = await choose();
+          const permission = call.inputResponses === undefined ? coveringPermission(asked) : null;
+          const page = asked.project ? `${base}/#projects/${asked.project.id}` : `${base}/#projects`;
+          const instead = asked.project ? ', or allow your AI clients there to start work in this project without asking' : '';
+          const started = permission ? await admit(asked, await mayAct(), { permission: permission.id }) : await confirmThen('unfold_start_work', page, ['unfold_start_work', title, brief, request.project, request.repository, request.team], call, async demo => {
+            const choice = await choose();
             const { project, target, team } = choice;
             const message = `${demoSays(demo)}Start "${title}" in ${target.repository} with Team ${team.id}${project ? `, for the project ${project.name}` : ''}? Ploeg queues it and the Team's agents work on it. ${startSpend(team.id, teamSpendCap(team.spendCap), project?.budgetUsd ?? null, demo)}${startExtras(project)} Brief: ${clip(brief, 1000)}`;
-            return { message, async perform(confirmation, nonce) {
-              const { workItem, projectFiles } = await get('/api/ploeg/work-items', { requestId: `unfold-mcp-${nonce}`, team: team.id, target: target.key, title, brief, ...(project ? { project: project.id, projectRevision: project.revision } : {}) }, confirmation);
-              const failed = ((projectFiles?.failed ?? []) as Json[]).map(file => ` ${clip(file.name, 200)} did not go along: ${clip(file.message, 200)}`).join('');
-              return settle(String(workItem.id), demo, `Started Work Item ${workItem.id} "${title}" in ${target.repository} with Team ${team.id}; it is ${plain(workItem.state)}.${failed}`, { workItemId: String(workItem.id), state: String(workItem.state ?? ''), team: team.id, repository: target.repository, project: project ? { id: project.id, name: project.name } : null });
-            } };
-          });
+            return { message, perform: (confirmation, nonce) => admit(choice, demo, { requestId: `unfold-mcp-${nonce}` }, confirmation) };
+          }, instead);
           if (started instanceof InputRequired || started.done !== true || !call.modern || !await followsTasks(call)) return started;
           const ref: StartedRef = { workItemId: started.result.workItemId, startedAt: Math.floor(clock() / 1000) };
           const at = new Date(ref.startedAt * 1000).toISOString();
@@ -730,7 +739,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     return boot?.mode === 'demo';
   }
 
-  async function confirmThen(tool: string, page: string, subjectParts: unknown[], call: Call, plan: (demo: boolean) => Promise<Planned>): Promise<Json | InputRequired> {
+  async function confirmThen(tool: string, page: string, subjectParts: unknown[], call: Call, plan: (demo: boolean) => Promise<Planned>, instead = ''): Promise<Json | InputRequired> {
     const subject = createHash('sha256').update(JSON.stringify(subjectParts)).digest('base64url');
     const unchanged = { summary: 'Not done: you did not confirm. Nothing was changed.', done: false, demo: false, link: page, result: null };
     const refusedBy = (decision: Json | undefined) => decision?.action === 'cancel' ? { ...unchanged, summary: `Not done: the confirmation was closed without an answer, so nothing was changed. If your client never showed it to you, do it in Unfold: ${page}` } : unchanged;
@@ -743,12 +752,12 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       if (createHash('sha256').update(planned.message).digest('hex') !== hash) throw new UnfoldAnswer(409, 'mcp_plan_changed', `What ${tool} would do changed since you confirmed, so nothing was changed. Call it again to see what it would do now.`);
       return planned.perform(agreed, nonce);
     }
-    if (!formElicitation(call.modern ? call.capabilities : clientCapabilities) || (!call.modern && !outbound)) throw new UnfoldAnswer(409, 'mcp_confirmation_unsupported', `This client cannot ask you to confirm, so nothing was changed. Do it in Unfold instead: ${page}`);
+    if (!formElicitation(call.modern ? call.capabilities : clientCapabilities) || (!call.modern && !outbound)) throw new UnfoldAnswer(409, 'mcp_confirmation_unsupported', `This client cannot ask you to confirm, so nothing was changed. Do it in Unfold instead${instead}: ${page}`);
     const planned = await plan(await mayAct());
     if (call.modern) return new InputRequired({ confirm_action: { method: 'elicitation/create', params: { mode: 'form', message: planned.message, requestedSchema: actionSchema } } }, sealConfirmation(confirmations, principal, subject, planned.message, clock()));
     let decision: Json;
     try { decision = await outbound!('elicitation/create', { message: planned.message, requestedSchema: actionSchema }); }
-    catch { throw new UnfoldAnswer(409, 'mcp_confirmation_missing', `The confirmation did not come back, so nothing was changed. Do it in Unfold instead: ${page}`); }
+    catch { throw new UnfoldAnswer(409, 'mcp_confirmation_missing', `The confirmation did not come back, so nothing was changed. Do it in Unfold instead${instead}: ${page}`); }
     if (decision?.action !== 'accept' || decision?.content?.confirm !== true) return refusedBy(decision);
     const nonce = randomBytes(12).toString('base64url');
     return planned.perform(`${nonce}:${createHash('sha256').update(planned.message).digest('hex')}`, nonce);
