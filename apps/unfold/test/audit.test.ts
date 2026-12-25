@@ -245,7 +245,7 @@ test('the request tap classifies each security-relevant route and leaves the res
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'default', role: 'admin' as const }] };
   const tap = (method: string, url: string, status: number, extra: Partial<TapRequest> = {}) => {
     const parsed = new URL(url, 'http://localhost');
-    return capture({ method, path: parsed.pathname, query: parsed.searchParams, status, user: () => signedIn, inputs: () => ({}), userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => 'VS Code', ...extra });
+    return capture({ method, path: parsed.pathname, query: parsed.searchParams, status, user: () => signedIn, inputs: () => ({}), userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => 'VS Code', ...extra });
   };
   const kind = (captured: ReturnType<typeof capture>) => captured && `${captured.fact.kind}${'action' in captured.fact ? `:${captured.fact.action}` : ''}${'outcome' in captured.fact ? `:${captured.fact.outcome}` : ''}`;
   assert.equal(kind(tap('GET', '/api/auth/oidc/callback', 303, { location: '/', signedInByResponse: () => signedIn })), 'sign_in:success');
@@ -277,7 +277,7 @@ test('webhook, intake source, billing and Tenant export administration are Entit
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'acme', role: 'admin' as const }] };
   const tap = (method: string, url: string, status: number, inputs: Record<string, unknown> = {}) => {
     const parsed = new URL(url, 'http://localhost');
-    return capture({ method, path: parsed.pathname, query: parsed.searchParams, status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
+    return capture({ method, path: parsed.pathname, query: parsed.searchParams, status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
   };
   const entity = (captured: ReturnType<typeof capture>) => captured?.fact.kind === 'entity' ? [captured.fact.action, captured.fact.entity.type, captured.fact.entity.uid ?? null, captured.fact.entity.data?.change ?? null, captured.fact.outcome, captured.tenants ?? null] : captured?.fact.kind;
   assert.deepEqual(entity(tap('POST', '/api/admin/webhooks', 201, { tenant: 'acme', url: 'https://hooks.example.test/x', types: ['dev.unfold.*'] })), ['create', 'Webhook subscription', null, null, 'success', ['acme']]);
@@ -312,7 +312,7 @@ test('webhook, intake source, billing and Tenant export administration are Entit
 
 test('issuing, rotating and withdrawing a Tenant\'s SCIM token and mapping its groups are Entity Management records in that Tenant', () => {
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const, memberships: [{ kind: 'tenant' as const, tenant: 'acme', role: 'admin' as const }] };
-  const tap = (method: string, path: string, status: number, inputs: Record<string, unknown> = {}) => capture({ method, path, query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
+  const tap = (method: string, path: string, status: number, inputs: Record<string, unknown> = {}) => capture({ method, path, query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
   const entity = (captured: ReturnType<typeof capture>) => captured?.fact.kind === 'entity' ? [captured.fact.action, captured.fact.entity.type, captured.fact.entity.uid ?? null, captured.fact.entity.data?.change ?? null, captured.fact.outcome, captured.tenants ?? null] : captured?.fact.kind;
   assert.deepEqual(entity(tap('POST', '/api/admin/scim/tenants/acme/token', 201)), ['update', 'SCIM token', 'acme', 'token_issued', 'success', ['acme']]);
   assert.deepEqual(entity(tap('POST', '/api/admin/scim/tenants/acme/token', 200)), ['update', 'SCIM token', 'acme', 'token_issued', 'success', ['acme']]);
@@ -325,7 +325,7 @@ test('issuing, rotating and withdrawing a Tenant\'s SCIM token and mapping its g
 
 test('a readiness pull request confirmation names the person, the repository and the cap, and a cancel is a deactivation', () => {
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const };
-  const tap = (path: string, status: number, inputs: Record<string, unknown>) => capture({ method: 'POST', path, query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
+  const tap = (path: string, status: number, inputs: Record<string, unknown>) => capture({ method: 'POST', path, query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
   const confirmed = tap('/api/onboarding/prepare', 201, { target: 'site', team: 'delivery', usd: 2 });
   assert.deepEqual(confirmed?.fact.kind === 'entity' ? [confirmed.fact.action, confirmed.fact.entity, confirmed.fact.outcome, confirmed.actor?.id, confirmed.tenants] : null, ['create', { type: 'Readiness pull request', uid: 'site', name: 'Readiness pull request for site confirmed', data: { team: 'delivery', budgetUsd: 2 } }, 'success', 'u-ada', ['default']]);
   const cancelled = tap('/api/onboarding/prepare/cancel', 200, { target: 'site' });
@@ -338,7 +338,7 @@ test('a readiness pull request confirmation names the person, the repository and
 
 test('a spend cap confirmation is an Entity Management record with the confirmed cap, and a refused one a failure outside any Tenant chain', () => {
   const signedIn = { id: 'u-ada', name: 'ada', role: 'admin' as const };
-  const tap = (status: number, inputs: Record<string, unknown>) => capture({ method: 'POST', path: '/api/onboarding/spend-cap', query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
+  const tap = (status: number, inputs: Record<string, unknown>) => capture({ method: 'POST', path: '/api/onboarding/spend-cap', query: new URLSearchParams(), status, user: () => signedIn, inputs: () => inputs, userByName: () => undefined, userById: () => undefined, signedInByResponse: () => undefined, editorLabel: () => undefined });
   const confirmed = tap(200, { team: 'delivery', usd: 20, period: 'day' });
   assert.equal(confirmed?.fact.kind, 'entity');
   assert.deepEqual(confirmed?.fact.kind === 'entity' ? [confirmed.fact.action, confirmed.fact.entity, confirmed.fact.outcome, confirmed.actor?.id, confirmed.tenants] : null, ['create', { type: 'Spend cap confirmation', uid: 'delivery', name: 'Spend cap of Team delivery confirmed', data: { usd: 20, period: 'day' } }, 'success', 'u-ada', ['default']]);

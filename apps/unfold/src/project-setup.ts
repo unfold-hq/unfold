@@ -145,7 +145,8 @@ export class ProjectSetup {
   private async tools(user: User, manage: boolean, offered: { tool: SetupForge | SetupTracker; open: boolean; you?: OwnStanding }[]): Promise<SetupTool[]> {
     const screens = await Promise.all(offered.map(({ tool }) => tool.tool(user)));
     const accounts = await Promise.all(offered.map(({ tool, open }) => open ? tool.usableConnections(user) : []));
-    return connectedTools(screens, null).map((tool, index) => ({ kind: tool.kind, name: tool.name, href: manage ? tool.href : null, state: tool.state, accounts: accounts[index], lost: tool.lost, ...(offered[index].you ? { you: offered[index].you } : {}) }));
+    const own = new Map(offered.map(({ tool, you }, index) => [tool.kind, { accounts: accounts[index], ...(you ? { you } : {}) }]));
+    return connectedTools(screens, null).map(({ kind, name, href, state, lost }) => ({ kind, name, href: manage ? href : null, state, lost, ...own.get(kind)! }));
   }
 
   private async ownRepositories(user: User): Promise<User> {

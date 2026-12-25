@@ -77,6 +77,14 @@ test('everyone the identity provider lets in may use every Team of the file, wit
   assert.equal(config.ploeg.userTeams, undefined);
 });
 
+test('Unfold offers to connect exactly what Ploeg allows', () => {
+  for (const change of [[], [['github: true', 'gitlab: https://gitlab.example.org']]] as [string, string][][]) {
+    const { config, ploeg } = installationValues(readInstallation(changed(...change))) as { config: { ploeg: { connects: string[] } }; ploeg: { config: { connections: { allow: { kind: string }[] } } } };
+    assert.deepEqual(config.ploeg.connects, ploeg.config.connections.allow.map(entry => entry.kind));
+    assert(config.ploeg.connects.includes('clickup'));
+  }
+});
+
 test('with GitLab an operator may add repositories, which Unfold allows for those they maintain; with GitHub only an administrator', () => {
   const adding = (...change: [string, string][]) => (installationValues(readInstallation(changed(...change))) as { ploeg: { config: Record<'targetRegistration' | 'connections', { requireClaims: Record<string, string[]> }> } }).ploeg.config;
   assert.deepEqual(Object.values(adding().targetRegistration.requireClaims), [['unfold-admins']]);

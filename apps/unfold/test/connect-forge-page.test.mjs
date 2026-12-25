@@ -158,6 +158,13 @@ test('an installation that cannot connect from the screen says who can change th
   assert.match(show('gitlab', { ...connected, served: { connect: true, register: false } }), /Repositories cannot be added from this screen yet/);
 });
 
+test('a forge this installation does not offer is not asked for, and one connected before stays without a way to add more', () => {
+  for (const manage of [true, false]) assert.match(show('github', { offered: false, manage }), /This installation does not connect GitHub/);
+  assert.deepEqual(buttons(show('github', { offered: false })), ['Open Connections']);
+  assert(buttons(show('gitlab', connected)).includes('Connect another group'));
+  assert(!buttons(show('gitlab', { ...connected, offered: false })).includes('Connect another group'));
+});
+
 test('a forge Unfold has no page for has no words', () => { assert.equal(forgeWords('forgejo'), undefined); });
 
 const plain = markup => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');

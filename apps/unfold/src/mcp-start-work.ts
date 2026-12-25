@@ -1,13 +1,14 @@
 import type { StartProject } from './client-projects.ts';
 import type { StandingPermission } from './start-permissions.ts';
+import type { StartAgent } from './start-agents.ts';
 import type { StartOptions, StartTeam } from './start-work.ts';
 
-/** What `unfold_start_work` was asked to start. `project` is an id or a name and `repository` a name or a key; an empty repository or Team is filled in when there is only one it can be. */
-export type StartRequest = { project: string; repository: string; team: string };
-/** The one start a request comes down to. `project` is null for work outside any project. */
-export type StartChoice = { project: StartProject | null; target: { key: string; repository: string }; team: StartTeam };
-/** A project as `unfold_projects` lists it, with its repositories by the name people know them by and what the person lets this client start there without asking. */
-export type ListedProject = { id: string; name: string; repositories: string[]; team: string; budgetUsd: number | null; files: string[]; gives: string; withoutAsking: { perDay: number; leftToday: number; budgetUsd: number; until: string } | null };
+/** What `unfold_start_work` was asked to start. `project` is an id or a name and `repository` a name or a key; an empty repository or Team is filled in when there is only one it can be. `agent` is a name or a key; empty leaves the choice to the Team. */
+export type StartRequest = { project: string; repository: string; team: string; agent: string };
+/** The one start a request comes down to. `project` is null for work outside any project, `agent` when each Role uses its own. */
+export type StartChoice = { project: StartProject | null; target: { key: string; repository: string }; team: StartTeam; agent: StartAgent | null };
+/** A project as `unfold_projects` lists it, with its repositories by the name people know them by, the agents a start there can name and what the person lets this client start there without asking. */
+export type ListedProject = { id: string; name: string; repositories: string[]; team: string; agents: string[]; budgetUsd: number | null; files: string[]; gives: string; withoutAsking: { perDay: number; leftToday: number; budgetUsd: number; until: string } | null };
 
 const givesShown = 2000;
 const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
@@ -34,7 +35,17 @@ export function startChoice(options: StartOptions, request: StartRequest): Start
   const preferred = request.team || project?.team || '';
   const team = preferred ? options.teams.find(entry => same(entry.id, preferred)) : options.teams.length === 1 ? options.teams[0] : undefined;
   if (!team) return `${preferred ? `Team ${preferred} is not one of yours` : 'You have more than one Team'}. Name one of: ${listed(options.teams.map(entry => entry.id))}.`;
-  return { project, target: { key: target.key, repository: target.repository }, team };
+  const agent = chosenAgent(team, request.agent);
+  if (typeof agent === 'string') return agent;
+  return { project, target: { key: target.key, repository: target.repository }, team, agent };
+}
+
+function chosenAgent({ id, agents }: StartTeam, wanted: string): StartAgent | null | string {
+  if (!wanted || agents?.own.length === 1 && same(agents.own[0], wanted)) return null;
+  const choices = agents?.choices ?? [];
+  return choices.find(choice => same(choice.name, wanted) || choice.key === wanted) ?? (choices.length
+    ? `Team ${id} does not offer the agent ${wanted}. Name one of: ${listed(choices.map(choice => choice.name))}, or leave it out for the Team's own (${listed(agents!.own)}).`
+    : `Team ${id} leaves no choice of agent, so leave agent out to start with the Team's own.`);
 }
 
 /** The permission that covers a start, or null when the person has to confirm it: none was given, today's starts are used, or the repository or Team is another one. */
@@ -52,8 +63,9 @@ export function startExtras(project: StartProject | null): string {
 /** The projects a person can start work in, for an AI client to choose from. */
 export function listedProjects(options: StartOptions): ListedProject[] {
   const names = new Map(options.targets.map(target => [target.key, target.repository]));
+  const agentsOf = (id: string) => (options.teams.length === 1 && !id ? options.teams[0] : options.teams.find(team => team.id === id))?.agents?.choices.map(choice => choice.name) ?? [];
   return options.projects.map(project => ({
-    id: project.id, name: project.name, repositories: project.targets.map(key => names.get(key) ?? key), team: project.team, budgetUsd: project.budgetUsd, files: project.files.map(file => file.name),
+    id: project.id, name: project.name, repositories: project.targets.map(key => names.get(key) ?? key), team: project.team, agents: agentsOf(project.team), budgetUsd: project.budgetUsd, files: project.files.map(file => file.name),
     gives: project.gives.length > givesShown ? `${project.gives.slice(0, givesShown)}…` : project.gives,
     withoutAsking: project.permission ? { perDay: project.permission.perDay, leftToday: project.permission.leftToday, budgetUsd: project.permission.budgetUsd, until: project.permission.until } : null,
   }));

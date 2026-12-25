@@ -19,7 +19,9 @@ const offered = (fields: Partial<StartOptions> = {}): StartOptions => ({
   projects: [project(), project({ id: 'cp-00000000000b', name: 'Shop', team: '', targets: ['order-service', 'checkout'], budgetUsd: null, gives: '', files: [] })],
   ...fields,
 });
-const asks = (fields: Partial<StartRequest> = {}): StartRequest => ({ project: '', repository: '', team: '', ...fields });
+const asks = (fields: Partial<StartRequest> = {}): StartRequest => ({ project: '', repository: '', team: '', agent: '', ...fields });
+const agents = { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [{ role: 'reviewer', name: 'OpenHands' }] }, { key: 'acp/opencode', name: 'OpenCode', keeps: [] }] };
+const choosing = (fields: Partial<StartOptions> = {}): StartOptions => { const options = offered(fields); return { ...options, teams: [{ ...options.teams[0], agents }, options.teams[1]] }; };
 
 test('a start fills in what a project leaves no choice about, and names the choices where it does', () => {
   const picked = (options: StartOptions, request: StartRequest) => { const choice = startChoice(options, request); return typeof choice === 'string' ? choice : [choice.project?.id ?? null, choice.target.key, choice.team.id]; };
@@ -36,6 +38,13 @@ test('a start fills in what a project leaves no choice about, and names the choi
   assert.equal(picked(offered({ message: 'You have no Team to start work with. An administrator gives you one.' }), asks()), 'You have no Team to start work with. An administrator gives you one.');
 });
 
+test('a start names an agent the way people do, and leaves it to the Team when it is the Team\'s own', () => {
+  const picked = (agent: string, options = choosing(), project = 'Checkout') => { const choice = startChoice(options, asks({ project, repository: 'order-service', agent })); return typeof choice === 'string' ? choice : choice.agent?.key ?? null; };
+  assert.deepEqual(['claude code', 'claude-code', 'acp/opencode', 'openhands', ''].map(agent => picked(agent)), ['claude-code', 'claude-code', 'acp/opencode', null, null]);
+  assert.equal(picked('Codex'), "Team delivery does not offer the agent Codex. Name one of: Claude Code, OpenCode, or leave it out for the Team's own (OpenHands).");
+  assert.equal(picked('Claude Code', offered()), "Team delivery leaves no choice of agent, so leave agent out to start with the Team's own.");
+});
+
 test('the confirmation says what the agents get besides the brief, and what bounds the money', () => {
   assert.equal(startExtras(project()), ' The agents also get the goal and brief of the project and its files (terms.md).');
   assert.equal(startExtras(project({ files: [] })), ' The agents also get the goal and brief of the project.');
@@ -48,7 +57,8 @@ test('the confirmation says what the agents get besides the brief, and what boun
 
 test('projects are listed with their repositories by name, and a long brief is cut', () => {
   const [first, second] = listedProjects(offered({ projects: [project({ gives: 'x'.repeat(2001) }), project({ targets: ['gone'] })] }));
-  assert.deepEqual({ ...first, gives: first.gives.length }, { id: 'cp-00000000000a', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery', budgetUsd: 3, files: ['terms.md'], gives: 2001, withoutAsking: null });
+  assert.deepEqual({ ...first, gives: first.gives.length }, { id: 'cp-00000000000a', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery', agents: [], budgetUsd: 3, files: ['terms.md'], gives: 2001, withoutAsking: null });
+  assert.deepEqual(listedProjects(choosing()).map(entry => entry.agents), [['Claude Code', 'OpenCode'], []], 'a project without a Team leaves the Team open, and so the agents');
   assert.deepEqual(second.repositories, ['gone']);
 });
 
@@ -103,7 +113,9 @@ test('unfold_start_work states the exact start, starts it once the person agrees
   assert.deepEqual([done.structuredContent.link, done.structuredContent.result], [`${base}/#work/109`, { workItemId: '109', state: 'queued', team: 'delivery', repository: 'example/order-service', project: { id: 'cp-00000000000a', name: 'Checkout' } }]);
   const [{ body, confirmation }] = posted;
   assert.deepEqual({ ...body, requestId: undefined }, { requestId: undefined, team: 'delivery', target: 'order-service', title: work.title, brief: work.brief, project: 'cp-00000000000a', projectRevision: 'r1' });
-  assert.equal(confirmation, `${body.requestId.replace('unfold-mcp-', '')}:${createHash('sha256').update(message).digest('hex')}`, 'a retry of the same confirmation is the same request to Ploeg');
+  const [nonce, agreed] = String(confirmation).split(':');
+  assert.equal(agreed, createHash('sha256').update(message).digest('hex'));
+  assert.equal(body.requestId, `round-half-up-${createHash('sha256').update(nonce).digest('hex').slice(0, 8)}`, 'the branch opens with the words of the title, and a retry of the same confirmation is the same request to Ploeg');
   assert.equal(posted.length, 1);
 });
 
@@ -120,6 +132,17 @@ test('unfold_start_work starts without asking what the person allowed, says so w
   for (const fields of [{ leftToday: 0 }, { team: 'research' }]) assert.ok((await served(allowed(fields)).call('unfold_start_work', work)).inputRequests, JSON.stringify(fields));
   const listed = (await call('unfold_projects', {})).structuredContent.projects[0];
   assert.deepEqual(listed.withoutAsking, { perDay: 3, leftToday: 1, budgetUsd: 2, until: '2027-01-24' });
+});
+
+test('unfold_start_work names the agent the person asked for, in the question, to Ploeg and in the answer', async () => {
+  const { posted, call } = served(choosing());
+  const asked = await call('unfold_start_work', { ...work, agent: 'Claude Code' });
+  assert.match(asked.inputRequests.confirm_action.params.message, /^Start "Round half up" in example\/order-service with Team delivery and Claude Code, for the project Checkout\? Ploeg queues it and the Team's agents work on it\. The reviewer keeps OpenHands\. Its Runs spend/);
+  assert.match((await call('unfold_start_work', { ...work, agent: 'OpenCode' }, accept(asked.requestState))).content[0].text, /^The confirmation was for another action\./);
+  const done = await call('unfold_start_work', { ...work, agent: 'Claude Code' }, accept(asked.requestState));
+  assert.match(done.structuredContent.summary, /^Started Work Item 109 "Round half up" in example\/order-service with Team delivery and Claude Code; it is queued\./);
+  assert.equal(done.structuredContent.result.agent, 'Claude Code');
+  assert.deepEqual(posted.map(({ body }) => body.agent), ['claude-code']);
 });
 
 test('unfold_start_work starts nothing without a confirmation, a brief or a place to work', async () => {

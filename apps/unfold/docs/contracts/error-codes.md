@@ -252,6 +252,9 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `invalid_admission` | 400 | Ploeg refused the new Work Item. | Give it a title of at most 200 characters and a brief. |
 | `budget_above_limit` | 400, 409 | The budget is above what Unfold may give a Work Item. | Choose a smaller Size or budget. |
 | `unknown_target` | 404, 409 | Ploeg has no registered repository with that key. | Choose a repository from Connections. |
+| `unknown_agent` | 404 | The Team does not offer the agent you chose. | Choose an agent from the list, or leave the choice to the Team. |
+| `harness_not_allowed` | 422 | The Team does not offer the agent you chose any more. | Choose another agent, or leave the choice to the Team. |
+| `harness_unqualified` | 422 | The Team allows only agents Ploeg has qualified, and this one is not. | Choose another agent, or leave the choice to the Team. |
 | `target_not_ready` | 409 | The repository is registered but not ready. | Open Connections to see why and fix it. |
 | `team_not_dispatched` | 409 | The Team has no Plan, so Ploeg cannot run work for it. | Ask an administrator to give the Team a Plan in Ploeg. |
 | `request_conflict` | 409 | Ploeg already admitted a different Work Item under this request. | Send the form again. |
@@ -656,6 +659,12 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `tenant_export_running` | 409 | An export is already running. | Wait for it to finish. |
 | `tenant_export_not_ready` | 409 | The export is still running or failed. | Wait for it, or start a new one if it failed. |
 | `tenant_export_not_found` | 404 | The export is unknown, expired or not yours. | Start a new export. |
+| `person_not_found` | 404 | Unfold has no such account, or you do not administer every Tenant it belongs to. | Reload the People page. |
+| `own_account` | 409 | You cannot turn your own account off or on. | Ask another administrator. |
+| `last_administrator` | 409 | This is the only administrator whose account is on. | Give somebody else the administrator role first. |
+| `already_on` | 409 | This account is already on. | Reload the People page. |
+| `provider_decides` | 409 | The identity provider turned this account off. | Turn the person on at the identity provider; the account here follows. |
+| `person_access` | 400 | The request does not say whether the account goes on or off. | Correct the value the message names and send it again. |
 | `scim_unconfigured` | 409 | SCIM is not configured on this workbench. | Ask the operator to add an identity.scim block to the configuration. |
 | `scim_token_not_found` | 404 | This Tenant has no SCIM token. | Issue one first. |
 | `scim_mappings` | 400 | A group mapping is missing a field or not valid. | Correct the value the message names and send it again. |
