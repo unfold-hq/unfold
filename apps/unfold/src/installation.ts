@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isCollection, isMap, isScalar, LineCounter, parseDocument, type Document, type Node } from 'yaml';
+import { forgeAddressRefusal } from './forge-address.ts';
 import { schemaProblems, type Schema, type SchemaProblem } from './config-schema.ts';
 
 /** The settings file a person writes for a fresh installation, with every default filled in. */
@@ -95,6 +96,10 @@ function contradictions(settings: Record<string, unknown>): SchemaProblem[] {
     const host = hostOf(text(settings, ...path.split('.')));
     if (host && loopback(host)) add(`/${path.replaceAll('.', '/')}`, `must not be ${host}: inside the cluster that is the pod itself`);
   }
+  const gitlab = text(settings, 'connect', 'gitlab');
+  const gitlabHost = hostOf(gitlab);
+  const refusal = gitlab && gitlabHost && !loopback(gitlabHost) ? forgeAddressRefusal(gitlab) : null;
+  if (refusal) add('/connect/gitlab', `must be ${refusal.needs}, because Unfold adds repositories from no other GitLab: ${refusal.found}`);
   const webhookHost = hostOf(text(settings, 'webhookUrl'));
   if (webhookHost && !loopback(webhookHost) && insideOnly(webhookHost) && (connect?.github === true || connect?.clickup === true)) add('/webhookUrl', `must be reachable from the internet, because GitHub and ClickUp deliver their webhooks there, and ${webhookHost} is not`);
   if (webhookHost && webhookHost === hostOf(text(settings, 'url')) && plainObject(settings.ingress)) add('/webhookUrl', 'must be another host than url: the Ingress for url sends every path of its host to Unfold, so no webhook would reach Ploeg');

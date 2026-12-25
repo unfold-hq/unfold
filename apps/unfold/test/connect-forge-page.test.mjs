@@ -24,6 +24,16 @@ test('before anything is connected the page asks one thing, and names no choice 
   assert.match(gitlab, /type="password"/);
 });
 
+test('a GitLab whose repositories cannot be added says so instead of asking for a token', () => {
+  const addressRefused = 'Unfold adds repositories only from a GitLab on a public host name. gitlab.acme.internal is an IP address or a name only your own network knows.';
+  const first = show('gitlab', { addressRefused });
+  assert.match(first, /Repositories of this GitLab cannot be added here[\s\S]*gitlab\.acme\.internal[\s\S]*in the configuration instead/);
+  assert.doesNotMatch(first, /<form/);
+  const already = show('gitlab', { ...connected, addressRefused });
+  assert.match(already, /cannot be added here/);
+  assert.deepEqual(buttons(already), ['Disconnect'], 'it offers no project and no other group');
+});
+
 test('an App that already exists only has to be installed', () => {
   const markup = show('github', { apps: [{ id: 'app-1', slug: 'unfold-acme', owner: 'acme' }] });
   assert.deepEqual(buttons(markup), ['Continue to GitHub', 'Use another GitHub organisation']);

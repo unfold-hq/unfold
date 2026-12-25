@@ -119,7 +119,7 @@ What an administrator may connect on the screen once Unfold runs. At least one f
 | Setting | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `connect.github` | boolean | `false` | Whether GitHub can be connected, through a GitHub App Unfold helps you create. |
-| `connect.gitlab` | string |  | Address of the GitLab that can be connected. |
+| `connect.gitlab` | string |  | Address of the GitLab that can be connected: on the standard HTTPS port and a public host name, because Unfold adds repositories from no other. |
 | `connect.clickup` | boolean | `false` | Whether ClickUp can be connected as the tracker. |
 | `connect.forgejo` | refused |  | Unfold cannot connect Forgejo on the screen yet. Configure it in your own Helm values, under ploeg.executor.forgejo. |
 
