@@ -51,6 +51,8 @@ An event the catalogue does not list is dropped at the server, and so is any pro
 | `help.answered` | An answer in Help is unfolded by the person | `guide`, `from` (`page`, `search`) |
 | `help.followed` | A button or link in an answer is used | `guide` |
 | `help.missed` | A search in Help stays without an answer for 1.5 s; what was typed is never sent | |
+| `notice.sent` | Server side: a notice arrived, once per person whatever the number of channels; a test notice is not counted | `trigger` |
+| `notice.opened` | The person opens Unfold through the link in a notice | `trigger` |
 | `practice.started` | The made-up task is handed over | |
 | `practice.finished` | The made-up change is merged | `seconds`, `caught` (bool) |
 

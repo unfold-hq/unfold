@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { acceptedPreferences, followingPreferences, momentsFor, offeredTriggers, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup, reportOfferMarkup } from '../public/core/push-offer.js';
+import { acceptedPreferences, followingPreferences, momentsFor, offeredTriggers, offerMoment, offerWords, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup, reportOfferMarkup } from '../public/core/push-offer.js';
 import { createPrefs } from '../public/core/prefs.js';
 import { ntfyAppLink, recentNotices, subscribedPreferences } from '../public/views/notifications.js';
 
@@ -11,15 +11,15 @@ const view = (extra = {}) => ({
   channels: [{ id: 'ntfy', available: true }, { id: 'web-push', available: true, publicKey: 'BKey' }],
   ...extra,
 });
-const offered = (extra = {}) => pushOffer({ phone: true, answered: false, data: view(), pushReady: true, permission: 'default', ...extra });
+const offered = (extra = {}) => pushOffer({ due: true, answered: false, data: view(), pushReady: true, permission: 'default', ...extra });
 
 test('a phone that chose no channel is offered Web Push in place', () => {
   assert.equal(offered(), 'push');
   assert.equal(offered({ permission: undefined }), 'push');
 });
 
-test('nothing is offered off a phone, once answered, in the demo, with the flag off, after a channel is chosen or when the browser refused', () => {
-  assert.equal(offered({ phone: false }), null);
+test('nothing is offered while it is not due, once answered, in the demo, with the flag off, after a channel is chosen or when the browser refused', () => {
+  assert.equal(offered({ due: false }), null);
   assert.equal(offered({ answered: true }), null);
   assert.equal(offered({ data: view({ demo: true }) }), null);
   assert.equal(offered({ data: { enabled: false, demo: false } }), null);
@@ -55,7 +55,27 @@ test('the offer says what it sends in plain words, with a clear Not now and no d
   assert.equal(pushOfferMarkup(null), '');
 });
 
-test('the offer appears only on the phone layout, and a matchMedia that throws reads as not a phone', () => {
+test('a phone is offered notices at once, a computer once an agent works or something waits', () => {
+  assert.equal(offerMoment({ phone: true, working: false, waiting: false }), 'phone');
+  assert.equal(offerMoment({ phone: true, working: true, waiting: true }), 'phone');
+  assert.equal(offerMoment({ phone: false, working: true, waiting: true }), 'working');
+  assert.equal(offerMoment({ phone: false, working: false, waiting: true }), 'waiting', 'it waited because nobody told them');
+  assert.equal(offerMoment({ phone: false, working: false, waiting: false }), null, 'there is nothing to be told about yet');
+});
+
+test('on a computer the offer says that nobody has to wait there, and never speaks of a phone', () => {
+  const working = pushOfferMarkup('push', { moment: 'working' });
+  assert.match(working, /You need not wait here: get told when it is your turn/);
+  assert.match(working, /when an agent needs you, asks something, goes off course or has a pull request for you to review/);
+  assert.match(working, /Your browser asks you to allow it first/);
+  const waiting = pushOfferMarkup('push', { moment: 'waiting' });
+  assert.match(waiting, /Get told when it is your turn/);
+  assert.doesNotMatch(waiting, /need not wait/, 'no agent works then');
+  for (const words of [working, waiting, pushOfferMarkup('settings', { moment: 'working' }), ...Object.values(offerWords.working)]) assert.doesNotMatch(words, /phone|\btap\b/i);
+  assert.match(pushOfferMarkup('push'), /Get told on this phone when something waits for you/);
+});
+
+test('the phone layout is recognised by its width, and a matchMedia that throws reads as not a phone', () => {
   assert.equal(phoneQuery, '(max-width: 719.98px)');
   assert.equal(phoneSized({ matchMedia: query => ({ matches: query === phoneQuery }) }), true);
   assert.equal(phoneSized({ matchMedia: () => ({ matches: false }) }), false);
@@ -114,6 +134,7 @@ test('Now asks for the browser permission only from the Turn on tap, never on lo
   assert.doesNotMatch(now, /requestPermission/);
   const accept = /async function acceptOffer\(\) \{[\s\S]*?\n\}/.exec(now)?.[0] ?? '';
   assert.match(accept, /subscribeBrowser\(/, 'the permission prompt comes from subscribeBrowser, called by the Turn on action');
+  assert.match(accept, /\/test`, \{ method: 'POST'/, 'a first notice shows at once whether notices arrive');
   const load = /async function loadOffer\(\) \{[\s\S]*?\n\}/.exec(now)?.[0] ?? '';
   assert.doesNotMatch(load, /subscribeBrowser|Notification/);
 });

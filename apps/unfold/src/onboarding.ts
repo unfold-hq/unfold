@@ -382,11 +382,9 @@ export class Onboarding {
   async checklist(user: User, fresh = false): Promise<Checklist> {
     const reads: Checklist['reads'] = { connections: null, teams: null };
     const failure = (error: unknown) => error instanceof PloegError ? error.code : 'ploeg_unavailable';
-    const [connections, teams] = await Promise.all([
+    const [connections, teams, answers, screenTools] = await Promise.all([
       this.ploeg.connections(user, fresh).catch(error => { reads.connections = failure(error); return null; }),
       this.ploeg.routing(user, fresh).then(routing => routing.all).catch(error => { reads.teams = failure(error); return null; }),
-    ]);
-    const [answers, screenTools] = await Promise.all([
       Promise.all(this.steps.steps.map(step => this.available(user, step.id, fresh).catch((): Availability => ({ step, served: null, refused: null })))),
       this.tools(user),
     ]);

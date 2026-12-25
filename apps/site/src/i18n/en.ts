@@ -4,8 +4,9 @@ export const en = {
     heroAccent: 'You decide.',
     heroIntro:
       'Turn a Work Item into a pull request with AI agents, explicit budgets and evidence you can inspect. You decide what gets merged.',
+    practice: 'Try it yourself',
+    practiceNote: 'One minute, no account, nothing to install.',
     explore: 'Explore a Shift',
-    source: 'Read the source',
     category: 'Self-hosted agent orchestration',
     assemblyCaption: 'One Work Item. Unfolded into evidence.',
     unfoldAgain: 'Unfold again',

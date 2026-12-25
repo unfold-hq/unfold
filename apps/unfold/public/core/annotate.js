@@ -148,6 +148,34 @@ export function markAround(tool, target, bounds, pad = 4) {
   return { kind: tool === 'blur' ? 'blur' : 'box', x, y, w, h, ...(target.label ? { element: target.label } : {}) };
 }
 
+const pointing = new Set(['pen', 'box', 'arrow']);
+
+/**
+ * The marks that carry a number in the picture: every one that points at something, in the order they were drawn, once
+ * there are two or more. The first has number 1. A single mark needs none, a label says its own words and a blur hides.
+ * @template {{ kind: string }} T
+ * @param {T[]} marks
+ * @returns {T[]}
+ */
+export function numberedMarks(marks) {
+  const pointed = marks.filter(mark => pointing.has(mark.kind));
+  return pointed.length > 1 ? pointed : [];
+}
+
+/**
+ * Where the number of a mark goes: just outside its upper left corner so it covers little of what is marked, or on the
+ * tail of an arrow so its tip stays free. Never cut off by the edge of the picture.
+ * @param {{ kind: string, points?: { x: number, y: number }[], x?: number, y?: number, x1?: number, y1?: number }} mark
+ * @param {{ width: number, height: number }} bounds
+ * @param {number} radius
+ */
+export function numberSpot(mark, bounds, radius) {
+  const outside = mark.kind === 'arrow' ? 0 : radius / 2;
+  const start = mark.kind === 'pen' ? strokeBounds(mark.points) : mark.kind === 'arrow' ? { x: mark.x1, y: mark.y1 } : mark;
+  const corner = { x: start.x - outside, y: start.y - outside };
+  return { x: Math.min(Math.max(corner.x, radius), bounds.width - radius), y: Math.min(Math.max(corner.y, radius), bounds.height - radius) };
+}
+
 /**
  * The marks drawn on one screenshot and how to paint them. Blur marks only ever add blur, so a person can hide more
  * than Unfold blurred automatically, never less.
@@ -197,7 +225,24 @@ export function createAnnotation(base, { hidden = [] } = {}) {
       }
     }
     context.restore();
+    numberedMarks(all).forEach((mark, index) => paintNumber(context, numberSpot(mark, base, 13 * scale), index + 1));
     if (guides) paintGuides(context, scale, extra?.kind === 'hover' ? extra : null);
+  }
+  function paintNumber(context, { x, y }, number) {
+    context.save();
+    context.beginPath();
+    context.arc(x, y, 12 * scale, 0, Math.PI * 2);
+    context.fillStyle = markColour;
+    context.fill();
+    context.lineWidth = 2 * scale;
+    context.strokeStyle = '#ffffff';
+    context.stroke();
+    context.fillStyle = '#ffffff';
+    context.font = `700 ${14 * scale}px Archivo, system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(String(number), x, y + scale);
+    context.restore();
   }
   function paintStroke(context, points, width) {
     context.save();

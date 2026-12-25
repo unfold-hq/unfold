@@ -338,6 +338,31 @@ export function propertiesToCopy() {
 }
 
 /**
+ * Draws the copy more than once. WebKit starts to decode what is inside an SVG when it first draws it, so the first
+ * drawing of a page with pictures shows empty frames in Safari.
+ * @param {string} svg
+ * @param {{ width: number, height: number, background: string, hasPictures: boolean }} options
+ * @returns {Promise<HTMLCanvasElement>}
+ */
+async function drawCopy(svg, { width, height, background, hasPictures }) {
+  const image = new Image();
+  image.src = svg;
+  await image.decode();
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  const canvas = document.createElement('canvas');
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const context = canvas.getContext('2d');
+  context.fillStyle = background;
+  for (const pause of hasPictures ? [0, 0, 100] : [0]) {
+    await new Promise(done => setTimeout(done, pause));
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  }
+  return canvas;
+}
+
+/**
  * Takes the screenshot: the visible part of the page rasterised by html-to-image from Unfold's own origin, with every
  * `[data-private]` region blurred in the copy, and `exclude` (the report dialog) left out. Other open dialogs stay in,
  * because the problem may be in one. Scrolled content is shifted back for the moment of the copy (see scrollShifts). The blur rule lives in a
@@ -347,7 +372,7 @@ export function propertiesToCopy() {
  * @returns {Promise<HTMLCanvasElement>}
  */
 export async function captureScreen({ exclude = null } = {}) {
-  const { toCanvas } = await import('../vendor/html-to-image/index.js');
+  const { toSvg } = await import('../vendor/html-to-image/index.js');
   const fontEmbedCSS = await embeddedFonts();
   const root = document.documentElement;
   const scrollX = window.scrollX;
@@ -365,10 +390,10 @@ export async function captureScreen({ exclude = null } = {}) {
   sheet.replaceSync([`[data-private]{filter:blur(${privateBlurPx}px) !important;transition:none !important}`, ...shifts.offsets.map(([x, y], index) => `[data-report-shift="${index}"]{translate:${-x}px ${-y}px !important;transition:none !important}`)].join('\n'));
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   const restore = [inlineSvgPaint(document.body), holdSingleLines(document.body)];
+  let svg;
   try {
-    return await toCanvas(document.body, {
-      fontEmbedCSS: `${fontEmbedCSS}${roomForRounding}`, includeStyleProperties: propertiesToCopy(), pixelRatio: Math.min(2, window.devicePixelRatio || 1), width, height, canvasWidth: width, canvasHeight: height, cacheBust: false,
-      backgroundColor: getComputedStyle(document.body).backgroundColor,
+    svg = await toSvg(document.body, {
+      fontEmbedCSS: `${fontEmbedCSS}${roomForRounding}`, includeStyleProperties: propertiesToCopy(), width, height, cacheBust: false,
       filter: node => node !== exclude && needed(node) && !(node instanceof Element && node.hasAttribute?.('data-report-skip')),
     });
   } finally {
@@ -376,4 +401,5 @@ export async function captureScreen({ exclude = null } = {}) {
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter(entry => entry !== sheet);
     for (const element of shifts.marked) delete element.dataset.reportShift;
   }
+  return await drawCopy(svg, { width, height, background: getComputedStyle(document.body).backgroundColor, hasPictures: [...document.images].some(needed) });
 }

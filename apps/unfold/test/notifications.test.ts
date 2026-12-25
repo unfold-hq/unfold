@@ -35,7 +35,7 @@ const env = { UNFOLD_VAPID_PUBLIC_KEY: vapid.publicKey, UNFOLD_VAPID_PRIVATE_KEY
 const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org/', tokenEnv: 'UNFOLD_NTFY_TOKEN' }, webPush: { subject: 'mailto:ops@example.org', publicKeyEnv: 'UNFOLD_VAPID_PUBLIC_KEY', privateKeyEnv: 'UNFOLD_VAPID_PRIVATE_KEY' } });
 
 type Fixture = { store: Store; notify: Notifications; sent: Sent[]; events: PloegEvent[]; facts: Record<string, any>; clock: { now: number }; user: (id: string, extra?: Partial<User>) => User };
-function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean; readsNoTeam?: (user: User) => boolean } = {}): Fixture {
+function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean; readsNoTeam?: (user: User) => boolean; arrived?: (user: User, trigger: string) => void } = {}): Fixture {
   const store = new Store(':memory:');
   const { sent, transport } = recording(options.answer);
   const events: PloegEvent[] = [];
@@ -51,6 +51,7 @@ function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answ
     settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg,
     enabled: async user => options.flag ? options.flag(user) : true,
     readsNoTeam: options.readsNoTeam,
+    ...(options.arrived ? { arrived: options.arrived } : {}),
     canRead: options.readable ?? ((user, team) => user.role === 'admin' || team === 'bronze'),
     channels: [new NtfyChannel(notifyStore, settings.ntfy, transport, env), new WebPushChannel(notifyStore, settings.webPush, transport, env, () => clock.now)],
   });
@@ -65,6 +66,28 @@ const facts = (title: string, extra: Record<string, unknown> = {}) => ({ workIte
 async function optIn(f: Fixture, user: User, channels: string[], triggers: string[], quietHours: unknown = null) {
   return f.notify.route(user, 'PUT', '/api/me/notifications', body({ channels, triggers, quietHours }));
 }
+
+test('a notice that arrives over two channels counts once for a person, and its link names its moment', async () => {
+  const arrived: string[] = [];
+  const f = fixture({ arrived: (user, trigger) => { arrived.push(`${user.id} ${trigger}`); } });
+  const ann = f.user('ann');
+  const device = browser();
+  await f.notify.route(ann, 'POST', '/api/me/notifications/channels/web-push/subscriptions', body(device.json));
+  await optIn(f, ann, ['ntfy', 'web-push'], ['needs_you']);
+  await f.notify.tick();
+  f.events.push(event('1', 'work_item.needs_human'));
+  f.facts['7'] = facts('Fix login');
+  await f.notify.tick();
+  assert.equal(f.sent.length, 2);
+  assert.deepEqual(arrived, ['ann needs_you']);
+  const ntfy = f.sent.find(entry => entry.url.startsWith('https://ntfy.'))!;
+  assert.equal(JSON.parse(ntfy.body.toString()).click, 'https://unfold.example.org/#work/7?notice=needs_you');
+  const push = f.sent.find(entry => entry.url.startsWith('https://push.'))!;
+  assert.equal(JSON.parse(decryptPayload(push.body, device.ecdh.getPrivateKey(), device.auth).toString()).url, '/#work/7?notice=needs_you');
+  await f.notify.route(ann, 'POST', '/api/me/notifications/test', body({}));
+  await f.notify.tick();
+  assert.deepEqual(arrived, ['ann needs_you'], 'a test notice is not counted');
+});
 
 test('settings name variables, never values, and refuse credentials in the ntfy URL', () => {
   assert.deepEqual(settings.budgetThresholds, [0.8, 1]);

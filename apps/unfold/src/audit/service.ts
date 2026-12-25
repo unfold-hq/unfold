@@ -19,6 +19,7 @@ import { JobWorker } from '../jobs/worker.ts';
 /** The job kind that sends the audit records the OTLP collector has not taken yet. */
 export const auditExportJob = 'audit.export';
 import { ocsfEvent, type AuditActor, type AuditEntry, type AuditFact, type AuditOrigin, type AuditOutcome, type AuditPerson } from './ocsf.ts';
+import { requestUrl } from '../request-url.ts';
 
 const hourMs = 3_600_000;
 const dayMs = 86_400_000;
@@ -192,7 +193,7 @@ export class AuditTrail {
   watch(req: IncomingMessage, res: ServerResponse, auth: Auth, inputs: () => Record<string, unknown> | undefined): void {
     try {
       const method = req.method || 'GET';
-      const url = new URL(req.url || '/', 'http://localhost');
+      const url = requestUrl(req);
       if (!url.pathname.startsWith('/api/')) return;
       const first = readsUserFirst(method, url.pathname);
       const before = first ? auth.user(req) : undefined;

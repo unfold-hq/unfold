@@ -6,6 +6,7 @@ import type { EditorCredential, Store, StoredUser } from './store.ts';
 import { defaultMemberships, narrowedMemberships, type Membership } from './tenancy.ts';
 import type { DelegatedProof } from './person-proof.ts';
 import { accountDisabled } from './identity/accounts.ts';
+import { requestUrl } from './request-url.ts';
 
 /** How an editor sign-in looks to the person who signed in for it. */
 export type EditorRequestView = { userCode: string; label: string; createdAt: string; expiresAt: string; status: 'waiting' | 'approved' | 'denied' };
@@ -62,8 +63,7 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
 ];
 
 function delegatedRoute(req: IncomingMessage): boolean {
-  let path: string;
-  try { path = new URL(req.url || '/', 'http://localhost').pathname; } catch { return false; }
+  const path = requestUrl(req).pathname;
   return delegatedRoutes.some(([method, pattern]) => method === req.method && pattern.test(path));
 }
 

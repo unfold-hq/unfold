@@ -38,6 +38,14 @@ They want to be somebody who gives work away and stays in control of it. Two wor
 6. **Nothing starts by itself.** One line offers help to somebody who arrives from a message for the first time, or whose clicks do nothing. Once a day at most, and never again after they close it or let three pass.
 7. **A question without an answer is a finding.** It can be sent as a report in one press, and Unfold counts how often it happens.
 
+## Asking to send notices
+
+Work takes an agent longer than a person's visit, so without a notice somebody has to come back and look. Until 25 December only a phone was offered them; on a computer a person had to find the settings page.
+
+Browsers make this question expensive to ask badly, because a page cannot ask again after **Block**. On the average website that asks, 17% allow notices, 41% block them, 24% close the question and 19% ignore it ([Chrome UX Report, 2020](https://dev.to/chromiumdev/yestifications-exploring-how-users-engage-with-notification-prompts-in-the-chrome-ux-report-4h7c)). Chrome's own early figures said a permission is granted three to four times as often when it follows something the person did ([Chromium, 2016](https://groups.google.com/a/chromium.org/d/msg/intervention-dev/VS-GUct4TtI/R5J23ZANDwAJ)).
+
+So Unfold asks with a card of its own, once per browser, with **Not now** next to it, and lets the browser ask only after **Turn on**. On a computer the card comes when an agent is at work, the moment somebody would otherwise sit and wait, or when something already waits because nobody told them. A first notice follows at once, because a computer can hold notices back without the browser knowing.
+
 ## How to see whether it works
 
 Unfold records these product events for the installation's own dashboard ([RFC-0001](../design/rfc-0001-product-events-and-confusion-signals.md)); none of them holds what somebody typed.
@@ -48,6 +56,7 @@ Unfold records these product events for the installation's own dashboard ([RFC-0
 | `help.answered` with `guide` | Which questions people really have. A question that comes up often is a screen to improve |
 | `help.followed` with `guide` | Whether the answer led to doing it |
 | `help.missed` | How often Help had no answer |
+| `notice.sent`, `notice.opened` with `trigger` | Whether people open the notices they get, per moment. A moment nobody opens is noise |
 | `practice.started`, `practice.finished` with `seconds` and `caught` | Whether people finish the round, how long it takes and whether they saw the surprise |
 
 Compare the share of `practice.started` that reaches `practice.finished` with the 67% to 69% above. When it stays under half after a month, the round is too long or offered in the wrong place.

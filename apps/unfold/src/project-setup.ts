@@ -3,7 +3,7 @@ import type { ChecklistLine } from './onboarding.ts';
 import { connectedTools, type ScreenTool, type ToolState } from './connected-tools.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import type { ClientProject, ClientProjects, WaitingList } from './integration-store.ts';
-import { registeredRepositories, type PloegWorkTarget, type RegisteredTargets } from './ploeg-connection-api.ts';
+import { connectedRepositories, type PloegWorkTarget, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import type { ReadyProject } from './notify/project-notices.ts';
 import type { PrepareRecord } from './readiness-prepare.ts';
@@ -138,8 +138,8 @@ export class ProjectSetup {
   private get projects(): ClientProjects { return this.options.links.projects; }
 
   private async repositories(user: User, targets: RegisteredTargets = this.options.targets): Promise<PloegConnectionRepository[]> {
-    const { repositories } = await this.options.ploeg.connections(user, true);
-    return [...repositories, ...await registeredRepositories(user, repositories, targets)];
+    const { connections, registered } = await connectedRepositories(user, this.options.ploeg.connections(user, true), targets);
+    return [...connections.repositories, ...registered];
   }
 
   private async tools(user: User, manage: boolean, offered: { tool: SetupForge | SetupTracker; open: boolean; you?: OwnStanding }[]): Promise<SetupTool[]> {

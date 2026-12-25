@@ -16,7 +16,7 @@ export async function run({ page, app, assert, screenshot }) {
   });
   const iris = { id: 'browser-iris', name: 'Iris', role: 'viewer' };
   if (!app.store.getUser(iris.id)) app.store.addUser({ ...iris, passwordHash: 'unused' });
-  const said = extra => ({ title: 'Missing on Now: a search box', kind: 'idea', happened: 'A search box above this list.', expected: '', context: { route: '#now', element: 'section “Waiting on you”' }, files: [{ name: 'screenshot.png', type: 'image/png', content: Buffer.from(png, 'base64') }], ...extra });
+  const said = extra => ({ title: 'Missing on Now: a search box', kind: 'idea', happened: 'A search box above this list.', expected: '', context: { route: '#now', marks: ['section “Waiting on you”'] }, files: [{ name: 'screenshot.png', type: 'image/png', content: Buffer.from(png, 'base64') }], ...extra });
   const { id } = await app.reports.submit(iris, said());
 
   await page.reload();
@@ -80,7 +80,16 @@ export async function run({ page, app, assert, screenshot }) {
   const mine = page.getByRole('dialog', { name: 'Your reports' });
   const row = mine.locator('.report-follow', { hasText: 'Missing on Runs: a filter' });
   await row.getByText('Merged. Is it there now?').waitFor();
+  await page.waitForFunction(() => document.querySelector('.report-follow-picture img')?.naturalWidth === 1200);
   await screenshot('report-desk-is-it-there');
+  await page.evaluate(() => { location.hash = 'runs'; });
+  await page.waitForFunction(() => document.getElementById('page-title')?.textContent !== 'Now');
+  await row.getByRole('link', { name: 'Open the page' }).click();
+  await mine.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.getElementById('page-title')?.textContent === 'Now');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Search pages, commands and Work Items' }).fill('your reports');
+  await page.getByRole('option', { name: /Your reports/ }).first().click();
   await row.getByText('Not yet').click();
   await row.locator('textarea').fill('It filters on the Team, not on me.');
   await page.waitForTimeout(1100);
