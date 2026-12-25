@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { alertsMarkup, answer, phaseLabel, proofMarkup, residencyMarkup, returnTo, startLine, ticketsMarkup, waitingMarkup } from '../public/views/status.js';
+import { alertsMarkup, answer, phaseLabel, proofMarkup, residencyMarkup, returnTo, startLine, ticketAnswer, ticketsMarkup, waitingMarkup } from '../public/views/status.js';
 import { contractBanner, contractFrom, signalFrom } from '../public/core/status-signal.js';
 
 const check = (id, state, summary = `${id} ${state}`) => ({ id, title: id, state, summary, checkedAt: '2026-10-05T06:29:14Z' });
@@ -170,7 +170,7 @@ test('Where your data goes says when the gateway owns the policy and Unfold cann
 
 test('the tickets section answers per Team, links the tickets held up and stays away without Ploeg', () => {
   const team = { team: 'builder <b>', state: 'down', reason: 'Tickets wait, but no worker has started.', next: 'An administrator checks the Team’s workers.', last: { event: 'waited', at: '2026-10-05T06:00:00Z' }, items: ['1', '2', '3', '4'].map(id => ({ id, title: id === '1' ? '' : `Ticket ${id}` })) };
-  const html = ticketsMarkup({ tickets: { state: 'down', teams: [team, { team: 'docs', state: 'ok', reason: 'Agents start on its tickets.', next: '', last: { event: 'started', at: '2026-10-05T06:00:00Z' }, items: [] }] } });
+  const html = ticketsMarkup({ ...report(['ok', 'ok', 'ok']), tickets: { state: 'down', teams: [team, { team: 'docs', state: 'ok', reason: 'Agents start on its tickets.', next: '', last: { event: 'started', at: '2026-10-05T06:00:00Z' }, items: [] }] } });
   assert.match(html, /Do agents pick up tickets\?/);
   assert.match(html, /No\. Ploeg cannot get the work of a Team started\./);
   assert.match(html, /builder &lt;b&gt;/);
@@ -179,7 +179,19 @@ test('the tickets section answers per Team, links the tickets held up and stays 
   assert.match(html, /and 1 more/);
   assert.match(html, /The last one started <time/);
   assert.equal(ticketsMarkup({}), '');
-  assert.equal(ticketsMarkup({ tickets: { state: 'idle', teams: [] } }), '');
+  assert.equal(ticketsMarkup({ ...report(['ok', 'ok', 'ok']), tickets: { state: 'idle', teams: [] } }), '');
+});
+
+test('where agents work from tickets the page answers that question, and what stops every agent comes first', () => {
+  const tickets = state => ({ state, teams: [{ team: 'web', state, reason: '', next: '', last: null, items: [] }] });
+  const told = (state, checks = ['ok', 'ok', 'idle'], extra = {}) => { const { tone, verdict } = ticketAnswer(report(checks, { tickets: tickets(state), ...extra })); return [tone, verdict]; };
+  assert.deepEqual(told('ok'), ['success', 'Yes.'], 'that nobody started a session is no doubt about tickets');
+  assert.deepEqual(['degraded', 'down', 'budget', 'idle', 'unheard'].map(state => told(state)[1]), ['Not always.', 'No.', 'Not for every Team.', 'Probably.', 'Probably.']);
+  assert.deepEqual(told('ok', ['ok', 'down', 'ok']), ['danger', 'Not right now.'], 'agents that started before the gateway went down prove nothing now');
+  assert.deepEqual(told('ok', ['ok', 'ok', 'ok'], { notes: [{ severity: 'outage' }] }), ['danger', 'Not right now.']);
+  assert.deepEqual(told('ok', ['ok', 'ok', 'ok'], { notes: [{ severity: 'degraded' }] }), ['attention', 'Yes, but expect problems.']);
+  assert.deepEqual(told('down', ['ok', 'ok', 'ok'], { notes: [{ severity: 'degraded' }] }), ['danger', 'No.']);
+  assert.equal(ticketAnswer(report(['down', 'ok', 'ok'])), null, 'without Ploeg the page answers for sessions');
 });
 
 test('a session that waits for a workspace is listed with what it waits for', () => {

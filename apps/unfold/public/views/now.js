@@ -32,7 +32,7 @@ import { readStartTasks, startSources } from '../core/start-tasks.js';
 import { firstWork, nothingYet, readFirstStep } from '../core/first-steps.js';
 import { beginningMarkup, handsOver } from '../core/beginning.js';
 import { acceptedPreferences, offerMoment, offerWords, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
-import { pushSupported, subscribeBrowser } from './notifications.js';
+import { pushSupported, savedNotices, subscribeBrowser } from './notifications.js';
 import { canStartWork, preparedStartsChanged, startWorkButton } from './start-work.js';
 import { preparedStartsCard } from '../core/prepared-start.js';
 import { guideContext } from './walk.js';
@@ -70,7 +70,7 @@ const agentsWork = data => Boolean(splitRunning(data).working.length || waitingT
 const momentNow = () => offerMoment({ phone: phoneSized(), working: Boolean(view.data) && agentsWork(view.data), waiting: Boolean(view.data?.waiting?.length) });
 
 function offerKind() {
-  return pushOffer({ due: Boolean(momentNow()), answered: prefs.get('pushOffer') !== null, data: offer.data, pushReady: pushSupported(), permission: globalThis.Notification?.permission });
+  return pushOffer({ due: Boolean(momentNow()), answered: prefs.get('pushOffer') !== null, data: savedNotices() ?? offer.data, pushReady: pushSupported(), permission: globalThis.Notification?.permission });
 }
 
 async function loadOffer() {

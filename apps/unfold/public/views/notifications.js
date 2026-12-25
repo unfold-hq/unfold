@@ -168,6 +168,9 @@ async function showArrival() {
   list.innerHTML = recentNotices(recent);
 }
 
+/** The person's notifications as this page last read or saved them, or null when they never opened it. */
+export const savedNotices = () => view.data;
+
 const show = data => { view.data = data; state.silence = { ...state.silence ?? silenceFrom(null), away: data.preferences?.away?.until ?? null }; if (state.view === 'notifications' && state.bootstrap) render(); };
 
 /**

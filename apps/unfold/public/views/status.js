@@ -12,6 +12,8 @@ import { silenceFrom, silentNoticesMarkup } from '../core/silent-notices.js';
 import { applyStatusReport } from '../core/status-signal.js';
 import { workspacePhaseLabel, workspacePhaseProblem } from '../core/states.js';
 
+const ticketQuestion = 'Do agents pick up tickets?';
+const sessionQuestion = 'Can a new session start?';
 const waitingShown = 5;
 const linksShown = 3;
 const steps = [
@@ -29,6 +31,7 @@ let failedAt = '';
 let previous = new Map();
 let changed = new Set();
 let returnSession = null;
+let cameFromSession = false;
 
 const isAdmin = () => state.bootstrap?.user?.role === 'admin';
 const panel = ({ id, title, total, subtitle, list }) => `<section class="card settings-card" aria-labelledby="${id}-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="${id}-title">${escape(title)}${total ? ` <span class="count">${total}</span>` : ''}</h2><p class="card-subtitle">${escape(subtitle)}</p></div></header>${list}</section>`;
@@ -80,6 +83,34 @@ export function answer(value) {
   return { tone: 'success', verdict: 'Yes.', reason: `Nothing is in the way. ${workspace.state === 'ok' ? workspace.summary : ''}`.trim(), next: '', stop: null };
 }
 
+const ticketVerdicts = { ok: 'Yes.', degraded: 'Not always.', down: 'No.', budget: 'Not for every Team.', idle: 'Probably.' };
+const ticketReasons = { ok: 'Agents start on the tickets of your Teams.', degraded: 'Some Runs fail or wait before the agent can do its work.', down: 'Ploeg cannot get the work of a Team started.', budget: 'The tickets of a Team wait for its budget.', idle: 'No agent had a ticket in the last 24 hours, so nothing recent proves it.' };
+
+/**
+ * The answer to "Do agents pick up tickets?" in the shape of {@link answer}, or null when the report says nothing about
+ * tickets. What stops every agent, a gateway that is down or an outage an administrator reported, comes before what the
+ * Teams' last Runs show.
+ * @param {{ tickets?: { state: string, teams: object[] }, checks: object[], notes: { severity: string, resolvedAt?: string }[] }} value
+ * @returns {{ tone: string, verdict: string, reason: string } | null}
+ */
+export function ticketAnswer(value) {
+  const { tickets } = value;
+  if (!tickets?.teams.length) return null;
+  const known = Object.hasOwn(ticketVerdicts, tickets.state) ? tickets.state : 'idle';
+  const noted = severity => value.notes.some(note => !note.resolvedAt && note.severity === severity);
+  const gateway = value.checks.find(check => check.id === 'gateway');
+  if (gateway?.state === 'down') return { tone: 'danger', verdict: 'Not right now.', reason: `${gateway.summary} There is nothing to change in your tickets.` };
+  if (noted('outage')) return { tone: 'danger', verdict: 'Not right now.', reason: 'An administrator reported an outage. Their note is right below.' };
+  if (noted('degraded') && ['ok', 'idle'].includes(known)) return { tone: 'attention', verdict: `${ticketVerdicts[known].slice(0, -1)}, but expect problems.`, reason: 'An administrator reported a problem. Their note is right below.' };
+  return { tone: { ok: 'success', degraded: 'attention', down: 'danger', budget: 'attention', idle: 'neutral' }[known], verdict: ticketVerdicts[known], reason: ticketReasons[known] };
+}
+
+/** The question the page opens with and its answer: about tickets where agents work from them, and about a new session for a person who came from a failed one. */
+function lead(value) {
+  const tickets = cameFromSession ? null : ticketAnswer(value);
+  return tickets ? { question: ticketQuestion, ...tickets } : { question: sessionQuestion, ...answer(value) };
+}
+
 /**
  * Plain words for a workspace wait phase.
  * @param {string} phase
@@ -98,14 +129,32 @@ function stepMarkup(step) {
   return `<li class="status-step" data-state="${escape(step.state)}"${changed.has(step.id) ? ' data-changed' : ''}><span class="status-knot" aria-hidden="true">${step.number}</span><div class="status-step-text"><h3 class="status-step-name">${escape(step.name)}</h3><p class="status-step-state"><span class="status-step-word">${escape(stateWords[step.state] ?? step.state)}</span>${when}${moved}</p><p class="status-step-summary">${escape(step.summary)}</p>${step.next ? `<p class="status-step-summary">${escape(step.next)}</p>` : ''}${detail}</div></li>`;
 }
 
+function stepsMarkup(result) {
+  return `<ol class="status-line" aria-label="${failure ? 'The steps a new session takes, as last checked' : 'The steps a new session takes'}">${startLine(report).map(stepMarkup).join('')}</ol>${result.next && !failure ? `<p class="status-next">${escape(result.next)}</p>` : ''}`;
+}
+
 function answerMarkup() {
-  const result = answer(report);
+  const result = lead(report);
+  const aboutTickets = result.question === ticketQuestion;
   const refresh = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'status-refresh' });
   const verdict = failure ? 'Unknown.' : result.verdict;
   const reason = failure ? `Unfold could not check again at ${time(failedAt, { seconds: true })}: ${failure} The last check, at ${time(report.generatedAt, { seconds: true })}, said: ${result.verdict}` : result.reason;
   const open = report.notes.filter(note => !note.resolvedAt);
   const notes = open.length ? `<div class="status-notes" aria-label="Notes from administrators">${open.map(noteMarkup).join('')}</div>` : '';
-  return `<section class="status-answer" data-tone="${failure ? 'neutral' : result.tone}"${failure ? ' data-stale' : ''} aria-labelledby="status-verdict"><p class="status-question">Can a new session start?</p><h2 class="status-verdict" id="status-verdict">${escape(verdict)}</h2><p class="status-reason">${escape(reason)}</p>${returnMarkup(result)}${notes}<ol class="status-line" aria-label="${failure ? 'The steps a new session takes, as last checked' : 'The steps a new session takes'}">${startLine(report).map(stepMarkup).join('')}</ol>${result.next && !failure ? `<p class="status-next">${escape(result.next)}</p>` : ''}<div class="status-checked"><span>Checked ${escape(time(report.generatedAt, { seconds: true }))}</span>${refresh}</div></section>`;
+  const proof = aboutTickets ? ticketTeams(report.tickets) : stepsMarkup(result);
+  return `<section class="status-answer" data-tone="${failure ? 'neutral' : result.tone}"${failure ? ' data-stale' : ''} aria-labelledby="status-verdict"><p class="status-question">${escape(result.question)}</p><h2 class="status-verdict" id="status-verdict">${escape(verdict)}</h2><p class="status-reason">${escape(reason)}</p>${aboutTickets ? '' : returnMarkup(result)}${notes}${proof}<div class="status-checked"><span>Checked ${escape(time(report.generatedAt, { seconds: true }))}</span>${refresh}</div></section>`;
+}
+
+/**
+ * The part about sessions below an answer about tickets: closed with its verdict in the title while nothing about them
+ * needs a look, open while sessions stop, wait or failed.
+ */
+function sessionsMarkup() {
+  const result = answer(report);
+  const lists = `<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>`;
+  if (lead(report).question !== ticketQuestion) return lists;
+  const busy = ['danger', 'attention'].includes(result.tone) || report.waiting.length > 0 || report.failures.total > 0;
+  return disclosure({ id: 'status-sessions', summary: `${sessionQuestion} ${result.verdict}`, open: busy, body: `<div class="status-session"><p class="status-reason">${escape(result.reason)}</p>${stepsMarkup(result)}${lists}</div>` });
 }
 
 /**
@@ -154,17 +203,8 @@ export function readingMarkup(value) {
 
 const ticketLooks = { ok: { tone: 'success', label: 'Working' }, degraded: { tone: 'attention', label: 'Unreliable' }, down: { tone: 'danger', label: 'Stopped' }, budget: { tone: 'attention', label: 'Waiting for budget' }, idle: { tone: 'neutral', label: 'Not proven recently' } };
 const ticketMoments = { started: 'The last one started', failed: 'The last one failed', waited: 'The wait began' };
-const ticketAnswers = { ok: 'Yes. Agents start on the tickets of your Teams.', degraded: 'Not always. Some Runs fail or wait before the agent can do its work.', down: 'No. Ploeg cannot get the work of a Team started.', budget: 'Not for every Team. The tickets of a Team wait for its budget.', idle: 'Probably. No agent had a ticket in the last 24 hours.' };
 
-/**
- * The "Do agents pick up tickets?" section: one row per Team with whether its agents start, why not, what an
- * administrator checks and the Work Items it holds up. '' when the report says nothing about tickets.
- * @param {{ tickets?: { state: string, teams: { team: string, state: string, reason: string, next: string, last: { event: string, at: string }|null, items: { id: string, title: string }[] }[] } }} value
- * @returns {string}
- */
-export function ticketsMarkup(value) {
-  const tickets = value?.tickets;
-  if (!tickets?.teams.length) return '';
+function ticketTeams(tickets) {
   const row = entry => {
     const look = ticketLooks[entry.state] ?? ticketLooks.idle;
     const trouble = ['down', 'degraded', 'budget'].includes(entry.state);
@@ -173,7 +213,19 @@ export function ticketsMarkup(value) {
     const items = entry.items.length ? `<ul class="status-sessions">${entry.items.slice(0, linksShown).map(item => `<li><a href="#work/${encodeURIComponent(item.id)}">${escape(item.title || `Work Item #${item.id}`)}</a></li>`).join('')}${more > 0 ? `<li class="subtle">and ${more} more</li>` : ''}</ul>` : '';
     return `<li class="settings-item" data-state="${escape(entry.state)}"><span class="settings-item-icon" aria-hidden="true">${icon(trouble ? 'alert' : entry.state === 'ok' ? 'check-circle' : 'clock')}</span><div class="settings-item-main"><p class="settings-item-title">${escape(entry.team)} ${badge({ tone: look.tone, label: look.label, size: 'sm' })}</p><p class="settings-item-text">${escape(entry.reason)}${when}</p>${entry.next ? `<p class="settings-item-text">${escape(entry.next)}</p>` : ''}${items}</div></li>`;
   };
-  return panel({ id: 'status-tickets', title: 'Do agents pick up tickets?', subtitle: ticketAnswers[tickets.state] ?? ticketAnswers.idle, list: `<ul class="settings-items">${tickets.teams.map(row).join('')}</ul>` });
+  return `<ul class="settings-items status-teams" aria-label="Teams">${tickets.teams.map(row).join('')}</ul>`;
+}
+
+/**
+ * The tickets part for a person whose page opens with a question about sessions: the answer and one row per Team with
+ * whether its agents start, why not, what an administrator checks and the Work Items it holds up. '' when the report says
+ * nothing about tickets.
+ * @param {{ tickets?: { state: string, teams: { team: string, state: string, reason: string, next: string, last: { event: string, at: string }|null, items: { id: string, title: string }[] }[] }, checks: object[], notes: object[] }} value
+ * @returns {string}
+ */
+export function ticketsMarkup(value) {
+  const result = ticketAnswer(value);
+  return result ? panel({ id: 'status-tickets', title: ticketQuestion, subtitle: `${result.verdict} ${result.reason}`, list: ticketTeams(value.tickets) }) : '';
 }
 
 const residencyLooks = { ok: { tone: 'success', label: 'Within the policy' }, degraded: { tone: 'danger', label: 'Outside the policy' }, idle: { tone: 'neutral', label: 'Nothing to check' }, unchecked: { tone: 'neutral', label: 'No policy set' }, named: { tone: 'neutral', label: 'Models known' }, unknown: { tone: 'neutral', label: 'Unknown' }, not_used: { tone: 'neutral', label: 'Demo' } };
@@ -294,8 +346,8 @@ function failuresMarkup() {
 function renderStatus() {
   if (!state.bootstrap) return;
   let content;
-  if (!report) content = failure ? callout({ tone: 'danger', title: 'Could not read the status', body: `<p>${escape(failure)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'status-refresh' }) }) : `<div class="status-page" aria-busy="true"><section class="status-answer status-loading"><p class="status-question">Can a new session start?</p><p class="status-verdict status-checking">Checking…</p><ol class="status-line" aria-hidden="true">${steps.map((step, index) => `<li class="status-step" data-state="unreached"><span class="status-knot">${index + 1}</span><div class="status-step-text"><p class="status-step-name">${escape(step.name)}</p><span class="status-bone"></span></div></li>`).join('')}</ol></section></div>`;
-  else content = `<div class="status-page">${answerMarkup()}${brokenConnectionsMarkup(report.brokenConnections)}${silentNoticesMarkup(silenceFrom(report))}${proofMarkup(report)}${readingMarkup(report)}${alertsMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
+  if (!report) content = failure ? callout({ tone: 'danger', title: 'Could not read the status', body: `<p>${escape(failure)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'status-refresh' }) }) : `<div class="status-page" aria-busy="true"><section class="status-answer status-loading"><p class="status-question">Can agents work right now?</p><p class="status-verdict status-checking">Checking…</p><p class="status-reason" aria-hidden="true"><span class="status-bone"></span></p></section></div>`;
+  else content = `<div class="status-page">${answerMarkup()}${brokenConnectionsMarkup(report.brokenConnections)}${silentNoticesMarkup(silenceFrom(report))}${proofMarkup(report)}${readingMarkup(report)}${alertsMarkup(report)}${lead(report).question === ticketQuestion ? '' : ticketsMarkup(report)}${sessionsMarkup()}${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
   renderHtml(shell(content, { title: 'Status', subtitle: 'Whether new work can start right now, and what got in the way recently.' }));
 }
 
@@ -320,16 +372,17 @@ function returnMarkup(result) {
 
 async function loadStatus() {
   const from = parseHash(location.hash).query.from;
+  cameFromSession = Boolean(from);
   if (!from) returnSession = null;
   else if (returnSession?.id !== from || returnSession.status === 'failed') returnSession = await api(`/api/sessions/${encodeURIComponent(from)}`).then(session => ({ id: session.id, title: session.title, status: session.status })).catch(() => null);
   try {
     const next = await api('/api/status');
     applyStatusReport(next);
-    const before = report ? answer(report).verdict : '';
+    const before = report ? lead(report).verdict : '';
     changed = new Set(report ? startLine(next).filter(step => previous.has(step.id) && previous.get(step.id) !== step.state).map(step => step.id) : []);
     previous = new Map(startLine(next).map(step => [step.id, step.state]));
     report = next; failure = '';
-    const after = answer(report);
+    const after = lead(report);
     if (before && before !== after.verdict) announce(`Status changed. ${after.verdict} ${after.reason}`);
   } catch (error) {
     if (error.status === 401) return;
