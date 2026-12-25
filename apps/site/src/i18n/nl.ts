@@ -129,6 +129,9 @@ export const nl: Dictionary = {
     integrationsTitle: 'Integraties, en hoe je er zelf een toevoegt',
     integrationsDescription:
       'Waar Unfold nu mee koppelt, welke open standaarden het spreekt, welke adapters eraan komen, en hoe een nieuwe tracker, forge of factuurpakket als adapter inplugt.',
+    articlesTitle: 'Artikelen voor wie software onderhoudt',
+    articlesDescription:
+      'Praktische artikelen over upgrades, beveiligingsupdates en werken met AI-agents, met commando’s die we zelf uitvoerden en links naar de bronnen.',
     agenciesTitle: 'Unfold voor bureaus',
     agenciesDescription:
       'Geef klantwerk aan AI-agents binnen een vooraf vastgesteld budget, zie de kosten per klant en stuur één factuurregel per geaccepteerd Work Item. Nu zelf gehost; een gehoste versie voor bureaus is gepland.',
@@ -446,6 +449,16 @@ export const nl: Dictionary = {
     fontLicense: 'Licentie van het lettertype Archivo',
     privacy: 'Privacy',
     origin: 'Gemaakt in Nederland.',
+  },
+  articles: {
+    kicker: 'Alle artikelen',
+    title: 'Artikelen',
+    intro:
+      'Voor teams die software van anderen onderhouden. We voeren elk commando zelf uit en linken naar onze bronnen.',
+    updated: 'bijgewerkt op',
+    ctaTitle: 'Wij maken ook Unfold',
+    ctaText:
+      'Met Unfold werken AI-agents een ticket uit tot een pull request, en jij beoordeelt het. Het is nog experimenteel en doet nog geen PHP-upgrades. Laat je e-mailadres achter, dan schrijven we je als er iets te proberen valt.',
   },
   notFound: {
     title: 'Deze pagina bestaat niet',

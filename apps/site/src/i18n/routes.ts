@@ -5,6 +5,7 @@ export const ROUTES = {
   home: '',
   features: '/features',
   integrations: '/integrations',
+  articles: '/articles',
   forAgencies: '/for/agencies',
   forTeams: '/for/teams',
   forDevelopers: '/for/developers',
@@ -17,6 +18,22 @@ export const ROUTES = {
 
 export type RouteKey = keyof typeof ROUTES;
 
+export type ArticleKey = `article:${string}`;
+
+export type PageKey = RouteKey | ArticleKey;
+
+export function articleKey(slug: string): ArticleKey {
+  return `article:${slug}`;
+}
+
+function isArticleKey(key: PageKey): key is ArticleKey {
+  return key.startsWith('article:');
+}
+
+function pagePath(key: PageKey): string {
+  return isArticleKey(key) ? `${ROUTES.articles}/${key.slice('article:'.length)}` : ROUTES[key];
+}
+
 export const AUDIENCE_ROUTES = {
   agencies: 'forAgencies',
   teams: 'forTeams',
@@ -24,9 +41,9 @@ export const AUDIENCE_ROUTES = {
   platform: 'forPlatform',
 } as const satisfies Record<Audience, RouteKey>;
 
-export function routePath(key: RouteKey, locale: Locale): string {
+export function routePath(key: PageKey, locale: Locale): string {
   const prefix = locale === DEFAULT_LOCALE ? '' : `/${locale}`;
-  return `${prefix}${ROUTES[key]}` || '/';
+  return `${prefix}${pagePath(key)}` || '/';
 }
 
 export function absoluteUrl(path: string, site: string): string {
@@ -38,7 +55,7 @@ export interface Alternate {
   href: string;
 }
 
-export function alternatesFor(key: RouteKey, site: string): Alternate[] {
+export function alternatesFor(key: PageKey, site: string): Alternate[] {
   return [
     ...LOCALES.map((locale) => ({
       hreflang: LOCALE_TAGS[locale],

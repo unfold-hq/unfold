@@ -1365,6 +1365,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const attribution = /^\/api\/ploeg\/work-items\/([^/]+)\/(cracks|evolved)$/.exec(path);
           const crackStep = /^\/api\/ploeg\/work-items\/([^/]+)\/cracks\/([^/]+)\/(confirm|dispute|resolve)$/.exec(path);
           const context = /^\/api\/ploeg\/work-items\/([^/]+)\/context$/.exec(path);
+          const contextPicture = /^\/api\/ploeg\/work-items\/([^/]+)\/context\/([^/]+)\/picture$/.exec(path);
           const asked = /^\/api\/ploeg\/work-items\/([^/]+)\/asks$/.exec(path);
           const restart = /^\/api\/ploeg\/work-items\/([^/]+)\/(requeue|notes)$/.exec(path);
           const answered = /^\/api\/ploeg\/work-items\/([^/]+)\/questions\/([^/]+)\/answer$/.exec(path);
@@ -1556,7 +1557,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (cracks) return json(res, 200, sanitize(await ploeg.cracks(user, cracks[1], fresh)));
             if (context) {
               const listed = await ploeg.listContext(user, context[1], fresh);
-              return json(res, 200, sanitize({ ...listed, context: listed.context.map(namedContext) }));
+              return json(res, 200, sanitize({ ...listed, context: listed.context.map(item => ({ ...namedContext(item), ...(reports.attachedPicture(item) ? { picture: true } : {}) })) }));
+            }
+            if (contextPicture) {
+              const { context: files } = await ploeg.listContext(user, contextPicture[1]);
+              const file = files.find(item => item.id === contextPicture[2]);
+              const png = file && reports.attachedPicture(file);
+              if (!png) fault(404, 'report_screenshot_gone', 'Unfold has no picture of this file. It deletes the screenshot of a report 90 days after the report was closed.');
+              return sendPicture(res, png!);
             }
             const match = /^\/api\/ploeg\/work-items\/([^/]+)$/.exec(path);
             if (match) {

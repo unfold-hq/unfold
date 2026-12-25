@@ -1,9 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { AppConfig, ReportTarget, User } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
 import { ReportDesk, deskProgress, keptInUnfold, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
+import type { PloegContextItem } from './ploeg.ts';
 import { ReportError } from './report-error.ts';
 import type { ReportNews, ReportNewsKind, WaitingReport } from './notify/report-notices.ts';
 import { JobQueue } from './jobs/queue.ts';
@@ -503,6 +504,15 @@ export class ReportService {
     const file = this.store.reportFiles(this.known(user, id).id).find(entry => entry.name === 'screenshot.png');
     if (!file) throw new ReportError(404, 'report_screenshot_gone', 'This report has no screenshot, or Unfold deleted it after 90 days.');
     return file.content;
+  }
+
+  /**
+   * The marked-up PNG a person sent along with a Work Item that a report became, by the size and digest Ploeg keeps of the file.
+   * Undefined for any other file, for a screenshot they left out of the work, and once Unfold deleted it.
+   */
+  attachedPicture({ workItemId, sha256, bytes }: Pick<PloegContextItem, 'workItemId' | 'sha256' | 'bytes'>): Uint8Array | undefined {
+    const screenshots = this.store.reportsOfWork(workItemId).flatMap(id => this.store.reportFiles(id)).filter(file => file.name === 'screenshot.png' && file.content.length === bytes);
+    return screenshots.find(file => createHash('sha256').update(file.content).digest('hex') === sha256)?.content;
   }
 
   /** Remembers that an administrator opened a report no tracker took, so its reporter reads who saw it. */
