@@ -1,7 +1,7 @@
 /** One file a change touches, as the forge listed it at the head of the pull request. */
 export type ChangedFile = { path: string; status: string };
 /** What a Run did that a reviewer should know: a problem of its course, with the moment it was at its worst. */
-export type RunRemark = { runId: string; role: string; round: number; problem: string; at: string | null };
+export type RunRemark = { runId: string; role: string; round: number; problem: string; at: string | null; reason?: string };
 /** One thing to look at before the rest of the diff. `asked` is false when the task does not mention it, and null when that says nothing. */
 export type LookPoint = { kind: string; title: string; detail: string; asked: boolean | null; paths: string[]; files: number; runId: string | null; role: string; round: number | null; at: string | null };
 
@@ -77,6 +77,7 @@ const reported = new Set(['success', 'failure', 'error', 'running', 'pending']);
 function point(kind: string, title: string, detail: string, rest: Partial<LookPoint> = {}): LookPoint {
   return { kind, title, detail, asked: null, paths: [], files: 0, runId: null, role: '', round: null, at: null, ...rest };
 }
+const whereSeen = ({ runId, role, round, at }: RunRemark) => ({ runId, role, round, at });
 const withPaths = (paths: string[]) => ({ paths: paths.slice(0, shownPaths), files: paths.length });
 
 function placePoints(task: string, files: ChangedFile[], rules: PathRules): LookPoint[] {
@@ -105,16 +106,19 @@ export function lookFirst({ task, files, lines, ci, remarks: runs, rules }: Look
   const found = placePoints(task, known, rules);
   const seen = new Set<string>();
   const said = runs.filter(remark => remarks[remark.problem] && !seen.has(remark.problem) && seen.add(remark.problem))
-    .map(({ problem, runId, role, round, at }) => point(problem, remarks[problem].title, remarks[problem].detail, { runId, role, round, at }));
-  const untested = reported.has(ci) ? undefined : runs.filter(remark => remark.problem === 'order').at(-1);
+    .map(remark => point(remark.problem, remarks[remark.problem].title, remarks[remark.problem].detail, whereSeen(remark)));
+  const testing = reported.has(ci) ? undefined : runs.filter(remark => remark.problem === 'failing_ship').at(-1) ?? runs.filter(remark => remark.problem === 'order').at(-1);
+  const bent = runs.filter(remark => remark.problem === 'bent_test').at(-1);
+  const bentTests = known.filter(file => rules.test(file.path) && bent?.reason?.includes(file.path.split('/').at(-1)!)).map(file => file.path);
   const code = known.filter(file => !rules.test(file.path) && !rules.doc(file.path) && file.status !== 'deleted');
   const big = known.length >= bigChange.files || (lines ?? 0) >= bigChange.lines;
   return [
     ...said.filter(entry => entry.kind === 'tripwire'),
     ...(gone.length ? [point('tests_removed', `Removes ${plural(gone.length, 'test file', 'test files')}`, `Check that what ${gone.length === 1 ? 'it' : 'they'} covered is still tested.`, withPaths(gone))] : []),
     ...said.filter(entry => entry.kind !== 'tripwire'),
+    ...(bent ? [point('bent_test', 'A test failed and the agent changed the test, not the code', `${bent.reason ? `${bent.reason}. ` : ''}Check that it still asks for the right thing.`, { ...whereSeen(bent), ...withPaths(bentTests) })] : []),
     ...found.filter(entry => entry.asked === false),
-    ...(untested ? [point('untested', 'The agent pushed without running a test', 'CI did not report a result either.', { runId: untested.runId, role: untested.role, round: untested.round, at: untested.at })] : []),
+    ...(testing ? [testing.problem === 'failing_ship' ? point('tests_failed', 'The agent pushed while its last test run had failed', 'CI did not report a result either. Its account may say why.', whereSeen(testing)) : point('untested', 'The agent pushed without running a test', 'CI did not report a result either.', whereSeen(testing))] : []),
     ...found.filter(entry => entry.asked !== false),
     ...(big ? [point('big', `A big change: ${[lines === null ? '' : plural(lines, 'line', 'lines'), plural(known.length, 'file', 'files')].filter(Boolean).join(' in ')}`, 'Go through it in parts.')] : []),
     ...(files && code.length && !known.some(file => rules.test(file.path)) ? [point('no_tests', 'No test changed with it', 'Ask yourself how you would notice if this broke.')] : []),

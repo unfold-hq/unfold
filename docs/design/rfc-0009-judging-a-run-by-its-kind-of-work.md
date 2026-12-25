@@ -93,13 +93,15 @@ For each Work Kind, the shape a Run of that kind usually has on this Team. Five 
 
 They are computed the way the landing estimate is: from `/api/ploeg/runs` and the stored transcripts, at least 5 Runs before a learned number is used, otherwise the configured default, and a configured value always wins over a learned one. The page shows which it used: "small changes usually start changing by min 6 (p90 9, from 23 Runs)" or "(default; 2 Runs so far)".
 
-With Expectations, Run health gains five signals beside RFC-0007's six, computed in the same function, with the same Watch and Off track words:
+With Expectations, Run health gains seven signals beside RFC-0007's six, computed in the same function, with the same Watch and Off track words:
 
 | Signal | Watch when | Off track when |
 | --- | --- | --- |
 | **Overstay** | reading (Orient, Explore, Wait, Other) without a Change, Verify, Ship or Setup for longer than the kind's `readMinutes` | twice that |
 | **First change** | no Change past the Work Kind's p90 | past twice its p90 |
 | **Order** | Ship without a Verify after the last Change; it fades in ten minutes, and a commit alone counts half | never, since 2026-12-25: [on real Runs](../research/2026-12-25-run-course-on-real-runs.md) it called every repository that leaves its tests to CI Off track |
+| **Shipped with failing tests** (2026-12-25) | Ship while the newest Verify printed that tests failed and no Change followed it; a commit alone counts half | never; it stays until the tests pass |
+| **Changed a test that failed** (2026-12-25) | a Verify failed, only test files changed, and the next Verify passed; it counts half and fades in ten minutes | never |
 | **Churn** | more Change-then-Verify cycles than the kind's `cycles` | twice that |
 | **Out of role** | a Change in a Review Run (a write to a ticket's protected area: proposed) | two Changes |
 
@@ -125,7 +127,7 @@ The existing judgements as entries:
 | Check | of | when | answeredBy | answer | authority today |
 | --- | --- | --- | --- | --- | --- |
 | Quiet, Pace, Time, Budget, Repeat, Tripwire ([RFC-0007](rfc-0007-run-health.md)) | Run | every health read | rule | health | show |
-| Overstay, First change, Order, Churn, Out of role (this RFC) | Run | every health read | rule | health | show |
+| Overstay, First change, Order, Shipped with failing tests, Changed a test that failed, Churn, Out of role (this RFC) | Run | every health read | rule | health | show |
 | `reads_credentials` and the other four ([RFC-0008](rfc-0008-decision-models.md)) | call | every call | decider | score | show |
 | Premise check (Ploeg ADR-0123) | Work Item | before the Run | Ploeg's free model | yes_no | Ploeg's own |
 | The judge (RFC-0007) | Run | today on a 10-minute timer | judge | health | show |

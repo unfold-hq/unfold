@@ -62,6 +62,19 @@ test('a push without a test run counts only while CI said nothing', () => {
   for (const ci of ['success', 'failure', 'pending']) assert.deepEqual(look(modified('src/date.ts', tested), { remarks, ci }), [], ci);
 });
 
+test('a push while the tests failed goes before one without a test, and also counts only while CI said nothing', () => {
+  const remarks = [remark('failing_ship', { runId: '8' }), remark('order')];
+  const points = look(modified('src/date.ts', tested), { remarks, ci: '' });
+  assert.deepEqual(points.map(point => [point.kind, point.runId]), [['tests_failed', '8']]);
+  assert.deepEqual(look(modified('src/date.ts', tested), { remarks, ci: 'failure' }), [], 'CI says it already');
+});
+
+test('a failing test that the agent changed until it passed is worth a look, whatever CI says', () => {
+  const [point, ...rest] = look(modified('src/date.ts', tested), { remarks: [remark('bent_test', { reason: 'Its tests failed, it changed only date.test.ts, and then they passed' })], ci: 'success' });
+  assert.deepEqual([point.kind, point.runId, point.paths, rest], ['bent_test', '7', [tested], []]);
+  assert.equal(point.detail, 'Its tests failed, it changed only date.test.ts, and then they passed. Check that it still asks for the right thing.');
+});
+
 test('what an agent did on the way says which Run and when, once per kind, and a crossed tripwire comes first', () => {
   const points = look([{ path: tested, status: 'deleted' }], { remarks: [remark('off_brief'), remark('off_brief', { runId: '8' }), remark('repeat'), remark('tripwire', { runId: '9', role: 'reviewer', round: 2 })] });
   assert.deepEqual(points.map(point => [point.kind, point.runId]), [['tripwire', '9'], ['tests_removed', null], ['off_brief', '7']]);
@@ -138,6 +151,18 @@ test('a problem counts from fifty percent off course, unless a person said it wa
   const course = { runs: [{ runId: '7', problems: [problem('off_brief', 100), problem('order', 25), problem('tripwire', 50)], alerts: [{ problem: 'off_brief', verdict: 'fine' }] }] } as unknown as AlertedCourse;
   assert.deepEqual(runRemarks({ runs: [{ id: '7', role: 'implementer', round: 1 }] } as unknown as PloegDetail, course), [{ runId: '7', role: 'implementer', round: 1, problem: 'tripwire', at: '2026-12-20T09:00:00Z' }]);
   assert.deepEqual(runRemarks({ runs: [] } as unknown as PloegDetail, null), []);
+});
+
+test('how the last push was tested is about the newest Run that wrote, and a fading problem counts from any reading', () => {
+  const flown = (runId: string, ...problems: [key: string, peak: number, open: boolean][]) => ({ runId, problems: problems.map(([key, peak, open]) => ({ key, peak, open, peakAt: '2026-12-20T09:00:00Z', reason: key })), alerts: [] });
+  const runs = [{ id: '7', role: 'builder', round: 1, writes: true, startedAt: '2026-12-20T09:00:00Z' }, { id: '8', role: 'reviewer', round: 1, writes: false, startedAt: '2026-12-20T09:30:00Z' }, { id: '9', role: 'builder', round: 2, writes: true, startedAt: '2026-12-20T10:00:00Z' }];
+  const told = (...course: unknown[]) => runRemarks({ runs } as unknown as PloegDetail, { runs: course } as unknown as AlertedCourse).map(found => [found.runId, found.problem]);
+  assert.deepEqual(told(flown('7', ['failing_ship', 50, true], ['order', 45, false]), flown('9')), [], 'the repair replaced that push');
+  assert.deepEqual(told(flown('9', ['failing_ship', 50, true])), [['9', 'failing_ship']]);
+  assert.deepEqual(told(flown('9', ['failing_ship', 50, false])), [], 'the tests passed afterwards');
+  assert.deepEqual(told(flown('9', ['order', 45, false])), [['9', 'order']], 'a push fades from its first second');
+  assert.deepEqual(told(flown('9', ['order', 25, false])), [], 'a commit alone is not a push');
+  assert.deepEqual(told(flown('7', ['bent_test', 21, false])), [['7', 'bent_test']], 'the test it changed is still in the change');
 });
 
 test('the demo answers from sample files and refuses another method', async t => {

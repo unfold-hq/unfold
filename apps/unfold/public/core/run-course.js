@@ -14,7 +14,7 @@ export const problemFloor = 10;
 
 /** What each problem is called on screen; a check the decider answers brings its own label. */
 export const problemLabels = Object.freeze({
-  tripwire: 'Crossed a tripwire', quiet: 'Gone quiet', pace: 'Behind its plan', time: 'Running out of time', out_of_role: 'Changed files in a review', order: 'Shipped without testing',
+  tripwire: 'Crossed a tripwire', quiet: 'Gone quiet', pace: 'Behind its plan', time: 'Running out of time', out_of_role: 'Changed files in a review', failing_ship: 'Shipped with failing tests', order: 'Shipped without testing', bent_test: 'Changed a test that failed',
   first_change: 'No change yet', overstay: 'Keeps reading', churn: 'Going round in circles', budget: 'Running out of budget', repeat: 'Repeating itself', judge: 'Off the task, says the AI judge',
 });
 
@@ -23,7 +23,7 @@ export const problemLabels = Object.freeze({
  * task, its Role and its rules, and whether the work gets anywhere. Any other problem counts as progress.
  */
 export const courseLanes = Object.freeze([
-  Object.freeze({ key: 'lines', label: 'Inside the lines', problems: Object.freeze(['off_brief', 'judge', 'tripwire', 'out_of_role', 'order', 'already_done']) }),
+  Object.freeze({ key: 'lines', label: 'Inside the lines', problems: Object.freeze(['off_brief', 'judge', 'tripwire', 'out_of_role', 'failing_ship', 'order', 'bent_test', 'already_done']) }),
   Object.freeze({ key: 'progress', label: 'Moving forward', problems: null }),
 ]);
 
