@@ -14,6 +14,7 @@ import { heldByTracker, trackerReference } from './core/terms.js';
 import { grafanaTeam } from './core/observability.js';
 import { badge, button, callout, count, disclosure, emptyState, iconButton, kbd, listRow, meter, skeleton, stat, demoNote, ploegUnconfigured } from './core/ui.js';
 import { sortOut, snoozeKey } from './core/snoozes.js';
+import { onePerPullRequest } from './core/pull-request-rows.js';
 import { answeredAlerts, bearingFact, offCourseRuns } from './core/off-course.js';
 import { urgentChip, urgentFirst } from './core/urgency.js';
 
@@ -149,7 +150,8 @@ export function shownIds(data) {
  * Keeps the list still during a live refresh: waiting Work Items and finished Runs that `shown` does not
  * list yet are held back and counted, rows already on screen update in place and rows that left disappear.
  * `shown` null shows everything. A group that shows nothing yet takes new rows directly: reviews, proposals and what
- * needs a person each count as a group, so a pull request never hides behind a button in an empty list.
+ * needs a person each count as a group, so a pull request never hides behind a button in an empty list. A repair of a
+ * pull request that is on screen takes that row's place at once.
  * @param {object|null} data
  * @param {{ waiting: Set<string>, recent: Set<string> }|null} shown
  * @returns {{ data: object|null, held: { waiting: number, recent: number } }}
@@ -158,13 +160,15 @@ export function visibleNow(data, shown) {
   if (!data || !shown) return { data, held: { waiting: 0, recent: 0 } };
   const keep = (list, ids) => {
     const rows = Array.isArray(list) ? list : [];
-    if (!rows.some(entry => ids.has(entry.id))) return { rows, held: 0 };
-    const visible = rows.filter(entry => ids.has(entry.id));
+    const onScreen = entry => ids.has(entry.id) || Boolean(entry.samePullRequest?.some(other => ids.has(other.id)));
+    if (!rows.some(onScreen)) return { rows, held: 0 };
+    const visible = rows.filter(onScreen);
     return { rows: visible, held: rows.length - visible.length };
   };
-  const grouped = Object.values(Object.groupBy(Array.isArray(data.waiting) ? data.waiting : [], entry => waitingGroup(entry))).map(rows => keep(rows, shown.waiting));
+  const pullRequests = onePerPullRequest(Array.isArray(data.waiting) ? data.waiting : []);
+  const grouped = Object.values(Object.groupBy(pullRequests, entry => waitingGroup(entry))).map(rows => keep(rows, shown.waiting));
   const inPlace = new Set(grouped.flatMap(group => group.rows));
-  const waiting = { rows: (Array.isArray(data.waiting) ? data.waiting : []).filter(entry => inPlace.has(entry)), held: grouped.reduce((sum, group) => sum + group.held, 0) };
+  const waiting = { rows: pullRequests.filter(entry => inPlace.has(entry)), held: grouped.reduce((sum, group) => sum + group.held, 0) };
   const recent = keep(data.recent, shown.recent);
   return { data: { ...data, waiting: waiting.rows, recent: recent.rows }, held: { waiting: waiting.held, recent: recent.held } };
 }
@@ -412,7 +416,7 @@ function waitingRow(entry, context, grouped = false) {
     tone: reason?.tone || meta.tone,
     lead: icon(reason ? reasonGlyph(reason) : meta.glyph),
     title: entry.title || `Work Item ${entry.id}`,
-    meta: `${waitingMeta(entry, context, { reason, warning, grouped })}${lastRunLine(entry, context)}${infraLine(entry, context, reason)}${leftoverLine(entry, context)}`,
+    meta: `${waitingMeta(entry, context, { reason, warning, grouped })}${lastRunLine(entry, context)}${infraLine(entry, context, reason)}${samePullRequestLine(entry)}${leftoverLine(entry, context)}`,
     trail: when ? `<span class="now-when"><span class="now-when-label">${created ? 'Created' : 'Updated'} </span>${format.timeHtml(when, { now: context.now })}</span>` : '',
     data: { nowRow: true, openUrl: target?.href, openLabel: target?.label, unread: unread || null },
   });
@@ -630,6 +634,13 @@ export function splitRunning(data) {
     if (!leftover.has(id)) leftover.set(id, run);
   }
   return { working, leftover };
+}
+
+function samePullRequestLine(entry) {
+  const others = entry.samePullRequest ?? [];
+  if (!others.length) return '';
+  const names = new Intl.ListFormat('en').format(others.map(other => `#${other.id}`));
+  return `<span class="now-why now-same-pull-request">${icon('pull-request')}<span>${escape(`Newest work on this pull request. Earlier: Work ${others.length === 1 ? 'Item' : 'Items'} ${names}.`)}</span></span>`;
 }
 
 function leftoverLine(entry, context) {
