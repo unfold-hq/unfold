@@ -584,7 +584,8 @@ function runningRow(run, context) {
   const facts = joinDots([escape(run.team), run.role ? escape(run.role) : '', run.round ? `Round ${escape(run.round)}` : '', bearingFact(run.bearing), names.length ? `<span title="${escape(models.join(', '))}">${escape(names.join(', '))}</span>` : '']);
   const shift = context.shifts?.get(String(run.workItemId));
   const reserved = shift && !shift.closedAt && amount(shift.reservedUsd) ? shift.reservedUsd : undefined;
-  const spend = meter({ settled: run.observedUsd, reserved, authorized: run.authorizedUsd, demo: context.demo, label: '', size: 'sm', observed: true });
+  const unknown = !context.demo && !amount(run.observedUsd) && amount(run.authorizedUsd);
+  const spend = unknown ? `<span class="meta now-run-cap">${escape(`Cost known when it ends · at most ${format.money(run.authorizedUsd)}`)}</span>` : meter({ settled: run.observedUsd, reserved, authorized: run.authorizedUsd, demo: context.demo, label: '', size: 'sm', observed: true });
   const elapsed = started === null ? '<span class="now-when">Not started</span>' : elapsedTag(started, context.now);
   return `<li><a class="list-row now-run" href="#work/${escape(run.workItemId)}" id="now-row-r-${escape(run.id)}" data-tone="live" data-now-row><span class="list-row-lead"><span class="live-dot" aria-hidden="true"></span></span><div class="list-row-main"><span class="list-row-title">${escape(run.workItemTitle || `Work Item ${run.workItemId}`)}</span><span class="list-row-meta">${facts}</span><div class="now-run-meter">${spend}</div></div><span class="list-row-trail num">${elapsed}</span></a></li>`;
 }
