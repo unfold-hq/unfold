@@ -12,9 +12,10 @@ const teamOf = (record: ActionRecord): string => {
 };
 
 /**
- * The people whose latest hand-off record about this Work Item, made before `before`, still hands it off: a Linked
- * Session's Work Item handed to Ploeg, or its tracker task handed to its Team from one of `sourceIds`, the task
- * connections of its tracker. Someone who took the task back is left out. The records come from every channel.
+ * The people whose latest hand-off record about this Work Item, made before `before`, still hands it off: work they
+ * started in Unfold, a Linked Session's Work Item handed to Ploeg, or its tracker task handed to its Team from one of
+ * `sourceIds`, the task connections of its tracker. Someone who took the task back is left out. The records come from
+ * every channel.
  */
 export function handedOffBy(store: HandOffRecords, item: { id: string; team: string; externalId: string }, sourceIds: readonly string[], before: string): string[] {
   const targets: ActionTarget[] = [{ kind: 'work-item', id: item.id }, ...sourceIds.map(id => ({ kind: 'task' as const, id: `${id}:${item.externalId}` }))];

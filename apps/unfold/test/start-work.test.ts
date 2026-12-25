@@ -139,7 +139,8 @@ test('an operator starts work without a ticket: Ploeg admits it as them, a retry
   assert.deepEqual([changed.status, changed.body.error.code], [409, 'request_conflict']);
 
   const actions = await request(server.url, '/api/actions', op);
-  assert.ok(actions.body.actions.some((record: { action: string; outcome: string }) => record.action === 'POST /api/ploeg/work-items' && record.outcome === 'done'));
+  const recorded = actions.body.actions.filter((record: { action: string }) => record.action === 'POST /api/ploeg/work-items');
+  assert.deepEqual(recorded.map((record: { outcome: string; target: object | null }) => [record.outcome, record.target]), [['refused', null], ['done', { kind: 'work-item', id: '109' }], ['done', { kind: 'work-item', id: '109' }], ['refused', null], ['refused', null]], 'a start names the Work Item it made, so its person can follow it');
   assert.equal((await request(server.url, '/api/ploeg/work-items', { method: 'DELETE', cookie: op.cookie, body: {} })).status, 405);
 });
 

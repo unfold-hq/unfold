@@ -124,14 +124,14 @@ Add Unfold once to your Claude account and every conversation can use it: a chat
 4. Tell the project how to use it, in its instructions, for example:
 
    ```text
-   Start work for agents with unfold_start_work, from the project's own conversation and not in a thread. Look the project up with unfold_projects first. Follow the work with unfold_get_work, and report the pull request, what it cost, and any question an agent asks.
+   Start work for agents with unfold_start_work, from the project's own conversation and not in a thread. Look the project up with unfold_projects first. When you check on the work, call unfold_my_work with this project's name, and report what needs me, the pull requests, what they cost, and any question an agent asks. Say nothing when nothing changed.
    ```
 
 What to expect:
 
 * Starting work spends money, so Unfold asks you to confirm each start with a form. A conversation whose client cannot show a form is refused, with a link to do it in Unfold. Claude's documentation names forms for Claude Code; whether each Claude app shows them is not confirmed here.
 * To let a project start work while you are away, [allow it on the project's page](#let-your-ai-clients-start-work-without-asking).
-* With the `mcp.tasks` flag on, a client that follows MCP tasks gets the outcome by itself ([below](#follow-a-hand-off-as-a-task)). Elsewhere, ask, or turn on [notifications](../../apps/unfold/docs/operations/notifications.md).
+* With the `mcp.tasks` flag on, a client that follows MCP tasks gets the outcome by itself ([below](#follow-a-hand-off-as-a-task)). Unfold does not wake a conversation by itself. In a Claude project, ask for a scheduled task that calls `unfold_my_work`, such as every hour on working days. For your phone, turn on [notifications](follow-handed-off-work.md#get-notified-on-your-phone): work your AI clients started for you counts as yours, so you hear when it needs you and when its pull request is ready.
 * Unfold cannot tell a project's own conversation from one of its threads: both use your connector. The tool's description and the project's instructions say which one starts work.
 
 #### Let your AI clients start work without asking
@@ -140,7 +140,7 @@ What to expect:
 2. Set how many jobs may start a day, the most for one attempt, and the last day.
 3. Read what you allow and choose **Allow this**.
 
-From then on `unfold_start_work` starts work in that project at once, for every AI client you signed in to Unfold over HTTPS, and only for you. It keeps asking when the day's jobs are used up, for another repository or Team than the text names, and for every other action. The same title and brief start once a day, so a client that repeats itself starts nothing twice. The project's page shows what each person allowed and how many started today; **Stop** ends it at once, and an administrator can stop anyone's. Each start leaves an Action Record that names the permission and the text you agreed to ([why it works this way](../adr/adr-0070-a-person-lets-the-ai-clients-they-connected-start-work-in-one-project-within-limits-they-set.md)).
+From then on `unfold_start_work` starts work in that project at once, for every AI client you signed in to Unfold over HTTPS, and only for you. It keeps asking when the day's jobs are used up, for another repository or Team than the text names, and for every other action. The same title and brief start once a day, so a client that repeats itself starts nothing twice. The project's page shows what each person allowed, how many started today and whether you get a notice when their work needs you; **Stop** ends it at once, and an administrator can stop anyone's. Each start leaves an Action Record that names the permission and the text you agreed to ([why it works this way](../adr/adr-0070-a-person-lets-the-ai-clients-they-connected-start-work-in-one-project-within-limits-they-set.md)).
 
 ### Open WebUI
 

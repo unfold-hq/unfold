@@ -185,6 +185,9 @@
     "rules": [
       {"entries": "login", "step": "access.sign-in.start-sign-in"},
       {"entries": "guides", "step": "follow.question.look-up"},
+      {"entries": "help", "step": "follow.question.look-up"},
+      {"entries": "walk", "step": "follow.question.look-up"},
+      {"entries": "practice", "step": "follow.question.look-up"},
       {"entries": "session", "step": "session.talk.instruct"},
       {"entries": "sessions", "step": "session.open.create"},
       {"entries": "now", "step": "follow.now.needs-you"},
@@ -235,13 +238,12 @@
     ]
   },
   {
-    "title": "Questions under How do I\u2026",
-    "intro": "What Unfold can walk somebody through on the screen.",
+    "title": "Questions Help answers",
+    "intro": "What Unfold explains on the screen, with the person's own work.",
     "from": [
       {"reader": "matches", "repository": "unfold", "path": "apps/unfold/public/core", "only": "^guides\\.js$", "find": "\\{ id: '([a-z-]+)', title:"}
     ],
     "rules": [
-      {"entries": "tour", "step": "start.ticket.pick"},
       {"entries": "give-task", "step": "start.ticket.pick"},
       {"entries": "start-work", "step": "start.without-ticket.describe"},
       {"entries": "follow", "step": "follow.inside.read-transcript"},
@@ -252,6 +254,7 @@
       {"entries": "not-started", "step": "start.intake.refuse"},
       {"entries": "stop", "step": "steer.stop.cancel"},
       {"entries": "report", "step": "upkeep.report.report-problem"},
+      {"entries": "live-code", "step": "decide.judge.evidence"},
       {"entries": "costs", "step": "money.see-costs.economics"},
       {"entries": "notify", "step": "follow.notice.choose-channel"},
       {"entries": "editor", "step": "access.tools.ask-code"},
@@ -357,6 +360,7 @@
       {"entries": "unfold_ask", "step": "follow.question.ask"},
       {"entries": "unfold_digest", "step": "follow.now.needs-you"},
       {"entries": "unfold_find_work", "step": "follow.now.needs-you"},
+      {"entries": "unfold_my_work", "step": "follow.now.own-hand-offs"},
       {"entries": "unfold_get_work", "step": "decide.judge.open-now"},
       {"entries": "unfold_get_report", "step": "upkeep.report.report-problem"},
       {"entries": "unfold_hand_off", "step": "start.ticket.assign"},

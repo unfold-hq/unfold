@@ -99,7 +99,7 @@ test('unfold_start_work states the exact start, starts it once the person agrees
   assert.equal(posted.length, 0, 'a confirmation counts for the text that was shown');
 
   const done = await call('unfold_start_work', work, accept(asked.requestState));
-  assert.equal(done.structuredContent.summary, 'Started Work Item 109 "Round half up" in example/order-service with Team delivery; it is queued. terms.md did not go along: Ploeg did not store the file.');
+  assert.equal(done.structuredContent.summary, 'Started Work Item 109 "Round half up" in example/order-service with Team delivery; it is queued. terms.md did not go along: Ploeg did not store the file. Unfold does not call back here: see how it is going with unfold_my_work.');
   assert.deepEqual([done.structuredContent.link, done.structuredContent.result], [`${base}/#work/109`, { workItemId: '109', state: 'queued', team: 'delivery', repository: 'example/order-service', project: { id: 'cp-00000000000a', name: 'Checkout' } }]);
   const [{ body, confirmation }] = posted;
   assert.deepEqual({ ...body, requestId: undefined }, { requestId: undefined, team: 'delivery', target: 'order-service', title: work.title, brief: work.brief, project: 'cp-00000000000a', projectRevision: 'r1' });

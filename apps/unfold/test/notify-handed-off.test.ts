@@ -70,6 +70,20 @@ test('the person who handed a task off from any channel is found, and a take-bac
   assert.deepEqual(handedOffBy(f.store, item, ['unrelated'], '2026-10-30T12:00:00Z'), ['eve'], 'a task of a connection of another tracker is not this Work Item');
 });
 
+test('the person who started work, themselves or through an AI client, hears when it needs them and when its pull request is ready', async () => {
+  const f = fixture();
+  const ann = f.user('ann');
+  const bob = f.user('bob');
+  f.record(ann, { channel: 'mcp:Claude 1.0', action: 'POST /api/ploeg/work-items', target: { kind: 'work-item', id: '7' }, inputs: { team: 'bronze', project: 'cp-00000000000a' } });
+  await optIn(f, ann);
+  await optIn(f, bob);
+  await f.notify.tick();
+  f.facts['7'] = facts('Close at four on Saturday');
+  f.events.push(event('1', 'work_item.needs_human'), event('2', 'run.claimed'), event('3', 'work_item.awaiting_review'));
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => [entry.to, entry.notice.title]), [[f.topic('ann'), 'Work you handed off needs you'], [f.topic('ann'), 'Work you handed off has a pull request ready']]);
+});
+
 test('a handed-off Work Item notifies its person once per transition, with only the clipped title and a deep link', async () => {
   const f = fixture();
   const ann = f.user('ann');
@@ -180,5 +194,5 @@ test('quiet hours hold a hand-off notice, and someone who lost the Team gets non
 
 test('the hand-off notice keeps the trigger a channel needs for its button and urgency', () => {
   const message = handedOffMessage('question', { id: '42', title: 'Answer me' }, 'https://unfold.example.org/');
-  assert.deepEqual(message, { trigger: 'question', title: 'Work you handed off asks you a question', body: '#42 Answer me', url: 'https://unfold.example.org/#work/42', route: 'work/42', tag: 'question-42', about: 'handed_off' });
+  assert.deepEqual(message, { trigger: 'question', title: 'Work you handed off asks you a question', body: '#42 Answer me', url: 'https://unfold.example.org/#work/42', route: 'work/42', tag: 'question-42', workItemId: '42', about: 'handed_off' });
 });

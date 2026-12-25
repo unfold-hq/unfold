@@ -32,6 +32,8 @@
 @import url('styles/teams.css') layer(views);
 @import url('styles/projects.css') layer(views);
 @import url('styles/guides.css') layer(views);
+@import url('styles/help.css') layer(views);
+@import url('styles/practice.css') layer(views);
 @font-face {
   font-family:Archivo;
   font-style:normal;

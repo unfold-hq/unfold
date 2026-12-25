@@ -18,6 +18,11 @@ test('a notice about tracker work names the task as its tracker shows it and car
   assert.deepEqual(handedOffMessage('needs_you', clickup, base).task, message.task, 'the notice to the person who handed it off carries it too');
 });
 
+test('a notice to everyone in a Team names the Team, and the one to the person who handed the work off does not', () => {
+  assert.equal(workItemMessage('review', { ...clickup, team: 'bronze' }, base).body, '#42 Show VAT per line · Team bronze · ClickUp #86c0abc12');
+  assert.equal(handedOffMessage('review', { ...clickup, team: 'bronze' }, base).body, '#42 Show VAT per line · ClickUp #86c0abc12');
+});
+
 test('a notice carries no task for work no real tracker holds, and no unsafe task link', () => {
   assert.equal(workItemMessage('review', { id: '1', title: 'x', provider: 'manual', externalId: 'run-1' }, base).task, undefined);
   assert.equal(workItemMessage('review', { id: '1', title: 'x', provider: 'demo', externalId: 'DEMO-1' }, base).task, undefined, 'a demo fixture is no tracker');

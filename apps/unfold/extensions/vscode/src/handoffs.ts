@@ -4,8 +4,8 @@ import { plainTitle } from './status.ts';
 
 const pullRequestNumber = (url: string | undefined) => /\/(?:pulls?|merge_requests)\/(\d+)\/?$/.exec(url ?? '')?.[1];
 
-/** Where a hand-off came from, as `GET /api/handoffs` names it: a tracker task handed to a Team, or a Linked Session handed to Ploeg. */
-export type HandOffOrigin = { kind: 'task'; sourceId: string; sourceName: string; taskId: string } | { kind: 'session' };
+/** Where a hand-off came from, as `GET /api/handoffs` names it: a tracker task handed to a Team, a Linked Session handed to Ploeg, or work started in Unfold, with its project or null. */
+export type HandOffOrigin = { kind: 'task'; sourceId: string; sourceName: string; taskId: string } | { kind: 'session' } | { kind: 'started'; project: { id: string; name: string } | null };
 
 /** One hand-off the person made through any client, with the Work Item it became once Ploeg lists one. */
 export type HandOff = { id: number; at: string; channel: string; team: string | null; origin: HandOffOrigin; workItem: PloegNowItem | null; note: string };
@@ -32,6 +32,7 @@ export function channelName(channel: string): string {
 /** The title of a hand-off: its Work Item's title, else the task it handed over. Tracker and agent text, shown as plain text only. */
 export function handOffTitle(handoff: HandOff): string {
   if (handoff.workItem) return plainTitle(handoff.workItem.title) || `Work Item ${handoff.workItem.id}`;
+  if (handoff.origin.kind === 'started') return handoff.origin.project ? `Work started in ${plainTitle(handoff.origin.project.name)}` : 'Work started in Unfold';
   return handoff.origin.kind === 'task' ? `Task ${handoff.origin.taskId} on ${handoff.origin.sourceName}` : 'A session handed to Ploeg';
 }
 
@@ -40,7 +41,7 @@ export function describeHandOff(core: Core, handoff: HandOff, demo: boolean, now
   const label = handOffTitle(handoff);
   const item = handoff.workItem;
   const when = core.relative(handoff.at, now);
-  const from = `Handed off from ${channelName(handoff.channel)}${handoff.team ? ` to team ${handoff.team}` : ''} ${when}`;
+  const from = `${handoff.origin.kind === 'started' ? 'Started' : 'Handed off'} from ${channelName(handoff.channel)}${handoff.team ? ` to team ${handoff.team}` : ''} ${when}`;
   if (!item) {
     const heading = 'Waiting for Ploeg';
     return { label, description: [heading, handoff.team ?? '', when].filter(Boolean).join(' · '), heading, lines: [label, handoff.note, from].filter(Boolean), accessible: `${label}, ${heading}${handoff.team ? `, team ${handoff.team}` : ''}` };

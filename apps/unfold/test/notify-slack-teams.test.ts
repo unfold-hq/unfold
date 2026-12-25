@@ -12,7 +12,7 @@ import { NotifyStore } from '../src/notify/store.ts';
 import { notificationSettings } from '../src/notify/settings.ts';
 import { SlackChannel, chatRefusal, slackActions, verifySlackSignature } from '../src/notify/slack.ts';
 import { TeamsChannel, adaptiveCardMessage, parseWorkflowUrl } from '../src/notify/teams.ts';
-import { workItemMessage } from '../src/notify/triggers.ts';
+import { workItemMessage, summaryMessage } from '../src/notify/triggers.ts';
 import { LinkedPermissions, type PermissionCaller } from '../src/linked-permissions.ts';
 import { LinkedSessionStore, type LinkedSession } from '../src/linked-sessions.ts';
 import { application, login, request } from './api-support.ts';
@@ -199,9 +199,9 @@ test('a Slack notice is a direct message in Block Kit with an Open link and noth
   const posts = calls(f, '/api/chat.postMessage').slice(1).map(entry => JSON.parse(entry.body));
   assert.equal(posts.length, 2);
   assert.deepEqual(posts[0], {
-    channel: 'D0ANN', text: 'A pull request is ready for review: #7 Fix rounding token=[redacted]', unfurl_links: false, unfurl_media: false,
+    channel: 'D0ANN', text: 'A pull request is ready for review: #7 Fix rounding token=[redacted] · Team bronze', unfurl_links: false, unfurl_media: false,
     blocks: [
-      { type: 'section', text: { type: 'plain_text', text: 'A pull request is ready for review\n#7 Fix rounding token=[redacted]', emoji: false } },
+      { type: 'section', text: { type: 'plain_text', text: 'A pull request is ready for review\n#7 Fix rounding token=[redacted] · Team bronze', emoji: false } },
       { type: 'actions', block_id: 'unfold.notice', elements: [{ type: 'button', action_id: 'unfold.open', text: { type: 'plain_text', text: 'Open in Unfold', emoji: false }, url: 'https://unfold.example.org/#work/7' }] },
     ],
   });
@@ -365,7 +365,7 @@ test('a Teams notice is an Adaptive Card with an Open link, posted to the workfl
         $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', type: 'AdaptiveCard', version: '1.4',
         body: [
           { type: 'RichTextBlock', inlines: [{ type: 'TextRun', text: 'A question waits for you', weight: 'Bolder', size: 'Medium' }] },
-          { type: 'RichTextBlock', inlines: [{ type: 'TextRun', text: '#9 See [this](https://evil.example) **now**' }] },
+          { type: 'RichTextBlock', inlines: [{ type: 'TextRun', text: '#9 See [this](https://evil.example) **now** · Team bronze' }] },
         ],
         actions: [{ type: 'Action.OpenUrl', title: 'Answer in Unfold', url: 'https://unfold.example.org/#work/9' }],
       },
@@ -448,4 +448,10 @@ test('the Slack interactions route is public, outside the browser guard, and ref
   assert.equal(good.status, 200);
   const admin = await login(app.url);
   assert.equal((await request(app.url, '/api/me/notifications/channels/slack/link', { method: 'POST', cookie: admin.cookie, body: { email: 'a@b.example' } })).status, 404, 'off while notifications.slack is off');
+});
+
+test('Teams shows each line of a summary as a line', () => {
+  const summary = summaryMessage(['1', '2', '3'].map(id => workItemMessage('review', { id, title: `Task ${id}` })));
+  const card = adaptiveCardMessage(summary) as { attachments: { content: { body: { inlines: { text: string }[] }[] } }[] };
+  assert.deepEqual(card.attachments[0].content.body.map(block => block.inlines[0].text), ['3 notices from your quiet hours', '3 pull requests to review', '#1 Task 1', '#2 Task 2', '#3 Task 3']);
 });
