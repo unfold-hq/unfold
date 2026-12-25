@@ -38,6 +38,8 @@ export const stages = Object.freeze([
 export const moveRules = Object.freeze({ moveGap: 120, titleLength: 140 });
 
 const toMs = value => { const at = Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
+const outputLimit = 8000;
+const bothEnds = text => text.length <= outputLimit ? text : `${text.slice(0, outputLimit / 2)}\n…\n${text.slice(-outputLimit / 2)}`;
 const isAmount = value => typeof value === 'number' && Number.isFinite(value);
 const capital = text => text ? text[0].toUpperCase() + text.slice(1) : '';
 const byStart = (a, b) => (toMs(a.startedAt) ?? Infinity) - (toMs(b.startedAt) ?? Infinity) || Number(a.id) - Number(b.id) || String(a.id).localeCompare(String(b.id));
@@ -107,7 +109,7 @@ export function movesOf(items = [], { now, live }) {
     if (!move.calls.length) move.activity = grouped;
     const failed = item.status === 'failed';
     const interrupting = interrupt.test(String(item.input ?? '').trim()) || interrupt.test(item.title ?? '');
-    move.calls.push({ id: item.id ?? item.key, at, title: item.title || 'Tool call', kind: item.toolKind || 'other', activity, rule, status: item.status ?? null, input: item.input ?? '', output: (item.outputs ?? []).join('\n').slice(0, 8000), paths: item.paths ?? [], failed, interrupting, thought });
+    move.calls.push({ id: item.id ?? item.key, at, title: item.title || 'Tool call', kind: item.toolKind || 'other', activity, rule, status: item.status ?? null, input: item.input ?? '', output: bothEnds((item.outputs ?? []).join('\n')), paths: item.paths ?? [], failed, interrupting, thought });
     move.kinds[item.toolKind || 'other'] = (move.kinds[item.toolKind || 'other'] ?? 0) + 1;
     if (failed) move.failed += 1;
     if (failed || interrupting) move.trouble = true;

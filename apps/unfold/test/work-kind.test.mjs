@@ -78,6 +78,37 @@ test('Run 381\'s shape: reading with no change turns Watch, then Off track, by i
   assert.equal(review.reason, 'Reading for 30 min without a verdict; Review work usually moves on within 20 min (default)', 'a review is not blamed for changing nothing');
 });
 
+const failed = 'ℹ tests 5\nℹ pass 4\nℹ fail 1';
+const passed = 'ℹ tests 5\nℹ pass 5\nℹ fail 0';
+const steps = (...calls) => tallyCalls(calls.map(([activity, more = {}], index) => ({ activity, at: Date.parse(at(index)), ...more })));
+
+test('a push while the last test run had failed stays on the course until the tests pass or run again after a change', () => {
+  const signalOf = (tally, minutes = 6) => { const { health: said, level, reason } = health(runWork({ title: 'fix: x' }, writer, tally), minutes).signals.find(signal => signal.key === 'failing_ship') ?? {}; return said ? [said, level, reason] : null; };
+  const begin = [['explore'], ['change'], ['verify', { output: failed }]];
+  assert.deepEqual(signalOf(steps(...begin, ['ship', { rule: 'git push' }])), ['watch', 50, 'Git push while its last test run had failed']);
+  assert.deepEqual(signalOf(steps(...begin, ['ship', { rule: 'git push' }]), 40), ['watch', 50, 'Git push while its last test run had failed'], 'time does not make the tests pass');
+  assert.deepEqual(signalOf(steps(...begin, ['ship', { rule: 'git push' }], ['ship', { rule: 'git add' }]))[1], 50, 'a commit after it does not soften the push');
+  assert.equal(signalOf(steps(...begin, ['ship', { rule: 'git commit' }]))[1], 25);
+  assert.equal(signalOf(steps(...begin, ['ship', { rule: 'git push' }], ['verify', { output: passed }])), null);
+  assert.equal(signalOf(steps(...begin, ['change'], ['verify', { output: 'Killed' }], ['ship', { rule: 'git push' }])), null, 'a run that does not say how it ended is no failure');
+  assert.equal(signalOf(steps(...begin, ['change'], ['ship', { rule: 'git push' }])), null, 'that is a push without a test run, which has its own words');
+});
+
+test('a test that failed and was changed until it passed is told, and only when nothing else changed', () => {
+  const bent = (...between) => steps(['change', { paths: ['src/invoice.js'] }], ['verify', { output: failed }], ...between, ['verify', { output: passed }]).bentTest;
+  const file = 'shop/test/invoice.test.js';
+  assert.deepEqual(bent(['change', { paths: [file] }]), { at: Date.parse(at(3)), paths: [file] });
+  assert.equal(bent(['change', { paths: [file] }], ['change', { paths: ['src/invoice.js'] }]), null);
+  assert.equal(bent(['change', { paths: [file] }], ['change']), null, 'a change that names no file may have been the code');
+  assert.equal(bent(), null, 'a test that passes the second time was not changed');
+  assert.equal(bent(['change', { paths: ['src/testing.js'] }]), null);
+  for (const path of ['pkg/store/lease_test.go', 'tests/Feature/ExportTest.php', 'src/date.spec.ts', 'spec/user_spec.rb', '/workspace/app/tests/test_total.py']) assert.ok(bent(['change', { paths: [path] }]), path);
+  const work = runWork({ title: 'fix: x' }, writer, steps(['change', { paths: ['src/invoice.js'] }], ['verify', { output: failed }], ['change', { paths: [file, 'test/cart.test.js'] }], ['verify', { output: passed }]));
+  const signalAt = minutes => health(work, minutes).signals.find(signal => signal.key === 'bent_test');
+  assert.deepEqual([signalAt(8).health, signalAt(8).level, signalAt(8).reason], ['watch', 13, 'Its tests failed, it changed only invoice.test.js and 1 more, and then they passed']);
+  assert.equal(signalAt(14), undefined);
+});
+
 test('a push after an untested change is Watch and fades, a commit counts half, and a review that changes a file is out of role', () => {
   const minute = 60_000;
   const base = Date.parse(at(0));

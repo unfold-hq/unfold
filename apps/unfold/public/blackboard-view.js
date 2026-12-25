@@ -188,7 +188,7 @@ export function findingsMarkup(detail) {
   const open = sorted.filter(entry => !isFixed(entry));
   const fixed = sorted.filter(isFixed);
   const lines = entries => `<ul class="work-checklist">${entries.map(findingLine).join('')}</ul>`;
-  const settled = fixed.length ? ui.disclosure({ summary: `Fixed by the agent: ${fixed.length} of ${acting.length}`, plain: true, id: `work-findings-fixed-${detail.item.id}`, body: lines(fixed) }) : '';
+  const settled = fixed.length ? ui.disclosure({ summary: `The agent says it fixed ${fixed.length} of ${acting.length}`, plain: true, id: `work-findings-fixed-${detail.item.id}`, body: lines(fixed) }) : '';
   const list = sorted.length ? `${open.length ? lines(open) : ''}${settled}` : `<p class="meta">${escape('Only the shadow reviewer raised findings.')}</p>`;
   const shadows = all.filter(entry => entry.shadow);
   const fold = shadows.length ? ui.disclosure({ summary: `Shadow reviewer findings (${shadows.length}, recorded, never briefed)`, plain: true, id: `work-findings-shadow-${detail.item.id}`, body: lines(shadows) }) : '';

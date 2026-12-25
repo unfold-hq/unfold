@@ -8,6 +8,9 @@ import { compileShapeRules } from '../cards/playkpi-shape.ts';
 import type { CardRepositorySettings } from '../cards/settings.ts';
 import type { CourseAlertView } from '../run-health/alerts.ts';
 import type { WorkCourse } from '../run-health/course.ts';
+import { problemFloor } from '../../public/core/run-course.js';
+import { watchLevel } from '../../public/core/run-health.js';
+import { deliveries } from '../../public/core/work-kind.js';
 import { lookFirst, type ChangedFile, type LookPoint, type PathRules, type RunRemark } from './look-first.ts';
 
 /** A point with, for every file it names, the address of that file in the pull request's changes. */
@@ -25,6 +28,8 @@ export type LookFirstOptions = { demo: boolean; repositories?: Record<string, Ca
 
 /** A problem of a finished Run counts for the review once it took the Run this far off course, in percent. */
 export const remarkFloor = 50;
+/** Two problems fade from their first second, so a reading rarely finds them at their height: shipping without a test counts while it stays above what a commit alone can reach, a changed test whenever a course lists it. */
+const floors: Readonly<Record<string, number>> = Object.freeze({ order: watchLevel / 2 + 1, bent_test: problemFloor });
 const sampleFiles: readonly ChangedFile[] = Object.freeze([
   { path: 'src/invoices/rounding.ts', status: 'modified' }, { path: 'test/invoice-total.test.ts', status: 'deleted' }, { path: 'AGENTS.md', status: 'modified' },
 ]);
@@ -36,13 +41,29 @@ export function pathRules(repository: CardRepositorySettings | undefined): PathR
   return { test: shape.test, doc: shape.doc, marked: marked.sensitive };
 }
 
-/** What the Runs did that a reviewer should know, oldest first, without what a person already said is fine. */
+const newestWriter = (runs: PloegDetail['runs']) => runs.filter(run => run.writes && run.startedAt).reduce<PloegDetail['runs'][number] | null>((last, run) => !last || Date.parse(run.startedAt!) > Date.parse(last.startedAt!) ? run : last, null);
+/** Whether an agent delivered a change after Ploeg last read the pull request, so that what it read is about the change before. */
+function readBeforeTheRepair(runs: PloegDetail['runs'], pullRequest: FactsPullRequest): boolean {
+  const last = newestWriter(runs);
+  const readAt = pullRequest.changedPaths?.capturedAt;
+  return Boolean(last && readAt && deliveries.has(last.outcome ?? '') && Date.parse(readAt) < Date.parse(last.startedAt!));
+}
+
+/** What a later writing Run settles: how the change was tested before it says nothing about the change as it is now. */
+const aboutTheLastPush = new Set(['failing_ship', 'order']);
+
+/**
+ * What the Runs did that a reviewer should know, oldest first, without what a person already said is fine and without
+ * what no longer holds: tests that failed before a later push that passed, or before a later Run that wrote.
+ */
 export function runRemarks(detail: Pick<PloegDetail, 'runs'>, course: Pick<AlertedCourse, 'runs'> | null): RunRemark[] {
   const runs = new Map(detail.runs.map(run => [run.id, run]));
+  const lastWriter = newestWriter(detail.runs);
+  const holds = (problem: { key: string; open: boolean }, runId: string) => !aboutTheLastPush.has(problem.key) || ((!lastWriter || runId === lastWriter.id) && (problem.open || problem.key === 'order'));
   return (course?.runs ?? []).flatMap(flown => {
     const run = runs.get(flown.runId);
     const fine = new Set((flown.alerts ?? []).filter(alert => alert.verdict === 'fine').map(alert => alert.problem));
-    return run ? flown.problems.filter(problem => problem.peak >= remarkFloor && !fine.has(problem.key)).map(problem => ({ runId: run.id, role: run.role, round: run.round, problem: problem.key, at: problem.peakAt })) : [];
+    return run ? flown.problems.filter(problem => problem.peak >= (floors[problem.key] ?? remarkFloor) && !fine.has(problem.key) && holds(problem, run.id)).map(problem => ({ runId: run.id, role: run.role, round: run.round, problem: problem.key, at: problem.peakAt, ...(problem.reason && { reason: problem.reason }) })) : [];
   });
 }
 
@@ -69,11 +90,12 @@ export class LookFirstService {
     if (demo) return { workItemId, points: linked(lookFirst({ task, files: [...sampleFiles], lines: 60, ci: 'success', remarks: [], rules: pathRules(undefined) }), null), files: sampleFiles.length, truncated: false, headSha: '', capturedAt: null, demo };
     const [facts, course] = await Promise.all([this.source.workItemFacts(workItemId), this.source.course(user, workItemId).catch(error => { this.missed(workItemId, error); return null; })]);
     const pullRequest = commentPullRequest(facts.pullRequests);
-    const files = pullRequest && changedFiles(pullRequest);
+    const old = pullRequest !== null && readBeforeTheRepair(detail.runs, pullRequest);
+    const files = pullRequest && !old ? changedFiles(pullRequest) : null;
     const lines = pullRequest && pullRequest.additions !== null && pullRequest.deletions !== null ? pullRequest.additions + pullRequest.deletions : null;
     const rules = pathRules(pullRequest ? this.options.repositories?.[`${pullRequest.owner}/${pullRequest.repo}`.toLowerCase()] : undefined);
     return {
-      workItemId, points: linked(lookFirst({ task, files, lines, ci: pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course), rules }), pullRequest),
+      workItemId, points: linked(lookFirst({ task, files, lines, ci: old ? '' : pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course), rules }), pullRequest),
       files: files?.length ?? null, truncated: files !== null && pullRequest!.changedPaths!.truncated, headSha: pullRequest?.headSha ?? '', capturedAt: files ? pullRequest!.changedPaths!.capturedAt : null, demo,
     };
   }

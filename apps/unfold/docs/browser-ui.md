@@ -489,6 +489,7 @@ A person who handed work off does not watch it, so a running agent that goes off
 A Work Item that waits for a review or a merge says where to look first, on top of its decision box ([ADR 0082](adrs/0082-a-reviewer-is-told-where-to-look-first.md)). [`src/review/look-first.ts`](../src/review/look-first.ts) decides it on the server, `GET /api/ploeg/work-items/:id/look-first` serves it, and [`core/look-first.js`](../public/core/look-first.js) draws it:
 
 * At most three points, the rest behind **1 more thing to look at**. Each has what it is, what to do and up to three files. A file opens its own place in the pull request's changes; a point about an agent opens that Run's log.
+* **A test failed and the agent changed the test, not the code** names the test file, whatever CI says: a test that was made to agree with the code passes everywhere. While CI reported nothing, a push after a failed test run is named too, or a push without a test run.
 * **The task does not mention it.** marks a change in a place the title and description of the task say nothing about.
 * With nothing to name the part says how many files were looked at and that nothing stands out. While Ploeg does not know the changed files, it says that instead and asks again after a minute.
 * **Before you merge** leaves out an instruction file the points already name.

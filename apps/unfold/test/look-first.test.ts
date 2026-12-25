@@ -62,6 +62,19 @@ test('a push without a test run counts only while CI said nothing', () => {
   for (const ci of ['success', 'failure', 'pending']) assert.deepEqual(look(modified('src/date.ts', tested), { remarks, ci }), [], ci);
 });
 
+test('a push while the tests failed goes before one without a test, and also counts only while CI said nothing', () => {
+  const remarks = [remark('failing_ship', { runId: '8' }), remark('order')];
+  const points = look(modified('src/date.ts', tested), { remarks, ci: '' });
+  assert.deepEqual(points.map(point => [point.kind, point.runId]), [['tests_failed', '8']]);
+  assert.deepEqual(look(modified('src/date.ts', tested), { remarks, ci: 'failure' }), [], 'CI says it already');
+});
+
+test('a failing test that the agent changed until it passed is worth a look, whatever CI says', () => {
+  const [point, ...rest] = look(modified('src/date.ts', tested), { remarks: [remark('bent_test', { reason: 'Its tests failed, it changed only date.test.ts, and then they passed' })], ci: 'success' });
+  assert.deepEqual([point.kind, point.runId, point.paths, rest], ['bent_test', '7', [tested], []]);
+  assert.equal(point.detail, 'Its tests failed, it changed only date.test.ts, and then they passed. Check that it still asks for the right thing.');
+});
+
 test('what an agent did on the way says which Run and when, once per kind, and a crossed tripwire comes first', () => {
   const points = look([{ path: tested, status: 'deleted' }], { remarks: [remark('off_brief'), remark('off_brief', { runId: '8' }), remark('repeat'), remark('tripwire', { runId: '9', role: 'reviewer', round: 2 })] });
   assert.deepEqual(points.map(point => [point.kind, point.runId]), [['tripwire', '9'], ['tests_removed', null], ['off_brief', '7']]);
@@ -81,9 +94,9 @@ test('files nobody knows are never guessed', () => {
 const ann: User = { id: 'ann', name: 'Ann', role: 'viewer' };
 const pullRequest = (extra: object = {}) => ({ forge: 'github', url: 'https://github.com/example/shop/pull/5', state: 'open', openedAt: '2026-12-20T08:00:00Z', firstSeenAt: '2026-12-20T08:00:00Z', number: 5, owner: 'Example', repo: 'shop', headSha: 'abc', additions: 10, deletions: 2, commitStatus: null, changedPaths: { headSha: 'abc', truncated: false, capturedAt: '2026-12-20T09:00:00Z', paths: [{ path: 'src/engine/core.ts', status: 'modified' }, { path: tested, status: 'modified' }] }, ...extra });
 
-function service(pullRequests: object[], course: () => Promise<AlertedCourse> = async () => ({ runs: [] }) as unknown as AlertedCourse) {
+function service(pullRequests: object[], course: () => Promise<AlertedCourse> = async () => ({ runs: [] }) as unknown as AlertedCourse, runs: object[] = [{ id: '7', role: 'implementer', round: 1 }]) {
   const lines: string[] = [];
-  const detail = { item: { id: '42', team: 'bronze', title: 'Make the date readable', description: '' }, runs: [{ id: '7', role: 'implementer', round: 1 }], demo: false } as unknown as PloegDetail;
+  const detail = { item: { id: '42', team: 'bronze', title: 'Make the date readable', description: '' }, runs, demo: false } as unknown as PloegDetail;
   const reader = new LookFirstService({ detail: async () => detail, workItemFacts: async () => ({ pullRequests }) as unknown as WorkItemFacts, course }, { demo: false, repositories: { 'example/shop': { rarity: { sensitivePaths: ['src/engine/**'] } } }, log: line => lines.push(line) });
   return { reader, lines };
 }
@@ -122,6 +135,15 @@ test('the part says so when nothing stands out, when the files are not known and
   assert.match(lookFirstPart({ data: null, error: { message: 'Ploeg did not answer.' } }, { id: '42' }), /Ploeg did not answer/);
 });
 
+test('after a repair the files count as not known until Ploeg has read the pull request again', async () => {
+  const run = (id: string, startedAt: string, extra: object = {}) => ({ id, role: 'builder', round: Number(id), writes: true, startedAt, outcome: Number(id) > 1 ? 'pr_updated' : 'pr_opened', ...extra });
+  const read = async (...runs: object[]) => { const { reader } = service([pullRequest({ commitStatus: { state: 'success' } })], async () => ({ runs: [{ runId: '2', problems: [{ key: 'failing_ship', peak: 50, open: true, peakAt: null }] }] }) as unknown as AlertedCourse, runs); const { files, points } = await reader.read(ann, '42'); return [files, kinds(points)]; };
+  const first = run('1', '2026-12-20T07:00:00Z');
+  assert.deepEqual(await read(first, run('2', '2026-12-20T10:00:00Z')), [null, ['tests_failed']], 'and what CI said was about the change before');
+  assert.deepEqual(await read(first, run('2', '2026-12-20T08:30:00Z')), [2, ['marked']]);
+  assert.deepEqual(await read(first, run('2', '2026-12-20T10:00:00Z', { outcome: 'no_change_needed' })), [2, ['marked']]);
+});
+
 test('a list of files from before the last push, or no pull request at all, counts as not known', async () => {
   assert.equal((await service([pullRequest({ headSha: 'def' })]).reader.read(ann, '42')).files, null);
   assert.deepEqual(await service([]).reader.read(ann, '42'), { workItemId: '42', points: [], files: null, truncated: false, headSha: '', capturedAt: null, demo: false });
@@ -138,6 +160,18 @@ test('a problem counts from fifty percent off course, unless a person said it wa
   const course = { runs: [{ runId: '7', problems: [problem('off_brief', 100), problem('order', 25), problem('tripwire', 50)], alerts: [{ problem: 'off_brief', verdict: 'fine' }] }] } as unknown as AlertedCourse;
   assert.deepEqual(runRemarks({ runs: [{ id: '7', role: 'implementer', round: 1 }] } as unknown as PloegDetail, course), [{ runId: '7', role: 'implementer', round: 1, problem: 'tripwire', at: '2026-12-20T09:00:00Z' }]);
   assert.deepEqual(runRemarks({ runs: [] } as unknown as PloegDetail, null), []);
+});
+
+test('how the last push was tested is about the newest Run that wrote, and a fading problem counts from any reading', () => {
+  const flown = (runId: string, ...problems: [key: string, peak: number, open: boolean][]) => ({ runId, problems: problems.map(([key, peak, open]) => ({ key, peak, open, peakAt: '2026-12-20T09:00:00Z', reason: key })), alerts: [] });
+  const runs = [{ id: '7', role: 'builder', round: 1, writes: true, startedAt: '2026-12-20T09:00:00Z' }, { id: '8', role: 'reviewer', round: 1, writes: false, startedAt: '2026-12-20T09:30:00Z' }, { id: '9', role: 'builder', round: 2, writes: true, startedAt: '2026-12-20T10:00:00Z' }];
+  const told = (...course: unknown[]) => runRemarks({ runs } as unknown as PloegDetail, { runs: course } as unknown as AlertedCourse).map(found => [found.runId, found.problem]);
+  assert.deepEqual(told(flown('7', ['failing_ship', 50, true], ['order', 45, false]), flown('9')), [], 'the repair replaced that push');
+  assert.deepEqual(told(flown('9', ['failing_ship', 50, true])), [['9', 'failing_ship']]);
+  assert.deepEqual(told(flown('9', ['failing_ship', 50, false])), [], 'the tests passed afterwards');
+  assert.deepEqual(told(flown('9', ['order', 45, false])), [['9', 'order']], 'a push fades from its first second');
+  assert.deepEqual(told(flown('9', ['order', 25, false])), [], 'a commit alone is not a push');
+  assert.deepEqual(told(flown('7', ['bent_test', 21, false])), [['7', 'bent_test']], 'the test it changed is still in the change');
 });
 
 test('the demo answers from sample files and refuses another method', async t => {
