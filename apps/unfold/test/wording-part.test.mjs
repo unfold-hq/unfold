@@ -20,6 +20,7 @@ test('an amount reads as money or a percentage, with the thing it belongs to', (
   const html = part([change({ kind: 'amount', name: 'priceCents', of: 'Rye loaf', before: '340', after: '355' }), change({ kind: 'day', name: 'from', after: '2027-02-01' })]);
   assert.match(html, /Rye loaf, price<\/span> <del>.*3,40<\/del>.*<ins>.*3,55<\/ins>/);
   assert.match(html, /from<\/span> <ins>.*1 Feb 2027<\/ins>/);
+  assert.match(part([change({ kind: 'amount', name: 'VAST15', of: 'discountCodes', after: '15' })]), /discount codes, VAST15<\/span>/, 'a code a customer types stays as it is written');
 });
 
 test('what differs from the task says what the task has, and can go back to the agents', () => {
@@ -40,7 +41,7 @@ test('what differs from the task says what the task has, and can go back to the 
   assert.equal(unlikeTheTaskNote(unlike), [
     'This is not what the task says:',
     '- The task says “Fresh for <you>.”, and the change has “Fresh for you all.” (src/texts.js).',
-    '- The change has 15,59 (apple-pie, in src/texts.js), and the task names € 15,95.',
+    '- The change has 15,59 (apple pie, in src/texts.js), and the task names € 15,95.',
     'Make it what the task says, or explain why it has to be different.',
   ].join('\n'));
   const long = unlikeTheTaskNote(Array.from({ length: 13 }, () => change({ after: 'x '.repeat(400), task: { state: 'other', says: 'y '.repeat(400) } })));

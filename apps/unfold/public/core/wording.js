@@ -29,7 +29,8 @@ export function wordDifference(before, after) {
 
 const cents = name => /(?<!per)cents?$/i.test(name);
 const share = name => /(percent|pct)$/i.test(name);
-const spoken = name => name.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase().trim();
+const code = name => /\s/.test(name) || /^(?=.*\d)[A-Z\d]+(?:[-_][A-Z\d]+)*$/.test(name);
+const spoken = name => code(name) ? name.trim() : name.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase().trim();
 
 /** What a number in code means to a reader: cents as money with two decimals, a percentage with its sign. */
 export function amountWords(value, name) {
@@ -40,7 +41,7 @@ export function amountWords(value, name) {
 
 const day = value => namedDate(`${value}T12:00:00`);
 const unit = name => spoken(name).replace(/\s*\b(cents?|percent|pct)$/, '');
-const subject = ({ of, name }) => [of, unit(name)].filter(Boolean).join(', ');
+const subject = ({ of, name }) => [spoken(of), unit(name)].filter(Boolean).join(', ');
 const valueOf = (change, value) => change.kind === 'amount' ? amountWords(value, change.name) : change.kind === 'day' ? day(value) : value;
 
 const gone = text => text ? `<del><span class="sr-only">Old: </span>${escape(text)}</del>` : '';
