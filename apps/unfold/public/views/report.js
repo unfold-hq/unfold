@@ -183,7 +183,7 @@ function includedMarkup(collected, workItemId) {
     collected.requests.length ? row('requests', `${collected.requests.length} recent ${collected.requests.length === 1 ? 'request' : 'requests'}${failedRequests.length ? `, ${failedRequests.length} failed` : ''}`, lastRequest ? `${lastRequest.method} ${lastRequest.path} → ${lastRequest.status ?? 'no answer'} · ${ago(lastRequest.at)}` : '') : '',
   ].join('');
   const always = [...(current?.picture ? [] : ['this page']), ...(workItemId !== undefined ? [`Work Item ${workItemId}`] : []), ...(collected.trail.length > 1 ? [`the last ${collected.trail.length} pages you opened`] : []), 'Unfold version', 'browser', 'window size'];
-  return `<fieldset class="report-included"><legend class="field-label">Sent with it</legend>${rows}<p class="report-always">${icon('info')}<span>Also ${escape(always.join(', ').replace(/, ([^,]*)$/, ' and $1'))}. Never headers, request bodies or text outside the screenshot.</span></p></fieldset>`;
+  return `<div class="report-included" role="group" aria-labelledby="report-included-title"><p class="field-label" id="report-included-title">Sent with it</p>${rows}<p class="report-always">${icon('info')}<span>Also ${escape(always.join(', ').replace(/, ([^,]*)$/, ' and $1'))}. Never headers, request bodies or text outside the screenshot.</span></p></div>`;
 }
 
 function sendButtons(mod) {

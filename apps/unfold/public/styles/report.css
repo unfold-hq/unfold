@@ -10,7 +10,7 @@
   max-height: calc(100dvh - var(--space-6));
 }
 
-.report-dialog > form {
+.report-dialog:not(.is-done) > form {
   height: 100%;
 }
 
@@ -138,7 +138,7 @@
   gap: var(--space-4);
   min-height: 0;
   padding-inline-end: var(--space-1);
-  overflow-y: auto;
+  overflow: hidden auto;
 }
 
 .report-panel .field {
@@ -190,7 +190,6 @@
 .report-pointed {
   color: var(--text);
 }
-
 
 .report-numbered {
   display: grid;
@@ -252,13 +251,6 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-surface-subtle);
-}
-
-.report-included legend {
-  float: left;
-  width: 100%;
-  margin-bottom: var(--space-1);
-  padding: 0;
 }
 
 .report-include {
