@@ -11,7 +11,7 @@ import { GitlabConnections } from './gitlab-connections.ts';
 import { ClaudeRoutines } from './claude-routines.ts';
 import { clickUpRoute, isClickUpRoute } from './clickup-onboarding-http.ts';
 import { HeldTasks } from './held-tasks.ts';
-import { HttpPloegConnectionApi, registeredRepositories } from './ploeg-connection-api.ts';
+import { connectedRepositories, HttpPloegConnectionApi } from './ploeg-connection-api.ts';
 import { ReadinessPrepare } from './readiness-prepare.ts';
 import { Auth, signedInUser, editorCredentialDays, editorLabel, localLoginEnabled, localLoginOff, type EditorRequestView } from './auth.ts';
 import type { Engine } from './engine.ts';
@@ -1558,8 +1558,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               return json(res, 200, sanitize({ ...now, waiting: now.waiting.filter(row => !corrected.has(row.id)), ...await courseAlerts.now(user, now.running) }));
             }
             if (path === '/api/ploeg/connections') {
-              const connections = await ploeg.connections(user, fresh);
-              return json(res, 200, sanitize({ ...connections, registered: await registeredRepositories(user, connections.repositories, targets) }));
+              const { connections, registered } = await connectedRepositories(user, ploeg.connections(user, fresh), targets);
+              return json(res, 200, sanitize({ ...connections, registered }));
             }
             if (path === '/api/ploeg/work-items') return json(res, 200, sanitize(await ploeg.items(user, text(url.searchParams.get('team'), 'Team', 100), url.searchParams.get('state') ?? 'all', url.searchParams.get('cursor') ?? '0', fresh)));
             const card = /^\/api\/ploeg\/work-items\/([^/]+)\/card$/.exec(path);

@@ -1,12 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { PloegConnectionRepository } from '../src/ploeg.ts';
+import { connectedRepositories, type PloegWorkTarget } from '../src/ploeg-connection-api.ts';
 import { repositoryKeyFor } from '../src/project-setup.ts';
+import type { User } from '../src/types.ts';
 import { website, workbench } from './project-setup-support.ts';
+import { testTimeout } from './timeframes.ts';
 
 test('a repository key is its whole path, with a number when another repository has it', () => {
   assert.equal(repositoryKeyFor('Acme/tools/Web Site', new Set()), 'acme-tools-web-site');
   assert.equal(repositoryKeyFor('acme/site', new Set(['acme-site', 'acme-site-2'])), 'acme-site-3');
   assert.equal(repositoryKeyFor('.acme/site.js', new Set()), 'acme-site.js');
+});
+
+test('Ploeg is asked for its repositories and the registered ones at the same time, so a slow forge is waited for once', { timeout: testTimeout(5000) }, async () => {
+  const registered = { key: 'site', source: 'runtime', state: 'active', forge: 'gitlab', repository: 'acme/site', branch: 'main', readiness: 'not_ready', reason: 'AGENTS.md is missing', prepareAvailable: true } as PloegWorkTarget;
+  let answer!: (read: { repositories: PloegConnectionRepository[] }) => void;
+  const reported = new Promise<{ repositories: PloegConnectionRepository[] }>(resolve => { answer = resolve; });
+  const read = await connectedRepositories({ id: 'ada' } as User, reported, async () => { answer({ repositories: [] }); return [registered]; });
+  assert.deepEqual(read.registered.map(repository => repository.key), ['site']);
+  const both = await connectedRepositories({ id: 'ada' } as User, Promise.resolve({ repositories: read.registered }), async () => [registered]);
+  assert.deepEqual(both.registered, [], 'a repository Ploeg already reports is not listed twice');
+  const older = await connectedRepositories({ id: 'ada' } as User, Promise.resolve({ repositories: [] }), async () => { throw new Error('404'); });
+  assert.deepEqual(older.registered, [], 'a Ploeg without registration has none');
 });
 
 test('one request makes a project whose repository and List both work', async t => {

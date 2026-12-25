@@ -4,7 +4,7 @@ import { actionContext } from './action-records.ts';
 import { plainRedactedText } from './redaction.ts';
 import { LinkedSessionError, LinkedSessions, type LinkedHandover, type LinkedSession, type PresentedLinkedSession } from './linked-sessions.ts';
 import { digestSessionLimit, readSessionsCost } from './linked-telemetry.ts';
-import { registeredRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
+import { connectedRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegClientClaim, type PloegConnectionRepository, type PloegRequeued, type PloegState } from './ploeg.ts';
 
 /** The Ploeg calls moving work between a person's own sessions and Ploeg needs. */
@@ -293,9 +293,8 @@ export class LinkedHandoff {
   /** The Teams and ready Work Targets a person can start a Work Item from their own session with, the session's repository preselected when it matches one. */
   async startOptions(user: User, id: string): Promise<{ teams: string[]; targets: { key: string; repository: string; baseBranch: string }[]; suggested: string | null; message: string }> {
     const session = this.owned(user, id, false);
-    const teams = (await this.ploeg.teams(user)).map(team => team.id);
-    const connections = await this.ploeg.connections(user);
-    const { targets, suggested } = admissionTargets([...connections.repositories, ...await registeredRepositories(user, connections.repositories, this.registered)], session.repository);
+    const [teams, { connections, registered }] = await Promise.all([this.ploeg.teams(user).then(teams => teams.map(team => team.id)), connectedRepositories(user, this.ploeg.connections(user), this.registered)]);
+    const { targets, suggested } = admissionTargets([...connections.repositories, ...registered], session.repository);
     const message = !connections.supported ? 'This Ploeg cannot list its repositories, so none can be offered.' : !targets.length ? 'Ploeg has no ready repository to start a Work Item in.' : '';
     return { teams, targets, suggested, message };
   }

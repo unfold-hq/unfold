@@ -942,7 +942,7 @@ function reviewBox(detail, model, plan) {
   const fold = neutralChecksLine(rest.filter(entry => entry.tone === 'neutral' && !decisive(entry)));
   const forge = ui.disclosure({ summary: 'On the forge', id: `work-forge-${item.id}`, body: ui.dl([
     ['Merge', 'Ploeg marks the Work Item Done.'],
-    ['Request changes', 'Ploeg queues a fix Round for the same Team, on the same branch.'],
+    ['Request changes', 'If this Team acts on reviews, an agent starts on the same branch and reads your comments. A comment alone starts nobody.'],
     ['Close without merging', 'The Work Item comes back to you as Needs you.'],
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
