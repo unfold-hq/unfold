@@ -13,7 +13,7 @@ import type { ConnectionSource, SourceBinding, TrackerConnection, TrackerConnect
 import type { AppConfig, User } from './types.ts';
 
 /** What the onboarding needs from the checklist backbone (slice S1) and the spend-cap gate (slice S6). */
-type Steps = { manages(user: User): boolean; admit(user: User, id: StepId, team?: string): Promise<void>; notOptedIn(user: User, step: StepId, code: OptInRefusal): void; optedIn(step: StepId): void; available(user: User, id: StepId, fresh?: boolean): Promise<Availability> };
+type Steps = { manages(user: User): boolean; admit(user: User, id: StepId, team?: string): Promise<void>; notOptedIn(user: User, step: StepId, code: OptInRefusal): void; optedIn(step: StepId): void; available(user: User, id: StepId, fresh?: boolean): Promise<Availability>; unproven?(): ShownRefusal | null };
 type Reads = { connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }> };
 type Pending = { user: string; signIn: string; at: string };
 /** What identifies the signed-in Admin's own ClickUp account: its immutable user ids where Unfold knows them, and the names and email addresses it goes by. */
@@ -89,7 +89,7 @@ export class ClickUpOnboarding {
     const recorded = new Set(this.held().map(connection => connection.ploeg.connection));
     const sources = this.connections.sources();
     return {
-      manage, demo: this.options.demo === true, method: this.method(), guide: this.guide(), steps: { connect, lists, bind }, refused: refused ? shownRefusal(refused) : null,
+      manage, demo: this.options.demo === true, method: this.method(), guide: this.guide(), steps: { connect, lists, bind }, refused: refused ? shownRefusal(refused) : connect && !held?.length ? this.options.steps.unproven?.() ?? null : null,
       connections: this.held().map(connection => {
         const found = held?.find(entry => entry.id === connection.ploeg!.connection);
         return { id: connection.id, account: connection.account ?? '', method: connection.ploeg!.method, setAt: connection.tokenSetAt ?? null, ploeg: found ? { id: found.id, state: found.state, invalidReason: found.invalidReason } : held ? { id: connection.ploeg.connection, state: 'removed', invalidReason: null } : null, sources: sources.filter(source => source.connection === connection.id).map(source => ({ ...source, line: sourceLine(source, manage) })) };

@@ -17,6 +17,7 @@ Your team keeps planning in ClickUp. A task assigned to the right ClickUp user b
 Before you start:
 
 - You are an administrator of the Tenant in Unfold.
+- People sign in to your Unfold with single sign-on, and Unfold can [prove them to Ploeg](../../apps/unfold/docs/operations/live.md#proving-people-to-ploeg). Without that, the page shows the setting that is missing instead of the form.
 - You can invite a member to your ClickUp Workspace. The member Unfold works as takes one seat on a paid plan.
 - The Team that does the work has a spend cap.
 

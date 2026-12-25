@@ -52,6 +52,7 @@ type Steps = {
   available(user: User, id: StepId, fresh?: boolean): Promise<{ served: boolean | null }>;
   notOptedIn(user: User, step: StepId, code: OptInRefusal): void;
   optedIn(step: StepId): void;
+  unproven?(): ShownRefusal | null;
 };
 type Repositories = {
   admitRegistration(user: User, url: string): void;
@@ -269,6 +270,11 @@ export class ForgeConnections {
       if (error.status === 404 && error.code === 'not_found') return { served: false };
       return { refused: shownRefusal(error.code, error.message) };
     }
+  }
+
+  /** Why the page cannot make a first connection, before a person creates a credential for it. */
+  protected unproven(connections: ForgeConnection[]): ShownRefusal | null {
+    return connections.length ? null : this.options.steps.unproven?.() ?? null;
   }
 
   /** The Integration Accounts made from this screen with the state Ploeg reports now, `removed` for one Ploeg no longer holds. */
@@ -496,7 +502,7 @@ export class GithubConnections extends ForgeConnections {
       this.call(user, 'connection-apps').then(data => this.items(data.connectionApps, 50).filter(entry => entry.kind === this.forge.kind).map(entry => ({ id: short(entry.id, 128), slug: short(entry.slug, 100), owner: short(object(entry.owner).login, 100) || null }))).catch(() => []),
       this.secondForge(user),
     ]);
-    return { demo: false, served: { ...served, connect: true }, secondForge, apps, connections: held.connections, ...base, accounts: this.liveAccounts(held.connections) };
+    return { demo: false, served: { ...served, connect: true }, secondForge, apps, connections: held.connections, ...base, refused: this.unproven(held.connections), accounts: this.liveAccounts(held.connections) };
   }
 
   /**

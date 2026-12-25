@@ -152,7 +152,7 @@ export class GitlabConnections extends ForgeConnections {
     if ('unread' in held) return { demo: false, served: { ...served, connect: connect === true ? true : null }, methods, secondForge: null, connections: [], ...base };
     if ('served' in held) return { demo: false, served: { ...served, connect: false }, methods, secondForge: null, connections: [], ...base };
     if ('refused' in held) return { demo: false, served: { ...served, connect: true }, methods, secondForge: null, connections: [], ...base, refused: held.refused };
-    return { demo: false, served: { ...served, connect: true }, methods, secondForge: await this.secondForge(user), connections: held.connections, ...base, accounts: this.liveAccounts(held.connections) };
+    return { demo: false, served: { ...served, connect: true }, methods, secondForge: await this.secondForge(user), connections: held.connections, ...base, refused: this.unproven(held.connections), accounts: this.liveAccounts(held.connections) };
   }
 
   /**

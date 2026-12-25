@@ -135,6 +135,14 @@ test('an installation that lets Unfold connect nothing shows the install value o
   assert.equal((await (await setup(t)).clickup.view(admin)).refused, null);
 });
 
+test('an Unfold that cannot prove who asks says so before anyone makes a ClickUp member and a token', async t => {
+  const { clickup, fake } = await setup(t);
+  fake.answers.set('GET tracker-connections?limit=200', { status: 200, body: { connections: [] } });
+  const { refused } = await clickup.view(admin);
+  assert.equal(refused?.code, 'person_token_required');
+  assert.match(refused!.install!, /ploeg\.personTokens/);
+});
+
 test('the member token goes to Ploeg’s token flow once, and Unfold keeps the connection id and never the token', async t => {
   const { clickup, fake, connections, store, file, changes } = await setup(t);
   const kept = await clickup.connectWithToken(admin, { token: memberToken });

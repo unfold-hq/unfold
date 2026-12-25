@@ -55,7 +55,7 @@ export const installValues: readonly { prerequisite: string; value: string; read
   { prerequisite: 'The Team accepts runtime bindings', value: optInRefusals.bindings_not_accepted.value, read: 'not reported; the binding dry run answers 422 bindings_not_accepted' },
   { prerequisite: 'The installation accepts runtime targets', value: optInRefusals.registration_not_accepted.value, read: 'not reported; the registration dry run answers 422 registration_not_accepted' },
   { prerequisite: 'Unfold’s consumer may do it', value: optInRefusals.permission_required.value, read: 'not reported; Ploeg answers 403 permission_required' },
-  { prerequisite: 'Changes are proven', value: 'attribution: proven with person tokens (audiences or clientIds for Unfold’s consumer), and Unfold’s token exchange', read: 'partly' },
+  { prerequisite: 'Changes are proven', value: 'single sign-on (auth.oidc) and a token exchange (ploeg.personTokens) in Unfold; in Ploeg person tokens, with audiences or clientIds for Unfold’s consumer, and attribution: proven', read: 'partly' },
   { prerequisite: 'The person carries the claims', value: optInRefusals.person_claim_required.value, read: 'not reported; Ploeg answers 403 person_claim_required' },
   { prerequisite: 'A secret store', value: 'Ploeg’s SecretStore: OpenBao or Vault KV, or the Kubernetes Secret adapter with its Role', read: 'not reported yet' },
   { prerequisite: 'Egress', value: 'ploegd may reach api.github.com, github.com and api.clickup.com; Unfold may reach GitHub’s App pages and ClickUp’s API', read: 'not reported; the first probe’s failure names the host' },
@@ -170,6 +170,11 @@ export class Onboarding {
     this.stepLines = options.stepLines;
     this.targets = options.targets ?? (async () => []);
     this.provesPeople = options.provesPeople ?? false;
+  }
+
+  /** Why nobody can connect an account from this Unfold: it has no way to prove to Ploeg who asks. Null when it has one. */
+  unproven(): ShownRefusal | null {
+    return this.provesPeople ? null : { code: 'person_token_required', message: 'Ploeg connects an account only for a person it can prove, and signing in with a password here is not enough.', install: installValues[5].value };
   }
 
   /** Shows the lines `lines` gives for the steps this Ploeg serves, in place of their "Unfold adds its screen" line. */

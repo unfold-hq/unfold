@@ -112,6 +112,13 @@ function assertNowhere(rows: string, output: string, responses: string[]) {
   }
 }
 
+test('Connect GitLab says that Ploeg wants proof of the person before anyone makes a token for nothing', async t => {
+  const { api, cookie } = await live(t);
+  const { refused } = (await request(api.url, '/api/onboarding/gitlab', { cookie })).body;
+  assert.equal(refused.code, 'person_token_required');
+  assert.match(refused.install, /auth\.oidc[\s\S]*ploeg\.personTokens/);
+});
+
 test('an Admin pastes a service account’s token; Ploeg gets it once and Unfold keeps none of it', async t => {
   const output = captureOutput(t);
   const { api, ploeg, cookie } = await live(t);
