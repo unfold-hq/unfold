@@ -14,10 +14,14 @@ const extensions: Readonly<Record<TextSource, RegExp>> = {
 const catalogueFolder = /(^|[/_.-])(i18n|l10n|locales?|lang(uages?)?|translations?|messages|strings)([/_.-]|$)/i;
 const machinePaths = /(^|\/)(package(-lock)?|composer|tsconfig[^/]*|renovate|\.[^/]+)\.(json5?|lock)$|(^|\/)(node_modules|vendor|dist|build|__snapshots__|fixtures?)\/|(^|\/)\.[^/]+\/|\.min\.\w+$|(^|\/)(docker-)?compose[^/]*\.ya?ml$|(^|\/)\.gitlab-ci[^/]*$|openapi|swagger|(^|\/)(pyproject|Cargo)\.toml$/i;
 
-/** How `path` holds what people read, by its name alone. */
-export function textSource(path: string): TextSource | null {
+const phpTemplate = /\.blade\.php$|(^|\/)(views?|templates?|partials?|themes?)\//i;
+const markupInDiff = /^[+ -]\s*<\/?[a-z][\w-]*[\s>/]|\?>/im;
+
+/** How `path` holds what people read, by its name. A `.php` file is a page or a class, and what is seen of it in `diff` tells which. */
+export function textSource(path: string, diff = ''): TextSource | null {
   if (machinePaths.test(path)) return null;
   const found = (Object.keys(extensions) as TextSource[]).find(source => extensions[source].test(path)) ?? null;
+  if (/\.php$/i.test(path) && !phpTemplate.test(path) && !catalogueFolder.test(path) && !markupInDiff.test(diff)) return 'code';
   return found === 'data' && catalogueFolder.test(path) ? 'catalogue' : found;
 }
 
@@ -34,11 +38,25 @@ const query = /^(SELECT|SHOW|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|SET|WITH|PRA
 const words = (value: string) => value.split(/[\s…]+/).filter(word => /\p{L}{2,}|\d/u.test(word));
 const machine = /^[^\s]*$|^(select|insert into|update|delete from|create|alter|drop|with)\b.*\b(from|into|set|table|values|as)\b|\s--?[a-z][\w.-]*(=|\s|$)|\bvar\(--|\(\?[:=!]|\\x|\b\d*\.?\d+m?s ease|^[.#[]|^\w+:\/\/|^[\w-]+\/[\w-]+(;|$)|^[<>{}()=&|]+|=>|\(\)|&&|\|\||^[\w-]+(\s[\w-]*[-:_][\w:-]*)+$/i;
 
+const expression = /^[\w.:\\-]+\(.*[\d,'"…(].*\)$|^!\w+ \[|^--[a-z]|=~|\b(rgba?|hsla?|calc|clamp|url|cubic-bezier|(linear|radial|conic)-gradient)\(|\w->|\w::\w|\s[!=]==?\s|\s[<>]=\s|\w="|(^|\s)! ?[a-z]\w*$|^@\w+\s*[('"]|^\/\*|\*\/$/;
+const declaration = /^\s*((final|abstract|readonly|export|default|public|sealed|static)\s+)*(class|interface|trait|enum)\s+[A-Z]\w*\s*(:\s*\w+\s*|((extends|implements)\s+[\w\\]+(\s*,\s*[\w\\]+)*\s*)*)$/;
+
+const styled = /^(?:[\w[\]&>.-]+:)*!?-?(?:bg|text|font|[pm][xytblrse]?|w|h|min|max|size|gap|space|grid|col|row|flex|inline|items|justify|self|content|place|leading|tracking|border|rounded|shadow|ring|outline|divide|opacity|z|top|left|right|bottom|inset|overflow|object|cursor|select|pointer|animate|duration|ease|delay|transition|scale|rotate|translate|origin|fill|stroke|from|via|to|backdrop|whitespace|break|align|basis|grow|shrink|order|aspect|line|sr|d|btn|fas?|icon|badge|alert|card|nav|navbar|table|form|input|dark)-[\w./[\]%#(),…-]+$/;
+const styledAlone = /^(?:[\w-]+:)*(?:flex|grid|block|inline|hidden|relative|absolute|fixed|sticky|static|container|row|col|card|btn|badge|rounded|border|shadow|ring|outline|transition|truncate|uppercase|lowercase|capitalize|italic|underline|antialiased|group|peer|grow|shrink|active|disabled|table|nav|…)$/;
+
+/** Whether a value is a list of CSS classes: most of its words are ones that lay out a page, and none starts with a capital or ends a sentence. */
+function stylesOnly(value: string): boolean {
+  const parts = value.split(/\s+/);
+  if (parts.some(part => /^\p{Lu}|\p{L}[.,;!?]$/u.test(part))) return false;
+  const known = parts.filter(part => styled.test(part)).length;
+  return known > 0 && (known + parts.filter(part => styledAlone.test(part)).length === parts.length || (known > 1 && known * 2 >= parts.length));
+}
+
 /** Whether a value reads like language: some words of it, or one word with a capital where a word on its own is likely to be shown. */
 function readsAsText(value: string, shown: boolean): boolean {
   const plain = value.trim();
   if (!/\p{L}{2,}/u.test(plain) || plain.length > 2_000) return false;
-  if (words(plain).length > 1) return !machine.test(plain) && !query.test(plain) && !/^[a-z\d-]+(\s[a-z\d]+-[a-z\d-]+)+$/.test(plain);
+  if (words(plain).length > 1) return !machine.test(plain) && !query.test(plain) && !expression.test(plain.replace(/<[^>]*>?/g, '')) && !stylesOnly(plain) && !/^[a-z\d-]+(\s[a-z\d]+-[a-z\d-]+)+$/.test(plain);
   return shown && /^\P{L}*\p{Lu}[\p{Ll}'’-]+\P{L}*$/u.test(plain);
 }
 
@@ -91,16 +109,21 @@ function inCode(line: string): Piece[] {
   });
 }
 
+const arrow = '\u0001';
+
 function inMarkup(line: string): Piece[] {
   const spoken = [...line.matchAll(attributes)].flatMap(([, bound, , double, single]) => bound || /\w\(['"]/.test(double ?? single) ? inCode(double ?? single) : text((double ?? single).replace(templating, gap), '', true));
-  const bare = line.replace(templating, gap).replace(/<[^>]*>/g, '\0').replace(/<[^>]*$/, '\0').replace(/^[^<\0]*="[^\0]*>/, '\0');
+  const bare = line.replace(/[-=]>/g, arrow).replace(templating, gap).replace(/<[^>]*>/g, '\0').replace(/<[^>]*$/, '\0').replace(/^[^<\0]*="[^\0]*>/, '\0').replaceAll(arrow, '->');
   const name = /<\w+ name="([\w.-]+)"/.exec(line)?.[1] ?? '';
   return [...spoken, ...bare.split('\0').flatMap(part => text(part, name, true))];
 }
 
-const looksLikeCode = /[;{}=]|=>|\w\(|,\s*$|\s\/\/\s|^\s*[@$'"`]|^\s*(if|for|else|return|const|let|var|function|public|private)\b/;
+const looksLikeCode = /[;{}=]|=>|\w\(|,\s*$|\s\/\/\s|^\s*[@$'"`?:]|^\s*(if|for|else|return|const|let|var|function|public|private)\b/;
+const brings = /^\s*(import|export)\b.*(['"])[^'"]+\2\s*;?\s*$/;
+const control = /^\s*(@\w+|if|elseif|for|foreach|while|switch)\s*\([^<]*$/;
 function inTemplate(line: string): Piece[] {
-  if (/<\/?[a-z!]/i.test(line) || /\/?>/.test(line) && !/[=-]>/.test(line)) {
+  if (declaration.test(line) || brings.test(line)) return [];
+  if (!control.test(line) && (/<\/?[a-z!]/i.test(line) || /(?<![\s=-])>(?!=)|^\s*\/?>/.test(line))) {
     const quoted = plumbing.test(line) ? [] : [...line.matchAll(/\{\{(.*?)\}\}|\{([^{}]*)\}|<\?(.*?)\?>|<%(.*?)%>/g)].flatMap(([, ...parts]) => inCode(parts.find(part => part !== undefined) ?? ''));
     return [...inMarkup(line), ...quoted];
   }
@@ -161,7 +184,7 @@ const texts: Readonly<Record<TextSource, (line: string) => Piece[]>> = {
   markup: inTemplate,
   catalogue: line => inCatalogue(line, true),
   data: line => inCatalogue(line, false),
-  code: line => /^\s*<\/?[a-z]/i.test(line) ? inMarkup(line) : inCode(line),
+  code: line => /^\s*\|/.test(line) ? [] : /^\s*<\/?[a-z]/i.test(line) ? inMarkup(line) : inCode(line),
 };
 const countsIn = (line: string, source: TextSource) => source === 'code' || source === 'data' || (source === 'markup' && !/<\w/.test(line));
 

@@ -45,6 +45,28 @@ test('what only the machine reads is left out', () => {
   for (const path of ['public/site.css', 'image.png', 'package-lock.json', '.gitlab-ci.yml', 'openapi.yaml']) assert.equal(textSource(path), null, path);
 });
 
+test('CSS classes are no text, also when they stand on their own', () => {
+  const lines = ["+    'baked' => 'inline-flex items-center rounded px-2 bg-green-100 text-green-800',", "+    'sold_out' => 'hidden md:flex text-red-600',", "+    return 'btn btn-primary active';", "+    $classes = $wide ? 'block space-y-[2px]' : 'grid gap-4';"];
+  assert.deepEqual(said([diff('app/Enums/LoafState.php', ...lines)]), []);
+  assert.deepEqual(said([diff('resources/views/loaf.blade.php', "+            ? 'block py-2 border-l-4 border-indigo-400 text-base font-medium'", "+            : 'block py-2 border-l-4 border-transparent text-base hover:text-gray-800';")]), []);
+  assert.deepEqual(said([diff('src/shop.js', "+  hint: 'top-up your card at the counter',", "+  note: 'self-service bread',")]).map(([, , after]) => after), ['top-up your card at the counter', 'self-service bread']);
+});
+
+test('the line that names a class is no text, and what the class says is', () => {
+  const lines = ['+final class BakeLoaf extends Command implements ShouldQueue', '+abstract class Oven', '+enum LoafState: string', '+trait Bakes', '+interface Baker extends Person', '+    Collection $loaves', '+    | Ovens', "+    protected $description = 'Bake the loaves of today';"];
+  assert.deepEqual(said([diff('app/Console/BakeLoaf.php', ...lines)]), [['description', null, 'Bake the loaves of today']]);
+  assert.deepEqual(said([diff('src/Loaf.vue', '+export default class LoafCard extends Card', "+import LoafCard from '@/components/LoafCard.vue'")]), []);
+  assert.deepEqual(said([diff('shop/loaf.php', ' <p>', '-Our class breads', '+Our first class breads', ' </p>')]), [['', 'Our class breads', 'Our first class breads']], 'a PHP page still holds text');
+});
+
+test('a function call is no text, and a text it is given is', () => {
+  const calls = ['+  <div wire:click="bake(1, 2)" x-show="open && ! busy">', '+  <x-link :active="request()->routeIs(\'loaves\')" wire:navigate>', '+  @if (count($loaves) > 0)', '+  if (file.size > 2097152) {', '+  <x-dot :active="$state == App\\LoafState::Baked ? true : false"/>'];
+  assert.deepEqual(said([diff('resources/views/loaves.blade.php', ...calls)]), []);
+  assert.deepEqual(said([diff('src/theme.js', "+  shade: 'rgba(15, 15, 20, 0.55)',", "+  ease: 'cubic-bezier(0.4, 0, 0.2, 1)',", "+  width: 'min(600px, 70vh)',")]), []);
+  assert.deepEqual(said([diff('resources/views/loaves.blade.php', '+  <x-link :href="route(\'loaves\')" :label="__(\'All our loaves\')">Order now (from 9:00)</x-link>')]).map(([, , after]) => after), ['All our loaves', 'Order now (from 9:00)']);
+  assert.deepEqual(said([diff('locale/nl/django.po', '+msgstr "Lees <a href=\"%(url)s\">hoe wij bakken</a>."')]).length, 1, 'a translation keeps its link');
+});
+
 test('a text that only moved is no change, and the same change in more places is one', () => {
   const moved = read([diff('src/a.js', "-  title: 'Our daily bread',"), diff('src/b.js', "+  title: 'Our daily bread',")]);
   assert.deepEqual([moved.changes, moved.otherLines], [[], 2]);
