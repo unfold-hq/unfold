@@ -76,6 +76,17 @@ Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037]
 
 The person's own view of what they handed off is the **Handed off by you** card on Now, read from `GET /api/handoffs` ([Follow the work you handed off](../../../../docs/how-to/follow-handed-off-work.md)).
 
+## Who hears that the work of a project waits
+
+A notice goes to whoever ticked its moment, so work can wait while everybody thinks a colleague hears it. Most of all with tasks from a tracker: nobody started those in Unfold, so nobody hears about them as [work they handed off](#work-a-person-handed-off).
+
+The page of a project therefore says it above its work, to whoever may edit the project, once there is work:
+
+* **Unfold tells you and Sam when work here waits for a person**, or who else does, with the moments that reach nobody: an agent has a question, an agent stops, a pull request is ready for review.
+* **Nobody is told when work here waits**, as a warning with **Set up notifications**.
+
+Somebody counts when their account is on, they may see the work of that Team, they ticked the moment and at least one channel they chose works. When Teams share a project, a moment counts as told only when somebody hears it for each of them. Viewers do not see this, because a viewer can be a client.
+
 ## How delivery behaves
 
 * Every notice is written to an outbox in Unfold's store first, so a restart loses nothing. One trigger occurrence becomes at most one notice per person, channel and target, even when Unfold reads the same Ploeg event twice.
@@ -230,7 +241,7 @@ The link also names the moment, such as `#work/12?notice=question`. Unfold count
 
 ## Personal data
 
-Preferences, the ntfy topic, Web Push subscriptions, the Slack link and Teams workflows are a person's personal data, and **Turn everything off** deletes them after the person confirms it. The Tenant export carries the preferences and the Slack link (workspace and member id); topics, subscriptions, Slack direct-message targets and Teams workflow URLs are secrets and stay out. The VAPID keys, also the pair Unfold made, the ntfy token, the Slack bot token and the Slack signing secret are deployment secrets and are never exported.
+Preferences, the ntfy topic, Web Push subscriptions, the Slack link and Teams workflows are a person's personal data, and **Turn everything off** deletes them after the person confirms it. Colleagues who may edit a project see the name of whoever hears about its work, not on which channel. The Tenant export carries the preferences and the Slack link (workspace and member id); topics, subscriptions, Slack direct-message targets and Teams workflow URLs are secrets and stay out. The VAPID keys, also the pair Unfold made, the ntfy token, the Slack bot token and the Slack signing secret are deployment secrets and are never exported.
 
 ## Slack
 

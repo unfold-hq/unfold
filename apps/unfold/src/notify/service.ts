@@ -95,6 +95,12 @@ export type NotificationsOptions = {
   jobs?: JobWorker;
 };
 
+/** The moments at which work waits for a person, as the person who is told chose them. */
+export const workMoments = ['question', 'needs_you', 'review'] as const satisfies readonly TriggerId[];
+export type WorkMoment = typeof workMoments[number];
+/** Who hears that work waits: `you` for the reader, the names of the `others`, the moments that reach nobody for some of the work, and whether this installation can reach the reader at all. */
+export type WorkAudience = { you: boolean; others: string[]; untold: WorkMoment[]; possible: boolean };
+
 type Recipient = { user: User; preferences: Preferences; channels: Set<string> };
 const reasonOf = (facts: WorkItemFacts | undefined) => facts?.shifts.at(-1)?.closeReason ?? '';
 /** An agent asked a person (Ploeg ADR-0121), or Ploeg asked before the first Run (Ploeg ADR-0123). */
@@ -532,8 +538,32 @@ export class Notifications {
    */
   async platformAudience(user: User): Promise<{ told: number; you: boolean; possible: boolean } | undefined> {
     if (this.options.demo || !this.options.platform || user.role !== 'admin' || !await this.options.enabled(user).catch(() => false)) return undefined;
-    const told = (await this.recipients('platform', entry => entry.role === 'admin')).filter(entry => entry.preferences.channels.some(id => entry.channels.has(id) && this.store.targets(entry.user.id, id).length));
-    return { told: told.length, you: told.some(entry => entry.user.id === user.id), possible: (await this.usable(user)).size > 0 };
+    const told = await this.reached('platform', entry => entry.role === 'admin');
+    return { told: told.length, you: told.some(entry => entry.id === user.id), possible: (await this.usable(user)).size > 0 };
+  }
+
+  /** Everybody a notice of `want` reaches now: they chose the trigger, and a channel they set up works. */
+  private async reached(want: TriggerId, filter: (user: User) => boolean): Promise<User[]> {
+    const chosen = await this.recipients(want, filter);
+    return chosen.filter(({ user, preferences, channels }) => preferences.channels.some(id => channels.has(id) && this.store.targets(user.id, id).length)).map(entry => entry.user);
+  }
+
+  /**
+   * Who hears that work waits for a person, for work that several groups of people can see: each entry of `readers` says
+   * who sees one part of it. Undefined where `user` has no notifications, and in the demo. Somebody who only hears about
+   * work they handed off is not counted.
+   */
+  async workAudience(user: User, readers: readonly ((person: User) => boolean)[]): Promise<WorkAudience | undefined> {
+    if (this.options.demo || !this.options.ploeg || !readers.length || !await this.options.enabled(user).catch(() => false)) return undefined;
+    const told = new Map<string, string>();
+    const untold: WorkMoment[] = [];
+    for (const moment of workMoments) {
+      const people = await this.reached(moment, person => readers.some(reads => reads(person)));
+      for (const person of people) told.set(person.id, person.name);
+      if (readers.some(reads => !people.some(reads))) untold.push(moment);
+    }
+    const you = told.delete(user.id);
+    return { you, others: [...told.values()].sort((one, other) => one.localeCompare(other)), untold, possible: (await this.usable(user)).size > 0 };
   }
 
   /**
