@@ -3,7 +3,7 @@ import { TaskError } from './task-providers/shared.ts';
 import type { ClickUpOnboarding } from './clickup-onboarding.ts';
 import type { User } from './types.ts';
 
-/** One request to Connect ClickUp, as the HTTP server hands it over. `chooser` is `user` with the repositories they maintain, which opens the Lists to someone who is no administrator (system ADR-0071). */
+/** One request to Connect ClickUp, as the HTTP server hands it over. `chooser` is `user` with the repositories they maintain, which opens the Lists to someone who is no administrator. */
 export type ClickUpRequest = { method: string; path: string; user: User; chooser?: () => Promise<User>; signIn: string | undefined; query: URLSearchParams; body: () => Promise<Record<string, unknown>> };
 /** The answer: JSON with a status, or a redirect back to the page after ClickUp's OAuth callback. */
 export type ClickUpAnswer = { status: number; body: unknown } | { redirect: string };

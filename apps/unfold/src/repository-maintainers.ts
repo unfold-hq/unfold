@@ -23,7 +23,7 @@ const originOf = (url: string) => new URL(url).origin;
 const holding = (user: User, urls: string[]): User => ({ ...user, maintains: new Set(urls.map(repositoryKey)) });
 
 /**
- * Asks the forge, as the person themselves, which repositories they maintain there (system ADR-0071). What it says goes
+ * Asks the forge, as the person themselves, which repositories they maintain there. What it says goes
  * on the {@link User} that one request carries, where the check who may connect a repository reads it. A forge is asked
  * only when an administrator connected it from the screen and Ploeg registers repositories for this person, so an
  * installation that keeps `targetRegistration.requireClaims` to administrators keeps all of it with them. An answer is

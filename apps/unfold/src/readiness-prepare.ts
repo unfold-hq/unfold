@@ -73,7 +73,7 @@ export class ReadinessPrepare {
    * then `409 spend_cap_changed` when the cap Unfold reads now is another one, and `409 prepare_unavailable` when
    * Ploeg does not report `prepareAvailable: true`. A repository whose readiness Work Item is live answers that one.
    * With `keys`, the repository keys of `target` as the caller proved them, a Maintainer of it confirms instead of an
-   * Admin (system ADR-0071).
+   * Admin.
    */
   async start(user: User, input: unknown, keys: readonly string[] = []): Promise<{ prepare: PrepareRecord; replayed: boolean }> {
     if (!this.onboarding.connects(user, keys)) throw new PloegError(403, 'forbidden', 'Only an administrator prepares a repository.');

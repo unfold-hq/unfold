@@ -197,7 +197,7 @@ export class Onboarding {
     return this.config.tenancy?.enforce !== true || (user.memberships ?? []).some(held => held.kind === 'tenant' && held.tenant === tenant && held.role === 'admin');
   }
 
-  /** Whether `user` may connect the repositories `keys` names, and the Lists whose work goes there: who {@link manages} may, and a Maintainer of every one of them (system ADR-0071). */
+  /** Whether `user` may connect the repositories `keys` names, and the Lists whose work goes there: who {@link manages} may, and a Maintainer of every one of them. */
   connects(user: User, keys: readonly string[]): boolean {
     return this.manages(user) || connects(user, keys, { tenant: defaultTenant }, this.config.tenancy?.enforce === true);
   }

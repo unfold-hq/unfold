@@ -68,7 +68,7 @@ export function installationValues(settings: Installation): Record<string, unkno
   const namesItsClient = exchange.clientId !== exchange.audience;
   const { claim, admin, operator, viewer } = signIn.groups;
   const administrators = { [claim]: [admin] };
-  /** Unfold lets an operator add only the GitLab repositories GitLab says they maintain (system ADR-0071). */
+  /** Unfold lets an operator add only the GitLab repositories GitLab says they maintain. */
   const whoAddsRepositories = connect.gitlab ? { [claim]: [admin, operator] } : administrators;
   const { pair, gitlab } = ploegSteps;
 

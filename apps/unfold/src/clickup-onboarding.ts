@@ -67,7 +67,7 @@ export class ClickUpOnboarding {
   private get connections(): TrackerConnections { return this.options.connections; }
   private now(): Date { return this.options.now?.() ?? new Date(); }
   private manage(user: User): void { if (!this.options.steps.manages(user)) throw fail(403, 'forbidden', 'Only an administrator connects ClickUp and adds Lists.'); }
-  /** Admits whoever chooses Lists: an administrator, or a Maintainer of these repositories (system ADR-0071). */
+  /** Admits whoever chooses Lists: an administrator, or a Maintainer of these repositories. */
   private admitLists(user: User, keys: readonly string[]): void { if (!this.options.steps.connects(user, keys)) throw fail(403, 'forbidden', 'Only an administrator, or a Maintainer of every repository the work goes to, adds and removes Lists.'); }
 
   /** The member guide of the ClickUp adapter's setup capability, in plain words, ending in the step this installation's method takes. */

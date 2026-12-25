@@ -114,7 +114,7 @@ const listState = (line: ChecklistLine, paused: boolean): ListStanding['state'] 
  * Makes a Client Project and connects it in one go (system ADR-0069): the repository is registered in Ploeg when it
  * is new, the List is bound to the project's Team, and a List whose repository is not ready yet waits on the project
  * until a person links it. Every step runs through the same admission as on its own page, as the person who asked. A
- * Maintainer of the repositories a step touches may take it as an administrator may (system ADR-0071): this is the one
+ * Maintainer of the repositories a step touches may take it as an administrator may: this is the one
  * place that asks the forge whether they are, and each step checks the answer itself.
  */
 export class ProjectSetup {
@@ -147,13 +147,13 @@ export class ProjectSetup {
 
   private keysOf(urls: (string | undefined)[]): string[] { return urls.map(url => url ? repositoryKey(url) : ''); }
 
-  /** `user` with everything they maintain on the forge `kind`, for reading what a connection an administrator made reaches (system ADR-0071). */
+  /** `user` with everything they maintain on the forge `kind`, for reading what a connection an administrator made reaches. */
   async ownOn(user: User, kind: string): Promise<User> {
     const forge = this.options.forges.find(entry => entry.kind === kind);
     return forge && !this.options.steps.manages(user) ? this.options.maintainers.on(user, forge) : user;
   }
 
-  /** `user` with the repositories they maintain among those this installation works with, for choosing a List (system ADR-0071). */
+  /** `user` with the repositories they maintain among those this installation works with, for choosing a List. */
   async ownForLists(user: User): Promise<User> { return this.options.steps.manages(user) ? user : this.ownRepositories(user); }
 
   /** Everything the New project page can offer `user` before a forge or tracker is asked for its repositories or Lists. */

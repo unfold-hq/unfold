@@ -490,7 +490,7 @@ A connection whose token GitLab refuses shows the same form again. The new token
 
 ### Who maintains a repository
 
-An administrator adds any repository and List. Somebody else adds the repositories they maintain on GitLab, and the Lists of projects of which they maintain every repository ([system ADR-0071](../../../../docs/adr/adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md)). Unfold asks GitLab with the account that person linked themselves ([`src/repository-maintainers.ts`](../../src/repository-maintainers.ts)):
+An administrator adds any repository and List. Somebody else adds the repositories they maintain on GitLab, and the Lists of projects of which they maintain every repository. Unfold asks GitLab with the account that person linked themselves ([`src/repository-maintainers.ts`](../../src/repository-maintainers.ts)):
 
 - which projects they maintain, for the list to choose from: `GET /projects?min_access_level=40`, at most the 2,000 newest;
 - their role on one project, when they add it or change what it is connected to: `GET /projects/{path}/members/all/{id}`, which counts a role they have through a group. Access level 40 or higher and an `active` membership is a Maintainer.

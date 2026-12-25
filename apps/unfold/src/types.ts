@@ -24,7 +24,7 @@ export type UserRole = 'admin' | 'operator' | 'viewer';
 /**
  * A signed-in person. `memberships` are the Tenant and Client memberships they hold, checked while `tenancy.enforce`
  * is on (system ADR-0017). `maintains` holds the repositories, by their repository key, that this person was shown to
- * maintain on the forge for the request being answered (system ADR-0071); it is never stored.
+ * maintain on the forge for the request being answered; it is never stored.
  */
 export type User = { id: string; name: string; role: UserRole; memberships?: Membership[]; maintains?: ReadonlySet<string> };
 export type RepositoryAccess = { username: string; password: string };

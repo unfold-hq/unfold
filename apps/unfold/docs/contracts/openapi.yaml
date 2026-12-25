@@ -1854,7 +1854,7 @@ paths:
       tags: [Tasks]
       operationId: readProjectOptions
       summary: 'What a project can be made of'
-      description: 'The forges and trackers people connect from the screen with the accounts that work now, the repositories Ploeg knows, and the Teams with their spend caps. `manage` says whether the person may connect accounts and add any repository and List. Without it each forge says in `you` how the person''s own account there stands, an account is named once that is `linked`, and `yours` marks the repositories they maintain (system ADR-0071).'
+      description: 'The forges and trackers people connect from the screen with the accounts that work now, the repositories Ploeg knows, and the Teams with their spend caps. `manage` says whether the person may connect accounts and add any repository and List. Without it each forge says in `you` how the person''s own account there stands, an account is named once that is `linked`, and `yours` marks the repositories they maintain.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -1870,7 +1870,7 @@ paths:
       tags: [Tasks]
       operationId: setUpClientProject
       summary: 'Make a project and connect it'
-      description: 'Registers the repository in Ploeg when it is new, makes the project and links the List to the Team. It spends nothing. A List whose repository is not ready waits on the project. A refusal before the project exists makes nothing; after it, `problem` says what did not go through and the project keeps the rest. A browser session only. An operator may use repositories Ploeg already knows. An administrator, or a Maintainer of the repository on GitLab, adds a repository or a List (system ADR-0071); 403 `team_forbidden` when a List would send work to a Team that is not theirs.'
+      description: 'Registers the repository in Ploeg when it is new, makes the project and links the List to the Team. It spends nothing. A List whose repository is not ready waits on the project. A refusal before the project exists makes nothing; after it, `problem` says what did not go through and the project keeps the rest. A browser session only. An operator may use repositories Ploeg already knows. An administrator, or a Maintainer of the repository on GitLab, adds a repository or a List; 403 `team_forbidden` when a List would send work to a Team that is not theirs.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -5610,7 +5610,7 @@ paths:
       tags: [Ploeg]
       operationId: listGitlabGrantedProjects
       summary: 'The projects a GitLab connection reaches'
-      description: 'As for GitHub: Ploeg''s `GET /api/v1/operator/forge-connections/{connection}/repositories`, with paths such as `group/subgroup/project`. An administrator gets every project; someone else gets those they maintain on GitLab themselves, read with their own linked account (system ADR-0071), and 403 without one. 409 `link_rejected` or `link_scope` when that account no longer answers for them, 503 `link_unreachable` when GitLab does not.'
+      description: 'As for GitHub: Ploeg''s `GET /api/v1/operator/forge-connections/{connection}/repositories`, with paths such as `group/subgroup/project`. An administrator gets every project; someone else gets those they maintain on GitLab themselves, read with their own linked account, and 403 without one. 409 `link_rejected` or `link_scope` when that account no longer answers for them, 503 `link_unreachable` when GitLab does not.'
       x-unfold-role: operator
       responses:
         '200':

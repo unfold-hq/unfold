@@ -112,7 +112,7 @@ export class TrackerConnections {
     if (user.role !== 'admin') return false;
     return !this.options.enforced || (user.memberships ?? []).some(held => held.kind === 'tenant' && held.tenant === tenant && held.role === 'admin');
   }
-  /** Whether `user` may send a tracker's work to these repositories of `tenant`, or end that: who {@link manages} may, and a Maintainer of every one of them (system ADR-0071). */
+  /** Whether `user` may send a tracker's work to these repositories of `tenant`, or end that: who {@link manages} may, and a Maintainer of every one of them. */
   private sendsWork(user: User, tenant: string, repositoryIds: unknown[]): boolean {
     const held = this.repositoriesOf(tenant);
     return connects(user, repositoryIds.map(id => { const found = held.find(repository => repository.id === id); return found ? repositoryKey(found.url) : ''; }), { tenant }, this.options.enforced);

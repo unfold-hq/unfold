@@ -170,7 +170,7 @@ export class StoredRepositories {
   /**
    * Refuses, before Ploeg is asked anything, a repository Unfold could not store after Ploeg registered it: one the
    * Tenant already has, stored or configured, or one past the limit of repositories added from the screen. An
-   * administrator adds any repository, a Maintainer the ones they maintain (system ADR-0071).
+   * administrator adds any repository, a Maintainer the ones they maintain.
    */
   admitRegistration(user: User, url: string, tenant = defaultTenant): void {
     const { key } = forgeUrl(url);
