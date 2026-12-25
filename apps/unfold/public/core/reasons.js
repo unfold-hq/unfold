@@ -52,7 +52,7 @@ const copy = {
   fix_round_cap_reached: {
     chip: 'Reviewer still wants changes',
     sentence: 'The reviewer still asked for changes when the Team’s fix Rounds ran out.',
-    fix: 'Read the findings. Finish the branch by hand, or sharpen the ticket.',
+    fix: 'Read the findings. Finish the branch by hand, or tell the next attempt what must change, in the ticket or when you press Try again.',
   },
   budget_exhausted_before_fix_round: {
     chip: 'Budget ran out',
@@ -227,7 +227,7 @@ const planVariants = {
   },
   changes_unresolved: {
     sentence: 'Every planned Round ran and the last reviewer still asked for changes. This Team’s plan has no fix Rounds left.',
-    fix: 'Read the reviewer’s findings. Finish the branch by hand, or sharpen the ticket.',
+    fix: 'Read the reviewer’s findings. Finish the branch by hand, or tell the next attempt what must change, in the ticket or when you press Try again.',
   },
 };
 

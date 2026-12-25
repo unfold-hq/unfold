@@ -9,6 +9,7 @@ import { workItemRef, reasonBand, mergeStateView } from './ploeg.js';
 import { taskChip, trackerName } from './core/trackers.js';
 import { blockerNames } from './core/blockers.js';
 import { budgetSentence } from './core/budget-wait.js';
+import { roleWaitOf, roleWaitSentence } from './core/role-wait.js';
 import { heldByTracker, trackerReference } from './core/terms.js';
 import { grafanaTeam } from './core/observability.js';
 import { badge, button, callout, count, disclosure, emptyState, iconButton, kbd, listRow, meter, skeleton, stat, demoNote, ploegUnconfigured } from './core/ui.js';
@@ -261,7 +262,8 @@ function waitingMeta(entry, context, { reason, warning, grouped }) {
   const chips = [];
   if (reason && !grouped) chips.push(chipMarkup({ label: reason.chip, tone: reason.tone, title: `${reason.sentence} ${reason.action}` }));
   const merge = entry.state === 'awaiting_review' ? mergeStateView(entry) : null;
-  if (merge?.key === 'conflicted') chips.push(chipMarkup({ label: 'Merge conflict', tone: 'attention', glyph: 'alert', title: `${merge.title}. ${merge.detail}` }));
+  const blocked = { conflicted: 'Merge conflict', draft: 'Draft' }[merge?.key];
+  if (blocked) chips.push(chipMarkup({ label: blocked, tone: merge.tone, glyph: merge.glyph, title: `${merge.title}. ${merge.detail}` }));
   if (entry.state === 'proposed' && entry.ready === false) chips.push(chipMarkup({ label: 'Needs refinement', tone: 'attention', title: 'Not Ready yet: the brief needs refining before an agent can pick it up.' }));
   if (warning) chips.push(chipMarkup({ label: warning.chip, tone: warning.tone, glyph: warning.glyph, title: warning.sentence, secondary: true }));
   const disagreement = disagreementChip(entry);
@@ -583,7 +585,8 @@ function runningRow(run, context) {
   const facts = joinDots([escape(run.team), run.role ? escape(run.role) : '', run.round ? `Round ${escape(run.round)}` : '', bearingFact(run.bearing), names.length ? `<span title="${escape(models.join(', '))}">${escape(names.join(', '))}</span>` : '']);
   const shift = context.shifts?.get(String(run.workItemId));
   const reserved = shift && !shift.closedAt && amount(shift.reservedUsd) ? shift.reservedUsd : undefined;
-  const spend = meter({ settled: run.observedUsd, reserved, authorized: run.authorizedUsd, demo: context.demo, label: '', size: 'sm', observed: true });
+  const unknown = !context.demo && !amount(run.observedUsd) && amount(run.authorizedUsd);
+  const spend = unknown ? `<span class="meta now-run-cap">${escape(`Cost known when it ends · at most ${format.money(run.authorizedUsd)}`)}</span>` : meter({ settled: run.observedUsd, reserved, authorized: run.authorizedUsd, demo: context.demo, label: '', size: 'sm', observed: true });
   const elapsed = started === null ? '<span class="now-when">Not started</span>' : elapsedTag(started, context.now);
   return `<li><a class="list-row now-run" href="#work/${escape(run.workItemId)}" id="now-row-r-${escape(run.id)}" data-tone="live" data-now-row><span class="list-row-lead"><span class="live-dot" aria-hidden="true"></span></span><div class="list-row-main"><span class="list-row-title">${escape(run.workItemTitle || `Work Item ${run.workItemId}`)}</span><span class="list-row-meta">${facts}</span><div class="now-run-meter">${spend}</div></div><span class="list-row-trail num">${elapsed}</span></a></li>`;
 }
@@ -641,8 +644,9 @@ function queuedRow(entry, context) {
   const leased = entry.state === 'leased';
   const blockedBy = blockerNames(entry);
   const unfunded = blockedBy ? '' : budgetSentence(entry);
-  const what = unfunded ? 'Waiting for budget' : leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : blockedBy ? `Waiting for ${blockedBy}` : 'Waiting for a worker';
-  const why = context.explainsBudget?.has(String(entry.id)) ? `<span class="now-why now-wrap">${escape(unfunded)}</span>` : '';
+  const behind = blockedBy || unfunded ? null : roleWaitOf(entry);
+  const what = unfunded ? 'Waiting for budget' : behind ? `Waiting for the ${behind.role}` : leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : blockedBy ? `Waiting for ${blockedBy}` : 'Waiting for a worker';
+  const why = context.explainsBudget?.has(String(entry.id)) ? `<span class="now-why now-wrap">${escape(unfunded)}</span>` : behind ? `<span class="now-why now-wrap">${escape(roleWaitSentence(entry))}</span>` : '';
   const facts = `${joinDots([`<span class="now-flight-state">${escape(what)}</span>`, escape(entry.team), reference(entry), repository(entry.target)])}${why}`;
   const since = leased ? null : moment(entry.updatedAt) ?? moment(entry.createdAt);
   const trail = since === null ? '' : `<span class="now-when"><span class="now-when-label">Queued </span>${format.timeHtml(since, { now: context.now })}</span>`;

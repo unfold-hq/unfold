@@ -327,9 +327,9 @@ const settings = [
   { hash: 'settings/notifications', label: 'Notifications', icon: 'bell', keywords: 'ntfy web push alerts notify phone quiet hours' },
   { hash: 'settings/environment', label: 'Environment', icon: 'globe', keywords: 'health system configuration checks gateway status' },
   { hash: 'settings/connections', label: 'Connections', icon: 'link', keywords: 'boards repositories webhooks wiring routing tracker forge ploeg connect' },
-  { hash: 'settings/connect-clickup', label: 'Connect ClickUp', icon: 'link', keywords: 'clickup list member token tasks tracker add', admin: true },
-  { hash: 'settings/connections/github', label: 'Connect GitHub', icon: 'link', keywords: 'github app organisation repository install', admin: true },
-  { hash: 'settings/connections/gitlab', label: 'Connect GitLab', icon: 'link', keywords: 'gitlab group project service account repository', admin: true },
+  { hash: 'settings/connect-clickup', label: 'Connect ClickUp', icon: 'link', keywords: 'clickup list member token tasks tracker add', admin: true, connects: 'clickup' },
+  { hash: 'settings/connections/github', label: 'Connect GitHub', icon: 'link', keywords: 'github app organisation repository install', admin: true, connects: 'github' },
+  { hash: 'settings/connections/gitlab', label: 'Connect GitLab', icon: 'link', keywords: 'gitlab group project service account repository', admin: true, connects: 'gitlab' },
   { hash: 'settings/task-setup', label: 'Connect a tracker', icon: 'link', keywords: 'clickup vikunja jira workspace space folder list board pick test connection setup add task source' },
   { hash: 'projects', label: 'Projects', icon: 'folder', keywords: 'project goal brief context files repositories budget client' },
   { hash: 'projects/new', label: 'New project', icon: 'plus', keywords: 'make create project connect repository list code tasks setup', starts: true },
@@ -387,7 +387,7 @@ export function paletteEntries(context) {
     entries.push({ id: `go-${page.id}`, group: 'go', primary: true, label: page.label, keywords: page.keywords, icon: page.icon, keys: page.keys, single: true, count: counted(page, counts), hash: page.id, run: 'go' });
   }
   for (const lane of lanes) entries.push({ id: `go-${lane.hash}`, group: 'go', label: lane.label, parent: 'Work', keywords: lane.keywords, icon: lane.icon, tone: lane.tone, count: counted(lane, counts), hash: lane.hash, run: 'go' });
-  for (const page of settings.filter(page => (!page.admin || context.admin) && (!page.starts || context.canStartWork))) entries.push({ id: `go-${page.hash}`, group: 'go', label: page.label, parent: 'Settings', keywords: page.keywords, icon: page.icon, hash: page.hash, run: 'go' });
+  for (const page of settings.filter(page => (!page.admin || context.admin) && (!page.starts || context.canStartWork) && (!page.connects || !context.connects || context.connects.includes(page.connects)))) entries.push({ id: `go-${page.hash}`, group: 'go', label: page.label, parent: 'Settings', keywords: page.keywords, icon: page.icon, hash: page.hash, run: 'go' });
   const dark = Boolean(context.dark);
   entries.push({ id: 'theme', group: 'commands', primary: true, label: dark ? 'Switch to light theme' : 'Switch to dark theme', keywords: 'theme appearance colour mode dark light', icon: dark ? 'sun' : 'moon', run: 'theme', value: dark ? 'light' : 'dark', restore: true });
   if (context.theme !== 'system') entries.push({ id: 'theme-system', group: 'commands', label: 'Follow the system theme', keywords: 'theme appearance automatic os', icon: 'monitor', run: 'theme', value: 'system', restore: true });
@@ -659,6 +659,7 @@ function paletteContext() {
     reportsShown,
     canCreate: sessionsShown && state.bootstrap?.user?.role !== 'viewer',
     canStartWork: canStartWork(),
+    connects: state.bootstrap?.connects,
     guides: guidesFor(guideContext()).flatMap(group => group.guides),
     admin: state.bootstrap?.user?.role === 'admin',
     demo: state.bootstrap?.mode === 'demo',

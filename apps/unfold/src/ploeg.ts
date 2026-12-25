@@ -6,6 +6,7 @@ import type { AppConfig, User } from './types.ts';
 import { ploegDemo } from './ploeg-demo.ts';
 import { DemoPloegPort } from './ploeg-demo-port.ts';
 import type { PloegContextUpload, PloegPort } from './ploeg-port.ts';
+import { connectKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
 import { takeOverRefusal } from '../public/core/take-over.js';
 import { descriptionMarkdown } from './rich-text.ts';
@@ -31,7 +32,9 @@ export type PloegRoleAgent = { key: string; standard: boolean; qualified: boolea
 export type PloegTeam = { id: string; paused: boolean | null; queueDepth: number; roles: { id: string; queueDepth: number; harness?: string | null; agents?: PloegRoleAgent[] }[]; assignees: string[]; pinnedScopes: string[]; spendCap?: TeamSpendCap | null; prepareCapUsd?: number };
 export type PloegTrackerItems = { items: PloegItem[]; supported: boolean; message?: string };
 export type PloegShift = { id: string; workItemId: string; team: string; branch: string; round: number; budgetUsd: number; spentUsd: number; reservedUsd: number; openedAt: string; closedAt: string | null; closeReason: string };
-export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null; waitingFor?: PloegBlocker[]; premiseCheck?: PloegPremiseCheck | null; /** The Team spend cap that keeps its next Run from starting; absent when no cap does. */ budgetWait?: BudgetWait };
+/** The Runs of one Team and Role that work while another Work Item's Run of that Role waits, the longest working first. */
+export type PloegRoleWait = { role: string; runs: { workItemId: string; title: string; startedAt: string | null }[] };
+export type PloegItem = { id: string; provider: string; externalId: string; revision: string; team: string; state: PloegState; title: string; description: string; url: string; priority: number; attempts: number; infraFailures: number; nextEligibleAt: string | null; createdAt: string; updatedAt: string; target: { forge: string; owner: string; repo: string; baseBranch: string } | null; latestShift: PloegShift | null; lease: { expiresAt: string; renewedAt: string } | null; pullRequest?: PloegPullRequest | null; sourceWorkItemId?: string; createdKind?: string; ready?: boolean; waitingForClient?: PloegClientWait | null; waitingFor?: PloegBlocker[]; premiseCheck?: PloegPremiseCheck | null; /** The Team spend cap that keeps its next Run from starting; absent when no cap does. */ budgetWait?: BudgetWait; /** The Runs of its Team that keep the Role its next Run needs busy; absent when none do. */ roleWait?: PloegRoleWait };
 /** What Ploeg's check before the first Run said (Ploeg ADR-0123): the question for a person (`ask`) or a suggested split (`too_big`). `verdict` is null while no attempt answered. `question` and `reason` are model output about tracker text. */
 export type PloegPremiseCheck = { verdict: string | null; question: string; reason: string; checkedAt: string | null };
 /** A tracker task a Work Item waits for that is not done (Ploeg ADR-0123). `workItemId` is Ploeg's own Work Item for it, or null. `title` is tracker text. */
@@ -47,9 +50,9 @@ export type PloegAdmitted = { id: string; team: string; state: string; shiftId: 
 export type PloegClientClaim = { run: { id: string; workItemId: string; shiftId: string; team: string; role: string; round: number; writes: boolean; actsFor: string }; dispatch: { environmentId: string; ref: string; branch: string; baseBranch: string; repository: { forge: string; owner: string; repo: string }; title: string; reference: string; prompt: string }; credential: { runToken: string; controlToken: string | null; workerId: string | null; deadline: string } };
 /** Whether a Work Item's pull request merges into its base branch, as Ploeg's review poll last confirmed it (Ploeg ADR-0040). */
 export type PloegMergeState = 'clean' | 'conflicted' | 'unknown';
-/** A Work Item's pull request as Ploeg reports it. `mergeState` is null when Ploeg did not report one; `number`, `baseBranch` and `checkedAt` are null when unknown. `mergedAt` is there once it merged. */
+/** A Work Item's pull request as Ploeg reports it. `mergeState` is null when Ploeg did not report one; `number`, `baseBranch` and `checkedAt` are null when unknown. `mergedAt` is there once it merged, and `draft` while the forge lets nobody merge it. */
 /** The pull request Ploeg opened for a Work Item. `agentVerdict` is the verdict of the latest reading Run of its latest Shift, absent when that Run gave none. */
-export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null; mergedAt?: string; agentVerdict?: 'approve' | 'request_changes' | 'inconclusive' };
+export type PloegPullRequest = { url: string; number: number | null; mergeState: PloegMergeState | null; baseBranch: string | null; headSha: string; checkedAt: string | null; draft?: true; mergedAt?: string; agentVerdict?: 'approve' | 'request_changes' | 'inconclusive' };
 /** `askedPerson` marks a Run that ended with a question to a person; Ploeg records its outcome as `no_change_needed`. */
 export type PloegAskingRun = { askedPerson?: true };
 export type PloegRun = { id: string; workItemId: string; shiftId: string | null; team: string; role: string; round: number; writes: boolean; state: 'pending' | 'running' | 'finished'; startedAt: string | null; finishedAt: string | null; expiresAt: string | null; outcome: string | null; summary: string; stuckReason: string; links: string[]; findings: string; verdict: string; problem: string; solution: string; failureReason: string | null; authorizedUsd: number; usage: { inputTokens?: number; outputTokens?: number; costUsd?: number; cacheReadInputTokens?: number; models?: string[] } | null; costStatus: PloegCostStatus; keyAlias: string | null; limits?: PloegRunLimits; harness?: string | null; harnessProfile?: string | null; harnessVersion?: string | null } & PloegAskingRun & PloegBlackboardRun;
@@ -107,7 +110,7 @@ export type PloegNowShift = Pick<PloegShift, 'round' | 'branch' | 'closeReason' 
 /** The combined CI status Ploeg last captured on a pull request's head commit, and each check's state. */
 export type PloegNowCI = { state: string; checks: { context: string; state: string }[] };
 /** A waiting or active Work Item on Now. `ci` is the CI on its pull request's head, read for the first awaiting_review rows only; absent when not read, null when the forge reported none. */
-export type PloegNowItem = Pick<PloegItem, 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest' | 'premiseCheck'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; budgetWait?: BudgetWait } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
+export type PloegNowItem = Pick<PloegItem, 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest' | 'premiseCheck'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; roleWait?: PloegRoleWait; budgetWait?: BudgetWait } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
 /** The question a needs_human row on Now waits on: a typed question to a person, or the stuck reason standing in for one. Read from the detail of the first needs_human rows only. */
 export type PloegNowQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string; beforeStart?: 'ask' | 'too_big' };
 /** The latest Round of a waiting row where a shadow reviewer's verdict differs from the acting reviewers', from the Runs Now already lists (no detail read), so an older disagreement is not shown. Run rows carry no Shift, so Rounds of different Shifts count as one. */
@@ -425,7 +428,7 @@ function pullRequest(value: unknown): PloegPullRequest {
   if (number === 0) throw invalid();
   const mergeState = data.mergeState === undefined ? null : field(data.mergeState, 32);
   const agentVerdict = agentVerdicts.find(entry => entry === data.agentVerdict);
-  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt), ...(data.mergedAt === undefined || data.mergedAt === null ? {} : { mergedAt: timestamp(data.mergedAt) }), ...(agentVerdict ? { agentVerdict } : {}) };
+  return { url: data.url === undefined ? '' : link(data.url), number, mergeState: mergeStates.includes(mergeState as PloegMergeState) ? mergeState as PloegMergeState : null, baseBranch: data.baseBranch === undefined || data.baseBranch === null ? null : field(data.baseBranch, 1024) || null, headSha: optionalText(data.headSha, 128), checkedAt: data.checkedAt === undefined || data.checkedAt === null ? null : timestamp(data.checkedAt), ...(data.draft === true ? { draft: true as const } : {}), ...(data.mergedAt === undefined || data.mergedAt === null ? {} : { mergedAt: timestamp(data.mergedAt) }), ...(agentVerdict ? { agentVerdict } : {}) };
 }
 function provenance(data: Record<string, unknown>): Pick<PloegItem, 'sourceWorkItemId' | 'createdKind' | 'ready'> {
   const source = data.sourceWorkItemId ?? data.source_work_item_id;
@@ -1244,10 +1247,16 @@ function personTokenSettings(raw: unknown, demo: boolean): PersonTokenSettings {
 /** Why a demo-mode Unfold refuses a `ploeg` block that is not `ploeg.demo`: demo mode signs every visitor in as an administrator. */
 export const demoRefusesRealPloeg = 'Demo mode gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use ploeg.demo';
 
+function parseConnects(value: unknown): string[] {
+  const known = connectKinds();
+  if (!Array.isArray(value) || value.some(kind => !known.includes(kind))) throw new Error(`ploeg.connects must list forges and trackers from ${known.join(', ')}`);
+  return known.filter(kind => value.includes(kind));
+}
+
 export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig['ploeg'] {
   if (raw === undefined) return undefined;
   const data = record(raw);
-  if (Object.keys(data).some(key => !['url', 'tokenEnv', 'teams', 'userTeams', 'sharedTeams', 'forgeLogins', 'trackerUrl', 'demo', 'personTokens'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
+  if (Object.keys(data).some(key => !['url', 'tokenEnv', 'teams', 'userTeams', 'sharedTeams', 'connects', 'forgeLogins', 'trackerUrl', 'demo', 'personTokens'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
   if (data.demo !== undefined && (data.demo !== true || mode !== 'demo')) throw new Error('ploeg.demo requires explicit application demo mode');
   if (mode === 'demo' && data.demo !== true) throw new Error(demoRefusesRealPloeg);
   if (mode === 'demo' && data.tokenEnv !== undefined) throw new Error('Demo mode gives every visitor admin; it cannot hold ploeg.tokenEnv, and the demo Ploeg needs no credential. Remove ploeg.tokenEnv, or set mode: live');
@@ -1263,13 +1272,14 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   const sharedTeams = data.sharedTeams === undefined ? undefined : parseTeams(data.sharedTeams);
   const outside = teams && sharedTeams?.find(team => !teams.includes(team));
   if (outside !== undefined) throw new Error(`ploeg.sharedTeams names ${outside}, which is outside ploeg.teams`);
+  const connects = data.connects === undefined ? undefined : parseConnects(data.connects);
   if (data.forgeLogins !== undefined && (!data.forgeLogins || typeof data.forgeLogins !== 'object' || Array.isArray(data.forgeLogins))) throw new Error('ploeg.forgeLogins must map user IDs to forge logins');
   const forgeLogins = data.forgeLogins === undefined ? undefined : data.forgeLogins as Record<string, unknown>;
   if (forgeLogins && (Object.keys(forgeLogins).length > 1000 || Object.entries(forgeLogins).some(([id, login]) => !/^[A-Za-z0-9_-]{1,128}$/.test(id) || typeof login !== 'string' || !forgeLogin.test(login)))) throw new Error('ploeg.forgeLogins must map user IDs to forge logins');
   const trackerUrl = data.trackerUrl === undefined ? undefined : link(data.trackerUrl);
   if (data.trackerUrl !== undefined && !trackerUrl) throw new Error('ploeg.trackerUrl must be an HTTP(S) URL without credentials');
   const personTokens = data.personTokens === undefined ? undefined : personTokenSettings(data.personTokens, Boolean(data.demo));
-  return { url: url.href.replace(/\/+$/, ''), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
+  return { url: url.href.replace(/\/+$/, ''), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
 }
 
 type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean };
@@ -1329,6 +1339,11 @@ class HttpPloegPort implements PloegPort {
 
 const cacheMs = 5000;
 const workItemCacheMs = 2000;
+
+function roleWait(role: string, item: { id: string; team: string }, running: PloegRunRow[]): PloegRoleWait | null {
+  const busy = running.filter(run => run.team === item.team && run.role === role && run.workItemId !== item.id).sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
+  return busy.length ? { role, runs: busy.map(run => ({ workItemId: run.workItemId, title: run.workItemTitle, startedAt: run.startedAt })) } : null;
+}
 
 export class PloegClient {
   private readonly config?: AppConfig['ploeg'];
@@ -1548,7 +1563,7 @@ export class PloegClient {
     this.remember(result.item.id, result.item.title);
     const copy = structuredClone(result);
     const waits = result.item.state === 'queued' || (result.item.state === 'leased' && !result.runs.some(entry => entry.state === 'running'));
-    if (waits) await this.addBudgetWaits(user, [copy.item], fresh);
+    if (waits) await Promise.all([this.addBudgetWaits(user, [copy.item], fresh), this.addRoleWait(user, copy, fresh)]);
     return { ...copy, item: presented(copy.item), demo: this.demo, fetchedAt: new Date().toISOString() };
   }
   /** Reads a Work Item's value stream: its tracker, pull request, CI and deploy timeline from Ploeg's delivery facts. The demo has no such facts and says so. */
@@ -1812,7 +1827,10 @@ export class PloegClient {
     const recent = await capture('recent', () => page('finished'), { runs: [] as PloegRunRow[], more: false });
     const refused = await capture('refused', () => this.refusals(user, fresh), [] as PloegRefusal[]);
     const working = new Set(running.runs.map(entry => entry.workItemId));
-    if (!errors.running) await this.addBudgetWaits(user, active.rows.filter(row => !working.has(row.id)), fresh);
+    if (!errors.running) {
+      const idle = active.rows.filter(row => !working.has(row.id));
+      await Promise.all([this.addBudgetWaits(user, idle, fresh), this.addRoleWaits(user, idle.filter(row => row.state === 'leased'), running.runs, fresh)]);
+    }
     for (const row of waiting.rows) {
       const disagreement = blackboard.disagreementSummary([...running.runs, ...recent.runs].filter(entry => entry.workItemId === row.id));
       if (disagreement && !row.disagreement) row.disagreement = disagreement;
@@ -1954,6 +1972,26 @@ export class PloegClient {
           if (wait) row.budgetWait = wait;
         }
       }));
+    } catch (error) { if (!(error instanceof PloegError)) throw error; }
+  }
+  private async addRoleWait(user: User, view: PloegDetail, fresh: boolean): Promise<void> {
+    const next = view.runs.find(entry => entry.state === 'pending');
+    if (view.item.state !== 'leased' || !next) return;
+    try {
+      const { runs } = await this.runs(user, { team: view.item.team, state: 'running' }, fresh);
+      const wait = roleWait(next.role, view.item, runs);
+      if (wait) view.item.roleWait = wait;
+    } catch (error) { if (!(error instanceof PloegError)) throw error; }
+  }
+  private async addRoleWaits(user: User, idle: PloegNowItem[], running: PloegRunRow[], fresh: boolean): Promise<void> {
+    if (!idle.some(row => running.some(entry => entry.team === row.team))) return;
+    try {
+      const { runs } = await this.runs(user, { state: 'pending' }, fresh);
+      for (const row of idle) {
+        const next = runs.find(entry => entry.workItemId === row.id);
+        const wait = next && roleWait(next.role, row, running);
+        if (wait) row.roleWait = wait;
+      }
     } catch (error) { if (!(error instanceof PloegError)) throw error; }
   }
   private async activeItems(user: User, teams: PloegTeam[], fresh: boolean): Promise<{ rows: PloegNowItem[]; truncated: PloegNowTruncatedState[] }> {

@@ -60,6 +60,24 @@
   border-start-end-radius: calc(var(--radius-md) - 1px);
 }
 
+.insights-short {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.insights-short p {
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+
+.insights-short .skeleton {
+  height: var(--space-4);
+  max-width: 60ch;
+}
+
 .insights-footnote {
   margin: 0;
 }
@@ -172,6 +190,10 @@
 .insights-deliveries .table tbody :is(th, td) {
   height: auto;
   padding-block: var(--space-2);
+}
+
+.insights-deliveries-table .table tbody th {
+  width: 45%;
 }
 
 .insights-delivery-cards {

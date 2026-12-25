@@ -63,6 +63,17 @@ export function checkoutCommand(branch, remote = 'origin', repo = 'repo') {
   return `git fetch ${remote} ${branch} && git worktree add ../${folder} ${branch} && cd ../${folder} && git merge --ff-only ${remote}/${branch}`;
 }
 
+/**
+ * The shell command that brings the worktree `checkoutCommand` made to what an agent pushed since. An agent rebases and
+ * replaces its commits when it corrects them, so a fast-forward fails; this drops the replaced commits, puts a person's
+ * own on top and stops when there are uncommitted edits.
+ */
+export function updateCommand(branch, remote = 'origin', repo = 'repo') {
+  const folder = worktreeFolder(repo, branch);
+  if (!folder || !/^[A-Za-z0-9._-]+$/.test(remote) || remote.startsWith('-')) return '';
+  return `cd ../${folder} && git pull --rebase ${remote} ${branch}`;
+}
+
 /** The `vscode://` link that asks the Unfold extension to check out Work Item `workItemId`, read from the workbench at `origin`. */
 export function checkoutLink(workItemId, origin) {
   const id = String(workItemId ?? '');

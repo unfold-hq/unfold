@@ -5,6 +5,7 @@ import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as sp
 import { auditActor, auditEvent, outcomeOf, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
 import { markdown } from './core/markdown.js';
 import { routingWarning } from './core/reasons.js';
+import { inShort } from './core/in-short.js';
 import { buildHash } from './core/route.js';
 import { sinceLabel } from './now.js';
 import { eventInRange, eventMoment, reachesStart, runInRange, runSpan } from './controls/range-filter.js';
@@ -312,11 +313,11 @@ function openSpendNote(economics, helpers) {
 
 /** The words for each Acceptance kind of `/api/ploeg/deliveries`. */
 export const acceptanceLabels = { merged: 'Merged', approved: 'Approved', silent: 'Accepted by silence', closed_without_acceptance: 'Closed without acceptance', open: 'Open' };
-const deliveriesDemo = '<p class="meta">Demo · no model calls, so there is no Token Charge base or Acceptance to show.</p>';
+const deliveriesDemo = '<p class="meta">Demo · no model calls, so there is no model cost or Acceptance to show.</p>';
 
 /**
  * The Deliveries section's body for the window, from `/api/ploeg/deliveries`: per Work Item its Acceptance kind and
- * date, Token Charge base and unsettled spend. Figures only; the demo shows no amounts.
+ * date, model cost (the base of a Token Charge) and the spend not settled yet. Figures only; the demo shows no amounts.
  */
 export function deliveriesMarkup(view, windowName, demo, helpers) {
   const { escape } = helpers;
@@ -326,14 +327,14 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   if (missing) return `<p class="meta">${escape(missing)}</p>`;
   if (ledger.demo) return deliveriesDemo;
   const { kinds } = ledger.totals;
-  const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), `Token Charge base ${money(ledger.totals.tokenChargeBaseUsd)}`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} unsettled` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
+  const summary = parts(...Object.entries(acceptanceLabels).filter(([kind]) => kinds[kind]).map(([kind, label]) => `${count(kinds[kind] ?? 0)} ${label.toLowerCase()}`), `${money(ledger.totals.tokenChargeBaseUsd)} in model use`, ledger.totals.unsettledRuns ? `${money(ledger.totals.unsettledUsd)} not settled yet` : '', ledger.truncated ? `newest ${count(ledger.scanned)} Work Items only` : '');
   const none = '<span class="subtle">—</span>';
   const when = entry => entry.acceptance.kind === 'open' ? entry.silentDueAt ? escape(`${calendarDate(entry.silentDueAt)} if nobody decides`) : none : entry.acceptance.at ? escape(calendarDate(entry.acceptance.at)) : none;
   const open = entry => {
     if (!entry.unsettled.runs && !entry.unknownRuns) return none;
     return escape(parts(entry.unsettled.runs ? `${money(entry.unsettled.usd)} · ${plural(entry.unsettled.runs, 'Run')}` : '', entry.unknownRuns ? `${plural(entry.unknownRuns, 'Run')} not reported` : ''));
   };
-  const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Token Charge base', true], ['Unsettled', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
+  const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Model cost', true], ['Not settled yet', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
   const rows = ledger.rows.map(entry => ({
     0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a><span class="insights-delivery-ref">${escape(parts(entry.externalRef, entry.team))}</span>`,
     1: escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind)),
@@ -341,10 +342,10 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
     3: escape(money(entry.tokenChargeBaseUsd)),
     4: open(entry),
   }));
-  const cards = ledger.rows.map((entry, index) => `<li class="insights-delivery">${rows[index][0]}<dl><div><dt>${rows[index][1]}</dt><dd>${rows[index][2]}</dd></div><div><dt>Token Charge base</dt><dd class="num">${rows[index][3]}</dd></div>${rows[index][4] === none ? '' : `<div><dt>Unsettled</dt><dd class="num">${rows[index][4]}</dd></div>`}</dl></li>`).join('');
-  const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
+  const cards = ledger.rows.map((entry, index) => `<li class="insights-delivery">${rows[index][0]}<dl><div><dt>${rows[index][1]}</dt><dd>${rows[index][2]}</dd></div><div><dt>Model cost</dt><dd class="num">${rows[index][3]}</dd></div>${rows[index][4] === none ? '' : `<div><dt>Not settled yet</dt><dd class="num">${rows[index][4]}</dd></div>`}</dl></li>`).join('');
+  const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table insights-deliveries-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
   const extra = ledger.calendar.nonWorkingDates.length ? `, less ${plural(ledger.calendar.nonWorkingDates.length, 'configured date')}` : '';
-  const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after the agents' last writing Run; Ploeg records no ready-for-review moment, so that Run stands in for it. Working days are Monday to Friday${extra}. The Token Charge base is the settled cost of every attempt, failed Runs included, before any Markup. These are figures only: nothing is charged, and Credits, the Delivery Fee and invoices are not built.`;
+  const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after an agent last wrote to it. Working days are Monday to Friday${extra}. The model cost covers every attempt, failed ones included, before any Markup. These are figures only: Unfold charges nothing for them.`;
   return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${cards ? `<ul class="insights-delivery-cards">${cards}</ul>` : ''}${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
 }
 
@@ -381,7 +382,7 @@ export function focusCostLink(view, demo, { escape, costExport }, now = Date.now
   const what = `Settled model cost per Run in ${chosen.label} as FinOps FOCUS 1.4, in US$`;
   const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" href="/api/ploeg/cost-export?month=${chosen.id}&amp;format=${format}" download aria-label="${escape(`Download the FOCUS cost of ${chosen.label} as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
   const options = months.map(({ id, label }) => `<option value="${id}"${id === chosen.id ? ' selected' : ''}>${escape(label)}</option>`).join('');
-  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><label class="meta" id="insights-focus-label" for="insights-focus-month">FOCUS cost</label><select id="insights-focus-month">${options}</select>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
+  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><label class="meta" id="insights-focus-label" for="insights-focus-month">Cost per month (FOCUS)</label><select id="insights-focus-month">${options}</select>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
 }
 
 function teamTable({ caption, columns, rows }, { escape }) {
@@ -422,14 +423,16 @@ export function onboardingSection(clocks, helpers, now = Date.now()) {
   return insightsSection('insights-onboarding', 'Onboarding', 'From the first sign-in to a pull request', `<div class="stat-row insights-stats insights-stats-outcomes insights-stats-onboarding">${agent}${task}</div>`, helpers);
 }
 
+const shortHeading = ['In short', 'What the work brought and what it waits for'];
+
 function insightsSkeleton(windowName, switcher, helpers) {
   const tiles = (total, kind) => `<div class="stat-row insights-stats${kind ? ` insights-stats-${kind}` : ''}" aria-hidden="true">${'<div class="stat insights-tile-skeleton"><span class="skeleton insights-skeleton-label"></span><span class="skeleton insights-skeleton-value"></span><span class="skeleton insights-skeleton-detail"></span></div>'.repeat(total)}</div>`;
   const table = rows => `<div class="card insights-table-skeleton" aria-hidden="true">${'<div class="insights-skeleton-row"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>'.repeat(rows)}</div>`;
-  return `<div class="insights" aria-busy="true"><span class="sr-only">Loading…</span>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', tiles(3, 'outcomes'), helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName}`, `${tiles(4)}${table(3)}`, helpers)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', `${tiles(5, 'work')}${table(3)}`, helpers)}</div>`;
+  return `<div class="insights" aria-busy="true"><span class="sr-only">Loading…</span>${insightsSection('insights-short', ...shortHeading, '<div class="card insights-short" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>', helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', tiles(3, 'outcomes'), helpers)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName}`, `${tiles(4)}${table(3)}`, helpers)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', `${tiles(5, 'work')}${table(3)}`, helpers)}</div>`;
 }
 
 /**
- * Insights: the window switch, outcome tiles (merge rate, cost per merged Work Item, clean-merge rate), Run and spend tiles for the
+ * Insights: the window switch, the window in a few sentences, outcome tiles (merge rate, cost per merged Work Item, clean-merge rate), Run and spend tiles for the
  * window, Work Item tiles for right now, and per-Team tables (cards on narrow screens). Stats and tables only, never a
  * chart; glyphs come from `helpers.icon`.
  */
@@ -486,7 +489,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
   const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers, now)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers, now)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {

@@ -35,6 +35,7 @@ import { ConnectionWatch, holdingBack, type BrokenConnection } from './broken-co
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
+import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
 import { CardService, importStatusLine } from './cards/service.ts';
 import { CardStore } from './cards/card-store.ts';
@@ -74,6 +75,7 @@ import { LookFirstService } from './review/service.ts';
 import { RunHealthService } from './run-health/service.ts';
 import { RunJudge, defaultJudgeModels } from './run-health/judge.ts';
 import { ChatDecider } from './decider/decider.ts';
+import { WatchedDecider } from './decider/watch.ts';
 import { TripwireReader } from './tripwire/reader.ts';
 import { TripwireService } from './tripwire/service.ts';
 import { noErrorReports, type ErrorReports } from './error-reports.ts';
@@ -377,6 +379,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     brokenConnections: async user => (await connectionWatch.read(user)).broken.map(entry => repairableBy(user, entry)),
     ...(cards ? { cards: () => importStatusLine(cards.status().import) } : {}),
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
+    reading: admin => decider?.check(admin) ?? null,
   });
   const streams = new Set<ServerResponse>();
   const staticFiles = new StaticFiles(config.publicDir);
@@ -462,7 +465,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const pinnedExpectations = (team: string) => config.judgement?.teams[team]?.expectations ?? null;
   const runHealth = new RunHealthService(store, ploeg, { demo: askDemo, judge: runJudge, judgeEnabled, record: recordWork, expectations: pinnedExpectations });
   const tripwireEnabled = (team: string) => flags.getBooleanValue('runs.tripwire', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
-  const decider = config.decider ? new ChatDecider({ baseUrl: config.decider.baseUrl, model: config.decider.model, name: config.decider.name, key: () => process.env[config.decider!.keyEnv] }) : undefined;
+  const decider = config.decider ? new WatchedDecider(new ChatDecider({ baseUrl: config.decider.baseUrl, model: config.decider.model, name: config.decider.name, key: () => process.env[config.decider!.keyEnv] })) : undefined;
   const tripwireConnected = Boolean(config.ploeg) && !ploeg.isDemo;
   const progressEnabled = (team: string) => flags.getBooleanValue('runs.progress-checks', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
   const tripwire = new TripwireReader(store, ploeg, { decider: tripwireConnected ? decider : undefined, enabled: tripwireEnabled, progress: progressEnabled, demo: askDemo, requestsPerMinute: config.decider?.requestsPerMinute ?? 8, secrets });
@@ -963,6 +966,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           repositories: tenants.repositories(user).map(({ id, name, description, baseBranch, trackerUrl, executionOwner }) => ({ id, name, description, baseBranch, trackerUrl, executionOwner: executionOwner ?? 'interactive' })),
           taskSources: tenants.sources(user).map(source => ({ ...publicTaskSource(source, config.ploeg), needsLink: sourceLinkProvider(source) ?? null })),
           administratorTaskSources: tenants.administratorSources(user),
+          connects: offeredKinds(config),
           trackers: trackerDisplay(),
           teams: config.teams, crews: config.teams, models: config.models,
           runtimes: runtimeKinds.map(id => ({ id, name: id === 'demo' ? 'Demonstration' : id === 'opencode' ? 'OpenCode' : 'Command bridge', available: true })),

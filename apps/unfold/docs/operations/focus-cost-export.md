@@ -18,7 +18,7 @@ Operators and administrators, and the billing systems configured as cost export 
 
 ## Download it from Insights
 
-Open **Insights**. The **Deliveries** section has **FOCUS cost** with two downloads next to **Download CSV**: **CSV** for a spreadsheet and **Parquet** for a data tool such as DuckDB or BigQuery. Choose the calendar month (UTC) in the list before them: this month so far, or one of the twelve before it. Both files hold that month's settled cost per Run, in US$. For another period, one Client, another currency or JSON Lines, use the API.
+Open **Insights**. The **Deliveries** section has **Cost per month (FOCUS)** with two downloads next to **Download CSV**: **CSV** for a spreadsheet and **Parquet** for a data tool such as DuckDB or BigQuery. Choose the calendar month (UTC) in the list before them: this month so far, or one of the twelve before it. Both files hold that month's settled cost per Run, in US$. For another period, one Client, another currency or JSON Lines, use the API.
 
 ## Fetch it from the API
 

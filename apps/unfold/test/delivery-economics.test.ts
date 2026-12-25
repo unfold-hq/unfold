@@ -54,6 +54,22 @@ test('a Work Item counts when its pull request merged at either edge of the wind
   assert.equal(result.scanned, 5);
 });
 
+test('the pace of merged work counts agents that ran side by side once, and as waiting for a person only the time without an open attempt', () => {
+  const minute = 60_000;
+  const shift = (id: string, from: number, to: number | null) => ({ id, workItemId: '8', team: 'bronze', branch: 'ploeg/8', round: 1, budgetUsd: 1, spentUsd: 0, reservedUsd: 0, openedAt: iso(until - from * minute), closedAt: to === null ? null : iso(until - to * minute), closeReason: '' });
+  const ran = (id: string, shiftId: string, from: number, to: number) => run(id, { shiftId, startedAt: iso(until - from * minute), finishedAt: iso(until - to * minute) });
+  const asked = (id: string, mergedAgo: number) => item(id, {
+    runs: [ran('a', '1', 115, 105), ran('b', '1', 110, 100), ran('c', '2', 60, 50)],
+    pullRequests: [pr({ shiftId: '2', mergedAt: iso(until - mergedAgo * minute) })],
+    extra: { shifts: [shift('1', 120, 100), shift('2', 62, 50)] },
+  });
+  assert.deepEqual(measure([asked('8', 10)]).pace, { workItems: 1, agentSeconds: 25 * 60, personSeconds: 78 * 60 });
+  assert.deepEqual(measure([asked('8', 10), asked('9', 0)]).pace, { workItems: 2, agentSeconds: 25 * 60, personSeconds: 83 * 60 }, 'two are measured by the middle between them');
+  assert.deepEqual(measure([item('10')]).pace, { workItems: 0, agentSeconds: null, personSeconds: null }, 'without a recorded attempt nothing is made up');
+  const cut = asked('11', 10);
+  assert.equal(measure([{ ...cut, truncated: { ...cut.truncated, runs: true } }]).pace.workItems, 0, 'a cut list of Runs is not measured');
+});
+
 test('settled spend of every Shift is added, failed Runs included; open and unknown spend is listed apart and never added', () => {
   const result = measure([item('7', {
     runs: [

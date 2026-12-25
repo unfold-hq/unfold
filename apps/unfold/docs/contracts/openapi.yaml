@@ -487,6 +487,7 @@ paths:
                   repositories: { type: array, items: { type: object } }
                   taskSources: { type: array, items: { type: object } }
                   administratorTaskSources: { type: integer, description: 'How many task connections of the person''s own Tenants and Clients only an administrator reads, because Ploeg reads them with the organisation''s tracker account.' }
+                  connects: { type: array, description: 'The forges and trackers this installation lets an administrator connect from the screen: `ploeg.connects`, or all of them when it is left out.', items: { type: string, enum: [github, gitlab, clickup] } }
                   trackers:
                     type: array
                     description: 'Every registered tracker: its provider key, product name, the mark it shows before a non-numeric task id, and whether a task is handed off by assigning the Team''s tracker user.'
@@ -520,7 +521,7 @@ paths:
       tags: [Workbench]
       operationId: getStatus
       summary: 'The Status page'
-      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `ploegContract`, `personProof`, `residency` and, for an administrator, `alerts` when they apply. `detail` and other administrator-only fields are left out for other roles.'
+      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `reading`, `ploegContract`, `personProof`, `residency` and, for an administrator, `alerts` when they apply. `detail` and other administrator-only fields are left out for other roles.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -535,6 +536,18 @@ paths:
                   checks: { type: array, items: { type: object } }
                   tickets: { type: object }
                   brokenConnections: { type: array, items: { $ref: '#/components/schemas/BrokenConnection' } }
+                  reading:
+                    type: object
+                    description: 'Whether the model that reads along with the agents answers. Absent without one, and while it was asked nothing in the last day.'
+                    required: [state, asked, missed, summary, checkedAt]
+                    properties:
+                      state: { type: string, enum: [ok, degraded, down] }
+                      asked: { type: integer, minimum: 0 }
+                      missed: { type: integer, minimum: 0 }
+                      summary: { type: string }
+                      next: { type: string, description: 'Administrators only.' }
+                      detail: { type: string, description: 'Administrators only.' }
+                      checkedAt: { type: string, format: date-time }
                   waiting: { type: array, items: { type: object } }
                   failures: { type: object }
                   notes: { type: array, items: { $ref: '#/components/schemas/StatusNote' } }
@@ -4731,7 +4744,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, window, since, until, merged, settledUsd, costPerMergedUsd, sampleTooSmall, minimumSample, unsettled, unknown, openSpend, openSpendTruncated, cleanMerge, teams, scanned, truncated, runsTruncated}`'
+          description: '`{demo, window, since, until, merged, settledUsd, costPerMergedUsd, sampleTooSmall, minimumSample, unsettled, unknown, openSpend, openSpendTruncated, cleanMerge, pace, teams, scanned, truncated, runsTruncated}`'
           content:
             application/json:
               schema:
@@ -4757,6 +4770,12 @@ paths:
                       merged: { type: integer }
                       closed: { type: integer }
                       rate: { type: [number, 'null'] }
+                  pace:
+                    type: object
+                    properties:
+                      workItems: { type: integer }
+                      agentSeconds: { type: [integer, 'null'] }
+                      personSeconds: { type: [integer, 'null'] }
                   teams: { type: array, items: { type: object } }
                   scanned: { type: integer }
                   truncated: { type: boolean }
@@ -5125,15 +5144,16 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{manage, demo, method, guide, steps, refused, connections, unrecorded}`'
+          description: '`{manage, demo, offered, method, guide, steps, refused, connections, unrecorded}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [manage, demo, method, guide, steps, refused, connections, unrecorded]
+                required: [manage, demo, offered, method, guide, steps, refused, connections, unrecorded]
                 properties:
                   manage: { type: boolean }
                   demo: { type: boolean }
+                  offered: { type: boolean, description: 'Whether this installation lets people connect it from the screen (`ploeg.connects`). The page of one that is not offered and not connected shows no form.' }
                   method: { type: string, enum: [token, oauth] }
                   guide: { type: [object, 'null'], properties: { why: { type: string }, steps: { type: array, items: { type: string } }, docs: { type: string }, tokenLabel: { type: string }, tokenShape: { type: string } } }
                   steps: { type: object, properties: { connect: { type: [boolean, 'null'] }, lists: { type: [boolean, 'null'] }, bind: { type: [boolean, 'null'] } } }
@@ -5561,15 +5581,16 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, served, secondForge, callbackUrl, apps, connections, accounts, repositories}`'
+          description: '`{demo, manage, offered, served, secondForge, callbackUrl, apps, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, served, secondForge, refused, callbackUrl, apps, connections, accounts, repositories]
+                required: [demo, manage, offered, served, secondForge, refused, callbackUrl, apps, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
+                  offered: { type: boolean, description: 'Whether this installation lets people connect it from the screen (`ploeg.connects`). The page of one that is not offered and not connected shows no form.' }
                   served: { type: object, required: [connect, register], properties: { connect: { type: [boolean, 'null'] }, register: { type: [boolean, 'null'] } } }
                   secondForge: { type: [object, 'null'], description: '`unread` when Ploeg''s connections read failed: Unfold then starts no connection.', properties: { forges: { type: array, items: { type: string } }, unread: { type: boolean }, waitsFor: { type: object, properties: { record: { type: string }, release: { type: [string, 'null'] } } } } }
                   refused: { type: [object, 'null'], description: 'Ploeg refused the forge connections read; `install` names the install value when the installation has not opted in.', properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
@@ -5782,15 +5803,16 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
+          description: '`{demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
+                required: [demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
+                  offered: { type: boolean, description: 'Whether this installation lets people connect it from the screen (`ploeg.connects`). The page of one that is not offered and not connected shows no form.' }
                   gitlabUrl: { type: string }
                   instance: { type: string, description: 'The Ploeg instance name Unfold starts GitLab flows on.' }
                   tokenPage: { type: string }

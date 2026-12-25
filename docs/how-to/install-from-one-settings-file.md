@@ -148,7 +148,7 @@ The Team is then one of the choices when you make or edit a project. Its workers
 | Choice | Value | Why |
 | --- | --- | --- |
 | Changes in Ploeg | Proven by the person's own sign-in; name-and-password sign-in is off | Ploeg refuses to connect anything for a person it cannot check |
-| Connecting accounts | On, for the administrators' group only | They do it once, on the screen |
+| Connecting accounts | On, for the administrators' group only. The screens offer only the forges and trackers under `connect` | They do it once, on the screen |
 | Registering repositories and binding Lists | On, for the administrators' group. With GitLab also for whoever is Maintainer of the repository there; Unfold asks GitLab, for which people link their own account with the scope `read_api` | The person who answers for a repository decides whether agents work in it |
 | Credentials people connect | In the namespace `unfold-connections`, or in OpenBao | Ploeg writes them; neither Unfold nor an agent reads them |
 | Spending | One budget per task and one cap per day for each Team | Ploeg starts nothing over it |

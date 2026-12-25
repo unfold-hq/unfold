@@ -403,7 +403,7 @@ test('a needs-you item explains why with Ploeg’s own words, the evidence Runs 
   assert.equal((html.match(/Reviewer still wants changes/g) || []).length, 2, 'once in the status headline and once in the decision box');
   assert.match(html, /“the reviewer kept asking for changes and the fix-round cap was reached; a person is asked to take over”/);
   assert.match(html, /data-action="work-run" data-id="44"/);
-  assert.match(html, /Read the findings\. Finish the branch by hand, or sharpen the ticket\.<\/p><div class="work-step-actions"><a class="button primary" href="https:\/\/forge\.example\.invalid\/example\/order-service\/pulls\/7"[^>]*data-link-out="pr">[^]*Open pull request #7[^]*<button type="button" class="button ghost work-jump" data-action="work-run" data-id="44">Read the reviewer’s findings/, 'the step says which button to press: the pull request first, then the findings');
+  assert.match(html, /Read the findings\. Finish the branch by hand, or tell the next attempt what must change, in the ticket or when you press Try again\.<\/p><div class="work-step-actions"><a class="button primary" href="https:\/\/forge\.example\.invalid\/example\/order-service\/pulls\/7"[^>]*data-link-out="pr">[^]*Open pull request #7[^]*<button type="button" class="button ghost work-jump" data-action="work-run" data-id="44">Read the reviewer’s findings/, 'the step says which button to press: the pull request first, then the findings');
   assert.match(html, /Then assign the task to the Team again in Vikunja\./);
   assert.doesNotMatch(html, /proposed Ploeg work/, 'the page never advertises the roadmap');
   assert.match(html, /<div class="work-sticky-actions" role="group" aria-label="Next step"><a class="button primary"[^>]*>[^]*Open pull request #7/, 'phones carry the same primary action');
@@ -848,6 +848,7 @@ test('the Work Item page offers its branch for checkout, in VS Code or as a git 
   assert.match(dialog, /<h2 id="confirm-title">Check out this branch<\/h2>/);
   assert.match(dialog, /href="vscode:\/\/unfold-hq\.unfold-workbench\/checkout\?workItem=50&amp;origin=https%3A%2F%2Funfold\.example"/);
   assert.match(dialog, /<pre data-private class="work-checkout-command mono">git fetch origin agent\/vik-50 &amp;&amp; git worktree add \.\.\/shop-agent-vik-50 agent\/vik-50 &amp;&amp; cd \.\.\/shop-agent-vik-50 &amp;&amp; git merge --ff-only origin\/agent\/vik-50<\/pre>/);
+  assert.match(dialog, /Checked it out before\?[^<]*<\/p><pre data-private class="work-checkout-command mono">cd \.\.\/shop-agent-vik-50 &amp;&amp; git pull --rebase origin agent\/vik-50<\/pre>/, 'an agent replaces its commits when it corrects them');
   assert.match(dialog, /adds a worktree for the branch beside that clone and opens it in a new window/);
   assert.match(dialog, /data-action="work-copy-command"/);
   assert.match(dialog, /a clone of acme\/shop open in VS Code/);

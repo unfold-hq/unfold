@@ -624,6 +624,12 @@
               "items": { "type": "string", "minLength": 1, "maxLength": 100 },
               "description": "Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead."
             },
+            "connects": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "enum": ["github", "gitlab", "clickup"] },
+              "description": "Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out."
+            },
             "forgeLogins": {
               "type": "object",
               "maxProperties": 1000,

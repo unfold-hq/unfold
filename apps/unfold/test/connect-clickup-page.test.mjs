@@ -90,6 +90,7 @@ test('an installation that cannot connect ClickUp from the screen says who can, 
   assert.match(show({ steps: { connect: null, lists: null, bind: null } }), /could not check whether ClickUp can be connected/);
   assert.match(show({ refused: { code: 'permission_required', message: 'Refused.', install: 'operator.manageConnections: true' } }), /ClickUp cannot be connected from this screen yet/);
   assert.match(show({ demo: true }), /The demo connects nothing/);
+  assert.match(show({ offered: false }), /This installation does not connect ClickUp/);
 });
 
 test('while ClickUp answers, the page says what it waits for and for how long', () => {

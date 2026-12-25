@@ -592,6 +592,15 @@ export function connectNotServed({ name, served, action }) {
   return callout({ tone: 'neutral', title: `${name} cannot be connected from this screen yet`, body: `<p>This installation runs a version that cannot do it. The person who installed Unfold can connect ${escape(name)} in its configuration.</p>`, actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
 }
 
+/**
+ * What a connect page says for a forge or tracker this installation does not let people connect.
+ * @param {{ name: string }} notice
+ * @returns {string}
+ */
+export function connectNotOffered({ name }) {
+  return callout({ tone: 'neutral', title: `This installation does not connect ${name}`, body: '<p>The person who installed Unfold can allow it in the settings.</p>', actions: button({ label: 'Open Connections', href: '#settings/connections', size: 'sm' }) });
+}
+
 /** The one demo disclaimer for Ploeg's illustrative records, on every Ploeg page and Environment. */
 export const demoRecordsText = 'Illustrative records · no model calls, no spend';
 

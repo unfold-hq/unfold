@@ -83,7 +83,7 @@ async function repository(t: TestContext) {
   const fake = join(dir, 'fake-claude.mjs');
   await writeFile(fake, `#!/usr/bin/env node\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(join(dir, 'claude.json'))}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), workItem: process.env.UNFOLD_WORK_ITEM }));\n`);
   await chmod(fake, 0o755);
-  return { dir, clone, fake, yielded, git };
+  return { dir, seed, clone, fake, yielded, git };
 }
 
 test('/unfold:takeover checks the yielded branch out in a worktree and starts claude there with the Work Item and the brief', async t => {
@@ -105,6 +105,30 @@ test('/unfold:takeover checks the yielded branch out in a worktree and starts cl
   assert.equal(launched.argv.length, 1, 'the brief is one argument, never a shell string');
   assert.match(launched.argv[0], /Ploeg's Run stopped at a safe point/);
   assert.deepEqual(server.calls.map(call => `${call.method} ${call.path}`), ['GET /api/ploeg/work-items/184/take-over', 'GET /api/ploeg/work-items/184/take-over']);
+});
+
+test('/unfold:takeover brings an earlier worktree to what the agent replaced since, unless a person committed there', async t => {
+  const repo = await repository(t);
+  const server = await unfold(t, () => status('taken_over', repo.yielded));
+  const env = { ...process.env, UNFOLD_URL: server.url, UNFOLD_TOKEN: 'vle_test', UNFOLD_CLAUDE_BIN: repo.fake, UNFOLD_TAKEOVER_LAUNCH: 'print' };
+  const takeOver = () => run(process.execPath, [script, 'takeover', '184'], { cwd: repo.clone, env });
+  const replace = async (text: string) => {
+    await writeFile(join(repo.seed, 'rounding.txt'), text);
+    repo.git(repo.seed, 'commit', '-q', '-a', '--amend', '-m', 'wip: corrected');
+    repo.git(repo.seed, 'push', '-q', '-f', 'origin', branch);
+    return repo.git(repo.seed, 'rev-parse', 'HEAD');
+  };
+  const worktree = join(repo.clone, '.claude', 'worktrees', 'unfold-184');
+  await takeOver();
+  const corrected = await replace('corrected\n');
+  assert.match((await takeOver()).stdout, new RegExp(`checked out at ${corrected.slice(0, 12)}`));
+  assert.equal(repo.git(worktree, 'rev-parse', 'HEAD'), corrected);
+
+  repo.git(worktree, 'commit', '-q', '--allow-empty', '-m', 'my own commit');
+  const mine = repo.git(worktree, 'rev-parse', 'HEAD');
+  await replace('corrected twice\n');
+  assert.match((await takeOver()).stdout, /has commits or edits that origin\/agent\/vik-2372 lacks, so it stays as it is/);
+  assert.equal(repo.git(worktree, 'rev-parse', 'HEAD'), mine);
 });
 
 test('/unfold:takeover checks nothing out before the Run stopped or outside a clone of the repository', async t => {

@@ -230,7 +230,7 @@ test('Insights leads with the merge rate over all time, then cost per merged Wor
   const team = (name, done, withdrawn) => ({ ...summary('7d').teams[0], team: name, workItems: { ...summary('7d').teams[0].workItems, done, withdrawn } });
   const teams = [team('bronze', 18, 23), team('silver', 0, 0)];
   const html = live(teams, { economics: economics() });
-  assert.match(html, /<h2 class="section-title" id="insights-outcomes-title">Outcomes<\/h2>[\s\S]*data-action="ploeg-window"[\s\S]*<h2 class="section-title" id="insights-runs-title">/, 'the outcomes lead and carry the window switch');
+  assert.match(html, /<h2 class="section-title" id="insights-short-title">In short<\/h2>[\s\S]*data-action="ploeg-window"[\s\S]*<h2 class="section-title" id="insights-outcomes-title">Outcomes<\/h2>[\s\S]*<h2 class="section-title" id="insights-runs-title">/, 'a few sentences lead and carry the window switch, and the outcomes follow');
   assert.match(html, /Merge rate<\/span>[\s\S]*Cost per merged Work Item<\/span>[\s\S]*Clean-merge rate<\/span>/, 'the clean-merge rate sits beside the cost');
   assert.match(tileOf(html, 'Merge rate'), /^<a class="stat" href="#work\?lane=closed">[\s\S]*<strong class="stat-value">44%<\/strong><span class="stat-detail">18 Done of 41 closed · all time<\/span>/);
   assert.match(tileOf(html, 'Cost per merged Work Item'), /<strong class="stat-value">US\$\s1,25<\/strong><span class="stat-detail">24 merged · US\$\s30,00 settled<\/span>/);
@@ -601,7 +601,7 @@ test('the infrastructure step is said once per Work Item, naming each failure wh
   assert.equal([...html.matchAll(/<span class="runs-note" data-tone="severe">Infrastructure stopped the Run<\/span>/g)].length, 2, 'each failed row and card keeps its short label');
 });
 
-test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled spend, and the demo shows no amounts', () => {
+test('Insights lists Deliveries with Acceptance, model cost and what is not settled yet, and the demo shows no amounts', () => {
   const deliveries = {
     demo: false, window: '30d', scanned: 3, truncated: false,
     calendar: { workingDays: 'monday-friday', nonWorkingDates: ['2026-12-25'], silentAfterWorkingDays: 10, timeZone: 'UTC' },
@@ -617,9 +617,10 @@ test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled
   assert.match(html, /<td>Merged<\/td><td>05-10-2026<\/td><td class="num">US\$\s1,25<\/td><td class="num"><span class="subtle">—<\/span><\/td>/);
   assert.match(html, /<td>Accepted by silence<\/td><td>17-10-2026<\/td><td class="num">US\$\s2,25<\/td><td class="num">1 Run not reported<\/td>/);
   assert.match(html, /<td>Open<\/td><td>10-11-2026 if nobody decides<\/td><td class="num">US\$\s0,00<\/td><td class="num">US\$\s0,20 · 1 Run<\/td>/);
-  assert.match(html, /1 merged · 1 accepted by silence · 1 open · Token Charge base US\$\s3,50 · US\$\s0,20 unsettled/);
+  assert.match(html, /1 merged · 1 accepted by silence · 1 open · US\$\s3,50 in model use · US\$\s0,20 not settled yet/);
   assert.match(html, /Monday to Friday, less 1 configured date\./);
-  assert.match(html, /nothing is charged, and Credits, the Delivery Fee and invoices are not built/);
+  assert.doesNotMatch(html, /Token Charge/, 'the billing word stays in the glossary and the CSV');
+  assert.match(html, /covers every attempt, failed ones included, before any Markup\. These are figures only: Unfold charges nothing for them\./);
   assert.doesNotMatch(html, /<svg|<canvas|role="region"/);
   assert.match(deliveriesCsvLink({ deliveries }, '30d', false, helpers), /href="\/api\/ploeg\/deliveries\?window=30d&amp;format=csv" download>Download CSV</);
   const demo = deliveriesMarkup({ deliveries: { demo: true, window: '30d' } }, '30 days', true, helpers);
@@ -628,7 +629,7 @@ test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled
   assert.equal(deliveriesCsvLink({ deliveries: { demo: true } }, '30d', true, helpers), '');
   const january = Date.parse('2027-01-04T09:00:00Z');
   const focus = focusCostLink({ deliveries }, false, { ...helpers, costExport: true }, january);
-  assert.match(focus, /role="group" aria-labelledby="insights-focus-label"><label class="meta" id="insights-focus-label" for="insights-focus-month">FOCUS cost</);
+  assert.match(focus, /role="group" aria-labelledby="insights-focus-label"><label class="meta" id="insights-focus-label" for="insights-focus-month">Cost per month \(FOCUS\)</);
   assert.match(focus, /<select id="insights-focus-month"><option value="2027-01" selected>January 2027, so far<\/option><option value="2026-12">December 2026<\/option>/);
   assert.match(focus, /<option value="2026-01">January 2026<\/option><\/select>/, 'the same month a year ago is the last one offered');
   assert.match(focus, /href="\/api\/ploeg\/cost-export\?month=2027-01&amp;format=csv" download aria-label="Download the FOCUS cost of January 2027, so far as CSV" title="[^"]*FinOps FOCUS 1\.4[^"]*">CSV</);

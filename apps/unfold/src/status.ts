@@ -9,6 +9,7 @@ import type { PersonProofStatus } from './person-proof.ts';
 import { residencyReport, type Residency } from './residency.ts';
 import type { TicketStarts, TicketStartState } from './ticket-starts.ts';
 import type { BrokenConnection } from './broken-connections.ts';
+import type { ReadingCheck } from './decider/watch.ts';
 
 export type CheckState = 'ok' | 'degraded' | 'down' | 'idle' | 'not_used';
 /** One check of the Status page. `detail` and `next`, what to look at to repair it, are for administrators only. */
@@ -24,6 +25,8 @@ export type StatusReport = {
   tickets?: TicketStarts;
   /** The forges and trackers that stopped working until a person connects them again, with the page that repairs each for a reader who may; absent while none did. */
   brokenConnections?: BrokenConnection[];
+  /** Whether the model that reads along with the agents answers; absent without one, or while it was asked nothing in the last day. */
+  reading?: ReadingCheck;
   startLimitSeconds?: number;
   waiting: WaitingSession[];
   failures: { since: string; total: number; causes: FailureCause[] };
@@ -43,7 +46,7 @@ export function ploegProbeFailure(error: unknown): PloegProbe {
   if (error.code === 'ploeg_credential' || error.code === 'ploeg_credential_refused') return 'credential';
   return error.status === 403 ? 'ok' : 'down';
 }
-export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; cards?(): string | null; contract?(): PloegCompatibility };
+export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; cards?(): string | null; contract?(): PloegCompatibility; reading?(admin: boolean): ReadingCheck | null };
 
 const hour = 3_600_000;
 export const failureWindowMs = 24 * hour;
@@ -106,12 +109,13 @@ export class StatusBoard {
     const [tickets, broken] = ploeg.state === 'ok'
       ? await Promise.all([this.probes.tickets?.(user).catch(() => null) ?? null, this.probes.brokenConnections?.(user).catch(() => []) ?? []])
       : [null, []];
+    const reading = this.probes.reading?.(admin) ?? null;
     const checks = [ploeg, gateway, this.workspaceCheck(waits, failed, admin, now)];
     const backend = this.config.runtime.backend;
     const startLimitMs = backend === 'kubernetes' ? this.config.kubernetes?.provisionTimeoutMs ?? 180_000 : backend === 'docker' ? this.config.docker?.provisionTimeoutMs ?? 180_000 : undefined;
     const notes = this.store.statusNotes(new Date(now.getTime() - resolvedNoteWindowMs).toISOString());
     const noted = notes.filter(note => !note.resolvedAt).reduce((worst, note) => Math.max(worst, note.severity === 'outage' ? 2 : note.severity === 'degraded' ? 1 : 0), 0);
-    const worst = Math.max(noted, tickets ? rank[tickets.state] : 0, broken.length ? rank.degraded : 0, ...checks.map(check => rank[check.state]));
+    const worst = Math.max(noted, tickets ? rank[tickets.state] : 0, broken.length ? rank.degraded : 0, reading && reading.state !== 'ok' ? rank.degraded : 0, ...checks.map(check => rank[check.state]));
     const causes = new Map<FailureCategory, FailureCause>();
     for (const session of failed) {
       const category = session.failure!.category;
@@ -127,6 +131,7 @@ export class StatusBoard {
       checks,
       ...(tickets ? { tickets } : {}),
       ...(broken.length ? { brokenConnections: broken } : {}),
+      ...(reading ? { reading } : {}),
       ...(this.config.mode !== 'demo' && startLimitMs ? { startLimitSeconds: Math.round(startLimitMs / 1000) } : {}),
       waiting: waits.map(wait => visible(wait.sessionId)
         ? { sessionId: wait.sessionId, title: titles.get(wait.sessionId)?.title, own: titles.get(wait.sessionId)?.owner === user.id, phase: wait.phase, since: wait.since, ...(admin && wait.reason ? { reason: wait.reason } : {}) }
