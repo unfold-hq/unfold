@@ -46,6 +46,7 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
   ['GET', /^\/api\/linked-sessions$/],
   ['GET', /^\/api\/linked-sessions\/digest$/],
   ['GET', /^\/api\/me\/usage$/],
+  ['GET', /^\/api\/reports(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/],
   ['GET', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}$/],
   ['POST', /^\/api\/linked-sessions\/[A-Za-z0-9_-]{8,128}\/messages$/],
   ['GET', /^\/api\/linked-permissions$/],

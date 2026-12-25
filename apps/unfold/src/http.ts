@@ -726,6 +726,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         if (method === 'POST' && path === '/api/reports/seen') { reports.seen(user); return json(res, 200, { updates: 0 }); }
         if (method === 'GET' && path === '/api/reports/similar') return json(res, 200, { reports: reports.similar(user, (url.searchParams.get('q') ?? '').slice(0, 4000), url.searchParams.get('route')?.slice(0, 200) || undefined) });
+        const ownReport = /^\/api\/reports\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
+        if (method === 'GET' && ownReport) {
+          try { return json(res, 200, { report: reports.detail(user, ownReport[1]) }); }
+          catch (error) { if (error instanceof ReportError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
+        }
         const reportReply = /^\/api\/reports\/([^/]+)\/replies$/.exec(path);
         if (method === 'POST' && reportReply) {
           try { return json(res, 201, { report: await reports.reply(user, reportReply[1], (await body(req)).text) }); }

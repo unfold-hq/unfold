@@ -51,6 +51,10 @@ export async function run({ page, app, assert, screenshot }) {
   assert.match(await first.textContent(), /Fixed by acme\/unfold#351 · live in 0\.4\.0-rc\.75 · 2 other people hit this too/);
   assert.match(await first.textContent(), /the gate ignored a second click/);
   assert.equal(await mine.locator('.report-follow.is-new').count(), 2, 'both reports show as new the first time');
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { document.documentElement.dataset.copied = text; }; });
+  await first.getByRole('button', { name: 'Copy for Claude Code' }).click();
+  await first.getByRole('button', { name: 'Copied' }).waitFor();
+  assert.match(await page.evaluate(() => document.documentElement.dataset.copied), /^Read my Unfold report “Approve does nothing on the delivery gate” with the unfold_get_report tool \(id [0-9a-f-]{36}\)\./);
   await screenshot('report-follow-mine');
   await page.waitForFunction(() => document.querySelector('.app-topbar [data-report-signal]')?.hidden === true);
   assert(seen, 'opening Your reports marks them seen');
