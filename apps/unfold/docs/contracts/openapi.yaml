@@ -961,7 +961,7 @@ paths:
       tags: [Workbench]
       operationId: listReportInbox
       summary: 'Every report no tracker holds, for administrators'
-      description: 'The reports kept because no tracker is set up, the ones the tracker kept refusing for a day, and the ones that became work. The longest wait for an answer comes first, at most 100. Asks Ploeg how far their Work Items are, waiting at most 2.5 seconds.'
+      description: 'The reports kept because no tracker is set up, the ones the tracker refused for good, and the ones that became work. The longest wait for an answer comes first, at most 100. Asks Ploeg how far their Work Items are, waiting at most 2.5 seconds.'
       x-unfold-role: admin
       responses:
         '200':
@@ -10602,7 +10602,7 @@ components:
       properties:
         id: { type: string }
         title: { type: string }
-        status: { type: string, enum: [kept, failed], description: '`failed`: the tracker refused it for a day; `refusal` says why.' }
+        status: { type: string, enum: [kept, failed], description: '`failed`: the tracker did not take it; `refusal` says why. Unfold tries for a day, for an hour when the tracker refuses the token or the project, and not again when the repository is archived.' }
         kind: { type: string, enum: [broken, confusing, idea] }
         impact: { type: string, enum: [blocks, slows, minor] }
         createdAt: { type: string, format: date-time }

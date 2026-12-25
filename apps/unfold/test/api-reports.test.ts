@@ -125,6 +125,36 @@ test('a report is filed as a Vikunja task with its files attached and its addres
   assert(vikunja.calls.filter(call => call.path.endsWith('/attachments')).every(call => call.body.includes('name="files"')), 'Vikunja receives each file in the files field');
 });
 
+test('a report for an archived repository goes to the administrators at once, with the reason, and can be sent again; a refused token is tried for an hour', async t => {
+  let answer: { status: number; body: unknown } | undefined = { status: 423, body: { message: '<Repository 1:acme/unfold> is archived' } };
+  const forgejo = await tracker(call => call.method === 'POST' && call.path.endsWith('/issues') && answer ? answer : filedForgejo(() => undefined)(call));
+  t.after(() => forgejo.close());
+  const app = await application('live', config => { config.taskSources = [forgejoSource(forgejo.url)]; config.reports = { source: forgejoSource(forgejo.url), project: 'acme/unfold' }; });
+  t.after(() => app.close());
+  const { cookie } = await login(app.url);
+  const original = console.error;
+  console.error = () => {};
+  t.after(() => { console.error = original; });
+  const inbox = async () => (await (await fetch(`${app.url}/api/reports/inbox`, { headers: { cookie, 'x-unfold-request': '1' } })).json()).reports;
+
+  const kept = await post(app.url, cookie, report());
+  assert.deepEqual([kept.body.status, kept.body.message], ['failed', 'Saved. The tracker does not take it now. It is on the Reports page, for you and the other administrators of this Unfold.']);
+  assert.deepEqual((await inbox()).map((entry: { waiting: boolean; refusal: string }) => [entry.waiting, entry.refusal]), [[true, 'The tracker takes no new issues there: the repository is archived or its issues are off (HTTP 423). Point reports at another project.']]);
+
+  answer = undefined;
+  const sent = await fetch(`${app.url}/api/reports/${kept.body.id}/file`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1' } });
+  assert.equal(sent.status, 201, await sent.clone().text());
+  assert.equal((await inbox()).length, 0, 'the tracker has it now');
+
+  answer = { status: 401, body: {} };
+  const refused = await post(app.url, cookie, report({ title: 'Second' }));
+  assert.equal(refused.body.status, 'retrying', 'a token may be on its way');
+  app.app.store.db.prepare('UPDATE reports SET created_at=? WHERE id=?').run(new Date(Date.now() - 3_600_000).toISOString(), refused.body.id);
+  app.app.store.db.prepare("UPDATE jobs SET run_at=? WHERE kind='report.file'").run(new Date(Date.now() - 1000).toISOString());
+  await app.app.reports.retryDue();
+  assert.equal(app.app.store.report(refused.body.id)!.status, 'failed', 'after an hour an administrator sees it');
+});
+
 test('a refusing tracker keeps the report, says it will retry, and the retry continues the same issue', async t => {
   let refuseAssets = true;
   const forgejo = await tracker(call => {

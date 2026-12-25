@@ -27,6 +27,7 @@ const maxConsoleEntries = 50;
 const maxRequestEntries = 50;
 const firstRetryMs = 60_000;
 const lastRetryGapMs = 3_600_000;
+const refusedWindowMs = 3_600_000;
 export const maxReportsPerHour = 10;
 export const maxRepliesPerHour = 20;
 const followCheckMs = 10 * 60_000;
@@ -378,6 +379,13 @@ function commentFor(user: User, { author, text, at, mine }: IssueComment): Repor
   return heading ? { author: heading[1], text: text.slice(heading[0].length), at, mine: heading[1] === user.name } : { author, text, at, mine: false };
 }
 
+/** How long filing is tried again after a failure: not at all where waiting cannot help, shorter when the tracker refuses the token or the project, so an administrator hears of it the same hour. */
+function waitFor(error: unknown): number {
+  const code = error instanceof TaskError ? error.code : '';
+  if (code === 'report_target_closed') return 0;
+  return code === 'report_write_forbidden' || code === 'report_target_missing' ? refusedWindowMs : retryWindowMs;
+}
+
 function terms(value: string): Set<string> {
   return new Set(value.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(word => word.length >= 3 && !stopWords.has(word)));
 }
@@ -396,7 +404,7 @@ export function joinedMarkdown(report: StoredReport, version: string, baseUrl?: 
 
 /**
  * Stores what people report and files it into the configured tracker. A report is saved before the first attempt, so
- * a refusing or unreachable tracker loses nothing: it is retried with growing gaps for a day, and an issue created
+ * a refusing or unreachable tracker loses nothing: it is retried with growing gaps for a day, or as long as {@link waitFor} says, and an issue created
  * before every file went up is continued rather than filed twice.
  */
 export class ReportService {
@@ -749,11 +757,12 @@ export class ReportService {
       const message = error instanceof TaskError || error instanceof Error ? error.message.slice(0, 300) : 'The tracker could not be reached.';
       const age = this.now().getTime() - Date.parse(report.createdAt);
       const gap = Math.min(lastRetryGapMs, firstRetryMs * 2 ** (attempts - 1));
-      const giveUp = age + gap > retryWindowMs;
+      const giveUp = age + gap > waitFor(error);
       this.store.updateReport(report.id, { status: giveUp ? 'failed' : 'retrying', attempts, nextAttemptAt: giveUp ? null : new Date(this.now().getTime() + gap).toISOString(), lastError: message });
       if (!giveUp) this.queue(report.id, this.now().getTime() + gap);
       console.error(JSON.stringify({ level: 'warn', event: 'report.file_failed', report: report.id, attempts, giveUp, message }));
-      return { id: report.id, status: giveUp ? 'failed' : 'retrying', message: 'Saved. Unfold will file it when the tracker answers.' };
+      const reporter = this.store.getUser(report.userId);
+      return { id: report.id, status: giveUp ? 'failed' : 'retrying', message: giveUp && reporter ? `Saved. The tracker does not take it now. ${this.keptWords(reporter)}` : 'Saved. Unfold will file it when the tracker answers.' };
     }
   }
 
