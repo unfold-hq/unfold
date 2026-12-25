@@ -1,5 +1,6 @@
 import { blockedSentence } from '../core/blockers.js';
 import { budgetSentence } from '../core/budget-wait.js';
+import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
 import { runFailure as failureOf } from '../core/states.js';
 import { combineHealth, healthMeta, reportsSteps, runHealth } from '../core/run-health.js';
@@ -326,7 +327,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
   const lastTrouble = [...moves].reverse().find(move => move.trouble && !move.live) ?? null;
   return {
     id: String(item.id),
-    ref: `${trackerOf(item.provider)?.label ?? capital(item.provider)} ${taskIdText(item.provider, item.externalId)}`,
+    ref: heldByTracker(item) ? `${trackerOf(item.provider)?.label ?? capital(item.provider)} ${taskIdText(item.provider, item.externalId)}` : `#${item.id}`,
     title: item.title,
     team: item.team,
     state: item.state,
