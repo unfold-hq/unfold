@@ -3719,7 +3719,7 @@ paths:
       tags: [Workbench]
       operationId: listActionRecords
       summary: 'Action Records, newest first'
-      description: 'A person sees only their own; an administrator sees everyone''s and may filter by `userId`. 400 `outcome` for another outcome.'
+      description: 'A person sees only their own; an administrator sees everyone''s and may filter by `userId`. `from` and `to` choose a period, both included. `target` is `{kind, id}`, with `name` for a person or a project. 400 `outcome` for another outcome, 400 `period` for anything but ISO times in order.'
       x-unfold-role: viewer
       parameters:
         - { name: workItemId, in: query, required: false, schema: { type: string, maxLength: 40 } }
@@ -3727,6 +3727,8 @@ paths:
         - { name: outcome, in: query, required: false, schema: { type: string, enum: [done, refused, failed] } }
         - { name: channel, in: query, required: false, schema: { type: string, maxLength: 200 } }
         - { name: userId, in: query, required: false, schema: { type: string } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
         - { name: before, in: query, required: false, schema: { type: integer, minimum: 1 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:

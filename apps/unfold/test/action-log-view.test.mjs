@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { actionPhrase, actionsCsv, actionsJson, actionsPageMarkup, activitySwitch, confirmationText, engineRows, newestFirst, outcomeText, recordRow, targetLink, visibilityHint, workActionRows, workActionsMarkup } from '../public/action-log.js';
-import { actionsQuery } from '../public/views/actions.js';
+import { describeAction, isAction } from '../src/action-records.ts';
+import { actionPhrase } from '../public/controls/action-phrases.js';
+import { actionsCsv, actionsJson, actionsPageMarkup, activitySwitch, confirmationText, engineRows, newestFirst, outcomeText, recordRow, targetLink, visibilityHint, workActionRows, workActionsMarkup } from '../public/action-log.js';
+import { actionsQuery, everyAction } from '../public/views/actions.js';
 
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const confirmation = `c-7:${'a'.repeat(64)}`;
@@ -114,7 +117,8 @@ test('the Activity page offers administrators a person picker and everyone outco
 test('the Activity page has a loading, an empty, a filtered-empty, an error and a demo state', () => {
   const base = { person: 'u-sam', outcome: '', channel: '', nextBefore: null, loadingOlder: false, facets: null };
   assert.match(actionsPageMarkup({ ...base, records: null, error: '' }, { admin: false, userId: 'u-sam' }), /aria-busy="true"/);
-  assert.match(text(actionsPageMarkup({ ...base, records: [], error: '' }, { admin: false, userId: 'u-sam' })), /No actions yet/);
+  assert.match(text(actionsPageMarkup({ ...base, records: [], error: '' }, { admin: false, userId: 'u-sam' })), /No actions in this period/);
+  assert.match(actionsPageMarkup({ ...base, records: [], error: '' }, { admin: false, userId: 'u-sam' }), /data-action="actions-range-zoom-out"/);
   assert.match(text(actionsPageMarkup({ ...base, outcome: 'failed', records: [], error: '' }, { admin: false, userId: 'u-sam' })), /No actions match these filters/);
   const failed = actionsPageMarkup({ ...base, records: null, error: 'Unfold did not answer.' }, { admin: false, userId: 'u-sam' });
   assert.match(failed, /role="alert">Unfold did not answer\./);
@@ -126,16 +130,38 @@ test('the Activity page asks the API for the chosen person, outcome and channel,
   assert.equal(String(actionsQuery({ person: 'u-sam', outcome: 'refused', channel: 'browser' }, { isAdmin: true, userId: 'u-ryan', before: 40 })), 'limit=50&userId=u-sam&outcome=refused&channel=browser&before=40');
   assert.equal(String(actionsQuery({ person: 'all', outcome: '', channel: '' }, { isAdmin: true, userId: 'u-ryan' })), 'limit=50');
   assert.equal(String(actionsQuery({ person: 'u-other', outcome: '', channel: '' }, { isAdmin: false, userId: 'u-sam' })), 'limit=50', 'the server scopes a non-admin to themselves');
+  assert.equal(String(actionsQuery({ person: 'all', outcome: '', channel: '', from: '2026-06-01T00:00:00.000Z', to: '2026-06-30T23:59:59.999Z' }, { isAdmin: true, userId: 'u-ryan', limit: 200 })), 'limit=200&from=2026-06-01T00%3A00%3A00.000Z&to=2026-06-30T23%3A59%3A59.999Z');
+});
+
+test('a download reads every page of the period, makes no file when a page fails, and stops when the person leaves', async () => {
+  const pages = { first: { actions: [{ id: 9 }, { id: 8 }], nextBefore: 8 }, 8: { actions: [{ id: 5 }], nextBefore: 5 }, 5: { actions: [{ id: 2 }], nextBefore: null } };
+  const asked = [];
+  const read = async before => { asked.push(before); return pages[before ?? 'first']; };
+  assert.deepEqual((await everyAction(read)).map(record => record.id), [9, 8, 5, 2]);
+  assert.deepEqual(asked, [undefined, 8, 5]);
+  await assert.rejects(everyAction(async before => { if (before === 5) throw new Error('Unfold did not answer.'); return read(before); }), /did not answer/);
+  assert.equal(await everyAction(read, count => count < 3), null);
+});
+
+test('the download buttons say they hold the whole period and wait while the actions are collected', () => {
+  const page = { person: 'u-sam', outcome: '', channel: '', records, nextBefore: 10, error: '', loadingOlder: false, facets: null, rangeControl: '<div id="actions-range"></div>' };
+  const idle = actionsPageMarkup(page, { admin: false, userId: 'u-sam', now });
+  assert.match(idle, /id="actions-range"/);
+  assert.match(idle, /aria-label="Download every action in this period as CSV"/);
+  assert.doesNotMatch(idle, /aria-label="Download every action in this period as (?:CSV|JSON)"[^>]*disabled/);
+  const busy = actionsPageMarkup({ ...page, collecting: 'csv' }, { admin: false, userId: 'u-sam', now });
+  assert.match(busy, /data-format="csv"[^>]*disabled[^>]*aria-busy="true"/);
+  assert.match(busy, /data-format="json"[^>]*disabled/);
 });
 
 test('CSV and JSON exports hold every listed row with its inputs as JSON, still redacted, and defuse spreadsheet formulas', () => {
   const rows = newestFirst([...records.map(recordRow), ...engineRows(events, '106')]);
   const csv = actionsCsv(rows);
   const lines = csv.trimEnd().split('\r\n');
-  assert.equal(lines[0], 'at,source,person,userId,role,what,action,targetKind,targetId,channel,confirmation,status,outcome,inputs');
+  assert.equal(lines[0], 'at,source,person,userId,role,what,action,targetKind,targetId,targetName,channel,confirmation,status,outcome,inputs');
   assert.equal(lines.length, 5);
-  assert.match(lines[1], /,unfold,ryan,u-ryan,admin,approved,POST \/api\/ploeg\/work-items\/:id\/approve,work-item,106,unfold-mcp on ryan-pc-mint \(Claude Code 2\.1\.296\),c-7:a{64},200,done,"\{""reason"":""Looks right"",""token"":""\[redacted\]""\}"$/);
-  assert.match(lines[2], /,engine,ryan,ryan,,approved,work_item\.approved,work-item,106,mcp:Claude Code 2\.1\.296,/);
+  assert.match(lines[1], /,unfold,ryan,u-ryan,admin,approved,POST \/api\/ploeg\/work-items\/:id\/approve,work-item,106,,unfold-mcp on ryan-pc-mint \(Claude Code 2\.1\.296\),c-7:a{64},200,done,"\{""reason"":""Looks right"",""token"":""\[redacted\]""\}"$/);
+  assert.match(lines[2], /,engine,ryan,ryan,,approved,work_item\.approved,work-item,106,,mcp:Claude Code 2\.1\.296,/);
   assert.match(lines[4], /,failed,"\{""text"":""=HYPERLINK\(\\""x\\""\)""\}"$/);
   assert.doesNotMatch(csv, /never-recorded/);
   const json = JSON.parse(actionsJson(rows, { scope: 'Work Item 106', exportedAt: '2026-10-17T10:00:00.000Z' }));
@@ -146,4 +172,34 @@ test('CSV and JSON exports hold every listed row with its inputs as JSON, still 
   assert.equal(json.actions[1].source, 'engine');
   assert.match(actionsCsv([recordRow({ ...records[1], channel: '=cmd|calc' })]), /,'=cmd\|calc,/);
   assert.equal(visibilityHint({ admin: false }), 'You see only your own actions here; an administrator sees everyone’s.');
+});
+
+test('every change the API records reads in plain words', () => {
+  const wordless = [];
+  let path = '';
+  for (const line of readFileSync(new URL('../docs/contracts/openapi.yaml', import.meta.url), 'utf8').split('\n')) {
+    path = /^ {2}(\/api\/.*):$/.exec(line)?.[1] ?? path;
+    const method = /^ {4}(post|put|patch|delete):$/.exec(line)?.[1].toUpperCase();
+    for (const step of path.includes('{step}') ? ['confirm', 'dispute', 'resolve'] : ['']) {
+      const address = path.replace('{step}', step).replace(/\{[^}]+\}/g, '3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d');
+      if (!method || !isAction(method, address)) continue;
+      const { action } = describeAction(method, address);
+      if (actionPhrase(action, {}) === action) wordless.push(action);
+    }
+  }
+  assert.deepEqual(wordless, [], 'give these actions words in public/controls/action-phrases.js');
+});
+
+test('an action says whose account was turned off, and what else was changed by its name', () => {
+  assert.equal(actionPhrase('PUT /api/admin/people/:id/access', { on: false }), 'turned an account off');
+  assert.equal(actionPhrase('PUT /api/admin/people/:id/access', { on: true }), 'turned an account on');
+  assert.equal(actionPhrase('REVOKE scim.user_deactivated'), 'ended every sign-in of a person');
+  assert.equal(actionPhrase('PATCH /scim/v2/Users/:id'), 'changed a person');
+  assert.deepEqual(targetLink({ kind: 'person', id: 'u-sam', name: 'sam' }), { href: '#settings/people', label: 'Person sam' });
+  assert.deepEqual(targetLink({ kind: 'project', id: 'cp-0123456789ab', name: 'Webshop' }), { href: '#projects/cp-0123456789ab', label: 'Project Webshop' });
+  assert.deepEqual(targetLink({ kind: 'repository', id: 'shop' }), { href: '', label: 'Repository shop' });
+  const page = { person: 'all', outcome: '', channel: '', nextBefore: null, error: '', loadingOlder: false, facets: null, records: [{ ...records[0], action: 'DELETE /api/onboarding/gitlab/targets/:id', target: { kind: 'repository', id: 'shop' } }] };
+  const markup = actionsPageMarkup(page, { admin: true, userId: 'u-ryan', now });
+  assert.match(markup, /<span class="action-log-target">Repository shop<\/span>/);
+  assert.match(text(markup), /Removed a repository/);
 });
