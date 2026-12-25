@@ -206,7 +206,10 @@ export async function run({ page, app, assert, screenshot }) {
   await where.waitFor();
   assert.equal(await where.inputValue(), '', 'a page of Unfold went to a repository nobody chose');
   await sheet.getByText('You marked a page of Unfold itself. Choose the repository that holds its code.').waitFor();
-  assert.equal(await sheet.getByRole('button', { name: 'Start work', exact: true }).isDisabled(), true);
+  await sheet.getByRole('img', { name: 'marked-up-screenshot.png' }).waitFor();
+  await sheet.getByRole('button', { name: 'Start work', exact: true }).click();
+  await sheet.getByText('Choose a repository first.').waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'start-work-target', 'the button leads to what is still missing');
   await screenshot('report-start-work');
   await sheet.getByLabel('What should be done?').fill('');
   await page.keyboard.press('Escape');
