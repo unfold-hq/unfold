@@ -6,6 +6,7 @@ const minimumSize = 4;
 const strokeStep = 2;
 const roundIt = 0.35;
 const reach = 60;
+const enclosed = 0.75;
 
 /**
  * The rectangle two corner points span, with a positive width and height.
@@ -61,12 +62,15 @@ export function strokeBounds(points) {
   return spanned({ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) });
 }
 
-function likeness(one, other) {
+function overlap(one, other) {
   const width = Math.min(one.x + one.w, other.x + other.w) - Math.max(one.x, other.x);
   const height = Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y);
-  if (width <= 0 || height <= 0) return 0;
-  const shared = width * height;
-  return shared / (one.w * one.h + other.w * other.h - shared);
+  return width <= 0 || height <= 0 ? 0 : width * height;
+}
+
+function likeness(one, other) {
+  const shared = overlap(one, other);
+  return shared && shared / (one.w * one.h + other.w * other.h - shared);
 }
 
 const within = (inner, outer) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
@@ -91,6 +95,23 @@ export function targetOf(targets, region, lift = () => undefined) {
   }
   if (round) return { target: lift(round.target) ?? round.target, inside: false };
   return holder ? { target: holder, inside: true } : null;
+}
+
+/**
+ * What somebody drew one line round: every target that lies in the region for at least three quarters, in reading
+ * order and without the parts of one that is already named. A circle round three buttons names the three buttons.
+ * @template {{ x: number, y: number, w: number, h: number }} T
+ * @param {T[]} targets
+ * @param {{ x: number, y: number, w: number, h: number }} region
+ * @param {(target: T) => T | undefined} [lift]
+ * @returns {T[]}
+ */
+export function enclosedBy(targets, region, lift = () => undefined) {
+  const inside = target => overlap(target, region) >= enclosed * target.w * target.h;
+  const whole = [...new Set(targets.filter(inside).map(target => lift(target) ?? target))].filter(inside);
+  const outer = whole.filter((target, index) => !whole.some((other, at) => other !== target && within(target, other) && (!within(other, target) || at < index)));
+  const sameLine = (one, other) => Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y) > Math.min(one.h, other.h) / 2;
+  return outer.sort((a, b) => sameLine(a, b) ? a.x - b.x : a.y - b.y);
 }
 
 /**

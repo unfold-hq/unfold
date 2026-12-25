@@ -6,6 +6,16 @@ export const stageLooks = Object.freeze({
   duplicate: ['circle-slash', 'neutral'], 'not-planned': ['circle-slash', 'neutral'], closed: ['circle-slash', 'neutral'],
 });
 
+/**
+ * What the buttons under a report do. The main one starts work only where no tracker takes the report (`kept`) and an
+ * administrator would know no more than the person: they are one, or the picture is of another application. Somebody
+ * else sends a page of Unfold to an administrator first, because they rarely have the code of Unfold itself.
+ */
+export function reportChoices({ kept, administers, mayStartWork, picture }) {
+  const keeps = mayStartWork ? 'Keep it for later' : 'File report';
+  return { workFirst: kept && mayStartWork && (administers || picture), fileLabel: !kept ? 'File report' : administers ? keeps : 'Send to an administrator' };
+}
+
 /** What the marked-up picture is called among the files of a Work Item. */
 export const workPicture = 'marked-up-screenshot.png';
 

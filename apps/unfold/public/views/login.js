@@ -1,6 +1,7 @@
 import { state, disconnect, forgetUserData } from '../core/state.js';
 import { insight } from '../core/insight.js';
 import { api } from '../core/api.js';
+import { clearBuffers } from '../core/report-capture.js';
 import { $, escape } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { button, callout, stateBadge } from '../core/ui.js';
@@ -83,7 +84,7 @@ export async function renderLogin(error = '') {
 
 async function signIn(data) {
   accountName = String(data.name || '');
-  try { await api('/api/login', { method: 'POST', body: JSON.stringify(data) }); state.sessionExpired = false; invalid = false; accountName = ''; await boot(); }
+  try { await api('/api/login', { method: 'POST', body: JSON.stringify(data) }); clearBuffers(location.hash); state.sessionExpired = false; invalid = false; accountName = ''; await boot(); }
   catch (error) { invalid = error.status === 401 || error.status === 400; renderLogin(error.message); }
 }
 

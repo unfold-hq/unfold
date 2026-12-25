@@ -109,7 +109,7 @@ async function startWork(id) {
   const { report } = await api(`/api/reports/${id}`);
   const files = [...(report.screenshot ? [png(report.screenshot)] : []), ...log('console.json', report.console), ...log('requests.json', report.requests)];
   const brief = workBrief({ happened: report.happened, expected: report.expected, route: report.page.route, elements: report.page.marked, files: files.map(entry => entry.name), later: report.notes, before: report.work });
-  startWorkFrom({ title: report.title, brief, files, started: workItemId => change(`/api/reports/${id}/work`, { workItemId }) });
+  startWorkFrom({ title: report.title, brief, files, ofUnfold: Boolean(report.page.route), started: workItemId => change(`/api/reports/${id}/work`, { workItemId }) });
 }
 
 async function copy(control, id) {

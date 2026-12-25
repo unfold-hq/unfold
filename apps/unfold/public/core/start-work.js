@@ -28,13 +28,23 @@ export function chosenProject(options, draft = {}) {
 
 const offeredTargets = (options, project) => (options?.targets ?? []).filter(target => !project || project.targets.includes(target.key));
 
-/** The Team and repository the form shows: the ones picked, else the project's Team, else the ones used last, else the first; empty when there is none. A project leaves only its own repositories. */
+const holdsUnfold = target => /(?:^|\/)unfold$/i.test(target.repository);
+
+/**
+ * The Team and repository the form shows: the ones picked, else the project's Team, else the ones used last, else the
+ * first; empty when there is none. A project leaves only its own repositories. Work on a page of Unfold itself
+ * (`ofUnfold`) takes the repository named after it, and none when there is no such repository: the first one would send
+ * an agent into code that has nothing to do with the page.
+ */
 export function chosenWhere(options, draft = {}, remembered = {}) {
-  const pick = (ids, ...wanted) => wanted.find(id => id && ids.includes(id)) ?? ids[0] ?? '';
+  const wanted = (ids, ...choices) => choices.find(id => id && ids.includes(id)) ?? '';
   const project = chosenProject(options, draft);
+  const teams = (options?.teams ?? []).map(team => team.id);
+  const targets = offeredTargets(options, project);
+  const usual = draft.ofUnfold ? targets.find(holdsUnfold) : targets[0];
   return {
-    team: pick((options?.teams ?? []).map(team => team.id), draft.team, project?.team, remembered.team),
-    target: pick(offeredTargets(options, project).map(target => target.key), draft.target, remembered.target),
+    team: wanted(teams, draft.team, project?.team, remembered.team, teams[0]),
+    target: wanted(targets.map(target => target.key), draft.target, remembered.target, usual?.key),
   };
 }
 
@@ -70,8 +80,10 @@ export function startedNotice({ id, team, failed = [], late = [] }) {
 
 function whereMarkup(options, chosen, team, project) {
   const teams = options.teams.map(team => `<option value="${escape(team.id)}"${team.id === chosen.team ? ' selected' : ''}>${escape(team.id)}</option>`).join('');
+  const none = chosen.target ? '' : '<option value="" selected disabled>Choose a repository</option>';
+  const hint = chosen.target ? '' : '<p class="field-hint" id="start-work-target-hint">You marked a page of Unfold itself. Choose the repository that holds its code.</p>';
   const targets = offeredTargets(options, project).map(target => `<option value="${escape(target.key)}"${target.key === chosen.target ? ' selected' : ''}>${escape(target.repository)}</option>`).join('');
-  return `<div class="linked-start-where"><div class="field"><label class="field-label" for="start-work-team">Team</label><select id="start-work-team" name="team" required aria-describedby="start-work-team-facts">${teams}</select></div><div class="field"><label class="field-label" for="start-work-target">Repository</label><select id="start-work-target" name="target" required>${targets}</select></div></div><p class="field-hint" id="start-work-team-facts">${escape(`${team.roles.length ? `${team.id}: ${team.roles.join(', ')}. ` : ''}${spendCapLine(team.spendCap, { demo: options.demo })}.`)}</p>`;
+  return `<div class="linked-start-where"><div class="field"><label class="field-label" for="start-work-team">Team</label><select id="start-work-team" name="team" required aria-describedby="start-work-team-facts">${teams}</select></div><div class="field"><label class="field-label" for="start-work-target">Repository</label><select id="start-work-target" name="target" required${hint && ' aria-describedby="start-work-target-hint"'}>${none}${targets}</select>${hint}</div></div><p class="field-hint" id="start-work-team-facts">${escape(`${team.roles.length ? `${team.id}: ${team.roles.join(', ')}. ` : ''}${spendCapLine(team.spendCap, { demo: options.demo })}.`)}</p>`;
 }
 
 function agentMarkup({ agents }, chosen) {
@@ -110,8 +122,11 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   const chosen = chosenWhere(options, draft, remembered);
   const team = options.teams.find(entry => entry.id === chosen.team);
   const target = options.targets.find(entry => entry.key === chosen.target);
-  if (!team || !target) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
-  return `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${agentMarkup(team, chosenAgent(team, draft))}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project)}</section>`;
+  const asks = !target && draft.ofUnfold && offeredTargets(options, project).length > 0;
+  if (!team || (!target && !asks)) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
+  const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${agentMarkup(team, chosenAgent(team, draft))}`;
+  if (asks) return where;
+  return `${where}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project)}</section>`;
 }
 
 /** The choice of a project the work starts from. Until the projects are read it shows only that it reads them. */

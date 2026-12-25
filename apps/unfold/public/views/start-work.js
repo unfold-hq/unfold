@@ -8,7 +8,7 @@ import { contextErrors } from '../ploeg.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 
-const whereKey = 'unfold.startWork';
+const whereKey = () => view.draft.ofUnfold ? 'unfold.startWork.unfold' : 'unfold.startWork';
 const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: '', files: [], request: null, started: null, prepared: null });
 const view = { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: 0, sending: false };
 onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: view.opened + 1 }));
@@ -23,11 +23,11 @@ export const preparedStartsChanged = 'unfold:prepared-starts';
 export const startWorkButton = () => canStartWork() ? button({ label: 'Start work', icon: 'plus', variant: 'primary', action: 'start-work' }) : '';
 
 function remembered() {
-  try { const saved = JSON.parse(globalThis.localStorage?.getItem(whereKey) ?? 'null'); return saved && typeof saved === 'object' ? saved : {}; } catch { return {}; }
+  try { const saved = JSON.parse(globalThis.localStorage?.getItem(whereKey()) ?? 'null'); return saved && typeof saved === 'object' ? saved : {}; } catch { return {}; }
 }
 
 function remember(where) {
-  try { globalThis.localStorage?.setItem(whereKey, JSON.stringify(where)); } catch { return; }
+  try { globalThis.localStorage?.setItem(whereKey(), JSON.stringify(where)); } catch { return; }
 }
 
 const model = () => ({ options: view.options, error: view.error, draft: view.draft, remembered: remembered(), demo: state.bootstrap?.mode === 'demo' });
@@ -86,13 +86,14 @@ function nextDraft() { view.draft = view.kept.pop() ?? emptyDraft(); }
 /**
  * Opens the sheet with text and files made elsewhere, such as a marked-up screenshot. What the person was writing
  * before comes back once this work has started or its text is cleared. `started` hears the number of the Work Item, so
- * that what the text came from can stay linked to it.
- * @param {{ title: string, brief: string, files: File[], started?: (workItemId: string) => Promise<unknown> }} given
+ * that what the text came from can stay linked to it. `ofUnfold` says that it is about a page of Unfold itself: the
+ * repository used last for other work says nothing about that, so it is remembered apart and starts without a project.
+ * @param {{ title: string, brief: string, files: File[], ofUnfold?: boolean, started?: (workItemId: string) => Promise<unknown> }} given
  */
-export function startWorkFrom({ title, brief, files, started = null }) {
+export function startWorkFrom({ title, brief, files, ofUnfold = false, started = null }) {
   if (!canStartWork()) return;
   if (view.draft.brief.trim()) view.kept.push(view.draft);
-  view.draft = { ...emptyDraft(), title, titled: true, brief, files, started };
+  view.draft = { ...emptyDraft(), title, titled: true, brief, files, started, ...(ofUnfold ? { ofUnfold, project: '' } : {}) };
   openStartWork();
 }
 

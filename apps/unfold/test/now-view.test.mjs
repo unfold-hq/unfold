@@ -207,6 +207,22 @@ test('a failed Ploeg group shows an inline error with retry and never renders as
   assert.match(nowMarkup(view({ data: recent }), options, nowAt), /Could not load finished Runs[\s\S]*id="now-retry-recent"/);
 });
 
+test('with only reports waiting, Now says so instead of that nothing waits', () => {
+  const data = nowData();
+  data.waiting = [];
+  data.refused = [];
+  const read = extra => nowMarkup(view({ data }), { ...options, ...extra }, nowAt);
+  const html = read({ yours: '<section class="now-reports"></section>', asks: true, reports: 5 });
+  assert.doesNotMatch(html, /Nothing waits on you|Nothing to decide/);
+  assert.match(html, /No Work Item waits on you/);
+  assert.match(html, /Waiting on you[\s\S]*?>5<[\s\S]*?5 reports/, 'the number on top counts the reports below it');
+  assert.match(read({ asks: true, reports: 1 }), /1 report</);
+  assert.match(read({}), /Nothing waits on you/);
+  const loop = loopMarkup(view({ data }), { ...options, asks: true }, nowAt);
+  assert.doesNotMatch(loop, /Nothing needs you/);
+  assert.match(loop, /No Work Item needs you/);
+});
+
 test('an empty queue is a positive, specific state', () => {
   const data = nowData();
   data.waiting = [];

@@ -79,6 +79,21 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByText('Marked: button “Report a problem”').waitFor();
   await dialog.getByText('1 mark.', { exact: false }).waitFor();
   await screenshot('report-marker');
+  await undo.click();
+  const pair = await page.evaluate(() => {
+    const view = document.querySelector('#report-dialog canvas').getBoundingClientRect();
+    const ratio = view.width / document.documentElement.clientWidth;
+    const [help, flag] = ['.app-topbar [data-action="help-open"]', '.app-topbar .app-report'].map(place => document.querySelector(place).getBoundingClientRect());
+    const at = (x, y) => [view.left + x * ratio, view.top + y * ratio];
+    return [at(help.left - 5, help.top - 5), at(flag.right + 5, flag.bottom + 5)];
+  });
+  await page.mouse.move(...pair[0]);
+  await page.mouse.down();
+  for (const corner of [[pair[1][0], pair[0][1]], pair[1], [pair[0][0], pair[1][1]], pair[0]]) await page.mouse.move(...corner, { steps: 6 });
+  await page.mouse.up();
+  await dialog.getByText(/Marked: button “[^”]+” and button “Report a problem”/).waitFor();
+  await undo.click();
+  await page.mouse.click(flagOnShot.x, flagOnShot.y);
   await dialog.getByRole('button', { name: 'Highlight' }).click();
   await drag([40, 40], [160, 110]);
   await page.keyboard.press('a');
@@ -95,7 +110,7 @@ export async function run({ page, app, assert, screenshot }) {
   const numbered = dialog.locator('.report-numbered li');
   assert.deepEqual((await numbered.allTextContents()).map(line => line.slice(0, 3)), ['1. ', '2. ', '3. '], 'each mark that points at something has a number');
   assert.equal(await numbered.first().textContent(), '1. button “Report a problem”');
-  assert.match(await numbered.nth(1).textContent(), /^2\. next to list item “Now \d+” and list item “Projects”$/, 'a name is made of what is on screen, without the words for a screen reader');
+  assert.match(await numbered.nth(1).textContent(), /^2\. list item “Now \d+” and list item “Projects”$/, 'a name is made of what is on screen, without the words for a screen reader');
   await dialog.getByRole('button', { name: 'Write a line for each number' }).click();
   assert.equal(await page.locator('#report-happened').inputValue(), '1. \n2. \n3. ');
   await page.keyboard.type('This flag is hard to find.');
@@ -130,6 +145,12 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByRole('status').filter({ hasText: 'This is the demo, so nothing leaves this computer.' }).waitFor();
   await screenshot('report-filed');
   await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.evaluate(() => localStorage.setItem('unfold.report.draft', JSON.stringify({ by: 'somebody-else', kind: 'broken', happened: 'What another person typed', expected: '', title: '', at: Date.now() })));
+  await page.keyboard.press('!');
+  await dialog.waitFor();
+  assert.equal(await page.locator('#report-happened').inputValue(), '', 'the unsent report of another person in the same browser stays theirs');
+  await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   const stored = app.store.db.prepare('SELECT status, title, body FROM reports ORDER BY created_at DESC LIMIT 1').get();
   assert.equal(stored.status, 'kept');
@@ -181,6 +202,11 @@ export async function run({ page, app, assert, screenshot }) {
   assert.match(await sheet.getByLabel('What should be done?').inputValue(), new RegExp(`^A button that continues this work in my own Claude Code\\.\\n\\nWhere:\\n- Page: ${pageTitle} \\(#work/${item}\\)\\n[\\s\\S]*marked-up-screenshot\\.png shows it`));
   assert.equal(await sheet.getByLabel('Title').inputValue(), `Missing on ${pageTitle}: A button that continues this work in my own Claude Code.`);
   await sheet.getByText('marked-up-screenshot.png', { exact: true }).waitFor();
+  const where = sheet.getByLabel('Repository');
+  await where.waitFor();
+  assert.equal(await where.inputValue(), '', 'a page of Unfold went to a repository nobody chose');
+  await sheet.getByText('You marked a page of Unfold itself. Choose the repository that holds its code.').waitFor();
+  assert.equal(await sheet.getByRole('button', { name: 'Start work', exact: true }).isDisabled(), true);
   await screenshot('report-start-work');
   await sheet.getByLabel('What should be done?').fill('');
   await page.keyboard.press('Escape');
