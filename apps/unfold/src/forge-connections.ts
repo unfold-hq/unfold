@@ -244,11 +244,11 @@ export class ForgeConnections {
     return object(await this.options.ploeg.operatorCall(user, path, { ...(body === undefined ? {} : { method: 'POST' as const, body }), ...(slow ? { slow } : {}) }));
   }
 
-  protected async pages(user: User, path: string, field: string, max: number): Promise<Record<string, unknown>[]> {
+  protected async pages(user: User, path: string, field: string, max: number, { slow }: { slow: boolean }): Promise<Record<string, unknown>[]> {
     const found: Record<string, unknown>[] = [];
     let after: string | null = null;
     do {
-      const data = await this.call(user, `${path}?limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`, undefined, true);
+      const data = await this.call(user, `${path}?limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`, undefined, slow);
       found.push(...items(data[field], 100));
       after = typeof data.nextCursor === 'string' && data.nextCursor && data.nextCursor !== after ? data.nextCursor : null;
     } while (after && found.length < max);
@@ -281,7 +281,7 @@ export class ForgeConnections {
 
   /** The connections of this forge Ploeg holds, or how reading them failed: not served, refused with Ploeg's code, or Ploeg not answering. */
   protected async held(user: User): Promise<{ connections: ForgeConnection[] } | { served: false } | { unread: true } | { refused: ShownRefusal }> {
-    try { return { connections: (await this.pages(user, 'forge-connections', 'connections', 200)).map(forgeConnection).filter(entry => entry.kind === this.forge.kind) }; }
+    try { return { connections: (await this.pages(user, 'forge-connections', 'connections', 200, { slow: false })).map(forgeConnection).filter(entry => entry.kind === this.forge.kind) }; }
     catch (error) {
       if (!(error instanceof PloegOperatorRefusal) || error.status >= 500) return { unread: true };
       if (error.status === 404 && error.code === 'not_found') return { served: false };
@@ -326,7 +326,7 @@ export class ForgeConnections {
     if (!connectionId.test(connection)) throw new PloegError(400, 'invalid_input', `Name a ${this.forge.name} connection Ploeg holds.`);
     this.admitAddress();
     let listed: Record<string, unknown>[];
-    try { listed = await this.pages(user, `forge-connections/${encodeURIComponent(connection)}/repositories`, 'repositories', 1000); }
+    try { listed = await this.pages(user, `forge-connections/${encodeURIComponent(connection)}/repositories`, 'repositories', 1000, { slow: true }); }
     catch (error) { return this.refuse(user, this.forge.register, error, this.forge.targetWords, { status: 422, code: 'target_refused' }); }
     const stored = new Set(this.options.repositories.repositories().filter(entry => entry.tenant === defaultTenant).map(entry => entry.key));
     const repositories = listed.map(entry => {
