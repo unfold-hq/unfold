@@ -6,7 +6,7 @@ import type { WorkItemFacts } from '../src/cards/facts.ts';
 import { LinkError } from '../src/links.ts';
 import type { ChangedDiff } from '../src/link-providers/index.ts';
 import { pathRules } from '../src/review/path-rules.ts';
-import { WordingService, mostChanges } from '../src/review/wording-service.ts';
+import { WordingService, mostChanges, mostUndoFiles } from '../src/review/wording-service.ts';
 import { amountsIn, daysIn, likeness, quotedIn, wordingOf } from '../src/review/wording.ts';
 import { textSource } from '../src/review/readable-text.ts';
 import { application, request } from './api-support.ts';
@@ -175,6 +175,34 @@ test('without an account, a right or an answer the reason is said and nothing is
   assert.deepEqual(await state({ changes: async () => undefined }), ['unseen', 1]);
   assert.deepEqual(await state(failing('link_unreachable')), ['unread', 1]);
   assert.deepEqual(await state(failing('link_rejected')), ['relink', 1]);
+});
+
+test('a pull request that has to undo another one is compared with it, with the same account', async () => {
+  const put = [diff('test/codes.test.js', '+ok(10)'), diff('src/codes.js', "-const codes = { A: 5 };", "+const codes = { A: 5, B: 10 };")];
+  const right = [diff('src/codes.js', "-const codes = { A: 5, B: 10, C: 15 };", "+const codes = { A: 5, C: 15 };"), diff('test/codes.test.js', '-ok(10)')];
+  const wrong = [diff('test/codes.test.js', '-ok(15)'), diff('src/codes.js', "-const codes = { A: 5, B: 10, C: 15 };", "+const codes = { A: 5, B: 10 };")];
+  const undoing = async (files: ChangedDiff[], undone: () => Promise<unknown> = async () => ({ files: put, complete: true }), { description = 'Why: wrong.\n\nThis reverts merge request !4.', complete = true } = {}) => {
+    const asked: unknown[] = [];
+    const reading = new WordingService(
+      { detail: async () => ({ item: { id: '42', title: 'Undo: a discount', description }, runs: [], questions: [] }) as unknown as PloegDetail, workItemFacts: async () => ({ pullRequests: [pullRequest] }) as unknown as WorkItemFacts },
+      { changesLink: () => ({ provider: 'gitlab', oauth: true, linked: true }), changes: async (...query: unknown[]) => { asked.push(query); return query[3] === 7 ? { files, complete } : undone(); } } as never, { demo: false });
+    return { asked, undo: (await reading.read(reviewer, '42')).undo };
+  };
+  const exact = await undoing(right);
+  assert.deepEqual(exact.undo, { number: 4, url: 'https://gitlab.example/bakery/shop/-/merge_requests/4', state: 'opposite', files: [], hidden: 0 });
+  assert.deepEqual(exact.asked[1], ['sso:1', pullRequest.url, 'bakery/shop', 4]);
+  const { undo } = await undoing(wrong);
+  assert.deepEqual([undo!.state, undo!.files.map(({ path, keeps, takes }) => [path, keeps, takes])], ['differs', [['src/codes.js', ['B', '10'], ['C', '15']], ['test/codes.test.js', ['10'], ['15']]]], 'code comes before tests');
+  assert.match(undo!.files[0].url!, /merge_requests\/7\/diffs#/);
+  const many = await undoing(Array.from({ length: mostUndoFiles + 3 }, (_, at) => diff(`src/${at}.js`, '+x')));
+  assert.deepEqual([many.undo!.files.length, many.undo!.hidden], [mostUndoFiles, 5]);
+  const state = async (...query: Parameters<typeof undoing>) => (await undoing(...query)).undo?.state ?? null;
+  assert.equal(await state(right, async () => undefined), 'unread');
+  assert.equal(await state(right, async () => { throw new LinkError(409, 'link_unreachable', 'No.'); }), 'unread');
+  assert.equal(await state(right, undefined, { complete: false }), 'unread');
+  assert.equal(await state([{ path: 'src/codes.js', diff: null }, right[1]]), 'unread', 'a file the forge left out is never called right');
+  assert.equal(await state(right, undefined, { description: 'Add a discount' }), null);
+  assert.equal(await state(right, undefined, { description: 'Reverts #7' }), null, 'a pull request does not undo itself');
 });
 
 test('a very long list is cut and the demo shows its own example', async () => {

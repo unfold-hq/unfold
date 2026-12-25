@@ -41,16 +41,32 @@ Done when:
   return { title: `Undo: ${name}`, brief, team, repository: target?.owner && target?.repo ? `${target.owner}/${target.repo}` : '', baseBranch: target?.baseBranch ?? '' };
 }
 
+/**
+ * The number of the pull request in the same repository that a task asks to undo, read from the words `undoStart` puts in
+ * it and forges use themselves, or null.
+ * @param {string | null | undefined} task
+ * @returns {number | null}
+ */
+export function undoneNumber(task) {
+  const match = /\b(?:reverts #|this reverts merge request !)([1-9]\d{0,8})\b/i.exec(String(task ?? ''));
+  return match ? Number(match[1]) : null;
+}
+
 const outLink = (url, label) => `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer" data-link-out="pr">${label}<span class="sr-only"> (opens in a new tab)</span></a>`;
+
+/** The address of pull request `number` in the repository of another pull request, or nothing when that one's address does not end in its number. */
+export function besideUrl(pullRequest, number) {
+  const own = safeUrl(pullRequest?.url) ?? '';
+  return own.endsWith(`/${pullRequest?.number}`) ? own.replace(/\d+$/, String(number)) : '';
+}
 
 /** Names the pull request that took a merged change out again, with a link where the change's own link gives the address. */
 export function revertLink(detail) {
   const number = detail.revertedBy?.number;
   if (!Number.isInteger(number)) return 'a later pull request';
-  const { pullRequest } = detail.item;
-  const own = safeUrl(pullRequest?.url) ?? '';
   const label = `pull request #${number}`;
-  return own.endsWith(`/${pullRequest?.number}`) ? outLink(own.replace(/\d+$/, String(number)), label) : label;
+  const url = besideUrl(detail.item.pullRequest, number);
+  return url ? outLink(url, label) : label;
 }
 
 /** The Done box's offer to take out a change that went in and was wrong after all; empty when nothing was merged. */

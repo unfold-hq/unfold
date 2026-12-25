@@ -18,7 +18,7 @@ export type MaintainerReads = {
 };
 
 /** One file of a pull request with the unified diff the provider gives of it, null when the provider left it out. */
-export type ChangedDiff = { path: string; diff: string | null };
+export type ChangedDiff = { path: string; diff: string | null; /** Its path before this change, when the change gave it another one. */ from?: string };
 /** What a linked account shows of a pull request: the files it changes, unless the provider itself calls a file generated. */
 export type ChangeReads = {
   /** The files that pull request `number` of the repository at `path` changes, or undefined when the account may not see it. `complete` is false when it has more files than are read. */

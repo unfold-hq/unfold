@@ -101,7 +101,7 @@ const maintainer: MaintainerReads = {
   },
 };
 
-type MergeRequestFile = { new_path?: unknown; old_path?: unknown; diff?: unknown; too_large?: unknown; collapsed?: unknown; deleted_file?: unknown; generated_file?: unknown };
+type MergeRequestFile = { new_path?: unknown; old_path?: unknown; diff?: unknown; too_large?: unknown; collapsed?: unknown; deleted_file?: unknown; generated_file?: unknown; renamed_file?: unknown };
 
 /** Reads what a merge request changes. GitLab leaves the diff of a very large file out and says so. */
 const changes: ChangeReads = {
@@ -114,7 +114,8 @@ const changes: ChangeReads = {
       const files = Array.isArray(answer) ? answer as MergeRequestFile[] : [];
       found.files.push(...files.filter(file => file?.generated_file !== true).flatMap(file => {
         const name = file?.deleted_file === true ? file.old_path : file?.new_path;
-        return typeof name === 'string' ? [{ path: name, diff: typeof file.diff === 'string' && file.too_large !== true && file.collapsed !== true ? file.diff : null }] : [];
+        const moved = file?.renamed_file === true && typeof file.old_path === 'string' && file.old_path !== name;
+        return typeof name === 'string' ? [{ path: name, diff: typeof file.diff === 'string' && file.too_large !== true && file.collapsed !== true ? file.diff : null, ...(moved && { from: file.old_path as string }) }] : [];
       }));
       if (files.length < pageSize) return found;
     }

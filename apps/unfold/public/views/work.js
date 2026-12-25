@@ -32,6 +32,7 @@ import { tracksRangeEvent } from '../core/time-cursor.js';
 import { laterChanges, laterChangesNote } from '../core/look-first.js';
 import { undoStart } from '../core/undo.js';
 import { linkOwnAccount } from '../core/own-account.js';
+import { notOpposite, notOppositeNote } from '../core/undo-check.js';
 import { unlikeTheTask, unlikeTheTaskNote } from '../core/wording.js';
 import { returnedToProject } from '../core/project-draft.js';
 
@@ -1509,6 +1510,11 @@ function openSendBackUnlike(control) {
   if (changes.length) openSendBack(control, unlikeTheTaskNote(changes));
 }
 
+function openSendBackUndo(control) {
+  const undo = notOpposite(work.wording?.id === work.detailId ? work.wording : null);
+  if (undo) openSendBack(control, notOppositeNote(undo));
+}
+
 function submitSendBack(data, form) {
   const detail = currentDetail();
   if (detail && data.id === detail.item.id && !String(data.note || '').trim()) {
@@ -1848,7 +1854,7 @@ export default {
     'work-ask-open': () => openAsk(),
     'work-answer-open': () => openAnswer(),
     'work-resume': control => openResume(control),
-    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-own-account': linkForWording,
+    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-send-back-undo': openSendBackUndo, 'work-own-account': linkForWording,
     'work-note-open': () => openNote(),
     'work-correct-open': () => openCorrect(),
     'work-take-control': () => openTakeControl(),

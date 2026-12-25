@@ -116,7 +116,7 @@ export function wordingPart(entry, { id, canSendBack = false }) {
   const answer = entry?.data;
   if (!answer || answer.state === 'none') return '';
   const name = nameOf(answer.provider);
-  if (answer.state === 'unlinked') return part(`<p>Link your ${escape(name)} account to read here which texts, prices and dates this changes, without opening the code.</p>${linkAccount(answer, `Link ${name}`)}`);
+  if (answer.state === 'unlinked') return part(`<p>Link your ${escape(name)} account to read here which texts, prices and dates this changes${answer.undo ? `, and whether it is the exact opposite of pull request #${escape(answer.undo.number)}` : ''}, without opening the code.</p>${linkAccount(answer, `Link ${name}`)}`);
   if (answer.state === 'relink') return part(`<p>${escape(name)} no longer lets Unfold read this with your account.</p>${linkAccount(answer, `Link ${name} again`)}`);
   if (answer.state === 'unseen') return part(`<p class="meta">Your ${escape(name)} account may not see this pull request, so Unfold cannot say which words change.</p>`);
   if (answer.state === 'unread') return part(`<p class="meta">${escape(name)} did not answer, so Unfold cannot say yet which words change.</p>`);

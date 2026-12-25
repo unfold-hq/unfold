@@ -1,5 +1,6 @@
 import type { ChangedDiff } from '../link-providers/index.ts';
 import { aboutMoney, type PathRules } from './look-first.ts';
+import { diffHeading } from './undo-check.ts';
 import { ownerIn, readLine, textSource, type Piece, type ReadLine, type TextSource } from './readable-text.ts';
 
 /** What the task says about a change of words: the same, something that is nearly the same (`says`), or nothing (null). */
@@ -32,7 +33,7 @@ function runsOf({ path, diff }: ChangedDiff, source: TextSource): Run[] {
     if (sign === '@') owner = { name: '', indent: -1 };
     else if (body.trim() && indent(body) < owner.indent) owner = { name: '', indent: -1 };
     if (sign !== '@' && ownerIn(body)) owner = { name: ownerIn(body), indent: indent(body) };
-    if ((sign !== '-' && sign !== '+') || /^(--- |\+\+\+ )(a\/|b\/|\/dev\/null)/.test(line)) { open = null; continue; }
+    if ((sign !== '-' && sign !== '+') || diffHeading.test(line)) { open = null; continue; }
     if (!open || (sign === '-' && open.after.length)) runs.push(open = { path, before: [], after: [] });
     const read = readLine(body, source, money);
     const nearby = indent(body) === owner.indent ? owner.name : '';
