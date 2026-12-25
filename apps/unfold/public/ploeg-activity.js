@@ -334,16 +334,17 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   };
   const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Token Charge base', true], ['Unsettled', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
   const rows = ledger.rows.map(entry => ({
-    0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a> <span class="subtle">${escape(parts(entry.externalRef, entry.team))}</span>`,
+    0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a><span class="insights-delivery-ref">${escape(parts(entry.externalRef, entry.team))}</span>`,
     1: escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind)),
     2: when(entry),
     3: escape(money(entry.tokenChargeBaseUsd)),
     4: open(entry),
   }));
+  const cards = ledger.rows.map((entry, index) => `<li class="insights-delivery">${rows[index][0]}<dl><div><dt>${rows[index][1]}</dt><dd>${rows[index][2]}</dd></div><div><dt>Token Charge base</dt><dd class="num">${rows[index][3]}</dd></div>${rows[index][4] === none ? '' : `<div><dt>Unsettled</dt><dd class="num">${rows[index][4]}</dd></div>`}</dl></li>`).join('');
   const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
   const extra = ledger.calendar.nonWorkingDates.length ? `, less ${plural(ledger.calendar.nonWorkingDates.length, 'configured date')}` : '';
   const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after the agents' last writing Run; Ploeg records no ready-for-review moment, so that Run stands in for it. Working days are Monday to Friday${extra}. The Token Charge base is the settled cost of every attempt, failed Runs included, before any Markup. These are figures only: nothing is charged, and Credits, the Delivery Fee and invoices are not built.`;
-  return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
+  return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${cards ? `<ul class="insights-delivery-cards">${cards}</ul>` : ''}${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
 }
 
 /** The CSV download of the window's Deliveries, once they loaded outside the demo. */

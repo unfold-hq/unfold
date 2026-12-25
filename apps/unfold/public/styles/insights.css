@@ -162,6 +162,55 @@
   white-space: nowrap;
 }
 
+.insights-delivery-ref {
+  display: block;
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.insights-deliveries .table tbody :is(th, td) {
+  height: auto;
+  padding-block: var(--space-2);
+}
+
+.insights-delivery-cards {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.insights-delivery {
+  padding: var(--space-3) var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.insights-delivery + .insights-delivery {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.insights-delivery dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+}
+
+.insights-delivery dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.insights-delivery dt {
+  color: var(--text-muted);
+}
+
+.insights-delivery dd {
+  margin: 0;
+  text-align: end;
+}
+
 @container (max-width: 52rem) {
   .insights-stats-work > .stat {
     flex-basis: calc((100% - 2 * var(--space-3)) / 3);
@@ -201,6 +250,14 @@
 
   .insights-tile-skeleton {
     min-height: 5.5rem;
+  }
+
+  .insights-delivery-cards {
+    display: grid;
+  }
+
+  .insights-delivery-cards + .insights-table {
+    display: none;
   }
 
   .insights-tables,
