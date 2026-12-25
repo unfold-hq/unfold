@@ -21,8 +21,9 @@ function together(rows) {
  * keeps waiting next to the task it started from, on the same branch. The row whose latest Shift ended last stands for
  * all of them, takes the pull request facts only another row holds, and names the others in `samePullRequest`. A row
  * that asks a question keeps its own place, because its answer cannot be given on another one.
- * @param {object[]} rows Waiting Work Items of a `GET /api/ploeg/now` response.
- * @returns {object[]}
+ * @template {{ id: string }} Row
+ * @param {Row[]} rows Waiting Work Items, as in a `GET /api/ploeg/now` response.
+ * @returns {Row[]}
  */
 export function onePerPullRequest(rows) {
   const branches = Map.groupBy(rows.filter(entry => !entry.question && branchKey(entry)), branchKey);
