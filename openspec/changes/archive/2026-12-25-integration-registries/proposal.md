@@ -2,7 +2,7 @@
 
 ## Why
 
-System [ADR-0050](../../../docs/adr/adr-0050-unfold-integrates-through-open-standards-and-registries-and-never-locks-a-customer-in.md)
+System [ADR-0050](../../../../docs/adr/adr-0050-unfold-integrates-through-open-standards-and-registries-and-never-locks-a-customer-in.md)
 rule 1 says every integration sits behind an interface whose implementations
 are adapters registered by name, and that no code outside an adapter knows a
 reference prefix such as Vikunja's. Its consequences list the violations on
