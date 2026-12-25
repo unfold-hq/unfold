@@ -224,11 +224,11 @@ function snoozeOptions() {
   return { snoozes: state.nowSnoozes ?? [], snoozeOpen: view.snoozeOpen, showSnoozed: view.showSnoozed, showOlder: view.showOlder };
 }
 
-function loopContent(yours) {
+function loopContent(yours, asks) {
   const standings = taskStandings(view.data);
   const pending = pendingHandoffs(start.handed, standings);
   start.handed = pending;
-  return loopMarkup(view, { yours, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+  return loopMarkup(view, { yours, asks, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
 }
 
 function askingCards(left = '') { return view.data ? `${preparedStartsCard(view.prepared)}${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}` : ''; }
@@ -240,6 +240,7 @@ function renderNow() {
   const handOver = state.bootstrap?.user?.role !== 'viewer' && taskSources().some(source => source.executionOwner === 'ploeg');
   const connect = state.bootstrap?.user?.role === 'admin' && !taskSources().length;
   const begins = beginningShown(askingCards() || handedCard());
+  const asks = Boolean(askingCards());
   const asking = begins ? '' : askingCards(unfinishedCard(view.unfinished, { mayStart: canStartWork() }));
   const yours = begins ? '' : `${asking}${handedCard()}`;
   const fleet = !begins && fleetShown();
@@ -248,8 +249,8 @@ function renderNow() {
   const content = begins ? beginningMarkup(beginning.step, { practised: prefs.get('practised'), tasks: currentFacts().first?.tasks })
     : fleet && view.data
     ? fleetBoard(fleetModel({ now: view.data, summary: view.summary.data, linked: view.linked?.sessions, permissions: view.linked?.permissions, at: Date.now() }))
-    : loop ? loopContent(yours)
-    : nowMarkup(view, { yours, practised: Boolean(offered) || prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+    : loop ? loopContent(yours, asks)
+    : nowMarkup(view, { yours, asks, reports: state.reportDesk?.waiting ?? 0, practised: Boolean(offered) || prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = begins ? 'What waits on you shows up here once agents work.' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
   const offersLast = begins || Boolean(asking || view.data?.waiting?.length || view.data?.refused?.length);

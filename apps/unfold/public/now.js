@@ -447,7 +447,7 @@ function staleCount(view) {
   return amount(stale) ? stale : 0;
 }
 
-function allClear(view, now) {
+function allClear(view, { now, asks }) {
   const data = view.data;
   const running = data.errors?.running ? null : data.running.length;
   const last = (data.errors?.recent ? [] : data.recent).map(run => moment(run.finishedAt)).filter(value => value !== null).sort((a, b) => b - a)[0];
@@ -458,7 +458,7 @@ function allClear(view, now) {
   const queued = view.summary?.data?.totals?.workItems?.queued;
   if (!running && amount(queued) && queued > 0) parts.push(`${escape(format.plural(queued, 'Work Item'))} ${queued === 1 ? 'is' : 'are'} queued`);
   const sentence = parts.length ? `${parts.join('; ')}.` : 'Ploeg handles the rest and shows new decisions here first.';
-  return emptyState({ icon: 'check-circle', tone: 'success', title: 'Nothing waits on you', body: sentence[0].toUpperCase() + sentence.slice(1) });
+  return emptyState({ icon: 'check-circle', tone: 'success', compact: Boolean(asks), title: asks ? 'No Work Item waits on you' : 'Nothing waits on you', body: sentence[0].toUpperCase() + sentence.slice(1) });
 }
 
 function groupHeader(group, total, id, capped = false) {
@@ -577,7 +577,7 @@ function waitingCard(view, visible, held, context) {
   let body;
   if (error) body = `${errorState('waiting', 'Could not load what waits on you', error)}${refused}`;
   else if (!rows.length && !held.waiting && refused) body = groupMarkup(groups.find(group => group.id === 'needs'), [], local);
-  else if (!rows.length && !held.waiting) body = `${allClear(view, context.now)}${stale ? `<ul class="list now-list now-after-clear">${staleRow(stale)}</ul>` : ''}`;
+  else if (!rows.length && !held.waiting) body = `${allClear(view, context)}${stale ? `<ul class="list now-list now-after-clear">${staleRow(stale)}</ul>` : ''}`;
   else body = groups.map(group => {
     const listed = rows.filter(entry => waitingGroup(entry) === group.id);
     const holdsMore = local.truncated.has(group.state) || (group.id === 'needs' && Boolean(stale || refused));
@@ -782,7 +782,7 @@ function digestFrame(kind, glyph, title, body, action = '') {
   return `<section class="now-digest" data-kind="${kind}"><span class="now-digest-icon" aria-hidden="true">${icon(glyph)}</span><div class="now-digest-text"><h2 class="now-digest-title" id="now-digest-title">${title}</h2> ${body}</div>${action ? `<div class="now-digest-actions">${action}</div>` : ''}</section>`;
 }
 
-function digestMarkup(view, since, now, { practised = false, yours = '' } = {}) {
+function digestMarkup(view, since, now, { practised = false, yours = '', asks = false } = {}) {
   const data = view.data;
   const waiting = data.errors?.waiting ? null : data.waiting.length;
   const workWaits = !data.demo && Boolean(waiting || data.refused.length || yours);
@@ -797,7 +797,7 @@ function digestMarkup(view, since, now, { practised = false, yours = '' } = {}) 
   ].filter(Boolean);
   const unknown = [counts.review, counts.finished].some(value => value === null);
   if (!items.length) {
-    const still = waiting === null ? '' : waiting === 0 ? 'Nothing waits on you.' : `${format.plural(waiting, 'Work Item')} still ${waiting === 1 ? 'waits' : 'wait'} on you.`;
+    const still = waiting === null ? '' : waiting === 0 ? asks ? 'No Work Item waits on you.' : 'Nothing waits on you.' : `${format.plural(waiting, 'Work Item')} still ${waiting === 1 ? 'waits' : 'wait'} on you.`;
     const title = view.caughtUp ? `Marked as read at ${timeTag(start, format.time(start))}` : `Nothing new since ${timeTag(start, sinceText(start, now))}`;
     const body = [still, unknown ? 'Some changes could not be loaded.' : ''].filter(Boolean).join(' ');
     return digestFrame('quiet', 'check-circle', title, body ? `<p class="now-digest-body">${escape(body)}</p>` : '');
@@ -812,7 +812,9 @@ function tile({ label, glyph, tone, value, detail, href, quiet = false }) {
   return stat({ label, icon: glyph, tone, value, detailHtml: detail, href, quiet, className: 'now-stat' });
 }
 
-function statsMarkup(view) {
+const alone = Object.freeze({ 'need you': 'needs you', reports: 'report' });
+
+function statsMarkup(view, { reports = 0 } = {}) {
   const data = view.data;
   const demo = Boolean(data.demo || view.summary?.data?.demo);
   const summary = view.summary?.data || null;
@@ -822,7 +824,7 @@ function statsMarkup(view) {
   const inGroup = group => waiting.filter(entry => waitingGroup(entry) === group).length;
   const refused = data.errors?.refused ? 0 : data.refused.length;
   const offCourse = offCourseRuns(data, answeredAlerts).length;
-  const breakdown = waiting ? [[offCourse, 'off course'], [inGroup('review'), 'to review'], [inGroup('needs'), 'need you'], [inGroup('proposed'), 'proposed'], [refused, 'could not start']].filter(([n]) => n).map(([n, text]) => `${format.count(n)} ${n === 1 && text === 'need you' ? 'needs you' : text}`) : [];
+  const breakdown = waiting ? [[offCourse, 'off course'], [inGroup('review'), 'to review'], [inGroup('needs'), 'need you'], [inGroup('proposed'), 'proposed'], [refused, 'could not start'], [reports, 'reports']].filter(([n]) => n).map(([n, text]) => `${format.count(n)} ${n === 1 ? alone[text] ?? text : text}`) : [];
   const unreported = summaryError ? (summaryError.code === 'ploeg_unsupported' ? 'Not reported by this Ploeg' : 'Could not be loaded') : summary ? '' : 'Loading…';
   const queued = summary?.totals?.workItems?.queued;
   const pending = summary?.totals?.runs?.pending;
@@ -835,7 +837,7 @@ function statsMarkup(view) {
     : summary ? { value: amount(settled) ? format.money(settled) : format.notReported, quiet: !amount(settled), detail: amount(reserved) && reserved > 0 ? `Settled · ${format.money(reserved)} held` : 'Settled' }
     : { value: '—', quiet: true, detail: unreported };
   const tiles = [
-    tile({ label: 'Waiting on you', glyph: 'inbox', tone: 'attention', value: waiting ? `${format.count(waiting.length + refused + offCourse)}${waitingMore}` : '—', quiet: !waiting, detail: waiting ? breakdown.length ? joinDots(breakdown.map(part => escape(part))) : 'Nothing to decide' : 'Could not be loaded' }),
+    tile({ label: 'Waiting on you', glyph: 'inbox', tone: 'attention', value: waiting ? `${format.count(waiting.length + refused + offCourse + reports)}${waitingMore}` : '—', quiet: !waiting, detail: waiting ? breakdown.length ? joinDots(breakdown.map(part => escape(part))) : 'Nothing to decide' : 'Could not be loaded' }),
     tile({ label: 'Running', glyph: 'runs', tone: 'live', href: '#runs?state=running', value: running ? `${format.count(runningCount)}${runningMore}` : '—', quiet: !running, detail: escape(running ? tileDetail.running({ running: runningCount, pending }) : 'Could not be loaded') }),
     tile({ label: 'Queued', glyph: 'circle-dashed', tone: 'neutral', href: '#work?lane=queued', value: amount(queued) ? format.count(queued) : '—', quiet: !amount(queued), detail: escape(amount(queued) ? tileDetail.queued(queued) : unreported) }),
     tile({ label: 'Spend · 24 h', glyph: 'coins', tone: 'neutral', href: '#insights?window=24h', value: spend.value, quiet: spend.quiet, detail: escape(spend.detail) }),
@@ -914,9 +916,10 @@ export function offersRetry(input) {
  * row an Unfold session drives opens it). `snoozes` (the person's, from `GET /api/now/snoozes`) leaves what they snoozed
  * or dismissed out of every list and count and offers Snooze on Needs-you and refused rows; `snoozeOpen` is the key whose
  * choices are open, and `showSnoozed` and `showOlder` unfold the snoozed rows and the refusals older than a week (`sortOut`).
- * `practised` leaves out the welcome that offers the practice round.
+ * `practised` leaves out the welcome that offers the practice round. `asks` says that a card in `yours` waits on the
+ * person, so the page never claims that nothing does, and `reports` counts the reports among them.
  * @param {object} input
- * @param {{ grafanaUrl?: string, singleKeys?: boolean, handOver?: boolean, connect?: boolean, practised?: boolean, yours?: string, canCancel?: boolean, sessions?: object[], snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean }} [options]
+ * @param {{ grafanaUrl?: string, singleKeys?: boolean, handOver?: boolean, connect?: boolean, practised?: boolean, yours?: string, canCancel?: boolean, sessions?: object[], snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean, asks?: boolean, reports?: number }} [options]
  * @param {number} [now]
  * @returns {string}
  */
@@ -932,7 +935,7 @@ export function nowMarkup(input, options = {}, now = Date.now()) {
   const context = { ...options, demo: Boolean(view.data.demo), now, since: moment(since), sinceIso: since, runs: view.data.errors.recent ? [] : view.data.recent, dots: true, leftover, shifts: shiftsOf(view.data.active), snoozable: Array.isArray(options.snoozes) };
   const { data: visible, held } = visibleNow(view.data, view.shown ?? null);
   const note = view.data.demo ? demoNote('Illustrative records · no model calls, no spend') : '';
-  return `<div class="now"${view.loading ? ' aria-busy="true"' : ''}>${note}${staleBanner(view, now)}${unsettledBanner(view, now)}${digestMarkup(view, since, now, options)}${statsMarkup(view)}<div class="now-columns"><div class="now-main">${options.yours || ''}${waitingCard(view, visible, held, context)}${quietMarkup(quiet, context)}</div><div class="now-rail">${runningCard(view, context)}${recentCard(view, visible, held, context)}${view.asksEnabled === false ? '' : asksCard(view)}</div></div></div>`;
+  return `<div class="now"${view.loading ? ' aria-busy="true"' : ''}>${note}${staleBanner(view, now)}${unsettledBanner(view, now)}${digestMarkup(view, since, now, options)}${statsMarkup(view, options)}<div class="now-columns"><div class="now-main">${options.yours || ''}${waitingCard(view, visible, held, context)}${quietMarkup(quiet, context)}</div><div class="now-rail">${runningCard(view, context)}${recentCard(view, visible, held, context)}${view.asksEnabled === false ? '' : asksCard(view)}</div></div></div>`;
 }
 
 const loopGroups = {
@@ -980,14 +983,14 @@ export function gettingWorse(view, since, leftover) {
   return !view.data.errors?.refused && view.data.refused.some(entry => after(entry.refusedAt, start));
 }
 
-function dayLine(view, counts, { worse = false, decideFolded = false } = {}) {
+function dayLine(view, counts, { worse = false, decideFolded = false, asks = false } = {}) {
   const summary = view.summary?.data;
   const demo = Boolean(view.data.demo || summary?.demo);
   const settled = summary?.totals?.spend?.settledUsd;
   const reserved = summary?.totals?.spend?.reservedUsd;
   const clear = counts.needYou === 0;
   const head = counts.needYou === null ? 'Could not count what needs you'
-    : clear ? 'Nothing needs you'
+    : clear ? asks ? 'No Work Item needs you' : 'Nothing needs you'
     : `${format.plural(counts.needYou, 'thing needs', 'things need')} you`;
   const parts = [
     counts.offCourse ? `${format.count(counts.offCourse)} off course` : '',
@@ -1062,7 +1065,7 @@ function loopRecent(view, visible, held, context, hide) {
  * @param {object} input `state.now`, as for `nowMarkup`.
  * `options.yours` is the person's own waiting agent sessions, as for `nowMarkup`, shown first among the lanes. Snoozes work
  * as for `nowMarkup`; the "N snoozed" and "N older refusals" lines sit at the end of Unstick, also when it is clear.
- * @param {{ start?: string, handed?: string, hideQueued?: Set<string>, retryHere?: boolean, canCancel?: boolean, sessions?: object[], grafanaUrl?: string, singleKeys?: boolean, yours?: string, snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean }} [options]
+ * @param {{ start?: string, handed?: string, hideQueued?: Set<string>, retryHere?: boolean, canCancel?: boolean, sessions?: object[], grafanaUrl?: string, singleKeys?: boolean, yours?: string, snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean, asks?: boolean }} [options]
  * @param {number} [now]
  * @returns {string}
  */
@@ -1103,5 +1106,5 @@ export function loopMarkup(input, options = {}, now = Date.now()) {
   const running = (view.data.errors.running ? 0 : view.data.running.length) + (waitingToRun(view.data)?.length ?? 0);
   const flight = running || view.data.errors.running ? runningCard(view, { ...context, handOver: false }) : '<section class="loop-lane loop-clear" aria-labelledby="loop-flight-title"><span class="loop-clear-icon" aria-hidden="true">' + icon('runs') + '</span><h2 class="loop-clear-title" id="loop-flight-title">In flight</h2><p class="loop-clear-text">Nothing runs or waits for a worker.</p></section>';
   const rail = `${options.handed ? `<section class="card flush now-card loop-handed" aria-labelledby="loop-handed-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="loop-handed-title">Just handed over</h2></div></header><div class="card-body">${options.handed}</div></section>` : ''}${flight}${loopRecent(view, visible, held, context, hideRecent)}`;
-  return `<div class="now now-loop"${view.loading ? ' aria-busy="true"' : ''}>${note}${staleBanner(view, now)}${unsettledBanner(view, now)}${dayLine(view, counts, { worse: gettingWorse(view, since, leftover), decideFolded })}${news ? digestMarkup(view, since, now) : ''}<div class="now-columns"><div class="now-main loop-lanes">${lanes}</div><div class="now-rail">${rail}</div></div></div>`;
+  return `<div class="now now-loop"${view.loading ? ' aria-busy="true"' : ''}>${note}${staleBanner(view, now)}${unsettledBanner(view, now)}${dayLine(view, counts, { worse: gettingWorse(view, since, leftover), decideFolded, asks: options.asks })}${news ? digestMarkup(view, since, now) : ''}<div class="now-columns"><div class="now-main loop-lanes">${lanes}</div><div class="now-rail">${rail}</div></div></div>`;
 }
