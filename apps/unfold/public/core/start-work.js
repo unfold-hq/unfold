@@ -37,31 +37,17 @@ export function chosenWhere(options, draft = {}, remembered = {}) {
   };
 }
 
-/** What a draft is sent as. Work without a project says nothing about one. */
-export function startBody(draft, where, project) {
-  return { team: where.team, target: where.target, title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}) };
-}
+/** The agent the person chose, or undefined when each Role uses its own: they chose none, or the Team they switched to does not offer it. */
+export function chosenAgent(team, draft = {}) { return team?.agents?.choices.find(choice => choice.key === draft.agent); }
 
-/**
- * The id one start is sent as. Ploeg builds the branch and the commit reference from it, which people read in their
- * forge, so it opens with the words of the title: `keep-the-chosen-team-3fa9c2d1`.
- * @param {string} title
- * @param {string} unique A random UUID.
- * @returns {string}
- */
-export function startRequestId(title, unique) {
-  const words = String(title).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  let slug = '';
-  for (const word of words) {
-    if (slug.length + word.length >= 48) break;
-    slug = slug ? `${slug}-${word}` : word;
-  }
-  return `${slug || 'work'}-${unique.slice(0, 8)}`;
+/** What a draft is sent as. Work without a project says nothing about one, and neither does work that leaves the agent to the Team. */
+export function startBody(draft, where, project, agent) {
+  return { team: where.team, target: where.target, ...(agent ? { agent: agent.key } : {}), title: draft.title.trim(), brief: draft.brief.trim(), ...(project ? { project: project.id, projectRevision: project.revision } : {}) };
 }
 
 /** The request a draft is sent as: the same id while nothing in it changed, so a retry never starts the work twice, and a new one after an edit. */
 export function requestFor(previous, body, make) {
-  const signature = JSON.stringify([body.team, body.target, body.title, body.brief, body.project, body.projectRevision]);
+  const signature = JSON.stringify([body.team, body.target, body.title, body.brief, body.project, body.projectRevision, body.agent]);
   return previous?.signature === signature ? previous : { signature, id: make() };
 }
 
@@ -85,6 +71,13 @@ function whereMarkup(options, chosen, team, project) {
   const teams = options.teams.map(team => `<option value="${escape(team.id)}"${team.id === chosen.team ? ' selected' : ''}>${escape(team.id)}</option>`).join('');
   const targets = offeredTargets(options, project).map(target => `<option value="${escape(target.key)}"${target.key === chosen.target ? ' selected' : ''}>${escape(target.repository)}</option>`).join('');
   return `<div class="linked-start-where"><div class="field"><label class="field-label" for="start-work-team">Team</label><select id="start-work-team" name="team" required aria-describedby="start-work-team-facts">${teams}</select></div><div class="field"><label class="field-label" for="start-work-target">Repository</label><select id="start-work-target" name="target" required>${targets}</select></div></div><p class="field-hint" id="start-work-team-facts">${escape(`${team.roles.length ? `${team.id}: ${team.roles.join(', ')}. ` : ''}${spendCapLine(team.spendCap, { demo: options.demo })}.`)}</p>`;
+}
+
+function agentMarkup({ agents }, chosen) {
+  if (!agents) return '';
+  const choices = [['', `The Team’s own: ${agents.own.join(' and ')}`], ...agents.choices.map(choice => [choice.key, choice.name])];
+  const hint = chosen?.keeps.length ? chosen.keeps.map(({ role, name }) => `The ${role} keeps ${name}.`).join(' ') : 'Which coding agent does the work. The budget and the rules stay the same.';
+  return `<div class="field"><label class="field-label" for="start-work-agent">Agent</label><select id="start-work-agent" name="agent" aria-describedby="start-work-agent-hint">${choices.map(([key, name]) => `<option value="${escape(key)}"${key === (chosen?.key ?? '') ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select><p class="field-hint" id="start-work-agent-hint">${escape(hint)}</p></div>`;
 }
 
 function given(brief, target, files, project) {
@@ -117,7 +110,7 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   const team = options.teams.find(entry => entry.id === chosen.team);
   const target = options.targets.find(entry => entry.key === chosen.target);
   if (!team || !target) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
-  return `<div class="field">${whereMarkup(options, chosen, team, project)}</div><section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project)}</section>`;
+  return `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${agentMarkup(team, chosenAgent(team, draft))}<section class="sheet-section" aria-labelledby="start-work-gets"><h3 class="sheet-label" id="start-work-gets">What the agents get</h3>${given(draft.brief, target, draft.files, project)}</section><section class="sheet-section" aria-labelledby="start-work-next"><h3 class="sheet-label" id="start-work-next">What happens</h3>${terms(draft.files, project)}</section>`;
 }
 
 /** The choice of a project the work starts from. Until the projects are read it shows only that it reads them. */

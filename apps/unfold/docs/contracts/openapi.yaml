@@ -6142,6 +6142,21 @@ paths:
                         id: { type: string }
                         roles: { type: array, items: { type: string } }
                         spendCap: { type: [object, 'null'], description: 'Null when Ploeg reports no cap; left out when it reports nothing.' }
+                        agents:
+                          type: object
+                          description: 'The agents a person can choose between; left out when the Team leaves no choice.'
+                          required: [own, choices]
+                          properties:
+                            own: { type: array, items: { type: string }, description: 'What the Roles use when nobody chooses, by name.' }
+                            choices:
+                              type: array
+                              items:
+                                type: object
+                                required: [key, name, keeps]
+                                properties:
+                                  key: { type: string, description: 'Send it as `agent`.' }
+                                  name: { type: string }
+                                  keeps: { type: array, items: { type: object, required: [role, name], properties: { role: { type: string }, name: { type: string } } }, description: 'The Roles that may not use this agent, each with the one it keeps.' }
                   targets:
                     type: array
                     items:
@@ -6215,6 +6230,7 @@ paths:
                 target: { type: string, minLength: 1, maxLength: 128, description: 'A `key` of `GET /api/ploeg/start-options`.' }
                 title: { type: string, minLength: 1, maxLength: 200 }
                 brief: { type: string, minLength: 1, maxLength: 20000 }
+                agent: { type: string, maxLength: 129, description: 'A `key` of the Team''s `agents.choices`; left out, each Role uses its own agent.' }
                 requestId: { type: string, minLength: 1, maxLength: 128 }
                 project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
                 projectRevision: { type: string, description: 'The `revision` the person saw; required with `project`.' }
@@ -6236,6 +6252,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
