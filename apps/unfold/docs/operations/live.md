@@ -248,7 +248,7 @@ It prints each Run's calls, moves, minutes to its first Change and the share of 
 
 ## Deliveries and the silent Acceptance calendar
 
-Insights lists the window's Deliveries: each attempted Work Item's Acceptance, its date and the Token Charge base, which is the settled cost of every attempt before any Markup. The rules come from [system ADR-0006](../../../../docs/adr/adr-0006-the-ticket-is-the-billing-unit.md); the route is in the [API contract](../contracts/api.md). This is phase 1 of billing per accepted Work Item: figures only. Unfold charges nothing, and has no Credits, Delivery Fee, Reversals or invoices; those are phase 2 and wait for the owner's pricing decisions.
+Insights lists the window's Deliveries: each attempted Work Item's Acceptance, its date and its model cost: the settled cost of every attempt before any Markup, which is the base of a Token Charge. The rules come from [system ADR-0006](../../../../docs/adr/adr-0006-the-ticket-is-the-billing-unit.md); the route is in the [API contract](../contracts/api.md). This is phase 1 of billing per accepted Work Item: figures only. Unfold charges nothing, and has no Credits, Delivery Fee, Reversals or invoices; those are phase 2 and wait for the owner's pricing decisions.
 
 A pull request with no decision from a person counts as silently accepted 10 working days after the agents handed it over. Ploeg records no ready-for-review moment, so the hand-over is the finish of the Shift's last writing Run, the same stand-in the clean-merge rate uses. Working days are Monday to Friday in UTC; public holidays count as working days. An installation that wants to skip specific dates lists them as extra non-working dates in the configuration file (default none).
 
