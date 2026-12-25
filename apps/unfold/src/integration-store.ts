@@ -291,9 +291,9 @@ export class ClientProjects {
     this.db.prepare('INSERT OR IGNORE INTO client_project_work(work_item_id,client_project_id,started_at,started_by,list) SELECT ?,id,?,?,? FROM client_projects WHERE id=?').run(workItemId, at, by, list, id);
   }
 
-  /** The newest `limit` Work Items of a Client Project and how many there are. */
-  work(id: string, limit: number): { items: ProjectWork[]; total: number } {
-    const items = this.db.prepare('SELECT work_item_id AS workItemId, started_at AS startedAt, started_by AS startedBy, list FROM client_project_work WHERE client_project_id=? ORDER BY started_at DESC, work_item_id DESC LIMIT ?').all(id, limit).map(row => ({ ...row }) as ProjectWork);
+  /** The newest `limit` Work Items of a Client Project, with those of `always` that belong to it however old they are, and how many there are. */
+  work(id: string, limit: number, always: string[] = []): { items: ProjectWork[]; total: number } {
+    const items = this.db.prepare('SELECT work_item_id AS workItemId, started_at AS startedAt, started_by AS startedBy, list FROM client_project_work WHERE client_project_id=:id AND (work_item_id IN (SELECT value FROM json_each(:always)) OR work_item_id IN (SELECT work_item_id FROM client_project_work WHERE client_project_id=:id ORDER BY started_at DESC, work_item_id DESC LIMIT :limit)) ORDER BY started_at DESC, work_item_id DESC').all({ id, limit, always: JSON.stringify(always) }).map(row => ({ ...row }) as ProjectWork);
     return { items, total: (this.db.prepare('SELECT count(*) AS n FROM client_project_work WHERE client_project_id=?').get(id) as { n: number }).n };
   }
 

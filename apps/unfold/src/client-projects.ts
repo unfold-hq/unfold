@@ -17,6 +17,7 @@ const budgetLimit = 10_000;
 /** The most files a Client Project holds, the largest one, and how much they may be together, in bytes. */
 export const projectFileLimits = { files: 10, bytes: 5 * 1024 * 1024, total: 20 * 1024 * 1024 } as const;
 const workShown = 12;
+const waitingStates: ReadonlySet<string> = new Set(['needs_human', 'awaiting_review', 'stale']);
 const targetPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 /** A Client Project as people see it: every setting present, with its files. */
@@ -26,14 +27,14 @@ export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolea
 /** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. */
 export type StartedWork = { id: string; title: string; state: string; team: string; repository: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
 /** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`; `permissions` holds what people let the AI clients they connected start here without asking, or null where Unfold serves none over HTTPS. */
-export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; started: number; workError: string; permissions: ShownPermission[] | null };
+export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; waitingShown: boolean; started: number; workError: string; permissions: ShownPermission[] | null };
 /** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get, and an AI client reads in `permission` what its person allows it to start here without asking. */
 export type StartProject = { id: string; name: string; gives: string; team: string; targets: string[]; budgetUsd: number | null; files: { name: string; bytes: number }[]; revision: string; permission?: StandingPermission | null };
 /** What became of each project file after the work started: when Ploeg stored it, or why it did not. */
 export type SentFiles = { stored: { name: string; addedAt: string }[]; failed: { name: string; message: string }[] };
 
 /** The Ploeg calls a Client Project needs. */
-export type ProjectPloeg = Pick<PloegClient, 'detail' | 'addContext'>;
+export type ProjectPloeg = Pick<PloegClient, 'detail' | 'addContext' | 'teams' | 'items'>;
 /** Who reaches and edits which Tenant's projects. */
 export type ProjectReach = { enforced: boolean; reachedTenants(user: User): string[] };
 
@@ -183,17 +184,27 @@ export class ProjectDesk {
     return this.reach.reachedTenants(user).map(tenant => ({ tenant, visible: this.projects.visible(tenant), mayEdit: this.mayEdit(user, tenant), projects: this.projects.list(tenant).map(project => this.present(project)) }));
   }
 
-  /** One project with its newest work, started there or from a task in its Lists, read from Ploeg as the person; work of Teams they are not in is left out. */
+  private async waitingForAPerson(user: User): Promise<{ ids: string[]; complete: boolean }> {
+    try {
+      const teams = await this.ploeg.teams(user);
+      const pages = await Promise.all(teams.flatMap(team => [...waitingStates].map(state => this.ploeg.items(user, team.id, state))));
+      return { ids: pages.flatMap(page => page.items.map(item => item.id)), complete: pages.every(page => page.nextCursor === null) };
+    } catch { return { ids: [], complete: false }; }
+  }
+
+  /** One project with its work, started there or from a task in its Lists, read from Ploeg as the person: what waits for a person first, however old, then the newest. Work of Teams they are not in is left out. */
   async detail(user: User, id: string): Promise<ProjectDetail> {
     const project = this.found(user, id);
     await this.arrivals(user, project).catch(() => undefined);
-    const { items, total } = this.projects.work(id, workShown);
+    const waiting = await this.waitingForAPerson(user);
+    const { items, total } = this.projects.work(id, workShown, waiting.ids);
     const read = await Promise.allSettled(items.map(async entry => {
       const { item } = await this.ploeg.detail(user, entry.workItemId);
       return { id: item.id, title: item.title, state: item.state, team: item.team, repository: item.target ? `${item.target.owner}/${item.target.repo}` : '', pullRequestUrl: item.pullRequest?.url ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
     }));
     const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
-    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []), started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '', permissions: this.permissions(user, id) };
+    const work = read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []);
+    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: [...work.filter(entry => waitingStates.has(entry.state)), ...work.filter(entry => !waitingStates.has(entry.state))], waitingShown: waiting.complete, started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '', permissions: this.permissions(user, id) };
   }
 
   /** What there is to tell about a project over the last `days`, for a client or a colleague. Throws a {@link TaskError} for a period outside {@link updateDays}. */

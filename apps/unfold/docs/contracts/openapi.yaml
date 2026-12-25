@@ -2120,16 +2120,16 @@ paths:
       tags: [Tasks]
       operationId: getClientProject
       summary: 'One Client Project with the work started from it'
-      description: '`gives` is the text every Work Item started from the project gets after the person''s own, word for word, or empty. `work` holds the newest Work Items started from it that the person''s Teams let them see; `started` counts all of them, and `workError` says that Ploeg could not be read.'
+      description: '`gives` is the text every Work Item started from the project gets after the person''s own, word for word, or empty. `work` holds the Work Items of the project that wait for a person, however old, and then the newest 12, all that the person''s Teams let them see; `waitingShown` says that nothing of theirs that waits is missing, `started` counts all of them, and `workError` says that Ploeg could not be read.'
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{project, mayEdit, gives, work, started, workError}`'
+          description: '`{project, mayEdit, gives, work, waitingShown, started, workError}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [project, mayEdit, gives, work, started, workError]
+                required: [project, mayEdit, gives, work, waitingShown, started, workError]
                 properties:
                   project: { $ref: '#/components/schemas/ClientProject' }
                   mayEdit: { type: boolean }
@@ -2149,6 +2149,7 @@ paths:
                         startedAt: { type: string, format: date-time }
                         startedBy: { type: string, description: 'Who started it from the project; empty for a task from a List.' }
                         list: { type: string, description: 'The List its task came from; empty for work a person started from the project.' }
+                  waitingShown: { type: boolean }
                   started: { type: integer, minimum: 0 }
                   workError: { type: string }
         '401': { $ref: '#/components/responses/Unauthenticated' }

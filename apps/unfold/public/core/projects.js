@@ -79,14 +79,23 @@ function workRow(entry, namesRepository) {
   return `<li class="project-work-row"><a class="project-work-title" href="#work/${escape(entry.id)}">${escape(entry.title)}</a><span class="project-work-facts">${stateBadge(workItemState(entry.state))}<span class="meta">${entry.list ? `From ${escape(entry.list)}, ${timeAgo(entry.startedAt)}` : `Started ${timeAgo(entry.startedAt)} by ${escape(entry.startedBy)}`}</span>${repository}${url ? `<a class="meta" href="${escape(url)}" target="_blank" rel="noopener noreferrer">Pull request</a>` : ''}</span></li>`;
 }
 
-function workSection({ project, work, started, workError }) {
-  const namesRepository = project.targets.length > 1;
+const waitsForAPerson = entry => ['needs_human', 'awaiting_review', 'stale'].includes(entry.state);
+
+function workLists(work, namesRepository) {
+  const rows = entries => `<ul class="project-work">${entries.map(entry => workRow(entry, namesRepository)).join('')}</ul>`;
+  const waiting = work.filter(waitsForAPerson);
+  const rest = work.filter(entry => !waitsForAPerson(entry));
+  if (!waiting.length || !rest.length) return work.length ? rows(work) : '';
+  return `<h3 class="overline">Waits for a person</h3>${rows(waiting)}<h3 class="overline">Newest</h3>${rows(rest)}`;
+}
+
+function workSection({ project, work, waitingShown = false, started, workError }) {
   const older = started - work.length;
-  const note = workError ? `<p class="meta">${escape(workError)}</p>` : older > 0 && work.length ? `<p class="meta">${escape(plural(older, 'more Work Item belongs', 'more Work Items belong'))} to this project: older work, or work of Teams you are not in.</p>` : '';
+  const note = workError ? `<p class="meta">${escape(workError)}</p>` : older > 0 && work.length ? `<p class="meta">${escape(plural(older, 'more Work Item belongs', 'more Work Items belong'))} to this project: ${waitingShown ? 'older work that waits for nobody' : 'older work'}, or work of Teams you are not in.</p>` : '';
   const empty = started ? '' : '<p class="meta">Nothing yet.</p>';
   const hidden = started && !work.length && !workError ? '<p class="meta">The work of this project is done by Teams you are not in.</p>' : '';
   const tell = work.length ? button({ label: 'Write an update', icon: 'file', size: 'sm', action: 'project-update' }) : '';
-  return section({ id: 'project-work', title: 'Work', count: started || undefined, actions: tell, body: `${work.length ? `<ul class="project-work">${work.map(entry => workRow(entry, namesRepository)).join('')}</ul>` : ''}${empty}${hidden}${note}` });
+  return section({ id: 'project-work', title: 'Work', count: started || undefined, actions: tell, body: `${workLists(work, project.targets.length > 1)}${empty}${hidden}${note}` });
 }
 
 function removal(links) {
