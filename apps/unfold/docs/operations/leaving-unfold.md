@@ -127,6 +127,7 @@ No secret is exported: password hashes, sign-in and editor token hashes, the OID
 | `audit_exports` | How far each Tenant's audit trail was sent to its log collector. |
 | `ssf_seen`, `intake_deliveries` | Deduplication of Shared Signals events and intake deliveries, forgotten after a while. |
 | `notify_outbox` | The queue of notices to send over ntfy and Web Push. What they report is exported itself. |
+| `notify_shown` | Which notices a device or chat still shows, so that Unfold can take them back once nothing waits. |
 | `jobs` | The [background job queue](background-jobs.md): when each waiting delivery, notice, billing line, report or comment runs next. The records it works on are exported or left out under their own tables. |
 | `notify_cursors`, `outbound_cursors`, `outbound_sign_off_changes` | How far notifications and webhooks have read their sources. |
 | `tracker_connections` | The copy of the tracker connections an Unfold image from before Integration Accounts reads after a rollback. The same rows leave as `integration-accounts`. |

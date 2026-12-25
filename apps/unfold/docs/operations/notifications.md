@@ -123,6 +123,22 @@ With a single channel for everybody, only Now and Status can tell that it is dow
 * A notice that waited for a minute or more, for quiet hours or for a retry, is checked once more before it goes out. When the Work Item no longer waits for that (its pull request was merged, its question answered) or the tool prompt was answered, the agent is back on course or done, or the report was answered or its reporter already read the news, Unfold drops the notice, and the page shows **Handled before it was sent**. Of several notices about one Work Item only the newest is sent. When Ploeg does not answer, Unfold sends the notice.
 * When more than two notices of one night still wait, the person gets one message instead: how many of each, then the first five, those that stopped agents on top. It opens **Now**, which lists them all.
 
+### When a colleague was first
+
+Everyone who chose a moment gets the notice, so the first to answer leaves the others with one that asks for nothing. Unfold takes such a notice back, without a sound, as soon as nothing in it waits any more: the question was answered, the pull request was merged or closed, the agent is back on course, the tool prompt or the report was dealt with. It also takes back an older notice when a newer one about the same Work Item arrives. News that waits for nobody, such as a Client Sign-off or a budget threshold, stays.
+
+| Channel | What the person sees |
+| --- | --- |
+| ntfy, server 2.16 or later | The notice leaves the notifications of an Android phone and of the web app. ntfy's own list of a topic keeps it, as read. The iPhone app keeps showing it, because ntfy's [clearing](https://docs.ntfy.sh/publish/#clearing-notifications) does not reach it. An older server answers 404 and keeps the notice. |
+| Web Push | The browser closes it when the next notice arrives. A push of its own would need something to show: browsers warn the person about, or stop, a site whose pushes show nothing. |
+| Slack | The message now starts with "Dealt with", and only its links are left. |
+| Microsoft Teams | It stays. A workflow URL can only add messages. |
+
+* Unfold looks at a Work Item again only when Ploeg reports something about it, and at all of them once after a start, so what was dealt with while Unfold was down goes away too. That takes up to 15 seconds.
+* After quiet hours, the one message for several notices goes away once all of them were dealt with.
+* A channel that cannot be reached is tried 20 times, 15 seconds apart. After that the notice stays.
+* ntfy counts taking a notice back as one more message, which matters only on a server with a daily limit.
+
 ### When a person is away
 
 Under **When you are away** on **Settings › Notifications** a person gives their first day back. The card shows once they chose a channel.

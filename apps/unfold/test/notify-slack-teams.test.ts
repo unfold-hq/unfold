@@ -429,6 +429,31 @@ test('notices reach only readers of the Work Item, and only on channels whose fl
   assert.deepEqual(notices.map(entry => entry.channel), ['D0BOB']);
 });
 
+test('Slack marks a notice as dealt with once nothing waits any more, and leaves only the way into Unfold', async t => {
+  let messages = 0;
+  const f = await fixture(t, { slackAnswer: entry => entry.path === '/api/chat.postMessage' ? { body: { ok: true, channel: 'D0ANN', ts: `1700000000.00000${++messages}` } } : slackApi(entry) });
+  const ann = f.user('ann');
+  await linkSlack(f, ann, 'U0ANN');
+  await f.notify.route(ann, 'PUT', '/api/me/notifications', body({ channels: ['slack'], triggers: ['question', 'review'] }));
+  await f.notify.tick();
+  const request = await prompt(f, ann);
+  f.facts['7'] = { workItem: { title: 'Fix rounding', team: 'bronze', target: null, state: 'awaiting_review' }, shifts: [] };
+  f.events.push({ id: '1', at: '2026-10-30T12:00:00Z', actor: 'ploeg', action: 'work_item.awaiting_review', workItemId: '7', team: 'bronze', detail: {} });
+  await f.notify.tick();
+  await f.notify.tick();
+  const updates = () => calls(f, '/api/chat.update').map(entry => JSON.parse(entry.body));
+  assert.deepEqual(updates(), [], 'both still wait');
+  f.facts['7'].workItem.state = 'done';
+  f.events.push({ id: '2', at: '2026-10-30T12:05:00Z', actor: 'ploeg', action: 'pull_request.merged', workItemId: '7', team: 'bronze', detail: {} });
+  await f.notify.tick();
+  assert.deepEqual(updates().map(({ channel, text, blocks }) => [channel, text, blocks[1].elements.map((element: any) => element.action_id)]), [['D0ANN', 'Dealt with: A pull request is ready for review: #7 Fix rounding · Team bronze', ['unfold.open']]]);
+  f.permissions.answer({ user: ann, scope: 'browser' }, sessionId, request.id, { decision: 'allow' });
+  await f.notify.tick();
+  const prompted = updates()[1];
+  assert.match(prompted.text, /^Dealt with: /);
+  assert.deepEqual(prompted.blocks[1].elements.map((element: any) => element.action_id), ['unfold.open'], 'no button that answers what is answered');
+});
+
 test('a notice waiting for a channel whose flag went off is dropped, not sent', async t => {
   const flags: Record<string, boolean> = { 'notifications.slack': true };
   const f = await fixture(t, { flags });

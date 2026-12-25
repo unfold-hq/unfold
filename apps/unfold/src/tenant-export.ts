@@ -151,6 +151,7 @@ export const excludedTables: readonly ExcludedTable[] = [
   { table: 'intake_deliveries', reason: 'Deduplication: the delivery ids each intake source already received and their outcome, kept for a few hours.' },
   { table: 'notify_outbox', reason: 'Delivery queue: notices waiting to be sent, or already sent, over ntfy, Web Push, Slack and Microsoft Teams.' },
   { table: 'jobs', reason: 'Operational: the background job queue, when each pending delivery, notice, billing line, report or comment runs next. The records it works on are exported or excluded under their own tables.' },
+  { table: 'notify_shown', reason: 'Operational: which notices a device or chat still shows, so that Unfold can take them back once nothing waits. Kept 14 days.' },
   { table: 'notify_cursors', reason: 'Operational: how far notifications have read each source.' },
   { table: 'notify_incidents', reason: 'Operational: what administrators were told stopped on the platform, until it works again, so it is told once. It holds Team and tool names, no person.' },
   { table: 'notify_handed_transitions', reason: 'Operational: the last moment each handed-off Work Item notified about, so a repeat notifies nobody. It holds Work Item and Ploeg event ids, no person.' },

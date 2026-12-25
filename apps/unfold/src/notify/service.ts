@@ -12,7 +12,7 @@ import { backMessage, isAway, parseAway } from './away.ts';
 import { morningOf } from './mornings.ts';
 import { NotifyError, followsHandedOff, followsReports, parsePreferences, quietUntil, refuse, type Preferences } from './preferences.ts';
 import { defaultBudgetThresholds, webPushSettings, type NotificationSettings } from './settings.ts';
-import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
+import { NotifyStore, noticeJob, type OutboxEntry, type ShownNotice } from './store.ts';
 import { PlatformWatch, problemText, reliefText, silentChannelOf, unreadPlatform, type NoticeStanding, type PlatformReading } from './platform.ts';
 import { silentChannels, silentForAll, type OwnSilence, type OwnSilentChannel } from './arrival.ts';
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
@@ -116,6 +116,10 @@ const reasonOf = (facts: WorkItemFacts | undefined) => facts?.shifts.at(-1)?.clo
 /** An agent asked a person (Ploeg ADR-0121), or Ploeg asked before the first Run (Ploeg ADR-0123). */
 const asksAQuestion = (event: PloegEvent, facts: WorkItemFacts | undefined) => reasonOf(facts).startsWith('question_for_person') || String(event.detail.reason ?? '').startsWith('premise check: ');
 
+const maxTakeBackTries = 20;
+/** Whether what a notice says can be over later, so that it is taken back: something waits, or an agent is off course now. */
+const canEnd = ({ trigger, workItemId, runId, subject, project }: NotificationMessage): boolean => Boolean(runId || subject || project || (workItemId && waitingStates[trigger]));
+
 /** Whether the person still wants notices of this kind: those about work they handed off or what they reported have their own choice. */
 const wants = (preferences: Preferences, { about }: NotificationMessage): boolean => about === 'handed_off' ? followsHandedOff(preferences) : about === 'own_report' ? followsReports(preferences) : true;
 
@@ -139,7 +143,9 @@ export class Notifications {
   private readonly jobs: JobWorker;
   private readonly watch: PlatformWatch;
   private timers: NodeJS.Timeout[] = [];
-  private busy = { follow: false, platform: false, mornings: false };
+  private busy = { follow: false, platform: false, mornings: false, over: false };
+  private readonly moved = new Set<string>();
+  private readAll = false;
   private stopped = false;
 
   constructor(store: Store, options: NotificationsOptions) {
@@ -201,6 +207,7 @@ export class Notifications {
     await this.collectReports();
     await this.collectPreparedStarts();
     await this.followPloeg();
+    await this.collectOver();
   }
 
   /** The channels a person may use now: configured, and with the channel's own flag on for them. */
@@ -354,7 +361,7 @@ export class Notifications {
       for (let page = 0; page < 10 && !this.stopped; page++) {
         const read = await ploeg.followEvents(cursor);
         const cache = new Map<string, WorkItemFacts | undefined>();
-        for (const event of read.events) queued += await this.fromPloeg(event, cache);
+        for (const event of read.events) { queued += await this.fromPloeg(event, cache); this.moved.add(event.workItemId); }
         cursor = read.lastCursor;
         this.store.setCursor(ploegCursor, cursor, this.now());
         if (!read.more) break;
@@ -709,7 +716,7 @@ export class Notifications {
   }
 
   /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, the report still waits or has news its reporter has not seen, the prepared start still waits for its person, or the project still waits for its next step. What cannot be read counts as so. */
-  private async stillTrue({ message: { trigger, workItemId, runId, subject, project }, userId }: OutboxEntry): Promise<boolean> {
+  private async stillTrue({ message: { trigger, workItemId, runId, subject, project }, userId }: Pick<OutboxEntry, 'message' | 'userId'>, stateOf = (id: string) => this.stateOf(id)): Promise<boolean> {
     if (runId) return !this.store.hasTable('course_alerts') || this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND ended_at IS NULL LIMIT 1').get(runId) !== undefined;
     if (subject?.kind === 'permission') return !this.store.hasTable('linked_session_permissions') || (this.store.db.prepare('SELECT state FROM linked_session_permissions WHERE id=?').get(subject.requestId) as { state: string } | undefined)?.state === 'pending';
     if (subject?.kind === 'prepared-start') return this.options.preparedStarts?.waiting(userId).some(start => start.id === subject.id) ?? true;
@@ -717,8 +724,57 @@ export class Notifications {
     if (project) return this.options.projects?.waits(project) ?? true;
     const states = waitingStates[trigger];
     if (!workItemId || !states || !this.options.ploeg) return true;
-    const state = await this.options.ploeg.workItemFacts(workItemId, true).then(facts => facts.workItem.state, () => undefined);
+    const state = await stateOf(workItemId);
     return state === undefined || states.includes(state);
+  }
+  private async stateOf(workItemId: string): Promise<string | undefined> { return this.options.ploeg?.workItemFacts(workItemId, true).then(facts => facts.workItem.state, () => undefined); }
+
+  /**
+   * Takes back what people's devices still show although it is over: a colleague answered the question, the pull request
+   * was merged, the agent is back on course. Work Items are read again only when Ploeg reports an event about them, and
+   * once after a start. A channel that cannot be reached is tried again, {@link maxTakeBackTries} times.
+   */
+  async collectOver(): Promise<number> {
+    if (this.busy.over) return 0;
+    this.busy.over = true;
+    let taken = 0;
+    try {
+      const shown = this.store.shown();
+      const moved = new Set(this.moved);
+      const all = !this.readAll;
+      this.moved.clear();
+      this.readAll = true;
+      const states = new Map<string, Promise<string | undefined>>();
+      const readState = async (id: string) => { const state = await this.stateOf(id); if (state === undefined) this.moved.add(id); return state; };
+      const stateOf = (id: string) => { const state = states.get(id) ?? readState(id); states.set(id, state); return state; };
+      const stands = async (message: NotificationMessage, userId: string) => Boolean(message.workItemId && !message.runId && !all && !moved.has(message.workItemId)) || this.stillTrue({ message, userId }, stateOf);
+      for (const notice of shown) {
+        if (this.stopped) break;
+        if (!notice.overAt) {
+          const left: number[] = [];
+          for (const id of notice.noticeIds) if (await stands(this.store.notice(id)?.message ?? notice.message, notice.userId)) left.push(id);
+          if (left.length < notice.noticeIds.length) this.store.stillShown(notice.id, left, this.now());
+          if (left.length) continue;
+        }
+        taken += Number(await this.takeBack(notice));
+      }
+    } finally { this.busy.over = false; }
+    return taken;
+  }
+
+  /** A notice that was just shown takes the place of what the target showed about the same Work Items, and is checked once more: the Work Item may have moved on while it was sent. */
+  private remember(messages: readonly NotificationMessage[], targetId: string, at: string): void {
+    for (const { trigger, workItemId, runId } of messages) if (workItemId && !runId && waitingStates[trigger]) { this.store.supersede(targetId, workItemId, at); this.moved.add(workItemId); }
+  }
+
+  private async takeBack(notice: ShownNotice): Promise<boolean> {
+    const channel = this.registry.get(notice.channel);
+    const target = this.store.target(notice.targetId);
+    if (channel && target && !channel.takeBack) return false;
+    const outcome: SendOutcome = channel?.takeBack && target ? await channel.takeBack(notice.receipt, notice.message, target).catch(() => ({ kind: 'retry' as const, reason: 'send_failed' })) : { kind: 'gone', reason: 'target_removed' };
+    if (outcome.kind === 'retry' && notice.tries + 1 < maxTakeBackTries) { this.store.missedTakeBack(notice.id); return false; }
+    this.store.forgetShown(notice.targetId, [notice.receipt]);
+    return outcome.kind === 'delivered';
   }
 
   private reportStands(subject: Exclude<NoticeSubject, { kind: 'permission' | 'prepared-start' }>, userId: string): boolean {
@@ -775,6 +831,8 @@ export class Notifications {
       const notices = summarised ? together : [entry];
       if (message.trigger !== 'test' && !notices.some(notice => this.store.arrived(user.id, notice.dedupeKey).length)) this.options.arrived?.(user, message.trigger);
       for (const notice of notices) this.store.settle(notice.id, 'delivered', iso, { attempts: notice.attempts + 1, lastError: '' });
+      this.remember(notices.map(notice => notice.message), target.id, iso);
+      if (outcome.receipt && notices.some(notice => canEnd(notice.message))) this.store.show({ userId: user.id, channel: channel.id, targetId: target.id, receipt: outcome.receipt, message, noticeIds: notices.map(notice => notice.id) }, iso);
       this.store.retryNow(target.id, iso);
       return { done: true };
     }

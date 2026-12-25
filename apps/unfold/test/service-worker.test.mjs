@@ -24,7 +24,10 @@ function worker({ clients = [], caches = cacheStorage() } = {}) {
     location: { origin },
     addEventListener: (type, listener) => { listeners[type] = listener; },
     skipWaiting: () => {},
-    registration: { showNotification: async (title, options) => { shown.push({ title, ...options }); } },
+    registration: {
+      showNotification: async (title, options) => { shown.push({ title, ...options }); },
+      getNotifications: async () => shown.map(notice => ({ tag: notice.tag, close: () => { shown.splice(shown.indexOf(notice), 1); } })),
+    },
     clients: { claim: async () => {}, matchAll: async () => clients, openWindow: async url => { opened.push(url); return {}; } },
   };
   vm.runInNewContext(source, { self, URL, Request, caches, Response: class extends Response { static redirect(path, status) { return Response.redirect(new URL(path, origin), status); } } });
@@ -50,6 +53,15 @@ test('a pushed route opens on the worker origin, and a link to another origin fa
   await sw.push({ title: 'x', body: 'y', url: 'https://elsewhere.example/#work/7', tag: 't' });
   assert.equal(sw.shown[0].data.url, `${origin}/#work/7`);
   assert.equal(sw.shown[1].data.url, null);
+});
+
+test('a push closes the notices it says are over, and nothing else', async () => {
+  const sw = worker();
+  for (const id of ['7', '8']) await sw.push({ title: 'A question waits for you', body: `#${id}`, url: `/#work/${id}`, tag: `question-${id}` });
+  await sw.push({ title: 'A pull request is ready for review', body: '#9', url: '/#work/9', tag: 'review-9', over: ['question-7', 'question-1', 5] });
+  assert.deepEqual(sw.shown.map(notice => notice.tag), ['question-8', 'review-9']);
+  await sw.push({ title: 'x', body: 'y', url: '/#now', tag: 'z', over: 'question-8' });
+  assert.deepEqual(sw.shown.map(notice => notice.tag), ['question-8', 'review-9', 'z'], 'anything but a list closes nothing');
 });
 
 test('a click moves an open Unfold window to the decision', async () => {
