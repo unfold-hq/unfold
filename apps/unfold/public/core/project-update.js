@@ -5,8 +5,8 @@ import { button, callout, iconButton, skeleton } from './ui.js';
 export const updatePeriods = Object.freeze([7, 14, 30]);
 
 const words = Object.freeze({
-  en: { name: 'English', done: 'Done', asked: 'Needs an answer', stopped: 'Cannot go on yet', review: 'Finished and being checked', working: 'In progress', nothing: 'Nothing was finished in this period.' },
-  nl: { name: 'Nederlands', done: 'Klaar', asked: 'Wacht op een antwoord', stopped: 'Kan nog niet verder', review: 'Gemaakt en wordt nagekeken', working: 'Mee bezig', nothing: 'In deze periode is niets afgerond.' },
+  en: { name: 'English', done: 'Done', undone: 'Taken out again', asked: 'Needs an answer', stopped: 'Cannot go on yet', review: 'Finished and being checked', working: 'In progress', nothing: 'Nothing was finished in this period.' },
+  nl: { name: 'Nederlands', done: 'Klaar', undone: 'Weer teruggedraaid', asked: 'Wacht op een antwoord', stopped: 'Kan nog niet verder', review: 'Gemaakt en wordt nagekeken', working: 'Mee bezig', nothing: 'In deze periode is niets afgerond.' },
 });
 const locales = { en: 'en-GB', nl: 'nl-NL' };
 
@@ -21,7 +21,7 @@ function period({ since, until }, language) {
 export function updateText(update, language = 'en') {
   const said = words[language];
   const part = kind => update[kind].length ? [`${said[kind]}\n${update[kind].map(({ title, note }) => `- ${title}${note ? `\n  ${note}` : ''}`).join('\n')}`] : [];
-  return [`${update.name}, ${period(update, language)}`, ...(update.done.length ? part('done') : [said.nothing]), ...['asked', 'stopped', 'review', 'working'].flatMap(part)].join('\n\n');
+  return [`${update.name}, ${period(update, language)}`, ...(update.done.length ? part('done') : [said.nothing]), ...['undone', 'asked', 'stopped', 'review', 'working'].flatMap(part)].join('\n\n');
 }
 
 function left({ truncated, unread }) {

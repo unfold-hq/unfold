@@ -1,6 +1,6 @@
 # Status page design record
 
-The Status page (`#status`, [`status.js`](../../public/views/status.js), [`GET /api/status`](../contracts/api.md#status)) answers one question for everyone signed in: can a new session start right now, and if not, where does it stop? This record keeps the evidence, the decisions and what was exercised, so a later change can tell a design choice from an accident. [The browser UI guide](../browser-ui.md#status) describes the page as built.
+The Status page (`#status`, [`status.js`](../../public/views/status.js), [`GET /api/status`](../contracts/api.md#status)) answers one question for everyone signed in. Where agents work from tickets it is: do agents pick them up, and if not, why? Everywhere else, and for a person who comes from a failed session, it is: can a new session start right now, and if not, where does it stop? This record keeps the evidence, the decisions and what was exercised, so a later change can tell a design choice from an accident. [The browser UI guide](../browser-ui.md#status) describes the page as built.
 
 ## Why it exists
 
@@ -15,6 +15,7 @@ On 2026-10-05 a session failed after three minutes with "The operation exceeded 
 | As an administrator, when something is broken, I want to tell everyone what is happening and when it will be fixed, so people stop retrying | The owner chose incident notes |
 | As an administrator, when starts fail, I want the raw cause without a terminal | The 2026-10-05 diagnosis needed `kubectl` |
 | As an administrator, when tickets are not picked up, I want to see that and why, although nobody starts a session | A test installation of 2026-12-24: the forge refused Ploeg's account, and later no worker could start for want of a Secret, while the page said "Probably." and "No failures" |
+| As a product owner, when a ticket seems to wait, I want to know whether agents work at all, so I know whether to wait or to ask somebody | A simulated product owner on 2026-12-25: the page said "Probably." in large type about sessions nobody used, and "Yes" about tickets in a subtitle |
 | When failures happened while I was away, I want to see which causes recur | The owner chose recent failures |
 
 The ranking is a proxy from those sources, not measured use: the first two are frequent and cheap to get wrong once; posting a note is rare, and a wrong severity turns the answer red for everyone.
@@ -30,9 +31,10 @@ The ranking is a proxy from those sources, not measured use: the first two are f
 | The wait is not charged | No model call happens while a workspace is prepared | "The wait is not charged"; not "nothing was charged", because the brief check and credential come earlier |
 | The team step | It has no check of its own | "Ready" or "Not reached", never "Working" |
 | No recent workspace start | No `workspace.ready` in 24 hours | "Probably." and "step 3 is not proven yet"; the team step reads "Not proven" |
-| Agents do not pick up a Team's tickets | Two or more of the Team's newest Runs in a row ended on `infra_node`, `infra_llm` or `lease_lost`, or a Work Item waits more than ten minutes for a worker while no Run of the Team runs or ended in that time | "Stopped" or "Unreliable" with the cause Ploeg recorded, down to what the model provider did when the Run says so, such as a refused key or used-up credit; for a missing worker only what usually keeps one from starting, because Unfold does not read the cluster |
+| Agents do not pick up a Team's tickets | Two or more of the Team's newest Runs in a row ended on `infra_node`, `infra_llm` or `lease_lost`, and no Run since then worked or has lasted longer than the ones that failed, or a Work Item waits more than ten minutes for a worker while no Run of the Team runs or ended in that time | "Stopped" or "Unreliable" with the cause Ploeg recorded, down to what the model provider did when the Run says so, such as a refused key or used-up credit; for a missing worker only what usually keeps one from starting, because Unfold does not read the cluster |
 | A Team's tickets wait for its budget | Ploeg refused the Team's next Run over its spend cap in this period and the cap still leaves too little | "Waiting for budget" with what is left and when it resets; not a fault, so the navigation dot stays off |
 | Agents pick up a Team's tickets | A Run that runs now, or one of the last 24 hours that did not end on infrastructure | "Working" with the time it started |
+| Agents do not pick up tickets right now, whatever the last Runs show | The gateway check is down, or an administrator's outage note is open | "Not right now." with the gateway's own summary or the pointer to the note |
 | The demo | Every check reads not in use | "This is a demo." |
 | Whose problem it is | A stopped step is a workbench service or capacity | "This is a problem on the workbench; there is nothing to change in your session" |
 | A failed refresh | The last report is kept | "Unknown." with the time of the failed check and what the last check said; the line is greyed |
@@ -111,6 +113,18 @@ Three fresh reviewers, given only the rendered screenshots and the job stories, 
 | Other people's failures count only for workbench causes | Causes such as a runaway agent describe one person's work. Sessions carry no Team yet, so a per-Team view waits for tenancy; until then the split is by cause |
 | A workspace can reserve less than its limits (`kubernetes.cpuRequest`, `kubernetes.memoryRequest`; chart `workspaceCpuRequest`, `workspaceMemoryRequest`) | The incident's pods asked for a guaranteed 1 CPU and 2 GiB. Ploeg's agent workers, the closest measured workload, peaked at 0.64 GiB and about 1 core over 30 days |
 | The top bar's right-hand group may shrink and the account name truncates | It was `flex: none` and could push past the edge |
+
+## Tickets first, 2026-12-25
+
+The page was made for people who start sessions. On an installation where agents take tickets from a tracker, most readers never start one, and the page answered them with a doubt about something they do not use. The question now follows the reader:
+
+| Reader | The page opens with | The other question |
+| --- | --- | --- |
+| Anyone, where Ploeg reports Teams that are not paused | "Do agents pick up tickets?" | A closed section with the verdict in its title, open while a step stops sessions, something waits or something failed |
+| A person who came from a failed session (`?from=`) | "Can a new session start?" | A section below |
+| Anyone, without Ploeg or in the demo | "Can a new session start?" | Left out |
+
+The answer about tickets reads the Teams' last Runs, which say nothing about the last minute. So a gateway that does not answer now and an outage note come before it. Rendered on 2026-12-25 on a local installation with one Team, at 1280 and 390 px.
 
 ## Where your data goes
 

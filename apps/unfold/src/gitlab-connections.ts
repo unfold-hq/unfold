@@ -59,7 +59,7 @@ const flowWords: Record<string, string> = {
   unknown_flow: 'This attempt is over. Connect GitLab again.',
   flow_expired: 'This attempt took too long. Connect GitLab again.',
   already_connected: 'This GitLab account is already connected.',
-  account_mismatch: 'That is another GitLab account than this connection uses, so nothing changed. For another group, choose Connect another group.',
+  account_mismatch: 'That is another GitLab account than this connection uses, so nothing changed. Choose Connect another group at the bottom of this page, then add the repositories again through it.',
   kind_not_allowed: 'The installation does not allow GitLab connections from the screen: connections.allow names no GitLab forge for this instance.',
   unknown_instance: 'The installation has no GitLab address by this name (connections.instances).',
   capability_missing: 'This version cannot connect GitLab this way yet.',

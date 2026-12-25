@@ -5,7 +5,12 @@ const link = (href, text) => `<a href="${href}">${text}</a>`;
 function mergedSentence(economics, windowName) {
   if (!economics.merged) return `Nothing was merged in the last ${windowName}.`;
   const open = economics.unsettled.runs + economics.unknown.runs > 0;
-  return `<strong>${plural(economics.merged, 'piece of work was', 'pieces of work were')} merged</strong> in the last ${windowName}, for ${open ? 'at least ' : ''}<strong>${money(economics.settledUsd)}</strong> in model use, failed attempts included.`;
+  return `<strong>${plural(economics.merged, 'piece of work was', 'pieces of work were')} merged</strong> in the last ${windowName}, for ${open ? 'at least ' : ''}<strong>${money(economics.settledUsd)}</strong> in model use, failed attempts included.${undoneSentence(economics)}`;
+}
+
+function undoneSentence({ merged, undone }) {
+  if (!undone) return '';
+  return ` <strong>${merged === 1 ? 'It' : `${count(undone)} of them`}</strong> ${undone === 1 ? 'was' : 'were'} undone later.`;
 }
 
 function paceSentence({ workItems, agentSeconds, personSeconds }) {

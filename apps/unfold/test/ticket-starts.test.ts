@@ -39,6 +39,16 @@ test('a Run that worked or works after the failures proves the way is open again
   assert.equal(starts({ running: [run('3', 20, '', 'running')], finished: failures }).state, 'down', 'a Run from before the failures proves nothing');
 });
 
+test('a Run that is still going proves nothing until it has lasted longer than the Runs that failed', () => {
+  const lasting = (workItemId: string, minutes: number, took: number): PloegRunRow => ({ ...run(workItemId, minutes, 'infra_llm'), startedAt: ago(minutes + took) });
+  const failures = [lasting('2', 3, 4), lasting('1', 8, 4)];
+  const after = (minutes: number, finished: PloegRunRow[] = failures) => starts({ running: [{ ...run('3', 0, '', 'running'), startedAt: ago(minutes) }], finished }).state;
+  assert.deepEqual([after(2.5, failures), after(2, [lasting('2', 3, 1), lasting('1', 8, 1)])], ['down', 'ok']);
+  const slow = [lasting('2', 20, 60), lasting('1', 90, 60)];
+  assert.deepEqual([after(14, slow), after(16, slow)], ['down', 'ok'], 'a quarter of an hour of work is proof enough');
+  assert.equal(after(1, [{ ...lasting('2', 3, 0), startedAt: null }, { ...lasting('1', 8, 0), startedAt: null }]), 'ok', 'a Run that never started says nothing about how long one needs');
+});
+
 test('a Team that lost its model names what the provider did', () => {
   const summary = "openhands stopped before it was done, because its last model call failed: the model provider refused the gateway's credential";
   const found = teamStarts({ team: 'delivery', running: [], finished: [run('2', 1, 'infra_llm'), run('1', 3, 'infra_llm')], waiting: [], summary, now });

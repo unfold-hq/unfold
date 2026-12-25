@@ -247,20 +247,21 @@ function unsettledTile(data, { icon }) {
 /** The merged Work Items cost per merged Work Item needs before it divides, as the server's `minimumSample` also says. */
 export const minimumMerged = 20;
 
-/** Merge rate from Ploeg's current Done and Withdrawn counts, which span all time: Ploeg reports no per-window count. */
-export function mergeRate(workItems) {
-  const done = workItems?.done, withdrawn = workItems?.withdrawn;
-  if (!isNumber(done) || !isNumber(withdrawn)) return { rate: null, done: null, closed: null };
-  const closed = done + withdrawn;
-  return { rate: closed > 0 ? done / closed : null, done, closed };
+/** The share of the agents' pull requests that merged, of those merged or closed; null while there is none. A ticket withdrawn before an agent made a pull request is not in it. */
+export function mergeRate({ merged, closed }) {
+  return merged + closed > 0 ? merged / (merged + closed) : null;
 }
 
-function mergeTile(workItems, helpers) {
-  const { rate, done, closed } = mergeRate(workItems);
+const demoOutcome = workItems => ({ merged: workItems.done, closed: workItems.withdrawn });
+
+function mergeTile(view, workItems, windowName, helpers) {
   const base = { label: 'Merge rate', icon: 'check-circle', href: '#work?lane=closed' };
-  if (closed === null) return ui.stat({ ...base, value: '—', quiet: true, detail: 'Done and Withdrawn not reported' }, helpers);
-  if (rate === null) return ui.stat({ ...base, value: '—', quiet: true, detail: 'No Work Item is Done or Withdrawn yet' }, helpers);
-  return ui.stat({ ...base, value: percent(rate), detail: `${count(done)} Done of ${count(closed)} closed · all time` }, helpers);
+  const missing = view.data.demo ? '' : economicsMissing(view.economics, view.economicsError);
+  if (missing) return ui.stat({ ...base, value: '—', quiet: true, detail: missing }, helpers);
+  const outcome = view.data.demo ? demoOutcome(workItems) : view.economics.cleanMerge;
+  const rate = mergeRate(outcome);
+  if (rate === null) return ui.stat({ ...base, value: '—', quiet: true, detail: `No pull request merged or closed in the last ${windowName}` }, helpers);
+  return ui.stat({ ...base, value: percent(rate), detail: `${count(outcome.merged)} of ${plural(outcome.merged + outcome.closed, 'pull request')} merged` }, helpers);
 }
 
 const economicsMissing = (economics, error) => error?.code === 'ploeg_unsupported' ? 'Not reported by this Ploeg' : error ? 'Could not be loaded' : economics ? '' : 'Loading…';
@@ -340,7 +341,7 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Model cost', true], ['Not settled yet', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
   const rows = ledger.rows.map(entry => ({
     0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a><span class="insights-delivery-ref">${escape(parts(entry.externalRef, entry.team))}</span>`,
-    1: escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind)),
+    1: `${escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind))}${entry.undoneAt ? `<span class="insights-delivery-ref">Undone ${escape(calendarDate(entry.undoneAt))}</span>` : ''}`,
     2: when(entry),
     3: escape(money(entry.tokenChargeBaseUsd)),
     4: open(entry),
@@ -497,7 +498,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
     tile({ label: 'Stuck', value: count(runs.stuck), detail: 'An agent asked for a person', href: '#runs?state=finished&outcome=stuck', tone: 'attention', glyph: 'alert' }, helpers),
     settledTile,
   ].join('');
-  const outcomeTiles = [mergeTile(items, helpers), costPerMergedTile(view, windowName, helpers), cleanMergeTile(view, windowName, helpers)].join('');
+  const outcomeTiles = [mergeTile(view, items, windowName, helpers), costPerMergedTile(view, windowName, helpers), cleanMergeTile(view, windowName, helpers)].join('');
   const workTiles = [
     tile({ label: 'Ready for review', value: count(items.awaitingReview), detail: tileDetail.review(), href: '#work?lane=awaiting_review', tone: 'review', glyph: 'pull-request' }, helpers),
     tile({ label: 'Needs you', value: count(items.needsHuman), detail: tileDetail.needsYou(), href: '#work?lane=needs_human', tone: 'attention', glyph: 'alert' }, helpers),
@@ -516,13 +517,17 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
     if (team.costPerMergedUsd === null) return `<span class="subtle" title="${escape(`Sample too small: needs ${count(view.economics.minimumSample)}`)}">${escape(`${count(team.merged)} merged`)}</span>`;
     return escape(money(team.costPerMergedUsd));
   };
-  const rateOf = entry => { const { rate } = mergeRate(entry.workItems); return rate === null ? '<span class="subtle">—</span>' : escape(percent(rate)); };
-  const runColumns = [['Team'], ['Finished', true], ['Failed', true], ['Stuck', true], ['Settled', true], ['Held now', true], ['Cost per merged', true], ['Last activity']];
-  const runCells = entry => [count(entry.runs.finished), count(entry.runs.failed), count(entry.runs.stuck), settled(entry), reserved(entry), perMerged(entry), when(entry.lastActivityAt)];
+  const rateOf = entry => {
+    const outcome = data.demo ? demoOutcome(entry.workItems) : view.economics?.teams?.find(candidate => candidate.team === entry.team)?.cleanMerge;
+    const rate = outcome ? mergeRate(outcome) : null;
+    return rate === null ? '<span class="subtle">—</span>' : escape(percent(rate));
+  };
+  const runColumns = [['Team'], ['Finished', true], ['Failed', true], ['Stuck', true], ['Settled', true], ['Held now', true], ['Merge rate', true], ['Cost per merged', true], ['Last activity']];
+  const runCells = entry => [count(entry.runs.finished), count(entry.runs.failed), count(entry.runs.stuck), settled(entry), reserved(entry), rateOf(entry), perMerged(entry), when(entry.lastActivityAt)];
   const workKeys = [['awaitingReview', 'Ready for review'], ['needsHuman', 'Needs you'], ['leased', 'Running'], ['queued', 'Queued'], ['proposed', 'Proposed'], ['stale', 'Stopped retrying'], ['done', 'Done'], ['withdrawn', 'Withdrawn']];
-  const workColumns = [['Team'], ...workKeys.map(([, label]) => [label, true]), ['Merge rate', true]];
-  const workCells = entry => [...workKeys.map(([key]) => count(entry.workItems[key])), rateOf(entry)];
-  const teamCard = entry => `<article class="card insights-team" aria-labelledby="insights-team-${escape(entry.team)}"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="insights-team-${escape(entry.team)}">${escape(entry.team)}</h3><p class="card-subtitle">Last activity ${entry.lastActivityAt ? timeHtml(entry.lastActivityAt, { now }) : 'none'}</p></div></header><div class="card-body stack gap-md"><div class="stack gap-sm"><p class="overline">Runs and spend · ${escape(windowName)}</p>${ui.dl([['Finished', count(entry.runs.finished)], ['Failed', count(entry.runs.failed)], ['Stuck', count(entry.runs.stuck)], ['Settled', settled(entry)], ['Held', reserved(entry)], ['Cost per merged', perMerged(entry)]])}</div><div class="stack gap-sm"><p class="overline">Work Items now</p>${ui.dl([...workKeys.map(([key, label]) => [label, count(entry.workItems[key])]), ['Merge rate · all time', rateOf(entry)]])}</div></div></article>`;
+  const workColumns = [['Team'], ...workKeys.map(([, label]) => [label, true])];
+  const workCells = entry => workKeys.map(([key]) => count(entry.workItems[key]));
+  const teamCard = entry => `<article class="card insights-team" aria-labelledby="insights-team-${escape(entry.team)}"><header class="card-header"><div class="card-heading"><h3 class="card-title" id="insights-team-${escape(entry.team)}">${escape(entry.team)}</h3><p class="card-subtitle">Last activity ${entry.lastActivityAt ? timeHtml(entry.lastActivityAt, { now }) : 'none'}</p></div></header><div class="card-body stack gap-md"><div class="stack gap-sm"><p class="overline">Runs and spend · ${escape(windowName)}</p>${ui.dl([['Finished', count(entry.runs.finished)], ['Failed', count(entry.runs.failed)], ['Stuck', count(entry.runs.stuck)], ['Settled', settled(entry)], ['Held', reserved(entry)], ['Merge rate', rateOf(entry)], ['Cost per merged', perMerged(entry)]])}</div><div class="stack gap-sm"><p class="overline">Work Items now</p>${ui.dl([...workKeys.map(([key, label]) => [label, count(entry.workItems[key])])])}</div></div></article>`;
   const runTable = teamTable({ caption: `Runs and spend per Team, last ${windowName}`, columns: runColumns, rows: data.teams.map(entry => [entry.team, runCells(entry)]) }, helpers);
   const workTable = teamTable({ caption: 'Work Items per Team, right now', columns: workColumns, rows: data.teams.map(entry => [entry.team, workCells(entry)]) }, helpers);
   const footnote = data.demo ? '' : `<p class="meta insights-footnote">Settled spend is what Ploeg settled with the model gateway. A running Run holds a reservation until it settles. Cost per merged Work Item adds the settled spend of every Shift of each Work Item whose pull request merged in the window, failed Runs included, and divides it by those Work Items once there are ${count(minimumMerged)}. Spend that has not settled is left out and listed apart.</p>`;

@@ -273,6 +273,7 @@ test('requeues, routing, epics, pull request, comment, deploy and Ask events rea
   assert.deepEqual(read('pull_request.mergeable', { number: 7 }), ['The merge conflict is resolved', 'Pull request #7']);
   assert.deepEqual(read('pull_request.reverted', { pr: 7 }), ['The merged pull request was reverted', 'Pull request #7']);
   assert.deepEqual(read('review.comment_taken_back', { pr: 7 }), ['A comment on the pull request was taken back', 'It was deleted or its thread was resolved, so no agent gets it.']);
+  assert.deepEqual(read('run.reselected', { role: 'implementer' }), ['Waiting work moved to the agent and model its Team uses now', 'The ones it waited for are no longer set up for this Team.']);
   assert.deepEqual(read('pull_request_comment.upserted', { number: 7, created: true }), ['Comment posted on the pull request', 'Pull request #7']);
   assert.deepEqual(read('pull_request_comment.upserted', { number: 7, created: false }), ['Comment posted on the pull request', 'Replaced its earlier version']);
   assert.deepEqual(read('pull_request_comment.deleted', { number: 7 }), ['Comment removed from the pull request', 'Pull request #7']);

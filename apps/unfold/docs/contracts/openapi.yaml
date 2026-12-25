@@ -2319,24 +2319,25 @@ paths:
       tags: [Tasks]
       operationId: getClientProjectUpdate
       summary: 'What there is to tell a client or a colleague about a project'
-      description: 'The work finished in the last `days` and what waits, stands still, is being checked or is in progress now, in everyday words. No price, repository or link. 400 `project_update_days` for another period; 404 `project_update_unseen` when the work is done by Teams the person is not in.'
+      description: 'The work finished or taken out again in the last `days` and what waits, stands still, is being checked or is in progress now, in everyday words. No price, repository or link. 400 `project_update_days` for another period; 404 `project_update_unseen` when the work is done by Teams the person is not in.'
       x-unfold-role: viewer
       parameters:
         - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 31, default: 7 } }
       responses:
         '200':
-          description: '`{name, days, since, until, done, asked, stopped, review, working, truncated, unread}`'
+          description: '`{name, days, since, until, done, undone, asked, stopped, review, working, truncated, unread}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [name, days, since, until, done, asked, stopped, review, working, truncated, unread]
+                required: [name, days, since, until, done, undone, asked, stopped, review, working, truncated, unread]
                 properties:
                   name: { type: string }
                   days: { type: integer }
                   since: { type: string, format: date-time }
                   until: { type: string, format: date-time }
                   done: { type: array, items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
+                  undone: { type: array, description: 'Work a later merged pull request took out again in the period.', items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
                   asked: { type: array, items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
                   stopped: { type: array, items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
                   review: { type: array, items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
@@ -4844,7 +4845,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, window, since, until, merged, settledUsd, costPerMergedUsd, sampleTooSmall, minimumSample, unsettled, unknown, openSpend, openSpendTruncated, cleanMerge, pace, teams, scanned, truncated, runsTruncated}`'
+          description: '`{demo, window, since, until, merged, undone, settledUsd, costPerMergedUsd, sampleTooSmall, minimumSample, unsettled, unknown, openSpend, openSpendTruncated, cleanMerge, pace, teams, scanned, truncated, runsTruncated}`'
           content:
             application/json:
               schema:
@@ -4855,6 +4856,7 @@ paths:
                   since: { type: string }
                   until: { type: string }
                   merged: { type: integer }
+                  undone: { type: integer, description: 'How many of the merged Work Items a later merged pull request took out again.' }
                   settledUsd: { type: number }
                   costPerMergedUsd: { type: [number, 'null'] }
                   sampleTooSmall: { type: boolean }
@@ -4964,7 +4966,7 @@ paths:
                       silentAfterWorkingDays: { type: integer }
                       timeZone: { type: string }
                   readyForReview: { type: string }
-                  rows: { type: array, items: { type: object, required: [workItemId, team, state], properties: { workItemId: { type: string }, externalRef: { type: [string, 'null'] }, title: { type: string }, team: { type: string }, state: { type: string }, readyForReviewAt: { type: [string, 'null'] }, silentDueAt: { type: [string, 'null'] }, tokenChargeBaseUsd: { type: number }, unknownRuns: { type: integer }, runsTruncated: { type: boolean } } } }
+                  rows: { type: array, items: { type: object, required: [workItemId, team, state], properties: { workItemId: { type: string }, externalRef: { type: [string, 'null'] }, title: { type: string }, team: { type: string }, state: { type: string }, readyForReviewAt: { type: [string, 'null'] }, silentDueAt: { type: [string, 'null'] }, tokenChargeBaseUsd: { type: number }, unknownRuns: { type: integer }, runsTruncated: { type: boolean }, undoneAt: { type: [string, 'null'], description: 'When a later merged pull request took the change out again.' } } } }
                   totals: { type: object, properties: { kinds: { type: object }, tokenChargeBaseUsd: { type: number }, unsettledUsd: { type: number }, unsettledRuns: { type: integer }, unknownRuns: { type: integer } } }
                   scanned: { type: integer }
                   truncated: { type: boolean }

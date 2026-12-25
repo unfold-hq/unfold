@@ -101,6 +101,13 @@ test('the Token Charge base adds settled spend of every Shift, failed Runs inclu
   assert.equal(result.unknownRuns, 1);
 });
 
+test('a revert keeps the Acceptance and its cost, and says when the change was taken out again', () => {
+  const revert = { forge: 'forgejo', owner: 'acme', repo: 'unfold', number: 9, mergeCommitSha: 'fff', mergedAt: '2026-10-06T09:00:00Z', mergedBy: 'ryan', matchedBy: 'title', detectedAt: '2026-10-06T09:01:00Z' };
+  const undone = row(item('41', { state: 'done', pullRequests: [pr({ state: 'merged', mergedAt: '2026-10-05T09:00:00Z', reverts: [revert] })] }));
+  assert.deepEqual([undone.acceptance.kind, undone.acceptance.at, undone.undoneAt], ['merged', '2026-10-05T09:00:00.000Z', '2026-10-06T09:00:00.000Z']);
+  assert.match(deliveriesCsv([undone]), /,2026-10-06T09:00:00\.000Z\r\n$/);
+});
+
 test('a Run cancelled before it started does not read as a cost that is missing', () => {
   const withdrawn = row(item('15', { state: 'withdrawn', pullRequests: [], runs: [run('a', { usage: { costUsd: 0.4 } }), run('b', { startedAt: null, usage: null })] }));
   assert.deepEqual([withdrawn.tokenChargeBaseUsd, withdrawn.unknownRuns, withdrawn.unsettled.runs], [0.4, 0, 0]);
@@ -147,7 +154,7 @@ test('the CSV export quotes text, defuses formulas and keeps amounts as plain nu
   const csv = deliveriesCsv([row(hostile)]);
   const [header, line, end] = csv.split('\r\n');
   assert.equal(header, deliveryCsvColumns.join(','));
-  assert.equal(line, '40,VIK-40,bronze,"\'=HYPERLINK(""x""), then more",done,merged,2026-10-05T09:00:00.000Z,https://forge.example/pulls/1,2026-10-02T10:00:00.000Z,,0.123457,0,0,0,false');
+  assert.equal(line, '40,VIK-40,bronze,"\'=HYPERLINK(""x""), then more",done,merged,2026-10-05T09:00:00.000Z,https://forge.example/pulls/1,2026-10-02T10:00:00.000Z,,0.123457,0,0,0,false,');
   assert.equal(end, '');
   assert.equal(deliveriesCsv([]), `${deliveryCsvColumns.join(',')}\r\n`);
 });

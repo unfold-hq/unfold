@@ -1,5 +1,5 @@
 import type { FactsPullRequest, WorkItemFacts } from './cards/facts.ts';
-import { economicsPageBound, economicsWindows, handedOverAt, neverStarted, readInsightsFacts, runSpend, type EconomicsWindow, type FactsReach, type FactsSource } from './delivery-economics.ts';
+import { economicsPageBound, economicsWindows, handedOverAt, neverStarted, readInsightsFacts, runSpend, undoneAt, type EconomicsWindow, type FactsReach, type FactsSource } from './delivery-economics.ts';
 
 /** How a Work Item stands against ADR-0006's Acceptance: accepted by merge, by approval or by silence, closed without it, or still open. */
 export type AcceptanceKind = 'merged' | 'approved' | 'silent' | 'closed_without_acceptance' | 'open';
@@ -17,7 +17,7 @@ export const defaultAcceptanceCalendar: AcceptanceCalendar = { nonWorkingDates: 
 export type DeliveryRow = {
   workItemId: string; externalRef: string; title: string; team: string; state: string;
   acceptance: { kind: AcceptanceKind; at: string | null; pullRequestUrl: string | null };
-  readyForReviewAt: string | null; silentDueAt: string | null;
+  readyForReviewAt: string | null; silentDueAt: string | null; undoneAt: string | null;
   tokenChargeBaseUsd: number; unsettled: { runs: number; usd: number }; unknownRuns: number; runsTruncated: boolean;
 };
 /** The Delivery read model for a window: phase 1 of billing per accepted Work Item, figures only, never a charge. */
@@ -101,7 +101,8 @@ function silence(pr: FactsPullRequest, facts: WorkItemFacts, until: number, cale
  * pull request over with no decision, merge or close; a merge wins a tie, then an approval. Without Acceptance, a
  * Work Item that is done or withdrawn, or whose pull requests all closed while no Run works on it, is closed without
  * acceptance; any other is open. The Token Charge base adds the settled cost of every Run of its Shifts, failed Runs
- * included; open and unreported spend is counted apart and never added.
+ * included; open and unreported spend is counted apart and never added. A revert changes neither: `undoneAt` only says when
+ * a later merged pull request took the change out again.
  */
 export function deliveryRow(facts: WorkItemFacts, { until, calendar = defaultAcceptanceCalendar }: { until: number; calendar?: AcceptanceCalendar }): DeliveryRow {
   const prs = facts.pullRequests.filter(pr => pr.shiftId !== null);
@@ -139,7 +140,7 @@ export function deliveryRow(facts: WorkItemFacts, { until, calendar = defaultAcc
   }
   return {
     workItemId: facts.workItem.id, externalRef: facts.workItem.externalRef, title: facts.workItem.title, team: facts.workItem.team, state: facts.workItem.state,
-    acceptance, readyForReviewAt: iso(ready), silentDueAt: acceptance.kind === 'open' ? iso(due) : null,
+    acceptance, readyForReviewAt: iso(ready), silentDueAt: acceptance.kind === 'open' ? iso(due) : null, undoneAt: iso(undoneAt(facts, until)),
     tokenChargeBaseUsd: rounded(settled), unsettled: { runs: unsettledRuns, usd: rounded(unsettledUsd) }, unknownRuns, runsTruncated: facts.truncated.runs,
   };
 }
@@ -189,7 +190,7 @@ export async function readDeliveryLedger(source: FactsSource, { window, teams, r
 }
 
 /** The CSV export's columns, in order. */
-export const deliveryCsvColumns = ['work_item_id', 'external_ref', 'team', 'title', 'state', 'acceptance_kind', 'acceptance_at', 'pull_request_url', 'ready_for_review_at', 'silent_due_at', 'token_charge_base_usd', 'unsettled_usd', 'unsettled_runs', 'unknown_runs', 'runs_truncated'] as const;
+export const deliveryCsvColumns = ['work_item_id', 'external_ref', 'team', 'title', 'state', 'acceptance_kind', 'acceptance_at', 'pull_request_url', 'ready_for_review_at', 'silent_due_at', 'token_charge_base_usd', 'unsettled_usd', 'unsettled_runs', 'unknown_runs', 'runs_truncated', 'undone_at'] as const;
 
 const cell = (value: string | number | boolean | null): string => {
   if (value === null) return '';
@@ -204,6 +205,6 @@ const cell = (value: string | number | boolean | null): string => {
  */
 export function deliveriesCsv(rows: readonly DeliveryRow[]): string {
   const lines = [deliveryCsvColumns.join(',')];
-  for (const row of rows) lines.push([row.workItemId, row.externalRef, row.team, row.title, row.state, row.acceptance.kind, row.acceptance.at, row.acceptance.pullRequestUrl, row.readyForReviewAt, row.silentDueAt, row.tokenChargeBaseUsd, row.unsettled.usd, row.unsettled.runs, row.unknownRuns, row.runsTruncated].map(cell).join(','));
+  for (const row of rows) lines.push([row.workItemId, row.externalRef, row.team, row.title, row.state, row.acceptance.kind, row.acceptance.at, row.acceptance.pullRequestUrl, row.readyForReviewAt, row.silentDueAt, row.tokenChargeBaseUsd, row.unsettled.usd, row.unsettled.runs, row.unknownRuns, row.runsTruncated, row.undoneAt].map(cell).join(','));
   return `${lines.join('\r\n')}\r\n`;
 }

@@ -17,6 +17,7 @@ export type CappedTickets = { reason: string; next: string; items: TicketItem[] 
 const dayMs = 86_400_000;
 const freshFailureMs = 2 * 3_600_000;
 const repeated = 2;
+const longestProofMs = 15 * 60_000;
 const order: Record<TicketStartState, number> = { down: 0, degraded: 1, budget: 2, idle: 3, ok: 4 };
 const workersAdvice = 'An administrator checks the Team’s workers in the cluster. A missing Secret, an image that cannot be pulled, a full cluster, a suspended CronJob or a KEDA scaler that does not read Ploeg’s current database keeps them from starting. A worker pod from before the repair holds the Team’s place, and so does one on a node that is gone, so delete it.';
 
@@ -28,12 +29,20 @@ export function failedToWork(run: { failureReason?: string | null }): boolean {
   return failure?.infra === true;
 }
 
-/** The newest finished Runs of a Team that failed in a row on infrastructure, newest first; empty once a Run worked after them or works now. */
-export function failuresInARow(running: PloegRunRow[], finished: PloegRunRow[]): PloegRunRow[] {
+const duration = (run: PloegRunRow) => run.startedAt === null ? 0 : time(run.finishedAt) - time(run.startedAt);
+
+/**
+ * The newest finished Runs of a Team that failed in a row on infrastructure, newest first; empty once a Run worked after
+ * them or works now. A Run that is still going proves that only once it has lasted longer than the failed ones did: an
+ * agent whose model stopped answering keeps trying for minutes before its Run fails, so there is nearly always one going.
+ */
+export function failuresInARow(running: PloegRunRow[], finished: PloegRunRow[], now: number): PloegRunRow[] {
   const newest = finished.slice().sort((a, b) => time(b.finishedAt) - time(a.finishedAt));
   const worked = newest.findIndex(run => !failedToWork(run));
   const failed = worked < 0 ? newest : newest.slice(0, worked);
-  return failed.length && running.some(run => time(run.startedAt) > time(failed[0].finishedAt)) ? [] : failed;
+  if (!failed.length) return failed;
+  const proof = failed.length < repeated ? 0 : Math.min(longestProofMs, Math.max(...failed.map(duration)));
+  return running.some(run => time(run.startedAt) > time(failed[0].finishedAt) && now - time(run.startedAt) >= proof) ? [] : failed;
 }
 
 function itemsOf(runs: PloegRunRow[]): TicketItem[] {
@@ -50,7 +59,7 @@ export function teamStarts(input: { team: string; running: PloegRunRow[]; finish
   const { team, running, finished, waiting, capped, summary } = input;
   const now = input.now.getTime();
   const recent = finished.filter(run => now - time(run.finishedAt) < dayMs);
-  const failed = failuresInARow(running, recent);
+  const failed = failuresInARow(running, recent, now);
   const cause = (run: PloegRunRow) => runFailure({ failureReason: run.failureReason, summary }) as { label: string; next: string; remedy?: string };
   if (failed.length >= repeated) {
     const items = itemsOf(failed);

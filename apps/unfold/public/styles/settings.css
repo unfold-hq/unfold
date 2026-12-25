@@ -1064,6 +1064,18 @@ form.settings-rows {
   font-variant-numeric: tabular-nums;
 }
 
+.status-teams {
+  max-width: 62ch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.status-session {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .status-lists {
   display: grid;
   gap: var(--space-4);
