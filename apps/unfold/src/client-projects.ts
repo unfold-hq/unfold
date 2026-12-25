@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { actionContext } from './action-records.ts';
 import type { ClientProject, ClientProjects, ProjectFile, ProjectSettings } from './integration-store.ts';
+import type { ShownPermission, StandingPermission } from './start-permissions.ts';
 import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository } from './ploeg.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { actsFor, type TenantScope } from './tenant-scope.ts';
@@ -23,10 +24,10 @@ export type PublicProject = { id: string; tenant: string; client?: string; slug:
 export type TenantProjects = { tenant: string; visible: boolean; mayEdit: boolean; projects: PublicProject[] };
 /** A Work Item of a project, as the person's Teams let them see it: started there by `startedBy`, or from a task in `list`. */
 export type StartedWork = { id: string; title: string; state: string; team: string; pullRequestUrl: string; startedAt: string; startedBy: string; list: string };
-/** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`. */
-export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; started: number; workError: string };
-/** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get. */
-export type StartProject = { id: string; name: string; gives: string; team: string; targets: string[]; budgetUsd: number | null; files: { name: string; bytes: number }[]; revision: string };
+/** One project with what its page shows. `gives` is the text its work starts with, word for word; `work` holds the newest started Work Items the person may see out of `started`; `permissions` holds what people let the AI clients they connected start here without asking, or null where Unfold serves none over HTTPS. */
+export type ProjectDetail = { project: PublicProject; mayEdit: boolean; gives: string; work: StartedWork[]; started: number; workError: string; permissions: ShownPermission[] | null };
+/** A project a person can start work from. `targets` are the ready repositories it leaves them; `revision` changes with anything an agent would get, and an AI client reads in `permission` what its person allows it to start here without asking. */
+export type StartProject = { id: string; name: string; gives: string; team: string; targets: string[]; budgetUsd: number | null; files: { name: string; bytes: number }[]; revision: string; permission?: StandingPermission | null };
 /** What became of each project file after the work started: when Ploeg stored it, or why it did not. */
 export type SentFiles = { stored: { name: string; addedAt: string }[]; failed: { name: string; message: string }[] };
 
@@ -128,7 +129,8 @@ export class ProjectDesk {
   private readonly now: () => string;
   private readonly release: (user: User, project: ClientProject) => void;
   private readonly arrivals: (user: User, project: ClientProject) => Promise<void>;
-  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; now?: () => string }) {
+  private readonly permissions: (user: User, projectId: string) => ShownPermission[] | null;
+  constructor({ projects, reach, tenants, ploeg, release, arrivals = async () => {}, permissions = () => null, now = () => new Date().toISOString() }: { projects: ClientProjects; reach: ProjectReach; tenants: Pick<TenantScope, 'workItemOwner'>; ploeg: ProjectPloeg; release: (user: User, project: ClientProject) => void; arrivals?: (user: User, project: ClientProject) => Promise<void>; permissions?: (user: User, projectId: string) => ShownPermission[] | null; now?: () => string }) {
     this.projects = projects;
     this.reach = reach;
     this.tenants = tenants;
@@ -136,6 +138,7 @@ export class ProjectDesk {
     this.now = now;
     this.release = release;
     this.arrivals = arrivals;
+    this.permissions = permissions;
   }
 
   private mayEdit(user: User, tenant: string): boolean { return user.role !== 'viewer' && (!this.reach.enforced || actsFor(user, { tenant })); }
@@ -189,7 +192,7 @@ export class ProjectDesk {
       return { id: item.id, title: item.title, state: item.state, team: item.team, pullRequestUrl: item.pullRequest?.url ?? '', startedAt: entry.startedAt, startedBy: entry.startedBy, list: entry.list };
     }));
     const unread = read.some(entry => entry.status === 'rejected' && !(entry.reason instanceof PloegError && entry.reason.status === 404));
-    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []), started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '' };
+    return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []), started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '', permissions: this.permissions(user, id) };
   }
 
   /** Refuses what {@link create} would refuse, and changes nothing: the Tenant, the person, a setting or a name that is taken. */

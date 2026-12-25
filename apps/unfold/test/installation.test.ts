@@ -111,6 +111,8 @@ const mistakes: { mistake: string; change: [string, string][]; says: RegExp[] }[
   { mistake: 'two Teams with one name', change: [['agents:\n', 'moreTeams:\n  - name: marketing\n  - name: delivery\nagents:\n']], says: [/^21: moreTeams\[1\]\.name must be another name than delivery, which an earlier Team has/] },
   { mistake: 'a budget as text', change: [['taskBudgetUsd: 5', 'taskBudgetUsd: "5"']], says: [/^17: team\.taskBudgetUsd must be a number/] },
   { mistake: 'an id written as a number', change: [['  tokenExchange:\n', '  clientId: 318294756102938471\n  tokenExchange:\n']], says: [/^10: signIn\.clientId must be text, so write it in quotes$/] },
+  { mistake: 'a GitLab only the own network knows', change: [['github: true', 'gitlab: https://gitlab.acme.internal']], says: [/^22: connect\.gitlab must be on a public host name, because Unfold adds repositories from no other GitLab/] },
+  { mistake: 'a GitLab on a port of its own', change: [['github: true', 'gitlab: https://gitlab.example.com:8443']], says: [/^22: connect\.gitlab must be on the standard HTTPS port/] },
   { mistake: 'no forge', change: [['  github: true\n', '']], says: [/^21: connect must allow a forge/] },
   { mistake: 'Forgejo', change: [['github: true', 'forgejo: https://forge.example.com']], says: [/^21: connect must allow a forge/, /^22: connect\.forgejo .*under ploeg\.executor\.forgejo/] },
   { mistake: 'two connection stores', change: [['connect:\n', 'connectionStore: {kubernetesNamespace: a, openbao: {address: https://bao.example.com, role: ploeg}}\nconnect:\n']], says: [/^21: connectionStore must name one store/] },

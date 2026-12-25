@@ -1,12 +1,13 @@
 import type { StartProject } from './client-projects.ts';
+import type { StandingPermission } from './start-permissions.ts';
 import type { StartOptions, StartTeam } from './start-work.ts';
 
 /** What `unfold_start_work` was asked to start. `project` is an id or a name and `repository` a name or a key; an empty repository or Team is filled in when there is only one it can be. */
 export type StartRequest = { project: string; repository: string; team: string };
 /** The one start a request comes down to. `project` is null for work outside any project. */
 export type StartChoice = { project: StartProject | null; target: { key: string; repository: string }; team: StartTeam };
-/** A project as `unfold_projects` lists it, with its repositories by the name people know them by. */
-export type ListedProject = { id: string; name: string; repositories: string[]; team: string; budgetUsd: number | null; files: string[]; gives: string };
+/** A project as `unfold_projects` lists it, with its repositories by the name people know them by and what the person lets this client start there without asking. */
+export type ListedProject = { id: string; name: string; repositories: string[]; team: string; budgetUsd: number | null; files: string[]; gives: string; withoutAsking: { perDay: number; leftToday: number; budgetUsd: number; until: string } | null };
 
 const givesShown = 2000;
 const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
@@ -36,6 +37,12 @@ export function startChoice(options: StartOptions, request: StartRequest): Start
   return { project, target: { key: target.key, repository: target.repository }, team };
 }
 
+/** The permission that covers a start, or null when the person has to confirm it: none was given, today's starts are used, or the repository or Team is another one. */
+export function coveringPermission({ project, target, team }: StartChoice): StandingPermission | null {
+  const permission = project?.permission;
+  return permission && permission.leftToday > 0 && permission.team === team.id && permission.targets.includes(target.key) ? permission : null;
+}
+
 /** What the agents get besides the brief, as the confirmation says it, or '' when that is nothing. */
 export function startExtras(project: StartProject | null): string {
   const parts = [project?.gives ? 'the goal and brief of the project' : '', project?.files.length ? `its files (${project.files.map(file => file.name).join(', ')})` : ''].filter(Boolean);
@@ -48,5 +55,6 @@ export function listedProjects(options: StartOptions): ListedProject[] {
   return options.projects.map(project => ({
     id: project.id, name: project.name, repositories: project.targets.map(key => names.get(key) ?? key), team: project.team, budgetUsd: project.budgetUsd, files: project.files.map(file => file.name),
     gives: project.gives.length > givesShown ? `${project.gives.slice(0, givesShown)}…` : project.gives,
+    withoutAsking: project.permission ? { perDay: project.permission.perDay, leftToday: project.permission.leftToday, budgetUsd: project.permission.budgetUsd, until: project.permission.until } : null,
   }));
 }
