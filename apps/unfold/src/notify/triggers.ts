@@ -1,13 +1,14 @@
+import { createHash } from 'node:crypto';
 import { plainRedactedText } from '../redaction.ts';
 import { findTaskProvider } from '../task-providers/index.ts';
 import { taskMention } from '../tracker-display.ts';
 
 /** What can notify a person. */
-export const triggerIds = ['needs_you', 'question', 'review', 'sign_off', 'budget'] as const;
+export const triggerIds = ['needs_you', 'question', 'review', 'sign_off', 'budget', 'platform'] as const;
 export type TriggerId = typeof triggerIds[number];
 
-/** One trigger as the Notifications page lists it, with where Unfold detects it. */
-export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string };
+/** One trigger as the Notifications page lists it, with where Unfold detects it. Only administrators are offered an `administrators` trigger, and only they get its notices. */
+export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string; administrators?: true };
 
 /** Every trigger, in the order the Notifications page lists them. */
 export const triggers: readonly TriggerSpec[] = [
@@ -16,6 +17,7 @@ export const triggers: readonly TriggerSpec[] = [
   { id: 'review', label: 'A pull request is ready for review', detectedFrom: 'Ploeg audit action work_item.awaiting_review' },
   { id: 'sign_off', label: 'A Client Sign-off was recorded', detectedFrom: 'Unfold\'s Client Sign-off store' },
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },
+  { id: 'platform', label: 'Agents stop starting, or a connection breaks', detectedFrom: 'the Status report and the connected tools, read once a minute as the administrator who is told', administrators: true },
 ];
 
 /** Whether `value` names a trigger. */
@@ -38,7 +40,7 @@ export type NoticeTask = { mention: string; label: string; url: string | null };
 /** The Work Item facts a notice may carry. */
 export type NoticeWorkItem = { id: string; title: string; provider?: string; externalId?: string; url?: string };
 
-const headlines: Record<Exclude<TriggerId, 'budget'>, string> = {
+const headlines: Record<Exclude<TriggerId, 'budget' | 'platform'>, string> = {
   needs_you: 'A Work Item needs you',
   question: 'A question waits for you',
   review: 'A pull request is ready for review',
@@ -73,7 +75,7 @@ export function sameOriginLink(message: Pick<NotificationMessage, 'url' | 'route
  * and, for work a tracker holds, the task's name and link. A budget notice names the share used, never an amount.
  * Nothing else from the Work Item is carried.
  */
-export function workItemMessage(trigger: TriggerId, workItem: NoticeWorkItem, baseUrl?: string, share?: number): NotificationMessage {
+export function workItemMessage(trigger: Exclude<TriggerId, 'platform'>, workItem: NoticeWorkItem, baseUrl?: string, share?: number): NotificationMessage {
   const title = trigger === 'budget' ? `A Work Item used ${Math.round((share ?? 1) * 100)} % of its budget` : headlines[trigger];
   const name = noticeTitle(workItem.title);
   const task = noticeTask(workItem);
@@ -113,6 +115,11 @@ export function permissionMessage(sessionId: string, baseUrl?: string, requestId
     trigger: 'question', title: 'A tool permission waits for you', body: 'Your agent session asks before it runs a tool.', ...routed(baseUrl, linkedSessionRoute(sessionId)), tag: `permission-${sessionId}`,
     ...(requestId ? { subject: { kind: 'permission' as const, sessionId, requestId } } : {}),
   };
+}
+
+/** The notice to an administrator about the platform: what stopped or works again, and a link to the page that says what to do. Both share the tag of `key`, so on a device the second replaces the first. */
+export function platformMessage(text: { title: string; body: string; route: string }, key: string, baseUrl?: string): NotificationMessage {
+  return { trigger: 'platform', title: text.title, body: text.body, ...routed(baseUrl, text.route), tag: `platform-${createHash('sha256').update(key).digest('hex').slice(0, 16)}` };
 }
 
 /** The test notice a person sends themselves from the Notifications page. */
