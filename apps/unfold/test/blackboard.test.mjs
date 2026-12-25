@@ -294,6 +294,7 @@ test('a row ready for review says in the agent’s own words what changed, and o
   const markup = waiting => nowMarkup({ data: { demo: false, teams: ['research'], fetchedAt: at, errors: {}, waiting, active: [], running: [], recent: [], runningTruncated: false, recentTruncated: false, truncatedStates: [] }, error: null, since: at, summary: { data: null, error: null } }, { grafanaUrl: '', singleKeys: true });
   assert.match(markup([row]), /<span class="now-why now-change" title="The agent’s own account of its change: check it against the pull request\."><span class="sr-only">The agent says: <\/span><span data-private>“NEW &lt;b&gt;15&lt;\/b&gt; percent off\.”<\/span>/);
   assert.doesNotMatch(markup([{ ...row, change: '' }]), /now-change/);
+  assert.match(markup([{ ...row, notDone: 'an <i>invoice</i> number.' }]), /now-not-done[^]*<strong>Not done:<\/strong> <span data-private>an &lt;i&gt;invoice&lt;\/i&gt; number\.</, 'what is missing has a line of its own, so it is never clipped off the end');
   assert.doesNotMatch(markup([{ ...row, state: 'needs_human' }]), /now-change/);
 });
 

@@ -239,8 +239,10 @@ function questionLine(entry) {
 }
 
 function changeRow(entry) {
-  if (!entry.change || waitingGroup(entry) !== 'review') return '';
-  return `<span class="now-why now-change" title="${escape('The agent’s own account of its change: check it against the pull request.')}"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${entry.change}”`)}</span></span>`;
+  if (waitingGroup(entry) !== 'review') return '';
+  const title = escape('The agent’s own account of its change: check it against the pull request.');
+  const change = entry.change ? `<span class="now-why now-change" title="${title}"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${entry.change}”`)}</span></span>` : '';
+  return entry.notDone ? `${change}<span class="now-why now-change now-not-done" title="${title}">${icon('alert')}<span><strong>Not done:</strong> <span data-private>${escape(entry.notDone)}</span></span></span>` : change;
 }
 
 function disagreementChip(entry) {

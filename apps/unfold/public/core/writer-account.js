@@ -27,17 +27,21 @@ export function writerAccount(detail) {
 
 const changeLimit = 300;
 
+const clipped = line => line.length > changeLimit ? `${line.slice(0, changeLimit - 1).trimEnd()}…` : line;
+
 /**
- * What the writer says it changed, on one line and without Markdown, for a row in a list: the part of its solution that
- * is meant for a product owner. Empty when no writer of the latest Shift reported one.
+ * What the writer says it changed and what it says is not done, each on one line and without Markdown, for a row in a
+ * list: the part of its solution that is meant for a product owner. Ploeg asks a writer to end that part with a sentence
+ * that starts with "Not done:" when something is missing. Both are empty when no writer of the latest Shift reported one.
  */
-export function changeLine(detail) {
+export function changeLines(detail) {
   const account = writerAccount(detail);
-  if (!account || account.earlierShift) return '';
+  if (!account || account.earlierShift) return { change: '', notDone: '' };
   const line = accountParts(account.solution).plain
     .replace(/^ {0,3}(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+/gm, '')
     .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
     .replace(/(\*\*|`+)(?=\S)(.+?)\1/g, '$2')
     .replace(/\s+/g, ' ').trim();
-  return line.length > changeLimit ? `${line.slice(0, changeLimit - 1).trimEnd()}…` : line;
+  const [change, ...missing] = line.split(/(?:^|(?<=[.!?…] ))Not done: ?/);
+  return { change: clipped(change.trim()), notDone: clipped(missing.join('').trim()) };
 }

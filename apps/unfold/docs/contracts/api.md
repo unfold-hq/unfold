@@ -954,6 +954,7 @@ Every Work Item in the overview lanes, the work-item pages, the detail and the p
 | `pullRequestUrl` | For up to ten review rows, the pull request link Ploeg's list reports, else the one from the newest checkpoint or Run; otherwise `""` |
 | `pullRequest` | Passed through from Ploeg's Work Item list: `{url, number, mergeState, baseBranch, headSha, checkedAt}`, with `draft: true` while the forge lets nobody merge it, or `null` when the Work Item has no pull request. Absent when Ploeg sends no field. `mergeState` is `clean`, `conflicted`, `unknown`, or `null` when Ploeg reported none ([Ploeg ADR-0040](../../../ploeg/docs/adrs/0040-a-conflicted-pull-request-becomes-a-priority-ticket-ploeg-resolves.md)) |
 | `change` | On up to ten review rows, the latest changed first: what the latest attempt's writer says it changed, one plain line of at most 300 characters without its part for developers, or `""` when it reported nothing. Agent text: escape it and check it against the pull request |
+| `notDone` | On the same rows, what that writer says is missing (its sentence after "Not done:"), one plain line, or `""`. Agent text |
 | `sourceWorkItemId`, `sourceTitle`, `createdKind`, `ready` | Proposed rows only, when Ploeg reports them |
 
 #### Snoozes
