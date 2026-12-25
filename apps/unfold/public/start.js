@@ -156,6 +156,28 @@ export function startQueue(lists, standings, handed = [], { sources = [], connec
     .map(({ list, ...entry }) => entry);
 }
 
+const readInAMinute = 200;
+
+/**
+ * The tasks that suit somebody's first hand-over: an agent can take them and their brief says when they are done.
+ * What a person marked ready goes first, then a brief that reads in a minute, then the tracker's order. `judged`
+ * counts the tasks an agent can take whose brief was read, so a caller can say that none of them is clear, and `unread`
+ * those of which only the title is known.
+ * @param {ReturnType<typeof startQueue>} queue
+ * @returns {{ tasks: ReturnType<typeof startQueue>, judged: number, unread: number }}
+ */
+export function firstTasks(queue, limit = 3) {
+  const free = queue.filter(({ blocker }) => !blocker);
+  const judged = free.filter(({ task }) => !task.titleOnly);
+  const marked = ({ readiness: { state } }) => Number(state === 'ready');
+  const long = ({ task }) => Number(words(task.description ?? '') > readInAMinute);
+  const clear = judged.filter(({ task }) => acceptance.test(String(task.description ?? '')));
+  return { tasks: clear.sort((a, b) => marked(b) - marked(a) || long(a) - long(b)).slice(0, limit), judged: judged.length, unread: free.length - judged.length };
+}
+
+/** Why a `firstTasks` entry suits, in words. */
+export const firstTaskWhy = ({ readiness: { state } }) => state === 'ready' ? 'Marked ready, and it says when it is done.' : 'It says when it is done.';
+
 /**
  * How much review room is left: the agent pull requests that wait for you now, out of `reviewRoom`. Null when Now
  * could not list what waits.

@@ -35,10 +35,10 @@ test('a phone that cannot subscribe here is sent to the Notifications page inste
 });
 
 test('accepting adds Web Push and the moments that need the person, and keeps what they chose before', () => {
-  assert.deepEqual(offeredTriggers, ['needs_you', 'question', 'review']);
-  assert.deepEqual(acceptedPreferences({ channels: [], triggers: [], quietHours: null }), { channels: ['web-push'], triggers: ['needs_you', 'question', 'review'], handedOff: true, reports: true, quietHours: null });
+  assert.deepEqual(offeredTriggers, ['needs_you', 'question', 'off_course', 'review']);
+  assert.deepEqual(acceptedPreferences({ channels: [], triggers: [], quietHours: null }), { channels: ['web-push'], triggers: ['needs_you', 'question', 'off_course', 'review'], handedOff: true, reports: true, quietHours: null });
   const quiet = { start: '22:00', end: '07:00', timeZone: 'Europe/Amsterdam' };
-  assert.deepEqual(acceptedPreferences({ channels: ['ntfy'], triggers: ['budget', 'review'], handedOff: false, reports: false, quietHours: quiet }), { channels: ['ntfy', 'web-push'], triggers: ['budget', 'review', 'needs_you', 'question'], handedOff: false, reports: false, quietHours: quiet });
+  assert.deepEqual(acceptedPreferences({ channels: ['ntfy'], triggers: ['budget', 'review'], handedOff: false, reports: false, quietHours: quiet }), { channels: ['ntfy', 'web-push'], triggers: ['budget', 'review', 'needs_you', 'question', 'off_course'], handedOff: false, reports: false, quietHours: quiet });
   assert.deepEqual(acceptedPreferences({ channels: [], triggers: [] }, []).triggers, [], 'who only follows a report chooses no other moment');
 });
 
@@ -65,12 +65,12 @@ test('the offer appears only on the phone layout, and a matchMedia that throws r
 
 test('the Notifications page proposes the same moments until the person chose something', () => {
   assert.deepEqual(proposedTriggers(), offeredTriggers);
-  assert.deepEqual(proposedTriggers({ channels: [], triggers: [] }), ['needs_you', 'question', 'review']);
+  assert.deepEqual(proposedTriggers({ channels: [], triggers: [] }), ['needs_you', 'question', 'off_course', 'review']);
   assert.deepEqual(proposedTriggers({ channels: ['ntfy'], triggers: [] }), [], 'a person who saved a channel without a moment keeps that choice');
   assert.deepEqual(proposedTriggers({ channels: [], triggers: ['budget'] }), ['budget']);
   assert.deepEqual(proposedTriggers({ channels: ['ntfy'], triggers: ['review'] }), ['review']);
   const administrator = { triggers: [{ id: 'review' }, { id: 'report' }] };
-  assert.deepEqual(proposedTriggers({}, offeredTo(administrator)), ['needs_you', 'question', 'review', 'report'], 'an administrator also hears who is stuck');
+  assert.deepEqual(proposedTriggers({}, offeredTo(administrator)), ['needs_you', 'question', 'off_course', 'review', 'report'], 'an administrator also hears who is stuck');
   assert.deepEqual(offeredTo({ triggers: [{ id: 'review' }] }), offeredTriggers);
 });
 

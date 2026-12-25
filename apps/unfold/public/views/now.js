@@ -1,4 +1,4 @@
-import { nowMarkup, loopMarkup, nextBaseline, shownIds, visibleNow, offersRetry, digestSection, refusalSentence } from '../now.js';
+import { nowMarkup, loopMarkup, nextBaseline, shownIds, visibleNow, offersRetry, digestSection, refusedTasks } from '../now.js';
 import { cancelDialogMarkup, cancelSummary } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
@@ -20,10 +20,12 @@ import { segmented } from '../core/ui.js';
 import { fleetBoard, fleetModel } from '../live/fleet.js';
 import { linkedWaitingCard } from '../core/linked-waiting.js';
 import { handedOffCard } from '../core/handed-off.js';
+import { answerAlerts, answeredAlerts, offCourseCard, offCourseRuns } from '../core/off-course.js';
 import { reportsCard } from '../core/report-desk.js';
 import { onReportUpdates } from '../core/report-follow.js';
 import { permissionsChangedEvent } from '../core/linked-permissions.js';
 import { taskStandings } from '../handoff.js';
+import { readStartTasks, startSources } from '../core/start-tasks.js';
 import { acceptedPreferences, offeredTo, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, subscribeBrowser } from './notifications.js';
 import { startWorkButton } from './start-work.js';
@@ -168,7 +170,6 @@ function loopShown() {
 
 const canStart = () => state.bootstrap?.user?.role !== 'viewer';
 const canCancel = () => ['operator', 'admin'].includes(state.bootstrap?.user?.role);
-const startSources = () => taskSources().filter(source => source.executionOwner === 'ploeg' || source.provider === 'demo');
 
 function rememberedTeam(sourceId) {
   try { const saved = JSON.parse(globalThis.localStorage?.getItem(teamKey) ?? 'null'); return saved && typeof saved[sourceId] === 'string' ? saved[sourceId] : ''; } catch { return ''; }
@@ -185,7 +186,7 @@ function startLane(standings) {
   const errors = sources.map(source => start.lists.get(source.id)?.error).filter(Boolean);
   const errorCode = sources.map(source => start.lists.get(source.id)?.code).find(Boolean) || '';
   const failed = sources.length > 0 && errors.length === sources.length;
-  const refused = new Map((Array.isArray(view.data?.refused) ? view.data.refused : []).map(entry => [`${entry.provider}:${entry.externalId}`, refusalSentence(entry)]));
+  const refused = refusedTasks(view.data);
   const queue = !start.loaded || failed ? null : startQueue(lists, standings, start.handed, { sources, connections: start.connections, refused });
   return startCard({ queue, sources, error: failed ? errors[0] : '', errorCode: failed ? errorCode : '', room: roomOf(view.data), singleKeys: singleKeysEnabled(), demo: Boolean(view.data?.demo), board: chosenBoard(), all: start.all, include: start.include, manage: state.bootstrap?.user?.role === 'admin' });
 }
@@ -201,7 +202,7 @@ function loopContent() {
   return loopMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
 }
 
-function yoursCard() { return view.data ? `${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${handedOffCard(view.handed)}` : ''; }
+function yoursCard() { return view.data ? `${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${handedOffCard(view.handed)}` : ''; }
 
 function renderNow() {
   if (view.since === undefined) arrive();
@@ -226,6 +227,20 @@ function switchMode(element) {
   renderNow();
   announce(mode === 'fleet' ? 'Showing the fleet' : enabled('now.loop') ? 'Showing the loop' : 'Showing the desk');
   document.querySelector(`[data-action="now-mode"][data-id="${mode}"]`)?.focus({ preventScroll: true });
+}
+
+async function sayFine(element) {
+  const { id, run } = element.dataset;
+  const called = offCourseRuns(view.data, answeredAlerts).find(entry => String(entry.runId) === run);
+  if (!id || !called) return;
+  element.disabled = true;
+  try {
+    await answerAlerts(api, { workItemId: id, runId: run, problems: called.problems.map(entry => entry.problem) });
+    applyNowCounts(view.data);
+    renderNow();
+    announce('Noted: the agent is fine. This alert stays quiet for the rest of its Run.');
+    document.getElementById('page-title')?.focus({ preventScroll: true });
+  } catch (error) { element.disabled = false; notify(error.message, true); }
 }
 
 async function loadSummary(fresh) {
@@ -403,17 +418,8 @@ globalThis.document?.addEventListener('visibilitychange', () => {
 
 async function loadStart() {
   if (!loopShown() || !canStart()) return;
-  const sources = startSources();
   start.loading = true;
-  const connections = api('/api/ploeg/connections').catch(() => null);
-  const lists = await Promise.all(sources.map(async source => {
-    try { return [source.id, { tasks: (await api(`/api/task-sources/${encodeURIComponent(source.id)}/tasks?page=1`)).tasks || [] }]; }
-    catch (error) { return [source.id, { tasks: start.lists.get(source.id)?.tasks || [], error: error.message || 'The tracker did not answer.', code: error.code || '' }]; }
-  }));
-  start.lists = new Map(lists);
-  start.connections = await connections;
-  start.loading = false;
-  start.loaded = true;
+  Object.assign(start, await readStartTasks(start.lists), { loading: false, loaded: true });
   if (onNow()) renderNow();
 }
 
@@ -692,6 +698,7 @@ export default {
     'now-refresh': element => { loadStart(); return manualLoad(element); },
     'now-show-new': showNew,
     'now-caught-up': caughtUp,
+    'now-course-fine': sayFine,
     'now-digest-jump': jumpToDigest,
     'now-mode': switchMode,
     'now-push-accept': acceptOffer,

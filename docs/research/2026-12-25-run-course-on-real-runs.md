@@ -34,6 +34,8 @@ So on real work every alarm was false, and the rest was a flat line or no line.
 
 With these three changes the only dips left are the untested pushes: no command ran more than twice in ten calls.
 
+The rules of [ADR 0081](../../apps/unfold/docs/adrs/0081-a-running-agent-that-goes-off-course-calls-a-person.md), which decide when a person is called, were replayed on the same 14 Runs with these changes in. They call nobody, which is right: none of the 14 strayed.
+
 ## What this does not show
 
 * None of these Runs strayed from its task, so they say nothing about what the checks miss.

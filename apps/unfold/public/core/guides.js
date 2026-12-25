@@ -8,7 +8,8 @@ import { button } from './ui.js';
  * @property {boolean} admin
  * @property {boolean} acts Whether the person may change work, so is no viewer.
  * @property {boolean} starts Whether the person has the Start work button.
- * @property {boolean} hasTasks Whether a task list is connected.
+ * @property {boolean} hasTasks Whether a task list is connected that the person can read here.
+ * @property {boolean} hiddenTasks Whether agents take tasks from a task list that only administrators can read here, and the person can read no other.
  * @property {boolean} readsReports Whether the person answers the reports people make, because no tracker takes them.
  * @property {string} tracker The name of the task tracker, for example its product name.
  * @property {'button' | 'assign' | 'either'} handOver How a task reaches the agents: with the button on Tasks, by
@@ -26,6 +27,7 @@ import { button } from './ui.js';
  * @property {string | ((context: GuideContext) => string)} text
  * @property {string} [none]
  * @property {string} [demo]
+ * @property {(context: GuideContext) => boolean} [when]
  */
 
 /**
@@ -55,26 +57,33 @@ const pageNames = {
   'settings/notifications': 'Notifications',
   'settings/editors': 'Signed-in editors',
   'settings/agent-sessions': 'Agent sessions',
+  projects: 'Projects',
   'projects/new': 'New project',
 };
 
 const needsYou = ['[data-group="needs"] a.list-row[href^="#work/"]', '.loop-unstick a.list-row[href^="#work/"]'];
 
+const readsTasks = context => !context.hiddenTasks;
 const pickTask = {
-  page: 'tasks', target: ['.tasks-list-card'],
+  page: 'tasks', target: ['.tasks-list-card'], when: readsTasks,
   text: context => `**Tasks** lists the tasks from ${context.tracker} that you can give to agents. Open one.`,
   none: 'There is no task list yet. An administrator connects one when they make a project.',
 };
+const assignTask = ({ tracker }) => `Assign the task in ${tracker} to the account of a Team.`;
 const handOverText = {
   button: () => 'Open the task and choose **Hand to** with the name of a Team.',
-  assign: tracker => `Assign the task in ${tracker} to the account of a Team. **Tasks** shows which account that is.`,
-  either: tracker => `Open the task and choose **Hand to** with the name of a Team. Is that button not there? Then assign the task in ${tracker} to the account it names.`,
+  assign: assignTask,
+  either: ({ tracker }) => `Open the task and choose **Hand to** with the name of a Team. Is that button not there? Then assign the task in ${tracker} to the account it names.`,
 };
 const handOver = {
-  page: 'tasks', target: ['[data-form="task-handoff"]', '.tasks-ploeg', '#task-brief'],
-  text: context => handOverText[context.handOver](context.tracker),
+  page: 'tasks', target: ['[data-form="task-handoff"]', '.tasks-ploeg', '#task-brief'], when: readsTasks,
+  text: context => context.handOver === 'assign' ? `${assignTask(context)} You see here which account that is.` : handOverText[context.handOver](context),
   none: 'Open a task in the list first.',
   demo: 'The demo runs no agents, so it has no **Hand to** button.',
+};
+const findAccount = {
+  page: 'projects', target: ['.projects'], when: context => context.hiddenTasks,
+  text: 'Open your project. Under **Tasks** it names the List and the account to assign a task to.',
 };
 const readyForReview = {
   page: 'now', target: ['[data-group="review"]'],
@@ -94,8 +103,8 @@ const decideReview = {
 export const guideGroups = [
   { id: 'daily', label: 'Every day', guides: [
     { id: 'give-task', title: 'give a task to agents', keywords: 'hand over assign ticket team start first taak geven toewijzen overdragen uitbesteden beginnen', when: acts,
-      answer: context => `${handOverText[context.handOver](context.tracker)} The agents work on a branch and open a pull request for you.`,
-      steps: [pickTask, handOver] },
+      answer: context => `${handOverText[context.handOver](context)} The agents work on a branch and open a pull request for you.`,
+      steps: [pickTask, handOver, findAccount] },
     { id: 'start-work', title: 'start work without a task', keywords: 'new idea describe brief start prompt nieuw idee werk zonder ticket opdracht starten', when: context => context.acts && context.starts,
       answer: 'Choose **Start work**, say what you want and pick the project. The agents start right away.',
       steps: [{ page: 'now', target: ['[data-action="start-work"]'], text: 'Choose **Start work**. Describe what you want and choose the project it belongs to.' }] },
@@ -117,6 +126,9 @@ export const guideGroups = [
     { id: 'proposals', title: 'decide on work that agents suggest', keywords: 'proposed approve reject follow-up suggestion voorstel vervolg afwijzen', when: acts,
       answer: 'Agents suggest follow-up work and start none of it. **Approve** starts it and **Reject** closes it.',
       steps: [{ page: 'proposed', target: ['.proposal-actions'], text: '**Proposed** lists follow-up work that agents suggest. Nothing runs until you choose.', none: 'Is the list empty? Then there is nothing to decide.' }] },
+    { id: 'update', title: 'tell a client what was done', keywords: 'update report weekly status progress colleague mail summary client customer klant klanten bijwerken verslag rapport weekoverzicht stand van zaken', when: acts,
+      answer: 'Open the project and choose **Write an update**. Unfold gathers what was done and what waits, without prices or code. You read it and send it yourself.',
+      steps: [{ page: 'projects', target: ['.projects'], text: 'Open the project of this client and choose **Write an update**. The button is there as soon as agents worked on it.' }] },
   ] },
   { id: 'trouble', label: 'When something is wrong', guides: [
     { id: 'stopped', title: 'get stopped work going again', keywords: 'stuck failed blocked retry try again budget needs you error vastgelopen gestopt mislukt opnieuw proberen fout', when: acts,
@@ -156,7 +168,7 @@ export const guideGroups = [
       steps: [{ page: 'settings/notifications', target: ['[data-form="notify-preferences"]'], text: 'Choose where you want the message and for what. **Save**, then choose **Send a test notice** to try it.', none: 'Is there nothing to choose? The page tells you why.' }] },
   ] },
   { id: 'setup', label: 'Connect your tools', guides: [
-    { id: 'connect', title: 'make a project from our code and tasks', keywords: 'setup connect install tracker repository list administrator github gitlab clickup koppelen instellen project aanmaken', when: context => context.admin,
+    { id: 'connect', title: 'connect our code and tasks', keywords: 'get started setup install make project tracker repository list administrator github gitlab clickup koppelen instellen project aanmaken', when: acts,
       answer: 'A project holds your code, your tasks and the Team that does the work. Unfold asks for them one at a time and connects them.',
       steps: [{ page: 'projects/new', target: ['.setup-steps', '#page-title'], text: 'Unfold asks for your code, your tasks and a name, one at a time. After that, the page of the project says what the next step is.' }] },
     { id: 'editor', title: 'use Unfold from my editor', keywords: 'vs code claude code terminal connect ide editor koppelen', when: acts,
@@ -180,9 +192,11 @@ export function handOverFor(sources) {
 
 const resolve = (value, context) => typeof value === 'function' ? value(context) : value;
 
-/** The groups and guides this person can use, without empty groups. */
+const applies = context => part => !part.when || part.when(context);
+
+/** The groups and guides this person can use, each with the steps that are theirs, without empty groups. */
 export function guidesFor(context) {
-  return guideGroups.map(group => ({ ...group, guides: group.guides.filter(guide => !guide.when || guide.when(context)) })).filter(group => group.guides.length);
+  return guideGroups.map(group => ({ ...group, guides: group.guides.filter(applies(context)).map(guide => ({ ...guide, steps: guide.steps.filter(applies(context)) })) })).filter(group => group.guides.length);
 }
 
 /** The guide with this id when this person can use it, otherwise null. */

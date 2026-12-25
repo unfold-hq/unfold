@@ -13,6 +13,7 @@ import { heldByTracker, trackerReference } from './core/terms.js';
 import { grafanaTeam } from './core/observability.js';
 import { badge, button, callout, count, disclosure, emptyState, iconButton, kbd, listRow, meter, skeleton, stat, demoNote, ploegUnconfigured } from './core/ui.js';
 import { sortOut, snoozeKey } from './core/snoozes.js';
+import { answeredAlerts, bearingFact, offCourseRuns } from './core/off-course.js';
 
 /** How long the Now page must be out of sight before the digest starts a new "since" period. */
 export const awayAfter = 30 * 60 * 1000;
@@ -502,6 +503,9 @@ export function refusalSentence(entry) {
   }
 }
 
+/** Why agents did not take each refused task, by its `provider:externalId`, from a `GET /api/ploeg/now` response. */
+export const refusedTasks = data => new Map((Array.isArray(data?.refused) ? data.refused : []).map(entry => [`${entry.provider}:${entry.externalId}`, refusalSentence(entry)]));
+
 function refusalRow(entry, context) {
   const key = `${entry.provider}-${entry.externalId}`.replace(/[^A-Za-z0-9_-]/g, '-');
   const sentence = refusalSentence(entry);
@@ -569,7 +573,7 @@ function runningRow(run, context) {
   const models = run.reservedModels?.length ? run.reservedModels : run.usage?.models || [];
   const started = moment(run.startedAt);
   const names = [...new Set(models.map(format.modelName))];
-  const facts = joinDots([escape(run.team), run.role ? escape(run.role) : '', run.round ? `Round ${escape(run.round)}` : '', names.length ? `<span title="${escape(models.join(', '))}">${escape(names.join(', '))}</span>` : '']);
+  const facts = joinDots([escape(run.team), run.role ? escape(run.role) : '', run.round ? `Round ${escape(run.round)}` : '', bearingFact(run.bearing), names.length ? `<span title="${escape(models.join(', '))}">${escape(names.join(', '))}</span>` : '']);
   const shift = context.shifts?.get(String(run.workItemId));
   const reserved = shift && !shift.closedAt && amount(shift.reservedUsd) ? shift.reservedUsd : undefined;
   const spend = meter({ settled: run.observedUsd, reserved, authorized: run.authorizedUsd, demo: context.demo, label: '', size: 'sm', observed: true });
@@ -789,7 +793,9 @@ function statsMarkup(view) {
   const waiting = data.errors?.waiting ? null : data.waiting;
   const running = data.errors?.running ? null : data.running;
   const inGroup = group => waiting.filter(entry => waitingGroup(entry) === group).length;
-  const breakdown = waiting ? [[inGroup('review'), 'to review'], [inGroup('needs'), 'need you'], [inGroup('proposed'), 'proposed'], [data.errors?.refused ? 0 : data.refused.length, 'could not start']].filter(([n]) => n).map(([n, text]) => `${format.count(n)} ${n === 1 && text === 'need you' ? 'needs you' : text}`) : [];
+  const refused = data.errors?.refused ? 0 : data.refused.length;
+  const offCourse = offCourseRuns(data, answeredAlerts).length;
+  const breakdown = waiting ? [[offCourse, 'off course'], [inGroup('review'), 'to review'], [inGroup('needs'), 'need you'], [inGroup('proposed'), 'proposed'], [refused, 'could not start']].filter(([n]) => n).map(([n, text]) => `${format.count(n)} ${n === 1 && text === 'need you' ? 'needs you' : text}`) : [];
   const unreported = summaryError ? (summaryError.code === 'ploeg_unsupported' ? 'Not reported by this Ploeg' : 'Could not be loaded') : summary ? '' : 'Loading…';
   const queued = summary?.totals?.workItems?.queued;
   const pending = summary?.totals?.runs?.pending;
@@ -802,7 +808,7 @@ function statsMarkup(view) {
     : summary ? { value: amount(settled) ? format.money(settled) : format.notReported, quiet: !amount(settled), detail: amount(reserved) && reserved > 0 ? `Settled · ${format.money(reserved)} held` : 'Settled' }
     : { value: '—', quiet: true, detail: unreported };
   const tiles = [
-    tile({ label: 'Waiting on you', glyph: 'inbox', tone: 'attention', value: waiting ? `${format.count(waiting.length)}${waitingMore}` : '—', quiet: !waiting, detail: waiting ? breakdown.length ? joinDots(breakdown.map(part => escape(part))) : 'Nothing to decide' : 'Could not be loaded' }),
+    tile({ label: 'Waiting on you', glyph: 'inbox', tone: 'attention', value: waiting ? `${format.count(waiting.length + refused + offCourse)}${waitingMore}` : '—', quiet: !waiting, detail: waiting ? breakdown.length ? joinDots(breakdown.map(part => escape(part))) : 'Nothing to decide' : 'Could not be loaded' }),
     tile({ label: 'Running', glyph: 'runs', tone: 'live', href: '#runs?state=running', value: running ? `${format.count(runningCount)}${runningMore}` : '—', quiet: !running, detail: escape(running ? tileDetail.running({ running: runningCount, pending }) : 'Could not be loaded') }),
     tile({ label: 'Queued', glyph: 'circle-dashed', tone: 'neutral', href: '#work?lane=queued', value: amount(queued) ? format.count(queued) : '—', quiet: !amount(queued), detail: escape(amount(queued) ? tileDetail.queued(queued) : unreported) }),
     tile({ label: 'Spend · 24 h', glyph: 'coins', tone: 'neutral', href: '#insights?window=24h', value: spend.value, quiet: spend.quiet, detail: escape(spend.detail) }),
@@ -876,7 +882,7 @@ export function offersRetry(input) {
  * see `visibleNow`), `summary` ({ data, error } of the 24-hour summary) and `caughtUp`.
  * `options` takes `grafanaUrl`, `singleKeys` (show the j/k/o hints), `connect` (an empty In flight card
  * sends an Admin without any task source to Connections), `handOver` (an empty In flight card offers
- * to hand over a task), `yours` (markup of the person's own waiting agent sessions, from `linkedWaitingCard`,
+ * to hand over a task), `yours` (markup of the agents that go off course and the person's own waiting agent sessions, from `offCourseCard` and `linkedWaitingCard`,
  * shown above what Ploeg waits on), `canCancel` (a stopped row offers Cancel) and `sessions` (Unfold's sessions, so a
  * row an Unfold session drives opens it). `snoozes` (the person's, from `GET /api/now/snoozes`) leaves what they snoozed
  * or dismissed out of every list and count and offers Snooze on Needs-you and refused rows; `snoozeOpen` is the key whose
@@ -910,10 +916,10 @@ const loopGroups = {
 /**
  * The counts of the loop, from one reading of the Now response: `decide` (pull requests and proposals waiting on you),
  * `stuck` (Work Items Ploeg stopped on), `refused` (tasks Ploeg could not start), `stale` (Work Items that stopped
- * retrying, from the summary), `running` (running Runs and Work Items waiting to run). `needYou` adds decide, stuck and
- * refused, the same number the Now badge shows. A group Ploeg could not list is null.
+ * retrying, from the summary), `offCourse` (running agents that need a person), `running` (running Runs and Work Items
+ * waiting to run). `needYou` adds decide, stuck, refused and offCourse, the same number the Now badge shows. A group Ploeg could not list is null.
  * @param {object} view `state.now` with `data` normalised.
- * @returns {{ decide: number|null, stuck: number|null, refused: number|null, stale: number, running: number|null, needYou: number|null }}
+ * @returns {{ decide: number|null, stuck: number|null, refused: number|null, stale: number, offCourse: number, running: number|null, needYou: number|null }}
  */
 export function loopCounts(view) {
   const data = view.data;
@@ -923,8 +929,9 @@ export function loopCounts(view) {
   const stale = waiting ? staleCount(view) : 0;
   const refused = data.errors?.refused ? null : data.refused.length;
   const running = data.errors?.running ? null : data.running.length + (waitingToRun(data)?.length ?? 0);
-  const needYou = decide === null || stuck === null ? null : decide + stuck + (refused ?? 0);
-  return { decide, stuck, refused, stale, running, needYou };
+  const offCourse = offCourseRuns(data, answeredAlerts).length;
+  const needYou = decide === null || stuck === null ? null : decide + stuck + (refused ?? 0) + offCourse;
+  return { decide, stuck, refused, stale, offCourse, running, needYou };
 }
 
 /**
@@ -955,6 +962,7 @@ function dayLine(view, counts, { worse = false, decideFolded = false } = {}) {
     : clear ? 'Nothing needs you'
     : `${format.plural(counts.needYou, 'thing needs', 'things need')} you`;
   const parts = [
+    counts.offCourse ? `${format.count(counts.offCourse)} off course` : '',
     counts.decide ? `${format.count(counts.decide)} to decide` : '',
     counts.stuck ? `${format.count(counts.stuck)} to unstick` : '',
     counts.refused ? `${format.count(counts.refused)} could not start` : '',

@@ -9,6 +9,7 @@ import { tailAdd, tailEntries, transcriptTail } from '../../public/core/transcri
 import { runWork } from '../../public/core/expectations.js';
 import { isProgressCheck } from '../../public/core/checks.js';
 import { latestOutput, planStep } from '../../public/core/latest-output.js';
+import { demoCourseRecord } from './demo-course.ts';
 import { judgeLimits, type JudgeState, type RunJudge, type RunJudgement } from './judge.ts';
 
 /** The Ploeg reads Run health needs. Both refuse a Work Item outside the caller's Teams. */
@@ -61,10 +62,20 @@ export class RunHealthService {
 
   private clock(): number { return (this.options.now?.() ?? new Date()).getTime(); }
 
+  private emptyTail(): Tail {
+    return { ...(transcriptTail() as TranscriptTail), cursor: 0, tripwires: new Map(), available: true, reason: 'unsupported', reading: null, last: null, lastAt: '', reported: null, signals: {}, turnedWatch: false, planKey: '', judgedPlanKey: '', judgedAt: 0, attempts: null, state: 'idle', judging: null };
+  }
+
+  private sampleTail(entries: TranscriptEntry[], now: number): Tail {
+    const tail = { ...this.emptyTail(), lastAt: new Date(now).toISOString() };
+    this.absorb(tail, entries);
+    return tail;
+  }
+
   private tail(runId: string): Tail {
     let tail = this.tails.get(runId);
     if (!tail) {
-      tail = { ...(transcriptTail() as TranscriptTail), cursor: 0, tripwires: new Map(), available: true, reason: 'unsupported', reading: null, last: null, lastAt: '', reported: null, signals: {}, turnedWatch: false, planKey: '', judgedPlanKey: '', judgedAt: 0, attempts: null, state: 'idle', judging: null };
+      tail = this.emptyTail();
       this.tails.set(runId, tail);
       if (this.tails.size > trackedRuns) for (const [id, entry] of this.tails) { if (!entry.judging && id !== runId) { this.tails.delete(id); break; } }
     }
@@ -97,27 +108,32 @@ export class RunHealthService {
     return tail.reading;
   }
 
-  /** The health of one Run of a Work Item the caller can see. Finished and pending Runs answer their stored verdicts only. */
+  /**
+   * The health of one Run of a Work Item the caller can see. Finished and pending Runs answer their stored verdicts
+   * only. A demo Run is judged on the same sample record its course is read from.
+   */
   async health(user: User, workItemId: string, runId: string): Promise<RunHealthView> {
     const detail = await this.workItems.detail(user, workItemId);
-    const run = detail.runs.find(entry => entry.id === runId);
-    if (!run || run.workItemId !== workItemId) throw new PloegError(404, 'ploeg_not_found', 'This Run is not part of the Work Item.');
+    const found = detail.runs.find(entry => entry.id === runId);
+    if (!found || found.workItemId !== workItemId) throw new PloegError(404, 'ploeg_not_found', 'This Run is not part of the Work Item.');
     const demo = this.options.demo || detail.demo === true;
     const history = this.store.runJudgements(runId, historyLimit);
     const now = this.clock();
+    const sample = demo && found.state === 'running' ? demoCourseRecord(found, now) : null;
+    const run = sample?.run ?? found;
     const base = { runId, state: run.state, judge: history[0] ?? null, judgements: this.store.countRunJudgements(runId), history, demo };
     if (run.state !== 'running') {
       this.tails.delete(runId);
       return { ...base, health: null, signals: [], deciding: null, reason: '', combined: null, judgeState: 'off', stale: false, asOf: new Date(now).toISOString(), work: null, doing: null };
     }
-    const tail = this.tail(runId);
-    const fresh = await this.read(user, workItemId, runId, tail);
+    const tail = sample ? this.sampleTail(sample.entries, now) : this.tail(runId);
+    const fresh = sample !== null || await this.read(user, workItemId, runId, tail);
     const entries = tailEntries(tail as never) as TranscriptEntry[];
     const stale = !fresh && tail.last !== null;
     const work = runWork(detail.item, run, tail.tally, this.options.expectations?.(run.team) ?? null, this.store.deciderKind(run.id) ?? null);
-    const checks = this.store.tripwireHits(workItemId).filter(hit => hit.runId === run.id && isProgressCheck(hit.check));
+    const checks = sample ? sample.checks : this.store.tripwireHits(workItemId).filter(hit => hit.runId === run.id && isProgressCheck(hit.check));
     const result = (stale ? runHealth({ run, now, stale: tail.last }) : runHealth({ run, entries, now, transcriptState: !fresh ? 'failed' : tail.available ? 'loaded' : tail.reason, tripwires: [...tail.tripwires.values()], work, checks })) as Result;
-    if (!stale) this.remember(user, workItemId, runId, tail, result, now);
+    if (!stale && !sample) this.remember(user, workItemId, runId, tail, result, now);
     const judgeState = await this.consider(user, detail, run, tail, result, entries, stale, demo);
     const view = { ...base, judge: this.store.runJudgements(runId, 1)[0] ?? null, judgements: this.store.countRunJudgements(runId) };
     const { tally: _tally, ...workView } = work;

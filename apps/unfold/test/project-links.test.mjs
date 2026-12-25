@@ -60,6 +60,8 @@ test('with more repositories the card says where a task goes and which tag sends
   assert.match(card, /A task goes to acme\/shop\.[\s\S]*<code>repo\/acme-till<\/code> for acme\/till/);
   assert.doesNotMatch(card, /repo\/shop/);
   assert.doesNotMatch(linksCard(project(), links({ lists: [list('works')] }), false), /repo\//, 'one repository leaves nothing to choose');
+  assert.match(linksCard(project(), links({ lists: [list('works')] }), false), /Assign a task to [^<]+ to start an agent\./, 'who to assign to stays on the page after the first task');
+  assert.doesNotMatch(linksCard(project(), links({ lists: [list('stopped')] }), false), /Assign a task to/, 'a List that stopped starts nothing');
   assert.doesNotMatch(linksCard(project(), links({ repositories: both }), false), /repo\//, 'without a List no task comes in');
 });
 

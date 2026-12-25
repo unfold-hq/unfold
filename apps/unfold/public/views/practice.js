@@ -4,7 +4,7 @@ import { openPage } from '../core/navigation.js';
 import { insight } from '../core/insight.js';
 import { agentWorks, practiceMarkup, practiceNext, practiceStart } from '../practice.js';
 import { shell } from '../shell.js';
-import { currentFacts, readForAnswers } from './help.js';
+import { currentFacts, readForAnswers, readOwnFirstStep, readOwnTasks } from './help.js';
 import { guideContext } from './walk.js';
 
 const workMs = 2400;
@@ -44,7 +44,8 @@ export default {
   enter: async () => {
     if (view.round.moment === 'done') restart();
     await openPage('practice');
-    await readForAnswers();
+    await Promise.all([readForAnswers(), readOwnTasks(), readOwnFirstStep()]);
+    if (shown() && view.round.moment === 'done') render();
   },
   render,
   actions: { practice: control => happen(control.dataset.event) },

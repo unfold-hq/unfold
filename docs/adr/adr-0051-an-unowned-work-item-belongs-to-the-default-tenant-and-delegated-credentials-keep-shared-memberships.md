@@ -8,7 +8,7 @@ decision-makers: Ryan Grippeling
 
 ## Context and Problem Statement
 
-[ADR-0017](adr-0017-a-tenant-sits-above-teams-and-bounds-what-users-sources-and-budgets-reach.md) puts a Tenant above Teams, and Unfold limits what a person reaches by Tenant and Client behind `tenancy.enforce` (the [tenant-client-scoping change](../../openspec/changes/tenant-client-scoping/design.md)). Two rules in that change were the builder's choice and waited for the owner. Ploeg records no Tenant yet, so who owns a Work Item whose target Unfold does not recognise? And which memberships does a delegated `unfold-mcp` credential carry when its account's memberships change after it was minted?
+[ADR-0017](adr-0017-a-tenant-sits-above-teams-and-bounds-what-users-sources-and-budgets-reach.md) puts a Tenant above Teams, and Unfold limits what a person reaches by Tenant and Client behind `tenancy.enforce` (the [tenant-client-scoping change](../../openspec/changes/archive/2026-12-25-tenant-client-scoping/design.md)). Two rules in that change were the builder's choice and waited for the owner. Ploeg records no Tenant yet, so who owns a Work Item whose target Unfold does not recognise? And which memberships does a delegated `unfold-mcp` credential carry when its account's memberships change after it was minted?
 
 ## Decision Drivers
 
@@ -54,5 +54,5 @@ Chosen option: "**Default owner and memberships held twice**", because it keeps 
 
 ## More Information
 
-* Design: D7 and D8 in the [tenant-client-scoping change](../../openspec/changes/tenant-client-scoping/design.md); built in Unfold #686.
+* Design: D7 and D8 in the [tenant-client-scoping change](../../openspec/changes/archive/2026-12-25-tenant-client-scoping/design.md); built in Unfold #686.
 * 2026-10-30: accepted by the owner.

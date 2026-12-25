@@ -11,9 +11,10 @@ import { NotifyError, followsHandedOff, followsReports, parsePreferences, quietU
 import { defaultBudgetThresholds, type NotificationSettings } from './settings.ts';
 import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
+import { alertRule } from '../../public/core/course-alert.js';
 import type { ConnectionHealth } from '../broken-connections.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
-import { brokenConnectionMessage, handedOffMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { brokenConnectionMessage, handedOffMessage, offCourseMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
 export { NotifyError };
 
@@ -31,6 +32,7 @@ const ploegCursor = 'ploeg-events';
 const publicPrefix = '/api/notifications/channels/';
 const permissionCursor = 'linked-permissions';
 const signOffCursor = 'client-sign-offs';
+const offCourseCursor = 'course-alerts';
 const brokenConnectionsCursor = 'broken-connections';
 const lateReportsCursor = 'late-reports';
 const movedOn = new Set(['run.finished', 'work_item.approved', 'work_item.handed_off', 'work_item.done']);
@@ -87,7 +89,7 @@ const wants = (preferences: Preferences, { about }: NotificationMessage): boolea
  * Tells people that something waits for them, over the channels they chose. It reads Ploeg's audit events, the
  * Linked Session permission requests, the Client Sign-offs and the reports people made, queues one notice per person,
  * channel, target and trigger occurrence in a durable outbox, and delivers it outside the person's quiet hours,
- * retrying with backoff.
+ * retrying with backoff. It also tells who handed work off, and who chose it, when a running agent goes off course.
  * The person who handed a Work Item off gets one notice per transition, when it starts needing a person or its pull
  * request becomes ready, in place of the general notice for that event. A notice that waited, for quiet hours or a
  * retry, is sent only while it is still true, and several from one night become one summary. In the demo it follows
@@ -155,6 +157,7 @@ export class Notifications {
     if (this.options.demo) return;
     await this.collectPermissions();
     await this.collectSignOffs();
+    await this.collectOffCourse();
     await this.collectBrokenConnections();
     await this.collectReports();
     await this.followPloeg();
@@ -224,7 +227,7 @@ export class Notifications {
   }
 
   /** The subscribers who handed this Work Item off and still want notices about it, may read it and have the flag on. */
-  private async handers(event: PloegEvent, facts: WorkItemFacts | undefined, readers: (user: User) => boolean): Promise<Recipient[]> {
+  private async handers(event: Pick<PloegEvent, 'workItemId' | 'at'>, facts: WorkItemFacts | undefined, readers: (user: User) => boolean): Promise<Recipient[]> {
     const item = facts?.workItem;
     if (!item || !this.options.handedOffBy) return [];
     const ids = new Set(this.options.handedOffBy({ id: event.workItemId, team: item.team, provider: item.provider, externalId: item.externalId }, event.at));
@@ -339,6 +342,35 @@ export class Notifications {
     return queued;
   }
 
+  /**
+   * Queues an `off_course` notice for each Run that went off course since the last read, to the person who handed its
+   * Work Item off and to everybody who chose it and may read it. One Run calls once, whatever else goes wrong with it,
+   * and once more when it crosses a tripwire. An alert that ended before this read sends nothing.
+   */
+  async collectOffCourse(): Promise<number> {
+    const rows = this.rowsAfter('course_alerts', offCourseCursor, 'id, run_id, work_item_id, team, problem, raised_at, ended_at');
+    if (!this.options.ploeg) return 0;
+    let queued = 0;
+    const cache = new Map<string, WorkItemFacts | undefined>();
+    for (const row of rows) {
+      const [run, problem] = [String(row.run_id), String(row.problem)];
+      if (row.ended_at !== null || (problem !== 'tripwire' && this.calledBefore(run, row.rowid))) continue;
+      const id = String(row.work_item_id);
+      const facts = await this.factsFor(id, cache);
+      const readers = this.readersOf(facts, String(row.team));
+      const handers = this.store.subscribers().some(entry => followsHandedOff(entry.preferences)) ? await this.handers({ workItemId: id, at: String(row.raised_at) }, facts, readers) : [];
+      const told = new Set(handers.map(recipient => recipient.user.id));
+      const others = (await this.recipients('off_course', readers)).filter(recipient => !told.has(recipient.user.id));
+      const message = (handedOff: boolean) => offCourseMessage(noticeItem(id, facts), run, alertRule(problem)?.title ?? 'Went off course', handedOff, this.options.baseUrl);
+      queued += this.queue(handers, `off_course:${row.id}`, message(true)) + this.queue(others, `off_course:${row.id}`, message(false));
+    }
+    return queued;
+  }
+
+  private calledBefore(runId: string, rowid: number): boolean {
+    return this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND rowid<? LIMIT 1').get(runId, rowid) !== undefined;
+  }
+
   /** Since when each broken connection has been broken, by its kind, as the last read found it. */
   private brokenSince(): Record<string, string> { return JSON.parse(this.store.cursor(brokenConnectionsCursor) ?? '{}'); }
 
@@ -394,8 +426,9 @@ export class Notifications {
     return queued;
   }
 
-  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the connection is still broken, or the report still waits or has news its reporter has not seen. What cannot be read counts as so. */
-  private async stillTrue({ message: { trigger, workItemId, subject, connection }, userId }: OutboxEntry): Promise<boolean> {
+  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, the connection is still broken, or the report still waits or has news its reporter has not seen. What cannot be read counts as so. */
+  private async stillTrue({ message: { trigger, workItemId, runId, subject, connection }, userId }: OutboxEntry): Promise<boolean> {
+    if (runId) return !this.store.hasTable('course_alerts') || this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND ended_at IS NULL LIMIT 1').get(runId) !== undefined;
     if (subject?.kind === 'permission') return !this.store.hasTable('linked_session_permissions') || (this.store.db.prepare('SELECT state FROM linked_session_permissions WHERE id=?').get(subject.requestId) as { state: string } | undefined)?.state === 'pending';
     if (connection) return connection in this.brokenSince();
     if (subject) return this.reportStands(subject, userId);

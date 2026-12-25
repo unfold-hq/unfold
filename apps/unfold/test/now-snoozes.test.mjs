@@ -51,6 +51,8 @@ test('refusals older than a week fold away and stop counting, and the badge equa
   assert.deepEqual({ waiting: counts.waiting, needsYou: counts.needsYou, refused: counts.refused }, { waiting: 3, needsYou: 1, refused: 1 });
   const view = { data: { ...sorted.data, running: [], active: [], recent: [] }, summary: null };
   assert.equal(loopCounts(view).needYou, counts.waiting, 'the day line counts what the Now badge counts');
+  const straying = { ...view, data: { ...view.data, offCourse: [{ runId: '9', workItemId: '5', problems: [{ problem: 'repeat' }] }] } };
+  assert.equal(loopCounts(straying).needYou, counts.waiting + 1, 'and an agent that goes off course');
 
   const html = loopMarkup({ data, error: null, since: null, summary: null }, { snoozes }, at);
   assert.match(html, /3 things need you<span class="loop-day-split">: 1 to decide, 1 to unstick, 1 could not start/);
