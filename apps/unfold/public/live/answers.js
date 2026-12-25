@@ -1,3 +1,4 @@
+import { changeRequest } from '../core/change-request.js';
 import { clock, cx, escape, healthWarning, span, usd } from './parts.js';
 
 const ended = new Set(['done', 'withdrawn']);
@@ -33,7 +34,7 @@ export function standingAnswers(model) {
   const reviewers = [...new Set(model.runs.filter(run => !run.writes && ['pending', 'running'].includes(run.state)).map(run => run.role))];
   const writers = [...new Set(model.runs.filter(run => run.writes && ['pending', 'running'].includes(run.state)).map(run => run.role))];
   const review = model.state === 'awaiting_review'
-    ? { answer: 'Now. The pull request is open and waits for you.', source: 'record' }
+    ? { answer: `Now. ${changeRequest(model.pullRequest?.url, model.pullRequest?.number).title} is open${model.pullRequest?.url ? ` ${changeRequest(model.pullRequest.url).at}` : ''} and waits for you.`, source: 'record' }
     : model.pullRequest && model.stage === 'pr' && reviewers.length
       ? { answer: `After the agents. The pull request is open; ${reviewers.join(' and ')} ${reviewers.length === 1 ? 'reviews' : 'review'} it first, and you get a notice when it waits for you.`, source: 'record' }
     : model.landed ? { answer: 'It is merged; there is nothing left to review.', source: 'record' }

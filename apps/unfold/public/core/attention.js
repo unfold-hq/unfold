@@ -1,4 +1,5 @@
 import { state } from './state.js';
+import { changeRequest } from './change-request.js';
 import { createPrefs } from './prefs.js';
 import { onCountsChange } from './counts.js';
 import { live } from './live.js';
@@ -54,7 +55,8 @@ export function newlyConflicted(previous, items, seen = new Set()) {
 
 /** The desktop notification for a waiting Work Item whose pull request started to conflict: "PR #N now conflicts". */
 export function conflictNotification(item) {
-  const number = Number.isInteger(item.pullRequest?.number) && item.pullRequest.number > 0 ? `PR #${item.pullRequest.number}` : 'Its pull request';
+  const request = changeRequest(item.pullRequest?.url, item.pullRequest?.number);
+  const number = Number.isInteger(item.pullRequest?.number) && item.pullRequest.number > 0 ? request.short : `Its ${request.noun}`;
   return { title: clip(item.title, 120) || `Work Item #${item.id}`, body: [`${number} now conflicts`, clip(item.team, 60), `#${item.id}`].filter(Boolean).join(' · '), tag: `unfold-conflict-${item.id}`, hash: `work/${item.id}` };
 }
 

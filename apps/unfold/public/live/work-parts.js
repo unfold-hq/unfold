@@ -1,3 +1,4 @@
+import { changeRequest } from '../core/change-request.js';
 import { button } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { noteLimit } from '../core/blackboard.js';
@@ -160,7 +161,7 @@ export function intentBar(view, { id = `lv-intent-${view.id}`, mode } = {}) {
 }
 
 function decisionActions(decision, extras) {
-  if (decision.kind === 'review') return `${decision.pullRequest?.url ? button({ label: 'Open the pull request', variant: 'secondary', size: 'sm', href: decision.pullRequest.url, external: true }) : ''}${extras.primary ?? ''}`;
+  if (decision.kind === 'review') return `${decision.pullRequest?.url ? button({ label: `Open the ${changeRequest(decision.pullRequest.url).noun}`, variant: 'secondary', size: 'sm', href: decision.pullRequest.url, external: true }) : ''}${extras.primary ?? ''}`;
   if (decision.kind === 'stop') return extras.primary ?? '';
   if (decision.kind === 'session') return button({ label: 'Answer it', variant: 'primary', size: 'sm', action: 'work-section', data: { id: 'session-decision' } });
   if (decision.kind === 'linked' || decision.kind === 'collision') return button({ label: 'Open the linked session', size: 'sm', href: `#linked-session/${encodeURIComponent(decision.sessionId)}` });

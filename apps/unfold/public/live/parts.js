@@ -1,6 +1,7 @@
 import { escape } from '../core/dom.js';
 import { activityMeta } from '../core/activity.js';
 import { faviconPaths } from '../core/brand.js';
+import { changeRequest } from '../core/change-request.js';
 import { compactCount, duration, money, notReported, time } from '../core/format.js';
 import { slowStartAdvice, slowStartSeconds } from '../core/slow-start.js';
 
@@ -55,7 +56,7 @@ export function liveSentence(model) {
   if (model.waitsForForge) return { head: `Waiting for ${model.waitsForForge}.`, sub: `Its agents go on once ${model.waitsForForge} is connected again.`, tone: 'attention' };
   if (model.line && (model.line.explained || !(model.time.waiting > slowStartSeconds))) return { head: `${model.line.word}.`, sub: model.line.reason, tone: 'neutral' };
   if (model.state === 'queued' || model.state === 'ingested') return { head: 'Waiting for a worker.', sub: model.time.waiting !== null ? `Asked ${span(model.time.waiting)} ago. ${!model.runs.length && model.time.waitingFrom === 'work item' && model.time.waiting > slowStartSeconds ? slowStartAdvice() : 'Nothing is needed from you.'}` : 'Nothing is needed from you.', tone: 'neutral' };
-  if (model.state === 'awaiting_review') return { head: 'Ready for your review.', sub: model.pullRequest ? `Pull request${model.pullRequest.number ? ` #${model.pullRequest.number}` : ''} is open.` : 'The pull request is open.', tone: 'review' };
+  if (model.state === 'awaiting_review') return { head: 'Ready for your review.', sub: model.pullRequest ? `${changeRequest(model.pullRequest.url, model.pullRequest.number).title} is open.` : 'The pull request is open.', tone: 'review' };
   if (model.state === 'needs_human') {
     const failure = [...model.runs].reverse().find(run => run.failure)?.failure;
     return { head: 'Stopped. It needs you.', sub: failure ? `Last failure: ${failure.label}.` : 'Ploeg stopped and asks a person to decide.', tone: 'attention' };
@@ -68,7 +69,7 @@ export function liveSentence(model) {
   const queued = [...new Set(pending.map(run => run.role))];
   const cause = pending.find(run => run.cause)?.cause ?? '';
   if (!model.running && queued.length) {
-    const pr = model.stage === 'pr' && model.pullRequest ? `Pull request${model.pullRequest.number ? ` #${model.pullRequest.number}` : ''} is open. ` : '';
+    const pr = model.stage === 'pr' && model.pullRequest ? `${changeRequest(model.pullRequest.url, model.pullRequest.number).title} is open. ` : '';
     if (model.behind) return { head: `Waiting for the ${model.behind.role}.`, sub: `${pr}${model.behind.sentence}`, tone: 'neutral' };
     return { head: 'Waiting for a worker.', sub: `${cause ? `${cause} ` : pr}${queued.join(' and ')} ${queued.length === 1 ? 'is' : 'are'} queued; Ploeg starts ${queued.length === 1 ? 'it' : 'them'} when a machine is free.`, tone: 'neutral' };
   }

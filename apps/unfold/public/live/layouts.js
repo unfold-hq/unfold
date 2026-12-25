@@ -1,3 +1,4 @@
+import { changeRequest } from '../core/change-request.js';
 import { button } from '../core/ui.js';
 import { answers } from './answers.js';
 import { containmentPanel } from './containment.js';
@@ -15,7 +16,7 @@ function header(model, { level = 1 } = {}) {
 
 function actions(model) {
   const list = [];
-  if (model.state === 'awaiting_review' && model.pullRequest) list.push(button({ label: 'Open the pull request', variant: 'primary', href: model.pullRequest.url, external: true }));
+  if (model.state === 'awaiting_review' && model.pullRequest) list.push(button({ label: `Open the ${changeRequest(model.pullRequest.url).noun}`, variant: 'primary', href: model.pullRequest.url, external: true }));
   if (['leased', 'queued', 'ingested', 'needs_human'].includes(model.state)) list.push(button({ label: 'Add context', variant: 'ghost' }));
   if (['leased', 'queued', 'ingested'].includes(model.state)) list.push(button({ label: 'Cancel Work Item', variant: 'secondary' }));
   return list.join('');

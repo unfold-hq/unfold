@@ -5,6 +5,7 @@ import * as format from './core/format.js';
 import { elapsedTag } from './core/elapsed.js';
 import { outcomeOf, verdict as verdictMeta, runFailure, runFailureText, workItemState, tileDetail, unreportedOutcome, stoppedWorkIds } from './core/states.js';
 import { listReason, reasonGlyph, routingWarning, needsYouBlocks, waitingGroup, sessionDriven, sessionReason, failedRunsFault, infraFault, retryCaution } from './core/reasons.js';
+import { changeRequest } from './core/change-request.js';
 import { workItemRef, reasonBand, mergeStateView } from './ploeg.js';
 import { taskChip, trackerName } from './core/trackers.js';
 import { blockerNames } from './core/blockers.js';
@@ -306,13 +307,14 @@ function waitingActions(entry, context, reason) {
   const title = entry.title || `Work Item ${entry.id}`;
   const stopped = waitingGroup(entry) === 'needs' && entry.state !== 'awaiting_review';
   const pr = safeUrl(entry.pullRequestUrl);
+  const request = changeRequest(pr);
   const failedCi = reason?.code === 'ci_failed';
   const session = stopped && (sessionReason(reason) || sessionDriven(entry));
   const retry = context.retryHere && stopped && !entry.question?.text && reason?.requeue && !session;
   const infra = stopped && !entry.question?.text ? infraFault(reason, lastFailureOf(entry, context)) : null;
   let primary = '';
   const more = [];
-  if (pr && (entry.state === 'awaiting_review' || reason?.code === 'approved_to_merge')) primary = button({ id: `now-pr-${entry.id}`, label: failedCi ? 'Failing checks' : 'Pull request', icon: failedCi ? 'x-circle' : 'pull-request', size: 'sm', href: pr, external: true, ariaLabel: failedCi ? `Open the pull request for “${title}” to see why CI did not pass (opens in a new tab)` : `Open the pull request for “${title}” (opens in a new tab)` });
+  if (pr && (entry.state === 'awaiting_review' || reason?.code === 'approved_to_merge')) primary = button({ id: `now-pr-${entry.id}`, label: failedCi ? 'Failing checks' : `${request.noun[0].toUpperCase()}${request.noun.slice(1)}`, icon: failedCi ? 'x-circle' : 'pull-request', size: 'sm', href: pr, external: true, ariaLabel: failedCi ? `Open the ${request.noun} for “${title}” to see why CI did not pass (opens in a new tab)` : `Open the ${request.noun} for “${title}” (opens in a new tab)` });
   if (entry.state === 'needs_human' && entry.question?.text) primary = button({ id: `now-answer-${entry.id}`, label: 'Answer', icon: 'send', size: 'sm', href: `#work/${encodeURIComponent(entry.id)}?answer=open`, ariaLabel: `Answer the question on “${title}”` });
   if (entry.state === 'proposed') primary = button({ id: `now-decide-${entry.id}`, label: 'Approve or reject', icon: 'arrow', size: 'sm', href: `#proposed?id=${encodeURIComponent(entry.id)}`, ariaLabel: `Approve or reject “${title}” on Proposed` });
   if (session && !entry.question?.text) {
@@ -325,7 +327,7 @@ function waitingActions(entry, context, reason) {
     more.push(retryButton('ghost'));
   } else if (retry) primary = retryButton('secondary');
   else if (infra && !primary && !session) primary = button({ id: `now-status-${entry.id}`, label: 'Check Status', icon: 'monitor', size: 'sm', href: '#status', ariaLabel: `Check Status for “${title}”` });
-  if (stopped && pr && pullRequestCodes.has(reason?.code)) more.push(secondary({ id: `now-pr-${entry.id}`, label: 'Open pull request', icon: 'pull-request', href: pr, external: true, ariaLabel: `Open the pull request for “${title}” (opens in a new tab)` }));
+  if (stopped && pr && pullRequestCodes.has(reason?.code)) more.push(secondary({ id: `now-pr-${entry.id}`, label: `Open ${request.noun}`, icon: 'pull-request', href: pr, external: true, ariaLabel: `Open the ${request.noun} for “${title}” (opens in a new tab)` }));
   const closing = reason?.code === 'pull_request_closed' || reason?.code === 'merged_untracked';
   const live = Boolean(entry.latestShift && !entry.latestShift.closedAt) || Boolean(context.leftover?.has(String(entry.id)));
   if (stopped && context.canCancel && !session && (live || !heldByTracker(entry))) more.push(secondary({ id: `now-cancel-${entry.id}`, label: closing ? 'Close Work Item' : 'Cancel', icon: 'x-circle', action: 'now-cancel', data: { id: entry.id }, ariaLabel: `${closing ? 'Close' : 'Cancel'} “${title}”: withdraw it from Ploeg` }));

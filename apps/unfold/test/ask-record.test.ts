@@ -149,7 +149,7 @@ test('a pull request a person closed is not called open, and the approval is not
   assert.equal(recordAnswer('pull_request', merged, 'internal'), 'Pull request #77 was merged.');
   const open = workItemBrief(detail({ ...stoppedBy('review_approved'), pullRequest: pull }, [run({ state: 'finished' })]), withPlay('open'));
   assert.equal(recordAnswer('stopped', open, 'internal'), 'It stopped because the agents are done and a person has to merge the pull request.');
-  assert.equal(recordAnswer('next', open, 'internal'), 'Read the pull request and merge it on the forge. Merging finishes the Work Item.');
+  assert.equal(recordAnswer('next', open, 'internal'), 'Open the pull request, look at the change and press Merge there. Merging finishes the Work Item.');
 });
 
 test('a stop is explained in words, never with a reason code, and names the next step for a colleague', () => {

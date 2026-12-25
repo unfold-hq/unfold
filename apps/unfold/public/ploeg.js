@@ -62,6 +62,7 @@ import { heldWorkMarkup } from './core/broken-connection.js';
 import { waitsForForge } from './core/connection-words.js';
 import { prioritySource, priorityWord, urgentChip, urgentFirst } from './core/urgency.js';
 import { administrator } from './core/administrators.js';
+import { changeRequest } from './core/change-request.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -367,8 +368,7 @@ export function linkLabel(url) {
   const safe = safeUrl(url);
   if (!safe) return '';
   const path = new URL(safe).pathname;
-  const pull = pullRequestPath.exec(path);
-  if (pull) return `Pull request #${pull[1]}`;
+  if (pullRequestPath.test(path)) return changeRequest(safe).title;
   const issue = /\/issues\/(\d+)\/?$/.exec(path);
   if (issue) return `Issue #${issue[1]}`;
   if (/\/commits?\/[0-9a-f]{7,40}\/?$/i.test(path)) return `Commit ${path.split('/').filter(Boolean).at(-1).slice(0, 7)}`;
@@ -432,19 +432,19 @@ function reviewChip(item, facts) {
   const merge = mergeStateView(item);
   const number = merge.number ?? fact?.pullRequestNumber ?? null;
   const blocked = { conflicted: 'Conflicts', draft: 'Draft' }[merge.key];
-  const chip = blocked ? ui.chip({ label: `${number ? `PR #${number}` : 'PR'} · ${blocked}`, tone: 'attention', icon: merge.glyph, title: `${merge.title}. ${merge.detail}` }) : '';
+  const chip = blocked ? ui.chip({ label: `${changeRequest(item.pullRequest?.url, number).short} · ${blocked}`, tone: 'attention', icon: merge.glyph, title: `${merge.title}. ${merge.detail}` }) : '';
   return chip + verdictChip(fact, item, chip ? '' : fact?.pullRequestNumber);
 }
 
 function verdictChip(fact, item, pullRequestNumber) {
   const code = item.latestShift?.closeReason || item.closeReason || '';
   if (code === 'review_failed') {
-    const pr = fact?.pullRequestNumber ? `PR #${fact.pullRequestNumber} · ` : '';
+    const pr = fact?.pullRequestNumber ? `${changeRequest(item.pullRequest?.url, fact.pullRequestNumber).short} · ` : '';
     return ui.chip({ label: `${pr}Agent review unavailable`, tone: 'attention', icon: 'pull-request', title: 'The reviewer Run kept failing, so no agent reviewed this pull request. Review it yourself.' });
   }
   const verdict = fact ? fact.verdict : code === 'review_approved' ? 'approve' : undefined;
   const verdictText = verdict === 'approve' ? 'Agent approved' : verdict === 'request_changes' ? 'Agent asked for changes' : verdict === '' ? 'No agent verdict' : verdict === null ? 'No agent review' : code === 'plan_exhausted' ? 'No changes requested' : '';
-  const pr = pullRequestNumber ? `PR #${pullRequestNumber}` : '';
+  const pr = pullRequestNumber ? changeRequest(item.pullRequest?.url, pullRequestNumber).short : '';
   const label = [pr, verdictText].filter(Boolean).join(' · ');
   if (!label) return '';
   const tone = verdict === 'approve' ? 'success' : verdict === 'request_changes' ? 'attention' : undefined;
@@ -761,7 +761,7 @@ export function decisionPlan(detail, model, reason) {
     used.add(kind);
     const main = variant === 'primary' || (!primary && variant !== 'ghost');
     const html = kind === 'pr'
-      ? linkButton({ href: pr, label: `Open pull request${prNumber ? ` #${prNumber}` : ''}`, glyph: 'pull-request', variant: main ? 'primary' : 'secondary', linkOut: 'pr' })
+      ? linkButton({ href: pr, label: `Open ${changeRequest(pr, prNumber).name}`, glyph: 'pull-request', variant: main ? 'primary' : 'secondary', linkOut: 'pr' })
       : tracker.href ? linkButton({ href: tracker.href, label: tracker.label, glyph: 'external', variant: main ? 'primary' : 'secondary', linkOut: 'tracker' }) : '';
     if (main && html) primary = { kind, html };
     if (html) linked = true;
@@ -880,13 +880,13 @@ function reviewPlan(detail, card) {
   const hold = reviewHold({ state: 'awaiting_review', ci: play?.ci, pullRequest: { number: play?.number ?? (Number(review.pullRequestNumber) || null) }, url: detail.item.url });
   const failing = hold?.code === 'ci_failed' ? failingChecks(play.ci) : [];
   const pr = safeUrl(review.pullRequestUrl) || safeUrl(play?.url);
-  const number = review.pullRequestNumber ? ` #${review.pullRequestNumber}` : '';
-  const label = hold?.code === 'ci_failed' ? 'See why CI did not pass' : hold ? `Follow CI on pull request${number}` : `Open pull request${number}`;
+  const request = changeRequest(pr, review.pullRequestNumber);
+  const label = hold?.code === 'ci_failed' ? 'See why CI did not pass' : hold ? `Follow CI on ${request.name}` : `Open ${request.name}${request.noun === 'merge request' ? ` ${request.at}` : ''}`;
   const primary = pr ? linkButton({ href: pr, label, glyph: hold?.code === 'ci_failed' ? 'x-circle' : 'pull-request', variant: 'primary', linkOut: 'pr' }) : '';
   const reader = leftNoReview(review) ? review.lastReader.id : review.findings.at(-1)?.runId || review.lastReader?.id;
   const readerLabel = leftNoReview(review) ? 'Show what the reviewer did' : review.findings.length ? 'Read the findings' : 'Show the review';
   const findings = reader ? runJump({ id: reader }, readerLabel).replace('button ghost xs', 'button ghost') : '';
-  return { review, play, hold, failing, primary, findings, actions: [primary, findings].filter(Boolean) };
+  return { review, play, hold, failing, request, primary, findings, actions: [primary, findings].filter(Boolean) };
 }
 
 /** One muted line for the neutral checks, e.g. "2 not reported: CI, tracker link", so warnings and successes stay visible. */
@@ -908,14 +908,42 @@ export function canSendBack(detail, { canWrite = false, sessions = [] } = {}) {
     && !(detail.shifts || []).some(shift => !shift.closedAt) && !drivingSession(detail, sessions);
 }
 
-function sendBackPart(detail, model) {
-  if (!canSendBack(detail, model)) return '';
-  return `<div class="work-decision-part"><p>${escape('Not what you meant? Say what is missing, and the agents continue on the same pull request.')}</p><div class="work-decision-actions">${ui.button({ label: 'Send back', icon: 'undo', variant: 'secondary', action: 'work-send-back', data: { id: detail.item.id } })}</div></div>`;
+/** What a person does with the change now, in one or two sentences. */
+function yourTurn(detail, { review, hold, request, primary }, sendsBack) {
+  const merge = mergeStateView(detail.item);
+  const base = detail.item.pullRequest?.baseBranch || detail.item.target?.baseBranch || 'the branch it goes into';
+  const orBack = text => sendsBack ? ` ${text}` : '';
+  if (!primary) return `Ploeg reported no link to the change.${review.branch ? ` Find it by its branch <span class="mono">${escape(review.branch)}</span> and merge it there if it is good.` : ''}`;
+  if (hold?.code === 'ci_failed') return `The checks did not pass, so it is not ready to merge. See what failed${orBack('or send it back with what must change')}.`;
+  if (merge.key === 'conflicted') return `It conflicts with ${escape(base)}, so it cannot be merged yet.${orBack('Send it back and ask the agents to resolve that.')}`;
+  if (hold) return `The checks are still running. Once they pass, look at the change and merge it ${escape(request.at)}.`;
+  if (merge.key === 'draft') return `It is still a draft. Look at the change, mark it as ready ${escape(request.at)} and merge it there.`;
+  return `Look at the change ${escape(request.at)}. Is it good? Press <strong>Merge</strong> there, and this work is done.${orBack('Is it not? Send it back and say what is missing.')}`;
 }
 
 /**
- * The review box for a Ready-for-review item, below the status panel that already carries the spend and the primary
- * action: the checks before a merge (warnings and successes, with the neutral ones folded into one muted line), the
+ * The first part of the review box on the one page, which has no status panel above it: what the person does now, with
+ * the button that opens the change where it is merged, the way to send it back, and what already speaks for it.
+ */
+function yourTurnPart(detail, model, plan) {
+  const sendsBack = canSendBack(detail, model);
+  const merge = mergeStateView(detail.item);
+  const known = [plan.play?.ci?.state === 'success' && 'Checks passed', merge.key === 'clean' && 'No conflicts', plan.review.verdict === 'approve' && 'Agent reviewer approved'].filter(Boolean);
+  const facts = known.length ? `<p class="work-your-turn-facts">${known.map(label => ui.chip({ label, tone: 'success', icon: 'check' })).join('')}</p>` : '';
+  const actions = [plan.primary, sendsBack ? sendBackButton(detail) : ''].filter(Boolean).join('');
+  return `<div class="work-decision-part work-your-turn"><h4 class="overline">What you do now</h4><p class="work-decision-sentence">${yourTurn(detail, plan, sendsBack)}</p>${facts}${actions ? `<div class="work-decision-actions">${actions}</div>` : ''}</div>`;
+}
+
+const sendBackButton = detail => ui.button({ label: 'Send back', icon: 'undo', variant: 'secondary', action: 'work-send-back', data: { id: detail.item.id } });
+
+function sendBackPart(detail, model) {
+  if (!canSendBack(detail, model)) return '';
+  return `<div class="work-decision-part"><p>${escape('Not what you meant? Say what is missing, and the agents continue on the same pull request.')}</p><div class="work-decision-actions">${sendBackButton(detail)}</div></div>`;
+}
+
+/**
+ * The review box for a Ready-for-review item. Below the status panel, which already carries the spend and the primary
+ * action, it starts with where to look first; on the one page with what the person does now (`yourTurnPart`). Then the checks before a merge (warnings and successes, with the neutral ones folded into one muted line), the
  * link to the findings, the way to send the work back and the forge outcomes as a closed disclosure.
  */
 function reviewBox(detail, model, plan) {
@@ -930,7 +958,7 @@ function reviewBox(detail, model, plan) {
   if (mergeCheck) checks.push(mergeCheck);
   const mergeNote = mergeCheck ? '' : `<p class="meta work-checklist-note">${escape(merge.title)}</p>`;
   const pr = safeUrl(review.pullRequestUrl);
-  checks.push(pr ? check('success', 'check-circle', `Pull request${review.pullRequestNumber ? ` #${escape(review.pullRequestNumber)}` : ''} reported by the writer`, item.target ? `${escape(repoName(item.target))}${review.branch ? ` · <span class="mono">${escape(review.branch)}</span>` : ''}` : '', 'pull request') : check('attention', 'alert', 'No pull request link reported', review.branch ? `Find it on the forge by its branch <span class="mono">${escape(review.branch)}</span>.` : 'Find it on the forge.', 'pull request link'));
+  checks.push(pr ? check('success', 'check-circle', `${escape(plan.request.title)} reported by the writer`, item.target ? `${escape(repoName(item.target))}${review.branch ? ` · <span class="mono">${escape(review.branch)}</span>` : ''}` : '', 'pull request') : check('attention', 'alert', 'No pull request link reported', review.branch ? `Find it on the forge by its branch <span class="mono">${escape(review.branch)}</span>.` : 'Find it on the forge.', 'pull request link'));
   const verdict = review.verdict === null ? null : verdictMeta(review.verdict);
   if (verdict?.key === 'approve') checks.push(check('success', 'check-circle', 'The agent reviewer approved', 'Agent review is evidence, not a human review.'));
   else if (verdict?.key === 'request_changes') checks.push(check('attention', 'alert', 'The agent reviewer asked for changes', 'Read the findings before you merge.'));
@@ -952,14 +980,15 @@ function reviewBox(detail, model, plan) {
   const decisive = entry => ['agent verdict', 'agent review', 'CI result'].includes(entry.short);
   const visible = [...(mergeCheck ? [mergeCheck] : []), ...rest.filter(entry => entry.tone === 'danger' || entry.tone === 'attention'), ...rest.filter(entry => entry.tone === 'neutral' && decisive(entry)), ...rest.filter(entry => entry.tone === 'success')];
   const fold = neutralChecksLine(rest.filter(entry => entry.tone === 'neutral' && !decisive(entry)));
-  const forge = ui.disclosure({ summary: 'On the forge', id: `work-forge-${item.id}`, body: ui.dl([
+  const forge = ui.disclosure({ summary: 'What happens when you merge, ask for changes or close it', id: `work-forge-${item.id}`, body: ui.dl([
     ['Merge', 'Ploeg marks the Work Item Done.'],
     ['Request changes', 'If this Team acts on reviews, an agent starts on the same branch and reads your comments. A comment alone starts nobody.'],
     ['Close without merging', 'The Work Item comes back to you as Needs you.'],
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
   const actions = plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '';
-  const body = `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
+  const onePage = model.flags?.['work.unified'] === true;
+  const body = `${onePage ? yourTurnPart(detail, model, plan) : ''}${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${onePage ? '' : sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
   const blocked = hold?.code === 'ci_failed';
   return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
 }
@@ -1441,7 +1470,7 @@ function eventTitle(entry, meta, detail) {
   if (entry.action === 'checkpoint.written' && ['pr_opened', 'pr_updated'].includes(entry.detail?.phase)) {
     const url = safeUrl(checkpointFor(entry, detail.checkpoints || [])?.prUrl || prLink(detail));
     const number = pullRequestPath.exec(url)?.[1];
-    if (url && number) return `${entry.detail.phase === 'pr_opened' ? 'Opened' : 'Updated'} <a class="work-inline-link" href="${escape(url)}" target="_blank" rel="noopener noreferrer">pull request #${escape(number)}${icon('external')}${newTab}</a>`;
+    if (url && number) return `${entry.detail.phase === 'pr_opened' ? 'Opened' : 'Updated'} <a class="work-inline-link" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(changeRequest(url).name)}${icon('external')}${newTab}</a>`;
   }
   return escape(meta.label);
 }
@@ -1685,7 +1714,7 @@ function statusHeadline(detail, reason, plan) {
   if (item.state === 'awaiting_review' && plan) {
     const { review } = plan;
     const verdict = review.verdict === null ? null : verdictMeta(review.verdict);
-    const where = review.pullRequestNumber ? `PR #${review.pullRequestNumber}` : review.branch ? `branch ${review.branch}` : 'the pull request';
+    const where = review.pullRequestNumber ? plan.request.short : review.branch ? `branch ${review.branch}` : 'the pull request';
     const verdictText = verdict ? verdict.short.toLowerCase() : 'no agent verdict';
     const rounds = review.rounds ? ` after ${plural(review.rounds, 'Round')}` : '';
     return `${state.heading || state.label} · ${verdictText[0].toUpperCase() + verdictText.slice(1)} ${where}${rounds}`;
@@ -1862,7 +1891,7 @@ export function liveViewMarkup(detail, model) {
  * its Asks, context and linked sessions, drawn by `workPage`. Every Run in the log opens in place to the same body as
  * on the current page, with what the agent did and its pod logs. `model.session` carries the session's own parts.
  */
-export function onePageMarkup(detail, model, { primary = '', alert, decision, account, claudeCode } = {}) {
+export function onePageMarkup(detail, model, { primary = '', next = '', alert, decision, account, claudeCode } = {}) {
   const stream = model.stream && String(model.stream.workItemId) === String(detail.item.id) ? model.stream : null;
   const view = workView({ live: liveOf(detail, model), detail, asks: model.asksEnabled === false ? null : model.asks, context: model.context, linked: model.linkedSessions, sessions: model.sessions, viewer: model.userName || 'You', canOperate: model.canAddContext !== false, stream });
   const context = { demo: detail.demo, now: model.now, live: !stopped.has(detail.item.state), detail, attempts: runAttempts(detail.runs || []), grafanaUrl: model.grafanaUrl, logs: model.runLogs, transcripts: model.runTranscripts, health: model.runHealth };
@@ -1871,7 +1900,7 @@ export function onePageMarkup(detail, model, { primary = '', alert, decision, ac
   const cancel = model.canCancel && canStop(detail) ? { busy: Boolean(model.cancelBusy) } : null;
   const viewer = viewerOf(model);
   const takeControl = correcting(detail) || (standsOffCourse(detail, model) && boxControl(detail, model)) ? '' : takeOverMarkup(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null, correct: correctButton(detail, viewer, { busy: Boolean(model.writeBusy) }) });
-  const extras = { primary, runDetail, runTone: run => runResult(run, detail), cancel, taskOpen: Boolean(model.briefOpen), reader: viewer, ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(alert ? { alert } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
+  const extras = { primary, next, runDetail, runTone: run => runResult(run, detail), cancel, taskOpen: Boolean(model.briefOpen), reader: viewer, ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(alert ? { alert } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
   return workPage(view, extras, text => markdown(text, { baseLevel: 3 }));
 }
 
@@ -1914,7 +1943,7 @@ export function detailMarkup(recordedDetail, model) {
     plan = reviewPlan(detail, model.card);
     primary = plan.primary;
   }
-  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${heldWorkMarkup(detail)}${onePageMarkup(detail, model, { primary, alert: offCourseMarkup(detail, model), decision: `${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
+  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${heldWorkMarkup(detail)}${onePageMarkup(detail, model, { primary, next: awaitsReviewer(detail) ? primary : '', alert: offCourseMarkup(detail, model), decision: `${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
   const status = statusMarkup(detail, model, { reason, plan });
   let decision;
   if (reason) decision = needsYouBox(detail, model, reason, plan);
