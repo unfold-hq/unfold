@@ -31,7 +31,7 @@ export async function run({ app, page, assert, screenshot }) {
       assert.equal(await first.locator('b').count(), 0, 'agent text was rendered as markup');
       assert.match(await first.locator('.list-row-title').textContent(), /<b>acceptance<\/b>/);
       assert.match(await card.locator('.now-item').nth(1).textContent(), /Not picked up yet/);
-      assert.match(await card.locator('.now-item').nth(2).textContent(), /From Claude 1\.0Checkoutcore/);
+      assert.match(await card.locator('.now-item').nth(2).textContent(), /From ClaudeCheckoutcore/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `Now widens the page at ${width}px`);
       await screenshot(`handed-off-${width}`);
     }
