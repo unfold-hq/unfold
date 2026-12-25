@@ -666,9 +666,13 @@ test('a writer that changed nothing shows its own Run as the reason and points a
   const shift = { ...base.shifts[0], id: '8', round: 2, closeReason: 'nothing_changed' };
   const writer = { ...base.runs[1], id: '21', shiftId: '8', outcome: 'no_change_needed', summary: 'The rounding is already in src/price.js.', links: [] };
   const html = detailMarkup({ ...base, item: { ...base.item, state: 'needs_human', latestShift: shift }, shifts: [shift], runs: [writer], checkpoints: [] }, model({ detailId: '50' }));
-  assert.match(html, /The writer changed nothing/);
+  assert.match(html, /An answer, no change/);
   assert.match(decisionBox(html), /The rounding is already in src\/price\.js\./);
-  assert.match(decisionBox(html), /If the change is already there, close the task/);
+  assert.match(decisionBox(html), /If it settles the task, close the task/);
+  const answered = detailMarkup({ ...base, item: { ...base.item, state: 'needs_human', latestShift: shift }, shifts: [shift], runs: [{ ...writer, problem: 'Which products have no VAT?', solution: 'Only the gift card.' }], checkpoints: [] }, model({ detailId: '50' }));
+  assert.match(answered, /The agent’s own answer: nobody checked it\./);
+  assert.doesNotMatch(answered, /verify it against|Problem and solution/);
+  assert.match(answered, /<\/span>Asked<\/h4>[^]+<\/span>Answer<\/h4>/);
 });
 
 test('a Run reads as its verdict when it reviewed and as its outcome when it wrote; a Run cancelled before it started says so', () => {
