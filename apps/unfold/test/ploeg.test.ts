@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { PloegClient, PloegError, contextInput, demoContextRefusal, nowStateCap, parseCard, parseContextItem, validatePloeg, type PloegDetail } from '../src/ploeg.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { hashPassword } from '../src/auth.ts';
@@ -1109,6 +1109,46 @@ test('context items parse strictly and inputs are checked before anything reache
   for (const name of ['', ' ', 'a/b.md', 'a\\b.md', '..', 'x'.repeat(201), 'line\nbreak', null]) assert.throws(() => contextInput(name, ''), { status: 400, code: 'context_name' }, String(name));
   assert.throws(() => contextInput('notes.md', 'x'.repeat(501)), { status: 400, code: 'context_note' });
   assert.equal(contextInput('notes.md', 'first line\nsecond line').note, 'first line\nsecond line');
+});
+
+test('the marked-up screenshot a Work Item started from shows to everyone who may read that Work Item, and to nobody else', async t => {
+  const upstreamApi = await upstream(t);
+  const marked = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  const leftOut = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 2]);
+  const digest = (content: Buffer) => createHash('sha256').update(content).digest('hex');
+  upstreamApi.intercept((req, res) => {
+    if (!/\/context(?:\?|$)/.test(req.url!)) return false;
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ context: [contextItem({ id: 'ctx_marked', name: 'marked-up-screenshot.png', sha256: digest(marked), bytes: marked.length }), contextItem({ id: 'ctx_notes' })] }));
+    return true;
+  });
+  const server = await application('live', config => { config.ploeg = { ...upstreamApi.config, userTeams: { watcher: ['delivery'], outsider: ['elsewhere'] } }; });
+  t.after(() => server.close());
+  const { store } = server.app;
+  const password = randomBytes(24).toString('hex');
+  const passwordHash = await hashPassword(password);
+  for (const id of ['watcher', 'outsider', 'iris']) store.addUser({ id, name: id, role: 'viewer', passwordHash });
+  const watcher = await login(server.url, 'watcher', password);
+  const outsider = await login(server.url, 'outsider', password);
+  const at = '2026-12-25T08:00:00.000Z';
+  const report = (id: string, content: Buffer, workItemId: string) => {
+    store.saveReport({ id, userId: 'iris', status: 'kept', title: 'Missing on Now', body: { kind: 'idea', happened: 'A button.', context: {} }, createdAt: at, attempts: 0 }, [{ name: 'screenshot.png', type: 'image/png', content: new Uint8Array(content) }]);
+    store.saveReportDesk(id, { work: { id: workItemId, state: 'leased', startedAt: at, changedAt: at, startedBy: 'Iris' } });
+  };
+  const listed = async () => (await request(server.url, '/api/ploeg/work-items/101/context', watcher)).body.context.map((item: { id: string; picture?: boolean }) => [item.id, item.picture]);
+  report('11111111-1111-4111-8111-111111111111', leftOut, '101');
+  assert.deepEqual(await listed(), [['ctx_marked', undefined], ['ctx_notes', undefined]], 'a screenshot left out of the work stays with its report');
+  report('22222222-2222-4222-8222-222222222222', marked, '102');
+  assert.deepEqual(await listed(), [['ctx_marked', undefined], ['ctx_notes', undefined]], 'the report of other work shows nothing here');
+  report('33333333-3333-4333-8333-333333333333', marked, '101');
+  assert.deepEqual(await listed(), [['ctx_marked', true], ['ctx_notes', undefined]]);
+
+  const picture = (id: string, session?: { cookie: string }) => fetch(`${server.url}/api/ploeg/work-items/101/context/${id}/picture`, { headers: session ? { cookie: session.cookie } : {} });
+  const shown = await picture('ctx_marked', watcher);
+  assert.deepEqual([shown.status, shown.headers.get('content-type'), Buffer.from(await shown.arrayBuffer())], [200, 'image/png', marked]);
+  assert.equal((await picture('ctx_notes', watcher)).status, 404);
+  assert.equal((await picture('ctx_other', watcher)).status, 404);
+  assert.equal((await picture('ctx_marked')).status, 401);
+  assert.equal((await picture('ctx_marked', outsider)).status, 404, 'someone outside the Team learns nothing');
 });
 
 test('context files go through an authenticated, CSRF-guarded, role- and team-scoped proxy that forwards the raw file', async t => {

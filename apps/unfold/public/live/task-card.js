@@ -1,5 +1,6 @@
 import { button } from '../core/ui.js';
 import { icon } from '../core/icons.js';
+import { askedPicture } from '../core/asked-picture.js';
 import { cx, escape } from './parts.js';
 import { originStamp } from './work-parts.js';
 
@@ -17,7 +18,7 @@ function doneWhen(conditions) {
 
 /**
  * The task itself, at the top of the Work Item page: where it came from, a link that opens it in its tracker, what it
- * asks for and when it is done. Long text folds to its first lines behind "Show the whole task".
+ * asks for and when it is done, and the marked-up screenshot it started from. Long text folds to its first lines behind "Show the whole task".
  * @param {object} view A `workView` result.
  * @param {{ open?: boolean }} [options] Whether a long task shows in full.
  * @param {(text: string) => string} [render] The Markdown renderer.
@@ -30,5 +31,5 @@ export function taskCard(view, { open = false } = {}, render = text => `<p>${esc
   const link = view.task.url ? button({ label: view.task.openLabel, size: 'sm', href: view.task.url, external: true, data: { linkOut: 'tracker' } }) : '';
   const asks = text ? render(text) : `<p class="lv-task-empty">${conditions.length ? 'The task says only when it is done.' : 'The task has no description, so the agents have only its title to go by.'}</p>`;
   const toggle = long ? `<button type="button" class="button ghost sm lv-task-toggle" data-action="work-brief" aria-expanded="${open}" aria-controls="${escape(id)}-text">${icon(open ? 'chevron-up' : 'chevron-down')}<span class="button-label">${open ? 'Show less' : 'Show the whole task'}</span></button>` : '';
-  return `<section class="lv-panel lv-task" aria-labelledby="${escape(id)}-title"><header class="lv-task-head"><h2 class="lv-task-title" id="${escape(id)}-title">${icon('tasks')}The task</h2>${originStamp(view)}${link}</header><div class="${cx('lv-task-body', conditions.length ? 'is-split' : '')}" id="${escape(id)}-text"${long && !open ? ' data-clamped' : ''}><div class="lv-task-asks prose" data-private>${asks}</div>${doneWhen(conditions)}</div>${toggle}</section>`;
+  return `<section class="lv-panel lv-task" aria-labelledby="${escape(id)}-title"><header class="lv-task-head"><h2 class="lv-task-title" id="${escape(id)}-title">${icon('tasks')}The task</h2>${originStamp(view)}${link}</header><div class="${cx('lv-task-body', conditions.length ? 'is-split' : '')}" id="${escape(id)}-text"${long && !open ? ' data-clamped' : ''}><div class="lv-task-asks prose" data-private>${asks}</div>${doneWhen(conditions)}</div>${toggle}${askedPicture(view.id, view.task.files)}</section>`;
 }

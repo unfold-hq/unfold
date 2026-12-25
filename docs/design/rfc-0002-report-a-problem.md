@@ -61,6 +61,7 @@ What building it changed:
 | An administrator who works in Unfold | To see that somebody waits, without another inbox to check | **Now** shows a card with the three that wait longest, and the sidebar counts them. Both are gone when nobody waits |
 | An administrator who opens **Reports** | To decide | The marked-up screenshot, the words and the page, with *Start work on this*, *Copy for Claude Code*, an answer, *Done* and *Will not happen* (which asks for the reason, because the reporter reads it) |
 | The agent that gets the work | To know what is meant and where | The words, the page, what the marks point at in text, and the marked-up screenshot as a file. A model that reads no pictures still gets the place in words |
+| Whoever judges the result | To compare what was made with what was asked | The marked-up screenshot under *The task* on the Work Item page |
 
 * **It is no alert, unless somebody is stuck.** Most reports wait quietly: one line per report on Now is all it takes. A message leaves Unfold only for a person who chose a [notification channel](../../apps/unfold/docs/operations/notifications.md), and only in the moments below.
 
@@ -71,6 +72,7 @@ What building it changed:
 | The person who reported | Their report has an answer or a question, its work is over and they can check *Is it there now?*, or it is closed | That somebody looked or that work started changes nothing for them; *Your reports* shows it |
 
 A message carries the title of the report and a link, never the answer, the text or who wrote it. Nobody gets one about what they did themselves, or about news they already saw. The success screen and *Your reports* offer it with one button, because that is the moment somebody wants to know.
+* **Who sees the picture on a Work Item.** Everyone who may read that Work Item, because the person who started the work attached it there. Ploeg keeps the file and does not hand it back, so Unfold shows its own copy, and only when the digest Ploeg reports is that of the screenshot. A screenshot somebody left out of the work stays with the report.
 * **When somebody waits.** From the first thing the reporter wrote that nobody answered. An answer or started work ends it; asking again does not make it younger; work that was stopped puts it back.
 * **Is it there now?** When the work a report became is merged or finished, the reporter gets that question. *Yes, it is there* closes the report. *Not yet* takes a sentence and puts it back with the administrators, who can start new work that names the first try. After two weeks without a word the report closes as done.
 * **Start work on this from the dialog** keeps the report too, linked to its Work Item, so whoever started the work gets the same question at the end.
