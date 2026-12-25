@@ -34,11 +34,12 @@ Chosen option: **replay the health checks over the kept transcript, and draw the
 
 1. **The share.** Every signal of a Run's health gets a level: 0 when nothing is wrong, 50 where the signal turns Watch, 100 where it turns Off track, and in between by its own number. The share on course is 100 minus the level of the worst signal. 100 % is "no check has anything to say" and 0 % is "a check calls it Off track"; it is not a chance of success.
 2. **The course.** [`run-course.js`](../../public/core/run-course.js) works out that share at evenly spread moments of the Run, at most 90, and lists every problem with its first and last moment, its worst level and, while the Run runs, which way it moves in two minutes.
-3. **Two lanes.** *Inside the lines* takes what the decider, the judge and the tripwires say about the task: off the brief, outside its Role, a crossed tripwire. *Moving forward* takes the rest: silence, time, pace, repeats, budget. Each has its own percentage.
+3. **Two lanes.** *Inside the lines* takes what the decider, the judge and the tripwires say about the task: off the brief, a crossed tripwire. *Moving forward* takes the rest: silence, time, pace, repeats, budget. Each has its own percentage.
 4. **The picture.** The plane flies as high as the share, with a red dotted line at 0 %. A dip carries its percentage and, with room, its problem. Under the flight a Course panel says the same in words. After the last Run the flight and the panel stay, with the average over the time that could be judged and the lowest moment.
 5. **Off the brief is shown.** The decider now reads the first 700 characters of the task's description next to its title, and `off_brief` moves from `record` to `show`, like the other two progress checks: a score of 3 is Watch. This is the owner's request and overrides the earlier plan to record it for two weeks first. Right and Wrong keep measuring it.
-6. **A remark fades.** What the decider said counts in full at first and is gone after ten minutes without a new one, because the agent may have turned back since. A push without a test run fades the same way.
-7. **Nothing acts on it.** The course informs. It never stops, steers or requeues a Run, and it says who is reading: without a decider, or with the progress checks off for the Team, the panel says that nobody reads the work against the task.
+6. **A remark fades.** What the decider said counts in full at first and is gone after ten minutes without a new one, because the agent may have turned back since. A medium tripwire fades the same way. A high one stays until a person says it is fine.
+7. **What is for the review stays out of the percentage.** A push without a test run, a push with failing tests, a failing test that was changed until it passed and a review that touched files are facts about the change. The agent is not going the wrong way because of them, and nothing a person says to it now would help. The course lists them as `remarks`, the panel names them in one line while the Run works, and [Look here first](0082-a-reviewer-is-told-where-to-look-first.md) tells the reviewer. They never lower the share.
+8. **Nothing acts on it.** The course informs. It never stops, steers or requeues a Run, and it says who is reading: without a decider, or with the progress checks off for the Team, the panel says that nobody reads the work against the task.
 
 ### Consequences
 
@@ -55,6 +56,7 @@ Chosen option: **replay the health checks over the kept transcript, and draw the
 * `test/run-course.test.mjs` pins the share, the lanes, the trend, the fading and what stays unknown, against the same fixtures as the health checks.
 * `test/run-course-service.test.ts` proves the route's limits, that finished Runs are read once, and that a person without the Work Item gets nothing.
 * `test/live-flight.test.mjs` and `test/live-course.test.mjs` pin the height, the dips and the words, also after landing.
+* `test/work-kind.test.mjs` pins that a remark for the review never makes a Run Watch, and `test/course-alerts.test.ts` that a tripwire a person called fine no longer counts.
 * Reconsider when fewer than half of the "off the brief" remarks are marked Right after 30 of them, or when Ploeg reports a course of its own.
 
 ## Pros and Cons of the Options
@@ -79,3 +81,4 @@ Chosen option: **replay the health checks over the kept transcript, and draw the
 [Browser UI](../browser-ui.md) describes the page and the [HTTP contract](../contracts/api.md) the route. ADR 0046 stands: health is still computed on the server and the judge still only advises. This record adds the percentage and the time after the Run.
 
 * 2026-12-25: checked on 14 real Runs ([record](../../../../docs/research/2026-12-25-run-course-on-real-runs.md)). A Run is judged after five tool calls instead of only after a plan or five minutes, an edit no longer counts as a repeated command, and a push without a test run is at most Watch and fades.
+* 2026-12-25: the owner read the percentage as "how likely is it on track" and asked why it is always so bad. Replayed on the 49 Runs of five more real tasks ([record](../../../../docs/research/2026-12-25-run-course-on-real-runs.md#the-second-reading-five-more-tasks)), every remark behind it was false or only for the reviewer. Point 7 is the answer, with a pace that waits for the first finished step of a plan and a review that may read for half of its time limit.

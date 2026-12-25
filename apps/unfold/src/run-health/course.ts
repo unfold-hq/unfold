@@ -7,6 +7,7 @@ import { transcriptStates } from '../../public/core/run-health.js';
 import { guardSignals, transcriptCalls } from '../../public/core/guard.js';
 import { isProgressCheck } from '../../public/core/checks.js';
 import { demoCourseRecord } from './demo-course.ts';
+import { CourseAlertStore } from './alert-store.ts';
 import type { RunJudgement } from './judge.ts';
 import type { RunHealthWorkItems } from './service.ts';
 
@@ -18,7 +19,7 @@ export type CourseProblem = { key: string; label: string; times: number; from: s
 export type RunCourse = {
   running: boolean; share: number | null; health: string; trend: string; average: number | null; judgedSeconds: number; ownWorkFrom: string | null;
   lowest: { share: number; at: string; label: string; reason: string } | null; lanes: { key: string; label: string; share: number | null }[]; points: { at: string; share: number | null; problem: string | null }[];
-  problems: CourseProblem[]; checks: { judged: number; fine: number; missing: string[] }; reason: string;
+  problems: CourseProblem[]; remarks: CourseProblem[]; checks: { judged: number; fine: number; missing: string[] }; reason: string;
 };
 /** What the course route answers for one Work Item: every started Run's course and AI judge verdicts, oldest first, and whether a decider or an AI judge reads the work against the task for its Team. */
 export type WorkCourse = { workItemId: string; runs: (RunCourse & { runId: string; judgements: RunJudgement[] })[]; reading: CourseReading; judging: boolean; demo: boolean; asOf: string };
@@ -56,12 +57,13 @@ function oldestOut<T>(kept: Map<string, T>, most: number): void {
  */
 export class RunCourseService {
   private readonly store: Store;
+  private readonly alerts: CourseAlertStore;
   private readonly workItems: RunHealthWorkItems;
   private readonly options: RunCourseOptions;
   private readonly transcripts = new Map<string, Transcript>();
   private readonly courses = new Map<string, Kept>();
 
-  constructor(store: Store, workItems: RunHealthWorkItems, options: RunCourseOptions) { this.store = store; this.workItems = workItems; this.options = options; }
+  constructor(store: Store, workItems: RunHealthWorkItems, options: RunCourseOptions) { this.store = store; this.alerts = new CourseAlertStore(store); this.workItems = workItems; this.options = options; }
 
   private clock(): number { return (this.options.now?.() ?? new Date()).getTime(); }
 
@@ -91,18 +93,25 @@ export class RunCourseService {
     return isoMoments(runCourse({ item: detail.item, ...demoCourseRecord(run, now), now }));
   }
 
+  /** Until when a person said that the tripwires this Run crossed are fine, in milliseconds: those take it off its course no more. */
+  private acceptedAt(runId: string): number {
+    const answer = this.alerts.ofRuns([runId]).find(alert => alert.problem === 'tripwire' && alert.verdict === 'fine');
+    return Date.parse(answer?.verdictAt ?? '') || 0;
+  }
+
   private hits(workItemId: string): DeciderHit[] { return this.store.tripwireHits(workItemId).filter(hit => isProgressCheck(hit.check)); }
 
   private async read(detail: PloegDetail, run: PloegRun, checks: DeciderHit[], read: TranscriptReader): Promise<RunCourse> {
     const judgements = this.store.runJudgements(run.id, verdictsRead);
     const kind = this.store.deciderKind(run.id) ?? null;
-    const key = JSON.stringify([run.finishedAt, checks.map(hit => [hit.id, hit.verdict]), judgements.map(judgement => judgement.id), kind?.kind]);
+    const accepted = this.acceptedAt(run.id);
+    const key = JSON.stringify([run.finishedAt, accepted, checks.map(hit => [hit.id, hit.verdict]), judgements.map(judgement => judgement.id), kind?.kind]);
     const kept = this.courses.get(run.id);
     if (kept?.key === key && kept.readAt === settled) return kept.course;
     const transcript = await this.transcript(run, read);
     if (kept?.key === key && kept.readAt === transcript.readAt) return kept.course;
     if (transcript.state !== 'loaded' && !transcript.entries.length) return noCourse(transcriptStates[transcript.state], run.state === 'running') as RunCourse;
-    const tripwires = guardSignals(transcriptCalls(transcript.entries)) as Hit[];
+    const tripwires = (guardSignals(transcriptCalls(transcript.entries)) as Hit[]).filter(hit => hit.at === null || hit.at > accepted);
     const course = isoMoments(runCourse({
       item: detail.item, run, entries: transcript.entries, now: this.clock(),
       tripwires, checks, judgements, expectations: this.options.expectations?.(run.team) ?? null, kind, runs: detail.runs,

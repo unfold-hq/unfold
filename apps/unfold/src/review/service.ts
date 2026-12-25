@@ -67,7 +67,7 @@ export function runRemarks(detail: Pick<PloegDetail, 'runs'>, course: Pick<Alert
   return (course?.runs ?? []).flatMap(flown => {
     const run = runs.get(flown.runId);
     const fine = new Set((flown.alerts ?? []).filter(alert => alert.verdict === 'fine').map(alert => alert.problem));
-    return run ? flown.problems.filter(problem => problem.peak >= (floors[problem.key] ?? remarkFloor) && !fine.has(problem.key) && holds(problem, run.id)).map(problem => ({ runId: run.id, role: run.role, round: run.round, problem: problem.key, at: problem.peakAt, ...(problem.reason && { reason: problem.reason }) })) : [];
+    return run ? [...flown.problems, ...flown.remarks].filter(problem => problem.peak >= (floors[problem.key] ?? remarkFloor) && !fine.has(problem.key) && holds(problem, run.id)).map(problem => ({ runId: run.id, role: run.role, round: run.round, problem: problem.key, at: problem.peakAt, ...(problem.reason && { reason: problem.reason }) })) : [];
   });
 }
 

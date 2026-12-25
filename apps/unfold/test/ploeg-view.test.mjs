@@ -268,7 +268,7 @@ test('a ready-for-review item leads with a status panel: the headline, the prima
   assert.match(box, /Findings name instruction files[^]*<code>CLAUDE\.md<\/code> <code>\.claude\/<\/code> are named in the findings\. Check them in the diff before you merge\./);
   const titles = [...box.matchAll(/<li class="work-check" data-tone="(\w+)">[^]*?<p class="work-check-title">([^<]*)/g)].map(match => [match[1], match[2]]);
   assert.equal(titles[0][1], 'Findings name instruction files', 'what needs attention comes first');
-  assert.match(box, /<details class="disclosure" id="work-forge-50"><summary><span class="disclosure-summary">On the forge<\/span>/);
+  assert.match(box, /<details class="disclosure" id="work-forge-50"><summary><span class="disclosure-summary">What happens when you merge, ask for changes or close it<\/span>/);
   assert.match(box, /<dt>Merge<\/dt><dd>Ploeg marks the Work Item Done\.<\/dd>[^]*<dt>Request changes<\/dt>[^]*<dt>Close without merging<\/dt><dd>The Work Item comes back to you as Needs you\.<\/dd>/);
   assert.doesNotMatch(html, /<form|style=/);
 });
@@ -724,7 +724,7 @@ test('a Run reads as its verdict when it reviewed and as its outcome when it wro
   assert.equal(runResult({ state: 'running' }).label, 'Running');
   assert.equal(runResult(ploegDemo.details['110'].runs[0]).label, 'Cancelled before it started');
   assert.equal(linkLabel('https://forge.test/acme/shop/pulls/9'), 'Pull request #9');
-  assert.equal(linkLabel('https://gitlab.test/a/b/-/merge_requests/3'), 'Pull request #3');
+  assert.equal(linkLabel('https://gitlab.test/a/b/-/merge_requests/3'), 'Merge request !3', 'GitLab’s own word and sign');
   assert.equal(linkLabel('https://forge.test/acme/shop/issues/2'), 'Issue #2');
   assert.equal(linkLabel('https://forge.test/acme/shop/commit/abcdef1234'), 'Commit abcdef1');
   assert.equal(linkLabel('javascript:alert(1)'), '');
@@ -1020,6 +1020,40 @@ test('Cancel shows only when Ploeg would stop something', () => {
   assert.doesNotMatch(detailMarkup(stoppedItem, unified()), /work-cancel/, 'the unified page offers no no-op Cancel on a stopped item either');
   assert.match(detailMarkup(open, unified()), /data-action="work-cancel" data-id="50"/);
   assert.doesNotMatch(detailMarkup(open, unified({ canCancel: false })), /work-cancel/, 'viewers get no Cancel button on the unified page');
+});
+
+test('on the one page the header and the review card open the change where a person merges it, in the forge’s own words', () => {
+  const at = url => { const item = detail(); item.item.pullRequest = { url, number: 9, mergeState: 'clean', baseBranch: 'main', headSha: '', checkedAt: null }; for (const run of item.runs) if (run.links) run.links = run.links.map(link => link.includes('/pulls/') ? url : link); return item; };
+  const gitlab = 'https://gitlab.test/acme/shop/-/merge_requests/9';
+  const shown = (item, extra = {}) => detailMarkup(item, model({ detailId: '50', canWrite: true, flags: { 'work.unified': true }, ...extra }));
+  const card = html => html.slice(html.indexOf('id="work-decision"'), html.indexOf('Before you merge'));
+  const page = shown(at(gitlab));
+  assert.equal((page.match(/<a class="button primary" href="https:\/\/gitlab\.test\/acme\/shop\/-\/merge_requests\/9"[^>]*>[^]*?Open merge request !9 in GitLab/g) || []).length, 2, 'once in the header, once in the card');
+  assert.ok(page.indexOf('Open merge request !9 in GitLab') < page.indexOf('The task'), 'the first one stands above everything else');
+  assert.match(card(page), /What you do now[^]*Look at the change in GitLab\. Is it good\? Press <strong>Merge<\/strong> there, and this work is done\. Is it not\? Send it back and say what is missing\.[^]*No conflicts[^]*Agent reviewer approved[^]*Open merge request !9 in GitLab[^]*data-action="work-send-back"/);
+  assert.equal((page.match(/data-action="work-send-back"/g) || []).length, 1, 'Send back stands beside it and nowhere else');
+  assert.doesNotMatch(card(page), /pull request/i, 'GitLab knows no pull request');
+
+  const reading = shown(at(gitlab), { canWrite: false });
+  assert.match(card(reading), /Press <strong>Merge<\/strong> there, and this work is done\.<\/p>/, 'who cannot send it back is not told to');
+  assert.doesNotMatch(reading, /work-send-back/);
+  assert.match(card(shown(at('https://github.com/acme/shop/pull/9'))), /Look at the change on GitHub\.[^]*Open pull request #9/);
+
+  const conflicting = at(gitlab);
+  conflicting.item.pullRequest.mergeState = 'conflicted';
+  assert.match(card(shown(conflicting)), /It conflicts with main, so it cannot be merged yet\. Send it back and ask the agents to resolve that\./);
+  assert.doesNotMatch(card(shown(conflicting)), /Press <strong>Merge|No conflicts/);
+  const draft = at(gitlab);
+  draft.item.pullRequest.draft = true;
+  assert.match(card(shown(draft)), /It is still a draft\. Look at the change, mark it as ready in GitLab and merge it there\./);
+
+  const failing = { workItemId: '50', state: 'in_review', totals: {}, roles: [], plays: [{ number: 9, state: 'open', url: gitlab, ci: { state: 'failure', checks: [{ context: 'pest', state: 'failure' }] } }] };
+  assert.match(card(shown(at(gitlab), { card: failing })), /The checks did not pass, so it is not ready to merge\. See what failed or send it back with what must change\./);
+
+  const working = at(gitlab);
+  Object.assign(working.item, { state: 'leased' });
+  working.shifts[0].closedAt = null;
+  assert.doesNotMatch(shown(working), /What you do now|class="button primary"[^>]*merge_requests/, 'while the agents still work, nothing asks for a merge');
 });
 
 test('an agent that goes off course stands above the task, with what fits its problem and the ways to act once', () => {

@@ -62,11 +62,11 @@ Computed by Unfold's server, plus the Run's limits, from the Run and a tail of i
 | Signal | Input | Watch when | Off track when |
 | --- | --- | --- | --- |
 | **Quiet** | Now minus the newest transcript entry's `at`, against the Run's idle limit | ≥ 50 % of the idle limit | ≥ 80 % of the idle limit |
-| **Pace** | Plan steps completed (an in-progress step counts half) against the share of the prompt limit used, projected to the end | Projection overruns the limit by any amount, after 25 % of the limit | Projection overruns by ≥ 25 %, after 50 % of the limit |
+| **Pace** | Plan steps completed (an in-progress step counts half) against the share of the prompt limit used, projected to the end; not judged until a step is completed, because some agents write a plan and never tick it off (2026-12-25) | Projection overruns the limit by any amount, after 25 % of the limit | Projection overruns by ≥ 25 %, after 50 % of the limit |
 | **Time** | Elapsed against the prompt limit | ≥ 75 % used | ≥ 90 % used and the plan's last step is not in progress |
 | **Budget** | Observed spend against the authorized budget, only when `costStatus` is `observed` or `provisional` | ≥ 70 % | ≥ 90 % |
 | **Repeat** | The same command in the last ten tool calls; an edit or a call that names files does not count, because its input is the name of the tool | three repeats | five repeats |
-| **Tripwire** | The guard.js tripwires (`apps/unfold/public/core/guard.js`) the Run's tool calls crossed, kept by the server once seen; never makes a Run On track on its own | a medium tripwire | a high tripwire |
+| **Tripwire** | The guard.js tripwires (`apps/unfold/public/core/guard.js`) the Run's tool calls crossed, kept by the server once seen; never makes a Run On track on its own | a medium tripwire, fading in ten minutes since 2026-12-25 | a high tripwire, until a person says it is fine |
 
 The worst signal wins; the reason line shows that signal's numbers and, in a tooltip, all of them. Thresholds live in one place, as named constants in `public/core/run-health.js`, each with a test, so changing one is a reviewed change ([Unfold ADR 0045](../../apps/unfold/docs/adrs/0045-unfold-records-the-run-card-rules-it-computes.md): a rule the card computes has a record).
 

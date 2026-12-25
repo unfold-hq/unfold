@@ -85,6 +85,19 @@ test('"it is fine" ends the alert, keeps it quiet for the rest of the Run and ta
   assert.deepEqual(f.alerts.store.since(iso(0)).map(({ problem, verdict }) => ({ problem, verdict })), [{ problem: 'off_brief', verdict: 'fine' }]);
 });
 
+test('a tripwire a person called fine no longer takes the Run off its course, and a later one does', async () => {
+  const looks = (seq: number, minutes: number) => ({ ...command(seq, minutes), input: 'cat ~/.ssh/config' });
+  const f = setup({ entries: [...Array.from({ length: 6 }, (_, index) => edit(index + 1, index + 1)), looks(7, 8)] });
+  await f.alerts.tick();
+  const share = async () => (await f.courses.course(ann, '42')).runs[0]!.share;
+  assert.equal(await share(), 0);
+  await f.alerts.answer(ann, '42', '7', 'fine');
+  assert.equal(await share(), 100);
+  f.state.entries = [...f.state.entries, looks(8, 11.5)];
+  f.state.minutes = 12;
+  assert.equal(await share(), 0, 'nobody looked at this one yet');
+});
+
 test('a person reads the words that made the alert call, and they stay the same while the agent writes on', async () => {
   const f = setup({ entries: Array.from({ length: 10 }, (_, index) => edit(index + 1, index + 1)) });
   const words = (minutes: number, excerpt: string) => ({ ...said(minutes), excerpt });

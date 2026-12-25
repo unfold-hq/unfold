@@ -55,7 +55,7 @@ You are Maintainer or Owner of the repository on GitLab, and an operator in Unfo
 2. Unfold brings you back. Choose your repository. If it is not in the list, make the GitLab account that Unfold names there Maintainer of it.
 3. Say where the tasks come from: a ClickUp List, or you start work in Unfold yourself.
 4. Name the project and choose **Create project**. Its page says the next step until agents take its tasks.
-5. When a Work Item waits for you, open it from **Now** (**Ready for your review**) and follow **Open pull request #N** to the merge request on GitLab. Check the evidence, then merge or close it on GitLab; Unfold does not merge. [Review an agent's pull request](../how-to/review-an-agent-pr.md) has the full checklist.
+5. When a Work Item waits for you, open it from **Now** (**Ready for your review**) and follow **Open merge request !N in GitLab**. Check the evidence, then merge or close it on GitLab; Unfold does not merge. [Review an agent's pull request](../how-to/review-an-agent-pr.md) has the full checklist.
 
 **When it works**, the GitLab card on **Settings › Linked accounts** (`#settings/accounts`) reads **Linked**, with **Signed in as**, **Method** (**Signed in with OAuth** or **Personal token**) and, for OAuth, **Access: Renews when used**. A token link shows its expiry and **Expires soon** in its last week.
 
@@ -67,7 +67,7 @@ You are Maintainer or Owner of the repository on GitLab, and an operator in Unfo
 
 ## Product owner: follow the merge request
 
-1. Open the Work Item in Unfold. While it is ready for review, the box **Ready for your review** links **Open pull request #N**: the merge request on GitLab.
+1. Open the Work Item in Unfold. While it is ready for review, the box **Ready for your review** links **Open merge request !N in GitLab**.
 2. Sign-off follows the merge: once a developer merges it on GitLab, Ploeg moves the Work Item to `done` and comments on the ticket ([After you merge or close](../how-to/review-an-agent-pr.md#after-you-merge-or-close)).
 
 ## When something goes wrong

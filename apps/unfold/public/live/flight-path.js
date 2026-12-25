@@ -150,6 +150,8 @@ export function heightAt(points, x) {
 
 const verdictWords = Object.freeze({ on_track: 'on track', watch: 'watch', off_track: 'off track' });
 const labelBins = 5;
+const percentWidth = 0.05;
+const wordWidth = 0.13;
 const verdictRank = Object.freeze({ on_track: 0, watch: 1, off_track: 2 });
 
 /**
@@ -202,6 +204,32 @@ export function hopDips(hop) {
     const worded = hop.grow >= 6 && (index === 0 || dips.every((other, at) => at === index || Math.abs(other.bin - dip.bin) >= labelBins));
     return { ...dip, worded, side: !worded ? null : dip.bin < 2 ? 'start' : dip.bin >= lastFree ? 'end' : null };
   });
+}
+
+/**
+ * Keeps the percentages and words of the dips apart over the whole path, where hopDips only keeps them apart on one hop:
+ * many short Runs side by side leave a hop less room than its columns suggest. The deepest dip keeps its label.
+ * `percentWidth` and `wordWidth` are the shares of the attempts' width that a percentage and a named problem take.
+ */
+function clearLabels(legs) {
+  const attempts = legs.filter(leg => leg.kind === 'attempt');
+  const total = attempts.reduce((sum, leg) => sum + leg.grow, 0);
+  const placed = [];
+  let start = 0;
+  for (const leg of attempts) {
+    const scale = leg.grow / leg.hops.reduce((sum, hop) => sum + hop.grow, 0) / total;
+    for (const hop of leg.hops) {
+      for (const dip of hop.dips ?? []) placed.push({ hop, dip, at: start + (dip.bin + 0.5) / bins * hop.grow * scale });
+      start += hop.grow * scale;
+    }
+  }
+  const kept = [];
+  for (const entry of placed.sort((a, b) => a.dip.share - b.dip.share)) {
+    const near = width => kept.some(other => Math.abs(other.at - entry.at) < (other.dip.worded ? wordWidth : width));
+    if (near(percentWidth)) { entry.hop.dips = entry.hop.dips.filter(dip => dip !== entry.dip); continue; }
+    if (entry.dip.worded && near(wordWidth)) Object.assign(entry.dip, { worded: false, side: null });
+    kept.push(entry);
+  }
 }
 
 /**
@@ -301,6 +329,7 @@ export function flightLegs(model) {
     legs.push({ kind: 'attempt', n: attempt.n, live: live || waiting, hops, grow: Math.min(maxGrow, hops.reduce((sum, hop) => sum + hop.grow, 0)), head: `Attempt ${attempt.n}`, note: words, day: first !== null && calendarDay(first) !== shownDay ? calendarDay(first) : '', time: first !== null ? attemptTime(first, live ? null : last) : '', tone: live || waiting ? 'live' : lost === attempt.runs.length ? 'machine' : failed ? 'failed' : 'done' });
     if (first !== null) shownDay = calendarDay(live ? model.now : last);
   }
+  clearLabels(legs);
   const arriving = legs.findLast(leg => leg.kind === 'attempt')?.hops.at(-1);
   const fromHeight = arriving && !grounded(arriving.end) ? flownAt(arriving.endShare) : cruise;
   const pr = ['done', 'current'].includes(model.stages.find(stage => stage.id === 'pr')?.status);

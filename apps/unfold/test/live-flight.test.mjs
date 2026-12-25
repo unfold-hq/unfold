@@ -64,6 +64,20 @@ test('the height of a hop is how well its Run kept its course, and a landed Run 
   assert.doesNotMatch(html, /is-uncharted|lv-fp-share/);
 });
 
+test('percentages on many short Runs side by side never lie over each other, and the deepest keeps its label', () => {
+  const input = scenarios.strayedAndLanded.input();
+  const model = liveModel(input);
+  const [strayed] = model.attempts[0].runs;
+  const crowd = Array.from({ length: 9 }, (_, index) => ({ ...strayed, id: String(900 + index), course: { ...strayed.course, problems: strayed.course.problems.map(problem => ({ ...problem, peak: problem.peak - index })) } }));
+  const attempt = flightLegs({ ...model, attempts: [{ ...model.attempts[0], runs: crowd }] }).find(leg => leg.kind === 'attempt');
+  const total = attempt.hops.reduce((sum, hop) => sum + hop.grow, 0);
+  let start = 0;
+  const labels = attempt.hops.flatMap(hop => { const placed = hop.dips.map(dip => ({ at: (start + (dip.bin + 0.5) / 14 * hop.grow) / total, ...dip })); start += hop.grow; return placed; }).sort((a, b) => a.at - b.at);
+  assert.ok(labels.length >= 5 && labels.length < 18, `${labels.length} of 18 dips keep a label`);
+  for (const [index, label] of labels.entries()) if (index) assert.ok(label.at - labels[index - 1].at >= (label.worded || labels[index - 1].worded ? 0.13 : 0.05), `${label.at} next to ${labels[index - 1].at}`);
+  assert.equal(attempt.hops[0].dips[0].share, 33, 'the deepest one');
+});
+
 test('a Run whose course is not known flies a dotted flat line, once the courses were read', () => {
   assert.match(markup('landed'), /is-uncharted/);
   const { course: _course, ...before } = scenarios.landed.input();

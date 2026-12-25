@@ -188,7 +188,7 @@ test('the Work Item page reads its figures from the card data but never draws th
   assert.match(box, /The reviewer reported no change needed but gave no verdict\./, 'the verdict check stays visible');
   assert.doesNotMatch(box, /not reported: CI|No CI result/, 'the forge reported CI, so the box does not say otherwise');
   assert.match(box, /<li class="work-check" data-tone="attention">[^]*Findings name an instruction file/, 'warnings stay visible');
-  assert.match(box, /<details class="disclosure" id="work-forge-105"><summary><span class="disclosure-summary">On the forge<\/span>/, 'the forge outcomes are a closed disclosure');
+  assert.match(box, /<details class="disclosure" id="work-forge-105"><summary><span class="disclosure-summary">What happens when you merge, ask for changes or close it<\/span>/, 'the forge outcomes are a closed disclosure');
   assert.match(box, /data-action="work-run" data-id="53">Read the findings/, 'the box keeps the findings action');
   assert.doesNotMatch(box, /Open pull request #5/, 'the status panel carries the primary action, not the box');
 });

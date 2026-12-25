@@ -38,7 +38,7 @@ test('after the landing the flight stays: the average over all Runs, the lowest 
   assert.deepEqual([overall.judged, overall.lowest.share, overall.lowest.run.n], [2, 33, 1]);
   assert.ok(overall.average > 60 && overall.average < 100);
   const text = words(coursePanel(landed));
-  assert.match(text, /^Course \d+ % On course, on average \d+ min[^.]* judged over 2 Runs\. Lowest 33 % at \d{2}:\d{2}, repeating itself\. This is about keeping to the task\. Whether the change is right is for the review\. Problems on the way Repeating itself/);
+  assert.match(text, /^Course \d+ % Mostly on course \d+ min[^.]* judged over 2 Runs\. Lowest 33 % at \d{2}:\d{2}, repeating itself\. This is about keeping to the task\. Whether the change is right is for the review\. Problems on the way Repeating itself/);
   assert.doesNotMatch(words(coursePanel(model('strayedAndLanded', input => ({ ...input, detail: { ...input.detail, item: { ...input.detail.item, state: 'withdrawn' } } })))), /for the review/, 'withdrawn work has no review to come');
   assert.match(text, /67 % off at worst gone Run 1 · Builder · \d{2}:\d{2} to \d{2}:\d{2}/);
   assert.match(text, /Off the brief The decider says the agent describes work the Work Item does not ask for\. 50 % off at worst gone/);
@@ -52,9 +52,23 @@ test('work with more attempts names the attempt of each problem, because every a
   assert.match(words(coursePanel(again)), / gone Attempt 2, Run 1 · Builder · /);
 });
 
+test('the words after the landing follow the average, and a short dip does not make a good flight look bad', () => {
+  const landed = average => coursePanel(model('strayedAndLanded', input => ({ ...input, course: { ...input.course, runs: input.course.runs.map(run => ({ ...run, average })) } })));
+  assert.deepEqual([97, 90, 89, 70, 69].map(average => /lv-course-word">([^<]+)/.exec(landed(average))[1]), ['Stayed on course', 'Stayed on course', 'Mostly on course', 'Mostly on course', 'Often off its course']);
+  assert.match(landed(97), /^<section class="lv-course lv-tone-success"/);
+  assert.match(landed(89), /^<section class="lv-course lv-tone-attention"/);
+});
+
+test('what is only for the reviewer stands in one line while the Run works, and leaves the course alone', () => {
+  const remark = { key: 'order', label: 'Shipped without testing', times: 1, from: '2026-10-17T08:31:00Z', to: null, peak: 50, peakAt: '2026-10-17T08:31:00Z', open: true, level: 40, trend: 'steady', health: 'watch', reason: 'Git push after its last change' };
+  const withRemark = name => words(coursePanel(model(name, input => ({ ...input, course: { ...input.course, runs: input.course.runs.map(run => ({ ...run, remarks: [remark] })) } }))));
+  assert.match(withRemark('firstTry'), /^Course 100 % On course .* For whoever reviews it: Shipped without testing \( ?since \d{2}:31\)\. This does not take the agent off its course\./);
+  assert.doesNotMatch(withRemark('strayedAndLanded'), /Shipped without testing/, 'Look here first says it once the work waits for a review');
+});
+
 test('a narrow panel explains the percentages, because its flight is a list without a height', () => {
   const panel = coursePanel(model('strayedAndLanded'));
-  assert.match(panel, /<span class="lv-course-as-flight">The height of the plane is its course[^<]*<\/span><span class="lv-course-as-list">The percentage on a Run is how low its course went: none when nothing was wrong, 0\u00a0% when a check called it off track\.<\/span>/);
+  assert.match(panel, /<span class="lv-course-as-flight">The height of the plane is its course[^<]*<\/span><span class="lv-course-as-list">The percentage on a Run is how low its course went: none when no check saw it go wrong, 0\u00a0% when a check called it off track\.<\/span>/);
 });
 
 test('once the Run is over, a problem shows what the agent wrote, as text', () => {

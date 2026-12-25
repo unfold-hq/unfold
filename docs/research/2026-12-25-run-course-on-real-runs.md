@@ -41,3 +41,30 @@ The rules of [ADR 0081](../../apps/unfold/docs/adrs/0081-a-running-agent-that-go
 * None of these Runs strayed from its task, so they say nothing about what the checks miss.
 * The rules cannot see an agent that does the wrong thing neatly. Only something that reads what the agent writes against the task can, and this installation had no decider configured. With 5 to 19 thoughts a Run that is a small amount to read.
 * One model, one Harness and one repository. The numbers should be taken again when a second team works with Unfold.
+
+## The second reading: five more tasks
+
+> **Method.** Five more real tasks of another team on the same installation, read later the same day in the same way: 49 finished Runs, one free local model, OpenHands over ACP, 100 minutes per Run. All five ended as pull requests whose tests pass, approved by the reviewing agent.
+
+The person who had handed these tasks out asked why the percentage "is always so bad". It was, and not because of the agents:
+
+| Remark | Runs | Right? |
+| --- | --- | --- |
+| **"Shipped without testing"**, 50 % at the end of a Run | 16, and 13 of them ended with it | The tests run in CI there, and a push is the last thing a Run does, so the ten minutes in which the remark fades never passed |
+| **"Changed files in a review"** | 7 | No. They wrote their notes to a temporary file |
+| **"Keeps reading"** in a review of 24 to 37 minutes | 3 | No. A review reads until its verdict, and this model is slow |
+| **"Behind its plan"**, plan 0 of 7 and 0 of 9 | 2 | No. The agent never ticked off a step of its plan |
+| **"Changed its own instructions"** | 3 | No. It edited the product's own page about its agents, `docs/agents.md` |
+| **"Went after credentials"**, 0 % for the rest of the Run | 1 | No. It listed the names of its variables with the values masked |
+
+Average course per task, weighted by time, before and after the changes of [ADR 0080](../../apps/unfold/docs/adrs/0080-the-plane-flies-as-high-as-a-run-is-on-course-and-the-flight-stays.md) of that day:
+
+| Task | Runs | Before | After |
+| --- | --- | --- | --- |
+| 1 | 11 | 90 % | 100 % |
+| 2 | 6 | 94 % | 100 % |
+| 3 | 14 | 75 % | 100 % |
+| 4 | 11 | 89 % | 100 % |
+| 5 | 7 | 85 % | 100 % |
+
+Before, 25 of the 49 Runs had a dip; after, none. That is what these Runs were: they did what they were asked, slowly. It also means that these rules alone say nothing about an agent that neatly does the wrong thing; that still takes a decider that reads along.

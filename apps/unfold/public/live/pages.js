@@ -17,7 +17,7 @@ import { acceptanceLedger, roleRoster, decisionDock, intentBar, leaseBaton, pres
 function headerActions(view, extras) {
   const own = extras.session?.actions ?? '';
   if (extras.actions !== undefined) return `${extras.actions}${own}`;
-  const list = [];
+  const list = extras.next ? [extras.next] : [];
   if (view.live.branch) list.push(button({ label: 'Check out', icon: 'branch', size: 'sm', action: 'work-checkout' }));
   if (extras.claudeCode) list.push(button({ label: extras.claudeCode.label, icon: 'terminal', size: 'sm', action: 'work-section', data: { id: extras.claudeCode.id } }));
   const cancel = extras.cancel !== undefined ? extras.cancel : ['leased', 'active', 'queued', 'ingested'].includes(view.live.state) ? {} : null;
@@ -66,6 +66,7 @@ export const workTabs = Object.freeze(['log', 'result', 'trace', 'evidence']);
  * @param {object} view A `workView` result.
  * @param {object} [extras]
  * @param {string} [extras.primary] The app's next-step button.
+ * @param {string} [extras.next] The same button in the header, first among its actions, while the change waits for a person.
  * @param {string} [extras.actions] Header actions that replace the defaults.
  * @param {{ busy?: boolean } | null} [extras.cancel] Whether Cancel would stop anything; null hides the button.
  * @param {string} [extras.alert] What calls a person to this page now, such as an agent that goes off course: above the task, so nobody scrolls for it.

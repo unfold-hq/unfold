@@ -208,11 +208,37 @@ function approvedAfter(finding, runs) {
   return rounds.find(round => combined(later.filter(run => run.round === round)) === 'approve') ?? null;
 }
 
+const approvedRoundsOf = (runs, shiftId) => {
+  const reviews = runs.filter(run => !run.writes && !run.shadow && run.state === 'finished' && verdicts.has(run.verdict) && (run.shiftId ?? null) === shiftId);
+  return [...new Set(reviews.map(run => run.round))].filter(round => combined(reviews.filter(run => run.round === round)) === 'approve');
+};
+
+/** The newest attempt with a verdict, when it is newer than the finding's own and its last review approved. */
+function approvedByLaterAttempt({ shiftId }, runs) {
+  const reviews = runs.filter(run => !run.writes && !run.shadow && run.state === 'finished' && verdicts.has(run.verdict));
+  const newest = Math.max(...reviews.map(run => Number(run.shiftId) || 0));
+  if (!(newest > Number(shiftId))) return false;
+  const attempt = reviews.filter(run => Number(run.shiftId) === newest);
+  return approvedRoundsOf(attempt, attempt[0].shiftId).includes(Math.max(...attempt.map(run => run.round)));
+}
+
+/**
+ * What became of a finding nobody answered: `later` when a newer attempt was approved, `with` when the reviewers approved
+ * in the very Round that raised it, `waiting` while its attempt is open and a writer may still answer, else `none`.
+ */
+function endOf(finding, { runs, shifts }) {
+  if (approvedByLaterAttempt(finding, runs)) return 'later';
+  if (finding.answer) return 'none';
+  if (approvedRoundsOf(runs, finding.shiftId).includes(finding.lastRaisedRound)) return 'with';
+  return !shifts || shifts.some(shift => String(shift.id) === String(finding.shiftId) && !shift.closedAt) ? 'waiting' : 'none';
+}
+
 /**
  * The findings of a Work Item detail (Ploeg ADR-0121 `findings`), in the order first raised, each with its severity,
  * place and the writer's answer when it has one. `approvedRound` is the first Round after that answer, or
- * after the next writer when none answered it, in which the reviewers approved without raising it again. Absent on an older ploegd; an entry Unfold cannot read is left out.
- * @returns {{ id: string, shiftId: string | null, runId: string, role: string, round: number | null, lastRaisedRound: number | null, shadow: boolean, severity: object | null, title: string, body: string, place: string, answer: { status: string, meta: object, reason: string, runId: string, role: string, round: number | null } | null, approvedRound: number | null, unanswered: boolean }[]}
+ * after the next writer when none answered it, in which the reviewers approved without raising it again. `end` says what
+ * became of one that has no such Round (`endOf`). Absent on an older ploegd; an entry Unfold cannot read is left out.
+ * @returns {{ id: string, shiftId: string | null, runId: string, role: string, round: number | null, lastRaisedRound: number | null, shadow: boolean, severity: object | null, title: string, body: string, place: string, answer: { status: string, meta: object, reason: string, runId: string, role: string, round: number | null } | null, approvedRound: number | null, end: 'later' | 'with' | 'waiting' | 'none', unanswered: boolean }[]}
  */
 export function workItemFindings(detail) {
   return (listed(detail?.findings) || []).map(entry => {
@@ -226,7 +252,7 @@ export function workItemFindings(detail) {
     return {
       id: text(entry?.id, 128), shiftId, runId: text(entry?.runId, 32), role: text(entry?.role, 100), round: whole(entry?.round), lastRaisedRound,
       shadow: entry?.shadow === true, severity: Object.hasOwn(findingSeverities, entry?.severity) ? findingSeverities[entry.severity] : null,
-      title: text(entry?.title, 4096), body: text(entry?.body, 16000), place: path ? `${path}${line ? `:${line}` : ''}` : '', answer, approvedRound: approvedAfter({ shiftId, answer, lastRaisedRound }, detail.runs || []), unanswered: !answer && entry?.unanswered === true,
+      title: text(entry?.title, 4096), body: text(entry?.body, 16000), place: path ? `${path}${line ? `:${line}` : ''}` : '', answer, approvedRound: approvedAfter({ shiftId, answer, lastRaisedRound }, detail.runs || []), end: endOf({ shiftId, answer, lastRaisedRound }, { runs: detail.runs || [], shifts: listed(detail.shifts) }), unanswered: !answer && entry?.unanswered === true,
     };
   }).filter(entry => entry.id && entry.title).slice(0, 200);
 }

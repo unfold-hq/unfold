@@ -4,6 +4,8 @@ import { trendWords } from '../core/run-course.js';
 import { clock, cx, escape, inSentence, r, span } from './parts.js';
 
 const shownProblems = 4;
+const stayedOnCourse = 90;
+const mostlyOnCourse = 70;
 const percent = share => `${share}\u00a0%`;
 const sentence = text => `${text}${/[.!?…]$/.test(text) ? '' : '.'}`;
 const trendGlyphs = Object.freeze({ new: 'alert', worse: 'chevron-down', easing: 'chevron-up', steady: 'minus', gone: 'check', open: 'pause-circle' });
@@ -74,6 +76,12 @@ function problemList(problems, runs, attempts) {
   return `<div class="lv-course-problems"><h3 class="lv-overline">Problems on the way</h3><ol class="lv-course-problem-list">${shown.map(problem => problemRow(problem, runs, attempts)).join('')}</ol>${rest.length ? `<details class="lv-course-more"><summary>${rest.length} more</summary><ol class="lv-course-problem-list">${rest.map(problem => problemRow(problem, runs, attempts)).join('')}</ol></details>` : ''}</div>`;
 }
 
+function remarkLine(remarks) {
+  if (!remarks.length) return '';
+  const said = remarks.map(remark => `<strong>${escape(remark.label)}</strong> (${escape(whenOf(remark))})`).join(', ');
+  return `<p class="lv-course-remarks">For whoever reviews it: ${said}. This does not take the agent off its course.</p>`;
+}
+
 /**
  * How the whole flight went, from the course of every Run that was judged: the average on-course share weighted by the
  * time each was judged, the lowest moment, and how long was judged. Null when no Run was.
@@ -99,10 +107,16 @@ function currentHead(run) {
   };
 }
 
-const heightMeans = 'The height of the plane is its course: at the top nothing is wrong, at the red dotted line a check calls it off track.';
-const shareMeans = `The percentage on a Run is how low its course went: none when nothing was wrong, ${percent(0)} when a check called it off track.`;
+const heightMeans = `The height of the plane is its course: ${percent(100)} at the top, where no check sees it go wrong, and ${percent(0)} at the red dotted line, where a check calls it off track.`;
+const shareMeans = `The percentage on a Run is how low its course went: none when no check saw it go wrong, ${percent(0)} when a check called it off track.`;
 
 const onlyTheTask = 'This is about keeping to the task. Whether the change is right is for the review.';
+
+/** What the average course of a finished flight says in words. */
+function averageWord(average) {
+  if (average >= stayedOnCourse) return 'Stayed on course';
+  return average >= mostlyOnCourse ? 'Mostly on course' : 'Often off its course';
+}
 
 function landedHead(runs, overall, { toReview }) {
   if (!overall) {
@@ -112,7 +126,7 @@ function landedHead(runs, overall, { toReview }) {
   const { average, seconds, lowest, judged } = overall;
   const over = `${span(seconds)} judged over ${judged} ${judged === 1 ? 'Run' : 'Runs'}.`;
   return {
-    share: average, tone: lowest ? 'attention' : 'success', word: 'On course, on average',
+    share: average, tone: average >= stayedOnCourse ? 'success' : 'attention', word: averageWord(average),
     note: [over, lowest ? `Lowest ${percent(lowest.share)} at ${clock(lowest.at)}, ${inSentence(lowest.label)}.` : 'No check complained.', toReview ? onlyTheTask : ''].filter(Boolean).join(' '),
   };
 }
@@ -120,7 +134,8 @@ function landedHead(runs, overall, { toReview }) {
 /**
  * How well the work keeps its course, in numbers and words (Unfold ADR 0080). While a Run works: how far it is on
  * course now and whether it drifts or comes back, its two lanes (inside the lines, moving forward) and every problem
- * on the way with its share off course, its reason, its time and which way it moves. Once nothing runs it stays, as
+ * on the way with its share off course, its reason, its time and which way it moves, and one line with what whoever
+ * reviews the change should know, which Look here first repeats once the work waits for a review. Once nothing runs it stays, as
  * the average over every Run with the lowest moment and the problems of all Runs, the worst first; while a pull request
  * is open it adds that the course says nothing about whether the change is right. The last line says
  * what the plane's height means, or in a narrow container, where the flight is a list, what the percentage on a Run
@@ -138,5 +153,5 @@ export function coursePanel(model, { id = `lv-course-${model.id}` } = {}) {
   const problems = current ? mine : mine.sort((a, b) => b.peak - a.peak || b.peakAt - a.peakAt);
   const missing = current ? current.course.checks.missing : [];
   const foot = [watchers(model.course), missing.length ? `Not judged: ${missing.join('; ')}.` : ''].filter(Boolean).join(' ');
-  return `<section class="${cx('lv-course', `lv-tone-${head.tone}`)}" aria-labelledby="${escape(id)}"><div class="lv-course-top"><div class="lv-course-now"><h2 class="lv-overline" id="${escape(id)}">Course</h2><p class="lv-course-figure">${head.share === null ? '' : `<span class="lv-course-share">${percent(head.share)}</span> `}<span class="lv-course-word">${escape(head.word)}</span></p><p class="lv-course-note">${escape(head.note)}</p></div>${current ? `<ul class="lv-course-lanes">${current.course.lanes.map(laneRow).join('')}</ul>` : ''}</div>${problemList(problems, current ? 1 : flown.length, model.attempts.length)}<p class="lv-course-foot"><span class="lv-course-as-flight">${heightMeans}</span><span class="lv-course-as-list">${shareMeans}</span> ${escape(foot)}</p></section>`;
+  return `<section class="${cx('lv-course', `lv-tone-${head.tone}`)}" aria-labelledby="${escape(id)}"><div class="lv-course-top"><div class="lv-course-now"><h2 class="lv-overline" id="${escape(id)}">Course</h2><p class="lv-course-figure">${head.share === null ? '' : `<span class="lv-course-share">${percent(head.share)}</span> `}<span class="lv-course-word">${escape(head.word)}</span></p><p class="lv-course-note">${escape(head.note)}</p></div>${current ? `<ul class="lv-course-lanes">${current.course.lanes.map(laneRow).join('')}</ul>` : ''}</div>${problemList(problems, current ? 1 : flown.length, model.attempts.length)}${current ? remarkLine(current.course.remarks) : ''}<p class="lv-course-foot"><span class="lv-course-as-flight">${heightMeans}</span><span class="lv-course-as-list">${shareMeans}</span> ${escape(foot)}</p></section>`;
 }

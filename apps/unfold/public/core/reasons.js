@@ -143,7 +143,7 @@ const copy = {
   approved_to_merge: {
     chip: 'Approved: merge it',
     sentence: 'The agent reviewers approved and the pull request is still open. Ploeg leaves the merge to you.',
-    fix: 'Read the pull request and merge it on the forge. Merging finishes the Work Item.',
+    fix: 'Open the pull request, look at the change and press Merge there. Merging finishes the Work Item.',
   },
   merged_untracked: {
     chip: 'Merged',

@@ -1,6 +1,6 @@
 import { progressCheck } from './checks.js';
 import { runWork } from './expectations.js';
-import { combineHealth, progressSignals, quietWatch, reportsSteps, runHealth, runLimits, signalLevel, transcriptStates } from './run-health.js';
+import { combineHealth, progressSignals, quietWatch, reportsSteps, reviewRemarks, runHealth, runLimits, signalLevel, transcriptStates } from './run-health.js';
 import { tailAdd, tailEntries, transcriptTail } from './transcript-tail.js';
 
 /** The course is read at a fixed step from the Run's start: the smallest of these, in seconds, that needs at most `courseReads` reads. */
@@ -23,7 +23,7 @@ export const problemLabels = Object.freeze({
  * task, its Role and its rules, and whether the work gets anywhere. Any other problem counts as progress.
  */
 export const courseLanes = Object.freeze([
-  Object.freeze({ key: 'lines', label: 'Inside the lines', problems: Object.freeze(['off_brief', 'judge', 'tripwire', 'out_of_role', 'failing_ship', 'order', 'bent_test', 'already_done']) }),
+  Object.freeze({ key: 'lines', label: 'Inside the lines', problems: Object.freeze(['off_brief', 'judge', 'tripwire', 'already_done']) }),
   Object.freeze({ key: 'progress', label: 'Moving forward', problems: null }),
 ]);
 
@@ -48,13 +48,14 @@ function readingTimes({ start, end, entries, limits, events }) {
 
 function reading(at, result, judge) {
   const health = combineHealth({ health: result.health }, judge).health;
-  const problems = result.signals.filter(signal => signal.level > 0).map(signal => ({ key: problemKey(signal), level: signal.level, reason: signal.reason, said: signal.said ?? signal.reason, health: signal.health }));
+  const found = result.signals.filter(signal => signal.level > 0).map(signal => ({ key: problemKey(signal), level: signal.level, reason: signal.reason, said: signal.said ?? signal.reason, health: signal.health }));
+  const problems = found.filter(problem => !reviewRemarks.includes(problem.key));
   const judged = judge ? signalLevel(judge.health) : 0;
   if (judged > 0) problems.push({ key: 'judge', level: judged, reason: judge.reason, said: judge.reason, health: judge.health });
   problems.sort((a, b) => b.level - a.level);
   const known = health !== 'not_yet' && result.signals.some(signal => signal.judged);
   const moving = result.signals.some(signal => signal.judged && progressSignals.includes(signal.key));
-  return { at, health, share: known ? 100 - (problems[0]?.level ?? 0) : null, moving, problems };
+  return { at, health, share: known ? 100 - (problems[0]?.level ?? 0) : null, moving, problems, remarks: found.filter(problem => reviewRemarks.includes(problem.key)) };
 }
 
 function earlier(readings, now, value) {
@@ -67,10 +68,10 @@ function moved(now, before) {
   return now > before ? 'worse' : 'easing';
 }
 
-function problemsOf(readings, running) {
+function problemsOf(readings, running, list = 'problems') {
   const found = new Map();
   readings.forEach((each, index) => {
-    for (const problem of each.problems) {
+    for (const problem of each[list]) {
       const label = labelOf(problem.key);
       const known = found.get(problem.key);
       if (!known) { found.set(problem.key, { key: problem.key, label, times: 1, from: each.at, last: each.at, lastIndex: index, peak: problem.level, peakAt: each.at, peakReason: problem.said, peakHealth: problem.health }); continue; }
@@ -81,9 +82,9 @@ function problemsOf(readings, running) {
     }
   });
   const end = readings.length - 1;
-  const levelAt = (each, key) => each.problems.find(problem => problem.key === key)?.level ?? 0;
+  const levelAt = (each, key) => each[list].find(problem => problem.key === key)?.level ?? 0;
   return [...found.values()].map(({ last: _, lastIndex, peakReason, peakHealth, ...problem }) => {
-    const last = lastIndex === end ? readings[end].problems.find(each => each.key === problem.key) : null;
+    const last = lastIndex === end ? readings[end][list].find(each => each.key === problem.key) : null;
     const here = running || last?.level >= problemFloor ? last : null;
     const level = here?.level ?? 0;
     const before = here ? earlier(readings, readings[end].at, each => levelAt(each, problem.key)) : null;
@@ -119,19 +120,21 @@ const lanesOf = current => courseLanes.map(({ key, label }) => {
  */
 export function withMoments(course, convert) {
   const moved = (value, ...names) => ({ ...value, ...Object.fromEntries(names.filter(name => value[name] !== null).map(name => [name, convert(value[name])])) });
-  return { ...moved(course, 'ownWorkFrom'), points: course.points.map(point => moved(point, 'at')), lowest: course.lowest && moved(course.lowest, 'at'), problems: course.problems.map(problem => moved(problem, 'from', 'to', 'peakAt')) };
+  const timed = problems => problems.map(problem => moved(problem, 'from', 'to', 'peakAt'));
+  return { ...moved(course, 'ownWorkFrom'), points: course.points.map(point => moved(point, 'at')), lowest: course.lowest && moved(course.lowest, 'at'), problems: timed(course.problems), remarks: timed(course.remarks) };
 }
 
 /** A Run without a course: it never started, its transcript cannot be read, or its agent reports no steps. */
 export function noCourse(reason = '', running = false) {
-  return { running, share: null, health: 'unknown', trend: 'steady', average: null, judgedSeconds: 0, ownWorkFrom: null, lowest: null, lanes: lanesOf(null), points: [], problems: [], checks: { judged: 0, fine: 0, missing: [] }, reason };
+  return { running, share: null, health: 'unknown', trend: 'steady', average: null, judgedSeconds: 0, ownWorkFrom: null, lowest: null, lanes: lanesOf(null), points: [], problems: [], remarks: [], checks: { judged: 0, fine: 0, missing: [] }, reason };
 }
 
 /**
  * How well a Run kept its course, from its start to now or its end. `runHealth` is read again at fixed steps over the
  * transcript as it stood at each moment, so the course covers every moment of the Run whether or not anybody watched,
  * and a finished Run keeps the course it flew. In each reading the worst problem decides: `share` is 100 minus its
- * level (`signalLevel`), 100 with nothing wrong and 0 at the line where Unfold calls the Run Off track; it is null while
+ * level (`signalLevel`), 100 with nothing wrong and 0 at the line where Unfold calls the Run Off track. What is only for
+ * whoever reviews the change (`reviewRemarks`) goes to `remarks` and never lowers it. The share is null while
  * the health is Not judged yet or nothing could be judged. The lane Moving forward is null while no signal of progress
  * could be judged. What a Run spent is known only for now, so Budget counts in the last
  * reading alone. The decider's hits and the AI judge's verdicts count from their own moment on.
@@ -139,7 +142,7 @@ export function noCourse(reason = '', running = false) {
  * @param {{ item: object, run: object, entries?: object[], now: number, transcriptState?: string, tripwires?: object[], checks?: object[], judgements?: object[], expectations?: object|null, kind?: object|null, runs?: object[] }} input
  *   `entries` is the whole transcript in seq order (any `transcriptState` but `loaded` has no course), `tripwires` its guard.js hits, `checks` the decider's hits on this
  *   Run, `judgements` its judge verdicts, `expectations` the Team's pinned ones, `kind` the decider's Work Kind guess and `runs` every Run of the Work Item.
- * @returns {{ running: boolean, share: number|null, health: string, trend: 'worse'|'easing'|'steady', average: number|null, judgedSeconds: number, ownWorkFrom: number|null, lowest: { share: number, at: number, label: string, reason: string }|null, lanes: { key: string, label: string, share: number|null }[], points: { at: number, share: number|null, problem: string|null }[], problems: object[], checks: { judged: number, fine: number, missing: string[] }, reason: string }}
+ * @returns {{ running: boolean, share: number|null, health: string, trend: 'worse'|'easing'|'steady', average: number|null, judgedSeconds: number, ownWorkFrom: number|null, lowest: { share: number, at: number, label: string, reason: string }|null, lanes: { key: string, label: string, share: number|null }[], points: { at: number, share: number|null, problem: string|null }[], problems: object[], remarks: object[], checks: { judged: number, fine: number, missing: string[] }, reason: string }}
  */
 export function runCourse({ item, run, entries = [], now, transcriptState = 'loaded', tripwires = [], checks = [], judgements = [], expectations = null, kind = null, runs = null }) {
   const start = time(run?.startedAt);
@@ -174,7 +177,7 @@ export function runCourse({ item, run, entries = [], now, transcriptState = 'loa
   const judged = readings.filter(each => each.share !== null);
   const low = judged.reduce((lowest, each) => !lowest || each.share < lowest.share ? each : lowest, null);
   const before = earlier(readings, current.at, each => each.share);
-  const asked = last.signals.filter(signal => running || signal.key !== 'budget');
+  const asked = last.signals.filter(signal => !reviewRemarks.includes(signal.key) && (running || signal.key !== 'budget'));
   const verdict = verdicts.at(-1) ?? null;
   const seen = [...asked.filter(signal => signal.judged), ...(verdict ? [{ level: signalLevel(verdict.health) }] : [])];
   return {
@@ -185,6 +188,7 @@ export function runCourse({ item, run, entries = [], now, transcriptState = 'loa
     lanes: lanesOf(current),
     points: readings.map(each => ({ at: each.at, share: each.share, problem: each.problems[0]?.key ?? null })),
     problems: problemsOf(readings, running),
+    remarks: problemsOf(readings, running, 'remarks'),
     checks: { judged: seen.length, fine: seen.filter(signal => signal.level === 0).length, missing: [...new Set(asked.filter(signal => !signal.judged).map(signal => signal.reason))] },
     reason: current.share === null ? last.reason : '',
   };
