@@ -855,8 +855,8 @@ function openTranscriptPanels() {
 function followedTranscripts() {
   const open = openTranscriptPanels();
   if (!enabled('work.live-view') && !enabled('work.unified')) return open;
-  const running = [...(state.ploegDetail?.runs || [])].reverse().find(run => run.state === 'running');
-  return running && !open.includes(String(running.id)) ? [...open, String(running.id)] : open;
+  const running = runningRuns().at(-1);
+  return running && !open.includes(running) ? [...open, running] : open;
 }
 
 function transcriptIsLive(runId) {
