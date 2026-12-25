@@ -26,9 +26,10 @@ function waitingSentence({ awaitingReview, needsHuman }) {
 /**
  * Insights in a few sentences, for someone who pays for the work or plans it and reads no Runs: what was merged and
  * what it cost, how long agents worked on it against how long it waited for a person, and what waits now. `economics`
- * is null while it is read or when it could not be, and then only what waits now is said.
+ * is null while it is read or when it could not be, and then only what waits now is said. It ends with the way to get the
+ * past week as a notice, because whoever pays seldom opens this page.
  */
 export function inShort({ economics, workItems, windowName }) {
   const measured = economics ? [mergedSentence(economics, windowName), economics.pace ? paceSentence(economics.pace) : '', economics.truncated ? `Unfold read ${count(economics.scanned)} Work Items and stopped there, so there may be more.` : ''] : [];
-  return `<div class="card insights-short">${[...measured, waitingSentence(workItems)].filter(Boolean).map(sentence => `<p>${sentence}</p>`).join('')}</div>`;
+  return `<div class="card insights-short">${[...measured, waitingSentence(workItems)].filter(Boolean).map(sentence => `<p>${sentence}</p>`).join('')}<p class="meta insights-short-week">${link('#settings/notifications', 'Get this every Monday morning')}</p></div>`;
 }

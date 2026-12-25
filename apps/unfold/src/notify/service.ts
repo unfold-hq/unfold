@@ -17,6 +17,7 @@ import { alertRule } from '../../public/core/course-alert.js';
 import { readyProjectMessage, type NotifyProjects } from './project-notices.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
 import { correctionFailedMessage, handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { weekDue, weekMessage, type WeekReading } from './week.ts';
 
 export { NotifyError };
 
@@ -38,6 +39,8 @@ const offCourseCursor = 'course-alerts';
 const clockSkewMs = 10_000;
 const failedCorrectionMs = 60 * 60_000;
 const lateReportsCursor = 'late-reports';
+const weekCursor = 'week';
+const serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const movedOn = new Set(['run.finished', 'work_item.approved', 'work_item.handed_off', 'work_item.done']);
 
 /** What the notifier needs from Ploeg's operator API, in the consumer's scope. */
@@ -76,6 +79,8 @@ export type NotificationsOptions = {
   platform?: (user: User) => Promise<PlatformReading>;
   /** The reports that wait for an administrator, and the news about a person's own. Absent, nobody gets notices about reports. */
   reports?: NotifyReports;
+  /** What the past seven days brought and what waits now, as a person reads it. Absent, nobody gets the Monday summary. */
+  week?: (user: User) => Promise<WeekReading>;
   baseUrl?: string;
   demo?: boolean;
   /** Channels to register instead of ntfy, Web Push, Slack and Microsoft Teams from `settings`. */
@@ -114,7 +119,7 @@ export class Notifications {
   private readonly jobs: JobWorker;
   private readonly watch: PlatformWatch;
   private timers: NodeJS.Timeout[] = [];
-  private busy = { follow: false, platform: false };
+  private busy = { follow: false, platform: false, week: false };
   private stopped = false;
 
   constructor(store: Store, options: NotificationsOptions) {
@@ -157,13 +162,14 @@ export class Notifications {
     if (!this.options.jobs) every(5_000, () => this.dispatch());
     every(15_000, () => this.collect());
     every(60_000, () => this.watchPlatform());
+    every(300_000, () => this.collectWeek());
     every(3_600_000, async () => this.store.prune(new Date(this.clock() - retentionDays * 86_400_000).toISOString()));
   }
   /** Stops the loops. A send in flight finishes; a notice not yet settled is sent again after the next start. */
   stop(): void { this.stopped = true; if (!this.options.jobs) this.jobs.stop(); for (const timer of this.timers) clearInterval(timer); this.timers = []; }
 
   /** One round of every source and then of delivery; public so a test can drive it. */
-  async tick(): Promise<void> { await this.collect(); await this.watchPlatform(); await this.dispatch(); }
+  async tick(): Promise<void> { await this.collect(); await this.watchPlatform(); await this.collectWeek(); await this.dispatch(); }
 
   /** Reads every source once. Idle while nobody chose a trigger, and always in the demo. */
   async collect(): Promise<void> {
@@ -469,6 +475,31 @@ export class Notifications {
         }
       }
     } finally { this.busy.platform = false; }
+    return queued;
+  }
+
+  /**
+   * Queues the summary of the past week for everybody who chose it, once per Monday, from eight in the morning in the
+   * time zone of their quiet hours, or this server's without them. A summary that cannot be read is tried again until
+   * that Monday is over.
+   */
+  async collectWeek(): Promise<number> {
+    const read = this.options.week;
+    if (this.options.demo || !read || this.busy.week) return 0;
+    this.busy.week = true;
+    let queued = 0;
+    try {
+      for (const recipient of await this.recipients('week', () => true)) {
+        const monday = weekDue(this.clock(), recipient.preferences.quietHours?.timeZone ?? serverTimeZone);
+        const cursor = `${weekCursor}:${recipient.user.id}`;
+        if (!monday || this.store.cursor(cursor) === monday) continue;
+        const reading = await read(recipient.user).catch((error: Error) => { this.log('notify.week_unread', { message: String(error?.message ?? error).slice(0, 200) }); return null; });
+        if (!reading) continue;
+        const message = weekMessage(reading, monday, this.options.baseUrl);
+        if (message) queued += this.queue([recipient], `week:${monday}`, message);
+        this.store.setCursor(cursor, monday, this.now());
+      }
+    } finally { this.busy.week = false; }
     return queued;
   }
 
