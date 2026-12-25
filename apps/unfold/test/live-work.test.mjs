@@ -32,6 +32,16 @@ test('a brief in Dutch and a brief with bold headings list their acceptance cond
   assert.deepEqual(briefOf('We are done when it ships.\n- a list').conditions, [], 'a sentence is no heading');
 });
 
+test('a brief someone typed without a heading still lists what makes it done', () => {
+  const sentence = 'Customers need the VAT as a line of its own.\n\nDone when the invoice has a line "VAT 9%" with the right amount.';
+  assert.deepEqual(briefOf(sentence), { text: 'Customers need the VAT as a line of its own.', conditions: ['The invoice has a line "VAT 9%" with the right amount.'] });
+  assert.equal(briefOf('First.\n\n\n\nSecond.').text, 'First.\n\n\n\nSecond.', 'a brief without such a line is kept as it was written');
+  assert.deepEqual(briefOf('Klaar als: de klant het bedrag ziet.').conditions, ['De klant het bedrag ziet.']);
+  assert.deepEqual(briefOf('The export is slow.\n\nDone when:\n- it takes a second\n- the file is the same\n\nAsk Sam for the file.'), { text: 'The export is slow.\n\nAsk Sam for the file.', conditions: ['it takes a second', 'the file is the same'] }, 'the list ends where the text goes on');
+  assert.deepEqual(briefOf('Acceptance criteria:\n\n1. it ships\n2. it is tested\n   on staging').conditions, ['it ships', 'it is tested']);
+  assert.deepEqual(briefOf('Verification needs a colleague: ask Sam.').conditions, [], 'a line that goes on after its colon is no heading');
+});
+
 test('work someone started in Unfold says so instead of showing the identifier of its request', () => {
   const view = taskOf({ id: 14, provider: 'manual', externalId: 'unfold:unfold-start-f3ab78f5-2e54-4a8a-8b9e-d66839a65e68', url: '' });
   const html = workPage(view);

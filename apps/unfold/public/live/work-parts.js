@@ -248,7 +248,7 @@ export function spendTape(view) {
  */
 export function acceptanceLedger(view) {
   const conditions = view.brief.conditions;
-  if (!conditions.length) return '<p class="lv-ledger-empty">The brief lists no acceptance conditions. Add a heading such as “Acceptance” with a list under it.</p>';
+  if (!conditions.length) return '<p class="lv-ledger-empty">The task does not say when it is done. Add a line that starts with “Done when”, or a heading “Acceptance” with a list under it.</p>';
   const proven = conditions.filter(each => each.state === 'proven').length;
   const rows = conditions.map(each => `<li class="${cx('lv-ledger-row', `is-${each.state}`)}"><span class="lv-ledger-mark" aria-hidden="true">${each.state === 'proven' ? icon('check') : each.state === 'claimed' ? '?' : ''}</span><span class="lv-ledger-body"><span class="lv-ledger-text" data-private>${escape(each.text)}</span><span class="lv-ledger-state">${escape(ledgerWords[each.state])}${each.note ? ` · ${escape(each.note)}` : ''}</span>${each.proofs.length ? `<span class="lv-ledger-proofs">${each.proofs.map(proof => `<span class="lv-ledger-proof">${escape(proof)}</span>`).join('')}</span>` : ''}</span></li>`).join('');
   const head = view.brief.proofsReported ? `${proven} of ${conditions.length} proven` : `${conditions.length} ${conditions.length === 1 ? 'condition' : 'conditions'} · proof not reported yet`;
