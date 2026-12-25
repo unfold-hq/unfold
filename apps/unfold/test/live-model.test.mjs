@@ -237,6 +237,10 @@ test('work that a person cancelled while an agent was at it reads as cancelled, 
   assert.match(foldStrip(live), /attempt\u00a01 · withdrawn/);
   assert.match(shiftDial(live), />Withdrawn<\/text>/);
   const review = state => standingAnswers(model(state)).find(answer => answer.id === 'review').answer;
-  assert.match(review('withdrawn'), /somebody cancelled this work before it had a pull request/);
+  assert.equal(review('withdrawn'), 'Not any more. Robin cancelled the Work Item. There was no pull request yet.');
+  assert.deepEqual([liveSentence(live).sub, live.runs[0].said], ['Robin cancelled the Work Item. Its Runs are kept.', 'Robin cancelled the Work Item.']);
+  const cost = costStatus => standingAnswers(model('withdrawn', input => ({ ...input, detail: { ...input.detail, runs: input.detail.runs.map(run => ({ ...run, costStatus })) } }))).find(answer => answer.id === 'cost').answer;
+  assert.match(cost('settled'), /^US\$\s0[.,]09, settled\./);
+  assert.match(cost('provisional'), /^US\$\s0[.,]09, not settled yet\./, 'nothing runs any more, so no Run has to end first');
   assert.match(review('needsYou'), /^Not yet: the agents stopped/);
 });

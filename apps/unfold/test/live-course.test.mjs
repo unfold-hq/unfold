@@ -38,10 +38,18 @@ test('after the landing the flight stays: the average over all Runs, the lowest 
   assert.deepEqual([overall.judged, overall.lowest.share, overall.lowest.run.n], [2, 33, 1]);
   assert.ok(overall.average > 60 && overall.average < 100);
   const text = words(coursePanel(landed));
-  assert.match(text, /^Course \d+ % On course, on average \d+ min[^.]* judged over 2 Runs\. Lowest 33 % at \d{2}:\d{2}, repeating itself\. Problems on the way Repeating itself/);
+  assert.match(text, /^Course \d+ % On course, on average \d+ min[^.]* judged over 2 Runs\. Lowest 33 % at \d{2}:\d{2}, repeating itself\. This is about keeping to the task\. Whether the change is right is for the review\. Problems on the way Repeating itself/);
+  assert.doesNotMatch(words(coursePanel(model('strayedAndLanded', input => ({ ...input, detail: { ...input.detail, item: { ...input.detail.item, state: 'withdrawn' } } })))), /for the review/, 'withdrawn work has no review to come');
   assert.match(text, /67 % off at worst gone Run 1 · Builder · \d{2}:\d{2} to \d{2}:\d{2}/);
   assert.match(text, /Off the brief The decider says the agent describes work the Work Item does not ask for\. 50 % off at worst gone/);
   assert.match(text, /A decider reads everything the agent writes against the task\.$/);
+});
+
+test('once the Run is over, a problem shows what the agent wrote, as text', () => {
+  const wrote = 'I will restyle the <b>login</b> page as well.';
+  const panel = coursePanel(model('strayedAndLanded', input => ({ ...input, course: { ...input.course, runs: input.course.runs.map(run => ({ ...run, alerts: [{ problem: 'off_brief', wrote }] })) } })));
+  assert.match(panel, /The agent wrote: <q data-private>I will restyle the &lt;b&gt;login&lt;\/b&gt; page as well\.<\/q>/);
+  assert.match(words(panel), /Repeating itself (?!The agent wrote)/, 'a problem without a quote keeps its reason');
 });
 
 test('the panel says who is not reading the work against the task, and what could not be judged', () => {

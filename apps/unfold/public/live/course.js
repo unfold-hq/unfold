@@ -49,13 +49,18 @@ function whenOf(problem) {
   return `${from} to ${clock(problem.to)}`;
 }
 
+function whyOf(problem) {
+  const wrote = problem.run.state === 'running' ? '' : problem.run.course.alerts?.findLast(alert => alert.problem === problem.key)?.wrote;
+  return wrote ? `The agent wrote: <q data-private>${escape(wrote)}</q>` : escape(sentence(problem.reason));
+}
+
 function problemRow(problem, runs) {
   const { trend, open } = problem;
   const meta = healthMeta(problem.health);
   const off = open ? `${percent(problem.level)} off ${problem.run.state === 'running' ? 'now' : 'at the end'}${problem.peak > problem.level ? `, ${percent(problem.peak)} at worst` : ''}` : `${percent(problem.peak)} off at worst`;
   const run = runs > 1 ? `Run ${problem.run.n} · ${problem.run.role} · ` : '';
   const times = problem.times > 1 ? `, ${problem.times} times` : '';
-  return `<li class="${cx('lv-course-problem', open ? 'is-open' : 'is-gone', `lv-tone-${open ? meta.tone : 'neutral'}`)}"><span class="lv-course-problem-mark" aria-hidden="true">${icon(open ? meta.glyph : 'check')}</span><span class="lv-course-problem-text"><strong class="lv-course-problem-name">${escape(problem.label)}</strong><span class="lv-course-problem-why">${escape(sentence(problem.reason))}</span></span><span class="lv-course-problem-figures"><span class="lv-course-problem-head"><span class="lv-course-problem-off">${off}</span><span class="lv-course-problem-trend">${icon(trendGlyphs[trend])}${escape(trendWords[trend])}</span></span><span class="lv-course-problem-when">${escape(`${run}${whenOf(problem)}${times}`)}</span></span></li>`;
+  return `<li class="${cx('lv-course-problem', open ? 'is-open' : 'is-gone', `lv-tone-${open ? meta.tone : 'neutral'}`)}"><span class="lv-course-problem-mark" aria-hidden="true">${icon(open ? meta.glyph : 'check')}</span><span class="lv-course-problem-text"><strong class="lv-course-problem-name">${escape(problem.label)}</strong><span class="lv-course-problem-why">${whyOf(problem)}</span></span><span class="lv-course-problem-figures"><span class="lv-course-problem-head"><span class="lv-course-problem-off">${off}</span><span class="lv-course-problem-trend">${icon(trendGlyphs[trend])}${escape(trendWords[trend])}</span></span><span class="lv-course-problem-when">${escape(`${run}${whenOf(problem)}${times}`)}</span></span></li>`;
 }
 
 function problemList(problems, runs) {
@@ -90,7 +95,9 @@ function currentHead(run) {
   };
 }
 
-function landedHead(runs, overall) {
+const onlyTheTask = 'This is about keeping to the task. Whether the change is right is for the review.';
+
+function landedHead(runs, overall, { toReview }) {
   if (!overall) {
     const reasons = [...new Set(runs.map(run => run.course?.reason).filter(Boolean))];
     return { share: null, tone: 'neutral', word: 'No course is known', note: sentence(reasons[0] ?? 'Nothing could be judged') };
@@ -99,7 +106,7 @@ function landedHead(runs, overall) {
   const over = `${span(seconds)} judged over ${judged} ${judged === 1 ? 'Run' : 'Runs'}.`;
   return {
     share: average, tone: lowest ? 'attention' : 'success', word: 'On course, on average',
-    note: lowest ? `${over} Lowest ${percent(lowest.share)} at ${clock(lowest.at)}, ${inSentence(lowest.label)}.` : `${over} No check complained.`,
+    note: [over, lowest ? `Lowest ${percent(lowest.share)} at ${clock(lowest.at)}, ${inSentence(lowest.label)}.` : 'No check complained.', toReview ? onlyTheTask : ''].filter(Boolean).join(' '),
   };
 }
 
@@ -107,7 +114,8 @@ function landedHead(runs, overall) {
  * How well the work keeps its course, in numbers and words (Unfold ADR 0080). While a Run works: how far it is on
  * course now and whether it drifts or comes back, its two lanes (inside the lines, moving forward) and every problem
  * on the way with its share off course, its reason, its time and which way it moves. Once nothing runs it stays, as
- * the average over every Run with the lowest moment and the problems of all Runs, the worst first. The last line says
+ * the average over every Run with the lowest moment and the problems of all Runs, the worst first; while a pull request
+ * is open it adds that the course says nothing about whether the change is right. The last line says
  * what the plane's height means and who reads the work against the task.
  * @param {object} model A `liveModel` result with a `course`.
  * @param {{ id?: string }} [options]
@@ -117,7 +125,7 @@ export function coursePanel(model, { id = `lv-course-${model.id}` } = {}) {
   const flown = model.runs.filter(run => run.course);
   if (!model.course || !flown.length) return '';
   const current = model.running?.course ? model.running : null;
-  const head = current ? currentHead(current) : landedHead(flown, courseOverall(flown));
+  const head = current ? currentHead(current) : landedHead(flown, courseOverall(flown), { toReview: Boolean(model.pullRequest) && !model.landed && model.state !== 'withdrawn' });
   const mine = (current ? [current] : flown).flatMap(run => run.course.problems.map(problem => ({ ...problem, run })));
   const problems = current ? mine : mine.sort((a, b) => b.peak - a.peak || b.peakAt - a.peakAt);
   const missing = current ? current.course.checks.missing : [];
