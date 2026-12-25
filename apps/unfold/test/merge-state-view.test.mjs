@@ -8,7 +8,7 @@ import { ploegDemo } from '../src/ploeg-demo.ts';
 const at = '2026-09-20T10:00:00Z';
 const target = { forge: 'forgejo', owner: 'acme', repo: 'shop', baseBranch: 'main' };
 const pullRequest = (mergeState, extra = {}) => ({ url: 'https://forge.test/acme/shop/pulls/9', number: 9, mergeState, baseBranch: 'development', headSha: 'aaa', checkedAt: '2026-09-20T09:40:00Z', ...extra });
-const states = { conflicted: pullRequest('conflicted'), clean: pullRequest('clean'), unknown: pullRequest('unknown', { checkedAt: null }), absent: undefined };
+const states = { conflicted: pullRequest('conflicted'), clean: pullRequest('clean'), unknown: pullRequest('unknown', { checkedAt: null }), draft: pullRequest('clean', { draft: true }), absent: undefined };
 
 function reviewItem(pr) {
   const shift = { id: '7', workItemId: '50', team: 'delivery', branch: 'agent/vik-50', round: 2, budgetUsd: 2.5, spentUsd: 1, reservedUsd: 0, openedAt: at, closedAt: at, closeReason: 'plan_exhausted' };
@@ -44,9 +44,11 @@ test('only a confirmed clean merge state reads as clean', () => {
     conflicted: ['conflicted', 'attention', 'Conflicts with development'],
     clean: ['clean', 'success', 'No conflicts with development'],
     unknown: ['unknown', 'neutral', 'Not checked yet'],
+    draft: ['draft', 'attention', 'It is a draft'],
     absent: ['unreported', 'neutral', 'Merge state: not reported'],
   });
   assert.equal(mergeStateView(reviewItem(pullRequest('conflicted', { baseBranch: null }))).title, 'Conflicts with main', 'without a reported base it falls back to the Work Item’s target');
+  assert.equal(mergeStateView(reviewItem(pullRequest('conflicted', { draft: true }))).key, 'conflicted', 'a conflict comes before the draft mark, because it is the work to do');
   assert.equal(mergeStateView(reviewItem(pullRequest('surprise'))).key, 'unreported');
   assert.equal(mergeStateView(reviewItem(null)).key, 'unreported');
 });
@@ -115,4 +117,14 @@ test('a conflict already there on the first read is the baseline and stays quiet
   assert.equal(shown.length, 0);
   assert.equal(conflictKey(waitingReview('clean')[0]), null);
   assert.equal(conflictNotification({ id: '7', title: 'T', team: 'x', pullRequest: { mergeState: 'conflicted' } }).body, 'Its pull request now conflicts · x · #7');
+});
+
+test('a draft says everywhere that nobody can merge it yet, and never that it is clean', () => {
+  assert.match(laneHtml(states.draft), /<span>PR #9 · Draft<\/span>/);
+  assert.match(nowHtml(states.draft), /<span>Draft<\/span>/);
+  const page = detailMarkup(detail(states.draft), model({ detailId: '50' }));
+  assert.deepEqual(checklist(page)[0], ['attention', 'It is a draft']);
+  assert.match(page, /Nobody can merge it yet\. Mark it as ready on the forge once you agree with it\./);
+  assert.doesNotMatch(page, /No conflicts with/);
+  for (const name of ['clean', 'unknown', 'conflicted', 'absent']) assert.doesNotMatch(laneHtml(states[name]) + nowHtml(states[name]), />Draft<|· Draft</, `${name} is no draft`);
 });
