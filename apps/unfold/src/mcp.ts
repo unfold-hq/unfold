@@ -161,7 +161,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     const start = String(value ?? '').trim().match(/(?:^|#start\/)(ps-[0-9a-f]{12})$/)?.[1];
     if (!start) return undefined;
     const { workItemId: started } = (await get(`/api/prepared-starts/${start}`)).start;
-    if (!started) throw new UnfoldAnswer(409, 'not_started', `Nothing started yet: the person has not pressed Start work on ${base}/#start/${start}.`);
+    if (!started) throw new UnfoldAnswer(409, 'prepared_start_waits', `Nothing started yet: the person has not pressed Start work on ${base}/#start/${start}.`);
     return String(started);
   }
 
