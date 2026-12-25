@@ -64,6 +64,9 @@ test('Run 381\'s shape: reading with no change turns Watch, then Off track, by i
   const research = health(reading({ title: 'research: compare harnesses' }, writer, 41), 41);
   assert.equal(research.signals.some(signal => signal.key === 'first_change'), false, 'research is not expected to change files');
   assert.equal(research.health, 'on_track');
+  const review = health(reading(item, { writes: false, round: 3, role: 'reviewer' }, 30), 30);
+  assert.deepEqual([review.health, review.deciding], ['watch', 'overstay']);
+  assert.equal(review.reason, 'Reading for 30 min without a verdict; Review work usually moves on within 20 min (default)', 'a review is not blamed for changing nothing');
 });
 
 test('a push after an untested change is Watch and fades, a commit counts half, and a review that changes a file is out of role', () => {
