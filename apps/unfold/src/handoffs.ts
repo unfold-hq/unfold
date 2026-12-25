@@ -1,5 +1,6 @@
 import { type ActionRecord, startActions, startWorkAction } from './action-records.ts';
 import { nowItem, PloegError, pullRequestUrl, type PloegClient, type PloegItem, type PloegNowItem } from './ploeg.ts';
+import type { PreparedStart } from './prepared-starts.ts';
 import type { TenantScope } from './tenant-scope.ts';
 import type { User } from './types.ts';
 
@@ -10,20 +11,22 @@ export type HandOffOrigin = { kind: 'task'; sourceId: string; sourceName: string
  * One hand-off the person made, through any channel, newest first: when, through which channel, to which Team, and
  * the Work Item it became with its state, pull request link and spend. `workItem` is null until Ploeg lists one,
  * and `note` then says why there is none. `unread` marks a hand-off Ploeg gave no answer about, so nobody knows whether
- * it was picked up.
+ * it was picked up. `prepared` is the start an AI client put ready and the person pressed, with the channel of that
+ * client, for as long as Unfold keeps it.
  */
-export type HandOff = { id: number; at: string; channel: string; team: string | null; origin: HandOffOrigin; workItem: PloegNowItem | null; note: string; unread?: true };
+export type HandOff = { id: number; at: string; channel: string; prepared: { id: string; channel: string } | null; team: string | null; origin: HandOffOrigin; workItem: PloegNowItem | null; note: string; unread?: true };
 
 /** The hand-offs a person made, as `GET /api/handoffs` answers them. */
 export type HandOffList = { handoffs: HandOff[]; demo: boolean; fetchedAt: string };
 
-/** What the read needs: the person's own hand-off Action Records, Ploeg as that person, the Tenant scope, the projects they may read, and whether Ploeg is the demo. */
+/** What the read needs: the person's own hand-off Action Records, Ploeg as that person, the Tenant scope, the projects they may read, the starts their AI clients prepared, and whether Ploeg is the demo. */
 export type HandOffSources = {
   records(userId: string, limit: number): ActionRecord[];
   ploeg: Pick<PloegClient, 'detail' | 'trackerItems'>;
   demo: boolean;
   tenants: Pick<TenantScope, 'source'>;
   projects: { held(user: User, id: string): { id: string; name: string } };
+  prepared(userId: string, id: string): Pick<PreparedStart, 'id' | 'channel'> | undefined;
 };
 
 /** The most hand-offs one read lists. */
@@ -70,9 +73,15 @@ function originOf(sources: HandOffSources, user: User, record: ActionRecord): Ha
   } catch { return { kind: 'started', project: null }; }
 }
 
+function preparedFor(sources: HandOffSources, user: User, record: ActionRecord): HandOff['prepared'] {
+  const id = record.action === startWorkAction ? record.inputs?.prepared : undefined;
+  const start = typeof id === 'string' ? sources.prepared(user.id, id) : undefined;
+  return start ? { id: start.id, channel: start.channel } : null;
+}
+
 async function resolve(sources: HandOffSources, user: User, record: ActionRecord, fresh: boolean): Promise<HandOff | undefined> {
   const recordedTeam = typeof record.inputs?.team === 'string' ? record.inputs.team : null;
-  const base = { id: record.id, at: record.at, channel: record.channel };
+  const base = { id: record.id, at: record.at, channel: record.channel, prepared: preparedFor(sources, user, record) };
   if (record.target!.kind === 'work-item') {
     const origin = originOf(sources, user, record);
     try {

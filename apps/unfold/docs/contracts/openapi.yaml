@@ -3814,11 +3814,12 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, at, channel, team, origin, workItem, note]
+                      required: [id, at, channel, prepared, team, origin, workItem, note]
                       properties:
                         id: { type: integer }
                         at: { type: string, format: date-time }
                         channel: { type: string }
+                        prepared: { type: [object, 'null'], required: [id, channel], description: 'The start an AI client put ready and the person pressed, with the channel of that client, while Unfold keeps it', properties: { id: { type: string }, channel: { type: string } } }
                         team: { type: [string, 'null'] }
                         origin: { type: object, required: [kind], properties: { kind: { type: string, enum: [task, session, started, guide] }, sourceId: { type: string }, sourceName: { type: string }, taskId: { type: string }, project: { type: [object, 'null'], required: [id, name], properties: { id: { type: string }, name: { type: string } } } } }
                         workItem: { type: [object, 'null'] }
@@ -6456,6 +6457,10 @@ paths:
       summary: 'One prepared start of your own'
       description: 'Also after it was started: `workItemId` then names the Work Item it became. 404 `prepared_start_not_found` once it was put away or waited longer than seven days.'
       x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{start}`'

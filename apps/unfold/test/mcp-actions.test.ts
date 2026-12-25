@@ -383,6 +383,29 @@ test('unfold_answer_question stores the answer under the question, then resumes 
   assert.equal(done.result.structuredContent.result.resumed, true);
 });
 
+test('an answer a client cannot have confirmed waits behind a link with the answer filled in, and nothing is sent', async t => {
+  const ploeg = await fakePloeg(t);
+  const server = await application('live', config => { config.ploeg = ploeg.config; }); t.after(() => server.close());
+  const token = credential(server, server.app.store.getUserByName('admin')!.id);
+  const page = `${server.url}/#work/109?answer=open`;
+  const ask = async (args: Json, decision: Decision | null = null) => (await overStdio(server.url, token, 'unfold_answer_question', { id: '109', ...args }, decision)).result;
+  const text = 'Use 422 (not 400), "always" & only for /orders!';
+  const say = 'Use%20422%20%28not%20400%29%2C%20%22always%22%20%26%20only%20for%20%2Forders%21';
+  assert.equal(decodeURIComponent(say), text);
+  for (const decision of [null, { action: 'cancel' }, 'fail' as const]) {
+    const ready = (await ask({ text }, decision)).structuredContent;
+    assert.deepEqual([ready.done, ready.link], [false, `${server.url}/#work/109?say=${say}&answer=open`]);
+    assert.match(ready.summary, /^Nothing sent yet\. The answer is filled in and waits for the person: http/);
+  }
+  assert.equal((await ask({ text, questionId: 'q43-1' })).structuredContent.link, `${server.url}/#work/109?say=${say}&question=q43-1&answer=open`);
+  const long = (await ask({ text: 'Use 422. '.repeat(200) })).structuredContent;
+  assert.equal(long.link, page);
+  assert.match(long.summary, /too long to go along in a link/);
+  assert.equal((await ask({ text }, { action: 'decline' })).structuredContent.summary, 'Not done: you did not confirm. Nothing was changed.', 'a person who said no gets no link');
+  assert.match((await ask({ text, questionId: 'q43-9' })).content[0].text, /waits on no question q43-9/, 'a question nobody asks any more gives no link');
+  assert.equal(ploeg.posted.length, 0);
+});
+
 test('unfold_message_session sends a message to the person\'s linked session only after they confirm', async t => {
   const demo = await application(); t.after(() => demo.close());
   const id = 'mcp-linked-session-1';

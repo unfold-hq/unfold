@@ -25,6 +25,7 @@ function sources(records: ActionRecord[], options: { items?: Record<string, Ploe
   return {
     calls, demo: false, tenants,
     projects: { held: (_user, id) => { if (id !== 'cp-00000000000a') throw new Error('not reached'); return { id, name: 'Checkout' }; } },
+    prepared: (userId, id) => userId === ryan.id && id === 'ps-00000000000a' ? { id, channel: 'mcp:claude-code 2.1.300' } : undefined,
     records: (userId, limit) => records.filter(entry => entry.userId === userId).sort((a, b) => b.id - a.id).slice(0, limit),
     ploeg: {
       trackerItems: async (_user, provider, externalId) => {
@@ -119,4 +120,12 @@ test('GET /api/handoffs answers the signed-in person\'s hand-offs only', async t
   assert.equal(answer.body.demo, true);
   const refused = await request(server.url, '/api/handoffs', { method: 'POST', body: {} });
   assert.equal(refused.status, 405);
+});
+
+test('work a person started from what an AI client prepared names that client and its link, while Unfold keeps the start', async () => {
+  const startOf = (inputs: Record<string, unknown>, id: string) => record({ target: { kind: 'work-item', id }, action: 'POST /api/ploeg/work-items', channel: 'browser', inputs });
+  const records = [startOf({ prepared: 'ps-00000000000a' }, '601'), startOf({ prepared: 'ps-00000000000b' }, '602'), startOf({}, '603'), record({ target: { kind: 'work-item', id: '604' }, channel: 'browser', inputs: { prepared: 'ps-00000000000a' } })];
+  const details = Object.fromEntries(['601', '602', '603', '604'].map(id => [id, item({ id })]));
+  const { handoffs } = await listHandOffs(sources(records, { details }), ryan);
+  assert.deepEqual(handoffs.map(entry => [entry.workItem?.id, entry.channel, entry.prepared]), [['604', 'browser', null], ['603', 'browser', null], ['602', 'browser', null], ['601', 'browser', { id: 'ps-00000000000a', channel: 'mcp:claude-code 2.1.300' }]]);
 });
