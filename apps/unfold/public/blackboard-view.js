@@ -17,10 +17,11 @@ const clip = (value, max) => { const body = String(value ?? '').trim(); return b
 /**
  * The question a stopped Work Item waits on, at the top of its decision box: who asked it and in which Round, the
  * question as the agent wrote it, and, for a person who may restart work, the Answer action. A typed question says
- * it is one; a stuck reason standing in for it says what the agent needs. `commentsIn` names the tracker whose
+ * it is one; a stuck reason standing in for it says what the agent needs. `because` is what the agent wrote about why
+ * it stopped, when that says more than the question. `commentsIn` names the tracker whose
  * comments Ploeg reads as an answer, or is empty.
  */
-export function questionMarkup(question, { canAnswer = false, demo = false, others = [], resume = null, commentsIn = '' } = {}) {
+export function questionMarkup(question, { canAnswer = false, demo = false, others = [], resume = null, because = '', commentsIn = '' } = {}) {
   if (!question) return '';
   const lead = question.beforeStart === 'too_big' ? 'Ploeg suggests a split' : question.typed ? `${asker(question)} asks you${question.round ? ` in Round ${question.round}` : ''}` : `What ${asker(question).toLowerCase()} needs from you${question.round ? ` in Round ${question.round}` : ''}`;
   const answer = canAnswer ? ui.button({ label: others.length ? 'Answer all' : 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) : '';
@@ -28,8 +29,10 @@ export function questionMarkup(question, { canAnswer = false, demo = false, othe
   const continues = resume ? `Ploeg records your answer under your name, then can resume Round ${resume.fromRound} on the same branch: this Round up to ${money(resume.roundCapUsd)}, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : question.beforeStart ? 'Ploeg records your answer under your name and then starts the work. That spends from the Team’s budget, and Unfold asks you first.' : 'Ploeg records your answer under your name, then restarts the Work Item so its Runs read it. Restarting spends from the Team’s budget, and Unfold asks you first.';
   const reach = canAnswer ? `<p class="meta">${escape(demo ? 'In the demo nothing is stored, nothing restarts and nothing is spent.' : continues)}</p>` : '';
   const more = others.length ? `<p class="overline">${escape(`${others.length === 1 ? 'One more question' : `${others.length} more questions`} from the same Round`)}</p>${others.map((other, index) => `<blockquote class="work-quote work-question-text"><p data-private>${escape(`Question ${index + 2}: “${other.text}”`)}</p><footer class="meta">${escape(`${asker(other)}${other.round ? ` · Round ${other.round}` : ''}`)}</footer></blockquote>`).join('')}` : '';
+  const origin = question.beforeStart ? 'Asked before the start, from the text of the task alone' : question.typed ? '' : 'The reason the agent gave for stopping';
+  const why = because ? `<p class="work-question-why"><strong>Why it stopped:</strong> <span data-private>${escape(clip(because, 600))}</span></p>` : '';
   const show = question.runId ? jump(question.runId, 'Show this Run') : '';
-  return `<div class="work-question" data-tone="attention"><p class="overline work-question-lead">${icon('help-circle')}<span>${escape(lead)}</span></p><blockquote class="work-quote work-question-text"><p data-private>${escape(`${others.length ? 'Question 1: ' : ''}“${question.text}”`)}</p><footer class="meta">${escape(question.beforeStart ? 'Asked before the start, from the text of the task alone' : question.typed ? 'A question the agent raised instead of guessing' : 'The reason the agent gave for stopping')}</footer></blockquote>${more}<div class="work-decision-actions">${answer}${show}</div>${reach}${viewer}</div>`;
+  return `<div class="work-question" data-tone="attention"><p class="overline work-question-lead">${icon('help-circle')}<span>${escape(lead)}</span></p><blockquote class="work-quote work-question-text"><p data-private>${escape(`${others.length ? 'Question 1: ' : ''}“${question.text}”`)}</p>${origin ? `<footer class="meta">${escape(origin)}</footer>` : ''}</blockquote>${why}${more}<div class="work-decision-actions">${answer}${show}</div>${reach}${viewer}</div>`;
 }
 
 /**

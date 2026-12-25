@@ -1739,6 +1739,11 @@ button.stream-bar:hover {
   white-space: pre-line;
 }
 
+.work-question-why {
+  margin: 0;
+  white-space: pre-line;
+}
+
 .work-question > .meta {
   margin: 0;
 }
