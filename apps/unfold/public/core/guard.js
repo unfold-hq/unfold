@@ -1,3 +1,5 @@
+import { addOutput } from './agent-text.js';
+
 /**
  * The tripwires Unfold checks every tool call against. They match patterns in what the transcript already holds: a
  * call's title, its command or path, and its output. A match is a reason to look, not proof; a quiet transcript is
@@ -43,7 +45,7 @@ export function transcriptCalls(entries = []) {
       if (entry.status) call.status = entry.status;
       if (entry.input) call.input = entry.input;
       if (entry.paths?.length) call.paths = entry.paths;
-    } else if (entry.text) call.outputs.push(entry.text);
+    } else if (entry.text) addOutput(call.outputs, entry.text);
   }
   return [...calls.values()].map(({ outputs, ...call }) => ({ ...call, title: call.title || 'Tool call', output: outputs.join('\n').slice(0, 8000) }));
 }

@@ -10,6 +10,7 @@ import { fixtureNow, scenarios } from '../public/live/fixtures.js';
 import { liveSentence, moveWords } from '../public/live/parts.js';
 import { flightLegs } from '../public/live/flight-path.js';
 import { foldStrip } from '../public/live/fold-strip.js';
+import { shiftDial } from '../public/live/dial.js';
 
 const model = (name, change = input => input) => liveModel(change(scenarios[name].input()));
 
@@ -228,4 +229,14 @@ test('work Ploeg calls done is merged only when a pull request or a merge is rec
   const merged = liveModel({ ...bare, detail: { ...bare.detail, events: [{ id: '1', action: 'work_item.done', at: new Date(bare.now).toISOString(), detail: { reason: 'pull request merged' } }] } });
   assert.deepEqual([merged.landed, statuses(merged).merge, liveSentence(merged).head], [true, 'done', 'Landed.'], 'Ploeg said it was merged');
   assert.match(standingAnswers(liveModel(input)).find(entry => entry.id === 'review').answer, /^It is merged/);
+});
+
+test('work that a person cancelled while an agent was at it reads as cancelled, not as building, waiting or landed', () => {
+  const live = model('withdrawn');
+  assert.deepEqual(live.runs.map(entry => entry.status), ['cancelled']);
+  assert.match(foldStrip(live), /attempt\u00a01 · withdrawn/);
+  assert.match(shiftDial(live), />Withdrawn<\/text>/);
+  const review = state => standingAnswers(model(state)).find(answer => answer.id === 'review').answer;
+  assert.match(review('withdrawn'), /somebody cancelled this work before it had a pull request/);
+  assert.match(review('needsYou'), /^Not yet: the agents stopped/);
 });

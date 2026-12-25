@@ -32,6 +32,8 @@ export function standingAnswers(model) {
     : model.landed ? { answer: 'It is merged; there is nothing left to review.', source: 'record' }
     : model.pullRequest && writers.length && model.state !== 'done' ? { answer: `After the agents. The pull request is open, but ${writers.join(' and ')} still ${writers.length === 1 ? 'changes' : 'change'} it. You get a notice when it waits for you.`, source: 'record' }
     : model.state === 'done' ? { answer: 'No pull request is recorded for this Work Item.', source: 'record' }
+    : model.state === 'withdrawn' ? { answer: model.pullRequest ? 'Not any more: somebody cancelled this work. Close its pull request on the forge if you do not want it.' : 'Not any more: somebody cancelled this work before it had a pull request.', source: 'record' }
+    : model.state === 'needs_human' || model.state === 'stale' ? { answer: 'Not yet: the agents stopped, and they go on only after a person decided what happens next.', source: 'record' }
       : model.estimate ? { answer: `${model.estimate.text}. You get a notice when the pull request opens.`, source: 'estimate' }
         : { answer: 'Unfold has no estimate for this Team yet. You get a notice when the pull request opens; nothing is needed before then.', source: 'none' };
   list.push({ id: 'review', question: 'When do I review?', ...review });

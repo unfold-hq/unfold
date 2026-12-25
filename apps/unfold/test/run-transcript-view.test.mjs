@@ -97,3 +97,16 @@ test('a command title splits into its label and its command, and long output fol
   assert.equal(html.split('cd /work &amp;&amp; ls -la').length - 1, 1, 'the command shows once');
   assert.match(html, /line 6<\/span><\/pre><details class="console-more" id="work-run-transcript-51-c1"><summary>14 more lines · clipped<\/summary><pre data-private class="console-text"><span class="console-line">line 7</);
 });
+
+test('a message that came in pieces is one message, and output that streams in is shown once', () => {
+  const folded = foldTranscript([
+    { seq: 1, at, kind: 'message', text: 'It charges €4.95 below €2' },
+    { seq: 2, at, kind: 'message', text: '5. Let me run the tests:' },
+    { seq: 3, at, kind: 'tool_call', toolCallId: 'c1', title: 'npm test', toolKind: 'execute', status: 'in_progress', input: 'npm test' },
+    { seq: 4, at, kind: 'tool_output', toolCallId: 'c1', text: '> node --test\n' },
+    { seq: 5, at, kind: 'tool_output', toolCallId: 'c1', text: '> node --test\n\nok 1\n' },
+    { seq: 6, at, kind: 'tool_output', toolCallId: 'c1', text: 'exit code 0' },
+  ]);
+  assert.deepEqual(folded.items.map(item => item.text ?? item.outputs), ['It charges €4.95 below €25. Let me run the tests:', ['> node --test\n\nok 1\n', 'exit code 0']]);
+  assert.equal(folded.lost, 0, 'a piece that was put back is not a gap');
+});

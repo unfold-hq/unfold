@@ -178,8 +178,9 @@ function binOf(hop, at) {
 /**
  * The dips that carry their percentage on one hop: where a problem took the Run furthest off its course, the worst
  * first, at least three columns apart and no more than the hop has room for. On a hop that is wide enough the
- * worst also names its problem, and so does any other with five columns to itself. A problem that already has its own mark on the hop (an AI judge verdict, a tripwire), or that sits under the
- * plane, which carries its own percentage, is left out.
+ * worst also names its problem, and so does any other with five columns to itself; near the plane those words end at the
+ * dip, so they stay clear of the plane's own percentage. A problem that already has its own mark on the hop (an AI judge
+ * verdict, a tripwire), or that sits under the plane, is left out.
  * @param {{ run: object, from: string, end: string, count: number, grow: number, marks: object }} hop
  * @returns {{ bin: number, share: number, problem: object, worded: boolean, side: 'start'|'end'|null }[]}
  */
@@ -194,9 +195,10 @@ export function hopDips(hop) {
     if (dips.some(dip => Math.abs(dip.bin - bin) < 3)) continue;
     dips.push({ bin, share: 100 - problem.peak, problem });
   }
+  const lastFree = hop.run.state === 'running' ? bins - labelBins : bins - 2;
   return dips.map((dip, index) => {
     const worded = hop.grow >= 6 && (index === 0 || dips.every((other, at) => at === index || Math.abs(other.bin - dip.bin) >= labelBins));
-    return { ...dip, worded, side: !worded ? null : dip.bin < 2 ? 'start' : dip.bin > bins - 3 ? 'end' : null };
+    return { ...dip, worded, side: !worded ? null : dip.bin < 2 ? 'start' : dip.bin >= lastFree ? 'end' : null };
   });
 }
 

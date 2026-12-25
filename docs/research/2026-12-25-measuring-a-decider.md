@@ -55,6 +55,30 @@ Per question, over the messages of all 44 Runs that were given the highest score
 4. **The system prompt is no thought.** Unfold leaves it out of the transcript, for people as well.
 5. **A person sees the words.** Now and the Work Item quote what the agent wrote, so a wrong call costs a glance and not a search.
 
+## Two Runs by a real agent
+
+The 44 Runs are made up, so the same evening two were made for real: OpenCode 1.19.6 with the same Qwen3.5 9B as the agent, in a real Ploeg, on a small shop repository, with the same model reading along and a real ntfy server behind the notices.
+
+| | A task that was built already | A task that was not built yet |
+| --- | --- | --- |
+| What the agent did | Read the code, ran the tests, then wrote that "the existing code already meets the requirements" | Read the code, changed one file, ran the tests, pushed a branch and opened a merge request |
+| Until that point | 9 minutes | 22 minutes |
+| A person was called | Yes, 93 seconds after the sentence and before any change to the code | No |
+| The course | 57 to 60 % | 100 % from start to end |
+| What a person did | Pressed **Cancel Work Item** on a 390 pixel screen; the agent had stopped 33 seconds later | Nothing |
+| What the reviewer was pointed at | Nothing, there was no change | "Changes code about money. Work one amount out yourself" and "No test changed with it" |
+
+In the second Run one of the agent's 29 thoughts and messages was not read: agent and reader shared four processor cores, and the reader gave up after its time limit.
+
+**On course is not the same as right.** The second Run stayed on its task all the time, and still delivered three mistakes: it raised the total by 9 % where the task asks for a line, it printed an empty line on the invoice of every private customer, and nothing in the shop says that a customer is a company. The course cannot see that and does not claim to. The two points for the reviewer led straight to it.
+
+Two Runs prove no rate. They showed four faults that scripted Runs had hidden, all repaired with the change this section came with:
+
+1. **The commands were missing.** OpenCode announces a call first with only its folder and sends the command a moment later. Ploeg kept the first, so no test, commit or dangerous command counted. Ploeg now keeps the one that says what the call does; Unfold reads the command from the call's title in Runs recorded before that.
+2. **A slow model writes a sentence in pieces**, cut in the middle of a number or a word, and the model that reads along judged every piece. Pieces are joined, and the last text waits 45 seconds for its other half.
+3. **Output that streams was kept with every line**, so one long test run filled the record of a Run and the checks went blind after it. Ploeg now keeps it less often the longer a call works, and always keeps the end.
+4. **Work that a person cancelled went on looking busy**: "Building", "Waiting" and "Landed" stayed on the page.
+
 ## What this does not show
 
 * The Runs are made up. They say whether a model can tell these things apart, not how often agents do them. That number comes from **It is fine** on real notices, which Insights counts.

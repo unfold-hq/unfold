@@ -4,7 +4,7 @@ import { roleWaitOf, roleWaitSentence } from '../core/role-wait.js';
 import { waitsForForge } from '../core/connection-words.js';
 import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
-import { runFailure as failureOf } from '../core/states.js';
+import { cancelledRun, runFailure as failureOf } from '../core/states.js';
 import { combineHealth, healthMeta, reportsSteps, runHealth } from '../core/run-health.js';
 import { guardSignals, policyDrift } from '../core/guard.js';
 import { tripwireChecks, tripwireHitScore, tripwireMaxScore } from '../core/tripwire.js';
@@ -13,6 +13,7 @@ import { withMoments } from '../core/run-course.js';
 import { runWork } from '../core/expectations.js';
 import { repairCauses } from '../core/round-cause.js';
 import { isProgressCheck } from '../core/checks.js';
+import { opening } from '../core/agent-text.js';
 import { runAgent } from '../core/agents.js';
 
 /**
@@ -32,7 +33,7 @@ export const stages = Object.freeze([
 /**
  * The pause in seconds that starts a new move when the transcript reports no stage.
  */
-export const moveRules = Object.freeze({ moveGap: 120 });
+export const moveRules = Object.freeze({ moveGap: 120, titleLength: 140 });
 
 const toMs = value => { const at = Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 const isAmount = value => typeof value === 'number' && Number.isFinite(value);
@@ -45,7 +46,7 @@ const earliest = moments => { const known = moments.filter(at => at !== null); r
 function runStatus(run) {
   if (run.state === 'pending') return 'pending';
   if (run.state === 'running') return 'running';
-  if (run.outcome === 'cancelled' || (!run.startedAt && !run.outcome && !run.failureReason)) return 'cancelled';
+  if (run.outcome === 'cancelled' || cancelledRun(run) || (!run.startedAt && !run.outcome && !run.failureReason)) return 'cancelled';
   if (run.outcome === 'stuck') return 'stuck';
   if (run.outcome === 'failed' || run.failureReason) return 'failed';
   return 'done';
@@ -93,7 +94,7 @@ export function movesOf(items = [], { now, live }) {
   for (const item of items) {
     const at = toMs(item.at);
     if (item.type === 'stage' || item.type === 'message') {
-      if (item.text?.trim() && (item.type === 'stage' || !move || move.calls.length)) open(item.text.trim().split('\n')[0].slice(0, 140), at, true);
+      if (item.text?.trim() && (item.type === 'stage' || !move || move.calls.length)) open(opening(item.text, moveRules.titleLength), at, true);
       continue;
     }
     if (item.type === 'thought') { thought = item.text?.replace(/^\*\*[^*]+\*\*:?\s*/, '').trim() ?? ''; continue; }

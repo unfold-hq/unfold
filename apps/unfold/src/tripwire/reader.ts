@@ -3,6 +3,7 @@ import { transcriptLimits, type RunTranscript, type TranscriptEntry } from '../r
 import type { Store } from '../store.ts';
 import { cleanText } from '../ask/service.ts';
 import type { Decider, DeciderIdentity, DeciderQuestion } from '../decider/decider.ts';
+import { isWritten, wholeTexts } from '../../public/core/agent-text.js';
 import { tripwireChecks, tripwireHitScore } from '../../public/core/tripwire.js';
 import { kindFromScores, kindQuestions, progressChecks } from '../../public/core/checks.js';
 import { workKindOf } from '../../public/core/work-kind.js';
@@ -28,8 +29,8 @@ export interface TripwireSource {
 }
 export type TripwireReaderOptions = { decider?: Decider; enabled: (team: string) => Promise<boolean>; progress?: (team: string) => Promise<boolean>; demo: boolean; requestsPerMinute: number; secrets: readonly string[]; now?: () => Date; log?: (line: string) => void; intervalMs?: number };
 
-/** The reader's bounds: the loop's period, the rate window, the excerpt and screened text sizes, the tool call ids kept per Run and transcript pages per Run per round. */
-export const tripwireLimits = Object.freeze({ intervalMs: 15_000, windowMs: 60_000, excerpt: 300, text: 2000, seen: 500, pagesPerRun: 4, messageMin: 40, task: 700, tasks: 200 });
+/** The reader's bounds: the loop's period, the rate window, the excerpt and screened text sizes, the tool call ids kept per Run, transcript pages per Run per round, and how long the agent's last text waits for more of it. */
+export const tripwireLimits = Object.freeze({ intervalMs: 15_000, windowMs: 60_000, excerpt: 300, text: 2000, seen: 500, pagesPerRun: 4, messageMin: 40, task: 700, tasks: 200, settleMs: 45_000 });
 const gap = ' […] ';
 const finalStatuses = new Set(['completed', 'failed']);
 
@@ -172,18 +173,21 @@ export class TripwireReader {
       }
       const known = state.transcript === 'available' ? state.cursor : -1;
       state.transcript = 'available';
-      for (const entry of [...read.entries].sort((a, b) => a.seq - b.seq)) {
-        if (entry.seq <= state.cursor) continue;
+      const entries = wholeTexts([...read.entries].sort((a, b) => a.seq - b.seq).filter(entry => entry.seq > state.cursor));
+      const last = entries.at(-1);
+      const unfinished = last && reads.messages && !read.complete && !read.hasMore && isWritten(last) && this.clock() - Date.parse(last.lastAt) < tripwireLimits.settleMs ? last : undefined;
+      for (const entry of entries) {
+        if (entry === unfinished) break;
         const call = reads.calls && screenable(entry, seen);
         const message = reads.messages && readableMessage(entry, seen);
-        if (!call && !message) { state.cursor = entry.seq; continue; }
+        if (!call && !message) { state.cursor = entry.upTo; continue; }
         if (!this.take()) { this.save(state, seen, []); return false; }
         const hits = call ? await this.screen(run, entry, state) : await this.readMessage(run, entry, state);
         seen.add(call ? entry.toolCallId! : messageKey(entry));
-        state.cursor = entry.seq;
+        state.cursor = entry.upTo;
         this.save(state, seen, hits);
       }
-      state.cursor = Math.max(state.cursor, read.nextAfter);
+      if (!unfinished) state.cursor = Math.max(state.cursor, read.nextAfter);
       if (state.cursor !== known) this.save(state, seen, []);
       if (!read.hasMore) break;
     }

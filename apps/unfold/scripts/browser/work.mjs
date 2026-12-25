@@ -87,8 +87,8 @@ export async function run({ page, app, assert, screenshot }) {
     await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');
     assert(detailReads.slice(reads).includes('/api/ploeg/work-items/109'), 'opening a Work Item again reads it again');
     await page.keyboard.press('j');
-    await page.waitForFunction(() => location.hash.startsWith('#work/110'));
-    await page.locator('#ploeg-item-title', { hasText: 'Summarise payment-provider fees for the pricing brief' }).waitFor();
+    await page.waitForFunction(() => location.hash.startsWith('#work/101'));
+    await page.locator('#ploeg-item-title', { hasText: 'Review the rounding acceptance criteria' }).waitFor();
     await page.keyboard.press('k');
     await page.waitForFunction(() => location.hash.startsWith('#work/109'));
     await page.locator('#ploeg-item-title', { hasText: 'Reject negative quantities in the cart API' }).waitFor();
@@ -96,10 +96,10 @@ export async function run({ page, app, assert, screenshot }) {
     await page.locator('#ploeg-item-title').waitFor({ state: 'detached' });
     await page.locator('[data-work-row][data-id="109"]').focus();
     await page.keyboard.press('j');
-    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.id), '110', 'j moves to the next row');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.id), '101', 'j moves to the next row');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.activeElement?.id === 'ploeg-item-title');
-    assert.equal(await page.locator('#ploeg-item-title').textContent(), 'Summarise payment-provider fees for the pricing brief');
+    assert.equal(await page.locator('#ploeg-item-title').textContent(), 'Review the rounding acceptance criteria');
     await page.getByRole('button', { name: 'Close work item details' }).click();
     await page.locator('#ploeg-item-title').waitFor({ state: 'detached' });
     await page.goto(`http://127.0.0.1:${app.server.address().port}/#work/102?lane=leased`);
