@@ -144,6 +144,12 @@ function swatch(tone, { waiting = false } = {}) {
   return `<span class="tracks-swatch" data-tone="${escape(tone)}"${waiting ? ' data-waiting' : ''} aria-hidden="true"></span>`;
 }
 
+/** A folded stretch in whole hours, or days from three days on, because its band has no room for two units. */
+function roundedStretch(milliseconds) {
+  const hours = Math.max(1, Math.round(milliseconds / 3_600_000));
+  return hours < 72 ? `${hours}\u00a0h` : `${Math.round(hours / 24)}\u00a0d`;
+}
+
 function legend(tracks, lanes, folded) {
   const outcomes = new Map();
   for (const bar of lanes.ploeg.filter(lane => lane.group === 'run').flatMap(lane => lane.bars)) if (!outcomes.has(bar.tone)) outcomes.set(bar.tone, bar.detail);
@@ -180,7 +186,7 @@ function chart(lanes, tracks, window, now, label) {
   const names = window.stretches.some(stretch => stretch.name)
     ? `<svg class="stream-axis tracks-stretches" width="100%" height="100%" overflow="visible" aria-hidden="true">${window.stretches.map(stretch => `<text class="tracks-stretch-name" x="${pct(stretch.start)}" y="70%" text-anchor="start">${escape(stretch.name)}</text>`).join('')}</svg>`
     : '';
-  const foldLabels = window.folds.map(fold => `<text class="tracks-fold-label" x="${pct((fold.start + fold.end) / 2)}" y="70%" text-anchor="middle">${escape(duration((fold.to - fold.from) / 1000))}</text>`).join('');
+  const foldLabels = window.folds.map(fold => `<text class="tracks-fold-label" x="${pct((fold.start + fold.end) / 2)}" y="70%" text-anchor="middle"><title>${escape(duration((fold.to - fold.from) / 1000))}</title>${escape(roundedStretch(fold.to - fold.from))}</text>`).join('');
   const axis = `<svg class="stream-axis" width="100%" height="100%" overflow="visible" aria-hidden="true">${ticks.map(tick => `<text x="${pct(tick.share)}" y="70%" text-anchor="${tick.first || tick.share < 5 ? 'start' : 'middle'}">${escape(tick.label)}</text>`).join('')}${foldLabels}</svg>`;
   const folds = window.folds.map(fold => `<rect class="tracks-fold" x="${pct(fold.start)}" width="${pct(fold.end - fold.start)}" y="0" height="100%"/>`).join('');
   const connectors = tracks.handovers.filter(mark => mark.at >= window.from && mark.at <= window.to).map(mark => `<line class="tracks-handover" data-kind="${escape(mark.kind)}" x1="${share(mark.at)}" x2="${share(mark.at)}" y1="0" y2="100%"/>`).join('');
