@@ -1,13 +1,13 @@
 import { time } from './format.js';
 
 /**
- * The Runs of the same Team and Role that work now while a leased Work Item's next Run waits, as Unfold's server read
+ * The Runs of the same Team and Role that work now while a Work Item's next Run waits, as Unfold's server read
  * them from Ploeg, or null. A Team gives each Role its own workers, one unless its configuration says more.
  * @param {{ state?: string, roleWait?: { role: string, runs: { workItemId: string, title: string, startedAt: string | null }[] } | null } | null | undefined} item
  * @returns {{ role: string, runs: { workItemId: string, title: string, startedAt: string | null }[] } | null}
  */
 export function roleWaitOf(item) {
-  return item?.state === 'leased' && item.roleWait?.runs?.length ? item.roleWait : null;
+  return (item?.state === 'leased' || item?.state === 'queued') && item.roleWait?.runs?.length ? item.roleWait : null;
 }
 
 const nameOf = run => run.title ? `“${run.title}”` : `Work Item ${run.workItemId}`;

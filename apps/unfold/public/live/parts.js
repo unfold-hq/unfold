@@ -53,6 +53,7 @@ export function liveSentence(model) {
   if (model.blocked) return { head: 'Waiting for another task.', sub: model.blocked, tone: 'neutral' };
   if (model.unfunded) return { head: 'Waiting for budget.', sub: model.unfunded, tone: 'attention' };
   if (model.waitsForForge) return { head: `Waiting for ${model.waitsForForge}.`, sub: `Its agents go on once ${model.waitsForForge} is connected again.`, tone: 'attention' };
+  if (model.line && (model.line.explained || !(model.time.waiting > slowStartSeconds))) return { head: `${model.line.word}.`, sub: model.line.reason, tone: 'neutral' };
   if (model.state === 'queued' || model.state === 'ingested') return { head: 'Waiting for a worker.', sub: model.time.waiting !== null ? `Asked ${span(model.time.waiting)} ago. ${!model.runs.length && model.time.waitingFrom === 'work item' && model.time.waiting > slowStartSeconds ? slowStartAdvice() : 'Nothing is needed from you.'}` : 'Nothing is needed from you.', tone: 'neutral' };
   if (model.state === 'awaiting_review') return { head: 'Ready for your review.', sub: model.pullRequest ? `Pull request${model.pullRequest.number ? ` #${model.pullRequest.number}` : ''} is open.` : 'The pull request is open.', tone: 'review' };
   if (model.state === 'needs_human') {

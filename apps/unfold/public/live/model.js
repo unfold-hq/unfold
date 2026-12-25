@@ -1,5 +1,6 @@
 import { blockedSentence } from '../core/blockers.js';
 import { budgetSentence } from '../core/budget-wait.js';
+import { othersFirst, placeReason, placeWord } from '../core/queue-line.js';
 import { roleWaitOf, roleWaitSentence } from '../core/role-wait.js';
 import { waitsForForge } from '../core/connection-words.js';
 import { heldByTracker } from '../core/terms.js';
@@ -343,6 +344,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     blocked: blockedSentence(item),
     withdrawn: withdrawalWords(detail),
     unfunded: running ? '' : budgetSentence(item),
+    line: running || !placeWord(item) ? null : { word: placeWord(item), reason: placeReason(item), explained: othersFirst(item) },
     behind: running || !roleWaitOf(item) ? null : { role: roleWaitOf(item).role, sentence: roleWaitSentence(item) },
     waitsForForge: waitsForForge(detail),
     repo: item.target ? `${item.target.owner}/${item.target.repo}` : null,

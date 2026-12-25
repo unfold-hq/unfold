@@ -48,9 +48,10 @@ import { takeControlOffer, takeOverMarkup } from './core/take-over.js';
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
 import { lookFirstFiles, lookFirstPart } from './core/look-first.js';
 import { answeredAlerts, offCourseBox, strayingRuns } from './core/off-course.js';
+import { othersFirst, placeAdvice, placeReason, placeWord } from './core/queue-line.js';
 import { busyWith, roleWaitOf } from './core/role-wait.js';
 import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './core/slow-start.js';
-import { blockersOf } from './core/blockers.js';
+import { blockedSentence, blockerNames, blockersOf } from './core/blockers.js';
 import { budgetAdvice, budgetSentence } from './core/budget-wait.js';
 import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 import { heldWorkMarkup } from './core/broken-connection.js';
@@ -71,7 +72,8 @@ export const ploegLanes = Object.freeze([
 
 const laneIds = ploegLanes.map(lane => lane.id);
 const newestFirstLane = lane => Boolean(ploegLanes.find(entry => entry.id === lane)?.newestFirst);
-const laneOrder = lane => newestFirstLane(lane) ? newestFirst : (a, b) => urgentFirst(a, b) || byId(a, b);
+const linePlace = item => item.queuePlace?.place ?? Number.MAX_SAFE_INTEGER;
+const laneOrder = lane => newestFirstLane(lane) ? newestFirst : (a, b) => linePlace(a) - linePlace(b) || urgentFirst(a, b) || byId(a, b);
 const spansStates = lane => lane === 'open' || lane === 'closed';
 const laneEmpty = {
   awaiting_review: ['pull-request', 'No pull requests wait for your review', 'When the agents finish a Work Item, its pull request shows up here.', 'neutral'],
@@ -448,6 +450,9 @@ function verdictChip(fact, item, pullRequestNumber) {
 function laneHint(item, context) {
   if (item.state === 'awaiting_review' && context.lane === 'awaiting_review') return reviewChip(item, context.reviewFacts);
   if (item.state === 'queued' && item.nextEligibleAt && Date.parse(item.nextEligibleAt) > Date.now()) return ui.chip({ label: 'Retrying later', icon: 'clock', title: `Retrying after ${dateTime(item.nextEligibleAt)}` });
+  if (blockerNames(item)) return ui.chip({ label: `Waits for ${blockerNames(item)}`, icon: 'clock', title: blockedSentence(item) });
+  if (budgetSentence(item)) return ui.chip({ label: 'Waiting for budget', tone: 'attention', icon: 'clock', title: budgetSentence(item) });
+  if (placeWord(item)) return ui.chip({ label: placeWord(item), title: placeReason(item) });
   return '';
 }
 
@@ -955,7 +960,7 @@ function reviewBox(detail, model, plan) {
 }
 
 function slowStartNote(detail, now) {
-  const wait = workerWait(detail, now);
+  const wait = othersFirst(detail.item) ? null : workerWait(detail, now);
   return wait !== null && wait > slowStartSeconds ? `No worker has picked this up for ${duration(wait)}. ${slowStartAdvice()}` : '';
 }
 
@@ -1037,7 +1042,7 @@ function statusBox(detail, model) {
     const blocked = blockers.length ? `It starts when ${blockers.length === 1 ? 'this task is' : 'these tasks are'} done in ${trackerName(item.provider) || 'the tracker'}:` : '';
     const later = item.nextEligibleAt && Date.parse(item.nextEligibleAt) > model.now ? `<p>${escape('Ploeg retries it after')} ${ui.timeAt(item.nextEligibleAt)} ${escape('(infrastructure backoff).')}</p>` : '';
     const infra = amount(item.infraFailures) && item.infraFailures > 0 ? `<p>${escape(`${plural(item.infraFailures, 'infrastructure failure')} so far. These do not count against the agent’s attempts.`)}</p>` : '';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : blocked || `It starts when a worker of the Team is free.${heldByTracker(item) ? ' The tracker sets its priority.' : ''}`)}</p>${blockerList(blockers)}${later}${infra}</div>${whatYouCanDo(`<p>${escape(blocked ? 'Nothing is needed now. To start it sooner, remove the dependency in the tracker; Ploeg reads it again within a few minutes.' : `${slow || 'Nothing is needed now.'}${heldByTracker(item) ? ' To change its priority, change it in the tracker; Unfold never re-ranks work.' : ''}`)}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite), correct: correctButton(detail, viewerOf(model), { size: 'md', busy: Boolean(model.writeBusy) }) })}`;
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(item.state === 'ingested' ? 'Ploeg recorded the task and has not queued it yet.' : blocked || (placeWord(item) ? `${placeWord(item)}.` : `It starts when a worker of the Team is free.${heldByTracker(item) ? ' The tracker sets its priority.' : ''}`))}${blocked ? '' : placeReason(item, workItemLink) ? ` ${placeReason(item, workItemLink)}` : ''}</p>${blockerList(blockers)}${later}${infra}</div>${whatYouCanDo(`<p>${escape(blocked ? 'Nothing is needed now. To start it sooner, remove the dependency in the tracker; Ploeg reads it again within a few minutes.' : `${slow || 'Nothing is needed now.'}${placeWord(item) ? ` ${placeAdvice(item)}` : heldByTracker(item) ? ' To change its priority, change it in the tracker; Unfold never re-ranks work.' : ''}`.trim())}</p>`)}${noteAction(item, { canWrite: Boolean(model.canWrite), correct: correctButton(detail, viewerOf(model), { size: 'md', busy: Boolean(model.writeBusy) }) })}`;
     return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Waiting for another task' : 'Waiting to start', icon: blocked ? 'clock' : 'circle-dashed', tone: slow ? 'attention' : '', level: 3, body });
   }
   if (item.state === 'done' && displayState(item, detail.events) === 'rejected') {
@@ -1686,7 +1691,7 @@ function statusHeadline(detail, reason, plan) {
   if (behind) return `Waiting for the ${behind.role}${waiting[0].round ? ` · Round ${waiting[0].round}` : ''}`;
   if (waiting.length) return `Waiting for a worker · ${waiting[0].role || 'Agent'}${waiting[0].round ? ` in Round ${waiting[0].round}` : ''}`;
   if (betweenRuns(detail)) return 'Between Runs';
-  return state.heading || state.label;
+  return [state.heading || state.label, placeWord(item)].filter(Boolean).join(' · ');
 }
 
 const reportedCost = runs => runs.reduce((total, run) => total + (run.costStatus !== 'unknown' && amount(run.usage?.costUsd) ? run.usage.costUsd : 0), 0);
