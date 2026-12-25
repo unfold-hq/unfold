@@ -7,23 +7,43 @@ const day = value => namedDate(`${value}T12:00:00`);
 const bounds = ({ perDay, budgetUsd, until }) => `at most ${plural(perDay, 'job')} a day, each at most ${money(budgetUsd)} for one attempt, up to and including ${day(until)}`;
 const stop = (permission, label) => button({ label: 'Stop', size: 'sm', variant: 'danger-ghost', action: 'start-permission-end', ariaLabel: label, data: { permission: permission.id, person: permission.mine ? '' : permission.person } });
 
-function ownPermission(permission) {
-  return `<p>Yours start work here without asking: ${escape(bounds(permission))}.</p><p class="meta">${escape(`${permission.startedToday} of ${permission.perDay} started today.`)}</p><div class="project-actions">${button({ label: 'Change', size: 'sm', action: 'start-permission-edit' })}${stop(permission, 'Stop your AI clients from starting work here without asking')}</div>`;
+/**
+ * Whether the person hears about work their AI clients start: `yes` when a channel sends them notices about it, `no`
+ * when they could turn that on, and null when this Unfold sends none or it is not known.
+ * @param {object|null} notices `GET /api/me/notifications`.
+ * @returns {'yes'|'no'|null}
+ */
+export function hearsBack(notices) {
+  if (!notices?.enabled || notices.demo) return null;
+  const available = (notices.channels ?? []).filter(channel => channel.available).map(channel => channel.id);
+  if (!available.length) return null;
+  const { channels = [], handedOff } = notices.preferences ?? {};
+  return handedOff !== false && channels.some(channel => available.includes(channel)) ? 'yes' : 'no';
+}
+
+const heard = {
+  yes: '<p class="meta">You get a notice when their work needs you or its pull request is ready.</p>',
+  no: '<p class="meta">Their work shows on Now, but nothing tells you when it needs you. <a href="#settings/notifications">Turn on notifications</a></p>',
+};
+
+function ownPermission(permission, hears) {
+  return `<p>Yours start work here without asking: ${escape(bounds(permission))}.</p><p class="meta">${escape(`${permission.startedToday} of ${permission.perDay} started today.`)}</p>${heard[hears] ?? '<p class="meta">Their work shows on Now under Handed off by you.</p>'}<div class="project-actions">${button({ label: 'Change', size: 'sm', action: 'start-permission-edit' })}${stop(permission, 'Stop your AI clients from starting work here without asking')}</div>`;
 }
 
 const otherPermission = permission => `<li><span>${escape(`${permission.person}: ${bounds(permission)}.`)}</span>${permission.mayEnd ? stop(permission, `Stop the AI clients of ${permission.person} from starting work here without asking`) : ''}</li>`;
 
 /**
  * The card beside a project that says whether AI clients start work there without asking, for the person and for
- * colleagues, with how to allow, change and stop it. Empty where this Unfold serves no AI client over HTTPS.
+ * colleagues, with whether the person hears about that work and how to allow, change and stop it. Empty where this
+ * Unfold serves no AI client over HTTPS. `notices` is `GET /api/me/notifications`, or null while it is not read.
  */
-export function permissionCard({ permissions, mayEdit }) {
+export function permissionCard({ permissions, mayEdit, notices = null }) {
   if (!permissions) return '';
   const own = permissions.find(permission => permission.mine);
   const others = permissions.filter(permission => !permission.mine);
   if (!mayEdit && !others.length) return '';
   const offer = mayEdit ? `<p class="meta">An AI client you connect to Unfold, such as Claude, asks you to confirm each job it starts here.</p>${button({ label: 'Start without asking', size: 'sm', action: 'start-permission-edit' })}` : '';
-  return card({ id: 'project-permissions', title: 'AI clients', body: `${own ? ownPermission(own) : offer}${others.length ? `<ul class="project-permissions">${others.map(otherPermission).join('')}</ul>` : ''}` });
+  return card({ id: 'project-permissions', title: 'AI clients', body: `${own ? ownPermission(own, hearsBack(notices)) : offer}${others.length ? `<ul class="project-permissions">${others.map(otherPermission).join('')}</ul>` : ''}` });
 }
 
 /**

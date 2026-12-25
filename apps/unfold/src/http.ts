@@ -31,6 +31,7 @@ import { isLinkProvider, type Links } from './links.ts';
 import type { Oidc, OidcIdentity } from './oidc.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ConnectionWatch } from './broken-connections.ts';
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
@@ -359,6 +360,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       catch (error) { return ploegProbeFailure(error); }
     },
     tickets: user => ploeg.ticketStarts(user),
+    brokenConnections: async user => (await connectionWatch.read(user)).broken.map(entry => onboarding.manages(user) ? entry : { ...entry, href: null }),
     ...(cards ? { cards: () => importStatusLine(cards.status().import) } : {}),
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
   });
@@ -425,7 +427,9 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const maintainers = new RepositoryMaintainers({ links, forges: [github, gitlab] });
   const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
   const claudeRoutines = new ClaudeRoutines({ ploeg, steps: onboarding, store });
-  onboarding.useTools(user => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]));
+  const screenTools = (user: User) => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]);
+  onboarding.useTools(screenTools);
+  const connectionWatch = new ConnectionWatch(screenTools);
   onboarding.useStepLines((manage, context) => ({ ...clickup.lines(manage), ...gitlab.lines(github.lines(manage, context), manage), 'connect-claude': claudeRoutines.line(context.user) }));
   const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof, enabled: (flag, tenant = defaultTenant) => flags.getBooleanValue(flag, false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }) });
   if (oidc) oidc.provisioned = person => lifecycle.tenantProvisioned(person);
@@ -454,7 +458,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     expectations: pinnedExpectations,
   });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), ...(config.ploeg && !ploeg.isDemo ? { ploeg } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), ...(config.ploeg && !ploeg.isDemo ? { ploeg, connections: { manages: user => onboarding.manages(user), read: user => connectionWatch.read(user) }, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   notifications.start();
   const traceComments = config.ploeg && !ploeg.isDemo ? new AgentTraceComments(ploeg, linked.store, { jobs, enabled: team => flags.getBooleanValue('linked.trace-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
   const signOffs = config.ploeg && !ploeg.isDemo ? new ClientSignOffs(ploeg, new ClientSignOffStore(store.db), { jobs, enabled: team => flags.getBooleanValue('client.sign-off', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }), commentEnabled: team => flags.getBooleanValue('client.sign-off-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
@@ -1194,7 +1198,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (path === '/api/handoffs') {
           if (method !== 'GET') fault(405, 'method', 'List your hand-offs with GET.');
           const limit = Number(url.searchParams.get('limit') ?? '') || 20;
-          const sources = { records: (userId: string, count: number) => store.actionRecords({ userId, outcome: 'done', handOffs: true, limit: count }), ploeg, tenants, demo: config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true) };
+          const sources = { records: (userId: string, count: number) => store.actionRecords({ userId, outcome: 'done', handOffs: true, limit: count }), ploeg, tenants, projects: projectDesk, demo: config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true) };
           return json(res, 200, sanitize(await listHandOffs(sources, user, limit, url.searchParams.get('refresh') === '1')));
         }
         if (path === '/api/actions/filters') {
@@ -1656,7 +1660,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         return fault(404, 'not_found', 'The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
       }
-      const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/now.js': 'now.js', '/handoff.js': 'handoff.js', '/start.js': 'start.js', '/ploeg.js': 'ploeg.js', '/ploeg-activity.js': 'ploeg-activity.js', '/take-on.js': 'take-on.js', '/run-transcript.js': 'run-transcript.js', '/run-log-view.js': 'run-log-view.js', '/console-view.js': 'console-view.js', '/blackboard-view.js': 'blackboard-view.js', '/delivery.js': 'delivery.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/teams.js': 'teams.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
+      const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/now.js': 'now.js', '/handoff.js': 'handoff.js', '/start.js': 'start.js', '/ploeg.js': 'ploeg.js', '/ploeg-activity.js': 'ploeg-activity.js', '/take-on.js': 'take-on.js', '/help.js': 'help.js', '/practice.js': 'practice.js', '/run-transcript.js': 'run-transcript.js', '/run-log-view.js': 'run-log-view.js', '/console-view.js': 'console-view.js', '/blackboard-view.js': 'blackboard-view.js', '/delivery.js': 'delivery.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/teams.js': 'teams.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
       const file = assets[path] ?? (browserModule.test(path) ? path.slice(1) : undefined);
       if (method !== 'GET' || !file) return fault(404, 'not_found', 'Unfold has no page at this address. Open Unfold from its start page.');
       await staticFiles.serve(req, res, file, Boolean(assets[path]));
@@ -1687,7 +1691,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       const user = auth.user(req);
       if (!user || res.statusCode === 401) return;
       const { action, target } = describeAction(method, path);
-      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target, inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome: outcomeOf(res.statusCode) }); }
+      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target: target ?? context.target ?? null, inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome: outcomeOf(res.statusCode) }); }
       catch (error) { console.error(JSON.stringify({ level: 'error', event: 'action_record.failed', action, message: String((error as Error).message).slice(0, 300) })); }
     });
     void actionContext.run(context, () => handle(req, res));

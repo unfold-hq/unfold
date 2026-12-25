@@ -13,7 +13,7 @@ import { parseHash, redirect } from '../core/route.js';
 import { attention, installAttention } from '../core/attention.js';
 import { chrome, showsSessions, closeTransientChrome } from '../shell.js';
 import { canStartWork } from './start-work.js';
-import { guideContext } from './guides.js';
+import { guideContext } from './walk.js';
 import { guideQuestion, guidesFor } from '../core/guides.js';
 
 /** The localStorage key of the recently opened Work Items and sessions, newest first, stored per user. */
@@ -402,7 +402,8 @@ export function paletteEntries(context) {
   entries.push({ id: 'single-keys', group: 'commands', label: context.singleKeys ? 'Turn off single-key shortcuts' : 'Turn on single-key shortcuts', keywords: 'keyboard shortcuts speech accessibility keys', icon: 'keyboard', run: 'single-keys', restore: true });
   entries.push({ id: 'copy-link', group: 'commands', label: 'Copy link to this page', keywords: 'share url address clipboard', icon: 'copy', run: 'copy-link', restore: true });
   if (!context.demo) entries.push({ id: 'sign-out', group: 'commands', primary: true, label: 'Sign out', keywords: 'log out logout leave', icon: 'logout', action: 'logout' });
-  for (const guide of context.guides ?? []) entries.push({ id: `guide-${guide.id}`, group: 'guides', label: guideQuestion(guide), keywords: guide.keywords, icon: 'help-circle', hash: `guides/${guide.id}`, run: 'go' });
+  for (const guide of context.guides ?? []) entries.push({ id: `guide-${guide.id}`, group: 'guides', label: guideQuestion(guide), keywords: guide.keywords, icon: 'help-circle', action: 'help-open', value: guide.id });
+  entries.push({ id: 'practice', group: 'commands', label: 'Practice with a made-up task', keywords: 'tutorial tour learn try start help oefenen uitleg', icon: 'play', hash: 'practice', run: 'go' });
   for (const item of items) entries.push(workItemEntry(item, { id: `item-${item.id}`, group: 'items', boost: recentIds.has(`work:${item.id}`) ? 6 : 0 }));
   if (context.sessionsShown) {
     for (const session of sessions) {

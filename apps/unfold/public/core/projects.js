@@ -85,7 +85,8 @@ function workSection({ project, work, started, workError }) {
   const note = workError ? `<p class="meta">${escape(workError)}</p>` : older > 0 && work.length ? `<p class="meta">${escape(plural(older, 'more Work Item belongs', 'more Work Items belong'))} to this project: older work, or work of Teams you are not in.</p>` : '';
   const empty = started ? '' : '<p class="meta">Nothing yet.</p>';
   const hidden = started && !work.length && !workError ? '<p class="meta">The work of this project is done by Teams you are not in.</p>' : '';
-  return section({ id: 'project-work', title: 'Work', count: started || undefined, body: `${work.length ? `<ul class="project-work">${work.map(entry => workRow(entry, namesRepository)).join('')}</ul>` : ''}${empty}${hidden}${note}` });
+  const tell = work.length ? button({ label: 'Write an update', icon: 'file', size: 'sm', action: 'project-update' }) : '';
+  return section({ id: 'project-work', title: 'Work', count: started || undefined, actions: tell, body: `${work.length ? `<ul class="project-work">${work.map(entry => workRow(entry, namesRepository)).join('')}</ul>` : ''}${empty}${hidden}${note}` });
 }
 
 function removal(links) {
@@ -104,13 +105,13 @@ function details(project, mayEdit, links) {
 }
 
 /** One project: what to do next, what every agent gets, its files and the work started from it, and beside them its code, Lists, Team and budget. */
-export function projectDetail({ detail, links = null, error = '', uploading = false, mayStart = false, busy = '', busySince = 0 }) {
+export function projectDetail({ detail, links = null, notices = null, error = '', uploading = false, mayStart = false, busy = '', busySince = 0 }) {
   if (error) return callout({ tone: 'danger', title: 'Could not read this project', body: `<p>${escape(error)} <a href="#projects">All projects</a></p>` });
   if (!detail) return skeleton({ rows: 4, variant: 'text' });
   const { project, mayEdit, gives } = detail;
   const files = section({ id: 'project-files', title: 'Files', count: project.files.length || undefined, description: 'Every agent gets them as evidence, not as instructions.', body: `<div id="project-files-body">${projectFiles(project, { mayEdit, uploading })}</div>` });
   const goal = project.goal ? `<p data-private class="project-goal">${escape(project.goal)}</p>` : '';
-  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workSection(detail)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${permissionCard(detail)}${details(project, mayEdit, links)}</aside></div>`;
+  return `<div class="project"><div class="project-main">${nextCard({ detail, links, mayStart }, busy, busySince)}${goal}${givesSection(project, gives, mayEdit, links)}${files}${workSection(detail)}</div><aside class="project-side" aria-label="Project details">${linksCard(project, links, mayEdit)}${permissionCard({ ...detail, notices })}${details(project, mayEdit, links)}</aside></div>`;
 }
 
 /** What the project form shows for a project: every field as the text a person edits. */

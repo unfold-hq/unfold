@@ -1,17 +1,22 @@
 import { guidesFor } from '../../public/core/guides.js';
 
-const demoOperator = { demo: true, acts: true, starts: true, tracker: '', handOver: 'button' };
+const demoOperator = { demo: true, acts: true, starts: true, hasTasks: true, tracker: '', handOver: 'button' };
 
-/** How do I…: the page with every guide, a guide opened by its address, every step of every guide finding what it points at in the demo and keeping it clear of the panel, the tour on a phone, the panel following the person to the next page, surviving a reload and closing with Escape, and the tour offered on a first visit. */
+/** Help: the panel beside a page with that page's own questions, a search in English and Dutch, a question without an answer that becomes a report, an answer that presses the button on the page, the page with every question, every step of every walk finding what it points at in the demo and keeping it clear of the panel, the walk surviving a reload and closing with Escape, the practice round caught and not caught, on a phone too, and the one offer to somebody whose first page is a Work Item. */
 export async function run({ page, app, assert, screenshot }) {
   const url = hash => `http://127.0.0.1:${app.server.address().port}/#${hash}`;
-  const panel = page.locator('#guide');
+  const help = page.locator('#help');
+  const helpButton = page.locator('[data-help-button]').first();
+  const walk = page.locator('#guide');
   const target = page.locator('[data-guide-target]');
-  const next = panel.locator('#guide-next');
-  const show = async id => {
-    await page.evaluate(hash => { location.hash = hash; }, `guides/${id}`);
-    await page.locator(`#how-${id}[open]`).getByRole('button', { name: /^Show me how to / }).click();
-    await panel.waitFor();
+  const next = walk.locator('#guide-next');
+  const goTo = hash => page.evaluate(address => { location.hash = address; }, hash);
+  const focused = () => page.evaluate(() => document.activeElement?.id);
+  const fits = async where => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${where} is wider than the screen`);
+  const startWalk = async id => {
+    await goTo(`guides/${id}`);
+    await page.locator(`#how-${id}[open]`).getByRole('button', { name: /^Show me where to / }).click();
+    await walk.waitFor();
   };
   const pointing = () => page.evaluate(() => {
     const rings = [...document.querySelectorAll('[data-guide-target]')].map(element => element.getBoundingClientRect());
@@ -33,73 +38,161 @@ export async function run({ page, app, assert, screenshot }) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(url('now'));
   await page.locator('.boot-curtain').waitFor({ state: 'detached' });
-  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'How do I…', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: 'How do I…', exact: true }).waitFor();
+  await page.locator('.now-group').first().waitFor();
+  await helpButton.click();
+  await help.getByRole('heading', { name: 'Help', exact: true }).waitFor();
+  assert.equal(await focused(), 'help-search', 'somebody who opens Help can type at once');
+  assert.equal(await helpButton.getAttribute('aria-expanded'), 'true');
+  await help.locator('#help-answer[open]').getByRole('link', { name: /^Answer: / }).first().waitFor();
+  assert.equal(await help.locator('.help-entry').count(), 3, 'three questions, not a manual');
+  await screenshot('help-now');
+
+  const search = help.locator('#help-search');
+  await search.fill('hoe stop ik');
+  await help.locator('#help-stop[open]').waitFor();
+  await search.fill('approve');
+  await help.locator('#help-review[open]').waitFor();
+  await search.fill('chocolate cake');
+  await help.getByText('There is no answer for “chocolate cake” yet.', { exact: true }).waitFor();
+  await help.getByRole('button', { name: 'Ask for it', exact: true }).click();
+  const report = page.getByRole('dialog');
+  await report.waitFor();
+  assert(await report.locator('input, textarea').evaluateAll(fields => fields.some(field => field.value.includes('chocolate cake'))), 'the question goes along with the report');
+  await page.keyboard.press('Escape');
+  await report.waitFor({ state: 'hidden' });
+
+  await helpButton.click();
+  await help.waitFor();
+  await page.keyboard.press('Escape');
+  await help.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-help-button')), true, 'closing Help gives the focus back');
+
+  await goTo('work/111');
+  await page.locator('#work-decision').waitFor();
+  await helpButton.click();
+  await help.getByText('About this Work Item', { exact: true }).waitFor();
+  await help.locator('#help-answer[open]').getByText(/^The agent asks: “/).waitFor();
+  await screenshot('help-work-item');
+  await help.locator('#help-answer').getByRole('button', { name: 'Answer', exact: true }).click();
+  await help.waitFor({ state: 'hidden' });
+  await page.locator('#work-answer-text-0').waitFor();
+  await page.keyboard.press('Escape');
+
+  await goTo('guides');
+  await page.getByRole('heading', { level: 1, name: 'Help', exact: true }).waitFor();
   const guides = guidesFor(demoOperator).flatMap(group => group.guides);
-  assert.equal(await page.locator('.guide-entry').count(), guides.length, 'the page shows every guide of a demo operator');
-  assert.equal(await page.locator('.guide-entry[open]').count(), 0);
+  const entries = page.locator('#guides-body .help-entry');
+  assert.equal(await entries.count(), guides.length, 'the page shows every question a demo operator can have');
+  assert.equal(await page.locator('#guides-body .help-entry[open]').count(), 0);
   await screenshot('guides');
+  await page.locator('#guides-search').fill('kosten');
+  await page.waitForFunction(() => document.querySelectorAll('#guides-body .help-entry').length === 1);
+  await page.locator('#guides-body #how-costs').waitFor();
 
   for (const guide of guides) {
-    await show(guide.id);
+    await startWalk(guide.id);
     for (const index of guide.steps.keys()) {
       const where = `${guide.id}, step ${index + 1}`;
       await pointsClearly(where);
-      if (guide.steps.length > 1) assert.equal(await panel.locator('#guide-count').textContent(), `Step ${index + 1} of ${guide.steps.length}`);
+      if (guide.steps.length > 1) assert.equal(await walk.locator('#guide-count').textContent(), `Step ${index + 1} of ${guide.steps.length}`);
       if (guide.id === 'answer') await screenshot(`guides-answer-${index + 1}`);
       assert.equal(await next.textContent(), index === guide.steps.length - 1 ? 'Done' : 'Next');
       await next.click();
     }
-    await panel.waitFor({ state: 'hidden' });
+    await walk.waitFor({ state: 'hidden' });
     assert.equal(await target.count(), 0, `${guide.id} takes its ring with it`);
   }
 
-  await show('review');
+  await startWalk('review');
   await target.waitFor();
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'guide', 'the panel takes the focus, so a screen reader reads it');
+  assert.equal(await focused(), 'guide', 'the panel takes the focus, so a screen reader reads it');
   await target.locator('a[href^="#work/"]').first().click();
-  await panel.getByText('Step 2 of 3', { exact: true }).waitFor();
+  await walk.getByText('Step 2 of 3', { exact: true }).waitFor();
   await page.locator('#work-status[data-guide-target]').waitFor();
   await page.reload();
-  await panel.getByText('Step 2 of 3', { exact: true }).waitFor();
+  await walk.getByText('Step 2 of 3', { exact: true }).waitFor();
   await page.locator('#work-status[data-guide-target]').waitFor();
-  await page.evaluate(() => { location.hash = 'runs'; });
-  await panel.getByText('You see this when you open a Work Item.', { exact: true }).waitFor();
+  await goTo('runs');
+  await walk.getByText('You see this when you open a Work Item.', { exact: true }).waitFor();
   await page.reload();
-  await panel.getByText('Step 2 of 3', { exact: true }).waitFor();
+  await walk.getByText('Step 2 of 3', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => location.hash), '#runs', 'a reload leaves the person on the page they opened');
-  await panel.getByRole('button', { name: 'Back', exact: true }).click();
+  await walk.getByRole('button', { name: 'Back', exact: true }).click();
   await page.locator('.now-group[data-group="review"][data-guide-target]').waitFor();
-  await panel.getByRole('button', { name: 'Next', exact: true }).focus();
+  await walk.getByRole('button', { name: 'Next', exact: true }).focus();
   await page.keyboard.press('Enter');
   await page.locator('#work-status[data-guide-target]').waitFor();
   await page.waitForFunction(() => document.activeElement?.id === 'guide-next', undefined, { timeout: 4000 });
   await page.keyboard.press('Escape');
-  await panel.waitFor({ state: 'hidden' });
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'main', 'closing gives the focus back to the page');
+  await walk.waitFor({ state: 'hidden' });
+  assert.equal(await focused(), 'main', 'closing gives the focus back to the page');
   await page.reload();
   await page.locator('#work-status').waitFor();
-  assert(await panel.isHidden(), 'a closed guide stays closed');
+  assert(await walk.isHidden(), 'a closed walk stays closed');
+
+  const practice = async ({ answer, sendBack, name }) => {
+    const button = label => page.getByRole('button', { name: label, exact: true });
+    await button('Hand to an agent').click();
+    await button(answer).click();
+    await button('Merge').waitFor();
+    await page.getByText('3 of 3 tests pass', { exact: true }).waitFor();
+    await fits(`the result of ${name}`);
+    if (sendBack) {
+      await button('Send back').click();
+      await button('The discount is wrong').click();
+      await page.getByText(/^The discount is right/).waitFor();
+      await button('Leave free shipping as it was').click();
+      await page.getByText('4 of 4 tests pass', { exact: true }).waitFor();
+    }
+    await button('Merge').click();
+    await page.getByRole('heading', { name: sendBack ? 'You caught it' : 'Merged, with one surprise', exact: true }).waitFor();
+    await fits(`the end of ${name}`);
+  };
+  await goTo('practice');
+  await practice({ answer: 'No, only full-price products', sendBack: true, name: 'a round that catches it' });
+  await screenshot('practice-caught');
+  await page.getByRole('button', { name: 'Practice again', exact: true }).click();
+  await practice({ answer: 'Yes, every product', sendBack: false, name: 'a round that misses it' });
+  await page.getByRole('button', { name: 'Look at the change again', exact: true }).click();
+  await page.getByRole('button', { name: 'Send back', exact: true }).waitFor();
+
+  const arriveFirstTime = async hash => {
+    await page.evaluate(address => {
+      const saved = JSON.parse(localStorage.getItem('unfold.prefs') || '{}');
+      delete saved.lastVisit;
+      localStorage.setItem('unfold.prefs', JSON.stringify(saved));
+      localStorage.removeItem('unfold.help');
+      sessionStorage.clear();
+      history.replaceState(null, '', `#${address}`);
+    }, hash);
+    await page.reload();
+  };
+  const offer = page.locator('#help-offer');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await show('tour');
-  for (let step = 1; step <= 6; step += 1) {
-    await panel.getByText(`Step ${step} of 6`, { exact: true }).waitFor();
-    if (step === 2) await panel.getByText('The demo runs no agents, so it has no Hand to button.', { exact: true }).waitFor();
-    else await pointsClearly(`on a phone, step ${step} of the tour`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `step ${step} of the tour overflows at 390px`);
-    if (step === 4) await screenshot('guides-tour-390');
-    await next.click();
-  }
-  await panel.waitFor({ state: 'hidden' });
+  await goTo('guides');
+  await page.getByRole('heading', { level: 1, name: 'Help', exact: true }).waitFor();
+  await fits('the Help page on a phone');
+  await arriveFirstTime('work/111');
+  await offer.getByRole('button', { name: 'Show me', exact: true }).waitFor();
+  await screenshot('help-offer-390');
+  await offer.getByRole('button', { name: 'Show me', exact: true }).click();
+  await help.locator('#help-answer[open]').waitFor();
+  await fits('Help on a phone');
+  assert.equal(await focused(), 'help', 'on a phone the keyboard stays away until somebody wants to type');
+  await screenshot('help-390');
+  await help.getByRole('link', { name: 'Practice', exact: true }).click();
+  await help.waitFor({ state: 'hidden' });
+  await practice({ answer: 'No, only full-price products', sendBack: true, name: 'practice on a phone' });
+  await goTo('work/111');
+  await page.reload();
+  await page.locator('#work-decision').waitFor();
+  assert(await offer.isHidden(), 'the offer comes once');
 
   await page.setViewportSize({ width: 1440, height: 1040 });
-  await page.goto(url('guides'));
-  await page.evaluate(() => { const saved = JSON.parse(localStorage.getItem('unfold.prefs') || '{}'); delete saved.lastVisit; localStorage.setItem('unfold.prefs', JSON.stringify(saved)); sessionStorage.removeItem('unfold.nowSince'); history.replaceState(null, '', '#now'); });
-  await page.reload();
-  await page.getByRole('button', { name: 'Show me around', exact: true }).click();
-  await panel.getByText('Step 1 of 6', { exact: true }).waitFor();
-  await page.locator('.tasks-list-card[data-guide-target]').waitFor();
-  await panel.getByRole('button', { name: 'Close this guide', exact: true }).click();
-  await panel.waitFor({ state: 'hidden' });
+  await goTo('guides');
+  await arriveFirstTime('now');
+  await page.getByRole('link', { name: 'Try it', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Practice', exact: true }).waitFor();
+  assert(await offer.isHidden(), 'one welcome is enough');
 }

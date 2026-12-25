@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { actionContext, confirmedEarlier } from './action-records.ts';
+import { actionContext, confirmedEarlier, startedWorkItem } from './action-records.ts';
 import type { ProjectDesk, SentFiles, StartProject } from './client-projects.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import { LinkedSessionError } from './linked-sessions.ts';
@@ -67,6 +67,12 @@ export class StartWork {
    * and its files; `projectRevision` must still be the project the person saw.
    */
   async start(user: User, input: Record<string, unknown>): Promise<StartedWorkItem> {
+    const started = await this.admit(user, input);
+    startedWorkItem(started.workItem.id);
+    return started;
+  }
+
+  private async admit(user: User, input: Record<string, unknown>): Promise<StartedWorkItem> {
     this.refuseViewer(user);
     const { scope = 'browser', confirmation = null } = actionContext.getStore() ?? {};
     const permission = scope === 'mcp' && !confirmation ? this.permitted(user, input) : undefined;

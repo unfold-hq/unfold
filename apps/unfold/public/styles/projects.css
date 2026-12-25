@@ -146,6 +146,12 @@
   gap: var(--space-1) var(--space-3);
 }
 
+.project-update-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+
 .project-form :is(input, select, textarea) {
   width: 100%;
 }
