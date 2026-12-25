@@ -765,7 +765,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  reports: { type: array, items: { type: object } }
+                  reports: { type: array, items: { type: object }, description: 'With `route`, the page a report is about, and `screenshot`, whether Unfold still holds its marked-up picture.' }
                   updates: { type: integer }
                   desk:
                     type: object
@@ -904,12 +904,13 @@ paths:
                       expected: { type: string }
                       page:
                         type: object
-                        description: 'Where the person was, and what their first mark points at.'
+                        description: 'Where the person was, and what their marks point at.'
+                        required: [marked]
                         properties:
                           route: { type: string }
                           link: { type: string }
                           workItemId: { type: integer }
-                          pointedAt: { type: string }
+                          marked: { type: array, maxItems: 20, items: { type: string }, description: 'One line for each mark. With two or more, a line starts with the number the mark has in the screenshot.' }
                       screenshot: { type: [string, 'null'], description: 'The PNG with the marks drawn on it, in base64.' }
                       console: { type: array, items: { type: object } }
                       requests: { type: array, items: { type: object } }
@@ -10518,7 +10519,7 @@ components:
         mine: { type: boolean }
         happened: { type: string }
         expected: { type: string }
-        page: { type: object, properties: { route: { type: string }, workItemId: { type: integer }, pointedAt: { type: string } } }
+        page: { type: object, properties: { route: { type: string }, workItemId: { type: integer }, marked: { type: array, items: { type: string } } } }
         screenshot: { type: boolean }
         stage: { type: string }
         words: { type: string, description: 'Where the report stands, as people read it.' }

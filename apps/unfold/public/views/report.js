@@ -7,7 +7,9 @@ import { browserName, buffers, captureScreen, privateRegions, rememberRequest } 
 import { applyReports, filing, markReportsSeen, refreshReports } from '../core/report-follow.js';
 import { claudeCodePrompt, stageLooks, workBrief, workPicture } from '../core/report-looks.js';
 import { api, uploadRefusal } from '../core/api.js';
-import { createAnnotation, markAround, markFrom, pngWithin, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
+import { createAnnotation, markAround, markFrom, numberedMarks, pngWithin, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
+import { hasMarkLines, withMarkLines, withoutEmptyMarkLines, withoutMarkNumber } from '../core/mark-lines.js';
+import { screenshotUrl } from '../core/report-desk.js';
 import { screenFields } from '../core/insight.js';
 import { parseHash } from '../core/route.js';
 import { followingPreferences, pushOffer, reportOfferMarkup } from '../core/push-offer.js';
@@ -38,29 +40,39 @@ const draftDays = 7;
 const pickable = 'a,button,input,select,textarea,summary,label,img,svg,canvas,h1,h2,h3,h4,p,li,tr,td,th,dt,dd,pre,table,[role],[data-action],[class*="chip"],[class*="badge"],[class*="card"],[class*="stat"],section,article,aside,nav,header,figure';
 const controls = 'a,button,summary,label,input,select,textarea,[role="button"],[role="tab"],[role="link"],[role="checkbox"],[data-action]';
 const roleNames = { a: 'link', button: 'button', input: 'field', select: 'menu', textarea: 'field', summary: 'disclosure', label: 'label', img: 'image', svg: 'icon', canvas: 'canvas', h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', p: 'text', li: 'list item', tr: 'row', td: 'cell', th: 'column header', dt: 'term', dd: 'value', pre: 'code', table: 'table', section: 'section', article: 'article', aside: 'panel', nav: 'navigation', header: 'header', figure: 'figure', div: 'part', span: 'part' };
+const parts = new Set(['section', 'article', 'aside', 'header', 'figure', 'li', 'div']);
+const headings = 'h1,h2,h3,h4';
 const similarDelayMs = 600;
 let current = null;
 let similarTimer = null;
 
 /**
  * A suggested title: the page's name and the first sentence of what happened, which the person can change. Something
- * missing or a confusing screen says so first. Without a page, for a picture of another app, it is only the sentence.
+ * missing or a confusing screen says so first, and the number of a mark is left out. Without a page, for a picture of another app, it is only the sentence.
  * @param {string} page
  * @param {string} happened
  * @param {keyof typeof kinds} [kind]
  */
 export function suggestTitle(page, happened, kind = 'broken') {
-  const first = happened.trim().split(/(?<=[.!?])\s|\n/)[0].slice(0, 100);
+  const first = withoutMarkNumber(withoutEmptyMarkLines(happened)).split(/(?<=[.!?])\s|\n/)[0].slice(0, 100);
   if (!first) return '';
   if (!page) return first.replace(/[.:]+$/, '');
   return kind === 'idea' ? `Missing on ${page}: ${first}` : kind === 'confusing' ? `Confusing on ${page}: ${first}` : `${page}: ${first}`;
 }
 
+const forScreenReaders = '.sr-only,.app-visually-hidden';
+
+/** The words somebody sees in an element, or those only a screen reader says when it shows none. */
 function words(element) {
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  const parts = [];
-  for (let node = walker.nextNode(); node && parts.length < 40; node = walker.nextNode()) if (node.data.trim()) parts.push(node.data.trim());
-  return parts.join(' ');
+  const seen = [];
+  const spoken = [];
+  for (let node = walker.nextNode(); node && seen.length < 40; node = walker.nextNode()) {
+    const said = node.data.trim();
+    if (!said || node.parentElement.closest('[hidden]')) continue;
+    (node.parentElement.closest(forScreenReaders) ? spoken : seen).push(said);
+  }
+  return (seen.length ? seen : spoken).join(' ');
 }
 
 function squish(value, max) {
@@ -77,12 +89,26 @@ export function describeElement(element) {
   const tag = element.tagName.toLowerCase();
   const role = element.getAttribute('role') || roleNames[tag] || tag;
   const hidden = Boolean(element.closest('[data-private]'));
-  const labelled = element.getAttribute('aria-labelledby')?.split(/\s+/).map(id => element.ownerDocument.getElementById(id)?.textContent ?? '').join(' ');
+  const labelled = element.getAttribute('aria-labelledby')?.split(/\s+/).map(id => element.ownerDocument.getElementById(id)).filter(Boolean).map(words).join(' ');
   const field = /^(input|select|textarea)$/.test(tag) ? element.labels?.[0]?.textContent || element.getAttribute('placeholder') : '';
-  const name = hidden ? '' : squish(element.getAttribute('aria-label') || labelled || field || element.getAttribute('title') || element.getAttribute('alt') || words(element), 60);
+  const headed = parts.has(tag) ? element.querySelector(headings) : null;
+  const name = hidden ? '' : squish(element.getAttribute('aria-label') || labelled || field || element.getAttribute('title') || element.getAttribute('alt') || words(headed ?? element), 60);
   const region = element.parentElement?.closest('section,article,aside,dialog,[role="region"]');
-  const heading = region && !region.closest('[data-private]') ? squish(region.querySelector('h1,h2,h3,h4')?.textContent, 40) : '';
+  const above = region && !region.closest('[data-private]') ? region.querySelector(headings) : null;
+  const heading = above && above !== headed ? squish(words(above), 40) : '';
   return squish(`${role}${name ? ` “${name}”` : ''}${heading && heading !== name ? ` in “${heading}”` : ''}`, 200);
+}
+
+const samples = [[0.5, 0.5], [0.1, 0.2], [0.9, 0.2], [0.1, 0.8], [0.9, 0.8]];
+
+/** Whether the person sees any of an element: a part of the page can be scrolled under the top bar or out of its own frame. */
+function onScreen(element, box, width, height) {
+  const [left, top] = [Math.max(box.left, 0), Math.max(box.top, 0)];
+  const [w, h] = [Math.min(box.right, width) - left, Math.min(box.bottom, height) - top];
+  return samples.some(([x, y]) => {
+    const hit = document.elementFromPoint(left + w * x, top + h * y);
+    return hit && (element.contains(hit) || (hit.contains(element) && getComputedStyle(element).pointerEvents === 'none'));
+  });
 }
 
 function snapshotTargets(exclude) {
@@ -93,7 +119,7 @@ function snapshotTargets(exclude) {
     if (exclude.contains(element) || element.closest('dialog:not([open])')) continue;
     const box = element.getBoundingClientRect();
     if (box.width < 6 || box.height < 6 || box.bottom <= 0 || box.right <= 0 || box.top >= height || box.left >= width) continue;
-    if (box.width * box.height > width * height * 0.5) continue;
+    if (box.width * box.height > width * height * 0.5 || !onScreen(element, box, width, height)) continue;
     found.push({ element, x: box.left, y: box.top, w: box.width, h: box.height });
     if (found.length >= 3000) break;
   }
@@ -183,13 +209,13 @@ function formMarkup(collected, context, draft, left) {
     ${left ? `<p class="report-draft" role="status">${icon('clock')}<span>Your unsent report is back.</span>${button({ label: 'Start over', variant: 'ghost', size: 'xs', action: 'report-discard-draft' })}</p>` : ''}
     <div class="report-kinds">${segmented({ label: 'What kind of report', action: 'report-kind', items: Object.entries(kinds).map(([id, entry]) => ({ id, label: entry.label, icon: entry.glyph, selected: id === current.kind })) })}</div>
     <div class="field"><label class="field-label" for="report-happened" data-report-question>${escape(kind.question)}</label><textarea id="report-happened" name="happened" rows="5" maxlength="4000" required aria-describedby="report-happened-error" placeholder="${escape(`For example: ${kind.example}`)}"></textarea><p class="field-error" id="report-happened-error" data-error-for="report-happened" hidden></p></div>
+    <div class="report-pointed" data-report-pointed hidden></div>
     <div class="report-similar" data-report-similar aria-live="polite" hidden></div>
     <div class="report-expected" data-report-expected${current.kind === 'broken' ? '' : ' hidden'}>
       <button type="button" class="report-reveal" data-action="report-add-expected"${draft?.expected ? ' hidden' : ''}>${icon('plus')}<span>Add what you expected instead</span></button>
       <div class="field" data-report-expected-field${draft?.expected ? '' : ' hidden'}><label class="field-label" for="report-expected">What did you expect instead?</label><textarea id="report-expected" name="expected" rows="3" maxlength="4000"></textarea></div>
     </div>
     <div class="field report-impact" data-report-impact${current.kind === 'broken' ? '' : ' hidden'}><span class="field-label">How much is it in your way? <span class="field-optional">Optional</span></span>${segmented({ label: 'How much is it in your way?', action: 'report-impact', items: Object.entries(impacts).map(([id, label]) => ({ id, label, selected: id === current.impact })) })}</div>
-    <p class="report-pointed" data-report-pointed hidden></p>
     ${includedMarkup(collected, context.workItemId)}
     <div class="report-title-row">
       <span class="field-label" id="report-title-label">Title</span>
@@ -214,10 +240,39 @@ function liftToControl(target) {
   return control && control !== target.element ? current.targets.byElement.get(control) : undefined;
 }
 
+const numbered = () => numberedMarks(current?.annotation?.marks ?? []);
+
 function pointedAt() {
   const marks = current?.annotation?.marks ?? [];
-  const elements = marks.filter(mark => mark.kind !== 'blur' && mark.element).map(mark => mark.element);
-  return [...new Set([...elements, ...marks.filter(mark => mark.kind === 'text').map(mark => `the words “${mark.text}” written on it`)])];
+  const several = numbered();
+  const elements = several.some(mark => mark.element)
+    ? several.map((mark, index) => `${index + 1}. ${mark.element || 'an empty spot'}`)
+    : marks.filter(mark => mark.kind !== 'blur' && mark.element).map(mark => mark.element);
+  return [...elements, ...marks.filter(mark => mark.kind === 'text').map(mark => `the words “${mark.text}” written on it`)];
+}
+
+function pointedMarkup(elements) {
+  if (numbered().length < 2) return elements.length ? `${icon('square')}<span>Marked: ${escape(elements.join('; '))}</span>` : '';
+  const happened = $('#report-happened')?.value ?? '';
+  const write = hasMarkLines(happened, numbered().length) ? '' : button({ label: 'Write a line for each number', icon: 'plus', size: 'xs', action: 'report-mark-lines' });
+  return `${icon('square')}<div class="report-numbered"><p>Your marks have numbers, so you can say what you mean at each.</p>${write}${elements.length ? `<ul>${elements.map(element => `<li>${escape(element)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+
+function showPointed() {
+  const pointed = $('#report-dialog [data-report-pointed]');
+  if (!pointed) return;
+  const markup = pointedMarkup(pointedAt());
+  pointed.hidden = !markup;
+  if (pointed.innerHTML !== markup) pointed.innerHTML = markup;
+}
+
+function writeMarkLines(control) {
+  const field = control.closest('form').elements.happened;
+  const { text, caret } = withMarkLines(field.value, numbered().length);
+  field.value = text;
+  field.focus();
+  field.setSelectionRange(caret, caret);
+  typed(field);
 }
 
 function repaint(extra) {
@@ -229,12 +284,7 @@ function repaint(extra) {
   const marks = annotation.marks.length;
   const summary = $('#report-dialog [data-report-marks]');
   if (summary) summary.textContent = `${marks ? `${marks} ${marks === 1 ? 'mark' : 'marks'}. ` : ''}${hiddenLine()}`;
-  const pointed = $('#report-dialog [data-report-pointed]');
-  const elements = pointedAt();
-  if (pointed) {
-    pointed.hidden = !elements.length;
-    pointed.innerHTML = elements.length ? `${icon('square')}<span>Marked: ${escape(elements.join('; '))}</span>` : '';
-  }
+  showPointed();
 }
 
 function placeText(at) {
@@ -412,7 +462,7 @@ export async function openReport(suggested = null, shared = null) {
   current = {
     tool: 'pen', kind: draft && kinds[draft.kind] ? draft.kind : 'broken', impact: draft && impacts[draft.impact] ? draft.impact : null, collected,
     context: { route: location.hash || '#now', screen: place.screen, ...(place.workItemId !== undefined ? { workItemId: place.workItemId } : {}), browser: browserName(), viewport: `${window.innerWidth}×${window.innerHeight}`, locale: navigator.language, ...(collected.trail.length > 1 ? { trail: collected.trail } : {}) },
-    page: pageName(), titleEdited: Boolean(draft?.title), targets: snapshotTargets(dialog),
+    page: place.workItemId === undefined ? pageName() : `Work Item ${place.workItemId}`, titleEdited: Boolean(draft?.title), targets: snapshotTargets(dialog),
   };
   dialog.className = 'dialog report-dialog';
   dialog.innerHTML = formMarkup(collected, current.context, draft, Boolean(left));
@@ -521,6 +571,7 @@ function typed(input) {
   const form = input.closest('form');
   if (input.name === 'title') current.titleEdited = true;
   else updateTitle(form);
+  if (input.name === 'happened') showPointed();
   writeDraft(form);
   if (input.name === 'happened' && filing()) {
     clearTimeout(similarTimer);
@@ -591,7 +642,7 @@ function showStep(form, step) {
 }
 
 function saidWhat(form) {
-  const happened = form.elements.happened.value.trim();
+  const happened = withoutEmptyMarkLines(form.elements.happened.value);
   const error = form.querySelector('[data-error-for="report-happened"]');
   error.hidden = Boolean(happened);
   if (happened) { form.elements.happened.removeAttribute('aria-invalid'); return happened; }
@@ -646,7 +697,7 @@ function reportData(form, report, happened, found) {
   data.append('title', titleOf(form, report, happened));
   data.append('happened', happened);
   data.append('expected', expectedOf(form, report));
-  data.append('context', JSON.stringify({ ...report.context, ...(elements.length ? { element: elements.join('; ').slice(0, 240) } : {}) }));
+  data.append('context', JSON.stringify({ ...report.context, ...(elements.length ? { marks: elements.map(element => squish(element, 240)).slice(0, 20) } : {}) }));
   if (found.screenshot) data.append('screenshot', found.screenshot, 'screenshot.png');
   if (found.console) data.append('console', found.console, 'console.json');
   if (found.requests) data.append('requests', found.requests, 'requests.json');
@@ -706,7 +757,8 @@ function copyForClaudeCode(report, size = 'sm') {
  * One of the person's reports as the dialog lists it: where it stands in words, the proof (the Work Item it became,
  * the pull request, the release that carries it, how many others hit it), the team's latest comments and, when `reply`
  * is set, a box to add details that lands on the issue or, without a tracker, with the administrators of this Unfold.
- * Once its work ended the person says whether it is there now.
+ * Their marked-up picture reminds them what it was about, and once its work ended they open that page and say whether
+ * it is there now.
  * @param {Record<string, any>} report
  * `chosen` is the id of the report a notice led to; its row is marked.
  * @param {{ reply?: boolean, chosen?: string }} [options]
@@ -728,8 +780,10 @@ export function followRow(report, { reply = false, chosen = '' } = {}) {
   const summary = ended ? 'Not yet' : open ? 'Answer the team' : 'Reply or add details';
   const settles = reply && report.here && !report.closed && (ended || !report.work || report.work.ended);
   const verdict = settles ? button({ label: ended ? 'Yes, it is there' : 'No longer needed', icon: 'check', size: 'xs', variant: ended ? 'primary' : 'ghost', action: 'report-settle', data: { id: report.id } }) : '';
+  const picture = reply && report.screenshot ? `<a class="report-follow-picture${ended ? ' is-large' : ''}" href="${screenshotUrl(report.id)}" target="_blank" rel="noopener" aria-label="Open your picture at full size (opens in a new tab)"><img src="${screenshotUrl(report.id)}" alt="" loading="lazy" decoding="async"></a>` : '';
+  const look = settles && ended && report.route ? button({ label: 'Open the page', icon: 'eye', size: 'xs', href: report.route }) : '';
   const box = reply && (report.here || (report.status === 'filed' && report.url)) ? `<details class="report-reply"${open ? ' open' : ''}><summary>${summary}</summary><form data-form="report-reply" data-id="${escape(report.id)}" novalidate><label class="app-visually-hidden" for="report-reply-${escape(report.id)}">Your reply on “${escape(report.title)}”</label><textarea id="report-reply-${escape(report.id)}" name="text" rows="3" maxlength="4000" placeholder="${ended ? 'What is still missing?' : 'What else should the team know?'}"></textarea><div class="report-reply-row"><small>${report.here ? 'The administrators of this Unfold read it.' : 'Posted on the issue under your name.'}</small>${button({ label: 'Send', icon: 'send', size: 'xs', variant: 'primary', type: 'submit' })}</div><p class="field-error" data-reply-error role="alert" hidden></p></form></details>` : '';
-  return `<li class="report-follow${report.unread ? ' is-new' : ''}"${report.id === chosen ? ' data-chosen tabindex="-1"' : ''} data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${verdict}${copyForClaudeCode(report, 'xs')}</div>` : ''}${box}</li>`;
+  return `<li class="report-follow${report.unread ? ' is-new' : ''}"${report.id === chosen ? ' data-chosen tabindex="-1"' : ''} data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${picture}${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${look}${verdict}${copyForClaudeCode(report, 'xs')}</div>` : ''}${box}</li>`;
 }
 
 async function recentReports(skip) {
@@ -759,8 +813,14 @@ async function showOutcome(form, outcome) {
   const actions = filed ? `${button({ label: 'Copy link', icon: 'copy', action: 'report-copy-link', data: { url: outcome.url } })}${button({ label: 'Open issue', href: outcome.url, external: true })}` : '';
   form.querySelector('.dialog-footer').innerHTML = `${actions}${button({ label: 'Done', variant: 'primary', action: 'close-dialog', autofocus: true })}`;
   form.querySelector('.dialog-footer [data-action="close-dialog"]')?.focus();
+  body.addEventListener('click', leaveByLink);
   const recent = await recentReports(outcome.id);
   if (recent && body.isConnected) body.insertAdjacentHTML('beforeend', recent);
+}
+
+/** A link to a page of Unfold leaves the dialog, which would otherwise stay on top of that page. */
+function leaveByLink(event) {
+  if (event.target.closest('a[href^="#"]')) event.currentTarget.closest('dialog').close();
 }
 
 /** Shows the person's own reports in the dialog: where each stands, the proof, the team's comments and a reply box. `id` names the one to go to. */
@@ -776,11 +836,12 @@ export async function openMine(id = '') {
 <div class="dialog-body report-mine-body" data-report-mine><p class="report-taking" role="status"><span class="spinner" aria-hidden="true"></span>${filing() ? 'Asking the tracker where your reports stand…' : 'Reading where your reports stand…'}</p></div>
 <footer class="dialog-footer">${button({ label: 'Report a new problem', icon: 'flag', variant: 'primary', action: 'report-new' })}</footer>
 </div>`;
+  dialog.querySelector('.report-mine').addEventListener('click', leaveByLink);
   if (!dialog.open) dialog.showModal();
   const holder = dialog.querySelector('[data-report-mine]');
   try {
     const data = await api('/api/reports');
-    applyReports(data);
+    applyReports(data, { listed: true });
     if (!holder.isConnected) return;
     const reports = data.reports ?? [];
     holder.innerHTML = reports.length
@@ -887,6 +948,7 @@ export default {
     'report-kind': control => chooseKind(control),
     'report-impact': control => chooseImpact(control),
     'report-add-expected': control => addExpected(control),
+    'report-mark-lines': control => writeMarkLines(control),
     'report-edit-title': control => editTitle(control),
     'report-discard-draft': control => discardDraft(control),
     'report-copy-link': control => copyFrom(control, control.dataset.url),

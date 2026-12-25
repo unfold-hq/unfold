@@ -55,11 +55,17 @@ What building it changed:
 * **Marks grow with the picture.** A line drawn on a phone screenshot of 1080 by 2400 pixels was one pixel wide on the screen, too thin for the next person to see.
 * **A picture always fits.** A phone screen full of photographs is a PNG of more than 6 MB, which the server refuses, and an AI client reads less than that. The browser makes such a picture smaller until it is 3.7 MB, with the marks already drawn in it.
 
+**Several things in one picture, built on 2026-12-25.** One look at a page often turns up two or three things. With two marks on the picture nobody could tell which sentence belonged to which mark, and the list of what they pointed at was cut off after 240 characters.
+
+* **Every mark has a number** once there are two or more: in the picture, in the list of what the marks point at, and in the text. *Write a line for each number* puts `1.`, `2.` in the text with the cursor behind the first. A number the person wrote nothing behind is left out.
+* **The same numbers reach everyone:** the administrator, the agent, the Work Item page and the person's own Claude Code.
+* **A mark names only what the person sees.** Something scrolled under the top bar or out of its frame is no longer a candidate, because it sent an agent to a button nobody had pointed at.
+
 **Who reads a report, built on 2026-12-25.** An installation without a tracker for reports kept what people wrote, and nobody ever saw it: no page listed the kept reports, so *Thanks, it's saved* was the end. The question behind this slice is who looks, and when:
 
 | Who | What they need | What Unfold does |
 | --- | --- | --- |
-| The person who reported | To know that somebody read it, and what came of it | *Your reports* says *Waits for an administrator*, *Seen by* a name, *An agent works on it*, *Waits for a review*, and shows every answer. The dot and the toast come only for an answer, for work that started or ended, and for a closed report. Being seen is no news |
+| The person who reported | To know that somebody read it, and what came of it | *Your reports* shows the picture and says *Waits for an administrator*, *Seen by* a name, *An agent works on it*, *Waits for a review*, and shows every answer. The dot and the toast come only for an answer, for work that started or ended, and for a closed report. Being seen is no news |
 | An administrator who works in Unfold | To see that somebody waits, without another inbox to check | **Now** shows a card with the three that wait longest, and the sidebar counts them. Both are gone when nobody waits |
 | An administrator who opens **Reports** | To decide | The marked-up screenshot, the words and the page, with *Start work on this*, *Copy for Claude Code*, an answer, *Done* and *Will not happen* (which asks for the reason, because the reporter reads it) |
 | The agent that gets the work | To know what is meant and where | The words, the page, what the marks point at in text, and the marked-up screenshot as a file. A model that reads no pictures still gets the place in words |
@@ -76,7 +82,7 @@ What building it changed:
 A message carries the title of the report and a link, never the answer, the text or who wrote it. Nobody gets one about what they did themselves, or about news they already saw. The success screen and *Your reports* offer it with one button, because that is the moment somebody wants to know.
 * **Who sees the picture on a Work Item.** Everyone who may read that Work Item, because the person who started the work attached it there. Ploeg keeps the file and does not hand it back, so Unfold shows its own copy, and only when the digest Ploeg reports is that of the screenshot. A screenshot somebody left out of the work stays with the report.
 * **When somebody waits.** From the first thing the reporter wrote that nobody answered. An answer or started work ends it; asking again does not make it younger; work that was stopped puts it back.
-* **Is it there now?** When the work a report became is merged or finished, the reporter gets that question. *Yes, it is there* closes the report. *Not yet* takes a sentence and puts it back with the administrators, who can start new work that names the first try. After two weeks without a word the report closes as done.
+* **Is it there now?** When the work a report became is merged or finished, the reporter gets that question, with their marked-up picture to remember it by and *Open the page* to go and look. *Yes, it is there* closes the report. *Not yet* takes a sentence and puts it back with the administrators, who can start new work that names the first try. After two weeks without a word the report closes as done.
 * **Start work on this from the dialog** keeps the report too, linked to its Work Item, so whoever started the work gets the same question at the end.
 * **Where a tracker takes reports** nothing changes: the team answers there. Only a report the tracker refused for a day lands on the Reports page, with the reason and a button to send it again.
 * **Marks in words.** A box and an arrow now name what they are about, as the marker did. A mark between two parts of a page names both, and the text of a label is passed on.

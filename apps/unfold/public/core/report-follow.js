@@ -40,8 +40,8 @@ export function noticeFor(reports, noticed) {
   return fresh ? `Your report “${fresh.title}”: ${fresh.words.replace(/[^.?!]$/, '$&.')} Open Report a problem to see it.` : '';
 }
 
-/** Stores the person's reports and their news count, and what waits for an administrator, tells the listeners, and announces new news once. */
-export function applyReports({ reports = [], updates = 0, desk = state.reportDesk } = {}) {
+/** Stores the person's reports and their news count, and what waits for an administrator, tells the listeners, and announces new news once. While the person has the list itself open (`listed`), the news is on it and needs no toast. */
+export function applyReports({ reports = [], updates = 0, desk = state.reportDesk } = {}, { listed = false } = {}) {
   state.myReports = reports;
   const before = [state.reportUpdates, state.reportDesk?.waiting, state.reportDesk?.total].join();
   state.reportUpdates = updates;
@@ -51,7 +51,7 @@ export function applyReports({ reports = [], updates = 0, desk = state.reportDes
   const noticed = readNoticed();
   const message = noticeFor(reports, noticed);
   if (message) {
-    notify(message);
+    if (!listed) notify(message);
     writeNoticed(Object.fromEntries(reports.filter(report => report.unread).map(report => [report.id, report.words])));
   }
   if (changed) for (const listener of listeners) { try { listener(); } catch {} }

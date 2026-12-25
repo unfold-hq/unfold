@@ -38,7 +38,7 @@ function report(extra: Record<string, string> = {}): FormData {
   form.append('expected', 'The count matches the rows.');
   form.append('kind', 'broken');
   form.append('impact', 'blocks');
-  form.append('context', JSON.stringify({ route: '#now?since=secret', screen: 'now', workItemId: 42, browser: 'Chrome 141 on Linux', viewport: '1280×900', locale: 'nl-NL', element: 'button “Approve” in “Delivery gate”', trail: ['#work', '#now?since=secret', 'javascript:alert(1)'], token: 'must not travel' }));
+  form.append('context', JSON.stringify({ route: '#now?since=secret', screen: 'now', workItemId: 42, browser: 'Chrome 141 on Linux', viewport: '1280×900', locale: 'nl-NL', marks: ['1. button “Approve” in “Delivery gate”', '2. an empty spot', 7, ''], trail: ['#work', '#now?since=secret', 'javascript:alert(1)'], token: 'must not travel' }));
   form.append('screenshot', new Blob([png], { type: 'image/png' }), 'screenshot.png');
   form.append('console', new Blob([JSON.stringify([{ level: 'error', message: 'TypeError: x is undefined', source: '/now.js?v=1', line: 12, at: '2026-10-11T10:00:00.000Z', stack: 'secret stack' }])], { type: 'application/json' }), 'console.json');
   form.append('requests', new Blob([JSON.stringify([{ method: 'GET', path: '/api/work?token=abc', status: 500, durationMs: 120, at: '2026-10-11T10:00:00.000Z', headers: { authorization: 'Bearer secret' }, body: '{"password":"x"}' }])], { type: 'application/json' }), 'requests.json');
@@ -80,7 +80,7 @@ test('a report is filed as a Forgejo issue with three attachments, the screensho
   assert.deepEqual(issue.labels, [7], 'the reported-in-app label is used when the repository has it');
   assert.match(issue.body, /## What went wrong\n\nThe waiting count said 9/);
   assert.match(issue.body, /\| Impact \| Blocks me \|/);
-  assert.match(issue.body, /\| Pointed at \| button “Approve” in “Delivery gate” \|/);
+  assert.match(issue.body, /\| Pointed at \| 1\. button “Approve” in “Delivery gate”; 2\. an empty spot \|/);
   assert.match(issue.body, /\| Pages before \| #work → #now \|/, 'the trail keeps hash routes without their queries');
   assert.match(issue.body, /\| Page \| #now \|/, 'the query string never reaches the tracker');
   assert.match(issue.body, /\| Work Item \| 42 \|/);
@@ -207,7 +207,7 @@ test('something missing is filed under its own heading without a second expectat
   const list = async (as: string) => (await (await fetch(`${app.url}/api/reports`, { headers: { cookie: as, 'x-unfold-request': '1' } })).json()).reports;
   const mine = await list(cookie);
   assert.deepEqual(mine.map((entry: { title: string; status: string }) => [entry.title, entry.status]), [['Second', 'kept'], ['Idea for Runs: filter by repository', 'kept']]);
-  assert.deepEqual(Object.keys(mine[0]).sort(), ['closed', 'comments', 'createdAt', 'here', 'id', 'joined', 'others', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
+  assert.deepEqual(Object.keys(mine[0]).sort(), ['closed', 'comments', 'createdAt', 'here', 'id', 'joined', 'others', 'route', 'screenshot', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
   assert.deepEqual({ stage: mine[0].stage, words: mine[0].words }, { stage: 'kept', words: 'Waits for an answer' });
   assert.deepEqual(await list(viewer.cookie), [], 'another person never sees these');
 });
@@ -226,7 +226,7 @@ test('a person reads their own report in full with its screenshot, and so does a
   assert.deepEqual(said, {
     id, title: 'The Now page shows a stale count', kind: 'broken', status: 'kept',
     happened: 'The waiting count said 9 but only 7 rows were listed.', expected: 'The count matches the rows.',
-    page: { route: '#now', link: 'https://unfold.example.test/#now', workItemId: 42, pointedAt: 'button “Approve” in “Delivery gate”' },
+    page: { route: '#now', link: 'https://unfold.example.test/#now', workItemId: 42, marked: ['1. button “Approve” in “Delivery gate”', '2. an empty spot'] },
     reporter: 'iris@example.test', mine: true, notes: [],
   });
   assert.equal(Number.isNaN(Date.parse(createdAt)), false);

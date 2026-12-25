@@ -29,7 +29,7 @@ export type DeskAnswer = { text?: unknown; outcome?: unknown };
 /** One report as the Reports page shows it to an administrator: who reported it, what they said and marked, and what was done with it. */
 export type DeskReport = {
   id: string; title: string; status: StoredReport['status']; kind: ReportKind; impact?: ReportImpact; createdAt: string; reporter: string; mine: boolean;
-  happened: string; expected: string; page: { route?: string; workItemId?: number; pointedAt?: string }; screenshot: boolean;
+  happened: string; expected: string; page: { route?: string; workItemId?: number; marked: string[] }; screenshot: boolean;
   stage: ReportProgress['stage']; words: string; waiting: boolean; waitingSince?: string; seenBy?: string; refusal?: string;
   work?: { id: string; state: string; ended: boolean; startedBy: string; fix?: StoredReportWork['fix'] }; outcome?: StoredReportDesk['outcome']; closedAt?: string;
   notes: { author: string; text: string; at: string; fromReporter: boolean }[];
@@ -58,6 +58,9 @@ export function waitsSince(report: StoredReport, { desk, notes }: DeskState): st
   const unanswered = [report.createdAt, ...notes.filter(note => byReporter(report, note)).map(note => note.at)].find(at => at > answered);
   return unanswered ?? (desk.work?.state === 'withdrawn' && desk.work.changedAt > answered ? desk.work.changedAt : undefined);
 }
+
+/** What the marks on the screenshot point at, one line for each. A report from before marks had numbers kept them in one line. */
+export const markedOn = ({ marks, element }: ReportContext): string[] => marks ?? (element ? [element] : []);
 
 function workWords(work: StoredReportWork): Pick<ReportProgress, 'stage' | 'words'> {
   if (work.fix?.merged) return { stage: 'fix-merged', words: 'Merged. Is it there now?' };
@@ -167,14 +170,15 @@ export class ReportDesk {
   view(user: User, report: StoredReport): DeskReport {
     const state = this.state(report.id);
     const { desk, notes } = state;
-    const { route, workItemId, element } = report.body.context as ReportContext;
+    const context = report.body.context as ReportContext;
+    const { route, workItemId } = context;
     const since = waitsSince(report, state);
     const { stage, words } = deskProgress(report, state, user.role === 'admin');
     return {
       id: report.id, title: report.title, status: report.status, kind: report.body.kind as ReportKind, ...(report.body.impact ? { impact: report.body.impact as ReportImpact } : {}),
       createdAt: report.createdAt, reporter: this.reporter(report), mine: report.userId === user.id,
       happened: String(report.body.happened ?? ''), expected: String(report.body.expected ?? ''),
-      page: { ...(route ? { route } : {}), ...(workItemId !== undefined ? { workItemId } : {}), ...(element ? { pointedAt: element } : {}) },
+      page: { ...(route ? { route } : {}), ...(workItemId !== undefined ? { workItemId } : {}), marked: markedOn(context) },
       screenshot: this.store.hasReportFile(report.id, 'screenshot.png'), stage, words, waiting: Boolean(since), ...(since ? { waitingSince: since } : {}),
       ...(desk.openedName ? { seenBy: desk.openedName } : {}), ...(report.status === 'failed' && report.lastError ? { refusal: report.lastError } : {}),
       ...(desk.work ? { work: reportWork(desk.work) } : {}),
