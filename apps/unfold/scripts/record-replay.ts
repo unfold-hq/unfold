@@ -129,7 +129,7 @@ async function recordViews() {
         while (after) after = ((await get(`/api/ploeg/work-items?${query({ team: overview.selectedTeam, state: lane, after: String(after) })}`)).body as any)?.nextCursor;
       }
     }
-    for (const path of ['/api/client-projects/options', '/api/ploeg/start-options', '/api/now/snoozes', '/api/reports', '/api/reports/inbox']) await get(path);
+    for (const path of ['/api/client-projects/options', '/api/client-projects/unfinished', '/api/ploeg/start-options', '/api/now/snoozes', '/api/reports', '/api/reports/inbox']) await get(path);
     for (const tenant of ((await get('/api/client-projects')).body as any)?.tenants ?? []) for (const project of tenant.projects) {
       const base = `/api/client-projects/${encodeURIComponent(project.id)}`;
       for (const path of [base, `${base}/links`]) await get(path);

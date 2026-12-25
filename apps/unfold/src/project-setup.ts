@@ -5,6 +5,7 @@ import type { TeamSpendCap } from './hand-off-spend.ts';
 import type { ClientProject, ClientProjects, WaitingList } from './integration-store.ts';
 import { registeredRepositories, type PloegWorkTarget, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
+import type { ReadyProject } from './notify/project-notices.ts';
 import type { PrepareRecord } from './readiness-prepare.ts';
 import { LinkError } from './links.ts';
 import { maintainersOnly } from './onboarding.ts';
@@ -58,15 +59,20 @@ type Sources = {
   repositories: { repositories(): { id: string; key: string; tenant: string; name: string; ploeg?: { target: string } }[]; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
 };
 type Ploeg = { isDemo: boolean; connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }>; teams(user: User): Promise<PloegTeam[]> };
-type Guide = { cap(team: PloegTeam | undefined): number | null; standing(user: User, target: string): Promise<PrepareRecord | undefined>; start(user: User, input: unknown, keys?: readonly string[]): Promise<unknown> };
+/** A project somebody set going that has had no work yet, with what its page needs to name the next step. */
+export type UnfinishedProject = { project: PublicProject; mayEdit: boolean; started: number; links: ProjectLinks };
+type Guide = { cap(team: PloegTeam | undefined): number | null; standing(user: User, target: string): Promise<PrepareRecord | undefined>; remembered(target: string): PrepareRecord | undefined; writes(workItemId: string): string | undefined; start(user: User, input: unknown, keys?: readonly string[]): Promise<{ prepare: PrepareRecord }> };
 type Steps = { manages(user: User): boolean; connects(user: User, keys: readonly string[]): boolean; confirmCap(user: User, input: unknown, keys?: readonly string[]): Promise<unknown> };
 type Maintainers = Pick<RepositoryMaintainers, 'standing' | 'on' | 'among' | 'withinReach'>;
-type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; maintainers: Maintainers; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean> };
+type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; maintainers: Maintainers; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean>; now?: () => Date };
 
 type ChosenRepository = { key: string } | { forge: string; connection: string; repository: string };
 type ChosenGuide = { usd: number; period: string; guideUsd?: number };
 
 const listLimit = 10;
+/** How long Now reminds somebody of a project they set going and did not finish. */
+export const unfinishedDays = 14;
+const unfinishedLimit = 3;
 const keyPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const invalid = (message: string): never => { throw new TaskError(400, 'project_invalid', message); };
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -255,6 +261,37 @@ export class ProjectSetup {
       lists: [...linked.map(({ line, paused, ...list }) => ({ ...list, state: listState(line, paused), text: line.status === 'ok' ? '' : [line.text, line.fix].filter(Boolean).join(' '), action: line.action ?? null })), ...waiting],
     };
   }
+
+  /**
+   * The projects `user` set going in the last {@link unfinishedDays} days that have had no work yet, newest first, at
+   * most {@link unfinishedLimit}: those they made, and those whose guide they let an agent write.
+   */
+  async unfinished(user: User): Promise<UnfinishedProject[]> {
+    if (this.options.ploeg.isDemo) return [];
+    const since = new Date((this.options.now?.() ?? new Date()).getTime() - unfinishedDays * 86_400_000).toISOString();
+    const setGoing = ({ createdBy, createdAt, targets }: PublicProject) => createdBy === user.name && createdAt >= since || targets.some(key => { const guide = this.options.guide.remembered(key); return guide?.by.id === user.id && guide.at >= since; });
+    const projects = this.options.desk.list(user).flatMap(({ mayEdit, projects }) => mayEdit ? projects : [])
+      .filter(project => !project.isDefault && setGoing(project) && this.hasNoWork(project))
+      .toSorted((one, other) => other.createdAt.localeCompare(one.createdAt)).slice(0, unfinishedLimit);
+    return Promise.all(projects.map(async project => ({ project, mayEdit: true, started: 0, links: await this.standing(user, project.id) })));
+  }
+
+  /** The project that waits for a person now that the Work Item `workItemId` put the guide in its repository, or null when that Work Item wrote no guide or every project with the repository has work. */
+  readyAfter(workItemId: string): ReadyProject | null {
+    const target = this.options.guide.writes(workItemId);
+    if (!target) return null;
+    const projects = this.projects.list(defaultTenant).filter(project => !project.isDefault && project.targets?.[0] === target);
+    const project = projects.find(entry => entry.waiting?.length) ?? projects.find(entry => this.hasNoWork(entry));
+    return project ? { id: project.id, name: project.name, lists: (project.waiting ?? []).map(list => list.name) } : null;
+  }
+
+  /** Whether the project `id` still waits for a person to start its Lists or its first work. */
+  waits(id: string): boolean {
+    const project = this.projects.project(id);
+    return Boolean(project && (project.waiting?.length || this.hasNoWork(project)));
+  }
+
+  private hasNoWork({ id }: { id: string }): boolean { return !this.projects.work(id, 1).total; }
 
   private async reader(user: User, project: ClientProject, known: PloegConnectionRepository[]): Promise<{ person: User; own: OwnStanding | null }> {
     if (project.tenant !== defaultTenant || this.options.steps.manages(user)) return { person: user, own: null };
@@ -487,6 +524,7 @@ export type ProjectSetupRequest = { method: string; path: string; user: User; bo
 export async function projectSetupRoute(setup: ProjectSetup, { method, path, user, body }: ProjectSetupRequest): Promise<{ status: number; body: unknown; location?: string } | undefined> {
   const only = (allowed: string, message: string) => { if (method !== allowed) throw new TaskError(405, 'method', message); };
   if (path === '/api/client-projects/options') { only('GET', 'Read what a project can be made of with GET.'); return { status: 200, body: await setup.offered(user) }; }
+  if (path === '/api/client-projects/unfinished') { only('GET', 'Read the projects you did not finish with GET.'); return { status: 200, body: { projects: await setup.unfinished(user) } }; }
   if (path === '/api/client-projects/setup') {
     only('POST', 'Make a project and connect it with POST.');
     const made = await setup.create(user, await body());

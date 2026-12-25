@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { startedWorkItem } from './action-records.ts';
 import { PloegError, type PloegAdmitted, type PloegCancellation, type PloegClient, type PloegConnectionRepository, type PloegPrepareAdmission, type PloegTeam } from './ploeg.ts';
 import { pullRequestOpenedAt } from './first-task.ts';
 import { runtimeRepositories, type PloegWorkTarget } from './ploeg-connection-api.ts';
@@ -107,6 +108,7 @@ export class ReadinessPrepare {
         if (error instanceof PloegError && error.status >= 400 && error.status < 500 && error.code !== 'prepare_in_progress') this.save(target, held && held.state !== 'admitting' ? held : null);
         throw error;
       }
+      startedWorkItem(admitted.id);
       const prepare: PrepareRecord = { ...record, workItemId: admitted.id, state: 'admitted', pullRequest: null };
       this.save(target, prepare);
       return { prepare, replayed: admitted.replayed };
@@ -118,6 +120,12 @@ export class ReadinessPrepare {
     const record = this.records()[target];
     return record?.state === 'admitted' && record.workItemId ? this.follow(user, record, true, this.onboarding.manages(user)) : record;
   }
+
+  /** What Unfold remembers about the guide of one repository, without asking Ploeg. */
+  remembered(target: string): PrepareRecord | undefined { return this.records()[target]; }
+
+  /** The repository whose guide the Work Item `workItemId` writes, or undefined for any other work. */
+  writes(workItemId: string): string | undefined { return Object.values(this.records()).find(record => record.workItemId === workItemId)?.target; }
 
   private async registered(user: User, target: string): Promise<PloegConnectionRepository | undefined> {
     const configured = (await this.ploeg.connections(user, true)).repositories;

@@ -26,8 +26,8 @@ export const triggers: readonly TriggerSpec[] = [
 export const waitingStates: Readonly<Partial<Record<TriggerId | 'test', readonly string[]>>> = { needs_you: ['needs_human', 'stale'], question: ['needs_human', 'stale'], review: ['awaiting_review'] };
 /** The triggers that interrupt a person: agents have stopped until somebody answers, or one spends time on the wrong thing. The others can wait until the person looks. */
 export const interrupts: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question', 'off_course', 'platform']);
-/** Whether a notice interrupts a person: its trigger does, or it is `urgent` because a colleague stopped. One that says a problem is over never does. */
-export const interrupting = (message: Pick<NotificationMessage, 'trigger' | 'over' | 'urgent'>): boolean => (interrupts.has(message.trigger) || message.urgent === true) && !message.over;
+/** Whether a notice interrupts a person: its trigger does, or it is `urgent` because a colleague stopped. One that says a problem is over, or that a project is ready, never does. */
+export const interrupting = (message: Pick<NotificationMessage, 'trigger' | 'over' | 'urgent' | 'project'>): boolean => (interrupts.has(message.trigger) || message.urgent === true) && !message.over && !message.project;
 
 /** Whether `value` names a trigger. */
 export function isTrigger(value: unknown): value is TriggerId { return typeof value === 'string' && (triggerIds as readonly string[]).includes(value); }
@@ -46,11 +46,11 @@ export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: 
  * to the person who handed the Work Item off, under their "work I handed off" choice instead of the trigger, and
  * `own_report` when it goes to the person who made the report, under their "what I reported" choice. `urgent` marks a
  * notice that interrupts although its trigger usually does not.
- * `workItemId` names the Work Item whose state the notice is about, `runId` the Run that is off course, for a
- * notice that is only true while it waits.
+ * `workItemId` names the Work Item whose state the notice is about, `runId` the Run that is off course, and `project` the
+ * project that waits for its next step, for a notice that is only true while it waits.
  * `over` marks the notice that says a problem with the platform is over.
  */
-export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off' | 'own_report'; urgent?: true; task?: NoticeTask; workItemId?: string; runId?: string; over?: true };
+export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off' | 'own_report'; urgent?: true; task?: NoticeTask; workItemId?: string; runId?: string; project?: string; over?: true };
 
 /** The tracker task a Work Item came from, as a notice carries it: how to name it (`ClickUp #86c0abc12`), the label of its link (`Open in ClickUp`) and its web address. */
 export type NoticeTask = { mention: string; label: string; url: string | null };
