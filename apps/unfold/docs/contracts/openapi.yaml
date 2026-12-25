@@ -1949,7 +1949,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [repository, usd, period, guideUsd], properties: { repository: { type: string, description: The key of the repository. }, usd: { type: number }, period: { type: string, enum: [day, week, month] }, guideUsd: { type: number } } }
+            schema: { type: object, required: [repository, usd, period], properties: { repository: { type: string, description: The key of the repository. }, usd: { type: number }, period: { type: string, enum: [day, week, month] }, guideUsd: { type: number, description: 'The most the guide may cost, as the person was shown. Left out, what Ploeg lets the Team spend on it now, never above usd.' } } }
       responses:
         '200':
           description: '`{project, links, problem}`'

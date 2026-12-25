@@ -120,6 +120,15 @@ test('one request makes a project whose repository and List both work', async t 
   assert.equal((await admin('GET', '/api/client-projects')).body.tenants[0].projects.length, 2);
 });
 
+test('a guide asked for without its cost gets what Ploeg lets the Team spend on it', async t => {
+  const { world, admin } = await workbench(t);
+  world.unready.add('acme/website');
+  const made = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
+  const written = await admin('POST', `/api/client-projects/${made.body.project.id}/guide`, { repository: 'acme-website', usd: 20, period: 'day' });
+  assert.equal(written.body.links.repositories[0].state, 'preparing', written.text);
+  assert.deepEqual(world.admitted.map(entry => entry.budgetUsd), [2]);
+});
+
 test('a List waits on the project until its repository is ready, and one press links it', async t => {
   const { world, admin, list } = await workbench(t);
   world.unready.add('acme/website');

@@ -58,7 +58,7 @@ type Steps = { manages(user: User): boolean; confirmCap(user: User, input: unkno
 type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean> };
 
 type ChosenRepository = { key: string } | { forge: string; connection: string; repository: string };
-type ChosenGuide = { usd: number; period: string; guideUsd: number };
+type ChosenGuide = { usd: number; period: string; guideUsd?: number };
 
 const listLimit = 10;
 const keyPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
@@ -84,11 +84,13 @@ function listChoice(value: unknown): WaitingList | null {
   return { ...chosen, name: chosen.name || `List ${chosen.id}` };
 }
 
-const guideInput = 'Send the spend cap and the cost of the guide the page showed: {usd, period, guideUsd}.';
+const guideInput = 'Send the spend cap the page showed, and the cost of the guide when it showed one: {usd, period, guideUsd}.';
 function guideChoice(value: unknown): ChosenGuide | null {
   if (value === undefined || value === null) return null;
   const data = object(value);
-  return typeof data.usd === 'number' && typeof data.period === 'string' && typeof data.guideUsd === 'number' ? { usd: data.usd, period: data.period, guideUsd: data.guideUsd } : invalid(guideInput);
+  if (typeof data.usd !== 'number' || typeof data.period !== 'string') return invalid(guideInput);
+  if (data.guideUsd === undefined) return { usd: data.usd, period: data.period };
+  return typeof data.guideUsd === 'number' ? { usd: data.usd, period: data.period, guideUsd: data.guideUsd } : invalid(guideInput);
 }
 
 /** The key a repository gets in Ploeg: its whole path in lower case with hyphens, and a number behind it when another repository has that key. */
@@ -369,7 +371,11 @@ export class ProjectSetup {
     const team = this.projects.project(id)?.team;
     if (!team) throw new TaskError(409, 'project_without_team', 'Choose the Team of this project first; it writes the guide.');
     await this.options.steps.confirmCap(user, { team, usd, period });
-    await this.options.guide.start(user, { target, team, usd: guideUsd });
+    await this.options.guide.start(user, { target, team, usd: guideUsd ?? await this.guideCap(user, team) ?? usd });
+  }
+
+  private async guideCap(user: User, id: string): Promise<number | null> {
+    return readableCap((await this.options.ploeg.teams(user)).find(team => team.id === id));
   }
 }
 
