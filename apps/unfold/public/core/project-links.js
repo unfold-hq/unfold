@@ -54,7 +54,7 @@ function guideStep(entry, { manage, team }) {
   if (!manage) return { title, text: `${text} An administrator lets an agent write it.` };
   if (!team) return { title: 'Choose the Team', text: `${text} The Team of this project writes it.`, actions: button({ label: 'Choose a Team', variant: 'primary', action: 'project-edit' }) };
   if (!team.spendCap) return { title, text: `${text} An agent of Team ${team.id} can write it once that Team has a spending limit. The person who installed Unfold sets it.` };
-  return { title, text: `${text} An agent can write it and open a pull request for you to review. It costs at most USD ${team.spendCap.usd.toFixed(2)}.`, actions: button({ id: 'project-guide', label: 'Let an agent write it', variant: 'primary', action: 'project-guide', data: { repository: entry.key, usd: String(team.spendCap.usd), period: team.spendCap.period } }) };
+  return { title, text: `${text} An agent can write it and open a pull request for you to review. It costs at most USD ${team.guideUsd.toFixed(2)}.`, actions: button({ id: 'project-guide', label: 'Let an agent write it', variant: 'primary', action: 'project-guide', data: { repository: entry.key, usd: String(team.spendCap.usd), period: team.spendCap.period, guideUsd: String(team.guideUsd) } }) };
 }
 
 const repositorySteps = {

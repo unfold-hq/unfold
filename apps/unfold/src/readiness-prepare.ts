@@ -33,12 +33,12 @@ const running = new Set(['ingested', 'queued', 'leased', 'proposed']);
 const level3 = 'required checks on the base branch';
 
 /**
- * The cap that bounds a readiness Run, as far as Unfold can read it: the Team's spend cap from Ploeg's Teams read.
- * Ploeg lowers the Run's pool further to the Team's prepare cap and the Team plan's pool (Ploeg ADR-0194 section 5),
- * which its reads do not report. Null when the Team has no cap Unfold can read. Never an estimate.
+ * The cap that bounds a readiness Run, as far as Unfold can read it: the lower of the Team's spend cap and its prepare
+ * cap, both from Ploeg's Teams read. Ploeg lowers the Run's pool further to the Team plan's pool (Ploeg ADR-0194
+ * section 5), which its reads do not report. Null when the Team has no spend cap Unfold can read. Never an estimate.
  */
 export function readableCap(team: PloegTeam | undefined): number | null {
-  return team?.spendCap ? team.spendCap.usd : null;
+  return team?.spendCap ? Math.min(team.spendCap.usd, team.prepareCapUsd ?? Infinity) : null;
 }
 
 /**
@@ -188,7 +188,7 @@ export class ReadinessPrepare {
         continue;
       }
       const before = record?.state === 'cancelled' ? ' The last readiness Work Item was cancelled and its pull request closed.' : record?.state === 'ended' ? ' The last readiness Work Item ended without a merged pull request.' : '';
-      const bound = 'Ploeg also holds it to the Team’s prepare cap (USD 2.00 unless the installation set another) and the Team plan’s pool, which it does not report. Unfold shows no estimate.';
+      const bound = 'Ploeg also holds it to the Team plan’s pool, which it does not report. Unfold shows no estimate.';
       const offers = confirmed.map(entry => ({ team: entry.team, cap: readableCap(teams.get(entry.team)) })).filter((entry): entry is { team: string; cap: number } => entry.cap !== null);
       const text = offers.length
         ? `Only AGENTS.md is missing. Ploeg can run one Run that opens a pull request adding it and changing nothing else, capped at ${offers.map(entry => `${dollars(entry.cap)} on Team ${entry.team}`).join(' or ')}. ${bound}${before}`

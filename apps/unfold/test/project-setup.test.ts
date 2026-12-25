@@ -12,6 +12,7 @@ type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; adm
 
 const cap = { usd: 20, period: 'day', periodEnd: '2026-12-25T00:00:00Z', remainingUsd: 20 };
 const at = '2026-12-24T10:00:00Z';
+const consumerLimitUsd = 5;
 
 /** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md. */
 async function connectedPloeg(t: TestContext): Promise<{ world: World; url: string }> {
@@ -26,7 +27,7 @@ async function connectedPloeg(t: TestContext): Promise<{ world: World; url: stri
     const dryRun = url.searchParams.has('dryRun');
     const send = (status: number, value: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...value }));
     if (req.method !== 'GET' && !dryRun) world.writes.push(`${req.method} ${path}`);
-    if (path === 'teams') return send(200, { teams: ['silver', 'gold'].map(id => ({ id, paused: false, queueDepth: 0, roles: [], assignees: [], pinnedScopes: [], spendCap: cap })) });
+    if (path === 'teams') return send(200, { teams: ['silver', 'gold'].map(id => ({ id, paused: false, queueDepth: 0, roles: [], assignees: [], pinnedScopes: [], spendCap: cap, prepareRepository: { maxBudgetUsd: 2 } })) });
     if (path === 'connections') return send(200, { checkedAt: null, eventWindowDays: 30, boards: [], repositories: [] });
     if (path === 'connection-apps') return send(200, { connectionApps: [] });
     if (path === 'forge-connections') return send(200, { connections: [{ id: 'gitlab-acme', port: 'forge', kind: 'gitlab', instance: 'gitlab', method: 'gitlab_service_account', account: { id: '77', login: 'unfold-acme' }, source: 'runtime', state: 'active', invalidReason: null, canMint: true, label: 'x', revision: 1 }], nextCursor: null });
@@ -53,6 +54,7 @@ async function connectedPloeg(t: TestContext): Promise<{ world: World; url: stri
     const unbound = /^teams\/(?:silver|gold)\/tracker-bindings\/(.+)$/.exec(path);
     if (unbound) { world.bindings = world.bindings.filter(binding => binding.id !== unbound[1]); return res.writeHead(204).end(); }
     const item = { id: '41', provider: 'manual', externalId: '', revision: '', team: 'silver', state: world.pullRequest ? 'awaiting_review' : 'queued', kind: 'prepare_repository', title: 'Add AGENTS.md', description: '', url: '', priority: 0, attempts: 0, infraFailures: 0, nextEligibleAt: null, createdAt: at, updatedAt: at, target: null, latestShift: null, lease: null, pullRequest: world.pullRequest ? { url: world.pullRequest, number: 1, headSha: 'abc' } : null };
+    if (path === 'work-items' && req.method === 'POST' && body.budgetUsd > consumerLimitUsd) return send(400, { error: { code: 'budget_above_limit', message: 'budgetUsd exceeds the consumer\'s maxBudgetUsd.' } });
     if (path === 'work-items' && req.method === 'POST') { world.admitted.push(body); return send(201, { workItem: { id: '41', team: 'silver', state: 'queued', shiftId: null, budgetUsd: body.budgetUsd, poolUsd: null }, created: true, replayed: false }); }
     if (path === 'work-items') return send(200, { items: [], nextCursor: null });
     if (path === 'work-items/41') return send(200, { item, shifts: [], runs: [], checkpoints: world.pullRequest ? [{ id: '1', workItemId: '41', phase: 'pr_opened', branch: 'agent/x', prUrl: world.pullRequest, createdAt: at, nodeName: '', podUid: '' }] : [], events: [], truncated: { shifts: false, runs: false, checkpoints: false, events: false } });
@@ -128,12 +130,15 @@ test('a List waits on the project until its repository is ready, and one press l
   assert.deepEqual([world.admitted.length, world.bindings.length], [0, 0], 'making a project spends nothing');
 
   const { id } = made.body.project;
-  const changed = await admin('POST', `/api/client-projects/${id}/guide`, { repository: 'acme-website', usd: 5, period: 'day' });
+  const changed = await admin('POST', `/api/client-projects/${id}/guide`, { repository: 'acme-website', usd: 5, period: 'day', guideUsd: 2 });
   assert.equal(changed.body.problem?.code ?? changed.body.error?.code, 'spend_cap_changed');
   assert.equal(world.admitted.length, 0);
-  const written = await admin('POST', `/api/client-projects/${id}/guide`, { repository: 'acme-website', usd: 20, period: 'day' });
+  assert.equal(made.body.links.team.guideUsd, 2, 'the Team may spend 20 a day and 2 on a guide');
+  const dearer = await admin('POST', `/api/client-projects/${id}/guide`, { repository: 'acme-website', usd: 20, period: 'day', guideUsd: 20 });
+  assert.equal(dearer.body.error?.code, 'spend_cap_changed');
+  const written = await admin('POST', `/api/client-projects/${id}/guide`, { repository: 'acme-website', usd: 20, period: 'day', guideUsd: 2 });
   assert.equal(written.body.links.repositories[0].state, 'preparing');
-  assert.deepEqual(world.admitted.map(entry => entry.budgetUsd), [20]);
+  assert.deepEqual(world.admitted.map(entry => entry.budgetUsd), [2]);
 
   world.pullRequest = 'https://gitlab.com/acme/website/-/merge_requests/1';
   const reviewing = await admin('GET', `/api/client-projects/${id}/links`);
@@ -191,7 +196,7 @@ test('an operator makes a project from what is there and adds no repository or L
   assert.equal(world.writes.length, writes);
   const own = await op('POST', '/api/client-projects/setup', { name: 'Two', team: 'silver', repository: { key: 'acme-website' } });
   assert.equal(own.status, 201, own.text);
-  assert.equal((await op('POST', `/api/client-projects/${own.body.project.id}/guide`, { repository: 'acme-website', usd: 20, period: 'day' })).status, 403);
+  assert.equal((await op('POST', `/api/client-projects/${own.body.project.id}/guide`, { repository: 'acme-website', usd: 20, period: 'day', guideUsd: 2 })).status, 403);
 });
 
 test('an installation that turned adding repositories off offers only those it has', async t => {
