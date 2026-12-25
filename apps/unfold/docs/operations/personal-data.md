@@ -26,7 +26,7 @@ The file is one JSON document: the account, and per kind of record what it is an
 
 | What | After removing them |
 | --- | --- |
-| Settings, notices and where they went, [chats](../features.md), cards, snoozed rows, Labs choices, sign-ins, approved editors, the identity provider's record of them | Deleted |
+| Settings, notices and where they went, [chats](../features.md), cards, snoozed rows, starts an AI client prepared for them, Labs choices, sign-ins, approved editors, the identity provider's record of them | Deleted |
 | Accounts they linked at GitLab or ClickUp | Deleted, and the token is revoked there where the provider can. A token they pasted works until they delete it at the provider |
 | Work: sessions, projects, connections, questions, reports, who did what | Stays, under a name such as `Removed person 0cc7b5` that says nothing about them |
 | The [audit trail](audit-siem.md) | Stays with the name until each record is as old as `audit.retentionDays`, 400 days by default. Changing it would break the proof that nobody changed it. Unfold says until which day |
