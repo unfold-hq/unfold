@@ -1,13 +1,16 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { AppConfig, RepositoryAccess } from './types.ts';
 import type { Store } from './store.ts';
+import { DeviceApprovals, type ApprovalRequest } from './device-approvals.ts';
 import { findLinkProvider, linkAdapters, type ChangedDiff, type LinkContext, type LinkProviderAdapter, type LinkRecord } from './link-providers/index.ts';
 import { LinkError } from './link-providers/shared.ts';
 
 export { LinkError } from './link-providers/shared.ts';
 /** The name a link provider adapter registered under, in `src/link-providers/`. */
 export type LinkProvider = string;
-export type PublicLink = { provider: LinkProvider; host: string; configured: boolean; oauth: boolean; linked: boolean; method?: 'oauth' | 'token'; login?: string; webUrl?: string; scopes?: string[]; linkedAt?: string; expiresAt?: string; tokenPage?: string };
+export type PublicLink = { provider: LinkProvider; host: string; configured: boolean; oauth: boolean; approval: boolean; linked: boolean; method?: 'oauth' | 'token'; login?: string; webUrl?: string; scopes?: string[]; linkedAt?: string; expiresAt?: string; tokenPage?: string };
+/** Where the approval of a personal link stands: nobody approved yet, over without one, or linked. */
+export type LinkApproval = { state: 'waiting' } | { state: 'over'; reason: 'expired' | 'denied' } | { state: 'approved'; link: PublicLink };
 type Pending = { provider: LinkProvider; userId: string; verifier: string; createdAt: number; browserBinding: string };
 
 /** The names of the registered link providers, in registration order. */
@@ -32,8 +35,9 @@ export class Links {
   private readonly config: AppConfig;
   private readonly fetchImpl: typeof fetch;
   private readonly pending = new Map<string, Pending>();
+  private readonly approvals: DeviceApprovals;
 
-  constructor(store: Store, config: AppConfig, fetchImpl: typeof fetch = fetch) { this.store = store; this.config = config; this.fetchImpl = fetchImpl; }
+  constructor(store: Store, config: AppConfig, fetchImpl: typeof fetch = fetch) { this.store = store; this.config = config; this.fetchImpl = fetchImpl; this.approvals = new DeviceApprovals({ fetch: fetchImpl }); }
 
   private context(provider: LinkProvider): LinkContext { return { config: this.config, fetch: this.fetchImpl, redirectUri: this.redirectUri(provider) }; }
   private key(provider: LinkProvider, userId: string): string { return `link:${provider}:${userId}`; }
@@ -46,8 +50,9 @@ export class Links {
     const links = adapter(provider);
     const record = this.record(provider, userId);
     const page = links.tokenPage ? { tokenPage: links.tokenPage(this.config) } : {};
-    if (!record) return { provider, host: links.host(this.config), configured: links.configured(this.config), oauth: links.oauth(this.config), linked: false, ...page };
-    return { provider, host: links.host(this.config), configured: true, oauth: links.oauth(this.config), linked: true, method: record.method ?? 'oauth', login: record.login, webUrl: record.webUrl, scopes: record.scopes, linkedAt: record.linkedAt, expiresAt: record.expiresAt, ...page };
+    const ways = { oauth: links.oauth(this.config), approval: Boolean(links.application?.(this.config)) };
+    if (!record) return { provider, host: links.host(this.config), configured: links.configured(this.config), ...ways, linked: false, ...page };
+    return { provider, host: links.host(this.config), configured: true, ...ways, linked: true, method: record.method ?? 'oauth', login: record.login, webUrl: record.webUrl, scopes: record.scopes, linkedAt: record.linkedAt, expiresAt: record.expiresAt, ...page };
   }
 
   describeAll(userId: string): PublicLink[] { return linkAdapters().filter(links => links.listed(this.config)).map(links => this.describe(userId, links.name)); }
@@ -124,6 +129,28 @@ export class Links {
     this.store.setSecret(this.key(provider, pending.userId), record);
     return { userId: pending.userId, link: this.describe(pending.userId, provider) };
   }
+
+  /** Starts linking an account by approval: the person opens the provider's page, and no token or address of this installation is needed. */
+  async approve(provider: LinkProvider, userId: string): Promise<ApprovalRequest> {
+    const links = adapter(provider);
+    const application = links.approved && links.application?.(this.config);
+    if (!application) throw new LinkError(409, 'link_unconfigured', `Unfold has no ${links.label} application for this workbench; paste a personal token instead.`);
+    return this.approvals.start(userId, application);
+  }
+
+  /** Where the approval `id` stands. Once it is given, this stores the link. */
+  async approval(provider: LinkProvider, userId: string, id: string): Promise<LinkApproval> {
+    const links = adapter(provider);
+    const found = await this.approvals.state(userId, id);
+    if (found.state !== 'approved') return found;
+    const record = await links.approved!(this.context(provider), found.tokens);
+    if (!this.approvals.take(userId, id)) return { state: 'over', reason: 'expired' };
+    this.store.setSecret(this.key(provider, userId), record);
+    return { state: 'approved', link: this.describe(userId, provider) };
+  }
+
+  /** Stops waiting for an approval, and revokes one that was given but not used. */
+  async cancelApproval(userId: string, id: string): Promise<void> { await this.approvals.end(userId, id); }
 
   async paste(provider: LinkProvider, userId: string, token: string): Promise<PublicLink> {
     if (typeof token !== 'string' || !token.trim() || token.length > 4096 || /[^\x21-\x7e]/.test(token.trim())) throw new LinkError(400, 'link_token', 'Paste the token exactly as the provider shows it.');

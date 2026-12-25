@@ -42,12 +42,23 @@ function keep(changes) {
 async function readRepositories(again = false) {
   const { page: mine } = view;
   await Promise.all(accountsOf(view.options.forges).filter(({ id }) => again || !view.reached[id]).map(async ({ id, tool }) => {
-    let reached;
-    try { reached = { repositories: (await api(`/api/onboarding/${tool.kind}/connections/${encodeURIComponent(id)}/repositories`)).repositories }; }
-    catch (error) { reached = { error: error.message }; }
-    if (mine !== view.page) return;
-    view.reached = { ...view.reached, [id]: reached };
-    if (picking() === 'code') render();
+    let repositories = [];
+    let after = null;
+    do {
+      let reached;
+      try {
+        const next = await api(`/api/onboarding/${tool.kind}/connections/${encodeURIComponent(id)}/repositories${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+        repositories = [...repositories, ...next.repositories];
+        after = next.nextCursor ?? null;
+        reached = { repositories, more: Boolean(after) };
+      } catch (error) {
+        after = null;
+        reached = { repositories, error: error.message };
+      }
+      if (mine !== view.page) return;
+      view.reached = { ...view.reached, [id]: reached };
+      if (picking() === 'code') render();
+    } while (after);
   }));
 }
 

@@ -128,6 +128,8 @@ export const githubRefusalTable = [
 ] as const;
 const optInStatus: Record<string, number> = { connections_not_accepted: 422, registration_not_accepted: 422, bindings_not_accepted: 422, permission_required: 403, person_claim_required: 403 };
 
+const cursorPattern = /^[\x21-\x7e]{1,512}$/;
+const maxGrantedPages = 50;
 const registrarMs = 5 * 60_000;
 const keptRegistrars = 1_000;
 const optIn: ReadonlySet<string> = new Set(Object.keys(optInRefusals));
@@ -244,15 +246,20 @@ export class ForgeConnections {
     return object(await this.options.ploeg.operatorCall(user, path, { ...(body === undefined ? {} : { method: 'POST' as const, body }), ...(slow ? { slow } : {}) }));
   }
 
+  private async page(user: User, path: string, field: string, after: string | null, slow: boolean): Promise<{ found: Record<string, unknown>[]; nextCursor: string | null }> {
+    const data = await this.call(user, `${path}?limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`, undefined, slow);
+    return { found: items(data[field], 100), nextCursor: typeof data.nextCursor === 'string' && data.nextCursor && data.nextCursor !== after ? data.nextCursor : null };
+  }
+
   protected async pages(user: User, path: string, field: string, max: number, { slow }: { slow: boolean }): Promise<Record<string, unknown>[]> {
-    const found: Record<string, unknown>[] = [];
+    const all: Record<string, unknown>[] = [];
     let after: string | null = null;
     do {
-      const data = await this.call(user, `${path}?limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`, undefined, slow);
-      found.push(...items(data[field], 100));
-      after = typeof data.nextCursor === 'string' && data.nextCursor && data.nextCursor !== after ? data.nextCursor : null;
-    } while (after && found.length < max);
-    return found.slice(0, max);
+      const { found, nextCursor } = await this.page(user, path, field, after, slow);
+      all.push(...found);
+      after = nextCursor;
+    } while (after && all.length < max);
+    return all.slice(0, max);
   }
 
   protected items(value: unknown, max: number): Record<string, unknown>[] { return items(value, max); }
@@ -320,20 +327,37 @@ export class ForgeConnections {
 
   private keyOf(repository: string): string { return repositoryKey(`${this.forge.origin}/${repository}`); }
 
-  /** The repositories a forge connection's grant reaches, as Ploeg lists them, marked where Unfold already stored one: all of them for an administrator, for anyone else those they maintain. */
+  /** Every repository a forge connection's grant reaches, read page by page as {@link grantedPage} answers them. */
   async granted(user: User, connection: string): Promise<{ connection: string; repositories: GrantedRepository[] }> {
+    const repositories: GrantedRepository[] = [];
+    let after: string | null = null;
+    for (let read = 0; read < maxGrantedPages; read++) {
+      const page = await this.grantedPage(user, connection, after);
+      repositories.push(...page.repositories);
+      after = page.nextCursor;
+      if (!after) break;
+    }
+    return { connection, repositories };
+  }
+
+  /**
+   * At most a hundred of the repositories a forge connection's grant reaches, as Ploeg lists them, marked where Unfold
+   * already stored one, with `nextCursor` for the ones after them. An administrator gets all of them, anyone else those they maintain.
+   */
+  async grantedPage(user: User, connection: string, after: string | null): Promise<{ connection: string; repositories: GrantedRepository[]; nextCursor: string | null }> {
     if (!this.options.steps.manages(user) && !user.maintains?.size) throw new PloegError(403, 'forbidden', 'Only an administrator, or a Maintainer of a repository who linked their own account, sees what this connection reaches.');
     if (!connectionId.test(connection)) throw new PloegError(400, 'invalid_input', `Name a ${this.forge.name} connection Ploeg holds.`);
     this.admitAddress();
-    let listed: Record<string, unknown>[];
-    try { listed = await this.pages(user, `forge-connections/${encodeURIComponent(connection)}/repositories`, 'repositories', 1000, { slow: true }); }
+    if (after !== null && !cursorPattern.test(after)) throw new PloegError(400, 'invalid_input', 'Ask for the next repositories with the nextCursor of the answer before.');
+    let page: { found: Record<string, unknown>[]; nextCursor: string | null };
+    try { page = await this.page(user, `forge-connections/${encodeURIComponent(connection)}/repositories`, 'repositories', after, true); }
     catch (error) { return this.refuse(user, this.forge.register, error, this.forge.targetWords, { status: 422, code: 'target_refused' }); }
     const stored = new Set(this.options.repositories.repositories().filter(entry => entry.tenant === defaultTenant).map(entry => entry.key));
-    const repositories = listed.map(entry => {
+    const repositories = page.found.map(entry => {
       const repository = short(entry.fullName, 300);
       return { repository, private: entry.private === true, canWrite: entry.canWrite === true, registered: entry.registered === true, key: short(entry.key, 128) || null, stored: stored.has(this.keyOf(repository)) };
     }).filter(entry => this.forge.repository.test(entry.repository) && this.options.steps.connects(user, [this.keyOf(entry.repository)]));
-    return { connection, repositories };
+    return { connection, repositories, nextCursor: page.nextCursor };
   }
 
   /**
@@ -355,7 +379,9 @@ export class ForgeConnections {
     await this.options.steps.admit(user, this.forge.register, undefined, [this.keyOf(repository)]);
     this.options.repositories.admitRegistration(user, `${this.forge.origin}/${repository}`);
     const body = { connection, repository, key, ...(branch ? { branch } : {}) };
-    const trial = await this.attempt(user, 'targets?dryRun=true', body, true);
+    const check = () => this.attempt(user, 'targets?dryRun=true', body, true);
+    const first = await check();
+    const trial = first.reason === 'capability_missing' && await this.reachesNow(user, connection) ? await check() : first;
     if (dryRun || trial.outcome === 'refused') return trial;
     const done = await this.attempt(user, 'targets', body, false);
     if (done.outcome === 'refused') throw new PloegError(422, 'target_refused', `${done.message} (Ploeg: ${done.reason})`);
@@ -365,10 +391,18 @@ export class ForgeConnections {
     return { ...done, repository: stored };
   }
 
+  /** Whether Ploeg finds, looking again now, that it can give each agent access through this connection: it last looked when the account behind it may not have had a repository yet. */
+  private async reachesNow(user: User, connection: string): Promise<boolean> {
+    const looked = await this.call(user, `forge-connections/${encodeURIComponent(connection)}/probe`, {}, true).catch(() => ({}));
+    return forgeConnection(object(object(looked).connection)).canMint === true;
+  }
+
   private async attempt(user: User, path: string, body: Record<string, unknown>, dryRun: boolean): Promise<TargetOutcome> {
     try {
       const answer = await this.call(user, path, body);
       this.options.steps.optedIn(this.forge.register);
+      const refusal = object(answer.refusal);
+      if (typeof refusal.code === 'string') throw new PloegOperatorRefusal(422, short(refusal.code, 64), short(refusal.message, 1000), answer);
       const target = object(answer.target);
       const { readiness, reasons, prepareAvailable } = readinessOf(answer, target);
       return { dryRun, outcome: 'accepted', reason: null, message: dryRun ? 'This repository can be added.' : 'The repository is added.', checks: checksOf(answer.checks ?? target.checks), target: { key: short(target.key, 128) || String(body.key), repository: short(target.repository, 300) || String(body.repository), branch: short(target.branch, 255), state: short(target.state, 64) || (dryRun ? 'not_registered' : 'active') }, readiness, reasons, prepareAvailable };

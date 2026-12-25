@@ -1020,7 +1020,7 @@ async function loadUnreadWording() {
 
 function linkForWording(control) {
   work.wording = null;
-  return linkOwnAccount({ provider: control.dataset.provider, oauth: Boolean(control.dataset.oauth) });
+  return linkOwnAccount(control.dataset);
 }
 
 async function pollCourse() {

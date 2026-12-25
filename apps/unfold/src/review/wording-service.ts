@@ -19,7 +19,7 @@ export type LinkedWordChange = WordChange & { url: string | null };
  * while the forge does not answer.
  */
 export type WorkWording = {
-  workItemId: string; state: 'read' | 'none' | 'unlinked' | 'relink' | 'unseen' | 'unread'; provider: string; oauth: boolean; url: string;
+  workItemId: string; state: 'read' | 'none' | 'unlinked' | 'relink' | 'unseen' | 'unread'; provider: string; oauth: boolean; approval: boolean; url: string;
   changes: LinkedWordChange[]; hidden: number; files: number; unread: number; otherLines: number; complete: boolean; demo: boolean;
 };
 export type WordingSource = { detail(user: User, id: string): Promise<PloegDetail>; workItemFacts(id: string): Promise<WorkItemFacts>; personNotes?(detail: PloegDetail): Promise<PersonNote[]> };
@@ -47,13 +47,13 @@ export class WordingService {
 
   async read(user: User, workItemId: string): Promise<WorkWording> {
     const detail = await this.source.detail(user, workItemId);
-    const answer = (state: WorkWording['state'], rest: Partial<WorkWording> = {}): WorkWording => ({ workItemId, state, provider: '', oauth: false, url: '', changes: [], hidden: 0, files: 0, unread: 0, otherLines: 0, complete: true, demo: false, ...rest });
+    const answer = (state: WorkWording['state'], rest: Partial<WorkWording> = {}): WorkWording => ({ workItemId, state, provider: '', oauth: false, approval: false, url: '', changes: [], hidden: 0, files: 0, unread: 0, otherLines: 0, complete: true, demo: false, ...rest });
     if (this.options.demo || detail.demo === true) return answer('read', { ...this.worded([...sampleFiles], sampleTask, null), demo: true });
     if (user.role === 'viewer') return answer('none');
     const pullRequest = commentPullRequest((await this.source.workItemFacts(workItemId)).pullRequests);
     const link = pullRequest && this.links?.changesLink(user.id, pullRequest.url);
     if (!pullRequest || !link) return answer('none');
-    const about = { provider: link.provider, oauth: link.oauth, url: pullRequest.url };
+    const about = { provider: link.provider, oauth: link.oauth, approval: link.approval, url: pullRequest.url };
     if (!link.linked) return answer('unlinked', about);
     try {
       const change = await this.links!.changes(user.id, pullRequest.url, `${pullRequest.owner}/${pullRequest.repo}`, pullRequest.number);

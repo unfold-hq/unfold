@@ -10,6 +10,7 @@ import { Store } from '../src/store.ts';
 import { Links, LinkError } from '../src/links.ts';
 import { RuntimeFailure } from '../src/failures.ts';
 import { configuration } from './api-support.ts';
+import { approvingGitlab, nextLook } from './approving-gitlab.ts';
 
 type Project = { path: string; level: number; state?: string };
 type Fake = { base: string; projects: Project[]; reads: string[]; answers?: number; tokens: Record<string, unknown>[]; clickupExchanges: Record<string, string>[]; revoked: string[]; users: number; expiresIn: number; diffs?: Record<string, unknown[]>; privateToken?: string; close(): Promise<void> };
@@ -94,7 +95,7 @@ async function harness(t: test.TestContext) {
 
 test('a link starts with PKCE, completes against the account, and yields clone access for that host only', async t => {
   const { links, store, fake } = await harness(t);
-  assert.deepEqual(links.describe('user-1'), { provider: 'gitlab', host: new URL(fake.base).host, configured: true, oauth: true, linked: false, tokenPage: `${fake.base}/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api%2Cread_repository%2Cwrite_repository` });
+  assert.deepEqual(links.describe('user-1'), { provider: 'gitlab', host: new URL(fake.base).host, configured: true, oauth: true, approval: true, linked: false, tokenPage: `${fake.base}/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api%2Cread_repository%2Cwrite_repository` });
   const url = new URL(links.begin('gitlab', 'user-1', 'test-browser'));
   assert.equal(url.origin + url.pathname, `${fake.base}/oauth/authorize`);
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
@@ -218,11 +219,61 @@ test('two reads that need a new token at once renew it once, because GitLab take
   assert.deepEqual(fake.reads.map(read => read.split(' /')[0]), ['Bearer access-2', 'Bearer access-2']);
 });
 
+async function linkedByApproval(t: test.TestContext) {
+  const { links, store, config } = await harness(t);
+  const fake = await approvingGitlab(t);
+  config.links = { gitlab: { baseUrl: fake.base, clientId: 'application-id-1234', scopes: ['read_api', 'read_repository'] } };
+  const request = await links.approve('gitlab', 'user-1');
+  return { links, store, fake, request };
+}
+
+test('a person links their account by approving it at GitLab, without an address to come back to', async t => {
+  const { links, store, fake, request } = await linkedByApproval(t);
+  assert.equal(request.url, `${fake.base}/oauth/device?user_code=ABCD1234`);
+  assert.deepEqual(fake.asked, [{ client_id: 'application-id-1234', scope: 'read_api read_repository' }]);
+  await nextLook();
+  assert.deepEqual(await links.approval('gitlab', 'user-1', request.id), { state: 'waiting' });
+  fake.approve('access-secret-1');
+  await nextLook();
+  assert.deepEqual(await links.approval('gitlab', 'user-2', request.id), { state: 'over', reason: 'expired' }, 'the approval of someone else opens nothing');
+  const given = await links.approval('gitlab', 'user-1', request.id);
+  assert(given.state === 'approved');
+  assert.deepEqual([given.link.linked, given.link.login, given.link.method], [true, 'ada', 'oauth']);
+  assert.doesNotMatch(JSON.stringify(given), /secret/);
+  assert.deepEqual(await links.access('user-1', `${fake.base}/group/project.git`), { username: 'oauth2', password: 'access-secret-1' });
+  assert.deepEqual(fake.revoked, [], 'the link keeps what was approved');
+  assert.equal(links.describe('user-2').linked, false);
+  assert.ok(store.getSecret('link:gitlab:user-1'));
+});
+
+test('a link made by approval renews without a proof only a sign-in has, and unlinking withdraws it', async t => {
+  const { links, fake, request } = await linkedByApproval(t);
+  fake.approve('access-1');
+  fake.answer.data.expires_in = 60;
+  await nextLook();
+  await links.approval('gitlab', 'user-1', request.id);
+  fake.approve('access-2');
+  assert.deepEqual(await links.access('user-1', `${fake.base}/p.git`), { username: 'oauth2', password: 'access-2' });
+  assert.deepEqual(fake.exchanged.at(-1), { client_id: 'application-id-1234', grant_type: 'refresh_token', refresh_token: 'access-1-refresh' });
+  await links.revoke('gitlab', 'user-1');
+  assert.deepEqual(fake.revoked.sort(), ['access-2', 'access-2-refresh']);
+});
+
+test('cancelling a link by approval links nothing', async t => {
+  const { links, fake, request } = await linkedByApproval(t);
+  await links.cancelApproval('user-1', request.id);
+  fake.approve('access-1');
+  assert.deepEqual(await links.approval('gitlab', 'user-1', request.id), { state: 'over', reason: 'expired' });
+  assert.equal(links.describe('user-1').linked, false);
+});
+
 test('an unconfigured link describes itself and refuses to start', async t => {
   const { links, config } = await harness(t);
   config.links = { gitlab: { baseUrl: 'https://gitlab.example', scopes: ['read_api'] } };
-  assert.deepEqual(links.describe('user-1'), { provider: 'gitlab', host: 'gitlab.example', configured: true, oauth: false, linked: false, tokenPage: 'https://gitlab.example/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api' });
+  assert.deepEqual(links.describe('user-1'), { provider: 'gitlab', host: 'gitlab.example', configured: true, oauth: false, approval: false, linked: false, tokenPage: 'https://gitlab.example/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api' });
   assert.throws(() => links.begin('gitlab', 'user-1', 'test-browser'), (error: any) => error instanceof LinkError && error.status === 409);
+  await assert.rejects(links.approve('gitlab', 'user-1'), (error: any) => error instanceof LinkError && error.code === 'link_unconfigured');
+  await assert.rejects(links.approve('clickup', 'user-1'), (error: any) => error instanceof LinkError && error.code === 'link_unconfigured');
   assert.equal(await links.access('user-1', 'https://gitlab.example/p.git'), undefined);
 });
 

@@ -40,7 +40,7 @@ The chart renders `config:` from its values into the file, and its [values.schem
 | `UNFOLD_LOCAL_LOGIN` | true \| false | `true` | `auth.localLogin` | Whether people may sign in with a local name and password. |
 | `UNFOLD_STORE_KEY` | secret |  |  | 32-byte key sealing internal state, as base64, base64url or 64 hex characters. Unset, Unfold keeps a key file next to the database. |
 | `UNFOLD_STORE_KEY_PREVIOUS` | secret |  |  | The key UNFOLD_STORE_KEY replaces, set for one start while the key is rotated. What only this key opens is sealed again under UNFOLD_STORE_KEY. |
-| `UNFOLD_GITLAB_CLIENT_ID` | string |  | `links.gitlab.clientId` | OAuth application id for linking GitLab accounts. |
+| `UNFOLD_GITLAB_CLIENT_ID` | string |  | `links.gitlab.clientId` | Id of the application people approve in your GitLab. |
 | `UNFOLD_CLICKUP_CLIENT_ID` | string |  | `links.clickup.clientId` | OAuth application id for linking ClickUp accounts. |
 | `UNFOLD_FLAGS_FILE` | path |  | `flags.file` | flagd file that wins over the inline flag rules and is watched. |
 | `UNFOLD_AUDIT_RETENTION_DAYS` | integer | `400` | `audit.retentionDays` | Days audit records are kept, 1 to 3650. |
@@ -370,8 +370,8 @@ Accounts people link to act on other forges and trackers as themselves.
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `links.gitlab` | object |  | Linking a GitLab account through OAuth. |
-| `links.gitlab.baseUrl` | string | `https://gitlab.com` | Your GitLab. Connect GitLab sends people there for a token, and people link their account of it. |
-| `links.gitlab.clientId` | string |  | OAuth application id. UNFOLD_GITLAB_CLIENT_ID overrides it. |
+| `links.gitlab.baseUrl` | string | `https://gitlab.com` | Your GitLab. Connect GitLab sends people there, and people link their account of it. |
+| `links.gitlab.clientId` | string |  | Id of the application people approve in your GitLab. On gitlab.com connecting needs none. UNFOLD_GITLAB_CLIENT_ID overrides it. |
 | `links.gitlab.scopes` | list of string (1–10 entries) | `["read_api","read_repository","write_repository"]` | OAuth scopes requested. |
 | `links.clickup` | object |  | Linking a ClickUp account through OAuth. |
 | `links.clickup.clientId` | string |  | OAuth application id. UNFOLD_CLICKUP_CLIENT_ID overrides it. |

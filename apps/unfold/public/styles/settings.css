@@ -1882,6 +1882,7 @@ form.settings-rows {
   margin-top: var(--space-2);
 }
 
+.connect-approval,
 .connect-missing {
   display: grid;
   gap: var(--space-2);

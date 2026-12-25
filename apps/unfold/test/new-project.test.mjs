@@ -42,11 +42,25 @@ test('repositories Ploeg knows and those the accounts reach are one list, each n
   assert.equal(repositoryChoices(options, reached, ['shop'])[0].usable, false, 'a project cannot name a repository twice');
 });
 
+test('a repository two accounts reach is there once, through the one that may write to it', () => {
+  const narrow = { id: 'g0', account: 'unfold-web' };
+  const both = { ...connected, forges: [{ ...gitlab, accounts: [narrow, ...gitlab.accounts] }] };
+  const shop = canWrite => ({ repositories: [{ repository: 'acme/extra', canWrite }] });
+  const choices = repositoryChoices(both, { g0: shop(false), g1: shop(true) });
+  assert.deepEqual(choices.filter(({ name }) => name === 'acme/extra').map(({ usable, choice }) => [usable, choice.connection]), [[true, 'g1']]);
+});
+
 test('a repository that is missing says what gives Unfold access, and looks again without leaving', () => {
   const html = open(show(connected, {}, { reached }));
-  assert.match(html, /Not in the list\? Make unfold-acme a Maintainer of it in GitLab\.[\s\S]*data-action="project-look"/);
+  assert.match(html, /Not in the list\? Connect more of GitLab, or make unfold-acme a Maintainer of it there\.[\s\S]*data-action="project-look"[\s\S]*href="#settings\/connections\/gitlab"[^>]*data-action="project-leave"[^>]*>(?:<[^>]*>)*Connect more of GitLab/);
   assert.match(html, /Unfold may only read it/);
   assert.equal(html.match(/data-action="project-pick-repository"/g).length, 1);
+});
+
+test('the repositories read so far can be chosen while the rest is still coming', () => {
+  const half = open(show(connected, {}, { reached: { g1: { ...reached.g1, more: true } } }));
+  assert.match(half, /aria-busy="true"[\s\S]*data-action="project-pick-repository"/);
+  assert.doesNotMatch(open(show(connected, {}, { reached })), /aria-busy/);
 });
 
 test('a forge that cannot be read says so with a way to try again, and a broken one with its repair', () => {

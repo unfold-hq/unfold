@@ -66,14 +66,14 @@ model {
         }
       }
 
-      gitlab-token = step 'Give Ploeg a GitLab token' {
+      approve-gitlab = step 'Approve Unfold in GitLab' {
         description '''
-          The token passes through Unfold to Ploeg, once. Ploeg makes its own service account with it when GitLab allows that.
+          One approval connects every group the administrator owns. Ploeg makes an account of its own in each group, and Unfold withdraws the approval. Without an application in that GitLab, the administrator pastes a token instead.
         '''
         metadata {
           certainty 'observed'
-          source 'unfold:apps/unfold/src/gitlab-connections.ts#connect'
-          test 'unfold:apps/unfold/test/connect-gitlab.test.ts#"an Admin pastes a service account’s token; Ploeg gets it once and Unfold keeps none of it"'
+          source 'unfold:apps/unfold/src/gitlab-connections.ts#connectEverything'
+          test 'unfold:apps/unfold/test/connect-gitlab.test.ts#"one approval connects every top-level group its Owner has, repairs the broken one and leaves the working one alone"'
         }
       }
 
@@ -246,8 +246,8 @@ model {
   connect.code.check-ready -[uses]-> product.unfold
   administrator -[does]-> connect.code.github-app
   connect.code.github-app -[uses]-> forge
-  administrator -[does]-> connect.code.gitlab-token
-  connect.code.gitlab-token -[uses]-> product.unfold
+  administrator -[does]-> connect.code.approve-gitlab
+  connect.code.approve-gitlab -[uses]-> forge
   product.ploeg -[does]-> connect.code.keep-key
   connect.code.keep-key -[uses]-> secrets
   product.ploeg -[does]-> connect.code.probe
@@ -304,8 +304,8 @@ views {
     administrator -> forge 'Create or install the GitHub App' {
       notes '[[connect.code.github-app]]'
     }
-    administrator -> product.unfold 'Give Ploeg a GitLab token' {
-      notes '[[connect.code.gitlab-token]]'
+    administrator -> forge 'Approve Unfold in GitLab' {
+      notes '[[connect.code.approve-gitlab]]'
     }
     product.ploeg -> secrets 'Store the key' {
       notes '[[connect.code.keep-key]]'

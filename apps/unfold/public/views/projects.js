@@ -291,7 +291,7 @@ export default {
     'project-update': openUpdate,
     'project-update-copy': copyUpdate,
     'project-guide': writeGuide,
-    'project-own-account': control => linkOwnAccount({ provider: control.dataset.provider, oauth: Boolean(control.dataset.oauth) }),
+    'project-own-account': control => linkOwnAccount(control.dataset),
     'project-link-lists': linkLists,
     'project-check': checkAgain,
     'project-repository-remove': removeRepository,

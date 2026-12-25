@@ -157,9 +157,13 @@ test('an Admin creates the App, installs it and registers a repository; Ploeg ge
   assert.deepEqual(after.body.accounts.map((entry: { connection: string; account: string; state: string }) => [entry.connection, entry.account, entry.state]), [['github-acme', 'acme', 'active']]);
   assert.deepEqual(after.body.apps, [{ id: 'app-1', slug: 'ploeg-acme', owner: 'acme' }]);
 
-  const granted = await request(api.url, '/api/onboarding/github/connections/github-acme/repositories', { cookie });
-  responses.push(granted.text);
-  assert.deepEqual(granted.body.repositories.map((entry: { repository: string; registered: boolean; canWrite: boolean }) => [entry.repository, entry.registered, entry.canWrite]), [['acme/shop', false, true], ['acme/site', true, true], ['acme/docs', false, false]], 'every page of Ploeg’s answer is read');
+  const reached = '/api/onboarding/github/connections/github-acme/repositories';
+  const first = await request(api.url, reached, { cookie });
+  const rest = await request(api.url, `${reached}?after=${first.body.nextCursor}`, { cookie });
+  responses.push(first.text, rest.text);
+  assert.deepEqual([...first.body.repositories, ...rest.body.repositories].map((entry: { repository: string; registered: boolean; canWrite: boolean }) => [entry.repository, entry.registered, entry.canWrite]), [['acme/shop', false, true], ['acme/site', true, true], ['acme/docs', false, false]], 'a page at a time, so the first ones show while the rest is read');
+  assert.equal(rest.body.nextCursor, null);
+  assert.equal((await request(api.url, `${reached}?after=${encodeURIComponent('a b')}`, { cookie })).status, 400);
   assert.deepEqual(ploeg.calls.filter(call => call.url.includes('/repositories')).map(call => call.url), ['/api/v1/operator/forge-connections/github-acme/repositories?limit=100', '/api/v1/operator/forge-connections/github-acme/repositories?limit=100&after=2']);
 
   const upper = await request(api.url, '/api/onboarding/github/targets', { method: 'POST', cookie, body: { connection: 'github-acme', repository: 'acme/shop', key: 'Acme-Shop' } });

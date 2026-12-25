@@ -686,12 +686,12 @@
                   "maxLength": 2048,
                   "pattern": "^https?://\\S+$",
                   "default": "https://gitlab.com",
-                  "description": "Your GitLab. Connect GitLab sends people there for a token, and people link their account of it."
+                  "description": "Your GitLab. Connect GitLab sends people there, and people link their account of it."
                 },
                 "clientId": {
                   "type": "string",
                   "pattern": "^[A-Za-z0-9_-]{8,200}$",
-                  "description": "OAuth application id. UNFOLD_GITLAB_CLIENT_ID overrides it."
+                  "description": "Id of the application people approve in your GitLab. On gitlab.com connecting needs none. UNFOLD_GITLAB_CLIENT_ID overrides it."
                 },
                 "scopes": {
                   "type": "array",

@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { forgetApproval, startApproval } from './approval.js';
 import { providerLabels } from './lookup.js';
 import { leaveProject } from './project-draft.js';
 import { button, callout } from './ui.js';
@@ -7,7 +8,10 @@ import { escape } from './dom.js';
 /** The name of a provider people link their own account at. */
 export const nameOf = provider => providerLabels[provider] ?? provider;
 
-const linkButton = ({ provider, oauth }, { label, variant }) => button({ id: 'project-own-account', label, icon: 'link', size: 'sm', variant, action: 'project-own-account', data: { provider, ...(oauth ? { oauth: '1' } : {}) } });
+/** What a button that links someone's own account carries, for `linkOwnAccount` to read back. */
+export const linkData = ({ provider, oauth, approval }) => ({ provider, ...(oauth ? { oauth: '1' } : {}), ...(approval ? { approval: '1' } : {}) });
+
+const linkButton = (you, { label, variant }) => button({ id: 'project-own-account', label, icon: 'link', size: 'sm', variant, action: 'project-own-account', data: linkData(you) });
 
 /** The button that takes a person to link their own account. `you` is their standing at that forge. */
 export const linkOwnButton = (you, variant = 'secondary') => linkButton(you, { label: `Link ${nameOf(you.provider)}`, variant });
@@ -20,10 +24,34 @@ export function ownAccountProblem(you) {
   return '';
 }
 
-/** Takes a person to where they link their own account: the forge itself where that is possible, else the page that takes a token. Both bring them back to the page they are on. */
-export async function linkOwnAccount({ provider, oauth }) {
+const listeners = new Set();
+const tell = news => { for (const listener of listeners) listener(news); };
+
+/**
+ * Calls `listener` while a person approves linking their own account: with `{ linked }` once `provider` is linked, with
+ * `{ provider, problem, code }` when it did not work, and with `{}` for everything in between.
+ */
+export function onOwnApproval(listener) { listeners.add(listener); return () => listeners.delete(listener); }
+
+/** The key of the approval that links a person's own account at `provider`. */
+export const ownApprovalKey = provider => `own-account:${provider}`;
+
+/** Lets a person link their own account at `provider` by approving Unfold there. Call it from a click. */
+export const approveOwnAccount = provider => startApproval({
+  key: ownApprovalKey(provider), name: nameOf(provider), path: `/api/links/${encodeURIComponent(provider)}/approvals`,
+  changed: () => tell({}),
+  approved: () => { forgetApproval(); tell({ linked: provider }); },
+  failed: (problem, code) => tell({ provider, problem, code }),
+});
+
+/** Links the account of the person who clicked a button with `linkData`, and brings them back to the page they are on: at the forge itself where that is possible, else on the page that takes a token. */
+export async function linkOwnAccount({ provider, oauth, approval }) {
   leaveProject(globalThis.location.hash.slice(1));
-  if (!oauth) { globalThis.location.hash = 'settings/accounts'; return; }
+  if (!oauth) {
+    if (approval) void approveOwnAccount(provider);
+    globalThis.location.hash = 'settings/accounts';
+    return;
+  }
   const { url } = await api(`/api/links/${encodeURIComponent(provider)}`, { method: 'POST', body: '{}' });
   globalThis.location.assign(url);
 }
