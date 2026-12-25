@@ -89,6 +89,8 @@ const entityRules: readonly EntityRule[] = [
   { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)$/, entity: 'Client Project', action: 'delete', tenant: 'owner' },
   { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/files$/, entity: 'Client Project', action: 'update', change: 'file_added', tenant: 'owner' },
   { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)\/files\/[^/]+$/, entity: 'Client Project', action: 'update', change: 'file_removed', tenant: 'owner' },
+  { method: 'POST', pattern: /^\/api\/client-projects\/([^/]+)\/start-permissions$/, entity: 'Client Project', action: 'update', change: 'start_permission_given', tenant: 'owner' },
+  { method: 'DELETE', pattern: /^\/api\/client-projects\/([^/]+)\/start-permissions\/[^/]+$/, entity: 'Client Project', action: 'update', change: 'start_permission_ended', tenant: 'owner' },
 ];
 
 function createdId(request: TapRequest): string | undefined {

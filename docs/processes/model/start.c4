@@ -137,8 +137,17 @@ model {
         }
       }
 
+      allow = step 'Let AI clients start by themselves' {
+        description 'Optional, and off until a person turns it on for one project. They set how many jobs may start a day, the most for one attempt and the last day.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/start-permissions.ts#give'
+          test 'unfold:apps/unfold/test/start-permissions.test.ts#"a person allows exactly the text they read, and changing it replaces it without a fresh count"'
+        }
+      }
+
       press-start = step 'Press Start' {
-        description 'In a browser, or from an AI client such as Claude, which first shows the person what it starts and asks them to confirm.'
+        description 'In a browser, or from an AI client such as Claude. The client first shows the person what it starts and asks them to confirm, unless they allowed it on the project beforehand.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/start-work.ts#start'
@@ -245,6 +254,8 @@ model {
   start.without-ticket.project -[uses]-> product.unfold
   developer -[does]-> start.without-ticket.describe
   start.without-ticket.describe -[uses]-> product.unfold
+  developer -[does]-> start.without-ticket.allow
+  start.without-ticket.allow -[uses]-> product.unfold
   developer -[does]-> start.without-ticket.press-start
   start.without-ticket.press-start -[uses]-> product.unfold
   product.ploeg -[does]-> start.without-ticket.admit
@@ -312,6 +323,9 @@ views {
     }
     developer -> product.unfold 'Describe the work' {
       notes '[[start.without-ticket.describe]]'
+    }
+    developer -> product.unfold 'Let AI clients start by themselves' {
+      notes '[[start.without-ticket.allow]]'
     }
     developer -> product.unfold 'Press Start' {
       notes '[[start.without-ticket.press-start]]'
