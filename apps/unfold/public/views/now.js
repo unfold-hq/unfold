@@ -1,4 +1,4 @@
-import { nowMarkup, loopMarkup, nextBaseline, shownIds, visibleNow, offersRetry, digestSection, refusedTasks } from '../now.js';
+import { nowMarkup, loopMarkup, nextBaseline, shownIds, visibleNow, offersRetry, digestSection, refusedTasks, splitRunning, waitingToRun } from '../now.js';
 import { cancelDialogMarkup, cancelSummary } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
@@ -29,7 +29,7 @@ import { taskStandings } from '../handoff.js';
 import { readStartTasks, startSources } from '../core/start-tasks.js';
 import { firstWork, nothingYet, readFirstStep } from '../core/first-steps.js';
 import { beginningMarkup, handsOver } from '../core/beginning.js';
-import { acceptedPreferences, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
+import { acceptedPreferences, offerMoment, offerWords, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, subscribeBrowser } from './notifications.js';
 import { canStartWork, startWorkButton } from './start-work.js';
 import { guideContext } from './walk.js';
@@ -63,12 +63,15 @@ const offer = { data: null, busy: false };
 onForget(() => Object.assign(offer, { data: null, busy: false }));
 const notificationsPath = '/api/me/notifications';
 
+const agentsWork = data => Boolean(splitRunning(data).working.length || waitingToRun(data)?.length);
+const momentNow = () => offerMoment({ phone: phoneSized(), working: Boolean(view.data) && agentsWork(view.data), waiting: Boolean(view.data?.waiting?.length) });
+
 function offerKind() {
-  return pushOffer({ phone: phoneSized(), answered: prefs.get('pushOffer') !== null, data: offer.data, pushReady: pushSupported(), permission: globalThis.Notification?.permission });
+  return pushOffer({ due: Boolean(momentNow()), answered: prefs.get('pushOffer') !== null, data: offer.data, pushReady: pushSupported(), permission: globalThis.Notification?.permission });
 }
 
 async function loadOffer() {
-  if (!phoneSized() || prefs.get('pushOffer') !== null || offer.data) return;
+  if (state.bootstrap?.mode === 'demo' || !momentNow() || prefs.get('pushOffer') !== null || offer.data) return;
   try { offer.data = await api(notificationsPath); } catch { offer.data = null; return; }
   if (state.view === 'now' && offerKind()) renderNow();
 }
@@ -82,14 +85,16 @@ function answerOffer(answer, message) {
 async function acceptOffer() {
   const push = offer.data?.channels?.find(channel => channel.id === 'web-push');
   if (offer.busy || !push?.publicKey) return;
+  const words = offerWords[momentNow() ?? 'waiting'];
   offer.busy = true;
   renderNow();
   try {
     const subscribed = await subscribeBrowser(push.publicKey);
-    if (!subscribed) { answerOffer('declined'); notify('Your phone did not allow notifications. You can turn them on later under Settings › Notifications.', true); return; }
+    if (!subscribed) { answerOffer('declined'); notify(words.refused, true); return; }
     offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, subscribed.triggers)) });
     answerOffer('accepted');
-    notify('This phone now tells you when work needs you and when a pull request is ready for review.');
+    await api(`${notificationsPath}/test`, { method: 'POST', body: '{}' });
+    notify(words.accepted);
   } catch (error) { notify(error.message, true); }
   finally { offer.busy = false; if (state.view === 'now') renderNow(); }
 }
@@ -225,25 +230,28 @@ function loopContent(yours) {
   return loopMarkup(view, { yours, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
 }
 
-function yoursCard(left = '') { return view.data ? `${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}${handedOffCard(view.handed)}` : ''; }
+function askingCards(left = '') { return view.data ? `${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}` : ''; }
+
+const handedCard = () => view.data ? handedOffCard(view.handed) : '';
 
 function renderNow() {
   if (view.since === undefined) arrive();
   const handOver = state.bootstrap?.user?.role !== 'viewer' && taskSources().some(source => source.executionOwner === 'ploeg');
   const connect = state.bootstrap?.user?.role === 'admin' && !taskSources().length;
-  const begins = beginningShown(yoursCard());
-  const yours = begins ? '' : yoursCard(unfinishedCard(view.unfinished, { mayStart: canStartWork() }));
+  const begins = beginningShown(askingCards() || handedCard());
+  const asking = begins ? '' : askingCards(unfinishedCard(view.unfinished, { mayStart: canStartWork() }));
+  const yours = begins ? '' : `${asking}${handedCard()}`;
   const fleet = !begins && fleetShown();
   const loop = !begins && !fleet && loopShown();
+  const offered = pushOfferMarkup(offerKind(), { moment: momentNow() ?? undefined, busy: offer.busy, administrator: state.bootstrap?.user?.role === 'admin' });
   const content = begins ? beginningMarkup(beginning.step, { practised: prefs.get('practised'), tasks: currentFacts().first?.tasks })
     : fleet && view.data
     ? fleetBoard(fleetModel({ now: view.data, summary: view.summary.data, linked: view.linked?.sessions, permissions: view.linked?.permissions, at: Date.now() }))
     : loop ? loopContent(yours)
-    : nowMarkup(view, { yours, practised: prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+    : nowMarkup(view, { yours, practised: Boolean(offered) || prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = begins ? 'What waits on you shows up here once agents work.' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
-  const offered = pushOfferMarkup(offerKind(), { busy: offer.busy, administrator: state.bootstrap?.user?.role === 'admin' });
-  const offersLast = begins || Boolean(yours || view.data?.waiting?.length || view.data?.refused?.length);
+  const offersLast = begins || Boolean(asking || view.data?.waiting?.length || view.data?.refused?.length);
   renderHtml(shell(`${offersLast ? '' : offered}${state.brokenConnections.length ? `<div class="now-broken-connections">${brokenConnectionsMarkup(state.brokenConnections)}</div>` : ''}${content}${offersLast ? offered : ''}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${begins ? '' : startWorkButton()}` }));
   restoreFocus(keep);
 }
@@ -350,6 +358,7 @@ async function loadNow(mode = 'open') {
     if (mode !== 'live' || first || !view.shown) view.shown = shownIds(data);
     else announceArrivals(heldBefore, visibleNow(data, view.shown).held);
     applyNowCounts(data);
+    void loadOffer();
     live.touch('now');
   } catch (error) {
     if (request !== view.request) return;

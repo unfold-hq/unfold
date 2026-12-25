@@ -179,7 +179,7 @@ export function platformMessage(text: { title: string; body: string; route: stri
 
 /** The test notice a person sends themselves from the Notifications page. */
 export function testMessage(baseUrl?: string): NotificationMessage {
-  return { trigger: 'test', title: 'Unfold notifications work', body: 'This is the test notice you asked for.', ...routed(baseUrl, 'settings/notifications'), tag: 'test' };
+  return { trigger: 'test', title: 'Unfold notifications work', body: 'A notice like this one comes when something waits for you.', ...routed(baseUrl, 'settings/notifications'), tag: 'test' };
 }
 
 const counted = (n: number, one: string, many: string) => n ? [`${n} ${n === 1 ? one : many}`] : [];

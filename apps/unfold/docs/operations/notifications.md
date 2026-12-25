@@ -10,7 +10,7 @@ verified_by: "On 2026-12-25 the notices about reports written with the implement
 
 Unfold can tell people when something waits for them, while Unfold is closed. It sends from the server over two open channels you can host yourself, [ntfy](https://docs.ntfy.sh/) and Web Push ([RFC 8030](https://www.rfc-editor.org/rfc/rfc8030), encrypted with [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and signed with [VAPID, RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)), and over the two chat tools agencies and their clients already use: [Slack](#slack) and [Microsoft Teams](#microsoft-teams). This builds the notifier of [system ADR-0026](../../../../docs/adr/adr-0026-unfold-is-an-installable-web-app-that-notifies-from-the-server.md), which is still proposed.
 
-The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on their phone ([below](#the-offer-on-a-phone)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
+The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on Now ([below](#the-offer-on-now)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
 
 The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. An administrator also finds **Agents stop starting, or a connection breaks** ticked. Saving a channel turns them on; untick what you do not want.
 
@@ -165,17 +165,20 @@ upstream-base-url: "https://ntfy.sh"
 
 **Subscribe this browser** registers `/sw.js`, asks the browser's permission, sends the subscription to Unfold and turns Web Push on for the person, with the proposed moments when they chose nothing yet. The browser's push service (Google, Mozilla, Microsoft or Apple) carries the message; it sees only ciphertext. Unfold sends to the address the browser gave, over HTTPS on port 443, so a cluster that limits what Unfold's pod may reach has to allow the push services of the browsers people use. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing of Unfold.
 
-### The offer on a phone
+### The offer on Now
 
-On a screen narrower than 720 px, the phone layout, Now offers notifications once, as a card at the top of the page and never as a browser prompt or dialog: "Get told on this phone when something waits for you", for work that needs you or asks you a question, an agent that goes off course and a pull request ready for your review ([`push-offer.js`](../../public/core/push-offer.js)). It shows only while the flag is on for the person, outside the demo, while they have chosen no channel, while the server has a channel configured and while the browser has not refused notifications.
+Now offers notifications once in each browser, as a card on the page and never as a browser prompt or dialog, for work that needs you or asks you a question, an agent that goes off course and a pull request ready for your review ([`push-offer.js`](../../public/core/push-offer.js)). It shows only while the flag is on for the person, outside the demo, while they have chosen no channel, while the server has a channel configured and while the browser has not refused notifications.
 
-* **Turn on** asks the browser's permission, which the browser shows only after that tap, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review**, for an administrator also **Agents stop starting, or a connection breaks**, to the person's choices, keeping what they chose before.
+* **On a phone**, a screen narrower than 720 px: at once, as "Get told on this phone when something waits for you".
+* **On a computer**: once an agent of the person's Teams works or is about to, as "You need not wait here: get told when it is your turn", or once something waits for them, as "Get told when it is your turn". Before that there is nothing to be told about, and [people refuse a question they see no reason for](../../../../docs/research/2026-12-25-in-product-help.md#asking-to-send-notices).
+
+The card stands on top while nothing waits for the person, and below everything that does otherwise.
+
+* **Turn on** asks the browser's permission, which the browser shows only after that press, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review**, for an administrator also **Agents stop starting, or a connection breaks** and **Somebody is stuck and reported it, or a report waits longer than a day**, to the person's choices, keeping what they chose before. Then it sends the test notice, so the person sees at once whether notices arrive: a computer can hold back a browser's notices in its own settings without the browser knowing.
 * Where this browser cannot subscribe (Safari outside the Home Screen, or Web Push not configured but ntfy is), the button reads **Choose how** and opens **Settings › Notifications**.
 * **Not now** removes the card and sends nothing.
 
 Either answer is remembered in this browser (the `pushOffer` preference), so the card does not come back there.
-
-An administrator who accepts also gets the moment **Somebody is stuck and reported it, or a report waits longer than a day**.
 
 ### The offer after a report
 
