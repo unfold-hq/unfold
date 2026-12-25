@@ -101,6 +101,14 @@ test('a change that went in after the agents finished counts when it touches the
   assert.deepEqual(look(modified('src/date.ts', tested, 'docs/guide.md'), { later }), [], 'a shared test or document, or a change elsewhere, says nothing');
 });
 
+test('a pull request that changes nothing says so instead of "nothing stands out"', () => {
+  const points = look([], { lines: 0 });
+  assert.deepEqual(kinds(points), ['empty']);
+  const html = lookFirstPart({ data: { points: points.map(entry => ({ ...entry, paths: [] })), files: 0, truncated: false }, error: null }, { id: '42' });
+  assert.match(html, /data-tone="danger".*The pull request changes no file/s);
+  assert.doesNotMatch(html, /Nothing stands out/);
+});
+
 test('files nobody knows are never guessed', () => {
   assert.deepEqual(look(null), []);
   assert.deepEqual(kinds(look(null, { remarks: [remark('off_brief')] })), ['off_brief']);
