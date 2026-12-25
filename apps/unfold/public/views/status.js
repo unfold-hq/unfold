@@ -176,7 +176,7 @@ export function ticketsMarkup(value) {
   return panel({ id: 'status-tickets', title: 'Do agents pick up tickets?', subtitle: ticketAnswers[tickets.state] ?? ticketAnswers.idle, list: `<ul class="settings-items">${tickets.teams.map(row).join('')}</ul>` });
 }
 
-const residencyLooks = { ok: { tone: 'success', label: 'Within the policy' }, degraded: { tone: 'danger', label: 'Outside the policy' }, idle: { tone: 'neutral', label: 'Nothing to check' }, unchecked: { tone: 'neutral', label: 'No policy set' }, unknown: { tone: 'neutral', label: 'Unknown' }, not_used: { tone: 'neutral', label: 'Demo' } };
+const residencyLooks = { ok: { tone: 'success', label: 'Within the policy' }, degraded: { tone: 'danger', label: 'Outside the policy' }, idle: { tone: 'neutral', label: 'Nothing to check' }, unchecked: { tone: 'neutral', label: 'No policy set' }, named: { tone: 'neutral', label: 'Models known' }, unknown: { tone: 'neutral', label: 'Unknown' }, not_used: { tone: 'neutral', label: 'Demo' } };
 const windowNames = { '24h': 'Last 24 hours', '7d': 'Last 7 days' };
 
 function tally(items, unreported) {
@@ -190,10 +190,27 @@ function allowed(list, enforcedBy) {
   return enforcedBy === 'gateway' ? 'Set in the gateway’s own policy' : 'Any: no policy is set';
 }
 
+/** Which models answered the Runs of the last 7 days, and the Runs another model answered than the one their Role is set to use. */
+function modelsMarkup(used) {
+  if (!used?.runs) return '';
+  const rows = used.models.map(model => ({ model: `<code>${escape(model.name)}</code>`, day: String(model.day), week: String(model.week), teams: model.teams.map(escape).join(', ') }));
+  const answered = rows.length ? table({
+    caption: 'Models that answered your agents, in Runs',
+    compact: true,
+    rowHeader: true,
+    columns: [{ key: 'model', label: 'Model' }, { key: 'week', label: 'Last 7 days', numeric: true }, { key: 'day', label: 'Last 24 hours', numeric: true }, { key: 'teams', label: 'Teams' }],
+    rows,
+  }) : '';
+  const unnamed = used.unnamed && rows.length ? `<p class="field-hint">${escape(plural(used.unnamed, 'other Run'))} ${used.unnamed === 1 ? 'names' : 'name'} no model: the agent stopped before it called one, or it finished less than about 15 minutes ago and Ploeg has yet to read the gateway’s log.</p>` : '';
+  const other = run => `<li class="settings-item"><span class="settings-item-icon" aria-hidden="true">${icon('alert')}</span><div class="settings-item-main"><p class="settings-item-title">${run.models.length ? `${run.models.map(escape).join(', ')} answered` : 'Another model answered'}, not ${escape(run.insteadOf)}</p><p class="settings-item-text"><a href="#work/${encodeURIComponent(run.workItemId)}">${escape(run.title || `Work Item #${run.workItemId}`)}</a> · ${escape(run.role || run.team)} · ${timeAgo(run.at)}</p></div></li>`;
+  const others = used.others.length ? `<h3 class="status-residency-heading">Answered by another model than the Team is set to use</h3><p class="field-hint">Ploeg forbids the gateway to fall back to another model, so a route inside the gateway sent these on. If your code may not go there, change that route.</p><ul class="settings-items">${used.others.map(other).join('')}${used.othersHidden ? `<li class="settings-item"><div class="settings-item-main"><p class="settings-item-text">${escape(plural(used.othersHidden, 'older Run'))} not listed</p></div></li>` : ''}</ul>` : '';
+  return `${answered}${unnamed}${others}`;
+}
+
 /**
  * The "Where your data goes" section: the provider and region policy, what the gateway answered from in the last 24
- * hours and 7 days, each request outside the policy with its session, Run and Work Item where the reader may open
- * them, and where Unfold, Ploeg and the agent workspaces run. '' when the report carries no residency.
+ * hours and 7 days, or which models answered the Runs when only Ploeg can say, each request outside the policy with
+ * its session, Run and Work Item where the reader may open them, and where Unfold, Ploeg and the agent workspaces run. '' when the report carries no residency.
  * @param {{ residency?: { state: string, summary: string, policy: { providers: string[]|null, regions: string[]|null, enforcedBy: string }, windows: object[], outside: object[], outsideHidden: number, places: { id: string, title: string, where: string, region: string|null, detail?: string }[] } }} value
  * @returns {string}
  */
@@ -202,7 +219,7 @@ export function residencyMarkup(value) {
   if (!residency) return '';
   const look = residencyLooks[residency.state] ?? residencyLooks.unknown;
   const policy = dl([['Allowed providers', allowed(residency.policy.providers, residency.policy.enforcedBy)], ['Allowed regions', allowed(residency.policy.regions, residency.policy.enforcedBy)]], { rows: true });
-  const observed = residency.windows.length ? table({
+  const observed = residency.models ? modelsMarkup(residency.models) : residency.windows.length ? table({
     caption: 'Providers and regions that answered',
     compact: true,
     rowHeader: true,

@@ -25,6 +25,7 @@ export const focusCustomColumns = [
   'x_UnfoldSpendStatus', 'x_UnfoldObservedCost', 'x_UnfoldExchangeRate', 'x_UnfoldWorkItemId', 'x_UnfoldExternalReference', 'x_UnfoldRunId', 'x_UnfoldRunCount',
   'x_UnfoldInputTokens', 'x_UnfoldOutputTokens', 'x_UnfoldCacheReadInputTokens', 'x_UnfoldCacheCreationInputTokens',
   'x_UnfoldCostSource', 'x_UnfoldCostBasis', 'x_UnfoldEstimatedCost', 'x_UnfoldMarkupPercent', 'x_UnfoldBillableCost', 'x_UnfoldLinkedSessionCount',
+  'x_UnfoldModels',
 ] as const;
 /** Every column of a row, FOCUS columns first. */
 export const focusExportColumns = [...focusColumns, ...focusCustomColumns] as const;
@@ -57,6 +58,8 @@ export type LinkedFocusCharge = LinkedCharge & { item: { id: string; title: stri
 export type FocusExport = { rows: FocusRow[]; counts: FocusCounts };
 /** The markup in basis points on one cost source for an owner on one UTC day. */
 export type FocusMarkup = (owner: Ownership, source: CostSource, dayStart: number) => number;
+/** The models that answered each Run, by Run id. */
+export type RunModels = ReadonlyMap<string, readonly string[]>;
 /** Who owns a Work Item, from its target repository; undefined when no single owner does. */
 export type FocusOwner = (facts: WorkItemFacts) => Ownership | undefined;
 
@@ -155,7 +158,7 @@ const sum = (values: (number | null)[]): number | null => values.some(value => v
  * what was observed so far in `x_UnfoldObservedCost`, because FOCUS allows only invoiced amounts in BilledCost. Runs that
  * finished without a cost and Work Items no single owner reaches are only counted.
  */
-export function focusExport(facts: WorkItemFacts[], query: FocusExportQuery, { owner, now = Date.now(), truncated = false, linked = [], markup = () => 0 }: { owner: FocusOwner; now?: number; truncated?: boolean; linked?: LinkedFocusCharge[]; markup?: FocusMarkup }): FocusExport {
+export function focusExport(facts: WorkItemFacts[], query: FocusExportQuery, { owner, now = Date.now(), truncated = false, linked = [], markup = () => 0, models }: { owner: FocusOwner; now?: number; truncated?: boolean; linked?: LinkedFocusCharge[]; markup?: FocusMarkup; models?: RunModels }): FocusExport {
   const counts: FocusCounts = { settledRuns: 0, unsettledRuns: 0, unreportedRuns: 0, unownedWorkItems: 0, truncated, linkedSessionRows: 0 };
   const charges: Charge[] = [];
   const seen = new Set<string>();
@@ -188,7 +191,7 @@ export function focusExport(facts: WorkItemFacts[], query: FocusExportQuery, { o
     const key = query.granularity === 'run' ? `run:${charge.run.id}` : `${charge.facts.workItem.id}:${charge.dayStart}:${charge.status}`;
     groups.set(key, [...(groups.get(key) ?? []), charge]);
   }
-  const rows = [...groups.values()].map(group => focusRow(group, query, markup));
+  const rows = [...groups.values()].map(group => focusRow(group, query, markup, models));
   if (query.linkedSessions === 'include') {
     const inside = linked.filter(charge => charge.dayStart >= query.from && charge.dayStart < query.to && (!query.tenant || charge.owner.tenant === query.tenant) && (!query.client || charge.owner.client === query.client));
     for (const charge of inside) rows.push(linkedFocusRow(charge, query));
@@ -198,7 +201,12 @@ export function focusExport(facts: WorkItemFacts[], query: FocusExportQuery, { o
   return { rows, counts };
 }
 
-function focusRow(group: Charge[], query: FocusExportQuery, markup: FocusMarkup): FocusRow {
+/** The names of the models that answered the Runs of one row, or null when none is known. */
+function modelNames(group: Charge[], models?: RunModels): string | null {
+  return [...new Set(group.flatMap(charge => models?.get(charge.run.id) ?? []))].sort().join(', ') || null;
+}
+
+function focusRow(group: Charge[], query: FocusExportQuery, markup: FocusMarkup, models?: RunModels): FocusRow {
   const first = group[0]!;
   const { facts, owner, status, dayStart } = first;
   const item = facts.workItem;
@@ -232,7 +240,7 @@ function focusRow(group: Charge[], query: FocusExportQuery, markup: FocusMarkup)
     x_UnfoldWorkItemId: item.id, x_UnfoldExternalReference: item.externalRef || null, x_UnfoldRunId: perRun ? first.run.id : null, x_UnfoldRunCount: focusDecimal(group.length),
     x_UnfoldInputTokens: count(usage.input), x_UnfoldOutputTokens: count(usage.output), x_UnfoldCacheReadInputTokens: count(usage.cacheRead), x_UnfoldCacheCreationInputTokens: count(usage.cacheCreation),
     x_UnfoldCostSource: 'ploeg-run', x_UnfoldCostBasis: costBasis['ploeg-run'], x_UnfoldEstimatedCost: null,
-    x_UnfoldMarkupPercent: basisPoints === null ? null : focusDecimal(Number(markupPercent(basisPoints))), x_UnfoldBillableCost: basisPoints === null ? null : inBilling(markedUp(usd!, basisPoints)), x_UnfoldLinkedSessionCount: null,
+    x_UnfoldMarkupPercent: basisPoints === null ? null : focusDecimal(Number(markupPercent(basisPoints))), x_UnfoldBillableCost: basisPoints === null ? null : inBilling(markedUp(usd!, basisPoints)), x_UnfoldLinkedSessionCount: null, x_UnfoldModels: modelNames(group, models),
   };
 }
 
@@ -264,7 +272,7 @@ export function linkedFocusRow(charge: LinkedFocusCharge, query: FocusExportQuer
     x_UnfoldSpendStatus: 'Estimate', x_UnfoldObservedCost: null, x_UnfoldExchangeRate: rate === null ? null : focusDecimal(rate),
     x_UnfoldWorkItemId: item.id, x_UnfoldExternalReference: item.externalRef || null, x_UnfoldRunId: null, x_UnfoldRunCount: null,
     x_UnfoldInputTokens: focusDecimal(charge.tokens.input), x_UnfoldOutputTokens: focusDecimal(charge.tokens.output), x_UnfoldCacheReadInputTokens: focusDecimal(charge.tokens.cacheRead), x_UnfoldCacheCreationInputTokens: focusDecimal(charge.tokens.cacheCreation),
-    x_UnfoldCostSource: 'linked-session', x_UnfoldCostBasis: costBasis['linked-session'], x_UnfoldEstimatedCost: inBilling(charge.costMicros), x_UnfoldMarkupPercent: focusDecimal(Number(markupPercent(charge.basisPoints))), x_UnfoldBillableCost: inBilling(charge.billableMicros), x_UnfoldLinkedSessionCount: focusDecimal(charge.sessions),
+    x_UnfoldCostSource: 'linked-session', x_UnfoldCostBasis: costBasis['linked-session'], x_UnfoldEstimatedCost: inBilling(charge.costMicros), x_UnfoldMarkupPercent: focusDecimal(Number(markupPercent(charge.basisPoints))), x_UnfoldBillableCost: inBilling(charge.billableMicros), x_UnfoldLinkedSessionCount: focusDecimal(charge.sessions), x_UnfoldModels: null,
   };
 }
 
@@ -357,10 +365,10 @@ export function focusFile(result: FocusExport | null, query: FocusExportQuery): 
 const ranBefore = (facts: WorkItemFacts, end: number): boolean => facts.runs.some(run => { const started = at(run.startedAt) ?? at(run.finishedAt); return started === null || started < end; });
 
 /** Reads the facts of every Work Item with activity since the period started within `teams` that `reaches` accepts, and exports them. It keeps only those with a Run that started before the period ended, so a long walk back holds no more than the period needs. */
-export async function readFocusExport(source: FactsSource, query: FocusExportQuery, { teams, reaches, owner, now = Date.now(), fresh = false, maxPages = focusPageBound, linked, markup }: { teams: readonly string[]; reaches?: FactsReach; owner: FocusOwner; now?: number; fresh?: boolean; maxPages?: number; linked?: () => Promise<{ charges: LinkedFocusCharge[]; unowned: number; truncated: boolean }>; markup?: FocusMarkup }): Promise<FocusExport> {
-  const { facts, truncated } = await readWindowFacts(source, { since: query.from, teams, reaches: entry => ranBefore(entry, query.to) && (reaches?.(entry) ?? true), fresh, maxPages });
+export async function readFocusExport(source: FactsSource, query: FocusExportQuery, { teams, reaches, owner, now = Date.now(), fresh = false, maxPages = focusPageBound, linked, markup, models }: { teams: readonly string[]; reaches?: FactsReach; owner: FocusOwner; now?: number; fresh?: boolean; maxPages?: number; linked?: () => Promise<{ charges: LinkedFocusCharge[]; unowned: number; truncated: boolean }>; markup?: FocusMarkup; models?: () => Promise<{ byRun: RunModels; truncated: boolean }> }): Promise<FocusExport> {
+  const [{ facts, truncated }, answered] = await Promise.all([readWindowFacts(source, { since: query.from, teams, reaches: entry => ranBefore(entry, query.to) && (reaches?.(entry) ?? true), fresh, maxPages }), models?.() ?? { byRun: undefined, truncated: false }]);
   const sessions = query.linkedSessions === 'include' && linked ? await linked() : { charges: [], unowned: 0, truncated: false };
-  const result = focusExport(facts, query, { owner, now, truncated: truncated || sessions.truncated, linked: sessions.charges, markup });
+  const result = focusExport(facts, query, { owner, now, truncated: truncated || sessions.truncated || answered.truncated, linked: sessions.charges, markup, models: answered.byRun });
   result.counts.unownedWorkItems += sessions.unowned;
   return result;
 }

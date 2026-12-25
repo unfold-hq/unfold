@@ -120,7 +120,8 @@ The section answers a second question for a person deciding whether to trust the
 | --- | --- | --- |
 | A provider or region answered | A stored gateway ledger row with `provider` or `geo` | Counts per window; a row without one is "not reported" |
 | A request was outside the policy | The engine's `violation` on the row, or the row checked against `gatewayPolicy` now | "answered by provider …, region …" |
-| What answered under Ploeg execution | Unfold reads no ledger there | "Unknown", and that the gateway's own policy decides |
+| A model answered under Ploeg execution | The model names Ploeg settled each finished Run with, from the gateway's spend log | Runs per model name, as the gateway recorded it; a Run without one "names no model". Never a provider or region: the gateway decides those, and the summary says so |
+| Another model answered than the one set | Ploeg's `modelMismatch` on the Run | "… answered, not …", with the Work Item |
 | Where a part runs | The configured Ploeg URL, workspace backend, namespace and RuntimeClass | The region reads "Unknown" while nothing names one |
 | The demo | No model calls | "Demo", and no requests are listed |
 

@@ -111,6 +111,7 @@ test('a billing job reads the FOCUS export with its service account token: its T
     const send = (data: object) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data }));
     if (req.url!.includes('/teams')) return send({ teams: ploegDemo.teams });
     if (req.url!.includes('/facts?')) return send({ facts: all, nextBefore: null });
+    if (req.url!.includes('/runs?')) return send({ runs: [], nextBefore: null });
     res.writeHead(404).end();
   });
   const reviews: { token: string; audiences: string[] }[] = [];

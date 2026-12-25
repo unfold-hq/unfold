@@ -138,6 +138,21 @@ test('Where your data goes names the policy, counts what answered per window and
   assert.equal((line.match(/>Unknown</g) ?? []).length, 3);
 });
 
+test('Where your data goes names the models that answered the agents and the Runs another model answered', () => {
+  const report = models => residencyMarkup({ residency: { state: 'named', summary: 'Two models answered.', policy: { providers: null, regions: null, enforcedBy: 'gateway' }, windows: [windowOf('24h'), windowOf('7d')], outside: [], outsideHidden: 0, places, models } });
+  const used = { runs: 14, unnamed: 2, truncated: false, models: [{ name: 'local/qwen3', day: 3, week: 11, teams: ['delivery', 'docs'] }, { name: 'anthropic/claude-sonnet-4-5', day: 1, week: 1, teams: ['<b>'] }], others: [{ runId: '9', workItemId: '41', title: 'Fix <checkout>', role: 'builder', team: 'delivery', at: '2026-12-25T05:00:00Z', models: ['anthropic/claude-sonnet-4-5'], insteadOf: 'coding' }], othersHidden: 3 };
+  const page = report(used);
+  assert.match(page, /Models known/);
+  assert.match(page, /local\/qwen3[\s\S]*?>11<[\s\S]*?>3<[\s\S]*?delivery, docs/);
+  assert.match(page, /2 other Runs name no model/);
+  assert.match(page, /anthropic\/claude-sonnet-4-5 answered, not coding/);
+  assert.match(page, /href="#work\/41">Fix &lt;checkout&gt;</);
+  assert.match(page, /3 older Runs not listed/);
+  assert.doesNotMatch(page, /<b>|Providers and regions that answered/);
+  const plain = report({ ...used, unnamed: 0, others: [], othersHidden: 0 });
+  assert.doesNotMatch(plain, /name no model|Answered by another model/);
+});
+
 test('Where your data goes says when the gateway owns the policy and Unfold cannot see requests, and the demo shows none', () => {
   const managed = residencyMarkup({ residency: { state: 'unknown', summary: 'Unfold does not read the gateway’s request log here.', policy: { providers: null, regions: null, enforcedBy: 'gateway' }, windows: [windowOf('24h'), windowOf('7d')], outside: [], outsideHidden: 0, places } });
   assert.match(managed, /Set in the gateway’s own policy/);

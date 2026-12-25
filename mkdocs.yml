@@ -62,6 +62,7 @@ nav:
       - Follow hand-offs as tasks in a terminal: how-to/follow-hand-offs-as-tasks-in-a-terminal.md
       - Run agent code in a sandbox runtime: how-to/run-agent-code-in-a-sandbox-runtime.md
       - Protect data at rest and in transit: how-to/protect-data-at-rest-and-in-transit.md
+      - Answer a security review: how-to/answer-a-security-review.md
       - Install from one settings file: how-to/install-from-one-settings-file.md
       - Self-host the whole stack in the EU: how-to/self-host-the-whole-stack.md
       - Set up sign-in with Zitadel: how-to/set-up-sign-in-with-zitadel.md

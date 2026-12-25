@@ -6,7 +6,7 @@ model {
       ends 'They have the record, and can check that nobody changed it'
       flow 'alongside'
       checked '2026-12-24'
-      guide ['unfold:apps/unfold/docs/operations/audit-siem.md', 'unfold:apps/unfold/docs/operations/outbound-events.md', 'unfold:apps/unfold/docs/operations/leaving-unfold.md', 'unfold:docs/how-to/protect-data-at-rest-and-in-transit.md']
+      guide ['unfold:apps/unfold/docs/operations/audit-siem.md', 'unfold:apps/unfold/docs/operations/outbound-events.md', 'unfold:apps/unfold/docs/operations/leaving-unfold.md', 'unfold:docs/how-to/protect-data-at-rest-and-in-transit.md', 'unfold:docs/how-to/answer-a-security-review.md']
     }
 
     audit = part 'Keep a record of every action' {
