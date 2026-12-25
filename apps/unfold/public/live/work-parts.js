@@ -71,9 +71,10 @@ function entryBody(entry, view, runDetail = null) {
     const words = entry.ending === 'failed' && entry.failure ? entry.failure : entry.verdict === 'approve' ? 'Approved' : entry.verdict === 'request_changes' ? 'Asked for changes' : endingWords[entry.ending];
     const runs = entry.count > 1 ? `${entry.count} Runs in a row, Runs ${entry.firstN}–${entry.n}` : `Run ${entry.n}`;
     const machine = entry.ending === 'machine' ? `<p class="lv-tl-text lv-tl-quiet">${entry.count > 1 ? 'Machines ended these Runs, not the agent; they do not count against the agent.' : 'The machine ended this Run, not the agent; it does not count against the agent.'}</p>` : '';
+    const cause = entry.cause ? `<p class="lv-tl-text lv-tl-quiet">${escape(`${entry.cause} ${entry.role} repairs it.`)}</p>` : '';
     const now = entry.move ? `<p class="lv-tl-move"><span class="lv-tl-move-dot" aria-hidden="true"></span><span>${escape(entry.move.title)}</span><span class="lv-tl-detail">${escape(`${entry.move.calls} ${entry.move.calls === 1 ? 'call' : 'calls'} so far`)}</span></p>` : entry.stepless ? '<p class="lv-tl-text lv-tl-quiet">This agent reports no steps while it works.</p>' : '';
     const said = entry.said && entry.ending !== 'live' ? `<p class="lv-tl-text" data-private>${escape(entry.said)}</p>` : '';
-    const ticket = `<div class="lv-tl-ticket"><div class="lv-tl-ticket-main">${entryHead(entry, entry.role, `attempt ${entry.attempt} · ${runs}`, chip(words, tone))}${said}${machine}${now}</div>${runStub(entry, { opens: Boolean(runDetail) })}</div>`;
+    const ticket = `<div class="lv-tl-ticket"><div class="lv-tl-ticket-main">${entryHead(entry, entry.role, `attempt ${entry.attempt} · ${runs}`, chip(words, tone))}${cause}${said}${machine}${now}</div>${runStub(entry, { opens: Boolean(runDetail) })}</div>`;
     return runDetail ? runOpening(entry, ticket, runDetail) : ticket;
   }
   if (entry.kind === 'context') return `${entryHead(entry, who(entry, view), 'added context', entry.steering ? chip('reaches the next Run', 'attention') : '')}<p class="lv-tl-files"><span class="lv-tl-file">${icon('file')}${escape(entry.name)}</span></p>${entry.note ? `<p class="lv-tl-text" data-private>${escape(entry.note)}</p>` : ''}`;
@@ -86,15 +87,17 @@ function entryBody(entry, view, runDetail = null) {
     const receipt = entry.flying ? `<p class="lv-tl-receipt">${icon('check')}<span>${escape(`Sent to the running ${entry.flying.role} · Run ${entry.flying.n}; it arrives where its Harness takes messages, otherwise in the next Run`)}</span></p>` : entry.readBy ? `<p class="lv-tl-receipt">${icon('check')}<span>${escape(`Next Run after it: ${entry.readBy.role} · Run ${entry.readBy.n} at ${clock(entry.readBy.at)}`)}</span></p>` : '<p class="lv-tl-receipt is-waiting">No Run has started since; the next one reads it.</p>';
     return `${entryHead(entry, who(entry, view), 'steered', chip('the agents read this', 'live'))}<p class="lv-tl-text lv-tl-said" data-private>${escape(entry.text)}</p>${receipt}`;
   }
+  if (entry.kind === 'note') return `${entryHead(entry, who(entry, view), 'left a note', chip('the agents read this', 'live'))}${entry.readBy ? `<p class="lv-tl-receipt">${icon('check')}<span>${escape(`Next Run after it: ${entry.readBy.role} · Run ${entry.readBy.n} at ${clock(entry.readBy.at)}`)}</span></p>` : '<p class="lv-tl-receipt is-waiting">No Run has started since; the next one reads it.</p>'}`;
+  if (entry.kind === 'reply') return `${entryHead(entry, who(entry, view), entry.role ? `answered the ${entry.role} agent` : 'answered an agent’s question', chip('the agents read this', 'live'))}${entry.question ? `<p class="lv-tl-text lv-tl-quiet" data-private>${escape(entry.question)}</p>` : ''}${entry.text ? `<p class="lv-tl-text lv-tl-said" data-private>${escape(entry.text)}</p>` : ''}`;
   if (entry.kind === 'linked') return `${entryHead(entry, `${entry.harness} · ${entry.who}`, 'linked session', chip(entry.state || 'linked'))}<p class="lv-tl-text lv-tl-quiet">${escape(`${entry.place ? `${entry.place}. ` : ''}${entry.commits} ${entry.commits === 1 ? 'commit' : 'commits'}${entry.branch ? ` on ${entry.branch}` : ''}. Unfold records it; it never starts or pays for it.`)}</p>`;
   return '';
 }
 
-const markWords = { brief: 'B', admit: 'P', unstarted: 'P', context: '+', ask: '?', steer: '›', linked: '⇄' };
+const markWords = { brief: 'B', admit: 'P', unstarted: 'P', context: '+', ask: '?', steer: '›', note: '›', reply: '›', linked: '⇄' };
 
 function mark(entry, view) {
   if (entry.kind === 'run') return escape(entry.role.slice(0, 1).toUpperCase());
-  if (['brief', 'context', 'ask', 'steer'].includes(entry.kind) && who(entry, view) === 'You') return escape(view.presence[0]?.initials ?? 'Y');
+  if (['brief', 'context', 'ask', 'steer', 'note', 'reply'].includes(entry.kind) && who(entry, view) === 'You') return escape(view.presence[0]?.initials ?? 'Y');
   return escape(markWords[entry.kind] ?? '·');
 }
 
@@ -116,7 +119,7 @@ function tapeCell(entry) {
 export function timeline(view, { layout = 'chat', id = `lv-tl-${view.id}`, runDetail = null } = {}) {
   const rows = view.entries.map(entry => {
     if (entry.kind === 'fold') return `<li class="${cx('lv-tl-entry', 'is-fold')}"><details class="lv-tl-fold"><summary class="lv-tl-fold-sum"><span class="lv-tl-zigzag" aria-hidden="true"></span><span><strong>${escape(span(entry.seconds))} folded</strong> · ${escape(entry.reason)}</span></summary><p class="lv-tl-text lv-tl-quiet">${escape(`${clock(entry.at)} to ${clock(entry.at + entry.seconds * 1000)}. Nothing was needed from anyone.`)}</p></details></li>`;
-    const mine = ['brief', 'context', 'ask', 'steer'].includes(entry.kind) && who(entry, view) === 'You';
+    const mine = ['brief', 'context', 'ask', 'steer', 'note', 'reply'].includes(entry.kind) && who(entry, view) === 'You';
     const ending = entry.kind === 'run' ? `is-${entry.ending}` : '';
     const time = layout === 'log' ? `<span class="lv-tl-clock">${escape(clock(entry.at))}${entry.kind === 'run' && entry.end ? `<br>${escape(clock(entry.end))}` : ''}</span>` : '';
     return `<li class="${cx('lv-tl-entry', `is-${entry.kind}`, ending, mine ? 'is-mine' : '')}">${time}<span class="lv-tl-mark" aria-hidden="true">${mark(entry, view)}</span>${layout === 'log' ? tapeCell(entry) : ''}<div class="lv-tl-body">${entryBody(entry, view, runDetail)}</div></li>`;
