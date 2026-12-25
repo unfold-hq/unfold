@@ -41,7 +41,7 @@ The steps below run `unfold` over stdio from a checkout. When your Unfold serves
 | Tool | Answers |
 | --- | --- |
 | `unfold_now` | Everything waiting for you, each with its reason, fix and Unfold link; running Runs; tracker tasks Ploeg refused to route; your own agent sessions that wait for you; your Teams |
-| `unfold_my_work` | Everything you handed to agents from any app: work you started, tasks you handed to a Team and sessions you handed to Ploeg, with where each stands, why it waits, its pull request and its spend, what needs you first. Pass `project` for the work started in one project. `revision` changes only when the answer does |
+| `unfold_my_work` | Everything you handed to agents from any app: work you started, tasks you handed to a Team and sessions you handed to Ploeg, with where each stands, why it waits, its pull request and its spend, what needs you first. Pass `project` for the work started in one project. Work that waits for you to start it stands first. `revision` changes only when the answer does |
 | `unfold_find_work` | One Team's Work Items, by state, paged |
 | `unfold_get_work` | Why one Work Item waits, Ploeg's own words, the Run that explains it, budget and spend per Shift, its Runs |
 | `unfold_sessions` | Your workbench sessions |
@@ -64,7 +64,7 @@ This is your own session: Ploeg starts nothing and spends nothing. To have a Tea
 
 ## Act on work
 
-`unfold` also changes work, as you, through the same Unfold API routes the browser uses, so your role and Teams decide what you may do. Each action tool first asks you to confirm in your client: the message names the Work Item, task or session with its id and title, says exactly what will happen, and says what it may spend. Only **accept** with the box ticked acts. Declining, closing the question or not answering changes nothing; when the question was closed without an answer, the result also gives the link to the Unfold page, in case your client never showed it to you. A client that cannot ask you (no form elicitation) is refused with that link. A viewer is refused before anything is asked.
+`unfold` also changes work, as you, through the same Unfold API routes the browser uses, so your role and Teams decide what you may do. Each action tool first asks you to confirm in your client: the message names the Work Item, task or session with its id and title, says exactly what will happen, and says what it may spend. Only **accept** with the box ticked acts. Declining, closing the question or not answering changes nothing; when the question was closed without an answer, the result also gives the link to the Unfold page, in case your client never showed it to you. A client that cannot ask you (no form elicitation) is refused with that link; `unfold_start_work` instead [keeps the start ready for you in Unfold](serve-unfold-mcp-over-https.md#start-work-from-a-client-that-cannot-ask-you) and gives the link to press **Start work** there. A viewer is refused before anything is asked.
 
 How your client asks depends on the MCP revision it speaks; `unfold-mcp` serves every client on one stdio process:
 

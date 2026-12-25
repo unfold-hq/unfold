@@ -30,7 +30,7 @@ const id = '[^/]+';
 export const recordedRoutes = Object.freeze([
   '/api/bootstrap', '/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity',
   '/api/binder', '/api/packs', '/api/packs/odds', `/api/packs/${id}`, '/api/season', `/api/cards/${id}/seen`,
-  '/api/client-projects', '/api/client-projects/options', '/api/client-projects/unfinished', `/api/client-projects/${id}`, `/api/client-projects/${id}/links`, '/api/ploeg/start-options', '/api/now/snoozes',
+  '/api/client-projects', '/api/client-projects/options', '/api/client-projects/unfinished', `/api/client-projects/${id}`, `/api/client-projects/${id}/links`, '/api/ploeg/start-options', '/api/prepared-starts', '/api/now/snoozes',
   '/api/card-themes', `/api/card-themes/${id}`, `/api/card-themes/${id}/versions`, `/api/card-themes/${id}/versions/${id}`,
   '/api/task-sources', `/api/task-sources/${id}/tasks`, `/api/task-sources/${id}/tasks/${id}`,
   '/api/ploeg', '/api/ploeg/teams', '/api/ploeg/summary', '/api/ploeg/economics', '/api/ploeg/course-alerts', '/api/ploeg/deliveries', '/api/ploeg/runs', '/api/ploeg/events', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks',
@@ -66,7 +66,7 @@ export const refusedRoutes = Object.freeze([
   { method: '*', path: '/api/agent-host' },{ method: '*', path: '/api/agent-host/tokens' }, { method: 'GET', path: `/api/agent-host/${id}/${id}/link` },
   { method: '*', path: '/api/editor-credentials' }, { method: '*', path: `/api/editor-credentials/${id}` }, { method: '*', path: `/api/editor-requests/${id}` }, { method: '*', path: `/api/editor-requests/${id}/${id}` },
   { method: '*', path: '/api/links' }, { method: '*', path: `/api/links/${id}` },
-  { method: '*', path: '/api/linked-sessions' }, { method: 'GET', path: '/api/linked-permissions' }, { method: 'GET', path: '/api/handoffs' }, { method: 'POST', path: `/api/linked-sessions/${id}/permissions/${id}/answer` }, { method: '*', path: `/api/linked-sessions/${id}` }, { method: '*', path: `/api/linked-sessions/${id}/${id}` }, { method: '*', path: `/api/linked-sessions/${id}/work-items/${id}` }, { method: 'POST', path: `/api/linked-sessions/${id}/work-items/${id}/handoff` }, { method: 'GET', path: `/api/agent-trace/${id}` },
+  { method: '*', path: '/api/linked-sessions' }, { method: 'GET', path: '/api/linked-permissions' }, { method: 'GET', path: '/api/handoffs' }, { method: '*', path: `/api/prepared-starts/${id}` }, { method: 'POST', path: `/api/linked-sessions/${id}/permissions/${id}/answer` }, { method: '*', path: `/api/linked-sessions/${id}` }, { method: '*', path: `/api/linked-sessions/${id}/${id}` }, { method: '*', path: `/api/linked-sessions/${id}/work-items/${id}` }, { method: 'POST', path: `/api/linked-sessions/${id}/work-items/${id}/handoff` }, { method: 'GET', path: `/api/agent-trace/${id}` },
   { method: 'PUT', path: '/api/me/card-identity' }, { method: '*', path: `/api/cards/${id}/world` }, { method: 'POST', path: '/api/binder/seen' }, { method: 'POST', path: `/api/packs/${id}/open` },
   { method: '*', path: `/api/card-themes/${id}` }, { method: 'POST', path: '/api/card-assets' }, { method: 'GET', path: `/api/card-assets/${id}` }, { method: 'POST', path: '/api/card-art/generate' },
   { method: '*', path: '/api/billing' }, { method: '*', path: `/api/billing/${id}` }, { method: 'GET', path: '/api/ploeg/cost-export' }, { method: 'GET', path: '/api/ploeg/find' }, { method: 'POST', path: `/api/billing/lines/${id}/${id}` },

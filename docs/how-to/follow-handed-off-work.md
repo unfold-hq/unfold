@@ -25,6 +25,8 @@ Titles from the tracker and agents show as plain text. A task you took back, a t
 
 Work an AI client started for you counts as yours, also when you [allowed it to start without asking](serve-unfold-mcp-over-https.md#let-your-ai-clients-start-work-without-asking). An AI client reads the same list with `unfold_my_work`.
 
+Work your AI client asked for where it could not ask you to confirm has not started. It stands on its own card above, **Work waits for you to start it**: choose **Review**, read it and press **Start work** ([how it gets there](serve-unfold-mcp-over-https.md#start-work-from-a-client-that-cannot-ask-you)).
+
 A hand-off made in the tracker itself, such as a label or an assignment set there, is not yours in Unfold's records. It shows on Now under its Team, not on this card.
 
 ## Get notified on your phone
@@ -37,6 +39,8 @@ A hand-off made in the tracker itself, such as a label or an assignment set ther
 A task you assign in the tracker itself sends you the notices ticked under **Tell me when**, not the hand-off notice.
 
 **Notify me about work I started or handed off** is on unless you turn it off. You get one notice when an item you handed off starts needing you, and one when its pull request becomes ready. If you let an agent write the guide of a repository, you also hear when it is merged and agents can start in your project. A repeat of the same moment, such as an item going stale while it still waits on you, sends nothing new; the next notice comes after an agent has run again. Quiet hours hold these notices like any other.
+
+The same switch covers work your AI client prepared and you have not started: one notice, ten minutes after it was prepared, that opens it with **Start work** ready to press. It names the app and the title. Start it or put it away within those ten minutes and nothing is sent.
 
 A notice carries a fixed headline, the Work Item's number and its title cut to 120 characters, and a link to the Work Item. It never carries the question, the agent's text or any amount. If you also chose **A Work Item needs you** or **A pull request is ready for review**, you get the hand-off notice instead, not both.
 

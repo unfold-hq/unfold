@@ -62,6 +62,10 @@ Ploeg finds out that a forge or tracker connection lost its access when it uses 
 
 These notices need Unfold itself. When Unfold or its machine is down, nothing in it can tell you: point an uptime check outside the cluster at `/readyz` of its public address, which needs no sign-in, and turn on [Ploeg's alerts](../../../ploeg/docs/ops/alerts.md) if you run Prometheus.
 
+## Work an AI client prepared
+
+An AI client that cannot show a confirmation leaves work for its person to start ([Prepared starts](../contracts/api.md#prepared-starts)). The conversation gives them the link at once, so Unfold tells them only when that did not work out: one notice, ten minutes after the start was prepared, while it still waits. It goes to the person whose client asked, on the channels they chose, under **Notify me about work I started or handed off**. It names the app, the title and the project and opens `#start/<id>` with **Start work** ready to press. A start that was started or put away before the notice left is not sent.
+
 ## Work a person handed off
 
 This follows hand-offs Unfold records, and work a person started in Unfold or let an AI client start for them, including the guide (`AGENTS.md`) they let an agent write for a repository. A task assigned to an agent in the tracker itself is not one of them, so its notices come from the moments a person ticked under **Tell me when**.
@@ -224,6 +228,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 
 | Notice | Opens |
 | --- | --- |
+| Work an AI client prepared and nobody started for ten minutes | `#start/<id>`, the Start work sheet with what the client wrote, or its Work Item once it started |
 | A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
 | Agents stop starting, a spend cap, Ploeg, the gateway or the workspaces | `#status` |
