@@ -47,6 +47,15 @@ test('the page shows the exact text agents read, and asks for a brief while ther
   assert.doesNotMatch(projectDetail({ detail: detail({ isDefault: true, name: 'Own work' }) }), /project-remove/, 'Own work cannot be removed');
 });
 
+test('a project whose Lists still start agents says what comes off first instead of offering a removal Unfold refuses', () => {
+  const links = { repositories: [], lists: [{ id: 'l1', name: 'Webshop', state: 'works' }], waiting: [], team: 'web', manage: true };
+  const administrator = projectDetail({ detail: detail({}), links });
+  assert.match(administrator, /take Webshop off first/);
+  assert.doesNotMatch(administrator, /data-action="project-remove"/);
+  assert.match(projectDetail({ detail: detail({}), links: { ...links, manage: false } }), /ask an administrator to take Webshop off first/);
+  assert.match(projectDetail({ detail: detail({}), links: { ...links, lists: [{ id: 'l1', name: 'Webshop', state: 'waiting' }] } }), /data-action="project-remove"/, 'a List that starts nobody yet holds nothing');
+});
+
 test('work links to its page and pull request, says where it came from, and work of other Teams is only counted', () => {
   const some = projectDetail({ detail: detail({}, { work: [work], started: 3 }) });
   assert.match(some, /href="#work\/109"[\s\S]*Refund once[\s\S]*https:\/\/git\.example\.test\/pulls\/4/);
