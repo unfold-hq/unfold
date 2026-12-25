@@ -44,7 +44,8 @@ Every prompt, and every piece of a repository an agent reads, goes to the model 
 1. In LiteLLM, define each model alias only on deployments served from an EU region by a provider you accept. An auto-router alias counts every tier behind it: give it no tier outside the EU. A provider's global endpoint does not qualify; Anthropic's public endpoint, for example, reports its region as `global`.
 2. Give Ploeg's inference policies only those aliases. A Run's key is scoped to the models its Role's policy lists, so an alias outside the list cannot be called with it ([Managed workers](../../apps/ploeg/docs/ops/managed-workers.md#configure-the-controller)). For Unfold's sessions that is the `operator` Role's policy under `ploeg.executor.workerAuth.additionalLLMPolicies`; for Ploeg's own Teams, each team's and Role's model settings.
 3. List the same aliases under `config.models` in Unfold, so the new-session form offers nothing else.
-4. Keep the gateway's master key with Ploeg alone, in the Secret `ploeg.executor.litellm.masterKeySecret` names (default `agent-litellm-master`, key `LITELLM_MASTER_KEY`). Unfold needs only the inference URL.
+4. Give every alias a price: `input_cost_per_token` and `output_cost_per_token`, both `0` for a model you run yourself. LiteLLM knows the prices of well-known models. What an agent does on a model without one counts as US$ 0, so no budget in dollars stops it, and it works until the Run's time is up (`ploeg.executor.harness.timeout`). The cluster check warns about such a model.
+5. Keep the gateway's master key with Ploeg alone, in the Secret `ploeg.executor.litellm.masterKeySecret` names (default `agent-litellm-master`, key `LITELLM_MASTER_KEY`). Unfold needs only the inference URL.
 
 Nothing in Unfold or Ploeg checks after the fact that a request stayed in the region; that rests on the gateway's configuration.
 

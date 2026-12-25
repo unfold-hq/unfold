@@ -150,7 +150,10 @@ test('Where your data goes names the models that answered the agents and the Run
   assert.match(page, /3 older Runs not listed/);
   assert.doesNotMatch(page, /<b>|Providers and regions that answered/);
   const plain = report({ ...used, unnamed: 0, others: [], othersHidden: 0 });
-  assert.doesNotMatch(plain, /name no model|Answered by another model/);
+  assert.doesNotMatch(plain, /name no model|Answered by another model|no budget in dollars/);
+  const free = report({ ...used, models: used.models.map(model => ({ ...model, free: true })) });
+  assert.match(free, /<code>local\/qwen3<\/code> and <code>anthropic\/claude-sonnet-4-5<\/code> cost nothing in the gateway, so no budget in dollars stops an agent there\./);
+  assert.match(report({ ...used, models: [{ ...used.models[0], free: true }] }), /qwen3<\/code> costs nothing/);
 });
 
 test('Where your data goes says when the gateway owns the policy and Unfold cannot see requests, and the demo shows none', () => {
