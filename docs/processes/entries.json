@@ -68,6 +68,7 @@
       {"entries": "GET /api/client-projects/options", "step": "connect.project.choose"},
       {"entries": "POST /api/client-projects/setup", "step": "connect.project.make"},
       {"entries": "GET /api/client-projects/{clientProjectId}/links", "step": "connect.project.next-step"},
+      {"entries": "GET /api/client-projects/{clientProjectId}/update", "step": "follow.tell.write"},
       {"entries": "POST /api/client-projects/{clientProjectId}/guide", "step": "connect.repository.ask-prepare"},
       {"entries": "* /api/client-projects/{clientProjectId}/repositories*", "step": "connect.repository.register"},
       {"entries": "* /api/client-projects/{clientProjectId}/lists*", "step": "connect.board.bind"},

@@ -31,6 +31,7 @@ import { isLinkProvider, type Links } from './links.ts';
 import type { Oidc, OidcIdentity } from './oidc.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ConnectionWatch } from './broken-connections.ts';
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
@@ -363,6 +364,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       catch (error) { return ploegProbeFailure(error); }
     },
     tickets: user => ploeg.ticketStarts(user),
+    brokenConnections: async user => (await connectionWatch.read(user)).broken.map(entry => onboarding.manages(user) ? entry : { ...entry, href: null }),
     ...(cards ? { cards: () => importStatusLine(cards.status().import) } : {}),
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
   });
@@ -428,7 +430,9 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   });
   const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
   const claudeRoutines = new ClaudeRoutines({ ploeg, steps: onboarding, store });
-  onboarding.useTools(user => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]));
+  const screenTools = (user: User) => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]);
+  onboarding.useTools(screenTools);
+  const connectionWatch = new ConnectionWatch(screenTools);
   onboarding.useStepLines((manage, context) => ({ ...clickup.lines(manage), ...gitlab.lines(github.lines(manage, context), manage), 'connect-claude': claudeRoutines.line(context.user) }));
   const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof, enabled: (flag, tenant = defaultTenant) => flags.getBooleanValue(flag, false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }) });
   if (oidc) oidc.provisioned = person => lifecycle.tenantProvisioned(person);
@@ -457,7 +461,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     expectations: pinnedExpectations,
   });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), ...(config.ploeg && !ploeg.isDemo ? { ploeg, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), ...(config.ploeg && !ploeg.isDemo ? { ploeg, connections: { manages: user => onboarding.manages(user), read: user => connectionWatch.read(user) }, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   notifications.start();
   const traceComments = config.ploeg && !ploeg.isDemo ? new AgentTraceComments(ploeg, linked.store, { jobs, enabled: team => flags.getBooleanValue('linked.trace-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
   const signOffs = config.ploeg && !ploeg.isDemo ? new ClientSignOffs(ploeg, new ClientSignOffStore(store.db), { jobs, enabled: team => flags.getBooleanValue('client.sign-off', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }), commentEnabled: team => flags.getBooleanValue('client.sign-off-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;

@@ -110,6 +110,12 @@ The **Ploeg** group in Unfold's sidebar reads Ploeg's operator activity API for 
 
 A Ploeg without these routes shows "This Ploeg version has no activity data yet"; Work and the list of what waits on you on Now keep working. The demo (`mise run demo`) shows illustrative records, says so on every page, and makes no model calls, so it shows no spend.
 
+## Tell your client or colleagues
+
+Open the project under **Projects** and choose **Write an update**. Unfold gathers what was done in the last 7, 14 or 30 days, and what waits for an answer, stands still, is being checked or is in progress now. Each item has the ticket's title and the first part of the agent's own explanation. Prices, code and links stay out.
+
+Read the text, change what your reader does not need and choose **Copy**. Unfold sends nothing itself. It covers the newest 60 Work Items of the project and says so when there is more, or when some belong to a Team you are not in.
+
 ## Stop it
 
 To stop tracker work, do one of these:

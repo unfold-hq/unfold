@@ -3,6 +3,7 @@ import { actionContext } from './action-records.ts';
 import type { ClientProject, ClientProjects, ProjectFile, ProjectSettings } from './integration-store.ts';
 import type { ShownPermission, StandingPermission } from './start-permissions.ts';
 import { PloegError, contextInput, type PloegClient, type PloegConnectionRepository } from './ploeg.ts';
+import { projectUpdate, updateDays, updateReads, type ProjectUpdate } from './project-update.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { actsFor, type TenantScope } from './tenant-scope.ts';
 import { defaultTenant, validTenancyId } from './tenancy.ts';
@@ -195,6 +196,19 @@ export class ProjectDesk {
     return { project: this.present(project), mayEdit: this.mayEdit(user, project.tenant), gives: projectText(project), work: read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []), started: total, workError: unread ? 'Ploeg could not be read, so some work may be missing here.' : '', permissions: this.permissions(user, id) };
   }
 
+  /** What there is to tell about a project over the last `days`, for a client or a colleague. Throws a {@link TaskError} for a period outside {@link updateDays}. */
+  async update(user: User, id: string, period: string | null): Promise<ProjectUpdate> {
+    const project = this.found(user, id);
+    const days = period === null ? updateDays.usual : Number(period);
+    if (!Number.isInteger(days) || days < updateDays.least || days > updateDays.most) throw new TaskError(400, 'project_update_days', `Choose a period of ${updateDays.least} to ${updateDays.most} days.`);
+    await this.arrivals(user, project).catch(() => undefined);
+    const { items, total } = this.projects.work(id, updateReads);
+    const read = await Promise.allSettled(items.map(entry => this.ploeg.detail(user, entry.workItemId)));
+    const details = read.flatMap(entry => entry.status === 'fulfilled' ? [entry.value] : []);
+    if (items.length && !details.length) throw read.map(entry => entry.status === 'rejected' ? entry.reason : null).find(reason => !(reason instanceof PloegError && reason.status === 404)) ?? new TaskError(404, 'project_update_unseen', 'The work of this project is done by Teams you are not in.');
+    return projectUpdate(project.name, details, { days, now: this.now(), truncated: total > items.length, unread: items.length - details.length });
+  }
+
   /** Refuses what {@link create} would refuse, and changes nothing: the Tenant, the person, a setting or a name that is taken. */
   admitNew(user: User, input: Record<string, unknown>): { tenant: string; name: string; chosen: Partial<ProjectSettings> } {
     const tenant = input.tenant === undefined || input.tenant === null || input.tenant === '' ? defaultTenant : String(input.tenant);
@@ -294,6 +308,7 @@ export class ProjectDesk {
 }
 
 const projectRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})$/;
+const updateRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/update$/;
 const filesRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files$/;
 const fileRoute = /^\/api\/client-projects\/(cp-[0-9a-f]{12})\/files\/(pf-[0-9a-f]{12})$/;
 
@@ -317,6 +332,11 @@ export async function clientProjectRoute(desk: ProjectDesk, { method, path, quer
   if (files) {
     if (method === 'POST') return { status: 201, body: { project: await desk.addFile(user, files[1], query.get('name'), () => upload(projectFileLimits.bytes)) } };
     throw new TaskError(405, 'method', 'Add a project file with POST; the project lists its files.');
+  }
+  const update = updateRoute.exec(path);
+  if (update) {
+    if (method === 'GET') return { status: 200, body: await desk.update(user, update[1], query.get('days')) };
+    throw new TaskError(405, 'method', 'Read an update on a project with GET.');
   }
   const id = projectRoute.exec(path)?.[1] ?? notFound();
   if (method === 'GET') return { status: 200, body: await desk.detail(user, id) };

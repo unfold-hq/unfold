@@ -253,3 +253,17 @@ test('the demo comes with one labelled example project and keeps what a person c
   await app.restart();
   assert.deepEqual((await projects()).map((entry: any) => entry.name), ['Mine']);
 });
+
+test('an update on a project is for whoever sees the project, over a period of at most a month', async t => {
+  const fake = await fakePloeg(t);
+  const app = await application('live', config => fake.connect(config, { op: ['bronze'], outsider: [] }));
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const { id } = (await op('POST', '', { name: 'Checkout' })).body.project;
+  const told = await op('GET', `/${id}/update`);
+  assert.equal(told.status, 200);
+  assert.deepEqual([told.body.name, told.body.days, told.body.done, told.body.truncated, told.body.unread], ['Checkout', 7, [], false, 0]);
+  for (const days of ['0', '32', '1.5', 'week']) assert.equal((await op('GET', `/${id}/update?days=${days}`)).body.error.code, 'project_update_days', days);
+  assert.equal((await op('POST', `/${id}/update`, {})).status, 405);
+  assert.equal((await op('GET', '/cp-ffffffffffff/update')).status, 404);
+});
