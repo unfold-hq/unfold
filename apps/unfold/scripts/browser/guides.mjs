@@ -101,6 +101,11 @@ export async function run({ page, app, assert, screenshot }) {
   await goTo('now');
   await page.reload();
   await page.locator('.boot-curtain').waitFor({ state: 'detached' });
+  const begin = page.locator('.now-begin');
+  await begin.getByText('Next step for Bakery', { exact: true }).waitFor();
+  await begin.getByRole('link', { name: 'Open the project', exact: true }).waitFor();
+  assert.equal(await page.locator('.now-stats, .now-card').count(), 0, 'the first day shows empty lists beside the one step to take');
+  await screenshot('now-first-day');
   await helpButton.click();
   await help.locator('#help-connect[open]').getByRole('link', { name: 'Open the project: Review and merge the guide', exact: true }).waitFor();
   await screenshot('help-first-step');

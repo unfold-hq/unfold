@@ -2,6 +2,7 @@ import { state, onForget } from '../core/state.js';
 import { renderHtml } from '../core/dom.js';
 import { openPage } from '../core/navigation.js';
 import { insight } from '../core/insight.js';
+import { prefs } from '../core/prefs.js';
 import { agentWorks, practiceMarkup, practiceNext, practiceStart } from '../practice.js';
 import { shell } from '../shell.js';
 import { currentFacts, readForAnswers, readOwnFirstStep, readOwnTasks } from './help.js';
@@ -27,7 +28,10 @@ function happen(event) {
   view.round = practiceNext(before, event, performance.now());
   if (view.round === before) return;
   if (event === 'give') insight.track('practice.started', { screen: 'practice' });
-  if (event === 'merge') insight.track('practice.finished', { screen: 'practice', props: { seconds: view.round.seconds, caught: view.round.repaired } });
+  if (event === 'merge') {
+    prefs.set('practised', true);
+    insight.track('practice.finished', { screen: 'practice', props: { seconds: view.round.seconds, caught: view.round.repaired } });
+  }
   clearTimeout(view.timer);
   if (agentWorks(view.round)) view.timer = setTimeout(() => happen('ready'), workMs);
   if (!shown()) return;

@@ -3,6 +3,7 @@ import { icon } from './core/icons.js';
 import { button } from './core/ui.js';
 import { formatLocale } from './core/format.js';
 import { richText } from './core/guides.js';
+import { firstStepOffer } from './core/first-steps.js';
 
 const sum = lines => lines.reduce((total, line) => total + line.price, 0);
 
@@ -213,9 +214,8 @@ function doneHead(round) {
 }
 
 function practiceFirstStep(step) {
-  if (step.stage !== 'connect') return { text: step.stage === 'task' ? step.text : `Your project ${step.name} has one next step: ${step.title}.`, label: 'Open the project', href: `#projects/${encodeURIComponent(step.id)}` };
-  if (step.offered || step.manage) return { text: 'Connect your own code and tasks. Unfold asks for them one at a time.', label: 'Make a project', href: '#projects/new' };
-  return { text: 'An administrator connects your code and tasks once. This message tells them where.', label: 'Copy the message', action: 'help-copy-request' };
+  const offer = firstStepOffer(step);
+  return step.stage === 'project' ? { ...offer, text: `Your project ${step.name} has one next step: ${step.title}.` } : offer;
 }
 
 /**

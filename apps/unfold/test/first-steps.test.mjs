@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { connectRequest, nothingYet, readFirstStep } from '../public/core/first-steps.js';
+import { connectRequest, firstStepOffer, firstWork, nothingYet, readFirstStep } from '../public/core/first-steps.js';
 
 const project = (id, updatedAt, extra = {}) => ({ id, name: id, isDefault: false, updatedAt, targets: [], ...extra });
 const options = (extra = {}) => ({ repositories: [], forges: [{ kind: 'gitlab', state: 'absent' }], manage: true, ...extra });
@@ -42,6 +42,13 @@ test('with a project the first step is the one its page names, for the project s
   assert.equal((await stepFrom(withProject({ lists: [list('waiting')] }))).stage, 'project');
   assert.equal(await stepFrom(withProject()), null, 'a project without a List is ready for Start work');
   assert.equal(await stepFrom(withProject({ lists: [list('works')] }, { started: 1 })), null);
+  assert.equal(await stepFrom(withProject({ unread: true })), null, 'Ploeg not answering is no step to take');
+});
+
+test('with nothing left to connect the first work is an own task, else a sentence', () => {
+  assert.deepEqual(firstStepOffer(firstWork({ hasTasks: true, mayStart: true })).href, '#tasks');
+  assert.deepEqual(firstStepOffer(firstWork({ hasTasks: false, mayStart: true })).action, 'start-work');
+  assert.equal(firstWork({ hasTasks: false, mayStart: false }), null);
 });
 
 test('nothing happened yet only when every list was read and is empty', () => {
