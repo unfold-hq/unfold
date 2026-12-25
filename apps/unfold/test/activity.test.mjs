@@ -57,6 +57,19 @@ test('a shell command is placed by what it does, not by the harness running it i
   for (const [expected, inputs] of Object.entries(cases)) for (const input of inputs) assert.equal(shell(input), expected, input);
 });
 
+test('a hand-off to Ploeg, a scratch file or a command the transcript cut off is no change to the repository', () => {
+  const cut = String.raw`printf '%s\n' '{"type":"Fact","body":"walking getPrevious() and reading ->response is what makes retry_after arrive`;
+  for (const input of [
+    String.raw`printf '%s\n' '{"type":"Fact","title":"The SDK wraps a 429, whose $response->header() carries it"}' >> "$PLOEG_NOTES_FILE" && echo done`,
+    cut,
+    'grep -n "Choice" src/fields.php | head; cat src/alias.php 2>/dev/nul',
+    'echo "x" > "/tmp/probe.txt"',
+    'cp /tmp/note.json "$PLOEG_NOTES_FILE"',
+  ]) assert.notEqual(shell(input), 'change', input);
+  assert.equal(shell('cat board.md | head -20; cp /tmp/outcome.json "$PLOEG_OUTCOME_FILE"'), 'ship');
+  for (const input of ['echo "a -> b" > "src/a.ts"', String.raw`printf don\'t > src/a.ts`, 'cp src/a.ts src/b.ts']) assert.equal(shell(input), 'change', input);
+});
+
 test('a chained command takes its strongest Activity and remembers every one it touched', () => {
   const placed = activityOf({ kind: 'execute', input: 'grep -n x src/a.ts && sed -i "s/x/y/" src/a.ts && npm test' });
   assert.deepEqual([placed.activity, placed.touched, placed.rule], ['change', ['explore', 'change', 'verify'], 'sed -i']);

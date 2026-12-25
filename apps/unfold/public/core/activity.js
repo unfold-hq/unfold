@@ -22,6 +22,7 @@ const toolKinds = Object.freeze({ edit: 'change', delete: 'change', move: 'chang
 
 const orientPath = /(^|[\s/"'=$])(AGENTS\.md|CLAUDE\.md|SKILL\.md|\.agents\/|\.claude\/|knowledge\/|PLOEG_(KNOWLEDGE_DIR|NOTES_FILE|BOARD_FILE|OUTCOME_FILE|VERIFY_SCRIPT))|\bPLOEG_[A-Z_]+|\benv\b[^|]*\|\s*grep\b[^|]*ploeg/i;
 const outcomeFile = /PLOEG_OUTCOME_FILE|(^|\/)outcome[^/\s'"]*\.json/;
+const ploegFile = /PLOEG_[A-Z_]+_FILE\b/;
 const draft = /^\/tmp\/[^/\s]*(pr|pull|body|commit|message|description)[^/\s]*$/i;
 const scratch = /^(\/dev\/(null|stderr|stdout)|&\d|\/tmp\/|\/proc\/)/;
 
@@ -83,12 +84,13 @@ function words(segment) {
   return { program, args: list.slice(index + 1).map(arg => arg.replace(/^["']|["']$/g, '')) };
 }
 
-const unquoted = text => text.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
+const unquoted = text => text.replace(/\\.|"(?:[^"\\]|\\.)*(?:"|$)|'[^']*(?:'|$)/g, part => part.startsWith('\\') ? '' : '""');
+const outsideRepository = path => scratch.test(path) || (path.startsWith('/') && '/dev/null'.startsWith(path));
 const writesFile = segment => {
   for (const match of unquoted(segment.split('\n')[0]).replace(/<<-?\s*\S+/g, '').matchAll(/(?:^|[^<>&\d])(?:\d?>>?|&>>?)\s*("[^"]*"|'[^']*'|[^\s;&|)]+)/g)) {
-    const target = match[1].replace(/^["']|["']$/g, '');
-    if (match[1] === '""') return segment.match(/>\s*("[^"]*"|'[^']*')/)?.[1] ?? 'a quoted path';
-    if (target && !scratch.test(target)) return target;
+    const written = match[1] === '""' ? [...segment.matchAll(/>\s*("[^"]*"|'[^']*')/g)].at(-1)?.[1] ?? 'a quoted path' : match[1];
+    const target = written.replace(/^["']|["']$/g, '');
+    if (target && !outsideRepository(target)) return target;
   }
   return null;
 };
@@ -117,13 +119,15 @@ function packageScript(program, args) {
   return null;
 }
 
+const handOver = path => outcomeFile.test(path) ? ['ship', 'writes the outcome file'] : ploegFile.test(path) ? ['other', 'writes a file for Ploeg'] : null;
+
 /** The Activity of one simple command and the rule that placed it, or null when it says nothing on its own (cd, echo, a filter in a pipe). */
 export function segmentActivity({ text, piped }) {
   const { program, args } = words(text);
   const draftTarget = unquoted(text.split('\n')[0]).match(/>\s*(\/tmp\/\S+)/)?.[1];
   if (draftTarget && draft.test(draftTarget)) return ['ship', 'drafts the pull request'];
   const target = writesFile(text);
-  if (target) return outcomeFile.test(target) ? ['ship', 'writes the outcome file'] : ['change', 'writes a file'];
+  if (target) return handOver(target) ?? ['change', 'writes a file'];
   if (!program) return null;
   if (program === 'git') return gitActivity(args);
   if (['gh', 'tea', 'glab', 'fj'].includes(program)) return args.some(arg => /^(create|merge|push|comment|review|edit)$/.test(arg)) ? ['ship', `${program} pull request`] : ['explore', `${program} read`];
@@ -132,7 +136,8 @@ export function segmentActivity({ text, piped }) {
   if (changers.has(program)) {
     const targets = args.filter(arg => !arg.startsWith('-'));
     const written = program === 'cp' || program === 'install' || program === 'ln' ? targets.slice(-1) : targets;
-    return written.length && written.every(arg => scratch.test(arg)) ? null : ['change', program];
+    if (written.length && written.every(outsideRepository)) return null;
+    return (written.length === 1 ? handOver(written[0]) : null) ?? ['change', program];
   }
   if (waiters.has(program)) return ['wait', program];
   if (setupTools.has(program)) return args.some(arg => /^(install|add|upgrade|update|sync)$/.test(arg)) || program.startsWith('apt') ? ['setup', `${program} install`] : ['explore', `${program} read`];
