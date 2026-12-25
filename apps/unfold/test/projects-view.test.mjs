@@ -26,6 +26,15 @@ test('a row says what the project sets and leaves out what it does not', () => {
   assert.equal(projectFacts(project({ targets: ['orders', 'shop'] }), repositories)[0], '2 repositories');
 });
 
+test('a row says when agents cannot work in the project yet, and only when Ploeg says so', () => {
+  const ready = [{ key: 'orders', owner: 'example', repo: 'order-service', readiness: 'ready' }, { key: 'shop', owner: 'example', repo: 'webshop', readiness: 'not_ready' }, { key: 'docs', owner: 'example', repo: 'docs', readiness: 'unknown' }];
+  const said = (targets, known = ready) => /class="badge[^>]*>([\s\S]*?)<\/a>/.exec(projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [project({ targets })] }], repositories: known }))?.[1].replace(/<[^>]*>/g, '') ?? '';
+  assert.equal(said(['shop']), 'Not ready for agents yet');
+  assert.equal(said(['orders', 'shop', 'docs']), '1 of 3 repositories not ready yet');
+  for (const quiet of [['orders'], ['docs'], ['gone'], []]) assert.equal(said(quiet), '', String(quiet));
+  assert.equal(said(['shop'], null), '', 'an unread list warns nobody');
+});
+
 test('the list explains itself while it is empty, and offers a new project only to who may make one', () => {
   assert.match(projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [] }] }), /Make your first project[\s\S]*href="#projects\/new"/);
   const viewer = projectList({ tenants: [{ tenant: 'default', mayEdit: false, projects: [] }] });
