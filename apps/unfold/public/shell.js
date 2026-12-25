@@ -34,7 +34,7 @@ const groups = [
     { id: 'status', href: '#status', glyph: 'monitor', label: 'Status', signal: true },
     { id: 'sessions', href: '#sessions', glyph: 'sessions', label: 'Sessions', count: 'sessions', describe: n => `${n} ${n === 1 ? 'needs' : 'need'} you`, tone: 'attention', when: () => showsSessions() },
   ] },
-  { id: 'settings', items: [{ id: 'guides', href: '#guides', glyph: 'help-circle', label: 'How do I…' }, { id: 'settings', href: '#settings/preferences', glyph: 'settings', label: 'Settings' }] },
+  { id: 'settings', items: [{ id: 'settings', href: '#settings/preferences', glyph: 'settings', label: 'Settings' }] },
 ];
 const cardPages = [['binder', '#binder', 'cards', 'Binder'], ['packs', '#packs', 'pack', 'Packs'], ['season', '#season', 'calendar', 'Season']];
 const quick = ['now', 'take-on', 'work', 'runs'];
@@ -188,7 +188,7 @@ function backMarkup(page) {
 }
 
 function topbarMarkup(page) {
-  return `<header class="app-topbar"><button class="app-icon-button app-menu-button" type="button" data-action="nav-open" aria-label="Open navigation" aria-haspopup="dialog" aria-controls="nav-drawer">${icon('menu')}</button><a class="app-home" href="#now" aria-label="Unfold home">${mark}</a>${backMarkup(page)}${breadcrumbs(page)}<div class="app-topbar-end"><button class="app-search" type="button" data-action="palette-open" aria-label="Search and commands" aria-keyshortcuts="Control+K Meta+K">${icon('search')}<span class="app-search-text" aria-hidden="true">Search or jump to…</span><kbd class="app-kbd" aria-hidden="true">${escape(keyLabel('Mod'))} K</kbd></button>${statusMarkup()}<button class="app-icon-button app-report" type="button" data-action="report-open" data-report-flag aria-label="${escape(reportLabel())}" title="${escape(reportLabel())}">${icon('flag')}<span class="app-report-text">Report</span><span class="app-signal app-report-signal" data-report-signal aria-hidden="true" ${state.reportUpdates ? '' : 'hidden'}></span></button>${userMenuMarkup()}</div></header>`;
+  return `<header class="app-topbar"><button class="app-icon-button app-menu-button" type="button" data-action="nav-open" aria-label="Open navigation" aria-haspopup="dialog" aria-controls="nav-drawer">${icon('menu')}</button><a class="app-home" href="#now" aria-label="Unfold home">${mark}</a>${backMarkup(page)}${breadcrumbs(page)}<div class="app-topbar-end"><button class="app-search" type="button" data-action="palette-open" aria-label="Search and commands" aria-keyshortcuts="Control+K Meta+K">${icon('search')}<span class="app-search-text" aria-hidden="true">Search or jump to…</span><kbd class="app-kbd" aria-hidden="true">${escape(keyLabel('Mod'))} K</kbd></button>${statusMarkup()}<button class="app-icon-button app-help" type="button" data-action="help-open" data-help-button aria-expanded="${Boolean(state.helpOpen)}" aria-controls="help" aria-label="Help" title="Help">${icon('help-circle')}<span class="app-help-text" aria-hidden="true">Help</span></button><button class="app-icon-button app-report" type="button" data-action="report-open" data-report-flag aria-label="${escape(reportLabel())}" title="${escape(reportLabel())}">${icon('flag')}<span class="app-report-text">Report</span><span class="app-signal app-report-signal" data-report-signal aria-hidden="true" ${state.reportUpdates ? '' : 'hidden'}></span></button>${userMenuMarkup()}</div></header>`;
 }
 
 function headerMarkup(page) {

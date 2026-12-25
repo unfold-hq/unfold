@@ -128,6 +128,14 @@ export class NotifyStore {
     const row = this.db.prepare('SELECT * FROM notify_outbox WHERE id=?').get(id) as Row | undefined;
     return row ? entry(row) : undefined;
   }
+  /** The notices still waiting to be sent to one target, oldest first. */
+  waiting(targetId: string): OutboxEntry[] {
+    return (this.db.prepare("SELECT * FROM notify_outbox WHERE target_id=? AND state='pending' ORDER BY id").all(targetId) as Row[]).map(entry);
+  }
+  /** Makes a person's held notices due now, so a change of their quiet hours counts for what those hours held. */
+  recheck(userId: string, at: string): void {
+    this.db.prepare("UPDATE jobs SET run_at=?, updated_at=? WHERE kind=? AND state='pending' AND run_at>? AND key IN (SELECT CAST(id AS TEXT) FROM notify_outbox WHERE user_id=? AND state='pending' AND attempts=0)").run(at, at, noticeJob, at, userId);
+  }
   /** Records an attempt's result; `next` keeps it pending until then. */
   settle(id: number, state: OutboxState, at: string, changes: { attempts?: number; nextAt?: string; lastError?: string } = {}): void {
     this.db.prepare('UPDATE notify_outbox SET state=?, updated_at=?, attempts=COALESCE(?,attempts), next_at=COALESCE(?,next_at), last_error=COALESCE(?,last_error) WHERE id=?')

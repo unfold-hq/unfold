@@ -22,7 +22,7 @@ type Platform = { ploeg?: StatusCheck['state']; gateway?: StatusCheck['state']; 
 const reading = ({ ploeg = 'ok', gateway = 'ok', teams = [team('bronze', 'ok')], tools = [tool('gitlab', 'works')] }: Platform = {}, configured = true): PlatformReading =>
   readPlatform({ checks: [check('ploeg', ploeg), check('gateway', gateway), check('workspaces', 'idle')], ...(teams && ploeg === 'ok' ? { tickets: { state: 'ok', teams } } : {}) }, tools, { gateway: configured });
 
-type Notice = { title: string; message: string; click?: string };
+type Notice = { title: string; message: string; click?: string; priority: number };
 function fixture(options: { platforms?: Record<string, Platform>; demo?: boolean } = {}) {
   const store = new Store(':memory:');
   const notices: Notice[] = [];
@@ -167,6 +167,28 @@ test('a problem that ends during quiet hours tells nobody in the morning', async
   await notify.tick();
   assert.equal(notices.length, 0);
   assert.deepEqual(new NotifyStore(store).recent(ada.id, 5).map(entry => [entry.state, entry.lastError]), [['dropped', 'over']]);
+});
+
+test('what still stands after quiet hours comes as its own notice with its own page, never inside the summary of work', async () => {
+  const { view, person, subscribe, pass, notices } = fixture();
+  await subscribe(person('ada'), { start: '00:00', end: '02:00', timeZone: 'UTC' });
+  view.platform = { gateway: 'down', tools: [tool('gitlab', 'broken'), tool('clickup', 'broken')] };
+  await pass(62);
+  assert.deepEqual(notices.map(({ title, click }) => ({ title, click })), [
+    { title: 'The model gateway does not answer', click: 'https://unfold.example.org/#status' },
+    { title: 'GitLab is no longer connected', click: 'https://unfold.example.org/#settings/gitlab' },
+    { title: 'ClickUp is no longer connected', click: 'https://unfold.example.org/#settings/clickup' },
+  ]);
+});
+
+test('a problem interrupts the administrator, and the news that it works again does not', async () => {
+  const { view, person, subscribe, pass, notices } = fixture();
+  await subscribe(person('ada'));
+  view.platform = { ploeg: 'down' };
+  await pass(5);
+  view.platform = {};
+  await pass(5);
+  assert.deepEqual(notices.map(({ title, priority }) => ({ title, priority })), [{ title: 'Unfold cannot work with Ploeg', priority: 4 }, { title: 'Unfold works with Ploeg again', priority: 3 }]);
 });
 
 test('a problem nobody could be told waits for the first administrator who can, and a restart repeats nothing', async () => {

@@ -379,8 +379,11 @@ function attachCanvas(shot) {
   view.addEventListener('pointercancel', () => { start = null; repaint(); });
 }
 
-/** Opens Report a problem: the dialog first, then the screenshot taken behind it with the dialog left out. */
-export async function openReport() {
+/**
+ * Opens Report a problem: the dialog first, then the screenshot taken behind it with the dialog left out.
+ * @param {{ kind: keyof typeof kinds, happened: string } | null} [suggested] What the person already said elsewhere. A draft they left behind wins.
+ */
+export async function openReport(suggested = null) {
   if (!state.bootstrap) return;
   const dialog = $('#report-dialog');
   if (!dialog || dialog.open) return;
@@ -389,7 +392,7 @@ export async function openReport() {
   await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
   const collected = buffers();
   const place = screenFields(state.view, parseHash(location.hash).path);
-  const draft = readDraft();
+  const draft = readDraft() ?? suggested;
   current = {
     tool: 'pen', kind: draft && kinds[draft.kind] ? draft.kind : 'broken', impact: draft && impacts[draft.impact] ? draft.impact : null, collected,
     context: { route: location.hash || '#now', screen: place.screen, ...(place.workItemId !== undefined ? { workItemId: place.workItemId } : {}), browser: browserName(), viewport: `${window.innerWidth}×${window.innerHeight}`, locale: navigator.language, ...(collected.trail.length > 1 ? { trail: collected.trail } : {}) },

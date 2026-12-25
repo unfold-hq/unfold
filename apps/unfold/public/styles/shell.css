@@ -1483,8 +1483,13 @@
     text-overflow: ellipsis;
   }
 
-  .app-shell:has(.app-back) .app-breadcrumbs {
+  .app-shell:has(.app-back) :is(.app-breadcrumbs, .app-home) {
     display: none;
+  }
+
+  .app-topbar .app-icon-button,
+  .app-topbar .app-home {
+    flex: none;
   }
 
   .app-page-actions .kbd-group {
@@ -1500,6 +1505,7 @@
   }
 
   .app-topbar-end {
+    flex: none;
     gap: 4px;
   }
 
@@ -1719,11 +1725,13 @@
   position: relative;
 }
 
-.app-report-text {
+.app-report-text,
+.app-help-text {
   display: none;
 }
 
 @media (min-width: 1280px) {
+  .app-help,
   .app-report {
     grid-auto-flow: column;
     gap: 6px;
@@ -1731,6 +1739,7 @@
     padding-inline: 10px;
   }
 
+  .app-help-text,
   .app-report-text {
     display: inline;
   }
@@ -1742,4 +1751,14 @@
   inset-inline-end: 6px;
   margin: 0;
   box-shadow: 0 0 0 2px var(--shell-surface);
+}
+
+.app-help[aria-expanded="true"] {
+  background: var(--shell-hover);
+}
+
+@media (max-width: 379.98px) {
+  .app-report {
+    display: none;
+  }
 }

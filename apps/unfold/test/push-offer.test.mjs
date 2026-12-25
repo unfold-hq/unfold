@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { acceptedPreferences, momentsFor, offeredTriggers, phoneQuery, phoneSized, proposedTriggers, pushOffer, pushOfferMarkup } from '../public/core/push-offer.js';
 import { createPrefs } from '../public/core/prefs.js';
-import { subscribedPreferences } from '../public/views/notifications.js';
+import { ntfyAppLink, recentNotices, subscribedPreferences } from '../public/views/notifications.js';
 
 const view = (extra = {}) => ({
   enabled: true, demo: false,
@@ -73,6 +73,26 @@ test('the Notifications page proposes the same moments until the person chose so
 test('the Notifications page says that a task assigned in the tracker is not a hand-off it follows', async () => {
   const page = await readFile(new URL('../public/views/notifications.js', import.meta.url), 'utf8');
   assert.match(page, /not a task you assign in the tracker itself/);
+});
+
+test('Recent shows each notice with its Work Item, a link to it and what became of it', () => {
+  const notice = (extra = {}) => ({ id: 1, title: 'A pull request is ready for review', body: '#7 Show <b>VAT</b> · Team web', route: 'work/7', channel: 'ntfy', state: 'delivered', createdAt: '2026-10-30T12:00:00Z', nextAt: '2026-10-31T07:00:00Z', lastError: '', ...extra });
+  const sent = recentNotices([notice()]);
+  assert.match(sent, /<th scope="col">Notice<\/th>/);
+  assert.match(sent, /A pull request is ready for review<br><a class="meta" href="#work\/7">#7 Show &lt;b&gt;VAT&lt;\/b&gt; · Team web<\/a>/);
+  assert.match(sent, /Sent/);
+  assert.doesNotMatch(sent, /until/);
+  assert.match(recentNotices([notice({ state: 'pending' })]), /Waiting.*until <time/);
+  assert.match(recentNotices([notice({ state: 'dropped', lastError: 'moved_on' })]), /Not sent.*Handled before it was sent/);
+  assert.match(recentNotices([notice({ state: 'dead', lastError: 'http_403' })]), /Gave up.*http_403/);
+  assert.match(recentNotices([]), /Nothing sent yet/);
+});
+
+test('the ntfy link opens the Android app on the person\'s own topic and server', () => {
+  assert.equal(ntfyAppLink('https://ntfy.example.org/unfold-abc'), 'ntfy://ntfy.example.org/unfold-abc?display=Unfold');
+  assert.equal(ntfyAppLink('http://ntfy.internal:8080/unfold-abc'), 'ntfy://ntfy.internal:8080/unfold-abc?display=Unfold&secure=false');
+  assert.equal(ntfyAppLink('javascript:alert(1)'), null);
+  assert.equal(ntfyAppLink(null), null);
 });
 
 test('the answer to the offer is remembered in this browser and refuses anything but accepted or declined', () => {
