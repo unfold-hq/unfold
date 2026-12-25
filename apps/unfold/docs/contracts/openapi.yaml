@@ -1121,6 +1121,63 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
+  /api/insight/uptake:
+    get:
+      tags: [Workbench]
+      operationId: getUptake
+      summary: 'Whether people use Help, the practice round and their notices'
+      description: 'Counts without names, from the product events of RFC-0001. A notice counts once per person whatever the number of channels, and as opened once per person, Work Item and UTC day. Counts of notices, per moment, and of people are given only from `smallestGroup` people on. Only administrators; viewers send no events, so they are in no count. With product events off every count is 0.'
+      x-unfold-role: admin
+      parameters:
+        - { name: window, in: query, schema: { type: string, enum: [24h, 7d, 30d], default: 7d } }
+      responses:
+        '200':
+          description: '`{window, since, smallestGroup, notices, help, practice}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [window, since, smallestGroup, notices, help, practice]
+                properties:
+                  window: { type: string, enum: [24h, 7d, 30d] }
+                  since: { type: string, format: date-time }
+                  smallestGroup: { type: integer }
+                  notices:
+                    type: object
+                    required: [state]
+                    properties:
+                      state: { type: string, enum: [none, few, counted], description: '`few` when notices reached fewer than `smallestGroup` people; then nothing else is given.' }
+                      sent: { type: integer }
+                      opened: { type: integer }
+                      moments:
+                        type: array
+                        items:
+                          type: object
+                          required: [trigger, label, sent, opened]
+                          properties:
+                            trigger: { type: string }
+                            label: { type: string }
+                            sent: { type: integer }
+                            opened: { type: integer }
+                  help:
+                    type: object
+                    required: [opened, people, unanswered, asked]
+                    properties:
+                      opened: { type: integer }
+                      people: { type: [integer, 'null'] }
+                      unanswered: { type: integer, description: 'Searches that found no answer. What was typed is never sent.' }
+                      asked:
+                        type: array
+                        items: { type: object, required: [guide, count], properties: { guide: { type: string }, count: { type: integer } } }
+                  practice:
+                    type: object
+                    required: [started, finished]
+                    properties:
+                      started: { type: integer }
+                      finished: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/insight/events:
     post:
       tags: [Workbench]

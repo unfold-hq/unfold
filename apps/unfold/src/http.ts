@@ -57,6 +57,7 @@ import { publicError } from './error-catalogue.ts';
 import { AssetError, assetLimits, maxImageSide, maxUploadBytes } from './card-assets.ts';
 import { CardArtError, CardArtGenerator, maxArtAttempts } from './card-art.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
+import { readUptake } from './uptake.ts';
 import { InsightService, maxEventPayloadBytes, parseInsightEvents } from './insight.ts';
 import { type ReportContext, ReportService } from './reports.ts';
 import { reportWorkReader } from './report-desk.ts';
@@ -456,6 +457,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     if (config.productEvents === false) return;
     try { insight.ingest([{ name, at: new Date().toISOString(), session: '', screen: 'work', ...(/^\d{1,15}$/.test(workItemId) ? { workItemId: Number(workItemId) } : {}), props }], user); } catch { return; }
   };
+  const noticeArrived = (user: User, trigger: string) => {
+    if (user.role === 'viewer') return;
+    try { insight.ingest([{ name: 'notice.sent', at: new Date().toISOString(), session: '', screen: '', props: { trigger } }], user); } catch { return; }
+  };
   const judgeEnabled = (user: User, team: string) => flags.getBooleanValue('cards.health.judge', false, { ...flagContext(user), team });
   const pinnedExpectations = (team: string) => config.judgement?.teams[team]?.expectations ?? null;
   const runHealth = new RunHealthService(store, ploeg, { demo: askDemo, judge: runJudge, judgeEnabled, record: recordWork, expectations: pinnedExpectations });
@@ -474,7 +479,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const courseAlerts = new CourseAlerts(store, ploeg, runCourses, { demo: askDemo, enabled: courseAlertsEnabled, record: recordWork, secrets });
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), workItemFacts: id => ploeg.workItemFacts(id), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   notifications.start();
   const traceComments = config.ploeg && !ploeg.isDemo ? new AgentTraceComments(ploeg, linked.store, { jobs, enabled: team => flags.getBooleanValue('linked.trace-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
   const signOffs = config.ploeg && !ploeg.isDemo ? new ClientSignOffs(ploeg, new ClientSignOffStore(store.db), { jobs, enabled: team => flags.getBooleanValue('client.sign-off', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }), commentEnabled: team => flags.getBooleanValue('client.sign-off-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
@@ -755,6 +760,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const answer = await reportRoute(reports, { method, path, query: url.searchParams, user, req, body: () => body(req), filed });
           if (answer && 'png' in answer) return sendPicture(res, answer.png);
           if (answer) return json(res, answer.status, answer.body);
+        }
+        if (method === 'GET' && path === '/api/insight/uptake') {
+          if (user.role !== 'admin') fault(403, 'forbidden', 'Only administrators read how Help and notices are used.');
+          const window = url.searchParams.get('window') ?? '7d';
+          if (!isEconomicsWindow(window)) return fault(400, 'uptake_window', 'Use window=24h, window=7d or window=30d.');
+          return json(res, 200, readUptake(store, window, Date.now()));
         }
         if (method === 'POST' && path === '/api/insight/events') {
           if (config.productEvents === false) { res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end(); }
@@ -1696,7 +1707,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         return fault(404, 'not_found', 'The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
       }
-      const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/now.js': 'now.js', '/handoff.js': 'handoff.js', '/start.js': 'start.js', '/ploeg.js': 'ploeg.js', '/ploeg-activity.js': 'ploeg-activity.js', '/take-on.js': 'take-on.js', '/help.js': 'help.js', '/practice.js': 'practice.js', '/run-transcript.js': 'run-transcript.js', '/run-log-view.js': 'run-log-view.js', '/console-view.js': 'console-view.js', '/blackboard-view.js': 'blackboard-view.js', '/delivery.js': 'delivery.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/teams.js': 'teams.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
+      const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/now.js': 'now.js', '/uptake.js': 'uptake.js', '/handoff.js': 'handoff.js', '/start.js': 'start.js', '/ploeg.js': 'ploeg.js', '/ploeg-activity.js': 'ploeg-activity.js', '/take-on.js': 'take-on.js', '/help.js': 'help.js', '/practice.js': 'practice.js', '/run-transcript.js': 'run-transcript.js', '/run-log-view.js': 'run-log-view.js', '/console-view.js': 'console-view.js', '/blackboard-view.js': 'blackboard-view.js', '/delivery.js': 'delivery.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/teams.js': 'teams.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
       const file = assets[path] ?? (browserModule.test(path) ? path.slice(1) : undefined);
       if (method !== 'GET' || !file) return fault(404, 'not_found', 'Unfold has no page at this address. Open Unfold from its start page.');
       await staticFiles.serve(req, res, file, Boolean(assets[path]));

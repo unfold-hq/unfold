@@ -195,6 +195,8 @@ A notice opens the page that holds its decision, the deepest route the workbench
 
 ntfy, Slack and Teams carry the absolute link, so they need `baseUrl`. A Web Push notice carries the route itself, `/#work/<id>`, which the service worker opens on the origin the browser subscribed from, so it lands on the decision without `baseUrl` and behind another host name too. A click moves an open Unfold window there; when the browser does not let the worker move that window, it opens a new one. Unfold sends no notice when a Work Item is proposed, so no notice opens the **Approve** of a proposal yet.
 
+The link also names the moment, such as `#work/12?notice=question`. Unfold counts that the notice was opened and takes the mark out of the address. An administrator reads on Insights, under **Help and notices**, how many notices of each moment arrived and were opened, without names and only once five people get them. With `UNFOLD_INSIGHT_EVENTS=off` links carry no mark and nothing is counted.
+
 ## Personal data
 
 Preferences, the ntfy topic, Web Push subscriptions, the Slack link and Teams workflows are a person's personal data, and **Turn everything off** deletes them after the person confirms it. The Tenant export carries the preferences and the Slack link (workspace and member id); topics, subscriptions, Slack direct-message targets and Teams workflow URLs are secrets and stay out. The VAPID keys, also the pair Unfold made, the ntfy token, the Slack bot token and the Slack signing secret are deployment secrets and are never exported.

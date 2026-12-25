@@ -55,6 +55,18 @@ async function loadCourseAlerts(fresh) {
   if (ploegVisible('insights')) renderInsights();
 }
 
+async function loadUptake() {
+  if (state.bootstrap?.user?.role !== 'admin') return;
+  const view = state.ploegSummary;
+  const window = view.window;
+  try {
+    const uptake = await api(`/api/insight/uptake?window=${encodeURIComponent(window)}`);
+    if (window !== view.window) return;
+    view.uptake = uptake;
+  } catch { return; }
+  if (ploegVisible('insights')) renderInsights();
+}
+
 async function loadDeliveries(fresh) {
   const view = state.ploegSummary;
   const window = view.window;
@@ -83,6 +95,7 @@ async function load(fresh) {
   void loadCourseAlerts(fresh);
   void loadDeliveries(fresh);
   void loadOnboarding(fresh);
+  void loadUptake();
   try {
     const data = await api(summaryPath(view, fresh));
     if (request !== state.ploegRequest) return;

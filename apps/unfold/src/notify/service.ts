@@ -16,7 +16,7 @@ import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
 import { readyProjectMessage, type NotifyProjects } from './project-notices.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
-import { correctionFailedMessage, handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { correctionFailedMessage, handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, traceable, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
 export { NotifyError };
 
@@ -74,6 +74,8 @@ export type NotificationsOptions = {
   platform?: (user: User) => Promise<PlatformReading>;
   /** The reports that wait for an administrator, and the news about a person's own. Absent, nobody gets notices about reports. */
   reports?: NotifyReports;
+  /** Counts a notice that arrived, once per person whatever the number of channels. Absent, nothing is counted and links carry no moment. */
+  arrived?: (user: User, trigger: TriggerId) => void;
   baseUrl?: string;
   demo?: boolean;
   /** Channels to register instead of ntfy, Web Push, Slack and Microsoft Teams from `settings`. */
@@ -567,10 +569,13 @@ export class Notifications {
     const together = await this.stillWaiting(entry, preferences, at);
     if (!together.some(notice => notice.id === entry.id)) return { done: true };
     const summarised = together.length > maxSeparateAfterQuiet;
-    const outcome: SendOutcome = await channel.send(summarised ? summaryMessage(together.map(notice => notice.message), this.options.baseUrl) : entry.message, target).catch((error: Error) => ({ kind: 'retry' as const, reason: String(error?.message ?? 'send_failed').slice(0, 64) }));
+    const message = summarised ? summaryMessage(together.map(notice => notice.message), this.options.baseUrl) : entry.message;
+    const outcome: SendOutcome = await channel.send(this.options.arrived ? traceable(message) : message, target).catch((error: Error) => ({ kind: 'retry' as const, reason: String(error?.message ?? 'send_failed').slice(0, 64) }));
     const attempts = entry.attempts + 1;
     if (outcome.kind === 'delivered') {
-      for (const notice of summarised ? together : [entry]) this.store.settle(notice.id, 'delivered', iso, { attempts: notice.attempts + 1, lastError: '' });
+      const notices = summarised ? together : [entry];
+      if (message.trigger !== 'test' && !notices.some(notice => this.store.arrived(user.id, notice.dedupeKey).length)) this.options.arrived?.(user, message.trigger);
+      for (const notice of notices) this.store.settle(notice.id, 'delivered', iso, { attempts: notice.attempts + 1, lastError: '' });
       return { done: true };
     }
     if (outcome.kind === 'gone') {

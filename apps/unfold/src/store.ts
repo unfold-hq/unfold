@@ -1021,6 +1021,18 @@ export class Store {
     return Number(this.db.prepare('DELETE FROM report_files WHERE report_id IN (SELECT id FROM reports WHERE filed_at IS NOT NULL AND filed_at < ? UNION SELECT report_id FROM report_desk WHERE closed_at IS NOT NULL AND closed_at < ?)').run(cutoff, cutoff).changes);
   }
 
+  /** The events with one of `names` since `since`, by name and by the guide or notice moment they are about. */
+  tallyProductEvents(tenantId: string, names: readonly string[], since: string): ProductEventTally[] {
+    return (this.db.prepare(`SELECT name, COALESCE(json_extract(props, '$.guide'), json_extract(props, '$.trigger'), '') AS subject, COUNT(*) AS count, COUNT(DISTINCT actor || ' ' || COALESCE(work_item_id, '') || ' ' || substr(at, 1, 10)) AS occasions
+      FROM product_event WHERE tenant_id=? AND at >= ? AND name IN (${names.map(() => '?').join(',')}) GROUP BY 1, 2`).all(tenantId, since, ...names) as Record<string, string | number>[])
+      .map(row => ({ name: String(row.name), subject: String(row.subject), count: Number(row.count), occasions: Number(row.occasions) }));
+  }
+
+  /** How many different people recorded an event of one name since `since`. */
+  countEventActors(tenantId: string, name: string, since: string): number {
+    return Number((this.db.prepare('SELECT COUNT(DISTINCT actor) AS n FROM product_event WHERE tenant_id=? AND name=? AND at >= ?').get(tenantId, name, since) as { n: number }).n);
+  }
+
   /** How many events of one name one actor recorded on one Work Item after `after`, up to and including `through`. */
   countProductEvents(tenantId: string, actor: string, name: string, workItemId: number, after: string, through: string): number {
     return Number((this.db.prepare('SELECT COUNT(*) AS n FROM product_event WHERE tenant_id=? AND actor=? AND name=? AND work_item_id=? AND at > ? AND at <= ?').get(tenantId, actor, name, workItemId, after, through) as { n: number }).n);
@@ -1097,6 +1109,11 @@ function storedReport(row: Record<string, string | number | null>): StoredReport
 }
 
 export type StoredProductEvent = { tenantId: string; actor: string; session: string; name: string; screen: string; workItemId?: number; shiftId?: number; props: Record<string, string | number | boolean>; at: string };
+/**
+ * One event name since a moment, split by the guide or the notice moment it is about: how often it happened, and on how
+ * many `occasions`, which counts one person, Work Item and UTC day once.
+ */
+export type ProductEventTally = { name: string; subject: string; count: number; occasions: number };
 export type ProductEventDaily = { tenantId: string; day: string; name: string; screen: string; count: number; actors: number };
 
 export function publicSession(session: Session): Session {

@@ -9,7 +9,7 @@ import { mayTick, tickElapsed, tickWaits } from './core/elapsed.js';
 import { createGlobalKeys } from './core/keys.js';
 import { useNavigation, openPage } from './core/navigation.js';
 import { createRegistry, findRoute } from './core/registry.js';
-import { parseHash, redirect } from './core/route.js';
+import { buildHash, parseHash, redirect } from './core/route.js';
 import { views } from './views/index.js';
 import { loginFailure, renderLogin, takeReturnHash } from './views/login.js';
 import { updateChrome, updateLiveState, closeTransientChrome, handleChromeClick, handleChromeFocusOut, dismissRailTip } from './shell.js';
@@ -63,7 +63,11 @@ async function route() {
   if (!state.bootstrap) return;
   const moved = redirect(location.hash);
   if (moved !== null) history.replaceState(null, '', `#${moved}`);
-  const { path, query } = parseHash(location.hash);
+  const { path, query: { notice, ...query } } = parseHash(location.hash);
+  if (notice) {
+    history.replaceState(null, '', `#${buildHash(path, query)}`);
+    insight.track('notice.opened', { ...screenFields('', path), props: { trigger: notice } });
+  }
   state.ploegRequest++;
   try {
     const found = findRoute(registry, path);
