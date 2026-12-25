@@ -243,7 +243,7 @@ test('something missing is filed under its own heading without a second expectat
   assert.deepEqual(await list(viewer.cookie), [], 'another person never sees these');
 });
 
-test('a person reads their own report in full with its screenshot, and so does an administrator while no tracker holds it; to anyone else it is unknown', async t => {
+test('a person reads their own report in full with its screenshot, and so does an administrator, also once a tracker holds it; to anyone else it is unknown', async t => {
   const app = await application('live', config => { config.baseUrl = 'https://unfold.example.test'; });
   t.after(() => app.close());
   const { cookie: admin } = await login(app.url);
@@ -268,7 +268,8 @@ test('a person reads their own report in full with its screenshot, and so does a
   app.app.store.addUser({ id: 'operator-otto', name: 'otto@example.test', role: 'operator', passwordHash: await hashPassword('operator-password-1414') });
   const { cookie: otto } = await login(app.url, 'otto@example.test', 'operator-password-1414');
   app.app.store.db.exec("UPDATE reports SET status='filed'");
-  assert.deepEqual([await read(otto), await read(admin), await read(iris, '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b')].map(answer => [answer.status, answer.body.error.code]), [[404, 'report_unknown'], [404, 'report_unknown'], [404, 'report_unknown']], 'an administrator reads a filed report in the tracker');
+  assert.deepEqual([await read(otto), await read(iris, '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b')].map(answer => [answer.status, answer.body.error.code]), [[404, 'report_unknown'], [404, 'report_unknown']]);
+  assert.equal((await read(admin)).body.report.happened, own.body.report.happened, 'the ticket links here, so that an agent gets the screenshot');
 
   app.app.store.db.exec('DELETE FROM report_files');
   const later = (await read(iris)).body.report;

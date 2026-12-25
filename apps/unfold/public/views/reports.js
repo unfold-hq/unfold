@@ -1,41 +1,61 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
-import { $, announce, notify, renderHtml } from '../core/dom.js';
+import { $, announce, escape, notify, renderHtml } from '../core/dom.js';
 import { live } from '../core/live.js';
 import { refreshReports } from '../core/report-follow.js';
 import { deskMarkup, deskReportMarkup } from '../core/report-desk.js';
 import { claudeCodePrompt, workBrief, workPicture } from '../core/report-looks.js';
+import { emptyState, skeleton } from '../core/ui.js';
 import { shell } from '../shell.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 
 const refreshEvery = 30_000;
-const empty = () => ({ id: null, reports: null, target: null, error: '', answers: {}, answerError: '', busy: false });
+const empty = () => ({ id: null, reports: null, target: null, ticket: null, unknown: false, error: '', answers: {}, answerError: '', busy: false });
 const view = empty();
 onForget(() => Object.assign(view, empty()));
 
 const shown = () => state.view === 'reports';
-const chosen = () => view.reports?.find(report => report.id === view.id) ?? null;
+const chosen = () => view.reports?.find(report => report.id === view.id) ?? (view.ticket?.id === view.id ? view.ticket : null);
 const administrator = () => state.bootstrap?.user?.role === 'admin';
 
 function render() {
   const report = chosen();
   if (view.id && report) {
     const markup = deskReportMarkup(report, { canStart: canStartWork(), target: view.target, answer: view.answers[report.id] ?? '', error: view.answerError, busy: view.busy });
-    return renderHtml(shell(markup, { title: report.title, breadcrumbs: [{ label: 'Reports', href: '#reports' }, { label: report.mine ? 'Your report' : `From ${report.reporter}` }], back: { href: '#reports', label: 'Reports' } }));
+    const from = { label: report.mine ? 'Your report' : `From ${report.reporter}` };
+    return renderHtml(shell(markup, administrator()
+      ? { title: report.title, breadcrumbs: [{ label: 'Reports', href: '#reports' }, from], back: { href: '#reports', label: 'Reports' } }
+      : { title: report.title, breadcrumbs: [from] }));
   }
-  const missing = view.id && view.reports ? 'This report is not here any more. It may have gone to the tracker.' : '';
+  if (view.id && !administrator()) return renderHtml(shell(view.unknown || view.error ? unreadable() : skeleton({ rows: 4 }), { title: 'Report' }));
+  const missing = view.id && view.unknown ? 'Unfold does not have this report.' : '';
   renderHtml(shell(deskMarkup({ ...view, error: view.error || missing }), { title: 'Reports', subtitle: 'What people marked on a screen, and what they expect there.' }));
 }
 
-const signature = () => JSON.stringify([view.reports, view.target, view.error]);
+const unreadable = () => emptyState({ icon: 'flag', title: view.unknown ? 'You cannot open this report' : 'Unfold could not read the report', body: `<p>${view.unknown ? 'Only the person who made it and the administrators of this Unfold can. What it says is in the ticket too.' : escape(view.error)}</p>` });
+
+const signature = () => JSON.stringify([view.reports, view.target, view.ticket, view.unknown, view.error]);
+
+async function readTicket(id) {
+  try {
+    const { report: { screenshot, console: _console, requests: _requests, ...report } } = await api(`/api/reports/${id}`);
+    return { ticket: { ...report, screenshot: Boolean(screenshot) }, unknown: false };
+  } catch (error) {
+    if (error.status === 404) return { ticket: null, unknown: true };
+    throw error;
+  }
+}
 
 async function load() {
   const epoch = state.epoch;
   const before = signature();
   try {
-    const data = await api('/api/reports/inbox');
-    if (state.epoch !== epoch) return;
-    Object.assign(view, { reports: data.reports ?? [], target: data.target ?? null, error: '' });
+    const { id } = view;
+    const { reports = null, target = null } = administrator() ? await api('/api/reports/inbox') : {};
+    const listed = !id || reports?.some(report => report.id === id);
+    const alone = listed ? { ticket: null, unknown: false } : view.ticket ? {} : await readTicket(id);
+    if (state.epoch !== epoch || view.id !== id) return;
+    Object.assign(view, { reports, target, ...alone, error: '' });
   } catch (error) {
     if (state.epoch !== epoch) return;
     view.error = error.message;
@@ -45,17 +65,18 @@ async function load() {
 
 async function open(id) {
   disconnect();
-  Object.assign(view, { id, answerError: '' });
+  Object.assign(view, { id, ticket: null, unknown: false, answerError: '' });
   state.session = null;
   state.view = 'reports';
   render();
   await load();
   const report = chosen();
-  if (report && !report.seenBy && !report.mine) await change(`/api/reports/${id}/opened`, {}).catch(() => {});
+  if (report && report !== view.ticket && !report.seenBy && !report.mine) await change(`/api/reports/${id}/opened`, {}).catch(() => {});
 }
 
 function put(report) {
   view.reports = view.reports?.map(entry => entry.id === report.id ? report : entry) ?? null;
+  if (view.ticket?.id === report.id) view.ticket = { ...view.ticket, work: report.work };
 }
 
 async function change(path, body) {
@@ -105,10 +126,11 @@ async function file(id) {
 const png = base64 => new File([Uint8Array.from(atob(base64), character => character.charCodeAt(0))], workPicture, { type: 'image/png' });
 const log = (name, entries) => entries?.length ? [new File([JSON.stringify(entries)], name, { type: 'application/json' })] : [];
 
-async function startWork(id) {
+/** Opens Start work with what a report says and shows. The Work Item that starts is linked to the report, and its ticket says so. */
+export async function startWorkOn(id) {
   const { report } = await api(`/api/reports/${id}`);
   const files = [...(report.screenshot ? [png(report.screenshot)] : []), ...log('console.json', report.console), ...log('requests.json', report.requests)];
-  const brief = workBrief({ happened: report.happened, expected: report.expected, route: report.page.route, elements: report.page.marked, files: files.map(entry => entry.name), later: report.notes, before: report.work });
+  const brief = workBrief({ happened: report.happened, expected: report.expected, route: report.page.route, ticket: report.url, elements: report.page.marked, files: files.map(entry => entry.name), later: report.notes, before: report.work });
   startWorkFrom({ title: report.title, brief, files, ofUnfold: Boolean(report.page.route), started: workItemId => change(`/api/reports/${id}/work`, { workItemId }) });
 }
 
@@ -118,18 +140,18 @@ async function copy(control, id) {
   catch { label.textContent = 'Copy failed'; }
 }
 
-/** Reports: the administrators' list of the reports no tracker holds, and one report with its marked-up screenshot. */
+/** Reports: the administrators' list of the reports no tracker holds, and one report with its marked-up screenshot, which is also where the ticket of a filed one leads. */
 export default {
   id: 'reports',
   match(path) {
     const found = /^reports(?:\/([0-9a-f-]{36}))?$/.exec(path);
-    return found && administrator() ? { id: found[1] ?? null } : null;
+    return found && (found[1] || administrator()) ? { id: found[1] ?? null } : null;
   },
   enter: ({ id }) => open(id),
   render,
   actions: {
     'desk-refresh': () => load(),
-    'desk-start': control => startWork(control.dataset.id),
+    'desk-start': control => startWorkOn(control.dataset.id),
     'desk-copy': control => copy(control, control.dataset.id),
     'desk-file': control => file(control.dataset.id),
     'desk-close': control => answer(control.dataset.id, control.dataset.outcome),

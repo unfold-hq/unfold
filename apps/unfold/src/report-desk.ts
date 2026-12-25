@@ -104,6 +104,13 @@ export function deskProgress(report: StoredReport, state: DeskState, administers
   return progress('kept', waits);
 }
 
+/** Where a report in a tracker stands once it became work: as Ploeg tells it, for as long as the ticket says no more than that somebody has it. */
+export function ticketProgress(progress: ReportProgress, work?: StoredReportWork): ReportProgress {
+  if (!work || work.state === 'withdrawn' || (progress.stage !== 'got-it' && progress.stage !== 'looking')) return progress;
+  if (ended(work)) return { ...progress, stage: 'fix-merged', words: work.fix?.merged ? 'Fix merged' : 'The work is finished' };
+  return { ...progress, ...workWords(work) };
+}
+
 type PloegReads = Pick<PloegClient, 'isDemo' | 'factsSupported' | 'workItemFacts' | 'detail'>;
 
 /** Reads Work Items for reports: as the person sees one, and with Ploeg's delivery facts to follow one nobody is looking at. */

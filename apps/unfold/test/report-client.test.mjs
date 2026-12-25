@@ -311,6 +311,9 @@ test('a followed report shows where it stands, the proof and the team’s words 
   assert.doesNotMatch(row, /<img/, 'tracker text is escaped');
   assert.match(row, /data-action="report-copy-prompt"[^>]*data-prompt="Read the Unfold report “Approve &lt;does&gt; nothing” with the unfold_get_report tool \(id r1\)\./);
   assert.match(row, /data-form="report-reply"/);
+  const filed = { id: 'r4', title: 'A button', status: 'filed', url: 'https://app.clickup.com/t/86c0abc12', createdAt: '2026-12-25T08:00:00.000Z', stage: 'got-it', words: 'Got it', unread: false, others: 0, joined: false, comments: [], here: false, closed: false };
+  assert.match(followRow(filed, { reply: true, startable: true }), /data-action="report-start"/, 'a ticket no agent has yet becomes work, with its picture');
+  assert.doesNotMatch([followRow(filed, { reply: true }), followRow({ ...filed, closed: true }, { reply: true, startable: true }), followRow({ ...filed, work: { id: '7', state: 'queued', ended: false } }, { reply: true, startable: true })].join(''), /report-start/);
   assert.match(row, /is-new/);
   assert.doesNotMatch(followRow({ id: 'r2', title: 'Underway', status: 'retrying', createdAt: '2026-10-12T08:00:00.000Z', stage: 'waiting', words: 'Waiting for the tracker', unread: false, others: 0, joined: false, comments: [], here: false, closed: false }, { reply: true }), /report-reply/, 'nothing to reply on before it is filed');
   const stayed = followRow({ id: 'r3', title: 'Old one', status: 'filed', url: 'https://earlier.test/acme/shop/issues/9', createdAt: '2026-10-12T08:00:00.000Z', stage: 'got-it', words: 'In the earlier tracker', unread: false, others: 0, joined: false, comments: [], here: false, closed: false, elsewhere: true }, { reply: true });
@@ -367,6 +370,9 @@ test('the Reports page puts who waits longest first and closed reports away, and
   const linked = deskReportMarkup({ ...report, work: { id: '7', state: 'done', startedBy: 'Eva', fix: { number: '12', url: 'javascript:alert(1)', merged: true } } }, { canStart: true, target: 'Forgejo acme/app' });
   assert.doesNotMatch(linked, /desk-start|desk-file|javascript:/);
   assert.match(deskReportMarkup({ ...report, outcome: 'declined' }), /desk-reopen/);
+  const ticket = deskReportMarkup({ ...report, status: 'filed', url: 'https://app.clickup.com/t/86c0abc12' }, { canStart: true, target: 'ClickUp · List 901' });
+  assert.match(ticket, /data-action="desk-start"[\s\S]*Answers go in the ticket\.[\s\S]*href="https:\/\/app\.clickup\.com\/t\/86c0abc12"/);
+  assert.doesNotMatch(ticket, /desk-answer"|desk-close|desk-file|Waits for an answer/, 'a ticket is answered where it is');
 
   assert.deepEqual(['#now', '#work/42', '#settings/task-setup', '#', '#projects'].map(placeName), ['Now', 'Work Item 42', 'Settings: task setup', 'Now', 'Projects']);
   assert.equal(reportsCard({ waiting: 0, total: 3, next: [] }), '', 'no card while nobody waits');

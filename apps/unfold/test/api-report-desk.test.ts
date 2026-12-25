@@ -1,4 +1,7 @@
 import test, { type TestContext } from 'node:test';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,14 +25,14 @@ const said = (extra: Partial<ParsedReport> = {}): ParsedReport => ({
   context: { route: '#now', screen: 'now', element: 'button “Approve” in “Delivery gate”' }, files: [{ name: 'screenshot.png', type: 'image/png', content: png }], ...extra,
 });
 
-async function desk(t: TestContext, options: { work?: Record<string, ReportWorkState>; target?: boolean } = {}) {
+async function desk(t: TestContext, options: { work?: Record<string, ReportWorkState>; target?: boolean; forge?: string } = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'unfold-desk-'));
   const store = new Store(join(dataDir, 'unfold.sqlite'));
   for (const user of [iris, otto, eva]) store.addUser({ ...user, passwordHash: 'unused' });
   let at = Date.parse('2026-12-25T08:00:00.000Z');
   const work = options.work ?? {};
   const read = async (id: string) => { if (!work[id]) throw new ReportError(404, 'ploeg_not_found', 'No such Work Item.'); return work[id]; };
-  const config = { mode: 'live', dataDir, ...(options.target ? { reports: { source: { id: 'forge', name: 'Forge', provider: 'forgejo', baseUrl: 'http://127.0.0.1:9/api/v1', project: 'acme/app', repositoryId: 'app', token: 'x', executionOwner: 'interactive' }, project: 'acme/app' } } : {}) } as unknown as AppConfig;
+  const config = { mode: 'live', dataDir, baseUrl: 'https://unfold.example', ...(options.target || options.forge ? { reports: { source: { id: 'forge', name: 'Forge', provider: 'forgejo', baseUrl: options.forge ?? 'http://127.0.0.1:9/api/v1', project: 'acme/app', repositoryId: 'app', token: 'x', executionOwner: 'interactive' }, project: 'acme/app' } } : {}) } as unknown as AppConfig;
   const reports = new ReportService(store, config, '1.0.0', () => new Date(at), { schedule: false, readWork: { seenBy: (_user, id) => read(id), follow: id => read(id) } });
   t.after(async () => { reports.stop(); store.close(); await rm(dataDir, { recursive: true, force: true }); });
   return { store, reports, work, later: (ms = minute) => { at += ms; return new Date(at).toISOString(); }, now: () => new Date(at).toISOString() };
@@ -185,6 +188,58 @@ test('a report the tracker kept refusing is told as such, can be sent again, and
   await assert.rejects(reports.fileNow(eva, id), refusal('report_answered_here'));
   store.updateReport(id, { status: 'filed', url: 'https://forge.test/acme/app/issues/1' });
   assert.throws(() => reports.answer(iris, id, { outcome: 'done' }), refusal('report_in_tracker'));
+});
+
+async function forge(t: TestContext) {
+  const comments: string[] = [];
+  const opened: string[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const [path] = (req.url ?? '').split('?');
+    const answer = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (path.endsWith('/user')) return answer(200, { login: 'unfold-reports' });
+    if (path.endsWith('/labels') || path.endsWith('/releases')) return answer(200, []);
+    if (path.endsWith('/assets')) return answer(201, { browser_download_url: 'https://forge.example/attachments/screenshot.png' });
+    if (path.endsWith('/comments')) { comments.push(JSON.parse(Buffer.concat(chunks).toString()).body); return answer(201, { id: comments.length }); }
+    if (path.endsWith('/timeline')) return answer(200, comments.map((body, id) => ({ id, type: 'comment', body, user: { login: 'unfold-reports' }, created_at: '2026-12-25T08:05:00Z' })));
+    if (req.method === 'POST') { opened.push(JSON.parse(Buffer.concat(chunks).toString()).body); return answer(201, { id: 9001, number: 252, html_url: 'https://forge.example/acme/app/issues/252' }); }
+    return answer(200, { id: 9001, number: 252, html_url: 'https://forge.example/acme/app/issues/252', state: 'open', labels: [], assignees: [] });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise<void>(done => { server.close(() => done()); server.closeAllConnections(); }));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`, comments, opened };
+}
+
+test('a report in a tracker becomes work from the link in its ticket, which says so, and its reporter follows that work', async t => {
+  const work: Record<string, ReportWorkState> = { 7: { state: 'queued' } };
+  const { url, comments, opened } = await forge(t);
+  const { reports, later } = await desk(t, { work, forge: url });
+  const { id, status } = await reports.submit(iris, said());
+  assert.equal(status, 'filed');
+  assert.match(opened[0], new RegExp(`\\[Start work on it in Unfold\\]\\(https://unfold\\.example/#reports/${id}\\), and the agent gets the screenshot too\\.`));
+  assert.deepEqual([reports.inbox(eva), reports.deskCounts(eva)!.waiting], [[], 0], 'the ticket is where it waits');
+  assert.equal(reports.detail(eva, id).url, 'https://forge.example/acme/app/issues/252');
+  assert.throws(() => reports.answer(eva, id, { text: 'Soon.' }), refusal('report_in_tracker'));
+
+  await assert.rejects(reports.startedWork(otto, id, '7'), refusal('report_unknown'));
+  assert.deepEqual((await reports.startedWork(eva, id, '7')).work, { id: '7', state: 'queued', ended: false, startedBy: 'Eva' });
+  assert.deepEqual(comments, ['**Eva** started work on this in Unfold: [Work Item 7](https://unfold.example/#work/7).\n']);
+  later(3 * minute);
+  await reports.refresh(iris);
+  const mine = () => { const { stage, words, comments, work } = reports.mine(iris)[0]; return { stage, words, comments, work: work?.id }; };
+  assert.deepEqual(mine(), { stage: 'fix-coming', words: 'Waits for an agent', comments: [], work: '7' }, 'the line for the ticket is no news in Unfold');
+  work[7] = { state: 'done', fix: { number: '12', url: 'https://forge.example/acme/app/pulls/12', merged: true } };
+  later();
+  await reports.refresh(iris);
+  assert.deepEqual([mine().words, reports.mine(iris)[0].fix?.number], ['Fix merged', '12']);
+});
+
+test('a tracker that takes no comment keeps nobody from starting work', async t => {
+  const { reports } = await desk(t, { work: { 7: { state: 'queued' } }, target: true });
+  const { id } = await reports.submit(iris, said());
+  assert.equal((await reports.startedWork(iris, id, '7')).work!.id, '7');
 });
 
 test('the screenshot of a closed report is deleted after 90 days, and one of an open report stays', async t => {

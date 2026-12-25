@@ -16,6 +16,7 @@ import { followingPreferences, pushOffer, reportOfferMarkup } from '../core/push
 import { pushSupported, subscribeBrowser } from './notifications.js';
 import { takeShared } from '../core/shared-picture.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
+import { startWorkOn } from './reports.js';
 
 export const kinds = Object.freeze({
   broken: { label: 'Something broke', glyph: 'alert', question: 'What went wrong?', example: 'I pressed Approve and nothing happened. The Work Item still says it waits for me.' },
@@ -169,7 +170,7 @@ function snapshotTargets(exclude) {
   const found = [];
   const bars = [...document.querySelectorAll('.app-topbar,.app-tabbar')].map(element => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { element, left, top, right, bottom }; }).filter(bar => bar.bottom > bar.top);
   for (const element of document.body.querySelectorAll(pickable)) {
-    if (exclude.contains(element) || element.closest('dialog:not([open])')) continue;
+    if (exclude.contains(element) || element.closest('dialog:not([open]),[data-report-skip]')) continue;
     const box = besideBars(element, writtenBox(element), bars);
     if (box.width < 6 || box.height < 6 || box.bottom <= 0 || box.right <= 0 || box.top >= height || box.left >= width) continue;
     if (box.width * box.height > width * height * 0.5 || !onScreen(element, box, width, height)) continue;
@@ -854,10 +855,10 @@ function copyForClaudeCode(report, size = 'sm') {
  * Their marked-up picture reminds them what it was about, and once its work ended they open that page and say whether
  * it is there now.
  * @param {Record<string, any>} report
- * `chosen` is the id of the report a notice led to; its row is marked.
- * @param {{ reply?: boolean, chosen?: string }} [options]
+ * `chosen` is the id of the report a notice led to; its row is marked. With `startable` a report in a tracker that no agent has yet can become work.
+ * @param {{ reply?: boolean, chosen?: string, startable?: boolean }} [options]
  */
-export function followRow(report, { reply = false, chosen = '' } = {}) {
+export function followRow(report, { reply = false, chosen = '', startable = false } = {}) {
   const [glyph, tone] = stageLooks[report.stage] ?? stageLooks.kept;
   const title = report.url ? link(report.url, report.title) : escape(report.title);
   const proof = [
@@ -878,11 +879,14 @@ export function followRow(report, { reply = false, chosen = '' } = {}) {
   const settles = reply && report.here && !report.closed && (ended || !report.work || report.work.ended);
   const verdict = settles ? button({ label: ended ? 'Yes, it is there' : 'No longer needed', icon: 'check', size: 'xs', variant: ended ? 'primary' : 'ghost', action: 'report-settle', data: { id: report.id } }) : '';
   const picture = reply && report.screenshot ? `<a class="report-follow-picture${ended || live ? ' is-large' : ''}" href="${screenshotUrl(report.id)}" target="_blank" rel="noopener" aria-label="Open your picture at full size (opens in a new tab)"><img src="${screenshotUrl(report.id)}" alt="" loading="lazy" decoding="async"></a>` : '';
+  const start = startable && report.status === 'filed' && !report.closed && (!report.work || report.work.ended) ? button({ label: 'Start work on this', icon: 'plus', size: 'xs', action: 'report-start', data: { id: report.id } }) : '';
   const look = reply && (live || (settles && ended)) && report.route ? button({ label: 'Open the page', icon: 'eye', size: 'xs', href: report.route }) : '';
   const stayed = reply && report.elsewhere ? `<p class="report-follow-stayed">Reports go to another place now, and this one stayed behind. ${link(report.url, 'Open it there')} to read on or reply.</p>` : '';
   const box = reply && !report.elsewhere && (report.here || (report.status === 'filed' && report.url)) ? `<details class="report-reply"${open ? ' open' : ''}><summary>${summary}</summary><form data-form="report-reply" data-id="${escape(report.id)}"${report.reopens ? ' data-reopen' : ''} novalidate><label class="app-visually-hidden" for="report-reply-${escape(report.id)}">Your reply on “${escape(report.title)}”</label><textarea id="report-reply-${escape(report.id)}" name="text" rows="3" maxlength="4000" placeholder="${missing ? 'What is still missing?' : 'What else should the team know?'}"></textarea><div class="report-reply-row"><small>${reader}</small>${button({ label: report.reopens ? 'Send and open again' : 'Send', icon: 'send', size: 'xs', variant: 'primary', type: 'submit' })}</div><p class="field-error" data-reply-error role="alert" hidden></p></form></details>` : '';
-  return `<li class="report-follow${report.unread ? ' is-new' : ''}"${report.id === chosen ? ' data-chosen tabindex="-1"' : ''} data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${picture}${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${look}${verdict}${copyForClaudeCode(report, 'xs')}</div>` : ''}${stayed}${box}</li>`;
+  return `<li class="report-follow${report.unread ? ' is-new' : ''}"${report.id === chosen ? ' data-chosen tabindex="-1"' : ''} data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${picture}${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${look}${verdict}${start}${copyForClaudeCode(report, 'xs')}</div>` : ''}${stayed}${box}</li>`;
 }
+
+const ownRow = (report, chosen = '') => followRow(report, { reply: true, chosen, startable: canStartWork() });
 
 async function recentReports(skip) {
   try {
@@ -943,7 +947,7 @@ export async function openMine(id = '') {
     if (!holder.isConnected) return;
     const reports = data.reports ?? [];
     holder.innerHTML = reports.length
-      ? `<p class="report-mine-lead">Your last ${reports.length === 1 ? 'report' : `${reports.length} reports`} and what happened with ${reports.length === 1 ? 'it' : 'them'}.</p><ul class="report-follows">${reports.map(report => followRow(report, { reply: true, chosen: id })).join('')}</ul><div data-report-offer></div>`
+      ? `<p class="report-mine-lead">Your last ${reports.length === 1 ? 'report' : `${reports.length} reports`} and what happened with ${reports.length === 1 ? 'it' : 'them'}.</p><ul class="report-follows">${reports.map(report => ownRow(report, id)).join('')}</ul><div data-report-offer></div>`
       : `<p class="report-mine-lead">You have not reported anything yet. When you do, you follow it here: the answers, the work and whether it is there.</p>`;
     const row = holder.querySelector('[data-chosen]');
     row?.scrollIntoView({ block: 'start' });
@@ -999,7 +1003,7 @@ async function sendReply(data, form) {
     const reopen = 'reopen' in form.dataset;
     const { report } = await api(`/api/reports/${encodeURIComponent(form.dataset.id)}/replies`, { method: 'POST', body: JSON.stringify({ text, ...(reopen ? { reopen } : {}) }) });
     const row = form.closest('.report-follow');
-    row.outerHTML = followRow(report, { reply: true });
+    row.outerHTML = ownRow(report);
     announce(report.here ? 'Your reply is with the administrators.' : reopen && !report.closed ? 'Your reply is on the issue, and the issue is open again.' : reopen ? 'Your reply is on the issue, but the issue stayed closed.' : 'Your reply is on the issue.');
   } catch (problem) {
     error.textContent = problem.message;
@@ -1012,7 +1016,7 @@ async function settle(control) {
   await api(`/api/reports/${encodeURIComponent(control.dataset.id)}/answers`, { method: 'POST', body: JSON.stringify({ outcome: 'done' }) });
   await refreshReports();
   const report = state.myReports.find(entry => entry.id === control.dataset.id);
-  if (report && row?.isConnected) row.outerHTML = followRow(report, { reply: true });
+  if (report && row?.isConnected) row.outerHTML = ownRow(report);
   announce('Closed. Thanks for telling us.');
 }
 
@@ -1053,6 +1057,7 @@ export default {
     'report-copy-link': control => copyFrom(control, control.dataset.url),
     'report-copy-prompt': control => copyFrom(control, control.dataset.prompt),
     'report-settle': control => settle(control),
+    'report-start': control => { control.closest('dialog').close(); return startWorkOn(control.dataset.id); },
     'report-mine': () => openMine(),
     'report-tell': control => tellMe(control),
     'report-tell-settings': () => { location.hash = '#settings/notifications'; $('#report-dialog')?.close(); },
