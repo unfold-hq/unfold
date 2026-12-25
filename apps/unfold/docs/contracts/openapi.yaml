@@ -555,6 +555,7 @@ paths:
                   personProof: { type: object }
                   residency: { type: object }
                   ownSilence: { $ref: '#/components/schemas/OwnSilence' }
+                  away: { type: [string, 'null'], description: 'The first day back of a reader who said they are away.' }
                   silentChannels:
                     type: array
                     description: 'Administrators only: the notification channels on which nothing arrives, for how many people. A single person whose own address was refused is left out.'
@@ -9087,6 +9088,49 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/me/notifications/away:
+    put:
+      tags: [Notifications]
+      operationId: setNotificationsAway
+      summary: 'Hold the person''s notices until their first day back'
+      description: '400 `notify_away` for a day that is not after today or more than 366 days ahead, or `notify_time_zone`; 404 `notifications_off` while the flag is off for the person. At eight in the morning of `until` one notice says what waits.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [until, timeZone]
+              properties:
+                until: { type: string, format: date, examples: ['2027-01-04'] }
+                timeZone: { type: string, examples: [Europe/Amsterdam] }
+      responses:
+        '200': { $ref: '#/components/responses/NotificationsView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Notifications]
+      operationId: endNotificationsAway
+      summary: 'Say the person is back, so their notices go on'
+      description: '404 `notifications_off` while the flag is off for the person.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200': { $ref: '#/components/responses/NotificationsView' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/me/notifications/test:
     post:
       tags: [Notifications]
@@ -11963,7 +12007,11 @@ components:
               triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string }, administrators: { type: boolean, const: true } } } }
               readsNoTeam: { type: boolean, description: 'True for a person in no Team, whom no Work Item can tell anything.' }
               silence: { $ref: '#/components/schemas/OwnSilence' }
-              preferences: { type: object, properties: { channels: { type: array, items: { type: string } }, triggers: { type: array, items: { type: string } }, quietHours: {}, handedOff: { type: boolean, const: false }, reports: { type: boolean, const: false } } }
+              cover:
+                type: array
+                description: 'Who hears that work of each Team the person reads waits while they are away. Absent for a viewer and in the demo.'
+                items: { type: object, properties: { team: { type: string }, others: { type: array, items: { type: string } }, untold: { type: array, items: { enum: [question, needs_you, review] } } } }
+              preferences: { type: object, properties: { channels: { type: array, items: { type: string } }, triggers: { type: array, items: { type: string } }, quietHours: {}, handedOff: { type: boolean, const: false }, reports: { type: boolean, const: false }, away: { type: object, properties: { until: { type: string, format: date }, timeZone: { type: string } } } } }
               channels: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, available: { type: boolean }, missing: { type: string } } } }
               recent: { type: array, items: { type: object } }
               result: {}

@@ -8,6 +8,8 @@ import { ploegEventType } from '../outbound/catalogue.ts';
 import { ChannelRegistry, NtfyChannel, WebPushChannel, type NotificationChannel, type SendOutcome, type Transport } from './channels.ts';
 import { SlackChannel, type SlackPermissions } from './slack.ts';
 import { TeamsChannel } from './teams.ts';
+import { backMessage, isAway, parseAway } from './away.ts';
+import { morningOf } from './mornings.ts';
 import { NotifyError, followsHandedOff, followsReports, parsePreferences, quietUntil, refuse, type Preferences } from './preferences.ts';
 import { defaultBudgetThresholds, webPushSettings, type NotificationSettings } from './settings.ts';
 import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
@@ -72,6 +74,8 @@ export type NotificationsOptions = {
   priority?: (user: User, workItemId: string) => Promise<number>;
   /** Whether a person may read a Work Item of `team` with `target`: its Team in their scope and its owner within their reach. */
   canRead: (user: User, team: string, target: TaskTarget | null) => boolean;
+  /** The Teams a person reads, each with who else reads it, to say who hears about its work while they are away. */
+  teams?: (user: User) => Promise<{ team: string; reads: (person: User) => boolean }[]>;
   /** Whether a person reads no Team at all, so no Work Item can reach them. */
   readsNoTeam?: (user: User) => boolean;
   ploeg?: NotifyPloeg;
@@ -104,6 +108,8 @@ export const workMoments = ['question', 'needs_you', 'review'] as const satisfie
 export type WorkMoment = typeof workMoments[number];
 /** Who hears that work waits: `you` for the reader, the names of the `others`, the moments that reach nobody for some of the work, and whether this installation can reach the reader at all. */
 export type WorkAudience = { you: boolean; others: string[]; untold: WorkMoment[]; possible: boolean };
+/** Who hears that work of a Team waits while the reader is away: the names of the `others`, and the moments that then reach nobody. */
+export type TeamCover = { team: string; others: string[]; untold: WorkMoment[] };
 
 type Recipient = { user: User; preferences: Preferences; channels: Set<string> };
 const reasonOf = (facts: WorkItemFacts | undefined) => facts?.shifts.at(-1)?.closeReason ?? '';
@@ -216,7 +222,7 @@ export class Notifications {
 
   private async recipients(want: TriggerId, filter: (user: User) => boolean): Promise<Recipient[]> {
     const found: Recipient[] = [];
-    for (const { userId, preferences } of this.store.subscribers()) {
+    for (const { userId, preferences } of this.listening()) {
       if (!preferences.triggers.includes(want)) continue;
       const user = this.userOf(userId);
       if (!user) continue;
@@ -261,13 +267,16 @@ export class Notifications {
     return share === undefined ? undefined : { shiftId: shift.id, share };
   }
 
+  /** The subscribers who are not away: whoever is hears nothing until their first day back. */
+  private listening(): { userId: string; preferences: Preferences }[] { return this.store.subscribers().filter(({ preferences }) => !isAway(preferences.away, this.clock())); }
+
   /** The subscribers who handed this Work Item off and still want notices about it, may read it and have the flag on. */
   private async handers(event: Pick<PloegEvent, 'workItemId' | 'at'>, facts: WorkItemFacts | undefined, readers: (user: User) => boolean): Promise<Recipient[]> {
     const item = facts?.workItem;
     if (!item || !this.options.handedOffBy) return [];
     const ids = new Set(this.options.handedOffBy({ id: event.workItemId, team: item.team, provider: item.provider, externalId: item.externalId }, event.at));
     const found: Recipient[] = [];
-    for (const { userId, preferences } of this.store.subscribers()) {
+    for (const { userId, preferences } of this.listening()) {
       if (!ids.has(userId) || !followsHandedOff(preferences)) continue;
       const user = this.userOf(userId);
       if (!user || !readers(user) || !await this.options.enabled(user).catch(() => false)) continue;
@@ -509,9 +518,33 @@ export class Notifications {
     if (this.options.demo || this.busy.mornings) return 0;
     this.busy.mornings = true;
     try {
+      await this.welcomeBack();
       const late = await this.eachMorning('late_work', reminderDue, this.options.waiting, (work, date) => lateWorkMessage(work, date, this.clock(), this.options.baseUrl));
       return late + await this.eachMorning('week', weekDue, this.options.week, (reading, monday) => weekMessage(reading, monday, this.options.baseUrl));
     } finally { this.busy.mornings = false; }
+  }
+
+  /** Tells everybody whose time away is over what waits now, once, and ends that time. What cannot be read is tried again until that day is over. */
+  private async welcomeBack(): Promise<void> {
+    for (const { userId, preferences } of this.store.away()) {
+      const { until, timeZone } = preferences.away!;
+      if (isAway(preferences.away, this.clock())) continue;
+      const user = this.userOf(userId);
+      const sameDay = morningOf(this.clock(), timeZone, 0)!.date === until;
+      if (user && preferences.channels.length && await this.options.enabled(user).catch(() => false)) {
+        const work = await (this.options.waiting?.(user) ?? Promise.resolve([])).catch((error: Error) => { this.log('notify.back_unread', { message: String(error?.message ?? error).slice(0, 200) }); return null; });
+        if (!work && sameDay) continue;
+        const news = followsReports(preferences) ? this.options.reports?.news(user).length ?? 0 : 0;
+        if (work) this.queue([{ user, preferences, channels: await this.usable(user) }], `back:${until}`, backMessage(work, news, until, this.clock(), this.options.baseUrl));
+        this.store.setCursor(`late_work:${userId}`, until, this.now());
+      }
+      this.endAway(userId);
+    }
+  }
+
+  private endAway(userId: string): void {
+    const { away: _over, ...preferences } = this.store.preferences(userId);
+    this.store.setPreferences(userId, preferences, this.now());
   }
 
   private async eachMorning<Reading>(trigger: 'late_work' | 'week', due: (at: number, timeZone: string) => string | null, read: ((user: User) => Promise<Reading>) | undefined, message: (reading: Reading, date: string) => NotificationMessage | null): Promise<number> {
@@ -632,7 +665,7 @@ export class Notifications {
       }
       this.store.setCursor(lateReportsCursor, this.now(), this.now());
     }
-    for (const { userId, preferences } of this.store.subscribers()) {
+    for (const { userId, preferences } of this.listening()) {
       const user = followsReports(preferences) ? this.userOf(userId) : undefined;
       const news = user ? reports.news(user).filter(entry => recent(entry.at)) : [];
       if (!user || !news.length || !await this.options.enabled(user).catch(() => false)) continue;
@@ -647,7 +680,7 @@ export class Notifications {
     const { preparedStarts, baseUrl } = this.options;
     if (!preparedStarts) return 0;
     let queued = 0;
-    for (const { userId, preferences } of this.store.subscribers()) {
+    for (const { userId, preferences } of this.listening()) {
       const user = followsHandedOff(preferences) ? this.userOf(userId) : undefined;
       const unanswered = user ? preparedStarts.waiting(userId).filter(start => isUnanswered(start, this.clock()) && this.clock() - Date.parse(start.preparedAt) < maxNoticeAgeMs) : [];
       if (!user || !unanswered.length || !await this.options.enabled(user).catch(() => false)) continue;
@@ -655,6 +688,24 @@ export class Notifications {
       for (const start of unanswered) queued += this.queue([recipient], `prepared-start:${start.id}:${start.preparedAt}`, preparedStartMessage(start, baseUrl));
     }
     return queued;
+  }
+
+  /** Who hears that work of each Team `user` reads waits while they are away. Undefined for a viewer, who may be a client and is not shown colleagues, and in the demo. */
+  private async cover(user: User): Promise<TeamCover[] | undefined> {
+    if (this.options.demo || user.role === 'viewer' || !this.options.teams) return undefined;
+    const teams = await this.options.teams(user).catch(() => null);
+    if (!teams) return undefined;
+    const covers = await Promise.all(teams.map(async ({ team, reads }): Promise<TeamCover[]> => {
+      const audience = await this.workAudience(user, [person => person.id !== user.id && reads(person)]);
+      return audience ? [{ team, others: audience.others, untold: audience.untold }] : [];
+    }));
+    return covers.flat();
+  }
+
+  /** The first day back of a person who is away now. */
+  awayUntil(user: User): string | undefined {
+    const { away } = this.store.preferences(user.id);
+    return isAway(away, this.clock()) ? away!.until : undefined;
   }
 
   /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, the report still waits or has news its reporter has not seen, the prepared start still waits for its person, or the project still waits for its next step. What cannot be read counts as so. */
@@ -709,6 +760,7 @@ export class Notifications {
     if (!channel || !target || (entry.message.trigger !== 'test' && !preferences.channels.includes(entry.channel)) || !wants(preferences, entry.message)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'not_chosen' }); return { done: true }; }
     const user = this.userOf(entry.userId);
     if (!user || (channel.flag && !(await this.usable(user)).has(channel.id))) { this.store.settle(entry.id, 'dropped', iso, { lastError: user ? 'channel_off' : 'account_off' }); return { done: true }; }
+    if (entry.message.trigger !== 'test' && isAway(preferences.away, at)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'away' }); return { done: true }; }
     if (entry.message.trigger !== 'test') {
       const until = quietUntil(preferences.quietHours, at);
       if (until !== null) { this.store.settle(entry.id, 'pending', iso, { nextAt: new Date(until).toISOString() }); return { later: until }; }
@@ -746,11 +798,11 @@ export class Notifications {
   private async view(user: User, enabled: boolean): Promise<Record<string, unknown>> {
     const demo = this.options.demo === true;
     if (!enabled) return { enabled: false, demo };
-    const [usable, silence] = await Promise.all([this.usable(user), this.silence(user)]);
+    const [usable, silence, cover] = await Promise.all([this.usable(user), this.silence(user), this.cover(user)]);
     return {
       enabled: true, demo, triggers: triggers.filter(trigger => !trigger.administrators || user.role === 'admin'), readsNoTeam: this.options.readsNoTeam?.(user) ?? false,
       preferences: this.store.preferences(user.id),
-      ...(silence ? { silence } : {}),
+      ...(silence ? { silence } : {}), ...(cover ? { cover } : {}),
       channels: this.registry.list().filter(channel => !channel.flag || usable.has(channel.id)).map(channel => ({ id: channel.id, label: channel.label, available: usable.has(channel.id), ...(usable.has(channel.id) ? channel.describe(user.id) : channel.missing ? { missing: channel.missing } : {}) })),
       recent: this.store.recent(user.id, 20).map(entry => ({ id: entry.id, trigger: entry.message.trigger, title: entry.message.title, body: entry.message.body, route: entry.message.route ?? null, channel: entry.channel, state: entry.state, attempts: entry.attempts, createdAt: entry.createdAt, updatedAt: entry.updatedAt, nextAt: entry.nextAt, lastError: entry.lastError })),
     };
@@ -769,13 +821,19 @@ export class Notifications {
     if (!rest.length && method === 'PUT') {
       const preferences = parsePreferences(await readBody(), [...await this.usable(user)]);
       for (const id of preferences.channels) this.registry.get(id)!.enable(user.id, at);
-      this.store.setPreferences(user.id, preferences, at);
+      const { away } = this.store.preferences(user.id);
+      this.store.setPreferences(user.id, { ...preferences, ...(away ? { away } : {}) }, at);
       this.store.recheck(user.id, at);
       return { status: 200, body: await this.view(user, true) };
     }
     if (!rest.length && method === 'DELETE') {
       for (const channel of this.registry.list()) channel.forget?.(user.id);
       this.store.forget(user.id);
+      return { status: 200, body: await this.view(user, true) };
+    }
+    if (rest.length === 1 && rest[0] === 'away' && (method === 'PUT' || method === 'DELETE')) {
+      if (method === 'PUT') this.store.setPreferences(user.id, { ...this.store.preferences(user.id), away: parseAway(await readBody(), this.clock()) }, at);
+      else this.endAway(user.id);
       return { status: 200, body: await this.view(user, true) };
     }
     if (rest.length === 1 && rest[0] === 'test' && method === 'POST') {

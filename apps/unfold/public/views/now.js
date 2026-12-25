@@ -10,6 +10,7 @@ import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
 import { live } from '../core/live.js';
 import { brokenConnectionsMarkup } from '../core/broken-connection.js';
 import { silentNoticesMarkup } from '../core/silent-notices.js';
+import { awayNotice } from '../core/away.js';
 import { onStatusSignal } from '../core/status-signal.js';
 import { nowPace, restingPace } from '../core/pace.js';
 import { prefs } from '../core/prefs.js';
@@ -254,7 +255,7 @@ function renderNow() {
     : nowMarkup(view, { yours, asks, reports: state.reportDesk?.waiting ?? 0, practised: Boolean(offered) || prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = begins ? 'What waits on you shows up here once agents work.' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
-  const broken = `${brokenConnectionsMarkup(state.brokenConnections)}${silentNoticesMarkup(state.silence)}`;
+  const broken = `${brokenConnectionsMarkup(state.brokenConnections)}${silentNoticesMarkup(state.silence)}${awayNotice(state.silence?.away)}`;
   const offersLast = begins || Boolean(asking || view.data?.waiting?.length || view.data?.refused?.length);
   renderHtml(shell(`${offersLast ? '' : offered}${broken ? `<div class="now-broken-connections">${broken}</div>` : ''}${content}${offersLast ? offered : ''}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${begins ? '' : startWorkButton()}` }));
   restoreFocus(keep);
@@ -267,6 +268,13 @@ function switchMode(element) {
   renderNow();
   announce(mode === 'fleet' ? 'Showing the fleet' : enabled('now.loop') ? 'Showing the loop' : 'Showing the desk');
   document.querySelector(`[data-action="now-mode"][data-id="${mode}"]`)?.focus({ preventScroll: true });
+}
+
+async function endAway() {
+  await api('/api/me/notifications/away', { method: 'DELETE' });
+  state.silence = { ...state.silence, away: null };
+  renderNow();
+  notify('Welcome back. You get your notices again.');
 }
 
 async function sayFine(element) {
@@ -778,6 +786,7 @@ export default {
     'now-snooze': element => setAside(element, 'snooze'),
     'now-dismiss': element => setAside(element, 'dismiss'),
     'now-unsnooze': endSnooze,
+    'now-away-end': endAway,
     'now-snoozed-toggle': element => toggleQuiet(element, 'showSnoozed'),
     'now-older-toggle': element => toggleQuiet(element, 'showOlder'),
     'start-all': toggleStart,

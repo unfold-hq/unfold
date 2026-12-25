@@ -7,8 +7,9 @@ import { proposedTriggers } from '../core/push-offer.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 import { administrator } from '../core/administrators.js';
-import { ownSilenceMarkup } from '../core/silent-notices.js';
+import { ownSilenceMarkup, silenceFrom } from '../core/silent-notices.js';
 import { whyNotSent } from '../core/notice-trouble.js';
+import { awayCard, dayInWords } from '../core/away.js';
 
 const view = { data: null, error: null, busy: '' };
 onForget(() => Object.assign(view, { data: null, error: null, busy: '' }));
@@ -16,7 +17,7 @@ onForget(() => Object.assign(view, { data: null, error: null, busy: '' }));
 const path = '/api/me/notifications';
 const testSettlesMs = 6000;
 const stateWords = { pending: ['Waiting', 'attention'], delivered: ['Sent', 'success'], dead: ['Gave up', 'danger'], dropped: ['Not sent', 'neutral'] };
-const reasonWords = { moved_on: 'Handled before it was sent', not_chosen: 'You turned it off', channel_off: 'This channel was off for you', too_old: 'Waited more than 24 hours' };
+const reasonWords = { moved_on: 'Handled before it was sent', not_chosen: 'You turned it off', channel_off: 'This channel was off for you', too_old: 'Waited more than 24 hours', away: 'You were away' };
 const triggerHints = { report: 'at once when it stops them, otherwise at most one notice a day. Only administrators are told, never about their own report' };
 const channelHelp = {
   ntfy: 'Install the ntfy app on your phone and open this page there. On Android, Open in the ntfy app subscribes you. On iPhone, add the server and the topic below in the app. Anyone who knows the topic can read it, so keep it to yourself; get a new one if it leaked.',
@@ -143,6 +144,7 @@ function render() {
     const demo = data.demo ? callout({ tone: 'neutral', title: 'This is the demo', body: '<p>The demo saves your choices but sends no notifications.</p>' }) : '';
     const noTeam = data.readsNoTeam ? callout({ tone: 'attention', title: 'You are in no Team yet, so you get no notices about work', body: `<p>Notices about work go to the people in its Team. Ask ${escape(administrator())} to add you to one. What you choose here is kept and starts working then.</p>` }) : '';
     content = `${demo}${noTeam}<div class="settings-notice" id="notify-silence">${silenceMarkup(data)}</div><section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off and what you reported, unless you turn that off.</p></div></header><div class="card-body">${form(data)}</div></section>
+${data.preferences.channels.length ? awayCard({ away: data.preferences.away, cover: data.cover }) : ''}
 <section class="card settings-card" aria-labelledby="notify-channels"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-channels">Channels</h2></div></header><div class="card-body settings-rows">${data.channels.map(channelBlock).join('')}</div></section>
 <section class="card settings-card" aria-labelledby="notify-recent"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-recent">Recent</h2></div></header><div class="card-body" id="notify-recent-list">${recentNotices(data.recent)}</div></section>`;
   }
@@ -166,7 +168,7 @@ async function showArrival() {
   list.innerHTML = recentNotices(recent);
 }
 
-const show = data => { view.data = data; if (state.view === 'notifications' && state.bootstrap) render(); };
+const show = data => { view.data = data; state.silence = { ...state.silence ?? silenceFrom(null), away: data.preferences?.away?.until ?? null }; if (state.view === 'notifications' && state.bootstrap) render(); };
 
 /**
  * Asks the browser for permission, which it shows only after the tap that called this, subscribes it through the
@@ -219,6 +221,7 @@ export default {
     'notify-ntfy-topic': async () => { show(await api(`${path}/channels/ntfy/topic`, { method: 'POST', body: '{}' })); notify('Subscribe to the new topic in the ntfy app.'); },
     'notify-test': async () => { const answer = await api(`${path}/test`, { method: 'POST', body: '{}' }); notify(answer.demo ? 'The demo sends no notifications.' : answer.queued ? 'A test notice is on its way.' : 'No channel to send to: choose one and save first.'); await load(); if (answer.queued) setTimeout(() => { showArrival().catch(() => undefined); }, testSettlesMs); },
     'notify-slack-unlink': async () => { show(await api(`${path}/channels/slack/link`, { method: 'DELETE' })); notify('Slack is unlinked.'); },
+    'notify-away-end': async () => { show(await api(`${path}/away`, { method: 'DELETE' })); notify('Welcome back. You get your notices again.'); },
     'notify-retry': () => { view.error = null; render(); return load(); },
     'notify-teams-remove': button => confirmAction(`Remove the workflow ${button.dataset.label}?`, 'Unfold stops posting to it and forgets its webhook URL. To add it back you copy the URL from Teams again.', 'Remove', async () => { show(await api(`${path}/channels/teams/webhooks/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE' })); notify('The workflow is removed.'); }, { tone: 'danger', dismiss: 'Keep it' }),
     'notify-forget': () => confirmAction('Turn every notification off?', 'Unfold deletes your choices, your ntfy topic, the browsers you subscribed, your Slack link and your Teams workflows. Nothing is sent until you set them up again.', 'Turn everything off', async () => { show(await api(path, { method: 'DELETE' })); notify('Notifications are off and your choices are forgotten.'); }, { tone: 'danger', dismiss: 'Keep my notifications' }),
@@ -226,6 +229,11 @@ export default {
   forms: {
     'notify-slack-link': async data => { show(await api(`${path}/channels/slack/link`, { method: 'POST', body: JSON.stringify({ email: data.email }) })); notify('Slack sent you a message: confirm the link there.'); },
     'notify-teams-add': async data => { show(await api(`${path}/channels/teams/webhooks`, { method: 'POST', body: JSON.stringify({ url: data.url, label: data.label }) })); notify('The workflow is added. Send a test notice to try it.'); },
+    'notify-away': async data => {
+      const saved = await api(`${path}/away`, { method: 'PUT', body: JSON.stringify({ until: data.until, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+      show(saved);
+      notify(`Your notices wait until ${dayInWords(saved.preferences.away.until)}.`);
+    },
     'notify-preferences': async data => {
       const body = preferencesFrom(data, view.data.channels.map(channel => channel.id), view.data.triggers.map(trigger => trigger.id));
       show(await api(path, { method: 'PUT', body: JSON.stringify(body) }));

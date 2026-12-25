@@ -44,7 +44,7 @@ model {
     notice = part 'Get a notification' {
 
       choose-channel = step 'Choose how and when' {
-        description 'The choices are ntfy, the browser, Slack and Teams, with quiet hours. Nobody gets anything until they choose.'
+        description 'The choices are ntfy, the browser, Slack and Teams, with quiet hours and a first day back after a holiday. Nobody gets anything until they choose.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/notify/preferences.ts#parsePreferences'

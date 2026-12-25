@@ -1,3 +1,4 @@
+import type { Away } from './away.ts';
 import { isTrigger, type TriggerId } from './triggers.ts';
 
 /** Quiet hours: from `start` to `end` (`HH:MM`, 24-hour) in `timeZone`; a window may wrap past midnight. */
@@ -5,9 +6,9 @@ export type QuietHours = { start: string; end: string; timeZone: string };
 /**
  * What a person chose: the channels by registry id, the triggers, and optional quiet hours. Empty means nothing is sent.
  * `handedOff` is `false` when they turned off notices about work they handed off, and `reports` when they turned off
- * those about what they reported; absent, those notices are on.
+ * those about what they reported; absent, those notices are on. `away` holds every notice until they are back.
  */
-export type Preferences = { channels: string[]; triggers: TriggerId[]; quietHours: QuietHours | null; handedOff?: false; reports?: false };
+export type Preferences = { channels: string[]; triggers: TriggerId[]; quietHours: QuietHours | null; handedOff?: false; reports?: false; away?: Away };
 
 /** Whether a person gets notices about the work they handed off: on unless they turned it off. */
 export const followsHandedOff = (preferences: Preferences): boolean => preferences.handedOff !== false;
