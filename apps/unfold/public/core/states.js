@@ -123,11 +123,14 @@ const stderrPart = /(?:^| \| )stderr: /;
 const forgeFault = (label, owner, cause, check) => Object.freeze({ ...failureReasons.infra_node, label, owner, cause, action: `It retries automatically. If it keeps happening, ${check}`, next: `If it keeps happening, ${check}`, remedy: `${check[0].toUpperCase()}${check.slice(1)}` });
 const forgeSilent = forgeFault('The forge did not answer', 'the forge', 'The forge did not answer', 'check that the forge is up and that the cluster can reach it.');
 const forgeClosed = forgeFault('Ploeg could not get into the forge', 'whoever manages Ploeg’s forge account', 'No access to the forge', 'check that the forge is up and still accepts the password, token or App Ploeg uses there. Ploeg’s log holds the forge’s answer.');
+const mendConnection = 'Connect it again under Settings, Connections. This work then goes on by itself.';
+const forgeDisconnected = Object.freeze({ ...forgeClosed, label: 'The account agents use on the forge no longer works', owner: 'an administrator', cause: 'The account agents use on the forge no longer works', action: mendConnection, next: mendConnection, remedy: mendConnection });
 const forgeUntrusted = forgeFault('Ploeg does not trust the forge’s certificate', 'the forge', 'The forge’s certificate', 'check the forge’s certificate: it expired, names another host, or comes from an authority Ploeg does not know. What the Run reported says which.');
 const forgeUnread = Object.freeze({ ...failureReasons.infra_node, label: 'Ploeg could not read the forge after the Run', owner: 'the forge', action: 'Check that the forge is up and that the cluster can reach it at the address Ploeg uses.', cause: 'The forge did not answer, so nobody knows whether the Run delivered', retries: false, next: 'Check that the forge is up and that the cluster can reach it at the address Ploeg uses. Then look there for a pull request of this Run.', retryCaution: 'A new attempt ends the same way until Ploeg can read the forge.' });
 const forgeUnreadSummary = /^Ploeg could not confirm what the writer delivered$/;
 const forgeSilentSummary = /^could not clone the repository, because the forge did not answer\b/;
 const forgeClosedSummary = /^could not (?:(?:mint|record) a (?:push|read) credential|check target readiness)\b/;
+const forgeDisconnectedSummary = /^could not check target readiness: the connection \S+ no longer gets into\b/;
 const certificateWords = /\bfailed to verify certificate\b|\bSSL certificate problem\b/;
 const harnessOutput = 'What the agent printed';
 const keyBudgetWords = /Budget has been exceeded!?\s*Key=|ExceededBudget:\s*Key\b/;
@@ -159,6 +162,7 @@ export function runFailure(run) {
   if (run.failureReason === 'agent_error' && killedSummary.test(run.summary || '')) return killedAgent;
   if (run.failureReason === 'infra_node' && (forgeSilentSummary.test(run.summary || '') || forgeClosedSummary.test(run.summary || '')) && certificateWords.test(run.summary || '')) return forgeUntrusted;
   if (run.failureReason === 'infra_node' && forgeSilentSummary.test(run.summary || '')) return forgeSilent;
+  if (run.failureReason === 'infra_node' && forgeDisconnectedSummary.test(run.summary || '')) return forgeDisconnected;
   if (run.failureReason === 'infra_node' && forgeClosedSummary.test(run.summary || '')) return forgeClosed;
   if (run.failureReason === 'agent_error' || run.failureReason === 'budget') {
     const text = `${run.stuckReason || ''} ${run.summary || ''}`;

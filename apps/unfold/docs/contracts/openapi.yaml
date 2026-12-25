@@ -10535,7 +10535,7 @@ components:
             properties:
               key: { type: string }
               name: { type: string }
-              state: { type: string, enum: [ready, needs_guide, preparing, review, stopped, not_ready, unknown] }
+              state: { type: string, enum: [ready, needs_guide, preparing, review, stopped, not_ready, disconnected, unknown] }
               reason: { type: string }
               pullRequestUrl: { type: string, description: 'The pull request that adds AGENTS.md while it waits for a person, or empty.' }
               workItemId: { type: string }

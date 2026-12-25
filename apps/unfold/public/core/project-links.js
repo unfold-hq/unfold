@@ -10,6 +10,7 @@ const repositoryLooks = {
   review: { tone: 'attention', label: 'Waits for review' },
   stopped: { tone: 'danger', label: 'Stopped' },
   not_ready: { tone: 'danger', label: 'Not ready' },
+  disconnected: { tone: 'danger', label: 'Disconnected' },
   unknown: { tone: 'neutral', label: 'Unknown' },
 };
 const listLooks = {
@@ -76,7 +77,8 @@ const repositorySteps = {
   preparing: entry => ({ title: `An agent is getting ${entry.name} ready`, text: 'It writes the guide for agents and opens a pull request. You review and merge that.', actions: follow(entry.workItemId, 'Follow the work') }),
   review: entry => ({ title: 'Review and merge the guide', text: `The pull request adds the guide for agents to ${entry.name}. After you merge it, agents can start.`, actions: `${button({ label: 'Open the pull request', variant: 'primary', href: entry.pullRequestUrl, external: true })}${checkAgain}` }),
   stopped: entry => ({ title: 'The agent that writes the guide needs you', text: `It stopped before ${entry.name} was ready.`, actions: follow(entry.workItemId, 'See what it needs') }),
-  not_ready: entry => ({ title: `Agents cannot work in ${entry.name} yet`, text: entry.reason || 'Ploeg does not say why.', actions: checkAgain }),
+  not_ready: entry => ({ title: `Agents cannot work in ${entry.name}`, text: entry.reason || 'Ploeg does not say why.', actions: checkAgain }),
+  disconnected: (entry, { manage }) => ({ title: `Agents can no longer get into ${entry.name}`, text: `The account they use there stopped working. ${manage ? 'Connect it again' : 'Ask an administrator to connect it again'}; work that waits then goes on by itself.`, actions: `${manage ? button({ label: 'Open Connections', variant: 'primary', href: '#settings/connections' }) : ''}${checkAgain}` }),
   unknown: entry => ({ title: `Unfold cannot find ${entry.name}`, text: entry.reason, actions: checkAgain }),
 };
 
