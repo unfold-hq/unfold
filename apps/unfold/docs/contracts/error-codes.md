@@ -585,6 +585,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `notify_quiet_hours` | 400 | Quiet hours are not two times of day. | Give them as HH:MM to HH:MM. |
 | `notify_time_zone` | 400 | The time zone is not one Unfold knows. | Choose a time zone such as Europe/Amsterdam. |
 | `notify_handed_off` | 400 | The choice for work you handed off is not true or false. | Send handedOff as true or false. |
+| `notify_reports` | 400 | The choice for what you reported is not true or false. | Send reports as true or false. |
 | `notify_subscription` | 400 | The push subscription has no usable address. | Allow notifications in the browser again. |
 | `notify_unavailable` | 409 | This channel is not configured on the server. | Ask an administrator of this workbench to fix its configuration. |
 | `slack_email` | 400 | The Slack email address is missing. | Give the email address of your Slack account. |

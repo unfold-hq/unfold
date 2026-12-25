@@ -1,7 +1,7 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nowMarkup, digestCounts, digestSection, finishedSinceHref, sinceLabel, nextBaseline, visibleNow, shownIds, openTarget, byFinish, byWaitingSince, awayAfter, reasonGlyph, offersRetry, mayHoldMore, stateTruncated, runPage, groupLimit, subgroupLimit, waitingToRun } from '../public/now.js';
+import { loopMarkup, nowMarkup, digestCounts, digestSection, finishedSinceHref, sinceLabel, nextBaseline, visibleNow, shownIds, openTarget, byFinish, byWaitingSince, awayAfter, reasonGlyph, offersRetry, mayHoldMore, stateTruncated, runPage, groupLimit, subgroupLimit, waitingToRun } from '../public/now.js';
 import { listReason } from '../public/core/reasons.js';
 import { icon } from '../public/core/icons.js';
 
@@ -422,6 +422,22 @@ test('a live refresh holds new rows behind an "N new" button instead of moving t
   const empty = visibleNow(next, { waiting: new Set(), recent: shown.recent });
   assert.equal(empty.held.waiting, 0, 'an empty list takes new rows directly');
   assert.deepEqual(visibleNow(next, null).held, { waiting: 0, recent: 0 });
+});
+
+test('a pull request that becomes ready shows at once in an empty Decide list, also while Unstick has rows', () => {
+  const data = nowData();
+  data.waiting = data.waiting.filter(entry => entry.state === 'needs_human');
+  const shown = shownIds(data);
+  const ready = { ...nowData().waiting.find(entry => entry.state === 'awaiting_review'), id: '130', title: 'Ready for your eyes' };
+  const next = { ...data, waiting: [ready, ...data.waiting] };
+  assert.deepEqual(visibleNow(next, shown).held, { waiting: 0, recent: 0 });
+  const html = loopMarkup(view({ data: next, shown }), options, nowAt);
+  assert.match(html, /id="loop-decide-title"[^]*Ready for your eyes/);
+  assert.doesNotMatch(html, /now-show-new/);
+  const blocked = { ...data.waiting[0], id: '131', title: 'A second blocker' };
+  const held = loopMarkup(view({ data: { ...next, waiting: [...next.waiting, blocked] }, shown }), options, nowAt);
+  assert.match(held, /id="loop-unstick-title"[^]*id="now-show-new-needs"[^]*1 new Work Item · Show/, 'a new blocker is announced in the list it belongs to');
+  assert.doesNotMatch(held, /id="now-show-new-waiting"/);
 });
 
 test('the stat row links into Work, Runs and Insights with honest partial labels', () => {

@@ -146,7 +146,8 @@ export function shownIds(data) {
 /**
  * Keeps the list still during a live refresh: waiting Work Items and finished Runs that `shown` does not
  * list yet are held back and counted, rows already on screen update in place and rows that left disappear.
- * `shown` null shows everything. A group that shows nothing yet takes new rows directly.
+ * `shown` null shows everything. A group that shows nothing yet takes new rows directly: reviews, proposals and what
+ * needs a person each count as a group, so a pull request never hides behind a button in an empty list.
  * @param {object|null} data
  * @param {{ waiting: Set<string>, recent: Set<string> }|null} shown
  * @returns {{ data: object|null, held: { waiting: number, recent: number } }}
@@ -159,7 +160,9 @@ export function visibleNow(data, shown) {
     const visible = rows.filter(entry => ids.has(entry.id));
     return { rows: visible, held: rows.length - visible.length };
   };
-  const waiting = keep(data.waiting, shown.waiting);
+  const grouped = Object.values(Object.groupBy(Array.isArray(data.waiting) ? data.waiting : [], entry => waitingGroup(entry))).map(rows => keep(rows, shown.waiting));
+  const inPlace = new Set(grouped.flatMap(group => group.rows));
+  const waiting = { rows: (Array.isArray(data.waiting) ? data.waiting : []).filter(entry => inPlace.has(entry)), held: grouped.reduce((sum, group) => sum + group.held, 0) };
   const recent = keep(data.recent, shown.recent);
   return { data: { ...data, waiting: waiting.rows, recent: recent.rows }, held: { waiting: waiting.held, recent: recent.held } };
 }
@@ -1056,18 +1059,20 @@ export function loopMarkup(input, options = {}, now = Date.now()) {
   const rows = byWaitingSince(visible.waiting);
   const counts = loopCounts(view);
   const local = { ...context, stale: error ? 0 : staleCount(view), truncated: new Set(waitingStates.filter(state => stateTruncated(view.data, state))) };
-  const pill = held.waiting ? showNew('waiting', format.plural(held.waiting, 'new Work Item')) : '';
   const of = group => rows.filter(entry => waitingGroup(entry) === group);
+  const heldNeeds = view.data.waiting.filter(entry => waitingGroup(entry) === 'needs').length - of('needs').length;
+  const heldDecide = held.waiting - heldNeeds;
+  const pillFor = (lane, total) => total > 0 ? showNew(lane, format.plural(total, 'new Work Item')) : '';
   const decideRows = [...of('review'), ...of('proposed')];
   const decide = error ? errorState('waiting', 'Could not load what waits on you', error)
-    : `${pill}${['review', 'proposed'].filter(group => of(group).length).map(group => groupMarkup(loopGroups[group], of(group), local)).join('')}`;
+    : `${pillFor('waiting', heldDecide)}${['review', 'proposed'].filter(group => of(group).length).map(group => groupMarkup(loopGroups[group], of(group), local)).join('')}`;
   const stuck = of('needs').length || local.stale ? needsMarkup(of('needs'), loopGroups.needs, local, 'loop-unstick-title') : '';
-  const unstick = `${stuck}${refusedMarkup(view.data, context)}`;
+  const unstick = `${error ? '' : pillFor('needs', heldNeeds)}${stuck}${refusedMarkup(view.data, context)}`;
   const unstickTotal = (counts.stuck ?? 0) + (counts.refused ?? 0);
   const fresh = digestCounts(view.data, since);
   const news = since !== null && [fresh.review, fresh.needsYou, fresh.proposed].some(value => value > 0);
   const note = view.data.demo ? demoNote('Illustrative records · no model calls, no spend') : '';
-  const decideFolded = !error && !decideRows.length && !held.waiting;
+  const decideFolded = !error && !decideRows.length && !heldDecide;
   const lanes = `${options.yours || ''}${decideFolded ? '' : laneCard('decide', 'Decide', error ? 1 : decideRows.length, 'review', decide, '')}${error ? '' : laneCard('unstick', 'Unstick', unstickTotal, 'attention', unstick, 'Nothing is stuck.', quietMarkup(quiet, context))}${options.start || ''}`;
   const hideRecent = new Set(rows.map(entry => String(entry.id)));
   const running = (view.data.errors.running ? 0 : view.data.running.length) + (waitingToRun(view.data)?.length ?? 0);
