@@ -4,7 +4,7 @@ import { answerNote, answeredBy, answeredNotResumed, detailQuestions, disagreeme
 import { detailReason, listReason } from '../public/core/reasons.js';
 import { closeReasonLabel } from '../public/core/states.js';
 import { detailMarkup, ploegReview } from '../public/ploeg.js';
-import { answerDialogMarkup, disagreementsMarkup, findingsMarkup, noteAction, noteDialogMarkup, resumeDialogMarkup } from '../public/blackboard-view.js';
+import { answerDialogMarkup, disagreementsMarkup, findingsMarkup, noteAction, noteDialogMarkup, questionMarkup, resumeDialogMarkup } from '../public/blackboard-view.js';
 import { nowMarkup } from '../public/now.js';
 import { setTrackers } from '../public/core/trackers.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
@@ -209,6 +209,7 @@ test('the Work Item page shows the question with an Answer action, both verdicts
   assert.match(viewer, /Only a member who may restart work can answer here/);
   const typed = detailMarkup(asking(), model({ detailId: '109', canWrite: true }));
   assert.match(typed, /The implementer asks you in Round 3[^]*Must the API answer 422 or is 400 fine\?/);
+  assert.match(questionMarkup({ ...waitingQuestion(asking(), detailReason(asking())), role: 'tests', round: 1 }), /The tests agent asks you in Round 1/, 'a Role that names no person reads as an agent');
   const split = detailMarkup(demoDetail('109'), model({ detailId: '109', canWrite: true }));
   assert.match(split, /id="work-disagreements"[^]*Reviewers disagree[^]*<strong>reviewer<\/strong> <span class="meta">acts<\/span>[^]*Agent asked for changes[^]*data-shadow[^]*<strong>second-reviewer<\/strong>[^]*Agent approved[^]*Ploeg followed the acting reviewer: agent asked for changes\./);
   assert.match(split, /id="work-findings"/);
@@ -223,6 +224,8 @@ test('the answer and note dialogs say what they do and cost, from what Ploeg rep
   const live = answerDialogMarkup({ ...detail, demo: false }, [typed], { budget: 'US$ 3.00' });
   assert.match(live, /data-form="work-answer"[^]*Ploeg stores your answer with the question, then opens a new attempt[^]*Ploeg says which Round it starts from[^]*up to US\$ 3\.00 like the last attempt[^]*Answer and restart/);
   assert.doesNotMatch(live, /Round 1/, 'the dialog does not promise where the restart begins');
+  const long = `${'Which of these should it be? '.repeat(30)}(c) a person points at the exact list.`;
+  assert.match(answerDialogMarkup(detail, [{ ...typed, text: long }]), /\(c\) a person points at the exact list\./, 'the dialog shows the whole question, also its last option');
   const stuck = demoDetail('111');
   assert.match(answerDialogMarkup({ ...stuck, demo: false }, waitingQuestion(stuck, detailReason(stuck))), /Ploeg opens a new attempt/);
   assert.match(answerDialogMarkup(detail, [typed], { demo: true }), /Not available in the demo[^]*disabled/);
