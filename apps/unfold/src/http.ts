@@ -43,7 +43,7 @@ import { rarityShown } from './cards/settings.ts';
 import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
 import type { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
 import { DeliveryService } from './delivery.ts';
-import { isEconomicsWindow, readDeliveryEconomics } from './delivery-economics.ts';
+import { isEconomicsWindow, readDeliveryEconomics, type EconomicsWindow } from './delivery-economics.ts';
 import { deliveriesCsv, readDeliveryLedger } from './delivery-ledger.ts';
 import { FocusQueryError, focusExportQuery, focusFile, readFocusExport } from './focus-export.ts';
 import { TaskHandoff } from './task-handoff.ts';
@@ -482,9 +482,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   });
   const courseAlertsEnabled = (team: string) => flags.getBooleanValue('runs.course-alerts', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
   const courseAlerts = new CourseAlerts(store, ploeg, runCourses, { demo: askDemo, enabled: courseAlertsEnabled, record: recordWork, secrets });
+  const economicsOf = async (user: User, window: EconomicsWindow, fresh = false) => readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh });
+  const weekOf = async (user: User) => {
+    const [economics, { totals }] = await Promise.all([economicsOf(user, '7d'), ploeg.summary(user, '7d')]);
+    return { merged: economics.merged, more: economics.truncated, pace: economics.pace, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman };
+  };
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), workItemFacts: id => ploeg.workItemFacts(id), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
     singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
@@ -1510,7 +1515,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               const window = url.searchParams.get('window') ?? '7d';
               if (!isEconomicsWindow(window)) fault(400, 'ploeg_filter', 'Choose a window of 24h, 7d or 30d.');
               if (ploeg.isDemo) return json(res, 200, { demo: true, window });
-              return json(res, 200, sanitize(await readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh })));
+              return json(res, 200, sanitize(await economicsOf(user, window, fresh)));
             }
             if (path === '/api/ploeg/course-alerts') {
               const window = url.searchParams.get('window') ?? '7d';
