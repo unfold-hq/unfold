@@ -3,13 +3,14 @@
     {
       "group": "Trackers",
       "integration": "ClickUp",
-      "claims": ["tracker:clickup", "account-link:clickup"],
-      "promise": "Reads a List's tasks, hands a task to a Team and takes it back, and links a person's ClickUp account",
+      "claims": ["tracker:clickup", "account-link:clickup", "report-a-problem:clickup"],
+      "promise": "Reads a List's tasks, hands a task to a Team and takes it back, files Report a problem tasks with their screenshot, and links a person's ClickUp account",
       "doc": "docs/operations/task-connections.md",
       "tests": [
         { "file": "test/tasks.test.ts", "names": ["adapter reads a scoped page and native task using its documented authorization and pagination", "a ClickUp hand-off read keys assignee IDs by username and email, ignoring case"] },
         { "file": "test/task-handoff.test.ts", "names": ["a ClickUp hand-off makes exactly these API calls, leaves one comment and is idempotent", "a ClickUp task that changed, closed or was archived since it was read is refused without writing"] },
-        { "file": "test/links.test.ts", "names": ["a ClickUp link exchanges the code with the client secret"] }
+        { "file": "test/links.test.ts", "names": ["a ClickUp link exchanges the code with the client secret"] },
+        { "file": "test/clickup-reports.test.ts", "names": ["Report a problem files a ClickUp task with a Markdown description and its marked-up screenshot", "a filed ClickUp task is followed by its status, tags, assignees and comments"] }
       ],
       "runs": [{ "task": "mise:browser", "flow": "tasks" }],
       "live": [],

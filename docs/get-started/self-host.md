@@ -45,7 +45,7 @@ Unfold reads tasks from six trackers, one adapter each in [`src/task-providers/`
 
 | Tracker | Ploeg takes its work | Unfold hands tasks to Ploeg | Report a problem files here |
 | --- | --- | --- | --- |
-| ClickUp | yes, by assignee | yes | no |
+| ClickUp | yes, by assignee | yes | yes, as a task |
 | Vikunja | yes, by assignee | yes | yes, as a task |
 | GitHub Issues | yes, by a `ploeg:<team>` label or a mapped assignee | no | yes, as an issue without attachments |
 | Forgejo issues | no | no | yes, as an issue |
