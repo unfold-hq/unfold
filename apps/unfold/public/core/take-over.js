@@ -9,7 +9,7 @@ export const yieldingHarnesses = Object.freeze(['acp']);
 export const harnessRefusals = Object.freeze({
   'claude-code': 'Claude Code Runs cannot stop between steps yet.',
   'claude-environment': 'A Run in a Team’s Claude environment cannot stop between steps: Ploeg only follows it there.',
-  openhands: 'OpenHands Runs cannot stop between steps, and that harness is retired.',
+  openhands: 'OpenHands Runs cannot stop between steps.',
   exec: 'A command Run is not an agent, so it has no step to stop at.',
 });
 
