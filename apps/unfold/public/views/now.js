@@ -86,7 +86,7 @@ async function acceptOffer() {
   try {
     const subscribed = await subscribeBrowser(push.publicKey);
     if (!subscribed) { answerOffer('declined'); notify('Your phone did not allow notifications. You can turn them on later under Settings › Notifications.', true); return; }
-    offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences)) });
+    offer.data = await api(notificationsPath, { method: 'PUT', body: JSON.stringify(acceptedPreferences(subscribed.preferences, subscribed.triggers)) });
     answerOffer('accepted');
     notify('This phone now tells you when work needs you and when a pull request is ready for review.');
   } catch (error) { notify(error.message, true); }
@@ -241,7 +241,7 @@ function renderNow() {
     : nowMarkup(view, { yours, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = begins ? 'What waits on you shows up here once agents work.' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
-  const offered = pushOfferMarkup(offerKind(), { busy: offer.busy });
+  const offered = pushOfferMarkup(offerKind(), { busy: offer.busy, administrator: state.bootstrap?.user?.role === 'admin' });
   renderHtml(shell(`${begins ? '' : offered}${state.brokenConnections.length ? `<div class="now-broken-connections">${brokenConnectionsMarkup(state.brokenConnections)}</div>` : ''}${content}${begins ? offered : ''}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${begins ? '' : startWorkButton()}` }));
   restoreFocus(keep);
 }
