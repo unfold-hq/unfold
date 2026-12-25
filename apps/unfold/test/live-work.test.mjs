@@ -21,6 +21,25 @@ test('a brief lists the items under its acceptance heading as conditions and kee
   assert.deepEqual(briefOf(explained), { text: explained, conditions: ['it ships'] }, 'a section with more than its list stays in the text');
 });
 
+test('a brief in Dutch and a brief with bold headings list their acceptance conditions too', () => {
+  const dutch = briefOf('## Probleem\n\nHet laden duurt lang.\n\n## Klaar als\n\n*   De lijst laadt in één aanroep.\n*   Er is een test.\n\n## Niet doen\n\n*   Nieuwe pakketten toevoegen.');
+  assert.deepEqual(dutch.conditions, ['De lijst laadt in één aanroep.', 'Er is een test.']);
+  assert.equal(dutch.text, '## Probleem\n\nHet laden duurt lang.\n\n## Niet doen\n\n*   Nieuwe pakketten toevoegen.');
+  for (const name of ['Acceptatiecriteria', 'Klaar wanneer', 'Definitie van klaar', 'Verificatie']) assert.deepEqual(briefOf(`### ${name}\n- [ ] het werkt`).conditions, ['het werkt'], name);
+  assert.deepEqual(briefOf('**Acceptatiecriteria:**\n- het werkt\n\n**Context**\n- geen voorwaarde').conditions, ['het werkt']);
+  assert.deepEqual(briefOf('**Acceptatiecriteria**\n- het werkt\n\n**Context**\n- geen voorwaarde'), { text: '**Context**\n- geen voorwaarde', conditions: ['het werkt'] });
+  assert.deepEqual(briefOf('## Acceptance\n**On staging**\n- it ships').conditions, ['it ships'], 'a bold line inside the section does not end it');
+  assert.deepEqual(briefOf('We are done when it ships.\n- a list').conditions, [], 'a sentence is no heading');
+});
+
+test('work someone started in Unfold says so instead of showing the identifier of its request', () => {
+  const view = taskOf({ id: 14, provider: 'manual', externalId: 'unfold:unfold-start-f3ab78f5-2e54-4a8a-8b9e-d66839a65e68', url: '' });
+  const html = workPage(view);
+  assert.match(html, /Started in Unfold/);
+  assert.doesNotMatch(html, /unfold-start|From [Mm]anual/);
+  assert.equal(view.entries.find(entry => entry.kind === 'brief').who, 'Someone');
+});
+
 const taskOf = change => {
   const input = workInputOf('running', { origin: 'tracker' });
   return workView({ ...input, detail: { ...input.detail, item: { ...input.detail.item, ...change } } });

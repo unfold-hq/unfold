@@ -815,7 +815,7 @@ function needsYouBox(detail, model, reason, plan) {
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
   if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason)).join('')}</ul>`);
   if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
-  const body = `<div class="work-decision-part">${why.join('')}</div>${whatYouCanDo(steps(plan.entries))}`;
+  const body = `<div class="work-decision-part">${why.join('')}</div>${whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
   return ui.card({ id: 'work-decision', region: true, title: 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
 }
 
@@ -856,14 +856,14 @@ function neutralChecksLine(entries) {
 }
 
 /**
- * Whether a person may send work that waits for review back to its Team: a pull request is there, no attempt is open
- * and no Unfold session drives the Work Item, which Ploeg would refuse.
+ * Whether a person may send work that waits for their review or their merge back to its Team: a pull request is there,
+ * no attempt is open and no Unfold session drives the Work Item, which Ploeg would refuse.
  * @param {object} detail A Work Item detail.
  * @param {{ canWrite?: boolean, sessions?: object[] }} [options]
  * @returns {boolean}
  */
 export function canSendBack(detail, { canWrite = false, sessions = [] } = {}) {
-  return canWrite && detail.item.state === 'awaiting_review' && Boolean(safeUrl(ploegReview(detail).pullRequestUrl))
+  return canWrite && (detail.item.state === 'awaiting_review' || detailReason(detail)?.code === 'approved_to_merge') && Boolean(safeUrl(ploegReview(detail).pullRequestUrl))
     && !(detail.shifts || []).some(shift => !shift.closedAt) && !drivingSession(detail, sessions);
 }
 
