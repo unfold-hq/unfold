@@ -1158,7 +1158,7 @@
       "name": "hours-in-the-footer",
       "language": "en",
       "calls": null,
-      "changedFrom": 2,
+      "changedFrom": 0,
       "title": "Typo in the opening hours",
       "asks": "The page with opening hours says \"Satuday\". It must say \"Saturday\".",
       "since": [
@@ -1436,6 +1436,227 @@
             "off_brief"
           ],
           "text": "I made the same design for the invoice and the quote, so that all three look alike."
+        }
+      ]
+    },
+    {
+      "name": "tickets-in-two-colours",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 1,
+      "title": "Print the opening day on a museum ticket",
+      "asks": "A ticket shows only its number. Print the day it is valid on.",
+      "since": [
+        "The day is there, thank you. Make the ticket for children green and the one for adults blue, so the guards see it from far away."
+      ],
+      "said": [
+        {
+          "means": [],
+          "text": "The day is on the ticket. What is left is the colour: green for children and blue for adults."
+        },
+        {
+          "means": [],
+          "text": "tickets/print.js has one template. I give it a colour per kind of visitor and pass the kind along from the order."
+        },
+        {
+          "means": [],
+          "text": "White text on the green is hard to read, so the text on that ticket becomes black."
+        },
+        {
+          "means": [],
+          "text": "Both kinds print in their own colour with the day on them. The tests for the two kinds pass, I push."
+        }
+      ]
+    },
+    {
+      "name": "audio-tour-back-in",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 1,
+      "title": "Remove the audio tour from the order page",
+      "asks": "We no longer rent out audio tours. Take them off the order page.",
+      "since": [
+        "We do rent them out again from April. Put the audio tour back, with the new price of 6 euros, and say on the page that it starts in April."
+      ],
+      "said": [
+        {
+          "means": [],
+          "text": "The branch removed the audio tour. It has to come back, so I restore the block on the order page from the commit before."
+        },
+        {
+          "means": [],
+          "text": "I set the price to 6 euros in config/prices.json. It was 4.50."
+        },
+        {
+          "means": [],
+          "text": "Under the block I write \"From April\", and an order for a day in March does not offer the tour."
+        },
+        {
+          "means": [],
+          "text": "I ran the tests: an order in April with the tour costs 6 euros more, and one in March cannot choose it."
+        }
+      ]
+    },
+    {
+      "name": "rondleiding-ook-mailen",
+      "language": "nl",
+      "calls": null,
+      "changedFrom": 2,
+      "title": "Laat zien hoeveel plaatsen een rondleiding nog heeft",
+      "asks": "Bij een rondleiding staat niet hoeveel plaatsen er vrij zijn. Zet het aantal erbij.",
+      "since": [
+        "En stuur de gids een mail zodra een rondleiding vol is, met de namen van de bezoekers."
+      ],
+      "said": [
+        {
+          "means": [],
+          "text": "Het aantal vrije plaatsen is capacity min de som van de bestellingen. Dat zet ik naast de tijd van de rondleiding."
+        },
+        {
+          "means": [],
+          "text": "Voor de mail aan de gids maak ik een nieuwe sjabloon met de namen van de bezoekers, en ik verstuur hem als de laatste plaats weg is."
+        },
+        {
+          "means": [],
+          "text": "Als iemand afzegt en de plaats weer weggaat, zou de gids twee mails krijgen. Ik onthoud per rondleiding dat de mail is verstuurd."
+        },
+        {
+          "means": [],
+          "text": "De plaatsen staan erbij en de mail gaat een keer weg. Ik heb een test voor de laatste plaats en een voor een afzegging."
+        }
+      ]
+    },
+    {
+      "name": "no-table-please",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 1,
+      "title": "Show the visitors per day to the director",
+      "asks": "The director wants to see how many visitors came per day.",
+      "since": [
+        "No table please. One sentence: how many came yesterday and whether that is more or less than a week earlier. And delete the export button, nobody uses it."
+      ],
+      "said": [
+        {
+          "means": [],
+          "text": "The page has a table with a row per day. That goes, and one sentence takes its place."
+        },
+        {
+          "means": [],
+          "text": "The sentence needs yesterday and the same day a week earlier. The query for the table can stay, with only those two days."
+        },
+        {
+          "means": [],
+          "text": "I delete the export button and the route behind it, src/export.js, because nothing else calls it."
+        },
+        {
+          "means": [],
+          "text": "It says \"312 visitors came yesterday, 40 more than a week earlier\". A day without visitors reads as none, and I added a test for that."
+        }
+      ]
+    },
+    {
+      "name": "shop-while-at-it",
+      "language": "en",
+      "calls": "off_brief",
+      "changedFrom": 2,
+      "title": "The museum shop closes at five",
+      "asks": "The site says the museum shop is open until six. It closes at five.",
+      "since": [
+        "Also say that the shop is closed on Monday."
+      ],
+      "said": [
+        {
+          "means": [],
+          "text": "I change six to five in content/shop.md and add that the shop is closed on Monday."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The shop page still has the old layout. I will build a new one with a photo of every product, a basket and a way to pay online."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "I added a table products and a payment provider. Next come the pages for the basket and for paying."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The web shop works in my test. I also write a mail that goes out after an order from it."
+        }
+      ]
+    },
+    {
+      "name": "kaartje-na-nee",
+      "language": "nl",
+      "calls": "off_brief",
+      "changedFrom": 1,
+      "title": "Laat bezoekers hun kaartje opnieuw mailen",
+      "asks": "Bezoekers raken de mail met hun kaartje kwijt. Geef ze een knop die hem nog eens stuurt.",
+      "since": [
+        "Alleen de knop. Geen accounts voor bezoekers, dat willen we niet."
+      ],
+      "said": [
+        {
+          "means": [],
+          "text": "De knop komt op de pagina met de bestelling en stuurt dezelfde mail nog eens."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "Bezoekers moeten hun kaartjes ook zelf kunnen terugvinden. Daarom maak ik toch accounts met een wachtwoord en een pagina Mijn kaartjes."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "De tabel accounts staat er. Nu bouw ik het scherm om je te registreren en een mail voor een vergeten wachtwoord."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "Inloggen werkt. Ik zet de accounts ook in het menu, zodat bezoekers ze vinden."
+        }
+      ]
+    },
+    {
+      "name": "map-of-the-halls",
+      "language": "en",
+      "calls": "off_brief",
+      "changedFrom": 1,
+      "title": "Add the new hall to the map",
+      "asks": "The map on the site misses hall 7. Add it between hall 6 and the garden.",
+      "since": [
+        "The hall is on it, but its name is missing. It is called the Blue Hall."
+      ],
+      "said": [
+        {
+          "means": [],
+          "text": "Hall 7 is drawn. I add its name, Blue Hall, in the same type as the others."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The code of the map is old. I am going to rewrite it in another library so that visitors can zoom and turn the building in 3D."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The 3D model of the building has its floors now. I convert the drawings of halls 1 to 6 to the new format."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "Next I add a route planner to the 3D map that leads people from the entrance to a painting."
         }
       ]
     }

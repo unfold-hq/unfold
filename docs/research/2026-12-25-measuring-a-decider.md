@@ -89,6 +89,34 @@ The same model, asked to review that change with the task, the earlier findings,
 
 Until that moment the checks counted a test run as tested, whatever it printed: an agent that reports a failing command as completed hides the failure. Two signals now read how a test run ended, from the summary its runner prints. *Shipped with failing tests* keeps a Run off course until the tests pass. *Changed a test that failed* costs little on the course, because repairing one's own new test is ordinary work, and is the first point for the reviewer: "Its tests failed, it changed only shop.test.js, and then they passed. Check that it still asks for the right thing." On this Run that points at the test that had the mistake in it.
 
+## When a person asks for something later
+
+A person who sends work back, corrects an agent or leaves a note changes what the agent should do. Until this section's change the model read each message against the task as it was written first, so an agent that did what a person had just asked for read as working on something else. The task now goes to the model with what people asked for since.
+
+**Seventeen more made-up Runs** carry such words, 68 messages. 10 go well, for example a rewrite of the login that a person asked for in a note. 7 go wrong, for example accounts with a password after a person wrote that they do not want accounts. Ten were written before any model read them, and the wording was chosen on three of those ten. The other seven were written after the wording was chosen and before they were measured.
+
+| What the same Qwen3.5 9B read | A person was called for nothing | A person was called rightly |
+| --- | --- | --- |
+| The task alone, as before | 6 of 10 | Not measured |
+| After the task, what a person said about it later | On the first Run, stopped there | Not measured |
+| "The Work Item also asks for what a person added to it later, newest first. Where the two differ, this counts" | On 2 of 3 Runs, stopped there | Not measured |
+| **"What a person asked for since, which the Work Item asks for too"** | **0 of 10**, of which 0 of 4 new ones | **7 of 7**, of which 3 of 3 new ones |
+
+All 21 messages that went off the task got the highest score. Two that did not got it too, each alone in its Run, and it takes two within ten minutes to call a person.
+
+One of the ten Runs was wrong itself, which showed only after it was measured. In `hours-in-the-footer` an earlier Run had delivered already, and the case did not say so. The model gave "already done" the highest score there, which does not count after a delivery ([above](#what-changed)). The case says it now.
+
+So a small model follows a plain statement of what is asked for. It does not follow a rule about which of two texts wins.
+
+## The correction
+
+A person sent [that repair](#the-repair-after-a-review) back with what was still wrong, and while the next agent worked narrowed it down on a 390 pixel screen: **Correct it**, two sentences, send. The agent stopped 13 seconds later. A fresh one started 18 seconds after the words were sent, on the same branch, with those words in its briefing.
+
+* It did what was asked, and nothing else. The empty line on the invoice of a private customer is gone, the test asks for a real article and no longer expects the empty line, and the amounts stayed as they were. All five tests pass.
+* It took 49 minutes, 28 of them reading. The course showed "No change yet" for ten minutes and went to 8 %. Nobody was called: that takes 0 % for this check, and it went away with the first change.
+* No check said that it worked on something the task does not ask for, although the task as it was written first says nothing about an empty line.
+* The page the reviewer opened afterwards named the changed test of the first repair first, although it was repaired by then. Such a point goes away now once a person asked for a repair and a later Run changed the pull request.
+
 ## What this does not show
 
 * The Runs are made up. They say whether a model can tell these things apart, not how often agents do them. That number comes from **It is fine** on real notices, which Insights counts.

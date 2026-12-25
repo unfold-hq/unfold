@@ -43,14 +43,14 @@ test('the task as it stands names what people asked for since and what they answ
   const since = askedSince([{ at: '2026-12-20T09:11:00.000Z', by: 'ann', text: 'Only\nthe total' }], [question(), question({ answer: null }), question({ to: 'reviewer' }), question({ answeredBy: 'reviewer' }), question({ text: 'Which icon?', answer: 'The blue one', answeredBy: 'tracker' })]);
   assert.deepEqual(since, ['Only the total', 'In answer to "Which icon?": The blue one', 'In answer to "Remove the old tests?": Yes, both']);
   assert.equal(taskNow(' Show the VAT ', []), 'Show the VAT');
-  assert.equal(taskNow('Show the VAT', since), 'Show the VAT\nThe Work Item also asks for what a person added to it later, newest first. Where the two differ, this counts: Only the total / In answer to "Which icon?": The blue one / In answer to "Remove the old tests?": Yes, both');
-  assert.match(taskNow('', since), /^The Work Item also asks for what a person added/);
+  assert.equal(taskNow('Show the VAT', since), 'Show the VAT\nWhat a person asked for since, which the Work Item asks for too: Only the total / In answer to "Which icon?": The blue one / In answer to "Remove the old tests?": Yes, both');
+  assert.match(taskNow('', since), /^What a person asked for since/);
 });
 
 test('a long task and a long note share the room, and the newest words stay', () => {
   const text = taskNow('d'.repeat(900), ['Leave the line out', 'x'.repeat(900)], 700);
   assert.equal(text.length, 700);
-  assert.match(text, /^d{340,}…\nThe Work Item also asks for what a person added.*Leave the line out \/ x+…$/);
+  assert.match(text, /^d{340,}…\nWhat a person asked for since.*Leave the line out \/ x+…$/);
   assert.equal(taskNow('d'.repeat(900), ['Short'], 700).length, 700);
   assert.match(taskNow('d'.repeat(900), ['Short'], 700), /Short$/);
   assert.equal(taskNow('d'.repeat(900), [], 700).length, 700);

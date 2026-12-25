@@ -77,6 +77,9 @@ export function wordsSince(notes: readonly PersonNote[], questions: readonly Ask
   return [...notes.map(note => note.text), ...answered(questions).map(question => question.answer!)];
 }
 
+/** How a model is told what people asked for since. Small models read other wordings as words of a person about the work, and call an agent off its task for doing them; measured in docs/research/2026-12-25-measuring-a-decider.md. */
+export const askedSinceWords = 'What a person asked for since, which the Work Item asks for too:';
+
 /**
  * The task as it stands now: its description, then what people asked for since. Of a text longer than `limit` the
  * description keeps at least half the room, and what was asked first drops out first.
@@ -84,7 +87,7 @@ export function wordsSince(notes: readonly PersonNote[], questions: readonly Ask
 export function taskNow(description: string, since: readonly string[], limit = Infinity): string {
   const asked = description.trim();
   if (!since.length) return clip(asked, limit);
-  const said = `The Work Item also asks for what a person added to it later, newest first. Where the two differ, this counts: ${since.join(' / ')}`;
+  const said = `${askedSinceWords} ${since.join(' / ')}`;
   const room = Math.floor(Math.max(limit * personNoteLimits.share, limit - asked.length - 1));
   const kept = clip(said, room);
   return [clip(asked, limit - kept.length - 1), kept].filter(Boolean).join('\n');
