@@ -155,6 +155,7 @@ const modelGoneSummary = /: the model is not available to the Run's key$/;
 const harnessOutput = 'What the agent printed';
 const keyBudgetWords = /Budget has been exceeded!?\s*Key=|ExceededBudget:\s*Key\b|last model call failed: (?:a LiteLLM|the Run's own model) budget is spent$/;
 const sharedBudgetWords = /Budget has been exceeded!?\s*(?:Team|TeamMember|User|End User|Organization|Project|Tag|Model access group)=|ExceededBudget:\s*(?:Team|User|End User|Organization|Project|Tag)=/i;
+const spentBudgetSummary = /: (the LiteLLM [a-z ]+ budget(?: for \S+)? is spent)$/;
 const spentAmounts = /(?:Current cost|Spend)[:=]\s*(\d+(?:\.\d+)?)[\s\S]*?(?:Max budget|Budget)[:=]\s*(\d+(?:\.\d+)?)/;
 
 function allowanceReason(text) {
@@ -163,13 +164,18 @@ function allowanceReason(text) {
   return `${spent}, so the model gateway refused its next call and the agent stopped.`;
 }
 
+const raiseSharedBudget = 'Raise or reset that budget in LiteLLM, then start the stopped Work Items again on Now.';
+const sharedBudgetOf = summary => {
+  const named = spentBudgetSummary.exec(summary || '')?.[1];
+  return Object.freeze({ ...failureReasons.shared_budget_spent, ...(named ? { label: `${named[0].toUpperCase()}${named.slice(1)}`, cause: named } : {}), remedy: raiseSharedBudget });
+};
 const allowanceSpent = Object.freeze({ ...failureReasons.budget, label: 'The Run spent its model allowance', tone: 'attention', owner: 'the ticket size or the Role’s per-Run allowance', action: 'Split the ticket or raise the Role’s per-Run allowance, then retry.', cause: 'The Run used up the model allowance Ploeg authorized for it', next: 'Split the ticket or raise the Role’s per-Run allowance, then retry the Work Item.', outputLabel: harnessOutput, foldOutput: true, explain: allowanceReason });
 const sharedSpent = Object.freeze({ ...failureReasons.shared_budget_spent, outputLabel: harnessOutput, foldOutput: true, explain: () => 'The model gateway refused the agent’s next call because a shared LiteLLM budget is spent, so the agent stopped.' });
 
 /**
  * The failure meta of a Run, or null when it did not fail. A Run whose summary says an ACP watchdog stopped it reads
  * as an agent that stopped responding, and one whose summary says the system killed it as a killed agent. An `infra_node` Run whose summary names the forge reads as the forge's fault, not
- * the machine's, and an `infra_llm` Run reads as what its summary says of the model provider. So does a Run after which Ploeg could not read the forge, also from a Ploeg that gave it no failure reason. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
+ * the machine's, and an `infra_llm` Run reads as what its summary says of the model provider. A Run stopped by a spent shared budget names that budget when its summary does. So does a Run after which Ploeg could not read the forge, also from a Ploeg that gave it no failure reason. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
  * answer reads as a Run that spent its own allowance (its key's budget) or as a spent shared budget, with `foldOutput`
  * set so the raw harness output stays folded. Every other Run reads as its `failureReason`, whose key it keeps.
  * @param {{ failureReason?: string | null, summary?: string | null }} run
@@ -185,6 +191,7 @@ export function runFailure(run) {
   if (run.failureReason === 'infra_node' && forgeDisconnectedSummary.test(run.summary || '')) return forgeDisconnected;
   if (run.failureReason === 'infra_node' && forgeClosedSummary.test(run.summary || '')) return forgeClosed;
   if (run.failureReason === 'infra_llm') return modelFaultOf(run.summary) ?? failureReasons.infra_llm;
+  if (run.failureReason === 'shared_budget_spent') return sharedBudgetOf(run.summary);
   if (run.failureReason === 'agent_error' && modelGoneSummary.test(run.summary || '')) return modelGone;
   if (run.failureReason === 'agent_error' || run.failureReason === 'budget') {
     const text = `${run.stuckReason || ''} ${run.summary || ''}`;

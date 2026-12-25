@@ -21,6 +21,7 @@ import { onePerPullRequest } from './core/pull-request-rows.js';
 import { answeredAlerts, bearingFact, offCourseRuns } from './core/off-course.js';
 import { urgentChip, urgentFirst } from './core/urgency.js';
 import { administrator } from './core/administrators.js';
+import { retryTogetherButton } from './core/retry-together.js';
 
 /** How long the Now page must be out of sight before the digest starts a new "since" period. */
 export const awayAfter = 30 * 60 * 1000;
@@ -497,7 +498,7 @@ function needsMarkup(rows, group, context, id) {
   const bands = blocks.filter(block => block.grouped).map(block => {
     const bandId = `now-reason-${block.reason.code}`;
     const first = block.items.slice(0, subgroupLimit);
-    return `<div class="now-band" role="group" aria-labelledby="${bandId}">${reasonBand(block.reason, block.items.length, bandId)}<ul class="list now-list" aria-labelledby="${bandId}">${first.map(entry => waitingRow(entry, context, true)).join('')}${moreRow(block.items.length - first.length, group, capped && !shown.length)}</ul></div>`;
+    return `<div class="now-band" role="group" aria-labelledby="${bandId}">${reasonBand(block.reason, block.items.length, bandId, { action: context.retryTogether ? retryTogetherButton(block.reason, block.items, { id: `${bandId}-again`, demo: context.demo }) : '' })}<ul class="list now-list" aria-labelledby="${bandId}">${first.map(entry => waitingRow(entry, context, true)).join('')}${moreRow(block.items.length - first.length, group, capped && !shown.length)}</ul></div>`;
   }).join('');
   return `${list}${bands}`;
 }
@@ -939,10 +940,11 @@ export function offersRetry(input) {
  * row an Unfold session drives opens it). `snoozes` (the person's, from `GET /api/now/snoozes`) leaves what they snoozed
  * or dismissed out of every list and count and offers Snooze on Needs-you and refused rows; `snoozeOpen` is the key whose
  * choices are open, and `showSnoozed` and `showOlder` unfold the snoozed rows and the refusals older than a week (`sortOut`).
+ * `retryTogether` offers Try all again on a group that one shared cause stopped.
  * `practised` leaves out the welcome that offers the practice round. `asks` says that a card in `yours` waits on the
  * person, so the page never claims that nothing does, and `reports` counts the reports among them.
  * @param {object} input
- * @param {{ grafanaUrl?: string, singleKeys?: boolean, handOver?: boolean, connect?: boolean, practised?: boolean, yours?: string, canCancel?: boolean, sessions?: object[], snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean, asks?: boolean, reports?: number }} [options]
+ * @param {{ grafanaUrl?: string, singleKeys?: boolean, handOver?: boolean, connect?: boolean, practised?: boolean, yours?: string, canCancel?: boolean, retryTogether?: boolean, sessions?: object[], snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean, asks?: boolean, reports?: number }} [options]
  * @param {number} [now]
  * @returns {string}
  */
@@ -1088,7 +1090,7 @@ function loopRecent(view, visible, held, context, hide) {
  * @param {object} input `state.now`, as for `nowMarkup`.
  * `options.yours` is the person's own waiting agent sessions, as for `nowMarkup`, shown first among the lanes. Snoozes work
  * as for `nowMarkup`; the "N snoozed" and "N older refusals" lines sit at the end of Unstick, also when it is clear.
- * @param {{ start?: string, handed?: string, hideQueued?: Set<string>, retryHere?: boolean, canCancel?: boolean, sessions?: object[], grafanaUrl?: string, singleKeys?: boolean, yours?: string, snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean, asks?: boolean }} [options]
+ * @param {{ start?: string, handed?: string, hideQueued?: Set<string>, retryHere?: boolean, retryTogether?: boolean, canCancel?: boolean, sessions?: object[], grafanaUrl?: string, singleKeys?: boolean, yours?: string, snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean, asks?: boolean }} [options]
  * @param {number} [now]
  * @returns {string}
  */

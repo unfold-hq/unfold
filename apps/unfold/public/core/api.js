@@ -41,6 +41,7 @@ export async function api(path, options = {}) {
     if (response.status === 401 && path !== '/api/login') unauthorized();
     const error = new Error(data.error?.message || unexplained(response.status));
     error.status = response.status;
+    error.retryAfter = Number(response.headers.get('Retry-After')) || 0;
     error.code = data.error?.code || (response.status >= 502 && response.status <= 504 ? 'gateway_unavailable' : response.status >= 500 ? 'internal_error' : 'request_failed');
     if (Array.isArray(data.error?.checks)) error.checks = data.error.checks;
     if (data.error?.staticEntry || data.error?.entry) { const entry = data.error.staticEntry ?? data.error.entry; error.staticEntry = typeof entry === 'string' ? entry : JSON.stringify(entry); }

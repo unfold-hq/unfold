@@ -36,6 +36,7 @@ import { pushSupported, savedNotices, subscribeBrowser } from './notifications.j
 import { canStartWork, preparedStartsChanged, startWorkButton } from './start-work.js';
 import { preparedStartsCard } from '../core/prepared-start.js';
 import { guideContext } from './walk.js';
+import { onPloegReload } from './ploeg-common.js';
 import { currentFacts, readOwnTasks } from './help.js';
 import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
 
@@ -230,7 +231,7 @@ function loopContent(yours, asks) {
   const standings = taskStandings(view.data);
   const pending = pendingHandoffs(start.handed, standings);
   start.handed = pending;
-  return loopMarkup(view, { yours, asks, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+  return loopMarkup(view, { yours, asks, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
 }
 
 function askingCards(left = '') { return view.data ? `${preparedStartsCard(view.prepared)}${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}` : ''; }
@@ -252,7 +253,7 @@ function renderNow() {
     : fleet && view.data
     ? fleetBoard(fleetModel({ now: view.data, summary: view.summary.data, linked: view.linked?.sessions, permissions: view.linked?.permissions, at: Date.now() }))
     : loop ? loopContent(yours, asks)
-    : nowMarkup(view, { yours, asks, reports: state.reportDesk?.waiting ?? 0, practised: Boolean(offered) || prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+    : nowMarkup(view, { yours, asks, reports: state.reportDesk?.waiting ?? 0, practised: Boolean(offered) || prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = begins ? 'What waits on you shows up here once agents work.' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
   const broken = `${brokenConnectionsMarkup(state.brokenConnections)}${silentNoticesMarkup(state.silence)}${awayNotice(state.silence?.away)}`;
@@ -756,6 +757,8 @@ function startKeys(event) {
 }
 
 onReportUpdates(() => { if (onNow() && view.data) renderNow(); });
+onPloegReload('now', () => loadNow('manual'));
+
 live.register('now', { interval: () => nowPace(view.data), refresh: () => loadNow('live') });
 
 /** The Now page: the "Since you were away" digest, what waits on you, what runs now and what finished recently, across every Team you can read. `j`/`k` move between rows, Enter opens one and `o` opens its pull request or task. Refreshes every 30 seconds and holds new rows behind an "N new" button. */

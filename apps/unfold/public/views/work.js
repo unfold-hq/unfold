@@ -10,7 +10,7 @@ import { money, plural } from '../core/format.js';
 import { singleKeyAllowed, isTyping } from '../core/keys.js';
 import { shell } from '../shell.js';
 import { onCountsChange } from '../core/counts.js';
-import { enterPloegView, openPloegDialog } from './ploeg-common.js';
+import { enterPloegView, onPloegReload, openPloegDialog } from './ploeg-common.js';
 import { stepDialogMarkup, stepOutcome, stepRequest } from '../core/attribution.js';
 import { transcriptEntryCap } from '../run-transcript.js';
 import { defaultLogView, logDownloadText } from '../run-log-view.js';
@@ -1136,6 +1136,7 @@ function pace() {
 function registerLive() {
   if (work.registered) return;
   work.registered = true;
+  onPloegReload('work', () => loadOverview({ fresh: true, quiet: true }));
   live.register('work', { interval: pace, refresh: refreshQuietly });
   live.register('work-logs', { interval: logInterval, refresh: pollRunLogs, scope: 'global' });
   document.addEventListener('toggle', loadOpenedLogs, true);

@@ -2204,7 +2204,7 @@ a.stat:hover {
 
 .reason-band {
   display: grid;
-  grid-template-columns: var(--icon-md) auto minmax(0, 1fr);
+  grid-template-columns: var(--icon-md) auto minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--space-2);
   min-height: 1.75rem;
@@ -2254,6 +2254,19 @@ a.stat:hover {
   line-height: var(--leading-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .reason-band:has(> .button) > .button {
+    grid-area: 3 / 2 / auto / -1;
+    justify-self: start;
+    margin-block: var(--space-1);
+  }
+
+  .reason-band:has(> .button) > .reason-band-fix {
+    grid-area: 2 / 2 / auto / -1;
+    white-space: normal;
+  }
 }
 
 .money-input {

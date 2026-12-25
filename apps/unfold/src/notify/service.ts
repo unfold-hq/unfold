@@ -20,7 +20,7 @@ import { alertRule } from '../../public/core/course-alert.js';
 import { readyProjectMessage, type NotifyProjects } from './project-notices.ts';
 import { isUnanswered, preparedStartMessage, type NotifyPreparedStarts } from './prepared-notices.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
-import { correctionFailedMessage, handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, traceable, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { correctionFailedMessage, handedOffMessage, moreStoppedMessage, offCourseMessage, permissionMessage, platformMessage, sharedStop, summaryMessage, testMessage, traceable, triggers, waitingStates, withLookFirst, withSharedStop, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 import { lateWorkMessage, reminderDue, type WaitingWork } from './late-work.ts';
 import { weekDue, weekMessage, type WeekReading } from './week.ts';
 
@@ -117,6 +117,9 @@ const reasonOf = (facts: WorkItemFacts | undefined) => facts?.shifts.at(-1)?.clo
 const asksAQuestion = (event: PloegEvent, facts: WorkItemFacts | undefined) => reasonOf(facts).startsWith('question_for_person') || String(event.detail.reason ?? '').startsWith('premise check: ');
 
 const maxTakeBackTries = 20;
+/** How long the work that stops after the first on the same shared cause is told in one notice. */
+const sameStopMs = 60 * 60_000;
+const restOfStop = ':more';
 /** Whether what a notice says can be over later, so that it is taken back: something waits, or an agent is off course now. */
 const canEnd = ({ trigger, workItemId, runId, subject, project }: NotificationMessage): boolean => Boolean(runId || subject || project || (workItemId && waitingStates[trigger]));
 
@@ -252,6 +255,26 @@ export class Notifications {
     return queued;
   }
 
+  /**
+   * Queues the notice that a Work Item needs a person. When what stopped it stops other work of the Team as well, such as
+   * a spent shared budget, a person gets the first in full and one notice for all that follow within the hour, instead of
+   * one for every Work Item in the queue.
+   */
+  private queueStopped(recipients: Recipient[], event: PloegEvent, facts: WorkItemFacts | undefined, key: string, message: NotificationMessage): number {
+    const reason = reasonOf(facts);
+    const cause = message.trigger === 'needs_you' ? sharedStop(reason) : undefined;
+    if (!cause) return this.queue(recipients, key, message);
+    const team = facts?.workItem.team ?? event.team;
+    const group = `stopped:${reason}:${team}:`;
+    const own = `${group}${event.id}`;
+    const since = new Date(this.clock() - sameStopMs).toISOString();
+    return recipients.reduce((queued, recipient) => {
+      const first = this.store.firstOf(recipient.user.id, group, restOfStop, since);
+      if (first === own) return queued;
+      return queued + (first === undefined ? this.queue([recipient], own, withSharedStop(message, cause)) : this.queue([recipient], `${first}${restOfStop}`, moreStoppedMessage(cause, team, `stopped-${reason}-${team}`, message.about === 'handed_off' ? 'handed_off' : undefined, this.options.baseUrl)));
+    }, 0);
+  }
+
   private readersOf(facts: WorkItemFacts | undefined, team: string): (user: User) => boolean {
     return user => this.options.canRead(user, facts?.workItem.team ?? team, (facts?.workItem.target ?? null) as TaskTarget | null);
   }
@@ -338,11 +361,11 @@ export class Notifications {
       if (!repeat) this.store.setHandedTransition(event.workItemId, kind, event.id, this.now());
       const handers = await this.handers(event, facts, readers);
       for (const recipient of handers) covered.add(recipient.user.id);
-      if (!repeat) queued += this.queue(handers, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, withLookFirst(handedOffMessage(trigger, await this.ranked(item, handers), this.options.baseUrl), review ? await this.hint(handers, event.workItemId) : undefined));
+      if (!repeat) queued += this.queueStopped(handers, event, facts, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, withLookFirst(handedOffMessage(trigger, await this.ranked(item, handers), this.options.baseUrl), review ? await this.hint(handers, event.workItemId) : undefined));
     }
     if (!wanted.has(trigger)) return queued;
     const others = (await this.recipients(trigger, readers)).filter(recipient => !covered.has(recipient.user.id));
-    return queued + this.queue(others, `${trigger}:ploeg-${event.id}`, withLookFirst(workItemMessage(trigger, await this.ranked(item, others), this.options.baseUrl), review ? await this.hint(others, event.workItemId) : undefined));
+    return queued + this.queueStopped(others, event, facts, `${trigger}:ploeg-${event.id}`, withLookFirst(workItemMessage(trigger, await this.ranked(item, others), this.options.baseUrl), review ? await this.hint(others, event.workItemId) : undefined));
   }
 
   /**
