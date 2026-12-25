@@ -9,13 +9,14 @@ import { failureCallout, failureOf } from '../core/failure.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 import { claudeCard, claudeTitleId } from '../core/connect-claude.js';
+import { backToProject, projectBackLink } from '../core/project-draft.js';
 
 const tokenHelp = {
   gitlab: {
-    where: 'In GitLab: Preferences › Access tokens, with read_api, read_repository and write_repository.', placeholder: 'glpat-…',
-    gives: 'have the sessions you start in Unfold clone private repositories from this host as you, and read GitLab task connections with your own account.',
-    notFor: 'Work you hand to Ploeg does not need it: Ploeg clones with its own access.',
-    kept: 'Used for your requests only. Only the step that clones a repository gets it, never the agent.',
+    where: 'GitLab fills in the name and what the token may do. Create it there and copy it here.', placeholder: 'glpat-…',
+    gives: 'add the repositories you maintain there to a project. Unfold asks GitLab with it which ones those are.',
+    notFor: 'Agents do not need it: they have their own access.',
+    kept: 'Used for your requests only, never given to an agent.',
   },
   clickup: {
     where: 'In ClickUp: your avatar › Settings › Apps › API Token.', placeholder: 'pk_…',
@@ -49,7 +50,8 @@ function linkState(link) {
 function tokenForm(link) {
   const help = tokenHelp[link.provider] || { where: '', placeholder: '' };
   const id = `token-${escape(link.provider)}`;
-  return `<form data-form="paste-token" data-provider="${escape(link.provider)}" class="account-token"><div class="field"><label class="field-label" for="${id}">Personal token</label><input id="${id}" name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="${escape(help.placeholder)}" aria-describedby="${id}-hint"><p class="field-hint" id="${id}-hint">${escape(help.where)} Stored encrypted, for your account only.</p></div>${button({ type: 'submit', label: 'Save token', variant: link.oauth ? 'secondary' : 'primary' })}</form>`;
+  const make = link.tokenPage ? `<div class="connect-actions">${button({ label: `Make a token in ${nameOf(link.provider)}`, href: link.tokenPage, external: true })}</div>` : '';
+  return `${make}<form data-form="paste-token" data-provider="${escape(link.provider)}" class="account-token"><div class="field"><label class="field-label" for="${id}">Personal token</label><input id="${id}" name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="${escape(help.placeholder)}" aria-describedby="${id}-hint"><p class="field-hint" id="${id}-hint">${escape(help.where)} Stored encrypted, for your account only.</p></div>${button({ type: 'submit', label: 'Save token', variant: link.oauth || link.linked ? 'secondary' : 'primary' })}</form>`;
 }
 
 function inWords(ms) {
@@ -91,7 +93,7 @@ function linkCard(link) {
   let body;
   let note;
   if (link.linked) {
-    body = `${why}${linkedFacts(link)}`;
+    body = `${why}${linkedFacts(link)}${link.method === 'token' ? disclosure({ summary: 'Use another token', body: tokenForm(link), id: `${id}-token` }) : ''}`;
     note = help.kept || 'Used for your requests only.';
   } else if (link.oauth) {
     body = `${why}<div class="account-primary">${act('data-action="link"', { label: `Link ${label}`, variant: 'primary', icon: 'link', data: { provider: link.provider } })}</div>${disclosure({ summary: 'Use a personal token instead', body: tokenForm(link), id: `${id}-token` })}`;
@@ -124,7 +126,7 @@ function renderAccount() {
   else if (!links) content = `<div class="account-grid" aria-busy="true"><section class="card settings-card account-card account-loading">${skeleton({ rows: 2 })}</section></div>`;
   else if (!links.length && !own) content = `<section class="card settings-card account-empty">${emptyState({ icon: 'link', title: 'No accounts to link', body: 'This workbench has no GitLab or ClickUp connection that works with personal accounts. When an administrator adds one, you link your account here, once.' })}</section>`;
   else content = `<div class="account-grid">${links.map(linkCard).join('')}${claudeSlot(own)}</div>`;
-  renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Linked accounts', subtitle: 'Personal accounts the workbench uses on your behalf. Only you can use them.' }));
+  renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Linked accounts', subtitle: 'Personal accounts the workbench uses on your behalf. Only you can use them.', ...projectBackLink('Linked accounts') }));
 }
 
 /** Explains a `link_error` code returned from a provider's authorization page. */
@@ -189,6 +191,7 @@ function unlink(button) {
 async function pasteToken(data, form) {
   await api(`/api/links/${encodeURIComponent(form.dataset.provider)}`, { method: 'PUT', body: JSON.stringify({ token: data.token }) });
   notify(`${nameOf(form.dataset.provider)} is linked to your account.`);
+  if (backToProject()) return;
   state.links = (await api('/api/links')).links;
   if (state.view === 'account' && state.bootstrap) renderAccount();
 }

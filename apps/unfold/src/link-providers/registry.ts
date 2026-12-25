@@ -9,6 +9,14 @@ export type LinkedToken = { token: string; type: 'bearer' | 'private' };
 /** Writes one structured log line about a link, never with its token. */
 export type LinkLog = (level: 'info' | 'warn', event: string, fields: Record<string, unknown>, message: string) => void;
 
+/** What a linked account says about the provider's repositories: which ones its person maintains there, the right that lets them connect one here. */
+export type MaintainerReads = {
+  /** The path of every repository the person maintains. */
+  all(context: LinkContext, record: LinkRecord, save: (record: LinkRecord) => void): Promise<string[]>;
+  /** Whether the person maintains the repository at `path` now. */
+  has(context: LinkContext, record: LinkRecord, save: (record: LinkRecord) => void, path: string): Promise<boolean>;
+};
+
 /** One provider a person links their own account on. Code outside an adapter never names a provider. */
 export interface LinkProviderAdapter {
   /** The name in `/api/links/{name}` and in the store. */
@@ -34,6 +42,10 @@ export interface LinkProviderAdapter {
   token(context: LinkContext, record: LinkRecord, save: (record: LinkRecord) => void): Promise<LinkedToken | undefined>;
   /** Git credentials for a repository on the provider, refreshing an OAuth token that is about to expire. */
   repositoryAccess?(context: LinkContext, repositoryUrl: string, record: LinkRecord | undefined, save: (record: LinkRecord) => void): Promise<RepositoryAccess | undefined>;
+  /** The provider's page where a person makes the token they paste, with its name and scopes filled in. Absent when it has no such address. */
+  tokenPage?(config: AppConfig): string;
+  /** Absent when the provider cannot tell Unfold who maintains a repository. */
+  readonly maintainer?: MaintainerReads;
 }
 
 const adapters = new Map<string, LinkProviderAdapter>();

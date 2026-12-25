@@ -71,6 +71,9 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `link_token` | 400 | The pasted token does not look like a token of this provider. | Copy the token again exactly as the provider shows it. |
 | `link_busy` | 429 | Too many link attempts are waiting to finish. | Wait a few minutes, then link again. |
 | `link_profile` | 502 | The provider did not confirm which account the link belongs to. | Try again in a minute. If it keeps failing, check the token's permissions. |
+| `link_rejected` | 409 | The provider no longer accepts the link to your account. | Link the account again under Settings › Linked accounts. |
+| `link_scope` | 409 | The token of your linked account may not read this. | Link the account again with a token that has the permissions the page names. |
+| `link_unreachable` | 503 | The provider did not answer Unfold. | Try again in a minute. |
 | `link_required` | 409 | The repository is cloned with your own forge link, and your account has none. | Link the forge under Settings › Linked accounts, then start again. |
 | `source_read_by_ploeg` | 409 | Ploeg holds this task connection, so Unfold has no token for its tracker and does not import its tasks. | Assign the task in its tracker to the member the Tasks page names; Ploeg then takes it in. |
 | `source_unlinked` | 409 | This task connection needs your own tracker account, and you have not linked one. | Link the tracker under Linked accounts, then try again. |
@@ -285,6 +288,8 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `take_over_pending` | 409 | Someone already took this Work Item over. | Reload to see who holds it. |
 | `person_forbidden` | 403 | This Work Item acts for another person. | Only they, or an administrator acting for them, can take it over. |
 | `taken_over_by_another` | 409 | Another person took this Work Item over. | Only they, or an administrator acting for them, can hand it back or restart it. |
+| `correction_note` | 400 | The correction is empty or longer than 4096 characters. | Say in a few words what the agent should do instead. |
+| `correction_pending` | 409 | A correction is already on its way to this agent. | Wait until the agent goes on, then correct it again. |
 | `nothing_to_hand_back` | 409 | Nobody holds this Work Item after a take-over. | Reload the page to see where it stands now, then decide again. |
 | `ploeg_take_over` | 400 | The take-over named no attempt. | Take it over again from the Work Item page. |
 | `ploeg_take_over_unsupported` | 501 | The connected Ploeg version cannot hand a running Run to a person. | Ask an administrator to update Ploeg. |

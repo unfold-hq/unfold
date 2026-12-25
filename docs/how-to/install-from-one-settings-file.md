@@ -104,7 +104,7 @@ Helm returns before Unfold runs. It prints the command that follows the start un
 
 Sign in at `url` as a member of the administrators' group and open **Projects › New project**. It asks where your code and your tasks are, connects them, and then says the next step until the first pull request ([how it works](../../apps/unfold/docs/browser-ui.md#projects)).
 
-Until you say which Teams they may use, only administrators can start work. After a person's first sign-in, add their Unfold user id to `config.ploeg.userTeams` in your second values file ([Set up sign-in](self-host-the-whole-stack.md#5-set-up-sign-in), step 5).
+Colleagues need nothing more than their group at your identity provider: operators start work with every Team in the file, viewers read. To give somebody fewer Teams, name those in your second values file under `config.ploeg.userTeams` with the person's Unfold user id ([Set up sign-in](self-host-the-whole-stack.md#5-set-up-sign-in), step 5).
 
 Then set up [backups](self-host-the-whole-stack.md#10-back-up) before you rely on it.
 
@@ -148,7 +148,8 @@ The Team is then one of the choices when you make or edit a project. Its workers
 | Choice | Value | Why |
 | --- | --- | --- |
 | Changes in Ploeg | Proven by the person's own sign-in; name-and-password sign-in is off | Ploeg refuses to connect anything for a person it cannot check |
-| Connecting accounts, registering repositories and binding Lists | On, for the administrators' group only | They are what an administrator does on the screen |
+| Connecting accounts | On, for the administrators' group only | They do it once, on the screen |
+| Registering repositories and binding Lists | On, for the administrators' group. With GitLab also for whoever is Maintainer of the repository there; Unfold asks GitLab, for which people link their own account with the scope `read_api` | The person who answers for a repository decides whether agents work in it |
 | Credentials people connect | In the namespace `unfold-connections`, or in OpenBao | Ploeg writes them; neither Unfold nor an agent reads them |
 | Spending | One budget per task and one cap per day for each Team | Ploeg starts nothing over it |
 | Workers | A CronJob that looks for work every minute | It needs no KEDA |

@@ -6,7 +6,7 @@ import { paletteEntries, searchPalette } from '../public/views/palette.js';
 import { views } from '../public/views/index.js';
 import { state } from '../public/core/state.js';
 
-const context = (extra = {}) => ({ demo: false, admin: true, acts: true, starts: true, hasTasks: true, readsReports: true, tracker: 'Linear', handOver: 'button', ...extra });
+const context = (extra = {}) => ({ demo: false, acts: true, starts: true, hasTasks: true, readsReports: true, tracker: 'Linear', handOver: 'button', ...extra });
 const all = guideGroups.flatMap(group => group.guides);
 const steps = all.flatMap(guide => guide.steps.map(step => ({ guide: guide.id, ...step })));
 const idsFor = extra => guidesFor(context(extra)).flatMap(group => group.guides.map(guide => guide.id));
@@ -55,10 +55,10 @@ test('people see the guides for what they may do', () => {
   assert(idsFor().includes('connect') && idsFor().includes('start-work'));
   assert(!idsFor({ readsReports: false }).includes('reports'), 'where a tracker takes the reports nobody reads them here');
   assert(!idsFor({ starts: false }).includes('start-work'), 'without the Start work button there is nothing to point at');
-  assert.deepEqual(idsFor({ admin: false, acts: false, starts: false, readsReports: false }), ['follow', 'not-started', 'report', 'live-code', 'costs', 'notify'], 'a viewer changes no work');
+  assert.deepEqual(idsFor({ acts: false, starts: false, readsReports: false }), ['follow', 'not-started', 'report', 'live-code', 'costs', 'notify'], 'a viewer changes no work');
   assert.equal(findGuide('connect', context({ acts: false })), null);
   assert.equal(findGuide('nothing', context()), null);
-  assert(guidesFor(context({ acts: false, admin: false })).every(group => group.guides.length), 'no empty group');
+  assert(guidesFor(context({ acts: false })).every(group => group.guides.length), 'no empty group');
 });
 
 test('somebody who cannot read the task list walks to the project that names the account', () => {

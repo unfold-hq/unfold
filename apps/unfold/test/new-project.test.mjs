@@ -60,11 +60,57 @@ test('one broken account of two keeps no repository from being chosen', () => {
   assert.doesNotMatch(html, /Repair the connection to choose/);
 });
 
-test('the tasks come from a List or from the person, and only an administrator is asked', () => {
+test('the tasks come from a List or from the person', () => {
   const html = open(show(connected, { repository: code }));
   assert.match(html, /tasks you assign to <strong>Unfold Bot<\/strong>[\s\S]*Without a List: I start work in Unfold/);
   assert.match(open(show({ ...connected, trackers: empty.trackers }, { repository: code })), /Connect ClickUp/);
-  assert.equal(openStep(draft({ repository: code }), { ...connected, manage: false }), 'finish');
+});
+
+const operator = extra => ({ ...connected, manage: false, forges: [forge('github', 'GitHub', { href: null }), { ...gitlab, href: null, accounts: [] }], trackers: [{ ...clickup, href: null, accounts: [] }], repositories: [{ key: 'shop', name: 'acme/web-shop', forge: 'gitlab', projects: [], yours: false }], ...extra });
+const at = (state, extra) => ({ provider: 'gitlab', oauth: false, state, text: '', ...extra });
+const maintainer = extra => operator({ forges: [{ ...gitlab, href: null, you: at('linked') }], trackers: [{ ...clickup, href: null }], repositories: [{ key: 'shop', name: 'acme/web-shop', forge: 'gitlab', projects: [], yours: true }, { key: 'pay', name: 'acme/payroll', forge: 'gitlab', projects: [], yours: false }], ...extra });
+const known = (key, name) => ({ name, choice: { key } });
+
+test('someone who only gives tasks chooses from what is there and is asked for no List', () => {
+  const html = open(show(operator()));
+  assert.match(html, /data-choice="key:shop"[\s\S]*Not in the list\? An administrator adds it\./);
+  assert.doesNotMatch(html, /project-leave|project-own-account/);
+  assert.equal(openStep(draft({ repository: known('shop', 'acme/web-shop') }), operator()), 'finish');
+});
+
+test('a developer is asked for their own GitLab account before they can add what they maintain', () => {
+  const unlinked = operator({ forges: [{ ...gitlab, href: null, accounts: [], you: at('unlinked', { oauth: true }) }] });
+  assert.match(open(show(unlinked)), /data-choice="key:shop"[\s\S]*Link your own GitLab account, and the repositories you maintain there show up too\.[\s\S]*data-action="project-own-account"[^>]*data-oauth="1"/);
+  assert.match(open(show({ ...unlinked, repositories: [] })), /Link your own GitLab account, and choose from the repositories you maintain there\.[\s\S]*project-own-account/);
+  const again = open(show(operator({ forges: [{ ...gitlab, href: null, accounts: [], you: at('relink', { text: 'The token may not read projects.' }) }] })));
+  assert.match(again, /Unfold cannot see what you maintain in GitLab[\s\S]*The token may not read projects\.[\s\S]*Link GitLab again/);
+  assert.match(open(show(operator({ forges: [{ ...gitlab, href: null, accounts: [], you: at('unread', { text: 'GitLab did not answer.' }) }] }))), /GitLab did not answer[\s\S]*project-look/);
+});
+
+test('a linked developer who maintains nothing reads that, with no failure and nothing to repair', () => {
+  const nothing = operator({ forges: [{ ...gitlab, href: null, accounts: [], you: at('nothing') }] });
+  for (const options of [nothing, { ...nothing, repositories: [] }]) {
+    const html = open(show(options));
+    assert.match(html, /You maintain no repository in GitLab\. A Maintainer of the code or an administrator adds it\.[\s\S]*project-look/);
+    assert.doesNotMatch(html, /callout|project-own-account/);
+  }
+});
+
+test('a Maintainer chooses a List for the repositories they maintain, and for no other', () => {
+  assert.match(open(show(maintainer(), {}, { reached })), /Not in the list\? You and unfold-acme both need to be Maintainer of it in GitLab\.[\s\S]*project-look/);
+  assert.equal(openStep(draft({ repository: code }), maintainer()), 'tasks');
+  assert.equal(openStep(draft({ repository: known('shop', 'acme/web-shop') }), maintainer()), 'tasks');
+  assert.equal(openStep(draft({ repository: known('pay', 'acme/payroll') }), maintainer()), 'finish');
+  assert.equal(openStep(draft({ repository: code }), maintainer({ trackers: [{ ...clickup, href: null, accounts: [] }] })), 'finish', 'no tracker is connected');
+  const moved = withOnlyChoices(draft({ repository: known('pay', 'acme/payroll'), tasks: 'list', list }), maintainer());
+  assert.deepEqual([moved.tasks, moved.list], ['', null], 'a List chosen for another repository does not come along');
+  assert.match(addToProjectMarkup({ options: maintainer({ trackers: [{ ...clickup, href: null, accounts: [] }] }), picker: freshPicker(''), reached: {}, query: '' }, 'tasks'), /An administrator connects it once/);
+});
+
+test('someone who cannot repair a connection is told who can', () => {
+  const html = open(show(operator({ forges: [{ ...gitlab, href: null, accounts: [], state: 'broken' }] })));
+  assert.match(html, /Unfold can no longer reach GitLab[\s\S]*An administrator repairs it/);
+  assert.doesNotMatch(html, /Repair GitLab/);
 });
 
 test('what has one answer is filled in, and with a List only a Team with a spend cap is offered', () => {

@@ -35,6 +35,7 @@ import { ConnectionWatch, holdingBack, type BrokenConnection } from './broken-co
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
+import { teamsGiven } from './ploeg-teams.ts';
 import { CardService, importStatusLine } from './cards/service.ts';
 import { CardStore } from './cards/card-store.ts';
 import { rarityShown } from './cards/settings.ts';
@@ -67,6 +68,7 @@ import { mcpToolbox } from './chat/tools.ts';
 import { ChatStore } from './chat/store.ts';
 import { RunCourseService } from './run-health/course.ts';
 import { CourseAlerts } from './run-health/alerts.ts';
+import { Corrections } from './corrections/service.ts';
 import { LookFirstService } from './review/service.ts';
 import { RunHealthService } from './run-health/service.ts';
 import { RunJudge, defaultJudgeModels } from './run-health/judge.ts';
@@ -91,6 +93,7 @@ import { StartPermissionDesk, StartPermissions, startPermissionRoute } from './s
 import { ListWork } from './list-work.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute } from './client-projects.ts';
 import { ProjectSetup, projectSetupRoute } from './project-setup.ts';
+import { RepositoryMaintainers } from './repository-maintainers.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
 import { LinkedInbox } from './linked-inbox.ts';
@@ -432,7 +435,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
     gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', pinned: pinnedRelease(), plan: ploegSteps,
   });
-  const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
+  const maintainers = new RepositoryMaintainers({ links, forges: [github, gitlab] });
+  const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
   const claudeRoutines = new ClaudeRoutines({ ploeg, steps: onboarding, store });
   const screenTools = (user: User) => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]);
   onboarding.useTools(screenTools);
@@ -444,7 +448,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const scimAdmin = new ScimAdministration({ accounts: identityAccounts(store.db), store, configured: Boolean(config.identity?.scim && config.auth.oidc), installationToken: Boolean(config.identity?.scim?.tokenEnv), ...(config.identity?.scim?.userIdClaim ? { userIdClaim: config.identity.scim.userIdClaim } : {}), enforced: tenants.enforced, enabled: tenant => flags.getBooleanValue('identity.scim', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }), location: `${(config.baseUrl ?? '').replace(/\/+$/, '')}${scimBase}` });
   const flagContext = (user: User): FlagContext => {
     const choices = store.flagChoices(user.id);
-    return { targetingKey: user.id, userId: user.id, role: user.role, tenantId: defaultTenant, mode: config.mode, teams: config.ploeg?.userTeams?.[user.id] ?? [], labs: Object.keys(choices).filter(key => choices[key]), labsOff: Object.keys(choices).filter(key => !choices[key]) };
+    return { targetingKey: user.id, userId: user.id, role: user.role, tenantId: defaultTenant, mode: config.mode, teams: [...teamsGiven(config.ploeg, user)], labs: Object.keys(choices).filter(key => choices[key]), labsOff: Object.keys(choices).filter(key => !choices[key]) };
   };
   const runJudge = askAuthority && config.litellm?.baseUrl ? new RunJudge(askAuthority, { gatewayUrl: config.litellm.baseUrl, models: config.runHealth?.judgeModels ?? defaultJudgeModels, secrets }) : undefined;
   const recordWork = (user: User, name: string, workItemId: string, props: Record<string, string | number | boolean>) => {
@@ -493,6 +497,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   };
   const withNamedEvents = <T extends { events: PloegEvent[] }>(answer: T): T => ({ ...answer, events: answer.events.map(namedEvent) });
   const namedContext = (item: PloegContextItem): PloegContextItem => ({ ...item, addedBy: store.getUser(item.addedBy)?.name ?? item.addedBy });
+  const corrections = new Corrections(store, ploeg, takeOver, {
+    demo: askDemo, user: id => mcpPerson(id), name: id => store.getUser(id)?.name ?? id, secrets,
+    corrected: async (user, workItemId, runId) => { recordWork(user, 'run.corrected', workItemId, { run: runId }); if (courseAlerts.standsOn(runId)) await courseAlerts.answer(user, workItemId, runId, 'right'); },
+  });
   const mcpPerson = (id: string) => { const record = store.getUser(id); return record && lifecycle.admit({ id }) ? signedInUser(record) : undefined; };
   const mcpEvents = new McpEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: user => flags.getBooleanValue('mcp.events', false, flagContext(user)), allowsTeam: (user, team) => ploeg.allows(user, team), findUser: mcpPerson, baseUrl: config.baseUrl });
   const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: tenant => flags.getBooleanValue('events.webhooks', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }), ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', sink: (event, source, facts, at) => mcpEvents.sink(event, source, facts, at) });
@@ -854,7 +862,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           return json(res, 200, sanitize(await readinessPrepare.cancel(user, await body(req))));
         }
         if (isClickUpRoute(path)) {
-          const answer = await clickUpRoute(clickup, { method, path, user, signIn: auth.scope(req) === 'browser' ? auth.signIn(req) : undefined, query: url.searchParams, body: () => body(req) });
+          const answer = await clickUpRoute(clickup, { method, path, user, chooser: () => projectSetup.ownForLists(user), signIn: auth.scope(req) === 'browser' ? auth.signIn(req) : undefined, query: url.searchParams, body: () => body(req) });
           if (answer && 'redirect' in answer) { res.writeHead(303, { Location: answer.redirect, 'Cache-Control': 'no-store' }); res.end(); return; }
           if (answer) return json(res, answer.status, sanitize(answer.body));
           fault(404, 'not_found', 'Connect ClickUp has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
@@ -874,7 +882,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         const grantedRoute = path.match(/^\/api\/onboarding\/github\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\/repositories$/);
         if (grantedRoute) {
-          if (method === 'GET') return json(res, 200, sanitize(await github.granted(user, grantedRoute[1])));
+          if (method === 'GET') return json(res, 200, sanitize(await github.granted(await projectSetup.ownOn(user, github.kind), grantedRoute[1])));
           fault(405, 'method', 'List the repositories a GitHub connection reaches with GET.');
         }
         if (path === '/api/onboarding/github/targets') {
@@ -906,7 +914,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         const gitlabGranted = path.match(/^\/api\/onboarding\/gitlab\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\/repositories$/);
         if (gitlabGranted) {
-          if (method === 'GET') return json(res, 200, sanitize(await gitlab.granted(user, gitlabGranted[1])));
+          if (method === 'GET') return json(res, 200, sanitize(await gitlab.granted(await projectSetup.ownOn(user, gitlab.kind), gitlabGranted[1])));
           fault(405, 'method', 'List the projects a GitLab connection reaches with GET.');
         }
         if (path === '/api/onboarding/gitlab/targets') {
@@ -1349,6 +1357,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const answered = /^\/api\/ploeg\/work-items\/([^/]+)\/questions\/([^/]+)\/answer$/.exec(path);
           const health = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/health$/.exec(path);
           const course = /^\/api\/ploeg\/work-items\/([^/]+)\/course$/.exec(path);
+          const correctionOf = /^\/api\/ploeg\/work-items\/([^/]+)\/correction$/.exec(path);
           const lookFirstOf = /^\/api\/ploeg\/work-items\/([^/]+)\/look-first$/.exec(path);
           const courseVerdict = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/course\/verdict$/.exec(path);
           const wrong = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/health\/judgements\/([A-Za-z0-9-]{1,64})\/wrong$/.exec(path);
@@ -1380,6 +1389,15 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               if (health) { if (method !== 'GET') fault(405, 'method', 'Read Run health with GET.'); return json(res, 200, sanitize(await runHealth.health(user, health[1], health[2]))); }
               if (method !== 'POST') fault(405, 'method', 'Report a wrong judgement with POST.');
               return json(res, 202, await runHealth.wrong(user, wrong![1], wrong![2], wrong![3]));
+            } catch (error) {
+              if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
+              throw error;
+            }
+          }
+          if (correctionOf) {
+            try {
+              if (method !== 'POST') fault(405, 'method', 'Correct the running agent with POST.');
+              return json(res, 202, sanitize(await corrections.correct(user, correctionOf[1], await body(req))));
             } catch (error) {
               if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
               throw error;
@@ -1497,7 +1515,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (path === '/api/ploeg/proposed') return json(res, 200, sanitize(await ploeg.proposed(user, fresh)));
             if (path === '/api/ploeg/now') {
               const now = await ploeg.now(user, fresh);
-              return json(res, 200, sanitize({ ...now, ...await courseAlerts.now(user, now.running) }));
+              const corrected = corrections.underway();
+              return json(res, 200, sanitize({ ...now, waiting: now.waiting.filter(row => !corrected.has(row.id)), ...await courseAlerts.now(user, now.running) }));
             }
             if (path === '/api/ploeg/connections') {
               const connections = await ploeg.connections(user, fresh);
@@ -1524,7 +1543,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (match) {
               const detail = withNamedEvents(await ploeg.detail(user, match[1], fresh));
               const broken = ploeg.isDemo ? null : await connectionWatch.read(user).then(health => holdingBack(health, detail.item), () => null);
-              return json(res, 200, sanitize({ ...detail, ...(broken ? { brokenConnection: repairableBy(user, broken) } : {}) }));
+              return json(res, 200, sanitize({ ...detail, correction: corrections.of(match[1]), ...(broken ? { brokenConnection: repairableBy(user, broken) } : {}) }));
             }
             fault(404, 'not_found', 'Ploeg operator view not found.');
           } catch (error) { if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
@@ -1709,5 +1728,5 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, cards, tripwire, courseAlerts, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
+  return { server, cards, tripwire, courseAlerts, corrections, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
 }

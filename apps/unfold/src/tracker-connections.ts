@@ -6,8 +6,8 @@ import { request, TaskError } from './task-providers/shared.ts';
 import type { PloegRoute } from './ploeg.ts';
 import { canHandOff, validateTaskSources, type TaskSourceConfig, type TaskTarget } from './tasks.ts';
 import { setupTarget } from './task-setup.ts';
-import { defaultTenant, ownership, validTenancyId } from './tenancy.ts';
-import { reaches } from './tenant-scope.ts';
+import { defaultTenant, ownership, repositoryKey, validTenancyId } from './tenancy.ts';
+import { connects, reaches } from './tenant-scope.ts';
 import { ClientProjects, ensureIntegrationSchema, mirrorTrackerConnection, unmirrorTrackerConnection, type ClientProject } from './integration-store.ts';
 import { StoredRepositories } from './stored-repositories.ts';
 
@@ -71,7 +71,7 @@ export class TrackerConnections {
     const reconciled = ensureIntegrationSchema(store.db, this.now());
     if (reconciled.toIntegrationAccounts || reconciled.toTrackerConnections || reconciled.refreshed || reconciled.renamedRepositories) this.log('tracker_connections.reconciled', reconciled);
     this.projects = new ClientProjects(store.db, config);
-    this.repositories = new StoredRepositories(store.db, config, this.projects, { enforced: options.enforced, manages: (user, tenant) => this.manages(user, tenant), sees: (user, tenant) => this.sees(user, tenant), now: () => this.now(), log: (event, fields) => this.log(event, fields) });
+    this.repositories = new StoredRepositories(store.db, config, this.projects, { enforced: options.enforced, manages: (user, tenant) => this.manages(user, tenant), connects: (user, tenant, keys) => connects(user, keys, { tenant }, options.enforced), sees: (user, tenant) => this.sees(user, tenant), now: () => this.now(), log: (event, fields) => this.log(event, fields) });
   }
 
   private get db() { return this.store.db; }
@@ -111,6 +111,11 @@ export class TrackerConnections {
   manages(user: User, tenant: string): boolean {
     if (user.role !== 'admin') return false;
     return !this.options.enforced || (user.memberships ?? []).some(held => held.kind === 'tenant' && held.tenant === tenant && held.role === 'admin');
+  }
+  /** Whether `user` may send a tracker's work to these repositories of `tenant`, or end that: who {@link manages} may, and a Maintainer of every one of them. */
+  private sendsWork(user: User, tenant: string, repositoryIds: unknown[]): boolean {
+    const held = this.repositoriesOf(tenant);
+    return connects(user, repositoryIds.map(id => { const found = held.find(repository => repository.id === id); return found ? repositoryKey(found.url) : ''; }), { tenant }, this.options.enforced);
   }
   /** The Tenants whose connections `user` manages. */
   managedTenants(user: User): string[] {
@@ -237,7 +242,7 @@ export class TrackerConnections {
   placeSource(user: User, sourceId: string, project: ClientProject): ConnectionSource {
     const source = this.sources().find(entry => entry.id === sourceId);
     if (!source) throw new TaskError(404, 'source_not_found', 'There is no such task source. Reload the page to see the ones there are.');
-    if (!this.manages(user, source.tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.options.enforced ? ` of Tenant ${source.tenant}` : ''} moves task sources.`);
+    if (!this.sendsWork(user, source.tenant, [source.repositoryId])) throw new TaskError(403, 'forbidden', `Only an administrator${this.options.enforced ? ` of Tenant ${source.tenant}` : ''} moves task sources.`);
     if (source.client || source.tenant !== project.tenant) throw new TaskError(400, 'connection_invalid', `${source.name} belongs to another Client or Tenant than ${project.name}.`);
     this.db.prepare('UPDATE tracker_connection_sources SET client_project_id=? WHERE id=?').run(project.id, source.id);
     return { ...source, clientProject: project.id };
@@ -263,11 +268,24 @@ export class TrackerConnections {
     }
   }
 
-  private owned(user: User, id: string): TrackerConnection {
+  private reached(user: User, id: string): TrackerConnection {
     const connection = connectionId.test(id) ? this.connection(id) : undefined;
     if (!connection || !this.sees(user, connection.tenant)) throw new TaskError(404, 'connection_not_found', 'There is no such tracker connection. Reload Connect a tracker to see the ones there are.');
-    if (!this.manages(user, connection.tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.options.enforced ? ` of Tenant ${connection.tenant}` : ''} changes tracker connections.`);
     return connection;
+  }
+
+  private owned(user: User, id: string): TrackerConnection {
+    const connection = this.reached(user, id);
+    if (!this.manages(user, connection.tenant)) throw this.notYours(connection);
+    return connection;
+  }
+
+  private admitRouting(user: User, connection: TrackerConnection, repositoryIds: unknown[]): void {
+    if (!this.sendsWork(user, connection.tenant, repositoryIds)) throw this.notYours(connection);
+  }
+
+  private notYours(connection: TrackerConnection): TaskError {
+    return new TaskError(403, 'forbidden', `Only an administrator${this.options.enforced ? ` of Tenant ${connection.tenant}` : ''} changes tracker connections.`);
   }
 
   private publicConnection(user: User, connection: TrackerConnection): PublicConnection {
@@ -378,9 +396,10 @@ export class TrackerConnections {
     return { id, connection: connection.id, name: checked.name, project: checked.project, repositoryId: checked.repositoryId, executionOwner: checked.executionOwner, tenant: connection.tenant, ...(client ? { client } : {}), createdAt: previous?.createdAt ?? at, createdBy: previous?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
   }
 
-  /** Adds a task source that reads `project` with the connection's token, after the same checks a configured source passes at start-up. */
+  /** Adds a task source that reads `project` with the connection's token, after the same checks a configured source passes at start-up. For an administrator, or a Maintainer of the repository its work goes to. */
   addSource(user: User, id: string, input: Record<string, unknown>): ConnectionSource {
-    const connection = this.owned(user, id);
+    const connection = this.reached(user, id);
+    this.admitRouting(user, connection, [input.repositoryId]);
     const all = this.config.taskSources ?? [];
     const saved = this.sources();
     if (saved.length >= maxSources) throw new TaskError(409, 'connection_invalid', `Unfold keeps at most ${maxSources} task sources added from the screen. Remove one first.`);
@@ -404,7 +423,8 @@ export class TrackerConnections {
 
   /** Renames a saved source, points it at another repository or changes who executes its work. Its project stays. */
   updateSource(user: User, id: string, sourceId: string, input: Record<string, unknown>): ConnectionSource {
-    const connection = this.owned(user, id);
+    const connection = this.reached(user, id);
+    this.admitRouting(user, connection, [this.sources().find(entry => entry.id === sourceId)?.repositoryId, ...(input.repositoryId === undefined ? [] : [input.repositoryId])]);
     const previous = this.savedSource(connection, sourceId);
     const changed = this.sourceInput(user, connection, input, previous.id, previous);
     const source: ConnectionSource = previous.binding && changed.repositoryId === previous.repositoryId && changed.executionOwner === 'ploeg' ? { ...changed, binding: previous.binding } : changed;
@@ -416,7 +436,8 @@ export class TrackerConnections {
 
   /** Removes a saved source. Work Items it started stay in Ploeg; its tasks stop showing here. */
   removeSource(user: User, id: string, sourceId: string): void {
-    const connection = this.owned(user, id);
+    const connection = this.reached(user, id);
+    this.admitRouting(user, connection, [this.sources().find(entry => entry.id === sourceId)?.repositoryId]);
     const source = this.savedSource(connection, sourceId);
     if (source.binding && source.binding.state !== 'removed') throw new TaskError(409, 'source_bound', `Ploeg still routes ${source.name} to Team ${source.binding.team}. Remove the List on Connect ClickUp instead; that removes this source too.`);
     this.db.prepare('DELETE FROM tracker_connection_sources WHERE id=?').run(source.id);

@@ -22,6 +22,8 @@ const operatorTokenSecret = { name: 'ploeg-operator-unfold', key: 'token' };
  */
 const unusedSharedAudience = 'urn:unfold:no-shared-audience';
 const github = 'https://github.com';
+/** All Unfold asks of a person's own GitLab account on a fresh installation: to read which repositories they maintain. */
+const readsWhoMaintains = ['read_api'];
 /** The shortest a CronJob can wait; every agent waits for the next tick. */
 const everyMinute = '* * * * *';
 /** Private and node-local ranges, which a rule for an address outside the cluster never opens; Ploeg's chart leaves out the same. */
@@ -66,6 +68,8 @@ export function installationValues(settings: Installation): Record<string, unkno
   const namesItsClient = exchange.clientId !== exchange.audience;
   const { claim, admin, operator, viewer } = signIn.groups;
   const administrators = { [claim]: [admin] };
+  /** Unfold lets an operator add only the GitLab repositories GitLab says they maintain. */
+  const whoAddsRepositories = connect.gitlab ? { [claim]: [admin, operator] } : administrators;
   const { pair, gitlab } = ploegSteps;
 
   return {
@@ -90,10 +94,11 @@ export function installationValues(settings: Installation): Record<string, unkno
         url: `http://${ploegService}:${ploegPort}`,
         tokenEnv: operatorTokenEnv,
         teams: teamNames,
+        sharedTeams: teamNames,
         personTokens: { tokenUrl: exchange.url, clientId: exchange.clientId, clientSecretEnv: exchangeSecretEnv, audience: exchange.audience },
       },
       execution: { team: team.name },
-      ...(connect.gitlab ? { links: { gitlab: { baseUrl: origin(connect.gitlab) } } } : {}),
+      ...(connect.gitlab ? { links: { gitlab: { baseUrl: origin(connect.gitlab), scopes: readsWhoMaintains } } } : {}),
     },
     ploeg: {
       env: { PLOEG_PUBLIC_WEBHOOK_BASE: origin(settings.webhookUrl), PLOEG_REPORT_WORK_ITEM_URL: `${url}/#work/{id}` },
@@ -140,7 +145,7 @@ export function installationValues(settings: Installation): Record<string, unkno
             ...(connect.clickup ? { [pair.tracker]: { kind: pair.tracker } } : {}),
           },
         },
-        targetRegistration: { enabled: true, connections: ['*'], requireClaims: administrators },
+        targetRegistration: { enabled: true, connections: ['*'], requireClaims: whoAddsRepositories },
         teams: Object.fromEntries(teamNames.map(name => [name, { trackerBindings: { connections: ['*'], max: 20 } }])),
       },
       executor: {

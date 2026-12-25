@@ -128,6 +128,7 @@
       {"entries": "POST /api/ploeg/work-items/{workItemId}/requeue", "step": "steer.stop.try-again"},
       {"entries": "* /api/ploeg/work-items/{workItemId}/take-over", "step": "steer.take-over.take-control"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/hand-back", "step": "steer.take-over.hand-back"},
+      {"entries": "POST /api/ploeg/work-items/{workItemId}/correction", "step": "steer.correct.say"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/claim", "step": "own-claude.carry.start-mine"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/claude-session", "step": "own-claude.carry.start-mine"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/fire-routine", "step": "own-claude.carry.fire-routine"},
