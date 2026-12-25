@@ -1,4 +1,5 @@
-import { taskIdText, trackerOf } from '../core/trackers.js';
+import { safeUrl } from '../core/dom.js';
+import { openTaskLabel, taskIdText, trackerOf } from '../core/trackers.js';
 import { closeReasonLabel } from '../core/states.js';
 import { liveSentence } from './parts.js';
 import { collisionSentence, collisions, collisionsOf, runningRunsOf } from '../core/collisions.js';
@@ -18,7 +19,8 @@ const listItem = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/;
 
 /**
  * The brief of a Work Item and the acceptance conditions it lists: the list items under the first heading that names
- * acceptance, done-when, the definition of done or verification. A brief without such a heading has no conditions.
+ * acceptance, done-when, the definition of done or verification. The text leaves that section out when it holds
+ * nothing but the list; a brief without such a heading has no conditions.
  * @param {string} text Markdown.
  * @returns {{ text: string, conditions: string[] }}
  */
@@ -27,13 +29,12 @@ export function briefOf(text) {
   const lines = source.split('\n');
   const start = lines.findIndex(line => conditionHeading.test(line.trim()));
   if (start < 0) return { text: source, conditions: [] };
-  const conditions = [];
-  for (const line of lines.slice(start + 1)) {
-    if (/^#{1,6}\s/.test(line.trim())) break;
-    const match = listItem.exec(line);
-    if (match) conditions.push(match[1].trim());
-  }
-  return { text: lines.slice(0, start).join('\n').trim() || source, conditions };
+  const next = lines.findIndex((line, index) => index > start && /^#{1,6}\s/.test(line.trim()));
+  const end = next < 0 ? lines.length : next;
+  const section = lines.slice(start + 1, end).filter(line => line.trim());
+  const conditions = section.flatMap(line => listItem.exec(line)?.[1].trim() ?? []);
+  if (conditions.length < section.length || !conditions.length) return { text: source, conditions };
+  return { text: [lines.slice(0, start), lines.slice(end)].map(part => part.join('\n').trim()).filter(Boolean).join('\n\n'), conditions };
 }
 
 function origin(detail, session) {
@@ -41,7 +42,7 @@ function origin(detail, session) {
   if (session) return { kind: 'unfold', label: `Started in Unfold${session.ownerName ? ` by ${session.ownerName}` : ''}`, by: session.ownerName || '', initials: initial(session.ownerName || 'Unfold'), sessionId: session.id };
   if (item.parentId || item.followUpOf) return { kind: 'follow-up', label: `Follow-Up of #${item.parentId ?? item.followUpOf}`, by: '', initials: 'F', sessionId: null };
   const provider = trackerOf(item.provider)?.label ?? String(item.provider ?? 'Tracker');
-  return { kind: 'tracker', label: `From ${provider} ${taskIdText(item.provider, item.externalId)}`, by: '', initials: provider[0] ?? 'T', url: item.url || null, sessionId: null };
+  return { kind: 'tracker', label: `From ${provider} ${taskIdText(item.provider, item.externalId)}`, by: '', initials: provider[0] ?? 'T', sessionId: null };
 }
 
 function conditionsOf(brief, proofs) {
@@ -181,6 +182,7 @@ function presenceOf(live, linked, viewer) {
 export function workView({ live, detail, asks = null, context = null, linked = null, sessions = [], messages = [], proofs = [], viewer = 'You', canOperate = true, stream = null }) {
   const session = (sessions ?? []).find(each => String(each.execution?.workItemId ?? '') === String(detail.item.id)) ?? null;
   const from = origin(detail, session);
+  const url = safeUrl(detail.item.url);
   const brief = briefOf(detail.item.descriptionMarkdown ?? detail.item.description ?? session?.objective ?? '');
   const sentence = liveSentence(live);
   const closed = ['done', 'withdrawn'].includes(live.state);
@@ -189,6 +191,7 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     id: live.id,
     title: live.title,
     origin: from,
+    task: { url, openLabel: openTaskLabel(detail.item.provider) },
     session: session ? { id: session.id, status: session.status } : null,
     sentence,
     brief: { text: brief.text, conditions: conditionsOf(brief, proofs), proofsReported: proofs.length > 0 },

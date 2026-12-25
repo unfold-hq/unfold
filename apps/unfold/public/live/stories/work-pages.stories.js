@@ -10,7 +10,7 @@ export default meta({
   frame: 'page',
   render: ({ scenario, origin, tab }) => workPage(workViewOf(scenario, { origin: origin === 'scenario' ? undefined : origin }), { runDetail: runBody, ...(origin === 'unfold' ? { session } : {}), ...(tab === 'default' ? {} : { tab }) }),
   args: { origin: 'scenario', tab: 'default' },
-  argTypes: { origin: { control: 'inline-radio', options: ['scenario', 'unfold', 'tracker'] }, tab: { control: 'inline-radio', options: ['default', 'log', 'brief', 'trace', 'evidence'] } },
+  argTypes: { origin: { control: 'inline-radio', options: ['scenario', 'unfold', 'tracker'] }, tab: { control: 'inline-radio', options: ['default', 'log', 'result', 'trace', 'evidence'] } },
 });
 
 export const Running = {};

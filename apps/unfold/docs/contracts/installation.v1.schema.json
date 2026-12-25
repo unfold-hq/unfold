@@ -180,6 +180,27 @@
         "dailyCapUsd": { "type": "number", "minimum": 0.01, "maximum": 100000, "default": 20, "description": "Most the Team may spend per day (UTC), in US dollars. Ploeg starts nothing over it." }
       }
     },
+    "moreTeams": {
+      "type": "array",
+      "maxItems": 20,
+      "default": [],
+      "description": "Other Teams, each with workers, a budget per task and a cap per day of its own. Add its keys to the Secret ploeg-worker-bootstrap before the upgrade.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$",
+            "x-expected": "at most 32 lower-case letters, digits and inner hyphens, such as marketing",
+            "description": "Name of the Team."
+          },
+          "taskBudgetUsd": { "type": "number", "minimum": 0.01, "maximum": 10000, "default": 5, "description": "Most one task may spend on models, in US dollars." },
+          "dailyCapUsd": { "type": "number", "minimum": 0.01, "maximum": 100000, "default": 20, "description": "Most the Team may spend per day (UTC), in US dollars. Ploeg starts nothing over it." }
+        }
+      }
+    },
     "agents": {
       "type": "object",
       "additionalProperties": false,

@@ -1,9 +1,10 @@
-import type { TaskSourceConfig } from '../tasks.ts';
-import type { ScopeEntry, TaskProviderAdapter, TaskRequest } from './registry.ts';
+import type { FiledIssue, TaskSourceConfig } from '../tasks.ts';
+import type { IssueFiling, ScopeEntry, TaskProviderAdapter, TaskRequest } from './registry.ts';
 import { authorize } from './repository-issues.ts';
-import { apiWebRoot, entries, field, listPage, nativeTaskId, numericId, readOne, record, requireSuffix, TaskError, updated } from './shared.ts';
+import { apiWebRoot, entries, field, listPage, nativeTaskId, numericId, plainComment, readOne, record, requireSuffix, TaskError, updated } from './shared.ts';
 
 const clickupTaskId = /^[a-zA-Z0-9_-]{1,128}$/;
+const taskUrl = (id: string): string => `https://app.clickup.com/t/${encodeURIComponent(id)}`;
 const containerId = /^[a-zA-Z0-9_-]{1,64}$/;
 const homeList = (value: unknown): string => { const list = value && typeof value === 'object' ? (value as Record<string, unknown>).list : undefined; return list && typeof list === 'object' ? String((list as Record<string, unknown>).id ?? '') : ''; };
 const named = (value: unknown): value is Record<string, unknown> & { id: string | number; name: string } => Boolean(value) && typeof value === 'object' && (typeof (value as Record<string, unknown>).id === 'string' || typeof (value as Record<string, unknown>).id === 'number') && containerId.test(String((value as Record<string, unknown>).id)) && typeof (value as Record<string, unknown>).name === 'string' && ((value as Record<string, unknown>).name as string).trim().length > 0;
@@ -50,6 +51,57 @@ export function clickupMarkdown(text: string): string {
     .replace(/<\/?(?:u|span|font|mark)(?:\s[^<>]{0,500})?>/gi, '');
 }
 
+/** Unfold's report as a ClickUp description: the table of page facts becomes a list, because a table is not among the Markdown ClickUp documents for a description. */
+export function clickupDescription(markdown: string): string {
+  return markdown.replace(/^\| *\| *\|\n\| --- \| --- \|\n/gm, '').replace(/^\| (.+?) \| (.+) \|$/gm, '- **$1:** $2');
+}
+
+/** Markdown as the plain text of a ClickUp comment, which shows its marks as typed characters: links keep their address in brackets. */
+export function clickupComment(markdown: string): string {
+  return clickupDescription(markdown)
+    .replace(/^#{1,6} /gm, '')
+    .replace(/^_(.+)_$/gm, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/(?<!!)\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)')
+    .replace(/!\\\[/g, '![')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .trim();
+}
+
+/** Report a problem on ClickUp: a task in a List, a Markdown description, attachments, and its status, tags and comments. Comments are plain text. The token's own account is the user id `GET /user` answers with. */
+export const clickupIssues: IssueFiling = {
+  bodyFormat: 'markdown',
+  loginField: 'user.id',
+  describe: project => `ClickUp · List ${project}`,
+  async create(_source, target, title, body, call): Promise<FiledIssue> {
+    const id = String(record(await call('POST', `/list/${target}/task`, { name: title.replace(/[\r\n]+/g, ' '), markdown_content: clickupDescription(body), notify_all: false })).id ?? '');
+    if (!clickupTaskId.test(id)) throw new TaskError(502, 'task_response_invalid', 'The tracker did not answer with a task id.');
+    return { id, number: id, url: taskUrl(id) };
+  },
+  async attach(_source, _target, issue, file, call) {
+    const form = new FormData();
+    form.append('attachment', new Blob([file.bytes], { type: file.type }), file.name);
+    await call('POST', `/task/${encodeURIComponent(issue.id)}/attachment`, form);
+    return undefined;
+  },
+  async state(_source, _target, issue, _version, login, call) {
+    const task = record(await call('GET', `/task/${encodeURIComponent(issue.id)}`));
+    const listed = record(await call('GET', `/task/${encodeURIComponent(issue.id)}/comment`).catch(() => ({})));
+    const comments = entries(listed.comments).map(entry => {
+      const user = record(entry.user ?? {});
+      const author = String(user.id ?? '');
+      return { id: String(entry.id ?? ''), author: String(user.username ?? user.email ?? author), text: plainComment(entry.comment_text, false), at: updated(entry.date, true) ?? '', mine: Boolean(login) && author === login };
+    }).filter(comment => comment.text && comment.at).sort((a, b) => a.at.localeCompare(b.at)).slice(-10);
+    const type = record(task.status ?? {}).type;
+    const closed = task.archived === true || type === 'closed' || type === 'done';
+    const closedAt = closed ? updated(task.date_closed ?? task.date_done, true) : undefined;
+    return { open: !closed, ...(closedAt ? { closedAt } : {}), labels: entries(task.tags).map(tag => String(tag.name ?? '')).filter(Boolean), assigned: entries(task.assignees).length > 0, comments };
+  },
+  async comment(_source, _target, issue, body, call) {
+    await call('POST', `/task/${encodeURIComponent(issue.id)}/comment`, { comment_text: clickupComment(body), notify_all: false });
+  },
+};
+
 /**
  * ClickUp tasks of one home List, read with a personal token or a linked account. Hand-off assigns a team's ClickUp
  * user; a user is found among the List's members and then the Workspace members, by username or email address,
@@ -74,7 +126,8 @@ export const clickup: TaskProviderAdapter = {
     return value;
   },
   webRoot: apiWebRoot,
-  taskUrl: (_source, id) => `https://app.clickup.com/t/${encodeURIComponent(id)}`,
+  issues: clickupIssues,
+  taskUrl: (_source, id) => taskUrl(id),
   async resolveReference(source, candidate, _webHost, request) {
     if (candidate.kind === 'mark') return markedId.test(candidate.id) ? { externalId: candidate.id } : undefined;
     if (candidate.kind === 'key') { const id = customId.test(candidate.key) ? await customTask(source, candidate.key, await workspaceIds(request), request) : undefined; return id ? { externalId: id } : undefined; }

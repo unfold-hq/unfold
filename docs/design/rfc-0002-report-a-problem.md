@@ -8,7 +8,9 @@ Accepted with its ADR on 2026-10-05. **Built on 2026-10-11 (VIK-1895), in the we
 
 **Built on 2026-11-17:** filing into GitHub issues, on GitHub.com, GHE.com and Enterprise Server, without attachments: the issue body names the files as not attached.
 
-Still proposed: the VS Code extension command, the Settings target screen, GitLab and ClickUp filing, linking GitHub issues to Unfold's stored copy of the files, and the replay attachment.
+**Built on 2026-12-25:** filing into a ClickUp List with attachments. Tested against a stand-in for ClickUp, not yet against a real Workspace.
+
+Still proposed: the VS Code extension command, the Settings target screen, GitLab filing, linking GitHub issues to Unfold's stored copy of the files, and the replay attachment.
 
 What building it changed:
 
@@ -40,6 +42,7 @@ What building it changed:
 * **Marker.** A freehand pen is the first tool and the one a report starts with (`M`). A stroke names what it is drawn round, or the part of the page it is drawn inside when the spot is empty. A click still boxes the thing under the pointer, so nothing is lost for who used Highlight.
 * ***Missing* replaces *Idea*.** The question is *What do you expect here?*. The stored kind stays `idea`, and the filed issue heads the text *What I expect here*.
 * **Start work on this.** Whoever may start work gets this button beside *File report*. It closes the report and opens [Start work](../../apps/unfold/docs/browser-ui.md) with the text, the page, what the marks point at and the marked-up screenshot as a file. The person still picks the project, Team and repository and starts it there, so a report never spends money by itself. Without a tracker for reports it is the main button, and *Keep in Unfold* stores the report as before.
+* **Copy for Claude Code.** The success screen and *Your reports* copy one line for the person's own Claude Code. It reads the report with the MCP tool [`unfold_get_report`](../how-to/ask-from-an-ai-client.md#have-your-ai-client-do-what-you-marked-on-a-screen): the text, the page and the marked-up screenshot as a picture. Only the reporter's own reports open this way.
 * **A picture of another application.** Paste, drop or choose a picture and mark that up instead of the page. Unfold then sends no page, console messages or requests with it, and says that it hides nothing in the picture.
 
 Hover highlighting of the element under the pointer was already part of the redesign. Instant replay stays proposed: it needs the masked recorder from RFC-0001, which is off by default for each tenant.
@@ -122,7 +125,7 @@ Settings → Insight and feedback names a target per tenant: a provider and a re
 | Vikunja | `PUT /projects/{id}/tasks` | `PUT /tasks/{id}/attachments`, field `files` | first |
 | GitHub | `POST /repos/{owner}/{repo}/issues` | none in the REST API; the issue names the files as not attached | built without attachments |
 | GitLab | `POST /projects/{id}/issues` | `POST /projects/{id}/uploads`, then embed | later |
-| ClickUp | `POST /list/{list_id}/task` | `POST /task/{task_id}/attachment` | later |
+| ClickUp | `POST /list/{list_id}/task` | `POST /task/{task_id}/attachment`, field `attachment` | built 2026-12-25 |
 
 Unfold's tracker clients in `apps/unfold/src/tasks.ts` read every provider but write only Vikunja comments and assignees. This adds a `createIssue` per provider, with its own tests. The credential is the tenant's existing source credential, which needs issue-write scope. Ploeg's `TrackerProvider` is not changed.
 

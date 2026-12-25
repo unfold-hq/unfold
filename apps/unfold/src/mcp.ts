@@ -55,7 +55,7 @@ type Reason = { code: string; chip: string; sentence: string; fix: string; reque
 type Reasons = { listReason(item: unknown, options?: { demo?: boolean }): Reason | null; detailReason(detail: unknown): Reason | null; routingWarning(item: unknown): { chip: string; sentence: string; fix: string } | null; waitingGroup(item: unknown): 'review' | 'needs' | 'proposed' };
 type Json = Record<string, any>;
 type Call = { modern: boolean; capabilities: Json; client?: string; inputResponses?: Json; requestState?: unknown; task?: true };
-type Tool = { name: string; title: string; description: string; inputSchema: Json; outputSchema: Json; readOnly?: false; destructive?: true; confirms?: true; run(args: Json, call: Call): Promise<Json | InputRequired | TaskCreated> };
+type Tool = { name: string; title: string; description: string; inputSchema: Json; outputSchema?: Json; readOnly?: false; destructive?: true; confirms?: true; run(args: Json, call: Call): Promise<Json | InputRequired | TaskCreated | Pictured> };
 type WaitingQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string; beforeStart?: 'ask' | 'too_big' };
 type Followed = { task: Json; answers: Map<string, { message: string; perform(text: string, confirmation: string, nonce: string): Promise<Json> }>; pickedUp?: { id: string; state: string; demo: boolean } };
 type TaskShape = (status: string, statusMessage: string, updatedAt: unknown, extra?: Json) => Json;
@@ -80,6 +80,14 @@ class TaskCreated {
   constructor(task: Json) { this.task = task; }
 }
 
+/** An answer with a picture. It carries no `structuredContent`, because clients that prefer it drop the picture beside it, so a tool that answers this way declares no output schema. */
+class Pictured {
+  readonly facts: Json;
+  readonly png: string | null;
+  constructor(facts: Json, png: string | null) { this.facts = facts; this.png = png; }
+}
+
+const maxPictureCharacters = 5_000_000;
 const reasons = await import(new URL('../public/core/reasons.js', import.meta.url).href) as Reasons;
 const board = await import(new URL('../public/core/blackboard.js', import.meta.url).href) as { waitingQuestion(detail: Json, reason: unknown): WaitingQuestion | null; disagreementSummary(runs: unknown, reported?: unknown): { round: number; acting: string; shadow: string } | null; answerNote(question: unknown, answer: string): string; waitingQuestions(detail: Json): { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string }[]; resumeOffer(detail: Json): { fromRound: number; roundCapUsd: number; poolUsd: number; readyAfter(ids: string[]): boolean } | null };
 const takeOverCore = await import(new URL('../public/core/take-over.js', import.meta.url).href) as { runningRuns(detail: Json): Json[]; harnessRefusal(harnesses: unknown[]): string; takeOverOf(detail: Json): Json | null; takeOverRefusal(code: string, message?: string): string };
@@ -437,6 +445,20 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         catch { throw new UnfoldAnswer(409, 'mcp_confirmation_missing', `The confirmation did not come back, so no model was asked and nothing was spent. Ask in Unfold instead: ${page}`); }
         if (decision?.action !== 'accept' || decision?.content?.confirm !== true) return refusedBy(decision);
         return answered(await get(`/api/ploeg/work-items/${id}/asks`, { question, askModel: true }, `${randomBytes(12).toString('base64url')}:${createHash('sha256').update(message).digest('hex')}`));
+      },
+    },
+    {
+      name: 'unfold_get_report', title: 'A marked-up screen of mine',
+      description: 'A report the person made with Report a problem in Unfold: what they saw, what they expect there, the page, what their marks point at, what the browser logged, and the screenshot with their marks drawn on it as a picture. Leave id out for their newest report. Look at the marks first: they show where the person means. It only reads, and only their own reports.',
+      inputSchema: object({ id: string('Report id, as Copy for Claude Code gives it; the newest report when left out') }),
+      async run(args) {
+        const id = typeof args.id === 'string' && args.id.trim() ? args.id.trim() : (await get('/api/reports')).reports?.[0]?.id;
+        if (!id) throw new UnfoldAnswer(404, 'report_unknown', 'You have made no report yet. Choose Report at the top of any Unfold page, or press !, and mark up the screenshot.');
+        const { report } = await get(`/api/reports/${encodeURIComponent(id)}`);
+        const { screenshot, console: logged, requests, ...said } = report;
+        const picture = typeof screenshot === 'string' && screenshot.length <= maxPictureCharacters ? screenshot : null;
+        const shown = picture ? 'The picture is their screenshot, with any marks they drew on it.' : screenshot ? 'Its screenshot is too large to send here.' : 'It has no screenshot.';
+        return new Pictured({ summary: `"${clip(report.title, 200)}". ${shown}`, report: said, untrusted: { console: logged, requests } }, picture);
       },
     },
     {
@@ -987,7 +1009,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       case 'ping':
         if (call.modern) return failure(id, -32601, 'Method ping is not part of protocol 2026-07-28.');
         return complete({});
-      case 'tools/list': return (call.modern ? Promise.resolve(false) : coreTasksOn()).then(coreTasks => complete({ tools: tools.filter(tool => apps || !appOnlyTool(tool.name)).map(tool => { const ui = apps ? mcpAppToolMeta(tool.name) : undefined; return { name: tool.name, title: tool.title, ...icons, description: tool.description, inputSchema: tool.inputSchema, outputSchema: tool.outputSchema, ...(coreTasks && tool.name === 'unfold_hand_off' ? { execution: { taskSupport: 'optional' } } : {}), annotations: tool.readOnly === false ? { title: tool.title, readOnlyHint: false, destructiveHint: tool.destructive === true, idempotentHint: false, openWorldHint: true } : { title: tool.title, readOnlyHint: true, idempotentHint: true, openWorldHint: false }, ...(ui ? { _meta: ui } : {}) }; }), ...cacheable }));
+      case 'tools/list': return (call.modern ? Promise.resolve(false) : coreTasksOn()).then(coreTasks => complete({ tools: tools.filter(tool => apps || !appOnlyTool(tool.name)).map(tool => { const ui = apps ? mcpAppToolMeta(tool.name) : undefined; return { name: tool.name, title: tool.title, ...icons, description: tool.description, inputSchema: tool.inputSchema, ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}), ...(coreTasks && tool.name === 'unfold_hand_off' ? { execution: { taskSupport: 'optional' } } : {}), annotations: tool.readOnly === false ? { title: tool.title, readOnlyHint: false, destructiveHint: tool.destructive === true, idempotentHint: false, openWorldHint: true } : { title: tool.title, readOnlyHint: true, idempotentHint: true, openWorldHint: false }, ...(ui ? { _meta: ui } : {}) }; }), ...cacheable }));
       case 'tools/call': return apps || !appOnlyTool(params?.name) ? callTool(id, params, call, complete) : failure(id, -32602, `Unknown tool ${String(params?.name)}.`);
       case 'resources/list':
         if (!apps && !options.contextResources && !options.skills) return failure(id, -32601, `Method ${method} is not supported.`);
@@ -1096,6 +1118,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     try {
       const output = await calling.run(call, () => tool.run(args, call.modern ? { ...call, inputResponses: params?.inputResponses, requestState: params?.requestState } : params?.task && typeof params.task === 'object' && !Array.isArray(params.task) ? { ...call, task: true } : call));
       if (output instanceof InputRequired) return result(id, { resultType: 'input_required', inputRequests: output.inputRequests, requestState: output.requestState, _meta: { 'io.modelcontextprotocol/serverInfo': serverInfo } });
+      if (output instanceof Pictured) return complete({ content: [{ type: 'text', text: JSON.stringify(output.facts) }, ...(output.png ? [{ type: 'image', data: output.png, mimeType: 'image/png' }] : [])] });
       if (output instanceof TaskCreated) return result(id, call.modern ? { ...output.task, resultType: 'task', _meta: { 'io.modelcontextprotocol/serverInfo': serverInfo } } : { task: coreTask(output.task) });
       return complete({ structuredContent: output, content: [{ type: 'text', text: JSON.stringify(output) }] });
     } catch (error) {

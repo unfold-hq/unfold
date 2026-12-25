@@ -351,7 +351,7 @@ export function flightBoard(rows, { kind }) {
 export function refusedList(refused) {
   if (!refused.length) return '';
   const row = entry => `<li class="fb-refusal"><span class="fb-refusal-head">${entry.href ? `<a class="fb-refusal-ref" href="${escape(entry.href)}" target="_blank" rel="noopener noreferrer">${escape(entry.ref)}</a>` : `<span class="fb-refusal-ref">${escape(entry.ref)}</span>`}<span class="fb-refusal-title">${escape(entry.title)}</span><span class="fb-refusal-meta">${escape([entry.team, entry.waited === null ? '' : `refused ${compactDuration(entry.waited)} ago`].filter(Boolean).join(' · '))}</span></span><span class="fb-refusal-why">${escape(entry.why)}</span></li>`;
-  return `<section class="fb-refusals" id="fb-refused" aria-labelledby="fb-refused-title"><h2 class="fb-overline" id="fb-refused-title">${escape(`Could not start · ${refused.length}`)}</h2><p class="fb-refusals-note">Ploeg queued nothing for these tracker tasks. Fix the task, then assign it again.</p><ul class="fb-refusal-list">${refused.map(row).join('')}</ul></section>`;
+  return `<section class="fb-refusals" id="fb-refused" aria-labelledby="fb-refused-title"><h2 class="fb-overline" id="fb-refused-title">${escape(`Could not start · ${refused.length}`)}</h2><p class="fb-refusals-note">Ploeg queued nothing for these tracker tasks. Fix the task, then take it off the Team and assign it again.</p><ul class="fb-refusal-list">${refused.map(row).join('')}</ul></section>`;
 }
 
 const missingWords = { waiting: 'what waits on you', active: 'what runs and is queued', running: 'running Runs', recent: 'finished Runs', refused: 'refused tasks', summary: 'the 24-hour Team summary' };

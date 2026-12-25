@@ -320,7 +320,7 @@
   margin: 0;
 }
 
-.report-outcome .icon {
+.report-outcome > .icon {
   width: var(--icon-lg);
   height: var(--icon-lg);
   color: var(--success-fg);
@@ -580,6 +580,19 @@
   justify-content: space-between;
   gap: var(--space-2);
   color: var(--text-muted);
+}
+
+.report-claude {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+}
+
+.report-follow > .button {
+  justify-self: start;
+  margin-block: var(--space-1);
 }
 
 .report-acknowledgement {

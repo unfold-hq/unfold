@@ -223,6 +223,15 @@
   overflow-wrap: anywhere;
 }
 
+.project-link-tags {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
 #project-links .button.ghost:not(.icon-only) {
   margin-inline-start: calc(var(--space-2) * -1);
 }

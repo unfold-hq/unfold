@@ -3,6 +3,9 @@ import { isCollection, isMap, isScalar, LineCounter, parseDocument, type Documen
 import { forgeAddressRefusal } from './forge-address.ts';
 import { schemaProblems, type Schema, type SchemaProblem } from './config-schema.ts';
 
+/** A Ploeg Team, and what it may spend. */
+export type InstallationTeam = { name: string; taskBudgetUsd: number; dailyCapUsd: number };
+
 /** The settings file a person writes for a fresh installation, with every default filled in. */
 export type Installation = {
   url: string;
@@ -14,7 +17,8 @@ export type Installation = {
     tokenExchange: { url: string; clientId: string; audience: string; issuer?: string; keysUrl?: string };
   };
   models: { gateway: string; names: string[] };
-  team: { name: string; taskBudgetUsd: number; dailyCapUsd: number };
+  team: InstallationTeam;
+  moreTeams: InstallationTeam[];
   agents: { image: string; runtimeClass: string; storageClass?: string };
   connect: { github: boolean; gitlab?: string; clickup: boolean };
   connectionStore: { kubernetesNamespace?: string; openbao?: { address: string; role: string; authMount: string; kvMount: string; pathPrefix: string } };
@@ -48,6 +52,7 @@ const segments = (pointer: string): string[] => pointer.split('/').slice(1).map(
 const dotted = (pointer: string): string => segments(pointer).reduce((path, part) => /^[0-9]+$/.test(part) ? `${path}[${part}]` : path ? `${path}.${part}` : part, '');
 
 function withDefaults(schema: Schema, value: unknown): unknown {
+  if (Array.isArray(value) && plainObject(schema.items)) return value.map(item => withDefaults(schema.items as Schema, item));
   if (!plainObject(value) || !plainObject(schema.properties)) return value;
   const filled: Record<string, unknown> = { ...value };
   for (const [key, property] of Object.entries(schema.properties as Record<string, Schema>)) {
@@ -89,7 +94,8 @@ function contradictions(settings: Record<string, unknown>): SchemaProblem[] {
   const found: SchemaProblem[] = [];
   const add = (path: string, message: string) => { found.push({ path, message }); };
   const connect = plainObject(settings.connect) ? settings.connect : undefined;
-  const team = plainObject(settings.team) ? settings.team : {};
+  const teams = [{ at: 'team', team: settings.team }, ...(Array.isArray(settings.moreTeams) ? settings.moreTeams : []).map((team: unknown, index) => ({ at: `moreTeams/${index}`, team }))]
+    .flatMap(({ at, team }) => plainObject(team) ? [{ at, team }] : []);
   const store = plainObject(settings.connectionStore) ? settings.connectionStore : {};
 
   for (const path of ['url', 'webhookUrl', 'signIn.issuer', 'signIn.tokenExchange.url', 'signIn.tokenExchange.issuer', 'signIn.tokenExchange.keysUrl', 'models.gateway', 'connect.gitlab', 'connectionStore.openbao.address']) {
@@ -110,7 +116,10 @@ function contradictions(settings: Record<string, unknown>): SchemaProblem[] {
   if (authentik && plainObject(settings.signIn) && plainObject(settings.signIn.tokenExchange) && settings.signIn.tokenExchange.issuer === undefined) add('/signIn/tokenExchange/issuer', `is required with authentik, which never gives the exchanged token the issuer of the sign-in: name ${authentik[1]}/ when the provider of the exchanged token uses the global issuer, or ${authentik[1]}/application/o/<its slug>/ when it has its own`);
 
   if (connect && connect.github !== true && connect.gitlab === undefined) add('/connect', 'must allow a forge: set github to true, or gitlab to its address');
-  if (typeof team.taskBudgetUsd === 'number' && typeof team.dailyCapUsd === 'number' && team.taskBudgetUsd > team.dailyCapUsd) add('/team/taskBudgetUsd', `must not be above team.dailyCapUsd (${team.dailyCapUsd}), or Ploeg would never start a task`);
+  for (const [index, { at, team }] of teams.entries()) {
+    if (typeof team.taskBudgetUsd === 'number' && typeof team.dailyCapUsd === 'number' && team.taskBudgetUsd > team.dailyCapUsd) add(`/${at}/taskBudgetUsd`, `must not be above ${dotted(`/${at}/dailyCapUsd`)} (${team.dailyCapUsd}), or Ploeg would never start a task`);
+    if (team.name !== undefined && teams.findIndex(({ team: { name } }) => name === team.name) < index) add(`/${at}/name`, `must be another name than ${team.name}, which an earlier Team has`);
+  }
   if (Object.keys(store).length !== 1) add('/connectionStore', 'must name one store: kubernetesNamespace or openbao');
   if (store.kubernetesNamespace === workspaceNamespace) add('/connectionStore/kubernetesNamespace', `must not be ${workspaceNamespace}: agent code runs there`);
   return found;

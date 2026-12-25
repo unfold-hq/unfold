@@ -359,6 +359,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0077](../../apps/unfold/docs/adrs/0077-one-settings-file-becomes-the-helm-values-of-a-fresh-installation.md) | One settings file becomes the Helm values of a fresh installation | 2026-12-24 | unknown | — |
 | Unfold | [0078](../../apps/unfold/docs/adrs/0078-the-work-item-page-opens-with-one-row-of-timed-steps.md) | The Work Item page opens with one row of timed steps | 2026-12-24 | unknown | — |
 | Unfold | [0079](../../apps/unfold/docs/adrs/0079-the-chart-refuses-a-value-it-does-not-have.md) | The chart refuses a value it does not have | 2026-12-24 | unknown | — |
+| Unfold | [0080](../../apps/unfold/docs/adrs/0080-the-plane-flies-as-high-as-a-run-is-on-course-and-the-flight-stays.md) | The plane flies as high as a Run is on course, and the flight stays | 2026-12-25 | unknown | — |
 
 ## Other statuses
 

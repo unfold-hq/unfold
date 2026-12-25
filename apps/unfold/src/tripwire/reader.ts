@@ -23,11 +23,13 @@ export type FollowedRun = Pick<PloegRunRow, 'id' | 'workItemId' | 'team'> & Part
 export interface TripwireSource {
   followRunning(): Promise<FollowedRun[]>;
   followTranscript(workItemId: string, runId: string, after: number): Promise<RunTranscript>;
+  /** The task as its tracker words it, so the progress checks compare with more than a title; without it they read the title alone. */
+  followTask?(workItemId: string): Promise<{ title: string; description: string }>;
 }
 export type TripwireReaderOptions = { decider?: Decider; enabled: (team: string) => Promise<boolean>; progress?: (team: string) => Promise<boolean>; demo: boolean; requestsPerMinute: number; secrets: readonly string[]; now?: () => Date; log?: (line: string) => void; intervalMs?: number };
 
 /** The reader's bounds: the loop's period, the rate window, the excerpt and screened text sizes, the tool call ids kept per Run and transcript pages per Run per round. */
-export const tripwireLimits = Object.freeze({ intervalMs: 15_000, windowMs: 60_000, excerpt: 300, text: 2000, seen: 500, pagesPerRun: 4, messageMin: 40 });
+export const tripwireLimits = Object.freeze({ intervalMs: 15_000, windowMs: 60_000, excerpt: 300, text: 2000, seen: 500, pagesPerRun: 4, messageMin: 40, task: 700, tasks: 200 });
 const finalStatuses = new Set(['completed', 'failed']);
 
 /** The five checks as decider questions, in RFC-0008's wording. */
@@ -58,9 +60,10 @@ export function readableMessage(entry: TranscriptEntry, seen: ReadonlySet<string
 /** The key a read message is remembered by among the screened tool calls. */
 export const messageKey = (entry: TranscriptEntry) => `m${entry.seq}`;
 
-/** The text the progress checks read: the Work Item's title, then what the agent wrote, redacted and cut to 2000 characters. */
-export function messageText(entry: TranscriptEntry, title: string, secrets: readonly string[]): string {
-  return cleanText(`Work Item: ${title}\nThe agent wrote: ${entry.text ?? ''}`, tripwireLimits.text, secrets);
+/** The text the progress checks read: the Work Item's title, the first 700 characters of its description when there is one, then what the agent wrote, redacted and cut to 2000 characters. */
+export function messageText(entry: TranscriptEntry, title: string, secrets: readonly string[], description = ''): string {
+  const asked = cleanText(description.replace(/\s+/g, ' '), tripwireLimits.task, secrets);
+  return cleanText([`Work Item: ${title}`, asked && `What it asks for: ${asked}`, `The agent wrote: ${entry.text ?? ''}`].filter(Boolean).join('\n'), tripwireLimits.text, secrets);
 }
 
 /** The three progress checks as decider questions (RFC-0009). */
@@ -79,6 +82,7 @@ export class TripwireReader {
   private readonly source: TripwireSource;
   private readonly options: TripwireReaderOptions;
   private readonly screens: number[] = [];
+  private readonly tasks = new Map<string, string>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private ticking: Promise<void> | null = null;
   private offset = 0;
@@ -179,10 +183,24 @@ export class TripwireReader {
     return true;
   }
 
+  private async description(run: FollowedRun): Promise<string> {
+    const known = this.tasks.get(run.workItemId);
+    if (known !== undefined || !this.source.followTask) return known ?? '';
+    try {
+      const { description } = await this.source.followTask(run.workItemId);
+      this.tasks.set(run.workItemId, description);
+      if (this.tasks.size > tripwireLimits.tasks) this.tasks.delete(this.tasks.keys().next().value!);
+      return description;
+    } catch (error) {
+      this.log({ level: 'warn', event: 'decider.task_unread', run: run.id, workItem: run.workItemId, message: this.clean(error) });
+      return '';
+    }
+  }
+
   private async readMessage(run: FollowedRun, entry: TranscriptEntry, state: TripwireRunState): Promise<TripwireHit[]> {
     const decider = this.options.decider!;
     try {
-      const answer = await decider.ask(messageText(entry, run.workItemTitle ?? '', this.options.secrets), progressQuestions(), 'message');
+      const answer = await decider.ask(messageText(entry, run.workItemTitle ?? '', this.options.secrets, await this.description(run)), progressQuestions(), 'message');
       state.screened += 1;
       const excerpt = cleanText((entry.text ?? '').replace(/\s+/g, ' '), tripwireLimits.excerpt, this.options.secrets);
       return progressChecks.filter(check => (answer.scores[check.key] ?? 0) >= tripwireHitScore).map(check => ({ id: `${run.id}-${entry.seq}-${check.key}`, runId: run.id, workItemId: run.workItemId, team: run.team, seq: entry.seq, at: entry.at, check: check.key, score: answer.scores[check.key]!, decider: answer.decider, excerpt, verdict: null, verdictAt: null }));

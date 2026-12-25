@@ -4,6 +4,7 @@
  */
 export const storyFiles = {
   'flight-path': () => import('./flight-path.stories.js'),
+  course: () => import('./course.stories.js'),
   instruments: () => import('./instruments.stories.js'),
   answers: () => import('./answers.stories.js'),
   'fold-strip': () => import('./fold-strip.stories.js'),

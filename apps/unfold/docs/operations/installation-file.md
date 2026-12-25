@@ -102,6 +102,16 @@ The Ploeg Team that does the work, and what it may spend.
 | `team.taskBudgetUsd` | number, 0.01–10000 | `5` | Most one task may spend on models, in US dollars. |
 | `team.dailyCapUsd` | number, 0.01–100000 | `20` | Most the Team may spend per day (UTC), in US dollars. Ploeg starts nothing over it. |
 
+### `moreTeams`
+
+Other Teams, each with workers, a budget per task and a cap per day of its own. Add its keys to the Secret ploeg-worker-bootstrap before the upgrade. Default: `[]`.
+
+| Setting | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `moreTeams[].name` | string | required | Name of the Team. |
+| `moreTeams[].taskBudgetUsd` | number, 0.01–10000 | `5` | Most one task may spend on models, in US dollars. |
+| `moreTeams[].dailyCapUsd` | number, 0.01–100000 | `20` | Most the Team may spend per day (UTC), in US dollars. Ploeg starts nothing over it. |
+
 ### `agents`
 
 Where agent code runs. Required.
