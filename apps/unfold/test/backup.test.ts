@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { ObjectStore } from '../src/audit/object-store.ts';
 import { Store } from '../src/store.ts';
 import { requireRoom } from '../src/backup/copy.ts';
@@ -188,6 +188,11 @@ test('a bucket that gives no answer is named with its address, and so is one who
   await assert.rejects(failing(lost('ECONNREFUSED')).objects('unfold/'), { message: 'the bucket at s3.example.com does not answer (ECONNREFUSED)' });
   await assert.rejects(failing(new DOMException('The operation was aborted due to timeout', 'TimeoutError')).objects('unfold/'), { message: 'the bucket at s3.example.com does not answer (timeout)' });
   await assert.rejects(failing(lost('DEPTH_ZERO_SELF_SIGNED_CERT')).objects('unfold/'), { message: 'Unfold does not trust the certificate of the bucket at s3.example.com (DEPTH_ZERO_SELF_SIGNED_CERT)' });
+  const file = join(mkdtempSync(join(tmpdir(), 'unfold-refused-')), 'archive');
+  writeFileSync(file, 'a backup');
+  await assert.rejects(failing(lost('EPIPE')).putFile('unfold/a', file, { bytes: 8, sha256: '0' }), { message: 'the bucket at s3.example.com closed the connection before it had the whole file (EPIPE), which buckets do when the key pair may not write there' });
+  await assert.rejects(failing(lost('ENOTFOUND')).putFile('unfold/a', file, { bytes: 8, sha256: '0' }), { message: 'the bucket at s3.example.com does not answer (ENOTFOUND)' });
+  rmSync(dirname(file), { recursive: true });
 });
 
 test('a failed try waits half an hour, and an intact database makes one backup at a time', async t => {

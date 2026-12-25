@@ -17,11 +17,21 @@ const answerMs = 15_000;
 const transferMs = 30 * 60_000;
 const errorCode = (text: string) => { const code = /<Code>([^<]{1,100})<\/Code>/.exec(text)?.[1]; return code ? ` ${code}` : ''; };
 
+function failureCode(error: unknown): string {
+  const { name, code, cause } = error as { name?: string; code?: string; cause?: { code?: string } };
+  return String(cause?.code ?? (name === 'TimeoutError' ? 'timeout' : code ?? name));
+}
+
 /** Why a bucket gave no answer at all, by the code of the failed connection. */
 function noAnswer(host: string, error: unknown): string {
-  const { name, code, cause } = error as { name?: string; code?: string; cause?: { code?: string } };
-  const reason = cause?.code ?? (name === 'TimeoutError' ? 'timeout' : code ?? name);
-  return /CERT|SIGNATURE/.test(String(reason)) ? `Unfold does not trust the certificate of the bucket at ${host} (${reason})` : `the bucket at ${host} does not answer (${reason})`;
+  const reason = failureCode(error);
+  return /CERT|SIGNATURE/.test(reason) ? `Unfold does not trust the certificate of the bucket at ${host} (${reason})` : `the bucket at ${host} does not answer (${reason})`;
+}
+
+/** Why a bucket did not take a file. One that refuses a large file often closes the connection while the file is still on its way, so the refusal itself never arrives. */
+function notTaken(host: string, error: unknown): string {
+  const reason = failureCode(error);
+  return ['EPIPE', 'ECONNRESET', 'UND_ERR_SOCKET'].includes(reason) ? `the bucket at ${host} closed the connection before it had the whole file (${reason}), which buckets do when the key pair may not write there` : noAnswer(host, error);
 }
 
 const emptyHash = createHash('sha256').update('').digest('hex');
@@ -74,9 +84,9 @@ export class ObjectStore {
     return base;
   }
 
-  private async ask(url: URL, init: RequestInit): Promise<Response> {
+  private async ask(url: URL, init: RequestInit, why = noAnswer): Promise<Response> {
     try { return await this.fetcher(url, init); }
-    catch (error) { throw new Error(noAnswer(url.host, error), { cause: error }); }
+    catch (error) { throw new Error(why(url.host, error), { cause: error }); }
   }
 
   private async send(method: string, url: URL, body?: string, extra: Record<string, string> = {}): Promise<Response> {
@@ -101,7 +111,7 @@ export class ObjectStore {
   async putFile(key: string, path: string, file: { bytes: number; sha256: string }): Promise<void> {
     const url = this.objectUrl(key);
     const headers = signS3Request({ method: 'PUT', url, headers: { 'content-type': 'application/octet-stream' }, payloadHash: file.sha256, region: this.settings.region, accessKeyId: this.settings.accessKeyId, secretAccessKey: this.settings.secretAccessKey, at: this.now() });
-    const response = await this.ask(url, { method: 'PUT', headers: { ...headers, 'content-length': String(file.bytes) }, body: Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>, duplex: 'half', signal: AbortSignal.timeout(transferMs) } as RequestInit);
+    const response = await this.ask(url, { method: 'PUT', headers: { ...headers, 'content-length': String(file.bytes) }, body: Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>, duplex: 'half', signal: AbortSignal.timeout(transferMs) } as RequestInit, notTaken);
     const text = await response.text();
     if (!response.ok) throw new Error(`the bucket answered PUT with HTTP ${response.status}${errorCode(text)}`);
   }
