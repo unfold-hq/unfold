@@ -520,7 +520,7 @@ paths:
       tags: [Workbench]
       operationId: getStatus
       summary: 'The Status page'
-      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `ploegContract`, `personProof` and `residency` when they apply. `detail` and other administrator-only fields are left out for other roles.'
+      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `ploegContract`, `personProof` and `residency` when they apply. `detail` and other administrator-only fields are left out for other roles.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -534,6 +534,17 @@ paths:
                   overall: { type: string, enum: [operational, degraded, down] }
                   checks: { type: array, items: { type: object } }
                   tickets: { type: object }
+                  brokenConnections:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, name, role, accounts, href]
+                      properties:
+                        kind: { type: string }
+                        name: { type: string }
+                        role: { type: string, enum: [code, tasks] }
+                        accounts: { type: array, items: { type: string } }
+                        href: { type: [string, 'null'] }
                   waiting: { type: array, items: { type: object } }
                   failures: { type: object }
                   notes: { type: array, items: { $ref: '#/components/schemas/StatusNote' } }
@@ -1972,6 +1983,42 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/client-projects/{clientProjectId}/update:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: getClientProjectUpdate
+      summary: 'What there is to tell a client or a colleague about a project'
+      description: 'The work finished in the last `days` and what waits, stands still, is being checked or is in progress now, in everyday words. No price, repository or link. 400 `project_update_days` for another period; 404 `project_update_unseen` when the work is done by Teams the person is not in.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 31, default: 7 } }
+      responses:
+        '200':
+          description: '`{name, days, since, until, done, asked, stopped, review, working, truncated, unread}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, days, since, until, done, asked, stopped, review, working, truncated, unread]
+                properties:
+                  name: { type: string }
+                  days: { type: integer }
+                  since: { type: string, format: date-time }
+                  until: { type: string, format: date-time }
+                  done: { type: array, items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
+                  asked: { type: array, items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
+                  stopped: { type: array, items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
+                  review: { type: array, items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
+                  working: { type: array, items: { $ref: '#/components/schemas/ProjectUpdateEntry' } }
+                  truncated: { type: boolean, description: 'Only the newest 60 Work Items of the project were read.' }
+                  unread: { type: integer, minimum: 0, description: 'Work Items of the project the person may not see, or Ploeg did not answer for.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
   /api/client-projects/{clientProjectId}/links:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
@@ -10154,6 +10201,13 @@ components:
       type: object
       required: [project]
       properties: { project: { $ref: '#/components/schemas/ClientProject' } }
+    ProjectUpdateEntry:
+      type: object
+      required: [id, title, note]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        note: { type: string, description: 'What a person outside the team needs to know about it, or empty.' }
     ClientProjectChange:
       type: object
       required: [project, problem]

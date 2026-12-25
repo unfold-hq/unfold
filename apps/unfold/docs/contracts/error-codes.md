@@ -405,6 +405,8 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `project_not_found` | 404 | There is no such project, or it is outside what your account may see. | Reload Projects to see the projects there are. |
 | `project_name_taken` | 409 | There is already a project with this name. | Choose another name, or use the project that is there. |
 | `project_changed` | 409 | A colleague changed the project after you opened it, so Unfold did not go ahead with what you no longer saw. | Reload the project, read what changed, then do it again. |
+| `project_update_days` | 400 | The period of an update is not a whole number of days Unfold looks back over. | Choose a period of 1 to 31 days. |
+| `project_update_unseen` | 404 | The work of this project is done by Teams you are not in, so there is nothing to tell about it. | Ask an administrator to add you to the Team of the project. |
 | `project_own_work` | 409 | Own work is where everything without a Client belongs, so it keeps its name and cannot be removed. | Add a project of its own for this work instead. |
 | `project_in_use` | 409 | Task sources or repositories still belong to the project, so it cannot be removed. | Remove those task sources and repositories first, then remove the project. |
 | `project_tenant` | 409 | Repositories and Lists added from the screen belong to the installation's own Tenant, and the project belongs to another one. | Ask the person who installed Unfold to add them to that Tenant in the configuration. |

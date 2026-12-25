@@ -1,6 +1,8 @@
 import { plainRedactedText } from '../redaction.ts';
 import { findTaskProvider } from '../task-providers/index.ts';
 import { taskMention } from '../tracker-display.ts';
+import { brokenConnectionWords } from '../../public/core/connection-words.js';
+import type { BrokenConnection } from '../broken-connections.ts';
 
 /** What can notify a person. */
 export const triggerIds = ['needs_you', 'question', 'off_course', 'review', 'sign_off', 'budget'] as const;
@@ -11,7 +13,7 @@ export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string }
 
 /** Every trigger, in the order the Notifications page lists them. */
 export const triggers: readonly TriggerSpec[] = [
-  { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale' },
+  { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale, and for administrators a forge or tracker connection that stopped working' },
   { id: 'question', label: 'A question or tool permission waits for you', detectedFrom: 'work_item.needs_human after a Shift closed question_for_person or with a question from Ploeg\'s check before the first Run, and a pending tool-permission request in your own agent session' },
   { id: 'off_course', label: 'A running agent goes off course', detectedFrom: 'the course of every running Run, which Unfold reads once a minute while runs.course-alerts is on for its Team' },
   { id: 'review', label: 'A pull request is ready for review', detectedFrom: 'Ploeg audit action work_item.awaiting_review' },
@@ -35,10 +37,10 @@ export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: 
  * route without its `#` that shows the decision the notice is about; `url` is that route under the configured base URL,
  * or null without one. A notice queued before `route` existed has none. `about` is `handed_off` when the notice goes
  * to the person who handed the Work Item off, under their "work I handed off" choice instead of the trigger.
- * `workItemId` names the Work Item whose state the notice is about, for a notice that is only true while it waits, and
- * `runId` the Run, for one that is only true while that Run is off course.
+ * `workItemId` names the Work Item whose state the notice is about, `runId` the Run that is off course, and `connection`
+ * the forge or tracker that stopped working, for a notice that is only true while it waits.
  */
-export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off'; task?: NoticeTask; workItemId?: string; runId?: string };
+export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off'; task?: NoticeTask; workItemId?: string; runId?: string; connection?: string };
 
 /** The tracker task a Work Item came from, as a notice carries it: how to name it (`ClickUp #86c0abc12`), the label of its link (`Open in ClickUp`) and its web address. */
 export type NoticeTask = { mention: string; label: string; url: string | null };
@@ -133,6 +135,12 @@ export function permissionMessage(sessionId: string, baseUrl?: string, requestId
     trigger: 'question', title: 'A tool permission waits for you', body: 'Your agent session asks before it runs a tool.', ...routed(baseUrl, linkedSessionRoute(sessionId)), tag: `permission-${sessionId}`,
     ...(requestId ? { subject: { kind: 'permission' as const, sessionId, requestId } } : {}),
   };
+}
+
+/** The notice to an administrator that a forge or tracker stopped working, with a link to the page that repairs it. */
+export function brokenConnectionMessage(broken: BrokenConnection, baseUrl?: string): NotificationMessage {
+  const { title, consequence } = brokenConnectionWords(broken);
+  return { trigger: 'needs_you', title: noticeTitle(title), body: consequence, ...routed(baseUrl, (broken.href ?? '#settings/connections').replace(/^#/, '')), tag: `connection-${broken.kind}`, connection: broken.kind };
 }
 
 /** The test notice a person sends themselves from the Notifications page. */

@@ -9,6 +9,10 @@
   min-width: 0;
 }
 
+.now-broken-connections > .callout {
+  margin-block-end: var(--space-4);
+}
+
 .now-push-offer {
   margin-block-end: var(--space-4);
 }

@@ -19,6 +19,7 @@ The page shows the four moments that ask something of a person already ticked fo
 | Trigger | When | Who is told |
 | --- | --- | --- |
 | A Work Item needs you | Ploeg records `work_item.needs_human` or `work_item.stale` | Everyone who can read the Team and reaches the Work Item's owner |
+| The same choice, for administrators: a connection broke | A forge or tracker connected from the screen needs a repair, such as a token the forge no longer accepts or a secret that is gone. Unfold asks Ploeg at most once a minute | Administrators who chose **A Work Item needs you**, once per break; again only when it breaks after a repair |
 | A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`, or with a question Ploeg asks before the first Run (its reason starts with `premise check:`); or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
 | A running agent goes off course | Unfold's own look at a running Run finds something a person should correct ([off-course alerts](live.md#off-course-alerts)): one notice per Run, and one more when it crosses a tripwire | Readers of the Work Item |
 | A pull request is ready for review | `work_item.awaiting_review` | Readers of the Work Item |
@@ -52,7 +53,7 @@ The person's own view of what they handed off is the **Handed off by you** card 
 * A send that fails with a network error, 408, 429 or 5xx is retried after 30 seconds, 2 minutes, 10 minutes, 30 minutes, 2 hours and 6 hours, or later when the receiver sends `Retry-After`. Any other 4xx is final. A notice older than 24 hours is given up.
 * When a push service answers 404 or 410, the subscription has expired: Unfold deletes it and drops its waiting notices.
 * Quiet hours hold a notice until they end, in the person's time zone. Changing them or turning them off counts at once, also for the notices they hold. The test notice ignores them.
-* A notice that waited for a minute or more, for quiet hours or for a retry, is checked once more before it goes out. When the Work Item no longer waits for that (its pull request was merged, its question answered) or the tool prompt was answered, or the agent is back on course or done, Unfold drops the notice, and the page shows **Handled before it was sent**. Of several notices about one Work Item only the newest is sent. When Ploeg does not answer, Unfold sends the notice.
+* A notice that waited for a minute or more, for quiet hours or for a retry, is checked once more before it goes out. When the Work Item no longer waits for that (its pull request was merged, its question answered) or the tool prompt was answered, the agent is back on course or done, or the connection was repaired, Unfold drops the notice, and the page shows **Handled before it was sent**. Of several notices about one Work Item only the newest is sent. When Ploeg does not answer, Unfold sends the notice.
 * When more than two notices of one night still wait, the person gets one message instead: how many of each, then the first five, those that stopped agents on top. It opens **Now**, which lists them all.
 
 ### What interrupts
@@ -148,6 +149,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 | --- | --- |
 | A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
+| A connection broke | The page that repairs it, such as `#settings/connections/gitlab` |
 | The summary after quiet hours | `#now`, everything that waits |
 | The test notice | `#settings/notifications` |
 

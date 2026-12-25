@@ -8,6 +8,8 @@ import { plural } from '../core/format.js';
 import { shell } from '../shell.js';
 import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
 import { live } from '../core/live.js';
+import { brokenConnectionsMarkup } from '../core/broken-connection.js';
+import { onStatusSignal } from '../core/status-signal.js';
 import { nowPace, restingPace } from '../core/pace.js';
 import { prefs } from '../core/prefs.js';
 import { applyNowCounts } from '../core/counts.js';
@@ -212,7 +214,7 @@ function renderNow() {
     : nowMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
-  renderHtml(shell(`${pushOfferMarkup(offerKind(), { busy: offer.busy })}${content}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${startWorkButton()}` }));
+  renderHtml(shell(`${pushOfferMarkup(offerKind(), { busy: offer.busy })}${state.brokenConnections.length ? `<div class="now-broken-connections">${brokenConnectionsMarkup(state.brokenConnections)}</div>` : ''}${content}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${startWorkButton()}` }));
   restoreFocus(keep);
 }
 
@@ -272,6 +274,8 @@ async function loadHanded(fresh) {
   catch { if (!view.handed) view.handed = { handoffs: [] }; }
   if (onNow() && view.data) renderNow();
 }
+
+onStatusSignal(() => { if (onNow()) renderNow(); });
 
 if (globalThis.window) window.addEventListener(permissionsChangedEvent, () => { if (onNow()) void loadLinked(); });
 

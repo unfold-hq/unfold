@@ -12,7 +12,8 @@ import { defaultBudgetThresholds, type NotificationSettings } from './settings.t
 import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
-import { handedOffMessage, offCourseMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, workItemMessage, type NotificationMessage, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import type { ConnectionHealth } from '../broken-connections.ts';
+import { brokenConnectionMessage, handedOffMessage, offCourseMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, workItemMessage, type NotificationMessage, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
 export { NotifyError };
 
@@ -31,6 +32,7 @@ const publicPrefix = '/api/notifications/channels/';
 const permissionCursor = 'linked-permissions';
 const signOffCursor = 'client-sign-offs';
 const offCourseCursor = 'course-alerts';
+const brokenConnectionsCursor = 'broken-connections';
 const movedOn = new Set(['run.finished', 'work_item.approved', 'work_item.handed_off', 'work_item.done']);
 
 /** What the notifier needs from Ploeg's operator API, in the consumer's scope. */
@@ -59,6 +61,8 @@ export type NotificationsOptions = {
   /** Whether a person reads no Team at all, so no Work Item can reach them. */
   readsNoTeam?: (user: User) => boolean;
   ploeg?: NotifyPloeg;
+  /** Who may repair a connection, and how every connection fares now, read as that person. */
+  connections?: { manages(user: User): boolean; read(user: User): Promise<ConnectionHealth> };
   baseUrl?: string;
   demo?: boolean;
   /** Channels to register instead of ntfy, Web Push, Slack and Microsoft Teams from `settings`. */
@@ -147,6 +151,7 @@ export class Notifications {
     await this.collectPermissions();
     await this.collectSignOffs();
     await this.collectOffCourse();
+    await this.collectBrokenConnections();
     await this.followPloeg();
   }
 
@@ -358,10 +363,31 @@ export class Notifications {
     return this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND rowid<? LIMIT 1').get(runId, rowid) !== undefined;
   }
 
-  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, or the Run is still off course. What cannot be read counts as so. */
-  private async stillTrue({ trigger, workItemId, runId, subject }: NotificationMessage): Promise<boolean> {
+  /** Since when each broken connection has been broken, by its kind, as the last read found it. */
+  private brokenSince(): Record<string, string> { return JSON.parse(this.store.cursor(brokenConnectionsCursor) ?? '{}'); }
+
+  /**
+   * Queues one `needs_you` notice per break to each administrator who chose that trigger, for every forge or tracker
+   * that stopped working. A connection that breaks again after a repair notifies again; one Ploeg did not answer for
+   * counts as neither broken nor repaired.
+   */
+  async collectBrokenConnections(): Promise<number> {
+    const connections = this.options.connections;
+    if (!connections) return 0;
+    const administrators = await this.recipients('needs_you', user => connections.manages(user));
+    if (!administrators.length) return 0;
+    const { broken, unread } = await connections.read(administrators[0].user);
+    const known = this.brokenSince();
+    const since = Object.fromEntries([...unread.filter(kind => known[kind]), ...broken.map(entry => entry.kind)].map(kind => [kind, known[kind] ?? this.now()]));
+    this.store.setCursor(brokenConnectionsCursor, JSON.stringify(since), this.now());
+    return broken.reduce((queued, entry) => queued + this.queue(administrators, `connection:${entry.kind}:${since[entry.kind]}`, brokenConnectionMessage(entry, this.options.baseUrl)), 0);
+  }
+
+  /** Whether what a notice says is still so: the Work Item still waits, the tool permission is still open, the Run is still off course, or the connection is still broken. What cannot be read counts as so. */
+  private async stillTrue({ trigger, workItemId, runId, subject, connection }: NotificationMessage): Promise<boolean> {
     if (runId) return !this.store.hasTable('course_alerts') || this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND ended_at IS NULL LIMIT 1').get(runId) !== undefined;
     if (subject?.kind === 'permission') return !this.store.hasTable('linked_session_permissions') || (this.store.db.prepare('SELECT state FROM linked_session_permissions WHERE id=?').get(subject.requestId) as { state: string } | undefined)?.state === 'pending';
+    if (connection) return connection in this.brokenSince();
     const states = waitingStates[trigger];
     if (!workItemId || !states || !this.options.ploeg) return true;
     const state = await this.options.ploeg.workItemFacts(workItemId, true).then(facts => facts.workItem.state, () => undefined);
