@@ -158,13 +158,16 @@ export function disagreementsMarkup(detail) {
   return ui.card({ id: 'work-disagreements', region: true, title: onlyShadow ? 'Only the shadow reviewer has a verdict' : 'Reviewers disagree', icon: 'eye', tone: 'attention', level: 3, body });
 }
 
+const letGo = entry => entry.answer?.status === 'disagree' && entry.approvedRound !== null;
+
 function findingLine(entry) {
-  const tone = entry.answer ? entry.answer.meta.tone : entry.unanswered ? 'danger' : 'neutral';
-  const glyph = entry.answer ? entry.answer.meta.glyph : entry.unanswered ? 'x-circle' : 'circle-dashed';
+  const tone = letGo(entry) ? 'neutral' : entry.answer ? entry.answer.meta.tone : entry.unanswered ? 'danger' : 'neutral';
+  const glyph = letGo(entry) ? 'check-circle' : entry.answer ? entry.answer.meta.glyph : entry.unanswered ? 'x-circle' : 'circle-dashed';
   const status = entry.answer ? `${entry.answer.meta.label}${entry.answer.role ? ` · ${entry.answer.role}${entry.answer.round ? `, Round ${entry.answer.round}` : ''}` : ''}` : entry.unanswered ? 'Not answered' : entry.shadow ? 'Recorded only' : 'Waiting for the writer';
   const facts = [entry.severity?.label, entry.place, `${entry.role || 'reviewer'}${entry.lastRaisedRound ? `, Round ${entry.lastRaisedRound}` : ''}`].filter(Boolean).join(' · ');
   const reason = entry.answer?.reason ? `<p data-private>${escape(entry.answer.reason)}</p>` : '';
-  return `<li class="work-check" data-tone="${tone}"><span class="work-check-icon" aria-hidden="true">${icon(glyph)}</span><div class="work-check-main"><p class="work-check-title" data-private>${escape(clip(entry.title, 300))}</p><p class="meta">${escape(`${status} · ${facts}`)}</p>${reason}</div></li>`;
+  const settled = letGo(entry) ? `<p class="meta">${escape(`The reviewer approved after this answer, in Round ${entry.approvedRound}.`)}</p>` : '';
+  return `<li class="work-check" data-tone="${tone}"><span class="work-check-icon" aria-hidden="true">${icon(glyph)}</span><div class="work-check-main"><p class="work-check-title" data-private>${escape(clip(entry.title, 300))}</p><p class="meta">${escape(`${status} · ${facts}`)}</p>${reason}${settled}</div></li>`;
 }
 
 /**
