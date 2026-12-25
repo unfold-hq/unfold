@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildHash, parseHash, redirect } from '../public/core/route.js';
+import { buildHash, keepInAddress, parseHash, redirect } from '../public/core/route.js';
 import { createRegistry, findRoute } from '../public/core/registry.js';
 import { views } from '../public/views/index.js';
 
@@ -52,3 +52,14 @@ test('a Run link carries the Work Item and the Run id, and an old Ploeg Work Ite
   assert.equal(redirect('#work/105?run=14'), null, 'a Run link needs no redirect');
 });
 
+
+test('a page keeps its filters in the address, but never pulls back someone who already followed a link elsewhere', () => {
+  const written = hash => {
+    const shown = [];
+    keepInAddress('work/101', { lane: 'needs_human', team: '' }, { location: { hash }, history: { replaceState: (state, unused, url) => shown.push(url) } });
+    return shown;
+  };
+  assert.deepEqual(written('#work/101'), ['#work/101?lane=needs_human']);
+  assert.deepEqual(written('#work/101?answer=open'), ['#work/101?lane=needs_human']);
+  for (const elsewhere of ['#projects', '#work', '#work/1012', '']) assert.deepEqual(written(elsewhere), [], elsewhere);
+});

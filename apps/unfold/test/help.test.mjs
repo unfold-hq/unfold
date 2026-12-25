@@ -4,7 +4,7 @@ import { answeredGuides, guidesMarkup, helpAnswer, helpBody, helpFacts, searchGu
 import { guideGroups, findGuide } from '../public/core/guides.js';
 import { setTrackers } from '../public/core/tracker-registry.js';
 
-const context = (extra = {}) => ({ demo: false, admin: true, acts: true, starts: true, hasTasks: true, readsReports: true, tracker: 'Linear', handOver: 'button', ...extra });
+const context = (extra = {}) => ({ demo: false, acts: true, starts: true, hasTasks: true, readsReports: true, tracker: 'Linear', handOver: 'button', ...extra });
 const entry = (id, state, extra = {}) => ({ id: String(id), title: `Task ${id}`, state, updatedAt: '2026-12-25T00:00:00Z', ...extra });
 const nowData = (extra = {}) => ({
   demo: false,
@@ -49,7 +49,7 @@ test('the first question is the one this moment raises', () => {
 });
 
 test('Help never offers a question the person cannot act on, and never more than three at a time', () => {
-  const viewer = context({ acts: false, admin: false, starts: false });
+  const viewer = context({ acts: false, starts: false });
   for (const path of ['now', 'tasks', 'work/1', 'work/2', 'work/3', 'proposed', 'projects', 'nowhere']) {
     const offered = suggestGuides(path, facts({ path }), viewer);
     assert(offered.length > 0 && offered.length <= 3, path);

@@ -1,6 +1,6 @@
 import { guidesFor } from '../../public/core/guides.js';
 
-const demoOperator = { demo: true, admin: true, acts: true, starts: true, hasTasks: true, readsReports: true, tracker: '', handOver: 'button' };
+const demoOperator = { demo: true, acts: true, starts: true, hasTasks: true, readsReports: true, tracker: '', handOver: 'button' };
 
 /** Help: the panel beside a page with that page's own questions, a search in English and Dutch, a question without an answer that becomes a report, an answer that presses the button on the page, the person's own tasks to start with, the step that is left while no agent did anything yet, the page with every question, every step of every walk finding what it points at in the demo and keeping it clear of the panel, the walk surviving a reload and closing with Escape, the practice round caught and not caught, on a phone too, and the one offer to somebody whose first page is a Work Item. */
 export async function run({ page, app, assert, screenshot }) {

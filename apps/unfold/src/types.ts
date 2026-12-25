@@ -21,8 +21,12 @@ import type { NotificationSettings } from './notify/settings.ts';
 export type SessionStatus = 'queued' | 'running' | 'waiting_input' | 'exporting' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 export type RunStatus = 'queued' | 'running' | 'waiting_input' | 'completed' | 'failed' | 'cancelled' | 'paused';
 export type UserRole = 'admin' | 'operator' | 'viewer';
-/** A signed-in person. `memberships` are the Tenant and Client memberships they hold, checked while `tenancy.enforce` is on (system ADR-0017). */
-export type User = { id: string; name: string; role: UserRole; memberships?: Membership[] };
+/**
+ * A signed-in person. `memberships` are the Tenant and Client memberships they hold, checked while `tenancy.enforce`
+ * is on (system ADR-0017). `maintains` holds the repositories, by their repository key, that this person was shown to
+ * maintain on the forge for the request being answered; it is never stored.
+ */
+export type User = { id: string; name: string; role: UserRole; memberships?: Membership[]; maintains?: ReadonlySet<string> };
 export type RepositoryAccess = { username: string; password: string };
 /** A git URL prefix fetched from another address: `insteadOf` is what repository URLs say, `url` is where git goes. */
 export type GitRewrite = { url: string; insteadOf: string };
@@ -64,7 +68,7 @@ export type AppConfig = {
   /** `unfold-mcp` served over Streamable HTTP on its own path, from `UNFOLD_MCP_*`; off when absent. */
   mcp?: McpHttpSettings;
   maxConcurrentSessions: number; maxBudgetUsd: number;
-  ploeg?: { url: string; tokenEnv?: string; teams?: string[]; userTeams?: Record<string, string[]>; forgeLogins?: Record<string, string>; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings };
+  ploeg?: { url: string; tokenEnv?: string; teams?: string[]; userTeams?: Record<string, string[]>; sharedTeams?: string[]; forgeLogins?: Record<string, string>; trackerUrl?: string; demo?: boolean; personTokens?: PersonTokenSettings };
   links?: { gitlab?: { baseUrl: string; clientId?: string; scopes: string[] }; clickup?: { clientId?: string; clientSecret?: string; apiUrl: string; appUrl: string } };
   gatewayPolicy?: { providers?: string[]; regions?: string[] };
   cards?: { backfillPeriods: number; teams: Record<string, { lengthDays: number; anchor: string }>; publishPullRequestComment?: boolean; rules?: CardRuleSettings };

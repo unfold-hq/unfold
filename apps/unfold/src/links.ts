@@ -7,7 +7,7 @@ import { LinkError } from './link-providers/shared.ts';
 export { LinkError } from './link-providers/shared.ts';
 /** The name a link provider adapter registered under, in `src/link-providers/`. */
 export type LinkProvider = string;
-export type PublicLink = { provider: LinkProvider; host: string; configured: boolean; oauth: boolean; linked: boolean; method?: 'oauth' | 'token'; login?: string; webUrl?: string; scopes?: string[]; linkedAt?: string; expiresAt?: string };
+export type PublicLink = { provider: LinkProvider; host: string; configured: boolean; oauth: boolean; linked: boolean; method?: 'oauth' | 'token'; login?: string; webUrl?: string; scopes?: string[]; linkedAt?: string; expiresAt?: string; tokenPage?: string };
 type Pending = { provider: LinkProvider; userId: string; verifier: string; createdAt: number; browserBinding: string };
 
 /** The names of the registered link providers, in registration order. */
@@ -45,17 +45,45 @@ export class Links {
   describe(userId: string, provider: LinkProvider = linkProviders()[0]): PublicLink {
     const links = adapter(provider);
     const record = this.record(provider, userId);
-    if (!record) return { provider, host: links.host(this.config), configured: links.configured(this.config), oauth: links.oauth(this.config), linked: false };
-    return { provider, host: links.host(this.config), configured: true, oauth: links.oauth(this.config), linked: true, method: record.method ?? 'oauth', login: record.login, webUrl: record.webUrl, scopes: record.scopes, linkedAt: record.linkedAt, expiresAt: record.expiresAt };
+    const page = links.tokenPage ? { tokenPage: links.tokenPage(this.config) } : {};
+    if (!record) return { provider, host: links.host(this.config), configured: links.configured(this.config), oauth: links.oauth(this.config), linked: false, ...page };
+    return { provider, host: links.host(this.config), configured: true, oauth: links.oauth(this.config), linked: true, method: record.method ?? 'oauth', login: record.login, webUrl: record.webUrl, scopes: record.scopes, linkedAt: record.linkedAt, expiresAt: record.expiresAt, ...page };
   }
 
   describeAll(userId: string): PublicLink[] { return linkAdapters().filter(links => links.listed(this.config)).map(links => this.describe(userId, links.name)); }
 
-  describeFor(userId: string, repositoryUrl: string): PublicLink | undefined {
+  private servingRepository(repositoryUrl: string): LinkProviderAdapter | undefined {
     let origin: string;
     try { origin = new URL(repositoryUrl).origin; } catch { return undefined; }
-    const links = linkAdapters().find(entry => { try { return entry.repositoryOrigin?.(this.config) === origin; } catch { return false; } });
+    return linkAdapters().find(entry => { try { return entry.repositoryOrigin?.(this.config) === origin; } catch { return false; } });
+  }
+
+  describeFor(userId: string, repositoryUrl: string): PublicLink | undefined {
+    const links = this.servingRepository(repositoryUrl);
     return links ? this.describe(userId, links.name) : undefined;
+  }
+
+  /** The link that can show whether a person maintains repositories on `origin`, or undefined when no provider here can. */
+  maintainerLink(userId: string, origin: string): PublicLink | undefined {
+    const links = this.servingRepository(origin);
+    return links?.maintainer ? this.describe(userId, links.name) : undefined;
+  }
+
+  /** The URLs of the repositories on `origin` the person maintains, as their linked account sees them now; none without a link. */
+  async maintained(userId: string, origin: string): Promise<string[]> {
+    const links = this.servingRepository(origin);
+    const record = links && this.record(links.name, userId);
+    if (!links?.maintainer || !record) return [];
+    return (await links.maintainer.all(this.context(links.name), record, this.saver(links.name, userId))).map(path => `${new URL(origin).origin}/${path}`);
+  }
+
+  /** Whether the person maintains the repository at `repositoryUrl`, asked of their linked account now; false without a link. */
+  async maintains(userId: string, repositoryUrl: string): Promise<boolean> {
+    const links = this.servingRepository(repositoryUrl);
+    const record = links && this.record(links.name, userId);
+    if (!links?.maintainer || !record) return false;
+    const path = decodeURIComponent(new URL(repositoryUrl).pathname).replace(/^\/+|\/+$/g, '').replace(/\.git$/, '');
+    return links.maintainer.has(this.context(links.name), record, this.saver(links.name, userId), path);
   }
 
   begin(provider: LinkProvider, userId: string, browserBinding: string): string {

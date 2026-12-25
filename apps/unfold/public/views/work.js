@@ -2,7 +2,7 @@ import { workMarkup, ploegReview, awaitsReviewer, canSendBack, askDialogMarkup, 
 import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, renderHtml, clearTyped, notify, announce, safeUrl, download } from '../core/dom.js';
-import { buildHash } from '../core/route.js';
+import { buildHash, keepInAddress } from '../core/route.js';
 import { live } from '../core/live.js';
 import { itemPace, moves, restingPace, spendPace } from '../core/pace.js';
 import { prefs } from '../core/prefs.js';
@@ -273,7 +273,7 @@ function openPendingAnswer() {
 
 function keepFiltersInHash() {
   const id = work.detailId;
-  history.replaceState(null, '', `#${buildHash(id ? `work/${id}` : 'work', { lane: state.ploegLane, team: work.team })}`);
+  keepInAddress(id ? `work/${id}` : 'work', { lane: state.ploegLane, team: work.team });
 }
 
 async function readTeam(team, refresh) {

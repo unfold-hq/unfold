@@ -35,6 +35,7 @@ import { ConnectionWatch } from './broken-connections.ts';
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
+import { teamsGiven } from './ploeg-teams.ts';
 import { CardService, importStatusLine } from './cards/service.ts';
 import { CardStore } from './cards/card-store.ts';
 import { rarityShown } from './cards/settings.ts';
@@ -91,6 +92,7 @@ import { StartPermissionDesk, StartPermissions, startPermissionRoute } from './s
 import { ListWork } from './list-work.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute } from './client-projects.ts';
 import { ProjectSetup, projectSetupRoute } from './project-setup.ts';
+import { RepositoryMaintainers } from './repository-maintainers.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
 import { LinkedInbox } from './linked-inbox.ts';
@@ -432,7 +434,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     audit: (user, fact) => audit.record({ actor: auditActor(user), tenants: [defaultTenant], fact: { kind: 'entity', action: fact.action, entity: { type: fact.type, uid: fact.uid, name: fact.name, ...(fact.data ? { data: fact.data } : {}) }, outcome: 'success' } }),
     gitlabUrl: config.links?.gitlab?.baseUrl ?? 'https://gitlab.com', pinned: pinnedRelease(), plan: ploegSteps,
   });
-  const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
+  const maintainers = new RepositoryMaintainers({ links, forges: [github, gitlab] });
+  const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, maintainers, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
   const claudeRoutines = new ClaudeRoutines({ ploeg, steps: onboarding, store });
   const screenTools = (user: User) => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]);
   onboarding.useTools(screenTools);
@@ -443,7 +446,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const scimAdmin = new ScimAdministration({ accounts: identityAccounts(store.db), store, configured: Boolean(config.identity?.scim && config.auth.oidc), installationToken: Boolean(config.identity?.scim?.tokenEnv), ...(config.identity?.scim?.userIdClaim ? { userIdClaim: config.identity.scim.userIdClaim } : {}), enforced: tenants.enforced, enabled: tenant => flags.getBooleanValue('identity.scim', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }), location: `${(config.baseUrl ?? '').replace(/\/+$/, '')}${scimBase}` });
   const flagContext = (user: User): FlagContext => {
     const choices = store.flagChoices(user.id);
-    return { targetingKey: user.id, userId: user.id, role: user.role, tenantId: defaultTenant, mode: config.mode, teams: config.ploeg?.userTeams?.[user.id] ?? [], labs: Object.keys(choices).filter(key => choices[key]), labsOff: Object.keys(choices).filter(key => !choices[key]) };
+    return { targetingKey: user.id, userId: user.id, role: user.role, tenantId: defaultTenant, mode: config.mode, teams: [...teamsGiven(config.ploeg, user)], labs: Object.keys(choices).filter(key => choices[key]), labsOff: Object.keys(choices).filter(key => !choices[key]) };
   };
   const runJudge = askAuthority && config.litellm?.baseUrl ? new RunJudge(askAuthority, { gatewayUrl: config.litellm.baseUrl, models: config.runHealth?.judgeModels ?? defaultJudgeModels, secrets }) : undefined;
   const recordWork = (user: User, name: string, workItemId: string, props: Record<string, string | number | boolean>) => {
@@ -853,7 +856,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           return json(res, 200, sanitize(await readinessPrepare.cancel(user, await body(req))));
         }
         if (isClickUpRoute(path)) {
-          const answer = await clickUpRoute(clickup, { method, path, user, signIn: auth.scope(req) === 'browser' ? auth.signIn(req) : undefined, query: url.searchParams, body: () => body(req) });
+          const answer = await clickUpRoute(clickup, { method, path, user, chooser: () => projectSetup.ownForLists(user), signIn: auth.scope(req) === 'browser' ? auth.signIn(req) : undefined, query: url.searchParams, body: () => body(req) });
           if (answer && 'redirect' in answer) { res.writeHead(303, { Location: answer.redirect, 'Cache-Control': 'no-store' }); res.end(); return; }
           if (answer) return json(res, answer.status, sanitize(answer.body));
           fault(404, 'not_found', 'Connect ClickUp has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
@@ -873,7 +876,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         const grantedRoute = path.match(/^\/api\/onboarding\/github\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\/repositories$/);
         if (grantedRoute) {
-          if (method === 'GET') return json(res, 200, sanitize(await github.granted(user, grantedRoute[1])));
+          if (method === 'GET') return json(res, 200, sanitize(await github.granted(await projectSetup.ownOn(user, github.kind), grantedRoute[1])));
           fault(405, 'method', 'List the repositories a GitHub connection reaches with GET.');
         }
         if (path === '/api/onboarding/github/targets') {
@@ -905,7 +908,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         const gitlabGranted = path.match(/^\/api\/onboarding\/gitlab\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})\/repositories$/);
         if (gitlabGranted) {
-          if (method === 'GET') return json(res, 200, sanitize(await gitlab.granted(user, gitlabGranted[1])));
+          if (method === 'GET') return json(res, 200, sanitize(await gitlab.granted(await projectSetup.ownOn(user, gitlab.kind), gitlabGranted[1])));
           fault(405, 'method', 'List the projects a GitLab connection reaches with GET.');
         }
         if (path === '/api/onboarding/gitlab/targets') {

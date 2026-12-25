@@ -27,6 +27,8 @@ test('without a project the first step is to make one, and says whether there is
   assert.equal((await stepFrom(without(options({ forges: [{ kind: 'gitlab', state: 'works' }] })))).offered, true);
   assert.equal((await stepFrom(without(options({ manage: false, forges: [{ kind: 'gitlab', state: 'works' }] })))).offered, false, 'only somebody who may add repositories chooses from a connected account');
   assert.equal((await stepFrom(without(options({ manage: false, repositories: [{ key: 'shop' }] })))).offered, true);
+  const colleague = async state => (await stepFrom(without(options({ manage: false, forges: [{ kind: 'gitlab', state: 'works', you: { state } }] })))).offered;
+  assert.deepEqual([await colleague('unlinked'), await colleague('linked'), await colleague('nothing')], [true, true, false], 'a colleague chooses the repositories they maintain');
 });
 
 test('an installation that takes its tasks from the configuration needs no project', async () => {

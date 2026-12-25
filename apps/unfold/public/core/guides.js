@@ -5,7 +5,6 @@ import { button } from './ui.js';
  * What a guide's words depend on.
  * @typedef {object} GuideContext
  * @property {boolean} demo
- * @property {boolean} admin
  * @property {boolean} acts Whether the person may change work, so is no viewer.
  * @property {boolean} starts Whether the person has the Start work button.
  * @property {boolean} hasTasks Whether a task list is connected that the person can read here.
@@ -67,7 +66,7 @@ const readsTasks = context => !context.hiddenTasks;
 const pickTask = {
   page: 'tasks', target: ['.tasks-list-card'], when: readsTasks,
   text: context => `**Tasks** lists the tasks from ${context.tracker} that you can give to agents. Open one.`,
-  none: 'There is no task list yet. An administrator connects one when they make a project.',
+  none: 'There is no task list yet. It is chosen when somebody makes a project.',
 };
 const assignTask = ({ tracker }) => `Assign the task in ${tracker} to the account of a Team.`;
 const handOverText = {
@@ -168,7 +167,7 @@ export const guideGroups = [
       steps: [{ page: 'settings/notifications', target: ['[data-form="notify-preferences"]'], text: 'Choose where you want the message and for what. **Save**, then choose **Send a test notice** to try it.', none: 'Is there nothing to choose? The page tells you why.' }] },
   ] },
   { id: 'setup', label: 'Connect your tools', guides: [
-    { id: 'connect', title: 'connect our code and tasks', keywords: 'get started setup install make project tracker repository list administrator github gitlab clickup koppelen instellen project aanmaken', when: acts,
+    { id: 'connect', title: 'connect our code and tasks', keywords: 'get started setup install make project tracker repository list github gitlab clickup koppelen instellen project aanmaken', when: acts,
       answer: 'A project holds your code, your tasks and the Team that does the work. Unfold asks for them one at a time and connects them.',
       steps: [{ page: 'projects/new', target: ['.setup-steps', '#page-title'], text: 'Unfold asks for your code, your tasks and a name, one at a time. After that, the page of the project says what the next step is.' }] },
     { id: 'editor', title: 'use Unfold from my editor', keywords: 'vs code claude code terminal connect ide editor koppelen', when: acts,

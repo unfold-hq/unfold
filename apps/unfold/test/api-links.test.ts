@@ -29,7 +29,7 @@ test('links are absent until configured and a start is refused without an applic
   const { cookie } = await login(app.url);
   const listed = await request(app.url, '/api/links', { cookie });
   assert.equal(listed.status, 200);
-  assert.deepEqual(listed.body.links, [{ provider: 'gitlab', host: 'gitlab.example', configured: true, oauth: false, linked: false }]);
+  assert.deepEqual(listed.body.links, [{ provider: 'gitlab', host: 'gitlab.example', configured: true, oauth: false, linked: false, tokenPage: 'https://gitlab.example/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api' }]);
   const started = await request(app.url, '/api/links/gitlab', { method: 'POST', body: {}, cookie, csrf: true });
   assert.equal(started.status, 409);
   assert.equal(started.body.error.code, 'link_unconfigured');
