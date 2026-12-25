@@ -146,12 +146,13 @@ function whereTheWorkIs(current) {
  * The take-over panel of a Work Item: Take control while a Run runs (disabled with Ploeg's reason when it would
  * refuse), "Waiting for the Run to stop at a safe point" while it yields, and once it is parked for the person the
  * branch and commit, the commands that pick it up and Hand back with an optional note. Empty when there is nothing to
- * show. `result` is the last take-over or hand-back answer in this browser, shown when it failed.
+ * show. `result` is the last take-over or hand-back answer in this browser, shown when it failed, and `correct` the page's
+ * button that corrects the agent instead.
  * @param {object} detail
- * @param {{ viewer: { id?: string, role?: string } | null, busy?: boolean, result?: { error?: string } | null }} options
+ * @param {{ viewer: { id?: string, role?: string } | null, busy?: boolean, result?: { error?: string } | null, correct?: string }} options
  * @returns {string}
  */
-export function takeOverMarkup(detail, { viewer, busy = false, result = null } = {}) {
+export function takeOverMarkup(detail, { viewer, busy = false, result = null, correct = '' } = {}) {
   const current = takeOverOf(detail);
   const offer = takeControlOffer(detail, viewer);
   const back = handBackOffer(detail, viewer);
@@ -170,7 +171,7 @@ export function takeOverMarkup(detail, { viewer, busy = false, result = null } =
   if (!offer) return history || failed ? `<section class="take-over" aria-label="Take control" data-state="${escape(current?.state ?? 'idle')}">${history}${failed}</section>` : '';
   const lead = 'Stop the agent at its next safe point and finish the work yourself. Ploeg commits what the agent left uncommitted to the Work Item’s branch, so nothing it did is lost, and gives back what the Run did not spend.';
   const control = button({ label: offer.actFor ? `Take control for ${offer.actFor}` : 'Take control', icon: 'pause-circle', size: 'sm', action: 'work-take-control', data: { id: detail.item.id, ...(offer.shiftId ? { shift: offer.shiftId } : {}), ...(offer.actFor ? { actFor: offer.actFor } : {}) }, disabled: !offer.enabled || busy, busy, title: offer.enabled ? '' : offer.reason });
-  return `<section class="take-over" aria-label="Take control" data-state="${offer.enabled ? 'offered' : 'refused'}"><p class="field-label">Take control</p><p class="meta">${escape(lead)}</p><p>${control}${offer.enabled ? '' : ` <span class="meta take-over-reason">${escape(offer.reason)}</span>`}</p>${history}${failed}</section>`;
+  return `<section class="take-over" aria-label="Take control" data-state="${offer.enabled ? 'offered' : 'refused'}"><p class="field-label">Take control</p><p class="meta">${escape(lead)}</p><p>${control}${correct ? ` ${correct}` : ''}${offer.enabled ? '' : ` <span class="meta take-over-reason">${escape(offer.reason)}</span>`}</p>${history}${failed}</section>`;
 }
 
 /** The confirmation dialog for Take control: what stops, where the work goes and what it costs. */

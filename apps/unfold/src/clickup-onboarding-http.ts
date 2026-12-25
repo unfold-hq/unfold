@@ -3,8 +3,8 @@ import { TaskError } from './task-providers/shared.ts';
 import type { ClickUpOnboarding } from './clickup-onboarding.ts';
 import type { User } from './types.ts';
 
-/** One request to Connect ClickUp, as the HTTP server hands it over. */
-export type ClickUpRequest = { method: string; path: string; user: User; signIn: string | undefined; query: URLSearchParams; body: () => Promise<Record<string, unknown>> };
+/** One request to Connect ClickUp, as the HTTP server hands it over. `chooser` is `user` with the repositories they maintain, which opens the Lists to someone who is no administrator. */
+export type ClickUpRequest = { method: string; path: string; user: User; chooser?: () => Promise<User>; signIn: string | undefined; query: URLSearchParams; body: () => Promise<Record<string, unknown>> };
 /** The answer: JSON with a status, or a redirect back to the page after ClickUp's OAuth callback. */
 export type ClickUpAnswer = { status: number; body: unknown } | { redirect: string };
 
@@ -21,7 +21,7 @@ export function isClickUpRoute(path: string): boolean { return path === prefix |
  * and, for a binding, each check and the static entry that routes the List, never a token, code or `state`.
  */
 export async function clickUpRoute(service: ClickUpOnboarding, request: ClickUpRequest): Promise<ClickUpAnswer | undefined> {
-  const { method, path, user, signIn, query, body } = request;
+  const { method, path, user, signIn, query, body, chooser = async () => user } = request;
   if (method === 'GET' && path === '/api/onboarding/clickup/callback') {
     const denied = query.get('error');
     if (denied) return { redirect: page(`clickup_error=${encodeURIComponent(denied.replace(/[^a-z_]/gi, '').slice(0, 40) || 'denied')}`) };
@@ -36,7 +36,7 @@ export async function clickUpRoute(service: ClickUpOnboarding, request: ClickUpR
     if (path === '/api/onboarding/clickup/bindings' && method === 'POST') return { status: 200, body: await service.bind(user, await body()) };
     const connection = path.match(/^\/api\/onboarding\/clickup\/connections\/(tc-[a-f0-9]{12})(?:\/(lists))?$/);
     if (connection && !connection[2] && method === 'DELETE') return { status: 200, body: await service.removeConnection(user, connection[1]) };
-    if (connection && connection[2] && method === 'GET') return { status: 200, body: await service.lists(user, connection[1], query.get('parent') ?? undefined, query.get('after') ?? undefined) };
+    if (connection && connection[2] && method === 'GET') return { status: 200, body: await service.lists(await chooser(), connection[1], query.get('parent') ?? undefined, query.get('after') ?? undefined) };
     const orphan = path.match(/^\/api\/onboarding\/clickup\/unrecorded\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})(?:\/(adopt))?$/);
     if (orphan && orphan[2] && method === 'POST') return { status: 201, body: { connection: await service.adopt(user, orphan[1]) } };
     if (orphan && !orphan[2] && method === 'DELETE') return { status: 200, body: await service.removeUnrecorded(user, orphan[1]) };

@@ -614,9 +614,15 @@
             "userTeams": {
               "type": "object",
               "maxProperties": 1000,
-              "description": "Ploeg Teams each Unfold user may use, by user id.",
+              "description": "Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams.",
               "propertyNames": { "title": "user id", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
               "additionalProperties": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 100 } }
+            },
+            "sharedTeams": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+              "description": "Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead."
             },
             "forgeLogins": {
               "type": "object",

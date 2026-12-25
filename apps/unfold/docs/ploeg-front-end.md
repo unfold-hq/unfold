@@ -75,7 +75,7 @@ The audit log already records the lifecycle: `work_item.*`, `round.opened`, `rou
 
 * **Push.** Nothing pushes changes to a client; every consumer has to poll.
 * **Agent activity.** A Run shows only phase checkpoints. The ACP adapter sends `plan_ready`, `changes_made` and a `progress` heartbeat every five minutes, at most 15 per Run. There are no tool calls and no agent messages, so a person cannot follow what the agent is doing.
-* **Per-person scope.** Ploeg scopes events per consumer, not per person. Unfold must keep filtering by `userTeams`, as `PloegClient` already does.
+* **Per-person scope.** Ploeg scopes events per consumer, not per person. Unfold must keep filtering by `sharedTeams` and `userTeams`, as `PloegClient` already does.
 * **Command results.** Commands proposed below need their own audit actions (`operator.command.*`) so the stream shows who paused or cancelled.
 
 ### Recommendation

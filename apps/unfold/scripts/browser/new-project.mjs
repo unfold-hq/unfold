@@ -59,7 +59,44 @@ async function standIn(page) {
   return { held, sent, remove: () => page.unroute(pattern) };
 }
 
-/** From nothing connected to a project that takes tasks, against a stand-in: one question open at a time, connecting GitLab and ClickUp brings the person back to it with their answers, a taken name keeps them, and the project page names one next step until agents take tasks, at desktop and 390px. */
+/** A stand-in for someone who is no administrator but maintains one of the two repositories their company's GitLab account reaches: they link their own GitLab account with a token, and then connect that repository. */
+async function standInForMaintainer(page) {
+  const held = { state: 'unlinked', made: null };
+  const sent = [];
+  const you = () => ({ provider: 'gitlab', oauth: false, state: held.state, text: held.state === 'relink' ? 'GitLab no longer accepts your linked account. Link it again under Linked accounts.' : '' });
+  const linked = () => held.state === 'linked';
+  const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], budgetUsd: null, createdAt: at, createdBy: 'Dana', updatedAt: at, updatedBy: 'Dana', name: 'Webshop', targets: ['webshop'], team: 'silver' });
+  const links = () => ({ manage: linked(), own: linked() ? null : you(), unread: false, team: { id: 'silver', spendCap: cap, guideUsd: 2 }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: 'needs_guide', reason: '', pullRequestUrl: '', workItemId: '' }], lists: [{ id: 'waiting:777', name: 'Sprint 12', member: 'Unfold Bot', state: 'waiting', text: '', action: null }] });
+  const reads = {
+    'client-projects/options': () => ({
+      demo: false, manage: false, tenants: ['default'], home: 'default', lists: [], teams: [{ id: 'silver', spendCap: cap }],
+      repositories: [{ key: 'payroll', name: 'acme/payroll', forge: 'gitlab', ready: true, projects: ['Payroll'], yours: false }],
+      forges: [{ kind: 'gitlab', name: 'GitLab', href: null, state: 'works', lost: [], accounts: linked() ? [{ id: 'g1', account: 'unfold-acme' }] : [], you: you() }],
+      trackers: [{ kind: 'clickup', name: 'ClickUp', href: null, state: 'works', lost: [], accounts: linked() ? [{ id: 'c1', account: 'Unfold Bot' }] : [] }],
+    }),
+    'links': () => ({ links: [{ provider: 'gitlab', host: 'gitlab.com', configured: true, oauth: false, linked: linked(), ...(linked() ? { method: 'token', login: 'dana', webUrl: 'https://gitlab.com/dana', scopes: ['read_api'], linkedAt: at } : {}), tokenPage: 'https://gitlab.com/-/user_settings/personal_access_tokens?name=Unfold&scopes=read_api' }] }),
+    'onboarding/gitlab/connections/g1/repositories': () => ({ connection: 'g1', repositories: [{ repository: 'acme/webshop', canWrite: true }] }),
+    [`client-projects/${id}`]: () => ({ project: project(), mayEdit: true, gives: '', work: [], started: 0, workError: '' }),
+    [`client-projects/${id}/links`]: links,
+  };
+  const pattern = /\/api\/(client-projects|links|onboarding\/(gitlab|clickup))(\/|\?|$)/;
+  await page.route(pattern, async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace('/api/', '');
+    if (request.method() === 'GET') {
+      const json = path === 'onboarding/clickup/connections/c1/lists' ? { parent: null, scopes: levels[url.searchParams.get('parent') ?? ''] ?? [], nextCursor: null } : reads[path]?.();
+      return route.fulfill(json ? { json } : { status: 503, json: { error: { code: 'unexpected', message: path } } });
+    }
+    sent.push(`${request.method()} ${path}`);
+    if (path === 'links/gitlab') { held.state = 'linked'; return route.fulfill({ status: 201, json: { link: reads.links().links[0] } }); }
+    held.made = request.postDataJSON();
+    return route.fulfill({ status: 201, json: { project: project(), links: links(), problem: null } });
+  });
+  return { held, sent, remove: () => page.unroute(pattern) };
+}
+
+/** From nothing connected to a project that takes tasks, against a stand-in: one question open at a time, connecting GitLab and ClickUp brings the person back to it with their answers, a taken name keeps them, and the project page names one next step until agents take tasks, at desktop and 390px. Then as someone who is no administrator but maintains the repository: linking their own GitLab account brings them back to the question, and a project they can no longer change says how to link again. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const viewport = page.viewportSize();
@@ -71,6 +108,7 @@ export async function run({ app, page, assert, screenshot }) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1040 });
       const shown = async name => {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} widens the page at ${width}px`);
+        if (process.env.UNFOLD_SCREENSHOTS) await page.locator('.boot-curtain').waitFor({ state: 'detached' });
         await screenshot(`new-project-${name}-${width}`);
       };
       const unfold = await standIn(page);
@@ -128,6 +166,38 @@ export async function run({ app, page, assert, screenshot }) {
       const [, , , [, made]] = unfold.sent;
       assert.deepEqual(made, { name: 'Web shop', team: 'silver', tenant: 'default', repository: { forge: 'gitlab', connection: 'g1', repository: 'acme/webshop' }, list: { tracker: 'clickup', connection: 'c1', id: '777', name: 'Sprint 12' } });
       await unfold.remove();
+
+      const own = await standInForMaintainer(page);
+      await page.goto(`${origin}/#now`);
+      await page.goto(`${origin}/#projects/new`);
+      await question('Where is the code?');
+      await page.getByText('Link your own GitLab account, and the repositories you maintain there show up too.').waitFor();
+      assert.equal(await page.getByRole('link', { name: 'Connect GitLab' }).count(), 0, 'someone who is no administrator is offered to connect the company’s GitLab');
+      await shown('maintainer-start');
+      await press('Link GitLab');
+      const token = page.getByLabel('Personal token', { exact: true });
+      await token.waitFor();
+      assert.match(await page.getByRole('link', { name: /^Make a token in GitLab/ }).getAttribute('href'), /scopes=read_api$/);
+      await shown('maintainer-link');
+      await token.fill('glpat-STANDINTOKENSTANDIN');
+      await page.keyboard.press('Enter');
+      await page.waitForURL(/#projects\/new$/);
+      await press('acme/webshop');
+      await question('Where do the tasks come from?');
+      await press('Clients');
+      await press('Sprint 12');
+      await question('Name the project');
+      await press('Create project');
+      await heading('Get acme/webshop ready for agents').waitFor();
+      await page.getByRole('button', { name: 'Let an agent write it', exact: true }).waitFor();
+      assert.deepEqual(own.held.made.repository, { forge: 'gitlab', connection: 'g1', repository: 'acme/webshop' });
+      assert.deepEqual(own.sent, ['PUT links/gitlab', 'POST client-projects/setup']);
+      own.held.state = 'relink';
+      await page.reload();
+      await page.getByRole('button', { name: 'Link GitLab', exact: true }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Let an agent write it', exact: true }).count(), 0);
+      await shown('maintainer-relink');
+      await own.remove();
     }
   } finally {
     await page.unrouteAll({ behavior: 'ignoreErrors' });

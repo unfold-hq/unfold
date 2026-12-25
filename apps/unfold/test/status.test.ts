@@ -24,6 +24,16 @@ function board(sessions: Session[], waits: Provisioning[] = [], probes: { gatewa
   return { store, board: new StatusBoard(config, store, () => waits, { gateway: async () => probes.gateway ?? true, ploeg: async () => probes.ploeg ?? 'ok' }) };
 }
 
+test('what stopped comes with what to check, for administrators only', async () => {
+  const { board: status } = board([], [], { gateway: false, ploeg: 'down' });
+  const next = async (user: User) => Object.fromEntries((await status.report(user, now)).checks.map(check => [check.id, check.next]));
+  assert.match((await next(admin)).ploeg!, /Check that Ploeg runs and reaches its database/);
+  assert.match((await next(admin)).gateway!, /Check that the gateway runs/);
+  assert.deepEqual(await next(alice), { ploeg: undefined, gateway: undefined, workspaces: undefined });
+  const { board: works } = board([], []);
+  assert.equal((await works.report(admin, now)).checks.some(check => check.next), false);
+});
+
 test('a workspace waiting for a machine makes the workbench down and shows the scheduler reason to administrators only', async () => {
   const reason = '0/6 nodes are available: 1 Insufficient cpu, 2 Insufficient memory.';
   const waits: Provisioning[] = [{ sessionId: 'mine', phase: 'capacity', since: minutesAgo(2), reason }, { sessionId: 'theirs', phase: 'capacity', since: minutesAgo(1), reason }];

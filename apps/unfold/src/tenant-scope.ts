@@ -32,6 +32,16 @@ export function administers(user: User, owner: Ownership, enforced: boolean): bo
   return user.role === 'admin' && (!enforced || (user.memberships ?? []).some(held => held.kind === 'tenant' && held.tenant === owner.tenant && held.role === 'admin'));
 }
 
+/**
+ * Whether `user` may connect the repositories `keys` names in `owner`'s Tenant: whoever administers it, and otherwise
+ * someone shown to maintain every one of them on the forge ({@link User.maintains}), who acts for the Tenant while
+ * tenancy is enforced. Without a repository only an administrator may, and a viewer never may.
+ */
+export function connects(user: User, keys: readonly string[], owner: Ownership, enforced: boolean): boolean {
+  if (administers(user, owner, enforced)) return true;
+  return user.role !== 'viewer' && (!enforced || actsFor(user, owner)) && keys.length > 0 && keys.every(key => user.maintains?.has(key) === true);
+}
+
 const targetKey = (forge: string, owner: string, repo: string) => JSON.stringify([forge, owner.toLowerCase(), repo.toLowerCase()]);
 const pathOf = (key: string) => key.startsWith('path:') ? key : key.slice(key.indexOf('/') + 1);
 

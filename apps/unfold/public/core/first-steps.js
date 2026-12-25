@@ -25,6 +25,9 @@ export const newestProjects = tenants => tenants.flatMap(tenant => tenant.projec
 /** Where a project is read. */
 export const projectAddress = id => `/api/client-projects/${encodeURIComponent(id)}`;
 
+/** Whether somebody chooses repositories from a connected forge: an administrator, or a colleague through their own account there. */
+const choosesFrom = manage => forge => forge.state === 'works' && (manage || Boolean(forge.you) && forge.you.state !== 'nothing');
+
 /**
  * Reads the {@link FirstStep}, or null when there is none: the step of the project somebody changed last, or without a
  * project whether there is anything to make one of.
@@ -41,7 +44,7 @@ export async function readFirstStep({ read, hasTasks, mayStart }) {
   }
   if (hasTasks) return null;
   const { forges, repositories, manage } = await read('/api/client-projects/options');
-  return { stage: 'connect', offered: repositories.length > 0 || (manage && forges.some(forge => forge.state === 'works')), manage };
+  return { stage: 'connect', offered: repositories.length > 0 || forges.some(choosesFrom(manage)), manage };
 }
 
 /**

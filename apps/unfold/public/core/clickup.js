@@ -48,7 +48,8 @@ function brokenConnection(view, connection) {
   if (!ploeg) return callout({ tone: 'attention', title: 'Unfold could not check the ClickUp connection', body: '<p>Try again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) });
   if (ploeg.state === 'removed') return callout({ tone: 'danger', title: 'This ClickUp connection no longer exists', body: `<p>${data.manage ? 'Remove it here, then connect ClickUp again.' : 'Ask an administrator to connect ClickUp again.'}</p>`, actions: data.manage ? button({ label: 'Remove it', size: 'sm', action: 'clickup-disconnect', data: { connection: connection.id } }) : '' });
   const title = ploeg.state === 'token_missing' ? 'Unfold’s ClickUp token is missing' : brokenTitles[ploeg.invalidReason] ?? `The ClickUp connection stopped working${ploeg.invalidReason ? ` (${ploeg.invalidReason})` : ''}`;
-  const how = !data.manage ? 'Ask an administrator to connect ClickUp again.' : data.method === 'oauth' ? 'Sign in again as the Unfold member. Your Lists stay as they are.' : `Make a new token as ${connection.account || 'the Unfold member'} in ClickUp and paste it here. Your Lists stay as they are.`;
+  const kept = 'Your Lists stay as they are, and tasks assigned in the meantime start by themselves within ten minutes.';
+  const how = !data.manage ? 'Ask an administrator to connect ClickUp again.' : data.method === 'oauth' ? `Sign in again as the Unfold member. ${kept}` : `Make a new token as ${connection.account || 'the Unfold member'} in ClickUp and paste it here. ${kept}`;
   return callout({ tone: 'danger', title, body: `<p>${escape(how)}</p>${data.manage ? credentials(view, { submit: 'Reconnect' }) : ''}` });
 }
 

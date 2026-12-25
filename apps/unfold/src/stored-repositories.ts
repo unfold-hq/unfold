@@ -23,7 +23,7 @@ export type PublicRepository = StoredRepository & { state: RepositoryState; mana
 /** A Repository Grant added or removed, for the audit trail. */
 export type GrantChange = { action: 'create' | 'delete'; repository: StoredRepository; project: ClientProject; user: User };
 
-type Access = { enforced: boolean; manages(user: User, tenant: string): boolean; sees(user: User, tenant: string): boolean; now(): string; log(event: string, fields: Record<string, unknown>): void };
+type Access = { enforced: boolean; manages(user: User, tenant: string): boolean; connects(user: User, tenant: string, keys: string[]): boolean; sees(user: User, tenant: string): boolean; now(): string; log(event: string, fields: Record<string, unknown>): void };
 
 const repositoryId = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Every stored repository id starts with this, and the ids Unfold gives them never equal a configured id. */
@@ -138,12 +138,17 @@ export class StoredRepositories {
   /** The stored repositories of the Tenants `user` reaches. */
   list(user: User): PublicRepository[] { return this.repositories().filter(repository => this.access.sees(user, repository.tenant)).map(repository => this.publicRepository(user, repository)); }
 
-  private owned(user: User, id: string): StoredRepository {
+  private reached(user: User, id: string): StoredRepository {
     const repository = this.repository(id);
     if (!repository || !this.access.sees(user, repository.tenant)) {
       if (!repository && this.configured().some(entry => entry.id === id && this.access.sees(user, ownership(entry).tenant))) throw new TaskError(409, 'repository_read_only', 'This repository is in the server configuration, so it is changed there and not here.');
       throw new TaskError(404, 'repository_not_found', 'There is no such repository. Reload the page to see the ones there are.');
     }
+    return repository;
+  }
+
+  private owned(user: User, id: string): StoredRepository {
+    const repository = this.reached(user, id);
     if (!this.access.manages(user, repository.tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${repository.tenant}` : ''} changes repositories.`);
     return repository;
   }
@@ -164,14 +169,19 @@ export class StoredRepositories {
 
   /**
    * Refuses, before Ploeg is asked anything, a repository Unfold could not store after Ploeg registered it: one the
-   * Tenant already has, stored or configured, or one past the limit of repositories added from the screen.
+   * Tenant already has, stored or configured, or one past the limit of repositories added from the screen. An
+   * administrator adds any repository, a Maintainer the ones they maintain.
    */
   admitRegistration(user: User, url: string, tenant = defaultTenant): void {
-    if (!this.access.manages(user, tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${tenant}` : ''} adds repositories.`);
     const { key } = forgeUrl(url);
+    this.admitAdding(user, tenant, key);
     const stored = this.repositories();
     if (stored.some(entry => entry.tenant === tenant && entry.key === key) || this.configured().some(entry => ownership(entry).tenant === tenant && repositoryKey(entry.url) === key)) throw new TaskError(409, 'repository_exists', `This Tenant already has ${key}, so Unfold asked Ploeg nothing.`);
     if (stored.length >= maxRepositories) throw new TaskError(409, 'repository_invalid', `Unfold keeps at most ${maxRepositories} repositories added from the screen. Remove one first; Unfold asked Ploeg nothing.`);
+  }
+
+  private admitAdding(user: User, tenant: string, key: string): void {
+    if (!this.access.connects(user, tenant, [key])) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${tenant}` : ''} adds repositories.`);
   }
 
   /** Stores a repository Ploeg registered as a runtime Work Target and grants it to Own work. Its forge host comes from Ploeg's forge connection, so it need not be one the configuration uses. */
@@ -183,8 +193,9 @@ export class StoredRepositories {
   create(user: User, input: Record<string, unknown>, registration?: PloegRegistration): PublicRepository {
     const tenant = input.tenant === undefined || input.tenant === null || input.tenant === '' ? defaultTenant : input.tenant;
     if (!validTenancyId(tenant)) throw new TaskError(400, 'repository_invalid', 'Tenant must be a Tenant id: lower-case letters, digits and inner hyphens.');
-    if (!this.access.manages(user, tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${tenant}` : ''} adds repositories.`);
+    if (!registration && !this.access.manages(user, tenant)) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${tenant}` : ''} adds repositories.`);
     const { url, key } = forgeUrl(input.url);
+    this.admitAdding(user, tenant, key);
     const stored = this.repositories();
     if (stored.length >= maxRepositories) throw new TaskError(409, 'repository_invalid', `Unfold keeps at most ${maxRepositories} repositories added from the screen. Remove one first.`);
     if (stored.some(entry => entry.tenant === tenant && entry.key === key) || this.configured().some(entry => ownership(entry).tenant === tenant && repositoryKey(entry.url) === key)) throw new TaskError(409, 'repository_exists', `This Tenant already has ${key}.`);
@@ -223,9 +234,10 @@ export class StoredRepositories {
     return this.publicRepository(user, repository);
   }
 
-  /** Grants a stored repository to a Client Project of its own Tenant, next to Own work. A grant that exists changes nothing. */
+  /** Grants a stored repository to a Client Project of its own Tenant, next to Own work, for an administrator or a Maintainer of it. A grant that exists changes nothing. */
   grant(user: User, id: string, project: ClientProject): void {
-    const repository = this.owned(user, id);
+    const repository = this.reached(user, id);
+    if (!this.access.connects(user, repository.tenant, [repository.key])) throw new TaskError(403, 'forbidden', `Only an administrator${this.access.enforced ? ` of Tenant ${repository.tenant}` : ''} changes repositories.`);
     if (repository.tenant !== project.tenant) throw new TaskError(400, 'repository_invalid', 'A repository goes to a project of its own Tenant only.');
     const added = this.db.prepare('INSERT OR IGNORE INTO repository_grants(client_project_id,repository_id,granted_at,granted_by) VALUES(?,?,?,?)').run(project.id, id, this.access.now(), user.name);
     if (Number(added.changes)) for (const listener of this.listeners) listener({ action: 'create', repository, project, user });

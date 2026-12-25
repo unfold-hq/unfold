@@ -29,7 +29,6 @@ export function guideContext() {
   const demo = mode === 'demo';
   return {
     demo,
-    admin: user?.role === 'admin',
     acts: Boolean(user) && user.role !== 'viewer',
     starts: canStartWork(),
     hasTasks: sources.length > 0,
