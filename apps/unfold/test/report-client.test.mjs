@@ -330,3 +330,14 @@ test('the Reports page puts who waits longest first and closed reports away, and
   assert.equal(reportsCard({ waiting: 0, total: 3, next: [] }), '', 'no card while nobody waits');
   assert.match(reportsCard({ waiting: 4, total: 5, next: [{ id: 'a1', title: 'No <b>button</b>', reporter: 'Iris', mine: false, impact: 'blocks', waitingSince: '2026-12-25T08:00:00.000Z' }] }), /href="#reports\/a1"[\s\S]*Iris[\s\S]*Blocks them/);
 });
+
+test('without a tracker a page of Unfold goes to an administrator first, and an agent comes first for an administrator and for another application', async () => {
+  const { reportChoices } = await import('../public/core/report-looks.js');
+  const choices = given => reportChoices({ kept: true, administers: false, mayStartWork: true, picture: false, ...given });
+  assert.deepEqual(choices({}), { workFirst: false, fileLabel: 'Send to an administrator' });
+  assert.deepEqual(choices({ picture: true }), { workFirst: true, fileLabel: 'Send to an administrator' });
+  assert.deepEqual(choices({ administers: true }), { workFirst: true, fileLabel: 'Keep it for later' });
+  assert.deepEqual(choices({ administers: true, mayStartWork: false }), { workFirst: false, fileLabel: 'File report' });
+  assert.deepEqual(choices({ mayStartWork: false, picture: true }), { workFirst: false, fileLabel: 'Send to an administrator' });
+  assert.deepEqual(choices({ kept: false, picture: true }), { workFirst: false, fileLabel: 'File report' }, 'a tracker takes every report first');
+});

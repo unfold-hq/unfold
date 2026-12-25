@@ -5,7 +5,7 @@ import { icon } from '../core/icons.js';
 import { isMac, isTyping, keyLabel, singleKeyAllowed } from '../core/keys.js';
 import { browserName, buffers, captureScreen, privateRegions, rememberRequest } from '../core/report-capture.js';
 import { applyReports, filing, markReportsSeen, refreshReports } from '../core/report-follow.js';
-import { claudeCodePrompt, stageLooks, workBrief, workPicture } from '../core/report-looks.js';
+import { claudeCodePrompt, reportChoices, stageLooks, workBrief, workPicture } from '../core/report-looks.js';
 import { api, uploadRefusal } from '../core/api.js';
 import { createAnnotation, markAround, markFrom, numberedMarks, pngWithin, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
 import { hasMarkLines, withMarkLines, withoutEmptyMarkLines, withoutMarkNumber } from '../core/mark-lines.js';
@@ -135,13 +135,14 @@ function pageName() {
 }
 
 const filesNowhere = () => !state.bootstrap?.reports?.demo && !state.bootstrap?.reports?.target;
-const startsWork = () => filesNowhere() && canStartWork();
+const administers = () => state.bootstrap?.user?.role === 'admin';
+const choices = () => reportChoices({ kept: filesNowhere(), administers: administers(), mayStartWork: canStartWork(), picture: Boolean(current?.picture) });
 
 function target() {
   const reports = state.bootstrap?.reports;
   if (reports?.demo) return 'Demo: the report stays in this Unfold.';
   if (reports?.target) return `Files to ${reports.target}`;
-  const reader = state.bootstrap?.user?.role === 'admin' ? 'keep it on your Reports page' : 'send it to an administrator of this Unfold';
+  const reader = administers() ? 'keep it on your Reports page' : 'send it to an administrator of this Unfold';
   return canStartWork() ? `Give it to an agent now, or ${reader}.` : 'The administrators of this Unfold read it.';
 }
 
@@ -186,10 +187,15 @@ function includedMarkup(collected, workItemId) {
   return `<div class="report-included" role="group" aria-labelledby="report-included-title"><p class="field-label" id="report-included-title">Sent with it</p>${rows}<p class="report-always">${icon('info')}<span>Also ${escape(always.join(', ').replace(/, ([^,]*)$/, ' and $1'))}. Never headers, request bodies or text outside the screenshot.</span></p></div>`;
 }
 
-function sendButtons(mod) {
-  const last = { variant: 'primary', type: 'submit', id: 'report-submit', kbd: [mod, '↵'] };
-  if (startsWork()) return `${button({ label: state.bootstrap?.user?.role === 'admin' ? 'Keep it for later' : 'Send to an administrator', action: 'report-file' })}${button({ label: 'Start work on this', ...last })}`;
-  return `${canStartWork() ? button({ label: 'Start work on this', action: 'report-work' }) : ''}${button({ label: 'File report', ...last })}`;
+function sendButtons() {
+  const last = { variant: 'primary', type: 'submit', id: 'report-submit', kbd: [keyLabel('Mod', isMac()), '↵'] };
+  const { workFirst, fileLabel } = choices();
+  if (workFirst) return `${button({ label: fileLabel, action: 'report-file' })}${button({ label: 'Start work on this', ...last })}`;
+  return `${canStartWork() ? button({ label: 'Start work on this', action: 'report-work' }) : ''}${button({ label: fileLabel, ...last })}`;
+}
+
+function footerMarkup() {
+  return `<footer class="dialog-footer report-footer"><p class="report-target">${icon('send')}<span>${escape(target())}</span></p>${button({ label: 'Cancel', variant: 'ghost', action: 'close-dialog' })}${button({ label: 'Next', variant: 'primary', action: 'report-next' })}${sendButtons()}</footer>`;
 }
 
 function formMarkup(collected, context, draft, left) {
@@ -226,7 +232,7 @@ function formMarkup(collected, context, draft, left) {
     <p class="field-error" data-report-error role="alert" hidden></p>
   </section>
 </div>
-<footer class="dialog-footer report-footer"><p class="report-target">${icon('send')}<span>${escape(target())}</span></p>${button({ label: 'Cancel', variant: 'ghost', action: 'close-dialog' })}${button({ label: 'Next', variant: 'primary', action: 'report-next' })}${sendButtons(mod)}</footer>
+${footerMarkup()}
 </form>`;
 }
 
@@ -348,6 +354,7 @@ async function usePicture(file, first = '') {
   Object.assign(report, { picture: true, page: '', context: { browser, viewport, locale }, collected: { console: [], requests: [], trail: [] }, targets: { found: [], byElement: new Map(), hidden: [], width: picture.width }, shot: Promise.resolve() });
   const form = $('#report-dialog form[data-form="report"]');
   form.querySelector('.report-included').outerHTML = includedMarkup(report.collected);
+  form.querySelector('.report-footer').outerHTML = footerMarkup();
   attachCanvas(picture);
   updateTitle(form);
   sayOnStage(`${first}Draw round what you mean. Blur what is private, because Unfold hides nothing in your own picture.`);
@@ -614,7 +621,7 @@ function notSame(control) {
   holder.hidden = true;
   holder.innerHTML = '';
   const label = form.querySelector('#report-submit .button-label');
-  if (label) label.textContent = 'File report';
+  if (label) label.textContent = choices().workFirst ? 'Start work on this' : choices().fileLabel;
   form.elements.happened.focus();
 }
 
@@ -668,7 +675,7 @@ async function evidence(form, report) {
 const titleOf = (form, report, happened) => form.elements.title.value.trim() || suggestTitle(report.page, happened, report.kind);
 const expectedOf = (form, report) => report.kind === 'broken' ? form.elements.expected.value.trim() : '';
 
-const submitReport = (_data, form) => startsWork() ? workOn(form, form.querySelector('#report-submit')) : fileReport(form, form.querySelector('#report-submit'));
+const submitReport = (_data, form) => choices().workFirst && !current?.duplicateOf ? workOn(form, form.querySelector('#report-submit')) : fileReport(form, form.querySelector('#report-submit'));
 
 /** Opens Start work with everything the report holds, so the marked-up picture becomes a Work Item instead of a report. */
 async function workOn(form, control) {
