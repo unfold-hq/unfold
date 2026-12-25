@@ -104,6 +104,10 @@ test('Up next lists the first five tasks agents can take in the tracker’s orde
   assert.doesNotMatch(startCard({ queue: [], sources: [], room: null }), /start-projects/, 'only an Admin can connect one');
   assert.match(startCard({ queue: [], sources: [], room: null, manage: true }), /No task connection hands work to Ploeg[\s\S]*href="#projects" id="start-projects"/);
   assert.match(startCard({ queue: null, sources: [source], error: 'Vikunja is down', room: null }), /Could not list your tasks[\s\S]*Vikunja is down[\s\S]*start-reload/);
+  const closed = manage => startCard({ queue: null, sources: [source], error: 'No tracker connection by that id is readable by this consumer.', errorCode: 'unknown_connection', room: null, manage });
+  assert.match(closed(false), /Your open tasks are not shown here yet[\s\S]*Assign a task to its Team in Vikunja and it starts\. An administrator can turn this on\./);
+  assert.match(closed(true), /readTrackers/);
+  assert.doesNotMatch(closed(false), /readable by this consumer|Error code|start-reload|readTrackers/);
   assert.match(startCard({ queue: [], sources: [source], room: null }), /Nothing left to start/);
   const ready = Array.from({ length: startLimit + 3 }, (_, index) => entryOf(task(index + 1, { labels: [{ name: 'ready' }] }), 'unfold', index));
   const held = [{ ...entryOf(task(20, { title: 'Create the hello@ mailbox', labels: [{ name: 'repo/mailboxes' }] }), 'unfold', 20), blocker: 'repo/mailboxes names no repository Ploeg knows' }];
