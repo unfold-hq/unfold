@@ -25,16 +25,26 @@
 {{- toJson $placements -}}
 {{- end -}}
 
+{{- define "unfold.ploegAdmissionPolicy" -}}
+{{- $ploeg := default (dict) .Values.ploeg -}}
+{{- $enabled := get (default (dict) (get (default (dict) (get $ploeg "security")) "workerAdmission")) "enabled" -}}
+{{- if not (kindIs "bool" $enabled) -}}{{- $enabled = eq (default "P1" (get $ploeg "supportProfile")) "P1" -}}{{- end -}}
+{{- if and (get $ploeg "enabled") $enabled -}}
+{{- printf "%s-%s-agent-security" (include "unfold.ploegFullname" .) .Release.Namespace | trunc 253 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "unfold.preflightValues" -}}
 {{- $picked := pick .Values "mode" "storage" "workspaceNamespace" "createWorkspaceNamespace" "workspaceStorageClass" "workspaceProvisioner" "workspacePodRuntimeClassName" "workspaceRuntimeClassName" "workspaceAllowUnsandboxed" -}}
 {{- $verifier := .Values.delivery.verifier -}}
 {{- $ploeg := default (dict) .Values.ploeg -}}
 {{- $monitoring := default (dict) (get $ploeg "monitoring") -}}
 {{- $_ := set $picked "releaseNamespace" .Release.Namespace -}}
+{{- $_ := set $picked "clusterRights" .Values.preflight.clusterRights -}}
 {{- $_ := set $picked "ingress" (pick .Values.ingress "enabled" "className" "host") -}}
 {{- $_ := set $picked "delivery" (dict "enabled" .Values.delivery.enabled "runtimeClassName" $verifier.runtimeClassName "namespace" $verifier.namespace "createNamespace" $verifier.createNamespace) -}}
 {{- $_ := set $picked "externalSecrets" (dict "enabled" .Values.externalSecrets.enabled) -}}
-{{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "namesConsumers" (or (not (empty (get (default (dict) (get $ploeg "operator")) "consumers"))) (hasKey (default (dict) (get $ploeg "env")) "PLOEG_OPERATOR_CONSUMERS")) "executorTypes" (fromJsonArray (include "unfold.ploegExecutorTypes" .)) "runtimeClasses" (fromJsonArray (include "unfold.ploegRuntimeClasses" .)) "nodeArchitectures" (fromJsonArray (include "unfold.ploegNodeArchitectures" .)) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
+{{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "namesConsumers" (or (not (empty (get (default (dict) (get $ploeg "operator")) "consumers"))) (hasKey (default (dict) (get $ploeg "env")) "PLOEG_OPERATOR_CONSUMERS")) "executorTypes" (fromJsonArray (include "unfold.ploegExecutorTypes" .)) "runtimeClasses" (fromJsonArray (include "unfold.ploegRuntimeClasses" .)) "nodeArchitectures" (fromJsonArray (include "unfold.ploegNodeArchitectures" .)) "admissionPolicy" (include "unfold.ploegAdmissionPolicy" .) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
 {{- $_ := set $picked "secrets" (fromJsonArray (include "unfold.preflightSecrets" .)) -}}
 {{- $_ := set $picked "reach" (fromJson (include "unfold.preflightReach" .)) -}}
 {{- if eq .Values.mode "live" -}}
@@ -280,7 +290,7 @@ executor:
 {{- define "unfold.preflightStandIn" -}}
 {{- $standIn := dict "namespace" .Release.Namespace "name" (printf "%s-workspace-%d" (include "unfold.preflightName" .) (int .Release.Revision)) -}}
 {{- $class := get .Values (include "unfold.workspaceRuntimeClassValue" .) -}}
-{{- if and $class (lookup "node.k8s.io/v1" "RuntimeClass" "" $class) -}}{{- $_ := set $standIn "runtimeClassName" $class -}}{{- end -}}
+{{- if and $class (or (not .Values.preflight.clusterRights) (lookup "node.k8s.io/v1" "RuntimeClass" "" $class)) -}}{{- $_ := set $standIn "runtimeClassName" $class -}}{{- end -}}
 {{- toJson $standIn -}}
 {{- end -}}
 
