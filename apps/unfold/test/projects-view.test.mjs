@@ -69,6 +69,14 @@ test('work links to its page and pull request, says where it came from, and work
   assert.doesNotMatch(projectDetail({ detail: detail({}, { work: [{ ...work, pullRequestUrl: 'javascript:alert(1)' }], started: 1 }) }), /javascript:/);
 });
 
+test('work that waits for a person stands above the newest, and the page says when nothing that waits is missing', () => {
+  const page = projectDetail({ detail: detail({}, { work: [{ ...work, state: 'awaiting_review', title: 'Old and waiting' }, { ...work, id: '110', state: 'done', title: 'New and done' }], started: 40, waitingShown: true }) });
+  assert.match(page, /Waits for a person[\s\S]*Old and waiting[\s\S]*Newest[\s\S]*New and done/);
+  assert.match(page, /38 more Work Items belong to this project: older work that waits for nobody, or work of Teams you are not in\./);
+  const alone = projectDetail({ detail: detail({}, { work: [{ ...work, state: 'done' }], started: 40, waitingShown: false }) });
+  assert.doesNotMatch(alone, /Waits for a person|Newest|waits for nobody/);
+});
+
 test('text people wrote never becomes markup', () => {
   const fields = { name: hostile, goal: hostile, brief: hostile, team: hostile, targets: [hostile], files: [file({ name: hostile, addedBy: hostile })], updatedBy: hostile };
   const pages = [

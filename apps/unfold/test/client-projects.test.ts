@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Auth, hashPassword } from '../src/auth.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { projectText } from '../src/client-projects.ts';
+import { ClientProjects } from '../src/integration-store.ts';
 import type { Membership } from '../src/tenancy.ts';
 import type { AppConfig, User } from '../src/types.ts';
 import { application, login, request } from './api-support.ts';
@@ -43,6 +44,7 @@ async function fakePloeg(t: TestContext, options: { budgetLimit?: number; refuse
     const path = url.pathname.replace('/api/v1/operator/', '');
     if (path === 'teams') return send(200, { teams: ploegDemo.teams });
     if (path === 'connections') return send(200, { generatedAt: '2026-12-24T10:00:00Z', checkedAt: null, eventWindowDays: 30, repositories: [repository('order-service'), repository('checkout')], boards: [] });
+    if (path === 'work-items' && req.method === 'GET') return send(200, { items: ploegDemo.items.filter(entry => entry.team === url.searchParams.get('team') && url.searchParams.get('state')?.split(',').includes(entry.state)), nextCursor: null });
     const item = /^work-items\/(\d+)$/.exec(path);
     if (item && ploegDemo.details[item[1]]) { const { demo: _demo, fetchedAt: _fetchedAt, ...found } = ploegDemo.details[item[1]] as any; return send(200, { ...found, item: ploegDemo.items.find(entry => entry.id === item[1]) }); }
     const upload = /^work-items\/(\d+)\/context$/.exec(path);
@@ -187,6 +189,23 @@ test('while tenancy is enforced another Tenant cannot tell a project exists, and
   assert.equal((await reader('GET', `/${project.id}`)).status, 200);
   assert.equal((await reader('PATCH', `/${project.id}`, { goal: 'x' })).status, 403);
   assert.deepEqual((await outsider('GET', '')).body.tenants.map((entry: any) => [entry.tenant, entry.projects.length]), [['other', 0]]);
+});
+
+test('the page of a project shows what waits for a person first, however much newer work there is', async t => {
+  const ploeg = await fakePloeg(t);
+  const app = await application('live', config => ploeg.connect(config, { op: ['delivery'], other: ['research'] }));
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const { project } = (await op('POST', '', { name: 'Checkout' })).body;
+  const old = ploegDemo.items.find(entry => entry.team === 'delivery' && entry.state === 'needs_human')!;
+  const newer = ploegDemo.items.filter(entry => entry.team === 'delivery' && !['needs_human', 'awaiting_review', 'stale'].includes(entry.state)).map(entry => entry.id);
+  const record = (id: string, day: string) => new ClientProjects(app.app.store.db, app.config).recordWork(project.id, id, { by: 'op', at: `2026-12-${day}T10:00:00Z` });
+  record(old.id, '01');
+  newer.forEach(id => record(id, '20'));
+  Array.from({ length: 12 }, (_, index) => record(String(9000 + index), '22'));
+
+  const shown = (await op('GET', `/${project.id}`)).body;
+  assert.deepEqual([shown.work.map((entry: any) => entry.id), shown.waitingShown, shown.started], [[old.id], true, newer.length + 13], 'the twelve newest are gone from Ploeg, and the old one that waits is still here');
 });
 
 test('work started from a project carries its text, budget and files, shows on its page, and is refused when the project changed', async t => {
