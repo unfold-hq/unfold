@@ -9,8 +9,8 @@ import { fieldError } from './dialogs.js';
 
 const whereKey = 'unfold.startWork';
 const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', files: [], request: null });
-const view = { draft: emptyDraft(), options: null, error: '', opened: 0, sending: false };
-onForget(() => Object.assign(view, { draft: emptyDraft(), options: null, error: '', opened: view.opened + 1 }));
+const view = { draft: emptyDraft(), kept: [], options: null, error: '', opened: 0, sending: false };
+onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], options: null, error: '', opened: view.opened + 1 }));
 
 /** Whether the signed-in person can start work from the browser: they are no viewer and Ploeg is connected. */
 export const canStartWork = () => Boolean(state.bootstrap?.user) && state.bootstrap.user.role !== 'viewer' && state.ploegStatus !== 'unconfigured';
@@ -66,6 +66,7 @@ function pickProject(id) { Object.assign(view.draft, { project: id, team: '', ta
 function openStartWork(element) {
   if (!canStartWork()) return;
   view.opened += 1;
+  if (view.kept.length && !view.draft.brief.trim()) nextDraft();
   const { project } = element?.dataset ?? {};
   if (project && project !== view.draft.project) pickProject(project);
   else if (!project && !view.draft.brief.trim()) pickProject(null);
@@ -74,6 +75,20 @@ function openStartWork(element) {
   dialog.classList.add('sheet-dialog');
   dialog.querySelector('#start-work-brief')?.focus();
   void loadOptions();
+}
+
+function nextDraft() { view.draft = view.kept.pop() ?? emptyDraft(); }
+
+/**
+ * Opens the sheet with text and files made elsewhere, such as a marked-up screenshot. What the person was writing
+ * before comes back once this work has started or its text is cleared.
+ * @param {{ title: string, brief: string, files: File[] }} given
+ */
+export function startWorkFrom({ title, brief, files }) {
+  if (!canStartWork()) return;
+  if (view.draft.brief.trim()) view.kept.push(view.draft);
+  view.draft = { ...emptyDraft(), title, titled: true, brief, files };
+  openStartWork();
 }
 
 function writeBrief(textarea) {
@@ -162,7 +177,7 @@ async function start(form) {
   catch (error) { const failure = $('#start-work-failure'); if (failure) failure.innerHTML = startWorkFailure(error.message); else notify(error.message, true); if (error.code === 'project_changed') void loadOptions(); return; }
   remember(where);
   const files = await sendFiles(workItem.id, draft.files, projectFiles);
-  view.draft = emptyDraft();
+  nextDraft();
   form.closest('dialog')?.close();
   const notice = startedNotice({ id: workItem.id, team: workItem.team, ...files });
   location.hash = `work/${workItem.id}`;

@@ -1,4 +1,4 @@
-/** Report a problem: open it from the top bar, the palette and !, see private text blurred, point at a control, mark it up, keep a draft, file with Ctrl Enter in the demo, and photograph a scrolled page where it is scrolled to, with and without reduced motion. */
+/** Report a problem: open it from the top bar, the palette and !, see private text blurred, point at a control, draw round it with the marker, mark it up, keep a draft, file with Ctrl Enter in the demo, mark up a picture of another app, hand a marked-up screenshot to Start work, and photograph a scrolled page where it is scrolled to, with and without reduced motion. */
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   await page.goto(`${base}/#now`);
@@ -54,7 +54,7 @@ export async function run({ page, app, assert, screenshot }) {
   const drag = async (from, to) => { await page.mouse.move(box.x + from[0], box.y + from[1]); await page.mouse.down(); await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 4 }); await page.mouse.up(); };
   const undo = dialog.getByRole('button', { name: 'Undo' });
   assert(await undo.isDisabled(), 'nothing to undo yet');
-  assert.equal(await dialog.getByRole('button', { name: 'Highlight' }).getAttribute('aria-pressed'), 'true', 'Highlight is the tool a report starts with');
+  assert.equal(await dialog.getByRole('button', { name: 'Marker' }).getAttribute('aria-pressed'), 'true', 'Marker is the tool a report starts with');
   const flagOnShot = await page.evaluate(() => {
     const view = document.querySelector('#report-dialog canvas').getBoundingClientRect();
     const ratio = view.width / document.documentElement.clientWidth;
@@ -65,6 +65,21 @@ export async function run({ page, app, assert, screenshot }) {
   await page.mouse.click(flagOnShot.x, flagOnShot.y);
   await dialog.getByText('Pointed at button “Report a problem”').waitFor();
   await screenshot('report-pointed');
+  await undo.click();
+  await dialog.getByText('Pointed at', { exact: false }).waitFor({ state: 'hidden' });
+  const reach = await page.evaluate(() => {
+    const flag = document.querySelector('.app-topbar .app-report').getBoundingClientRect();
+    const ratio = document.querySelector('#report-dialog canvas').getBoundingClientRect().width / document.documentElement.clientWidth;
+    return { w: (flag.width / 2 + 6) * ratio, h: (flag.height / 2 + 4) * ratio };
+  });
+  await page.mouse.move(flagOnShot.x + reach.w, flagOnShot.y);
+  await page.mouse.down();
+  for (let turn = 0; turn <= Math.PI * 2; turn += Math.PI / 12) await page.mouse.move(flagOnShot.x + reach.w * Math.cos(turn), flagOnShot.y + reach.h * Math.sin(turn));
+  await page.mouse.up();
+  await dialog.getByText('Pointed at button “Report a problem”').waitFor();
+  await dialog.getByText('1 mark.', { exact: false }).waitFor();
+  await screenshot('report-marker');
+  await dialog.getByRole('button', { name: 'Highlight' }).click();
   await drag([40, 40], [160, 110]);
   await page.keyboard.press('a');
   assert.equal(await dialog.getByRole('button', { name: 'Arrow' }).getAttribute('aria-pressed'), 'true', 'A picks the arrow while the focus is not in a text field');
@@ -118,9 +133,51 @@ export async function run({ page, app, assert, screenshot }) {
   await page.keyboard.press('!');
   await dialog.waitFor();
   assert.equal(await page.locator('#report-happened').inputValue(), '', 'a filed report leaves no draft behind');
-  await dialog.getByRole('button', { name: 'Idea' }).click();
-  await dialog.getByText('What would help?').waitFor();
-  assert(await dialog.locator('[data-report-impact]').isHidden(), 'an idea has no impact');
+  await dialog.getByRole('button', { name: 'Missing' }).click();
+  assert(await dialog.locator('[data-report-impact]').isHidden(), 'something missing has no impact');
+  await canvas.waitFor({ timeout: 15000 });
+  const picture = Buffer.from(await page.evaluate(() => {
+    const drawn = document.createElement('canvas');
+    drawn.width = 640;
+    drawn.height = 360;
+    drawn.getContext('2d').fillRect(0, 0, 640, 360);
+    return drawn.toDataURL('image/png').split(',')[1];
+  }), 'base64');
+  await page.locator('#report-picture').setInputFiles({ name: 'other-app.png', mimeType: 'image/png', buffer: picture });
+  await dialog.getByRole('img', { name: 'Your picture, with your marks' }).waitFor();
+  await dialog.getByText('Your own picture. Unfold hides nothing in it, so blur what is private.').waitFor();
+  assert.deepEqual(await canvas.evaluate(view => [view.width, view.height]), [640, 360]);
+  assert.deepEqual(await dialog.locator('input[name="attach"]:checked').evaluateAll(boxes => boxes.map(box => box.value)), ['screenshot'], 'what the browser logged in Unfold says nothing about another app');
+  await dialog.getByLabel('What do you expect here?').fill('A button that continues this work in my own Claude Code.');
+  assert.equal(await page.locator('[data-report-title-preview]').textContent(), 'A button that continues this work in my own Claude Code', 'the title of a picture of another app names a page of Unfold');
+  await page.evaluate(png => {
+    const bytes = Uint8Array.from(atob(png), character => character.charCodeAt(0));
+    const paste = text => { const clipboardData = new DataTransfer(); clipboardData.items.add(new File([bytes], 'pasted.png', { type: 'image/png' })); if (text) clipboardData.setData('text/plain', text); return new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }); };
+    const field = document.getElementById('report-happened');
+    globalThis.pastes = { withText: field.dispatchEvent(paste('9')), picture: field.dispatchEvent(paste('')) };
+  }, picture.toString('base64'));
+  assert.deepEqual(await page.evaluate(() => globalThis.pastes), { withText: true, picture: false }, 'text that carries a picture stays text, and a picture alone is marked up');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+
+  await page.keyboard.press('!');
+  await dialog.waitFor();
+  await canvas.waitFor({ timeout: 15000 });
+  assert.equal(await dialog.getByRole('button', { name: 'Missing' }).getAttribute('aria-pressed'), 'true');
+  await dialog.getByRole('button', { name: 'Start work on this' }).click();
+  const sheet = page.locator('dialog.sheet-dialog[open]');
+  await sheet.waitFor();
+  assert.equal(await dialog.isVisible(), false, 'the report stays open behind Start work');
+  assert.match(await sheet.getByLabel('What should be done?').inputValue(), new RegExp(`^A button that continues this work in my own Claude Code\\.\\n\\nWhere:\\n- Page: ${pageTitle} \\(#work/${item}\\)\\n[\\s\\S]*marked-up-screenshot\\.png shows it`));
+  assert.equal(await sheet.getByLabel('Title').inputValue(), `Missing on ${pageTitle}: A button that continues this work in my own Claude Code.`);
+  await sheet.getByText('marked-up-screenshot.png', { exact: true }).waitFor();
+  await screenshot('report-start-work');
+  await sheet.getByLabel('What should be done?').fill('');
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'hidden' });
+  await page.keyboard.press('!');
+  await dialog.waitFor();
+  assert.equal(await page.locator('#report-happened').inputValue(), '', 'a report handed to Start work leaves no draft behind');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
 

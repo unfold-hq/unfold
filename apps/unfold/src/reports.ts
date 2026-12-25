@@ -65,7 +65,7 @@ export type ReportSummary = {
 /** A filed report that looks like what someone is typing, without any of its text beyond the title. */
 export type SimilarReport = { id: string; title: string; words: string; people: number; mine: boolean };
 
-const kindHeadings: Record<ReportKind, string> = { broken: 'What went wrong', confusing: 'What was confusing', idea: 'What would help' };
+const kindHeadings: Record<ReportKind, string> = { broken: 'What went wrong', confusing: 'What was confusing', idea: 'What I expect here' };
 const impactWords: Record<ReportImpact, string> = { blocks: 'Blocks me', slows: 'Slows me down', minor: 'Small thing' };
 /** What the route answers: filed with its address, kept to retry, or kept because nothing can file it. */
 export type ReportOutcome = { id: string; status: StoredReport['status']; url?: string; message: string; joined?: boolean; others?: number; acknowledgement?: string };

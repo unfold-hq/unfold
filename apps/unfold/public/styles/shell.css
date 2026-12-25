@@ -1719,6 +1719,23 @@
   position: relative;
 }
 
+.app-report-text {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  .app-report {
+    grid-auto-flow: column;
+    gap: 6px;
+    width: auto;
+    padding-inline: 10px;
+  }
+
+  .app-report-text {
+    display: inline;
+  }
+}
+
 .app-report-signal {
   position: absolute;
   inset-block-start: 6px;
