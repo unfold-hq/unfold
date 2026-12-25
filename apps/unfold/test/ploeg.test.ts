@@ -814,6 +814,26 @@ test('Now stops reading a state at its cap and names that state as truncated', a
   assert.deepEqual(now.truncatedStates, ['needs_human']);
 });
 
+test('Now says what the writer changed on the rows ready for review, and reads each once until it changes', async (t) => {
+  const upstreamApi = await upstream(t);
+  const ready = upstreamApi.details['105'];
+  const writer = ready.runs.find(run => run.writes)!;
+  ready.item.pullRequest = { url: 'https://forge.example.com/demo/checkout/pulls/5', number: 5, mergeState: 'clean', baseBranch: 'main', headSha: 'a'.repeat(40), checkedAt: '2027-01-01T00:00:00Z' };
+  writer.solution = 'The invoice shows the VAT per rate.\n\n### For developers\n- src/invoice.js';
+  const ploeg = client(upstreamApi.config);
+  const row = async () => (await ploeg.now(admin, true)).waiting.find(entry => entry.id === '105')!;
+  const reads = () => upstreamApi.seen.filter(entry => /\/work-items\/105(\?|$)/.test(entry.path)).length;
+  assert.equal((await row()).change, 'The invoice shows the VAT per rate.');
+  const once = reads();
+  writer.solution = 'Something newer.';
+  assert.equal((await row()).change, 'The invoice shows the VAT per rate.');
+  assert.equal(reads(), once, 'an unchanged Work Item is not read again');
+  ready.item.updatedAt = '2027-01-02T00:00:00Z';
+  assert.equal((await row()).change, 'Something newer.');
+  const waiting = (await ploeg.now(admin, true)).waiting;
+  assert(waiting.filter(entry => entry.state !== 'awaiting_review').every(entry => entry.change === undefined));
+});
+
 test('Now rows carry the close reason, attempts, routing, priority and Shift money that the list payload already has', async (t) => {
   const upstreamApi = await upstream(t);
   const parked = upstreamApi.details['101'].item;

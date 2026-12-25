@@ -41,6 +41,7 @@ Chosen option: **rules over the changed files, the task and what the agents did*
     | A crossed tripwire | A Run was at least 50 % off course for it |
     | Test files removed | Any |
     | Work outside the task, or a reviewer that changed files | A Run was at least 50 % off course for it, and no person said it is fine |
+    | Other changes that went into the same branch after the agents finished | They touch the same code file, or the same kind of place: access, money or the database. Any other later change is left out: a busy repository always has one |
     | A place **the task does not mention**: files that can hold secrets, access, money, the database, the CI pipeline, what agents are told, deployment, dependencies, and the paths a repository calls sensitive | Any |
     | A push without a test run | Only when CI reported nothing |
     | Secrets, access, money or the database when the task does ask for it | Any |
@@ -49,8 +50,9 @@ Chosen option: **rules over the changed files, the task and what the agents did*
 
 3. **The task decides what is unexpected.** A change to the pipeline is ordinary when the task is about the pipeline and worth a look when it is about a date. Words in English and Dutch, and a file the task names, count as mentioned.
 4. **Silence is an answer.** With nothing to name, the page says how many files were looked at and that nothing stands out. Files Ploeg does not know yet are never guessed: the page says so and asks again after a minute.
-5. **Where.** On top of the decision box of a Work Item that waits for a review or a merge, three points with the rest behind a fold. Each file links to its own place in the pull request's changes, and each Run to its log. The review notice opens with the first point, because on a phone or in chat a reviewer goes straight to the forge.
-6. **It changes nothing.** It blocks no merge, sends nothing to the forge and stores nothing.
+5. **Later changes are named by their task**, because the person who asked for both knows whether "New prices" matters to "Invoice". One button sends the work back with those names filled in; the person reads the text before it goes.
+6. **Where.** On top of the decision box of a Work Item that waits for a review or a merge, three points with the rest behind a fold. Each file links to its own place in the pull request's changes, and each Run to its log. The review notice opens with the first point, because on a phone or in chat a reviewer goes straight to the forge.
+7. **It changes nothing.** It blocks no merge, sends nothing to the forge and stores nothing.
 
 ### Consequences
 
@@ -58,7 +60,7 @@ Chosen option: **rules over the changed files, the task and what the agents did*
 * Good, because the rules can be read, tested and argued with.
 * Bad, because rules see names, not meaning. A wrong amount in a file called `helpers.ts` gets no point.
 * Bad, because a short task mentions little, so more is called unexpected than with a full description.
-* Neutral, because on 212 merged pull requests of our own seven in ten gave no point ([record](../../../../docs/research/2026-12-25-where-to-look-first-on-real-pull-requests.md)).
+* Neutral, because on 212 merged pull requests of our own seven in ten gave no point ([record](../../../../docs/research/2026-12-25-where-to-look-first-on-real-pull-requests.md)). The point about later changes would have shown on 19 of 120, on a night with several agents at work at once.
 
 ### Confirmation
 

@@ -238,6 +238,13 @@ function questionLine(entry) {
   return `<span class="now-why now-question" title="${escape(`${who} ${question.beforeStart === 'too_big' ? 'suggests' : question.typed ? 'asks' : 'needs'}: “${question.text}”`)}">${icon('help-circle')}<span data-private>${escape(`“${shown}”`)}</span></span>`;
 }
 
+function changeRow(entry) {
+  if (waitingGroup(entry) !== 'review') return '';
+  const title = escape('The agent’s own account of its change: check it against the pull request.');
+  const change = entry.change ? `<span class="now-why now-change" title="${title}"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${entry.change}”`)}</span></span>` : '';
+  return entry.notDone ? `${change}<span class="now-why now-change now-not-done" title="${title}">${icon('alert')}<span><strong>Not done:</strong> <span data-private>${escape(entry.notDone)}</span></span></span>` : change;
+}
+
 function disagreementChip(entry) {
   const found = entry.disagreement;
   if (!found) return '';
@@ -246,7 +253,7 @@ function disagreementChip(entry) {
 }
 
 function whyLine(entry, reason, warning, grouped) {
-  const question = questionLine(entry);
+  const question = questionLine(entry) || changeRow(entry);
   if (question) return question;
   if (grouped) return '';
   let text = '';
