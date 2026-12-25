@@ -226,7 +226,7 @@ test('a person reads their own report in full with its screenshot, and so does a
   assert.deepEqual(said, {
     id, title: 'The Now page shows a stale count', kind: 'broken', status: 'kept',
     happened: 'The waiting count said 9 but only 7 rows were listed.', expected: 'The count matches the rows.',
-    page: { route: '#now', link: 'https://unfold.example.test/#now', workItemId: 42, marked: ['1. button “Approve” in “Delivery gate”', '2. an empty spot'] },
+    page: { route: '#now', link: 'https://unfold.example.test/#now', workItemId: 42, marked: ['1. button “Approve” in “Delivery gate”', '2. an empty spot'], pointedAt: '1. button “Approve” in “Delivery gate”; 2. an empty spot' },
     reporter: 'iris@example.test', mine: true, notes: [],
   });
   assert.equal(Number.isNaN(Date.parse(createdAt)), false);

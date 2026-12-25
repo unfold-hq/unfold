@@ -911,6 +911,7 @@ paths:
                           link: { type: string }
                           workItemId: { type: integer }
                           marked: { type: array, maxItems: 20, items: { type: string }, description: 'One line for each mark. With two or more, a line starts with the number the mark has in the screenshot.' }
+                          pointedAt: { type: string, deprecated: true, description: 'Retired name of marked, in one line. Read marked instead.' }
                       screenshot: { type: [string, 'null'], description: 'The PNG with the marks drawn on it, in base64.' }
                       console: { type: array, items: { type: object } }
                       requests: { type: array, items: { type: object } }
@@ -10519,7 +10520,7 @@ components:
         mine: { type: boolean }
         happened: { type: string }
         expected: { type: string }
-        page: { type: object, properties: { route: { type: string }, workItemId: { type: integer }, marked: { type: array, items: { type: string } } } }
+        page: { type: object, properties: { route: { type: string }, workItemId: { type: integer }, marked: { type: array, items: { type: string } }, pointedAt: { type: string, deprecated: true, description: 'Retired name of marked, in one line. Read marked instead.' } } }
         screenshot: { type: boolean }
         stage: { type: string }
         words: { type: string, description: 'Where the report stands, as people read it.' }

@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import type { AppConfig, ReportTarget, User } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
-import { ReportDesk, deskProgress, keptInUnfold, markedOn, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
+import { ReportDesk, deskProgress, keptInUnfold, markedOn, pointedOut, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
 import type { PloegContextItem } from './ploeg.ts';
 import { ReportError } from './report-error.ts';
 import type { ReportNews, ReportNewsKind, WaitingReport } from './notify/report-notices.ts';
@@ -70,7 +70,7 @@ export type ReportSummary = {
 /** One report in full, for the person who reported it, an administrator, and the AI client either of them hands it to. `screenshot` is the marked-up PNG in base64, or null when none was attached or it was deleted after 90 days. */
 export type ReportDetail = {
   id: string; title: string; kind: ReportKind; status: StoredReport['status']; url?: string; createdAt: string;
-  happened: string; expected: string; page: { route?: string; link?: string; workItemId?: number; marked: string[] };
+  happened: string; expected: string; page: { route?: string; link?: string; workItemId?: number; marked: string[]; pointedAt?: string };
   screenshot: string | null; console: unknown[]; requests: unknown[];
   reporter: string; mine: boolean; notes: { author: string; text: string; at: string }[]; work?: DeskReport['work'];
 };
@@ -574,7 +574,7 @@ export class ReportService {
     return {
       id, title: report.title, kind: report.body.kind as ReportKind, status: report.status, ...(report.url ? { url: report.url } : {}), createdAt: report.createdAt,
       happened: String(report.body.happened ?? ''), expected: String(report.body.expected ?? ''),
-      page: { ...(route ? { route, ...(this.config.baseUrl ? { link: `${this.config.baseUrl}/${route}` } : {}) } : {}), ...(workItemId !== undefined ? { workItemId } : {}), marked: markedOn(context) },
+      page: { ...(route ? { route, ...(this.config.baseUrl ? { link: `${this.config.baseUrl}/${route}` } : {}) } : {}), ...(workItemId !== undefined ? { workItemId } : {}), ...pointedOut(context) },
       screenshot: files.get('screenshot.png')?.toString('base64') ?? null, console: logged('console.json'), requests: logged('requests.json'),
       reporter: this.desk.reporter(report), mine: report.userId === user.id, notes: notes.map(({ author, text, at }) => ({ author, text, at })), ...(desk.work ? { work: reportWork(desk.work) } : {}),
     };
