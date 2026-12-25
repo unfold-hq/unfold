@@ -1,7 +1,8 @@
 import { canDecide, insightsWindow, overviewMarkup, ploegWindows } from '../ploeg-activity.js';
 import { state } from '../core/state.js';
 import { api } from '../core/api.js';
-import { announce, renderHtml } from '../core/dom.js';
+import { announce, download, renderHtml } from '../core/dom.js';
+import { fetchCostFile } from '../core/cost-file.js';
 import { buildHash } from '../core/route.js';
 import { live } from '../core/live.js';
 import { count, plural } from '../core/format.js';
@@ -160,6 +161,26 @@ function selectCostMonth(select) {
   renderInsights();
 }
 
+async function saveCostFile(link, event) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  const view = state.ploegSummary;
+  if (view.costFile?.loading) return;
+  const { label } = link.dataset;
+  view.costFile = { label, loading: true };
+  renderInsights();
+  try {
+    const { content, type, name, figures } = await fetchCostFile(link.href);
+    view.costFile = { label, ...figures };
+    download(name, content, type);
+  } catch (error) {
+    view.costFile = null;
+    throw error;
+  } finally {
+    if (ploegVisible('insights')) renderInsights();
+  }
+}
+
 onPloegReload('insights', () => loadSummary(true));
 live.register('insights', { interval: 60000, refresh: liveRefresh('insights', poll, () => state.ploegSummary.error) });
 
@@ -169,6 +190,6 @@ export default {
   match: hash => hash === 'insights' ? {} : null,
   enter: enterInsights,
   render: renderInsights,
-  actions: { 'ploeg-window': selectWindow },
+  actions: { 'ploeg-window': selectWindow, 'cost-file': saveCostFile },
   changes: { '#insights-focus-month': selectCostMonth },
 };

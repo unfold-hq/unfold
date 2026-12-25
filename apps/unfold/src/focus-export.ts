@@ -50,8 +50,8 @@ export type FocusExportQuery = {
   from: number; to: number; format: 'csv' | 'jsonl' | 'parquet'; granularity: 'run' | 'work-item'; unsettled: 'exclude' | 'include';
   currency: FocusCurrency; tenant?: string; client?: string; provider: string; linkedSessions: 'exclude' | 'include';
 };
-/** What the export left out of its rows, and whether a page bound cut the facts. */
-export type FocusCounts = { settledRuns: number; unsettledRuns: number; unreportedRuns: number; unownedWorkItems: number; truncated: boolean; linkedSessionRows: number };
+/** What the export left out of its rows, and whether a page bound cut the facts. `freeRuns` are the settled Runs a model answered at no cost: it is free, or the gateway has no price for it. */
+export type FocusCounts = { settledRuns: number; freeRuns: number; unsettledRuns: number; unreportedRuns: number; unownedWorkItems: number; truncated: boolean; linkedSessionRows: number };
 /** One Work Item's share of its Linked Sessions' recorded estimate on one UTC day, with the Work Item and its owner. */
 export type LinkedFocusCharge = LinkedCharge & { item: { id: string; title: string; team: string; target: { owner: string; repo: string } | null; externalRef: string }; owner: Ownership };
 /** The rows of one export and what it left out. */
@@ -159,7 +159,7 @@ const sum = (values: (number | null)[]): number | null => values.some(value => v
  * finished without a cost and Work Items no single owner reaches are only counted.
  */
 export function focusExport(facts: WorkItemFacts[], query: FocusExportQuery, { owner, now = Date.now(), truncated = false, linked = [], markup = () => 0, models }: { owner: FocusOwner; now?: number; truncated?: boolean; linked?: LinkedFocusCharge[]; markup?: FocusMarkup; models?: RunModels }): FocusExport {
-  const counts: FocusCounts = { settledRuns: 0, unsettledRuns: 0, unreportedRuns: 0, unownedWorkItems: 0, truncated, linkedSessionRows: 0 };
+  const counts: FocusCounts = { settledRuns: 0, freeRuns: 0, unsettledRuns: 0, unreportedRuns: 0, unownedWorkItems: 0, truncated, linkedSessionRows: 0 };
   const charges: Charge[] = [];
   const seen = new Set<string>();
   for (const item of facts) {
@@ -183,6 +183,7 @@ export function focusExport(facts: WorkItemFacts[], query: FocusExportQuery, { o
     counts.unreportedRuns += unreported;
     for (const charge of inside) {
       if (charge.status === 'Settled') counts.settledRuns++; else counts.unsettledRuns++;
+      if (charge.status === 'Settled' && charge.usd === 0 && charge.usage.output) counts.freeRuns++;
       if (charge.status === 'Settled' || query.unsettled === 'include') charges.push(charge);
     }
   }
@@ -347,6 +348,8 @@ const fileKinds = {
 /** The file one export answers: its body, media type, download name and the headers that say what it left out. */
 export type FocusFile = { body: string | Uint8Array; contentType: string; filename: string; headers: Record<string, string> };
 
+const billedCost = (rows: FocusRow[]): string => focusDecimal(rows.reduce((total, row) => total + Number((row.BilledCost as FocusDecimal).decimal), 0)).decimal;
+
 /** The file for an export, or for the demo, which exports no row and says so in `X-Unfold-Demo`. */
 export function focusFile(result: FocusExport | null, query: FocusExportQuery): FocusFile {
   const period = `${focusTime(query.from).slice(0, 10)}-to-${focusTime(query.to).slice(0, 10)}`;
@@ -355,6 +358,7 @@ export function focusFile(result: FocusExport | null, query: FocusExportQuery): 
   const headers: Record<string, string> = { 'X-Unfold-Focus-Version': focusVersion };
   if (!result) headers['X-Unfold-Demo'] = 'true';
   else Object.assign(headers, {
+    'X-Unfold-Billed-Cost': billedCost(result.rows), 'X-Unfold-Settled-Runs': String(result.counts.settledRuns), 'X-Unfold-Free-Runs': String(result.counts.freeRuns),
     'X-Unfold-Truncated': String(result.counts.truncated), 'X-Unfold-Unsettled-Runs': String(result.counts.unsettledRuns),
     'X-Unfold-Unreported-Runs': String(result.counts.unreportedRuns), 'X-Unfold-Unowned-Work-Items': String(result.counts.unownedWorkItems),
     ...(query.linkedSessions === 'include' ? { 'X-Unfold-Linked-Session-Rows': String(result.counts.linkedSessionRows) } : {}),

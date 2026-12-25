@@ -257,7 +257,7 @@ test('each settled Run is one FOCUS row on the day it finished, owned by its Cli
     ['unfold:run:420', '2026-10-05T00:00:00Z', 'y', 'Client', '2'],
     ['unfold:run:412', '2026-10-07T00:00:00Z', 'x', 'Client', '0.000000123'],
   ]);
-  assert.deepEqual(counts, { settledRuns: 4, unsettledRuns: 1, unreportedRuns: 1, unownedWorkItems: 1, truncated: false, linkedSessionRows: 0 }, 'the September Run and the Run outside a Shift are not October usage; 44 has no single owner');
+  assert.deepEqual(counts, { settledRuns: 4, freeRuns: 0, unsettledRuns: 1, unreportedRuns: 1, unownedWorkItems: 1, truncated: false, linkedSessionRows: 0 }, 'the September Run and the Run outside a Shift are not October usage; 44 has no single owner');
   const first = rows[0]!;
   assert.equal(first.ChargePeriodEnd, '2026-10-06T00:00:00Z');
   assert.deepEqual([first.BillingPeriodStart, first.BillingPeriodEnd, first.BillingAccountId, first.BillingCurrency, first.ChargeClass, first.ChargeCategory], ['2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z', 'agency', 'USD', null, 'Usage']);
@@ -342,6 +342,13 @@ test('unsettled spend is never billed: left out by default, or 0 with its observ
   await assertParquetMatchesCsv(included);
 });
 
+test('a Run a model answered at no cost is counted, because a provider can still charge for it', () => {
+  const free = { costUsd: 0, inputTokens: 1000, outputTokens: 200 };
+  const runs = [run('450'), run('451', { usage: free }), run('452', { usage: { ...free, outputTokens: 0 } }), run('453', { usage: { costUsd: 0 } as FactsRun['usage'] })];
+  const { counts } = focusExport([item('45', runs)], october(), { owner, now });
+  assert.deepEqual([counts.settledRuns, counts.freeRuns], [4, 1], 'a call that failed has no answer, and a Run without usage says nothing');
+});
+
 test('euros use only the rate the request gave, stated per row, with the US$ amount as the pricing currency', async () => {
   const { rows } = focusExport(world(), october({ currency: 'EUR', usdToEur: '0.9', provider: 'Anthropic' }), { owner, now });
   const first = rows[0]!;
@@ -415,6 +422,7 @@ test('GET /api/ploeg/cost-export downloads FOCUS rows for operators and administ
   assert.equal(csv.response.headers.get('content-disposition'), `attachment; filename="unfold-focus-cost-${day}-to-${next}.csv"`);
   assert.equal(csv.response.headers.get('x-unfold-focus-version'), '1.4');
   assert.deepEqual(['x-unfold-truncated', 'x-unfold-unsettled-runs', 'x-unfold-unreported-runs', 'x-unfold-unowned-work-items'].map(name => csv.response.headers.get(name)), ['false', '0', '0', '0']);
+  assert.deepEqual(['x-unfold-billed-cost', 'x-unfold-settled-runs', 'x-unfold-free-runs'].map(name => csv.response.headers.get(name)), ['0.75', '1', '0'], 'the headers add the file up, so nobody has to open it to compare it with an invoice');
   const parsed = parseCsv(csv.text);
   assertValid(parsed.columns, parsed.rows);
   assert.deepEqual(parsed.rows.map(row => [row.ResourceId, row.BilledCost, row.BillingAccountId, row.SubAccountType, row.x_UnfoldModels]), [['unfold:run:410', '0.75', 'default', 'Tenant', 'local/qwen3']]);
@@ -451,7 +459,7 @@ test('GET /api/ploeg/cost-export downloads FOCUS rows for operators and administ
 
 test('the file names its period, and an export with no rows is a header only', () => {
   const query: FocusExportQuery = october();
-  assert.equal(focusFile({ rows: [], counts: { settledRuns: 0, unsettledRuns: 0, unreportedRuns: 0, unownedWorkItems: 0, truncated: true, linkedSessionRows: 0 } }, query).headers['X-Unfold-Truncated'], 'true');
+  assert.equal(focusFile({ rows: [], counts: { settledRuns: 0, freeRuns: 0, unsettledRuns: 0, unreportedRuns: 0, unownedWorkItems: 0, truncated: true, linkedSessionRows: 0 } }, query).headers['X-Unfold-Truncated'], 'true');
   assert.equal(focusFile(null, query).filename, 'unfold-focus-cost-demo-2026-10-01-to-2026-11-01.csv');
   const parquet = focusFile(null, october({ format: 'parquet' }));
   assert.deepEqual([parquet.filename, parquet.contentType, parquet.body instanceof Uint8Array], ['unfold-focus-cost-demo-2026-10-01-to-2026-11-01.parquet', 'application/vnd.apache.parquet', true]);

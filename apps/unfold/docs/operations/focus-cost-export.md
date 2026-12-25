@@ -2,7 +2,7 @@
 type: how-to
 audience: [owner, operator, integrator]
 owner: unfold
-last_verified: 2026-11-17
+last_verified: 2026-12-25
 verified_by: "Written with the implementation on branch feat/focus-cost-export, Parquet added on feat/focus-parquet-export: src/focus-export.ts, the /api/ploeg/cost-export route in src/http.ts and the Insights button in public/ploeg-activity.js. test/focus-export.test.ts checks every exported file against the FOCUS 1.4 Cost and Usage column table and rules, read on 2026-10-30 from tag v1.4 (commit f1eeb30, 2026-06-05) of github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec and from focus.finops.org/docs/specification/v1-4/. The Parquet tests read every written file back with hyparquet and compare it with the CSV; a written file was also read with pyarrow and DuckDB by hand on 2026-10-30. Not loaded into a FinOps tool, and not run through the FinOps Foundation's focus-validator. The billing system section was written with src/cost-export-readers.ts on 2026-11-17 and checked by test/cost-export-readers.test.ts against a fake API server; no real TokenReview was made."
 ---
 
@@ -18,7 +18,7 @@ Operators and administrators, and the billing systems configured as cost export 
 
 ## Download it from Insights
 
-Open **Insights**. The **Deliveries** section has **Cost per month (FOCUS)** with two downloads next to **Download CSV**: **CSV** for a spreadsheet and **Parquet** for a data tool such as DuckDB or BigQuery. Choose the calendar month (UTC) in the list before them: this month so far, or one of the twelve before it. Both files hold that month's settled cost per Run, in US$. For another period, one Client, another currency or JSON Lines, use the API.
+Open **Insights**. The **Deliveries** section has **Cost per month (FOCUS)** with two downloads next to **Download CSV**: **CSV** for a spreadsheet and **Parquet** for a data tool such as DuckDB or BigQuery. Choose the calendar month (UTC) in the list before them: this month so far, or one of the twelve before it. Both files hold that month's settled cost per Run, in US$. When the file is saved, the page says what it adds up to and which Runs it leaves out. For another period, one Client, another currency or JSON Lines, use the API.
 
 ## Fetch it from the API
 
@@ -41,16 +41,29 @@ curl -H "Cookie: …" "https://unfold.example/api/ploeg/cost-export?month=2026-1
 
 A wrong value answers 400 `cost_export_filter` with the reason. The [API contract](../contracts/api.md) and [OpenAPI document](../contracts/openapi.yaml) describe the route.
 
-The response headers say what the file leaves out:
+The response headers say what the file adds up to and what it leaves out:
 
 | Header | Meaning |
 | --- | --- |
 | `X-Unfold-Focus-Version` | `1.4` |
+| `X-Unfold-Billed-Cost` | The sum of `BilledCost` over every row, in the currency of the file |
+| `X-Unfold-Settled-Runs` | Runs in the period with a settled cost |
+| `X-Unfold-Free-Runs` | Settled Runs that cost 0 although a model answered them: the model is free, or the gateway has no price for it |
 | `X-Unfold-Unsettled-Runs` | Runs in the period whose cost is not settled yet |
 | `X-Unfold-Unreported-Runs` | Runs that finished without reporting a cost. They have no row |
 | `X-Unfold-Unowned-Work-Items` | Work Items whose repository is registered to more than one owner. They have no row |
 | `X-Unfold-Truncated` | `true` when Unfold stopped after 10,000 Work Items with activity since the period began, or, with `linkedSessions=include`, after 2000 Linked Sessions or 500 of their Work Items. The file is then incomplete. Ploeg lists the newest activity first, so the oldest work is what is missing, and a shorter period does not help unless it begins later. An export of a month further back takes longer, because Unfold reads past everything that came after it |
 | `X-Unfold-Linked-Session-Rows` | With `linkedSessions=include`: how many Linked Session rows the file has |
+
+## Compare it with the invoice of your model provider
+
+Ploeg settles each Run at what the model gateway charged its key, so the total of a month matches the gateway's own spend log for the same Runs. The invoice of the provider can differ, for these reasons:
+
+- **A model without a price in the gateway** costs 0 in the file, whatever the provider charges. [Self-host the whole stack](../../../../docs/how-to/self-host-the-whole-stack.md) says how to give every alias a price.
+- **Runs the gateway booked nothing for** have no row. Usually they stopped before the model answered. When it is most of your Runs, check that the gateway keeps its spend log.
+- **Sessions and questions to Ask** use the same gateway and are on the invoice, but they are not part of a Work Item, so they are not in this file.
+- **The day a Run counts on** is the UTC day it finished. A Run that worked across midnight on the last day of a month is in the next month's file, while the provider splits it.
+- **Taxes, credits and discounts** of the provider are not in the gateway's prices.
 
 ## Read the export from a billing system
 

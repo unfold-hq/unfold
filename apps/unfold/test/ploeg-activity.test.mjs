@@ -1,7 +1,7 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activityMarkup, approveDialogMarkup, deliveriesCsvLink, deliveriesMarkup, focusCostLink, insightsWindow, canDecide, courseAlertsSection, duration, eventDays, eventKind, eventStory, freshRuns, mergeFeed, mergeRuns, newerEvents, overviewMarkup, problemMarkup, proposalCreator, proposedMarkup, groupSpend, rejectDialogMarkup, relativeTime, runFilter, runSpend, runsMarkup, sinceRuns, sortRuns, usdNl, workGroups } from '../public/ploeg-activity.js';
+import { activityMarkup, approveDialogMarkup, deliveriesCsvLink, deliveriesMarkup, focusCostLink, costFileNote, insightsWindow, canDecide, courseAlertsSection, duration, eventDays, eventKind, eventStory, freshRuns, mergeFeed, mergeRuns, newerEvents, overviewMarkup, problemMarkup, proposalCreator, proposedMarkup, groupSpend, rejectDialogMarkup, relativeTime, runFilter, runSpend, runsMarkup, sinceRuns, sortRuns, usdNl, workGroups } from '../public/ploeg-activity.js';
 import { modelName, tokens } from '../public/core/format.js';
 import { liveRefresh, track } from '../public/views/ploeg-common.js';
 import { auditActor } from '../public/core/states.js';
@@ -639,8 +639,9 @@ test('Insights lists Deliveries with Acceptance, model cost and what is not sett
   assert.match(focus, /href="\/api\/ploeg\/cost-export\?month=2027-01&amp;format=csv" download aria-label="Download the FOCUS cost of January 2027, so far as CSV" title="[^"]*FinOps FOCUS 1\.4[^"]*">CSV</);
   const december = focusCostLink({ deliveries, costMonth: '2026-12' }, false, { ...helpers, costExport: true }, january);
   assert.match(december, /<option value="2026-12" selected>December 2026</);
-  assert.match(december, /id="insights-focus-parquet" href="\/api\/ploeg\/cost-export\?month=2026-12&amp;format=parquet" download aria-label="Download the FOCUS cost of December 2026 as Parquet" title="[^"]*data tool[^"]*">Parquet</, 'the month that just ended is the one an invoice needs');
+  assert.match(december, /id="insights-focus-parquet" data-action="cost-file" data-label="December 2026" href="\/api\/ploeg\/cost-export\?month=2026-12&amp;format=parquet" download aria-label="Download the FOCUS cost of December 2026 as Parquet" title="[^"]*data tool[^"]*">Parquet</, 'the month that just ended is the one an invoice needs');
   assert.equal(focusCostLink({ deliveries }, false, { ...helpers, costExport: false }), '', 'a viewer gets no cost export');
+  assert.match(focusCostLink({ deliveries, costFile: { label: 'January 2027, so far', loading: true } }, false, { ...helpers, costExport: true }, january), /data-action="cost-file" data-label="January 2027, so far" aria-disabled="true" href=/, 'one file at a time');
   assert.match(focusCostLink({ deliveries: { demo: true } }, true, { ...helpers, costExport: true }), /Demo · no cost to export/);
   assert.match(deliveriesMarkup({ deliveries: null, deliveriesError: { code: 'ploeg_unsupported' } }, '30 days', false, helpers), /Not reported by this Ploeg/);
   const none = { ...deliveries, rows: [], totals: { ...deliveries.totals, kinds: { merged: 0, approved: 0, silent: 0, closed_without_acceptance: 0, open: 0 } } };
@@ -669,4 +670,17 @@ test('Insights says where agents went wrong and what makes it happen less, and n
   assert.match(courseAlertsSection({ ...summary, untold: 2, since: '2026-11-25T12:00:00Z', untoldSince: '2026-12-11T12:00:00Z' }, '30 days', helpers, now), /Nobody was told about 2 agents in the last 14 days[^]*They went off course/);
   assert.match(courseAlertsSection({ ...summary, truncated: true }, '7 days', helpers, now), /there may be more/);
   for (const nothing of [null, undefined, { demo: true, window: '7d' }, { ...summary, alerts: 0, unnoticed: 0, problems: [] }]) assert.equal(courseAlertsSection(nothing, '7 days', helpers, now), '');
+});
+
+test('a downloaded cost file says what it adds up to and which Runs it leaves out, for comparing it with an invoice', () => {
+  const whole = { label: 'December 2026', usd: 125.26, settledRuns: 449, freeRuns: 0, unsettledRuns: 0, unreportedRuns: 0, unownedWorkItems: 0, truncated: false };
+  assert.equal(costFileNote(undefined, helpers), '');
+  assert.match(costFileNote({ label: 'December 2026', loading: true }, helpers), /role="status">Adding up December 2026\./);
+  const complete = costFileNote(whole, helpers);
+  assert.match(complete, /data-tone="neutral"[\s\S]*December 2026: US\$\s125,26 for 449 Runs[\s\S]*Every Run of this period is in it\.[\s\S]*Sessions and questions to Ask are on the invoice of your model provider, but not in this file\./);
+  const short = costFileNote({ ...whole, freeRuns: 6, unsettledRuns: 1, unreportedRuns: 1122, truncated: true }, helpers);
+  assert.match(short, /data-tone="attention"/);
+  assert.match(short, /<li>The file is incomplete:[^<]*the oldest is missing\.<\/li><li>6 Runs used a model and count as US\$\s0,00: the model is free, or the model gateway has no price for it\.[^<]*<\/li><li>1\.122 Runs are not in it, because the model gateway booked no cost for them\. Usually they stopped before the model answered\.<\/li><li>1 Run is not settled yet\. Download the file again later to include it\.<\/li><\/ul>/);
+  assert.doesNotMatch(short, /Every Run of this period/);
+  assert.match(costFileNote({ ...whole, unownedWorkItems: 2 }, helpers), /2 Work Items are not in it, because the repository belongs to more than one owner\./);
 });
