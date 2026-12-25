@@ -394,9 +394,10 @@ export class ForgeConnections {
     return { kind: this.forge.kind, role: 'code', state: toolState(live.map(entry => entry.state)), reaches: added.map(entry => entry.repository), lost: lostAccounts(live), stopped: added.filter(entry => asksRepair(states.get(entry.connection)!)).map(entry => entry.repository) };
   }
 
-  /** The repositories of this forge people added from the screen, oldest first. */
+  /** The repositories of this forge people added from the screen, oldest first, also those added while the forge had another address. */
   protected added(): AddedRepository[] {
-    return this.options.repositories.repositories().flatMap(entry => entry.tenant === defaultTenant && entry.ploeg && entry.url.startsWith(`${this.forge.origin}/`) ? [{ id: entry.id, repository: entry.url.slice(this.forge.origin.length + 1), connection: entry.ploeg.connection }] : []);
+    const connections = new Set(this.accounts().map(entry => entry.connection));
+    return this.options.repositories.repositories().flatMap(entry => entry.tenant === defaultTenant && entry.ploeg && (connections.has(entry.ploeg.connection) || entry.url.startsWith(`${this.forge.origin}/`)) ? [{ id: entry.id, repository: new URL(entry.url).pathname.slice(1), connection: entry.ploeg.connection }] : []);
   }
 
   /**

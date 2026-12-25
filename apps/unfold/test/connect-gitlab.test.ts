@@ -379,6 +379,19 @@ test('a connection made before GitLab got its present address is repaired like a
   assert.deepEqual(accounts, [{ account_id: 'gitlab-acme', base_url: 'https://gitlab.com' }]);
 });
 
+test('a repository added before GitLab got its present address stays with its connection, and its work still says what it waits for', async t => {
+  const states: Record<string, string> = {};
+  const { api, cookie } = await live(t, { states, mints: true });
+  const call = async (path: string, body?: unknown, method = body ? 'POST' : 'GET') => { const done = await request(api.url, path, { method, cookie, ...(body ? { body } : {}) }); assert.ok(done.status < 300, done.text); return done.body; };
+  await call('/api/onboarding/gitlab/connections', { method: 'token', token: serviceToken });
+  await call('/api/onboarding/gitlab/targets', { connection: 'gitlab-acme', repository: 'acme/web/shop', key: 'acme-shop', dryRun: false });
+  api.app.store.db.prepare("UPDATE repositories SET key=replace(key, 'gitlab.com', 'gitlab.old.example.com'), body=replace(body, 'gitlab.com', 'gitlab.old.example.com')").run();
+  const [repository] = (await call('/api/onboarding/gitlab')).repositories;
+  assert.deepEqual([repository.repository, repository.connection], ['acme/web/shop', 'gitlab-acme']);
+  states['gitlab-acme'] = 'invalid';
+  assert.equal((await call('/api/ploeg/work-items/5')).brokenConnection.name, 'GitLab');
+});
+
 test('one broken GitLab account of two is named on Connections and in New project, where the other one still offers repositories', async t => {
   const { api, cookie } = await live(t, { states: { 'gitlab-acme': 'invalid' } });
   for (const token of [serviceToken, otherToken]) assert.equal((await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token } })).status, 201);
