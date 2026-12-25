@@ -26,9 +26,11 @@ const card = (id, title, body) => `<section class="card settings-card" aria-labe
 
 const gitlabWays = data => data.methods.filter(entry => entry.served !== false);
 const ownAccount = 'gitlab_service_account';
+const anotherGroup = 'Connect another group';
 
 function gitlabWay(view, repairing) {
   const ways = gitlabWays(view.data);
+  if (repairing?.method === 'token') return ways.find(entry => entry.method === 'token');
   return ways.find(entry => entry.method === view.way) ?? ways.find(entry => entry.method === repairing?.method) ?? ways.find(entry => !entry.refused) ?? ways[0];
 }
 
@@ -41,16 +43,17 @@ function gitlabForm(view, { submit, repairing = null }) {
   const { data } = view;
   const way = gitlabWay(view, repairing);
   if (!way) return '<p>This installation runs a version that cannot connect GitLab from this screen. The person who installed Unfold can connect it in its configuration.</p>';
-  const other = gitlabWays(data).find(entry => entry !== way);
+  const other = repairing?.method === 'token' ? undefined : gitlabWays(data).find(entry => entry !== way);
   const own = way.method === ownAccount;
   const host = data.gitlabUrl.replace(/^https?:\/\//, '');
   const group = own ? `<div class="field"><label class="field-label" for="forge-group">Your GitLab group</label><input id="forge-group" name="group" required maxlength="255" autocomplete="off" spellcheck="false" placeholder="acme" value="${escape(view.group || (repairing ? groupOf(data, repairing) : ''))}" aria-describedby="forge-group-hint"><p class="field-hint" id="forge-group-hint">The part after ${escape(host)}/ in its address. Agents can only reach repositories in this group.</p></div>` : '';
   const token = `<div class="field"><label class="field-label" for="forge-token">${own ? 'Your token' : 'Token of that account'}</label><input id="forge-token" name="token" type="password" autocomplete="off" spellcheck="false" required ${describedBy(view, 'forge-token-hint')}><p class="field-hint" id="forge-token-hint">${own ? (view.formError ? 'Make a new token for every try: Unfold revokes the one you paste.' : 'Unfold uses it once, then revokes it.') : 'It goes into this installation’s secret store and is never shown again.'}</p>${formError(view)}</div>`;
   const open = button({ label: 'Make a token in GitLab', href: data.tokenPage, external: true, size: 'sm' });
+  const account = repairing ? `<strong>${escape(accountOf(repairing))}</strong>` : '';
   const how = own
     ? `${steps([`<p>Make a token as an Owner of your GitLab group. The name and the permission are filled in; let it expire tomorrow.</p>${open}`, 'Paste it here.'])}`
-    : `<p>${repairing ? `Make a new token for the GitLab account <strong>${escape(accountOf(repairing))}</strong>, with the scope <code>api</code>.` : 'Use a GitLab account that only Unfold signs in with. Make it Maintainer of the projects agents may work in, and give its token the scope <code>api</code>.'} <a href="${escape(data.serviceAccountDocs)}" target="_blank" rel="noopener noreferrer">GitLab’s page about service accounts</a></p>`;
-  const why = own ? disclosure({ summary: 'What does Unfold do with my token?', plain: true, body: '<p>With it, Unfold makes a GitLab account of its own that is Maintainer of your group. Then it revokes your token. Agents work as that account and never as you.</p>' }) : '';
+    : `<p>${repairing ? `Make a new token for the GitLab account ${account}, with the scope <code>api</code>. That account must still be Maintainer of the repositories below. If you cannot do that, choose <strong>${anotherGroup}</strong> at the bottom of this page and add the repositories again through it.` : 'Use a GitLab account that only Unfold signs in with. Make it Maintainer of the projects agents may work in, and give its token the scope <code>api</code>.'} <a href="${escape(data.serviceAccountDocs)}" target="_blank" rel="noopener noreferrer">GitLab’s page about service accounts</a></p>`;
+  const why = own ? disclosure({ summary: 'What does Unfold do with my token?', plain: true, body: `<p>With it, Unfold ${repairing ? `makes a new token for ${account} and keeps that account Maintainer of your group` : 'makes a GitLab account of its own that is Maintainer of your group'}. Then it revokes your token. Agents work as that account and never as you.</p>` }) : '';
   const swap = other ? button({ id: 'forge-way', label: own ? 'I already have a service account' : 'Let Unfold make the account', size: 'sm', variant: 'ghost', action: 'forge-way', data: { way: other.method } }) : '';
   return `${notAllowed(way)}${how}<form data-form="forge-token" data-way="${escape(way.method)}" class="connect-form"${repairing ? ` data-connection="${escape(repairing.id)}"` : ''}>${group}${token}${button({ type: 'submit', label: submit, variant: 'primary', busy: view.busy === 'connect' })}${view.busy === 'connect' ? waitNote(own ? `GitLab checks your token and gives Unfold an account in ${view.group || 'your group'}.` : 'GitLab checks the token.', view.busySince) : ''}</form>${why}${swap}`;
 }
@@ -97,7 +100,7 @@ const forges = {
     subtitle: 'Agents work in your repositories and open merge requests. Nothing is merged without you.',
     connectTitle: 'Give Unfold access to GitLab',
     form: view => gitlabForm(view, { submit: 'Connect' }),
-    another: 'Connect another group',
+    another: anotherGroup,
     connected: 'Connected as',
     waiting: connection => ({ title: `GitLab still has to approve ${accountOf(connection)}`, text: 'After that, you choose the repositories in your project.' }),
     repair: (view, connection) => ({ title: connection.state === 'token_missing' ? 'Unfold’s GitLab token is missing' : gitlabBroken[connection.invalidReason] ?? `The GitLab connection stopped working${connection.invalidReason ? ` (${connection.invalidReason})` : ''}`, text: `Connect ${accountOf(connection)} again. Its repositories stay as they are.`, reconnects: true }),
