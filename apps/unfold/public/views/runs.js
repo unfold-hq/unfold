@@ -8,7 +8,7 @@ import { plural } from '../core/format.js';
 import { live } from '../core/live.js';
 import { shell } from '../shell.js';
 import { onCountsChange } from '../core/counts.js';
-import { autoPages, reachesStart, runInRange, runSpan } from '../controls/range-filter.js';
+import { autoPages, listStart, reachesEnd, reachesStart, runInRange, runSpan, topCursor } from '../controls/range-filter.js';
 import { listRangeControl } from './time-range-control.js';
 import { editing, enterPloegView, liveRefresh, loadPloegTeams, onPloegReload, ploegFailure, ploegHelpers, ploegVisible, refreshButton, settle, track } from './ploeg-common.js';
 
@@ -22,9 +22,10 @@ function renderRuns() {
   renderHtml(shell(runsMarkup(shown, state.ploegTeams || [], ploegHelpers()), { title: 'Runs', subtitle: 'Each Run is one Role working once on a Work Item. Running work first, then newest.', actions }));
 }
 
-function query(view, { before, fresh } = {}) {
+function query(view, { before = view.until ? topCursor(view.runs) : null, fresh } = {}) {
   const params = new URLSearchParams(Object.entries(runFilter(view.filter)).filter(([key, value]) => value && key !== 'since'));
   if (before) params.set('before', before);
+  else if (view.until) params.set('until', view.until);
   if (fresh) params.set('refresh', '1');
   return params;
 }
@@ -36,7 +37,7 @@ async function load(mode) {
   const request = ++state.ploegRequest;
   view.mode = mode;
   view.loading = true;
-  if (mode === 'reset') Object.assign(view, { runs: null, nextBefore: null, error: null });
+  if (mode === 'reset') Object.assign(view, { runs: null, nextBefore: null, error: null, until: listStart(range?.resolved(), Date.now()) });
   renderRuns();
   try {
     const page = await api(`/api/ploeg/runs?${query(view, { fresh: mode === 'refresh' })}`);
@@ -108,7 +109,7 @@ async function fillRange() {
   try {
     for (let pages = 0; pages < autoPages; pages++) {
       const resolved = range?.resolved();
-      if (!resolved || !view.runs || !view.nextBefore || request !== state.ploegRequest || reachesStart(view.runs, run => runSpan(run, Date.now()).start, resolved, Boolean(view.nextBefore))) break;
+      if (!resolved || !view.runs || !view.nextBefore || request !== state.ploegRequest || reachesStart(view.runs, runStart, resolved, Boolean(view.nextBefore))) break;
       const cursor = view.nextBefore;
       await loadOlder();
       if (view.nextBefore === cursor) break;
@@ -119,12 +120,15 @@ async function fillRange() {
   }
 }
 
+const runStart = run => runSpan(run, Date.now()).start;
+
 async function changeRange() {
   keepInHash();
-  renderRuns();
-  await fillRange();
   const view = state.ploegRuns;
   const resolved = range?.resolved();
+  if (resolved && !reachesEnd(view.runs, view.until, runStart, resolved, Boolean(view.nextBefore), Date.now())) await loadRuns('reset');
+  else renderRuns();
+  await fillRange();
   if (ploegVisible('runs') && view.runs && resolved) announce(`${plural(view.runs.filter(run => runInRange(run, resolved, Date.now())).length, 'Run')} in this time range`);
 }
 
@@ -155,7 +159,7 @@ onCountsChange(() => { if (ploegVisible('runs') && !editing() && state.ploegRuns
 onPloegReload('runs', () => loadRuns(state.ploegRuns.runs ? 'refresh' : 'reset'));
 live.register('runs', { interval: 30000, refresh: liveRefresh('runs', poll, () => state.ploegRuns.error) });
 
-/** Runs: the Run history across your Teams, running work first, filtered by Team, state and outcome and by a time range (`#runs?team=&state=&outcome=&from=&to=`, the last 7 days by default); `since` lists only the Runs that finished after that moment. Loads older pages by itself to reach the start of the range. Refreshes every 30 seconds. */
+/** Runs: the Run history across your Teams, running work first, filtered by Team, state and outcome and by a time range (`#runs?team=&state=&outcome=&from=&to=`, the last 7 days by default); `since` lists only the Runs that finished after that moment. A range that ended earlier starts the list at its end; older pages load by themselves to reach its start. Refreshes every 30 seconds. */
 export default {
   id: 'runs',
   match: hash => hash === 'runs' ? {} : null,

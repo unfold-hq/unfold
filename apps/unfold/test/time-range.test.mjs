@@ -210,6 +210,30 @@ test('a Run is in a range when it worked at any time inside it, and an event whe
   assert.equal(reachesStart([], start, range, true), false);
 });
 
+test('a list starts at the end of a range that is over, and starts again only when what is loaded cannot reach that end', async () => {
+  const { listStart, reachesEnd, topCursor } = await import('../public/controls/range-filter.js');
+  const at = hoursAgo => new Date(now - hoursAgo * HOUR).toISOString();
+  const range = (from, to) => ({ from: now - from * HOUR, to: now - to * HOUR });
+  assert.equal(listStart(range(24, 0), now), null, 'a range that reaches the present starts at the newest item');
+  assert.equal(listStart(range(200, 100), now), at(100));
+  assert.equal(listStart(null, now), null);
+  const start = entry => Date.parse(entry.at);
+  const loaded = (until, ...hours) => (wanted, more = true) => reachesEnd(hours.map(hoursAgo => ({ at: at(hoursAgo) })), until, start, wanted, more, now);
+  const newest = loaded(null, 1, 30);
+  assert.equal(newest(range(24, 0)), true);
+  assert.equal(newest(range(28, 20)), true, 'the end of the range is among what is loaded');
+  assert.equal(newest(range(200, 100)), false, 'the range ended before the oldest item loaded');
+  assert.equal(newest(range(200, 100), false), true, 'nothing older exists');
+  const past = loaded(at(100), 101, 130);
+  assert.equal(past(range(200, 100)), true);
+  assert.equal(past(range(200, 120)), true);
+  assert.equal(past(range(200, 90)), false, 'the range ends after the list starts');
+  assert.equal(past(range(200, 0)), false);
+  assert.equal(reachesEnd(null, null, start, range(24, 0), true, now), false);
+  assert.equal(topCursor([{ id: '41' }, { id: '40' }]), '42');
+  assert.equal(topCursor([]), null);
+});
+
 test('Runs and Activity show only what falls in the range, and offer to zoom out when nothing does', async () => {
   const { activityMarkup, runsMarkup } = await import('../public/ploeg-activity.js');
   const helpers = { escape: value => String(value), icon: name => `<i data-icon="${name}"></i>`, money: value => String(value), safeUrl: value => value, ago: () => '' };
@@ -229,4 +253,10 @@ test('Runs and Activity show only what falls in the range, and offer to zoom out
   const feed = activityMarkup({ events, nextCursor: null, team: '', kind: '', range: { from: now - 24 * HOUR, to: now }, rangeControl: '' }, [], helpers, now);
   assert.match(feed, /2 events loaded, 1 in this time range/);
   assert.match(activityMarkup({ events, nextCursor: null, team: '', kind: '', range: { from: now - 400 * HOUR, to: now - 300 * HOUR } }, [], helpers, now), /No events in this time range[\s\S]*activity-range-zoom-out/);
+  const between = { from: now - 40 * HOUR, to: now - 20 * HOUR };
+  const covered = activityMarkup({ events, nextCursor: '8', team: '', kind: '', range: between }, [], helpers, now);
+  assert.match(covered, /No events in this time range<[\s\S]*Zoom out or choose another time range/, 'older events cannot fall in the range');
+  assert.match(activityMarkup({ events: [], nextCursor: null, until: iso(between.to), team: '', kind: '', range: between }, [], helpers, now), /No events in this time range/, 'a feed that starts in the past and is empty is not a feed without activity');
+  assert.match(runsMarkup({ ...view, runs: [], until: iso(between.to), range: between }, [], helpers, now), /No Runs in this time range/);
+  assert.doesNotMatch(runsMarkup({ ...view, runs: [run('3', 1), run('1', 200)], nextBefore: '1', range: between }, [], helpers, now), /Load older/);
 });

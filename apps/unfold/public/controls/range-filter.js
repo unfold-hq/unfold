@@ -38,3 +38,31 @@ export function reachesStart(items, startOf, range, more) {
   const starts = (items ?? []).map(startOf).filter(value => value !== null);
   return starts.length > 0 && Math.min(...starts) < range.from;
 }
+
+/** How long ago a range must end before a list starts at that end instead of at the newest item. */
+const pastEnd = 60_000;
+
+/** The `until` time at which a newest-first list for this range starts, or null when the range reaches the present. */
+export const listStart = (range, now) => range && range.to < now - pastEnd ? new Date(range.to).toISOString() : null;
+
+/**
+ * Whether the items loaded reach the end of a range, so that loading older pages is enough to show all of it. When
+ * they do not, the list has to start again at `listStart`.
+ * @param {object[]|null} items The items loaded so far, newest first by id.
+ * @param {string|null} until Where that list started, or null for the newest item.
+ * @param {(item: object) => number|null} startOf When an item starts.
+ * @param {{ from: number, to: number }} range
+ * @param {boolean} more Whether an older page exists.
+ * @param {number} now
+ */
+export function reachesEnd(items, until, startOf, range, more, now) {
+  if (!items) return false;
+  const wanted = listStart(range, now);
+  if (until && (!wanted || Date.parse(wanted) > Date.parse(until))) return false;
+  if (!wanted || !more || wanted === until) return true;
+  const starts = items.map(startOf).filter(value => value !== null);
+  return starts.length > 0 && Math.min(...starts) <= range.to;
+}
+
+/** The `before` cursor that reads the top of a list again without searching for its time. */
+export const topCursor = items => items?.length ? String(BigInt(items[0].id) + 1n) : null;

@@ -1533,8 +1533,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               res.writeHead(200, { 'Content-Type': file.contentType, 'Content-Disposition': `attachment; filename="${file.filename}"`, 'Cache-Control': 'no-store', ...file.headers });
               res.end(file.body); return;
             }
-            if (path === '/api/ploeg/runs') return json(res, 200, sanitize(await ploeg.runs(user, { team: optional('team'), state: optional('state'), outcome: optional('outcome'), before: optional('before') }, fresh)));
-            if (path === '/api/ploeg/events') return json(res, 200, sanitize(withNamedEvents(await ploeg.events(user, { team: optional('team'), before: optional('before') }, fresh))));
+            if (path === '/api/ploeg/runs') return json(res, 200, sanitize(await ploeg.runs(user, { team: optional('team'), state: optional('state'), outcome: optional('outcome'), before: optional('before'), until: optional('until') }, fresh)));
+            if (path === '/api/ploeg/events') return json(res, 200, sanitize(withNamedEvents(await ploeg.events(user, { team: optional('team'), before: optional('before'), until: optional('until') }, fresh))));
             if (path === '/api/ploeg/proposed') return json(res, 200, sanitize(await ploeg.proposed(user, fresh)));
             if (path === '/api/ploeg/now') {
               const now = await ploeg.now(user, fresh);
