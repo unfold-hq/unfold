@@ -92,11 +92,21 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByText('4 marks.', { exact: false }).waitFor();
   await undo.click();
   await dialog.getByText('3 marks.', { exact: false }).waitFor();
+  const numbered = dialog.locator('.report-numbered li');
+  assert.deepEqual((await numbered.allTextContents()).map(line => line.slice(0, 3)), ['1. ', '2. ', '3. '], 'each mark that points at something has a number');
+  assert.equal(await numbered.first().textContent(), '1. button “Report a problem”');
+  assert.match(await numbered.nth(1).textContent(), /^2\. next to list item “Now \d+” and list item “Projects”$/, 'a name is made of what is on screen, without the words for a screen reader');
+  await dialog.getByRole('button', { name: 'Write a line for each number' }).click();
+  assert.equal(await page.locator('#report-happened').inputValue(), '1. \n2. \n3. ');
+  await page.keyboard.type('This flag is hard to find.');
+  assert.equal(await page.locator('#report-happened').inputValue(), '1. This flag is hard to find.\n2. \n3. ', 'the person goes on behind the first number');
+  await screenshot('report-numbered');
+  await page.locator('#report-happened').fill('1. \n2. \n3. ');
 
   await dialog.getByRole('button', { name: 'File report' }).click();
   await page.locator('#report-happened[aria-invalid="true"]').waitFor();
   await page.locator('#report-happened').fill('The waiting count did not match the rows. It said 9.');
-  const pageTitle = await page.evaluate(() => document.getElementById('page-title')?.textContent?.trim());
+  const pageTitle = await page.evaluate(() => `Work Item ${/^#work\/(\d+)/.exec(location.hash)[1]}`);
   await dialog.getByText(`${pageTitle}: The waiting count did not match the rows.`).waitFor();
   await dialog.getByRole('button', { name: 'Add what you expected instead' }).click();
   await page.locator('#report-expected').fill('The count matches the rows.');
@@ -126,7 +136,7 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(stored.title, `${pageTitle}: The waiting count did not match the rows.`);
   const body = JSON.parse(stored.body);
   assert.deepEqual({ kind: body.kind, impact: body.impact, expected: body.expected }, { kind: 'broken', impact: 'slows', expected: 'The count matches the rows.' }, 'the kind, impact and expectation came back with the draft');
-  assert.equal(body.context.element, undefined, 'the reopened report starts without the earlier marks');
+  assert.equal(body.context.marks, undefined, 'the reopened report starts without the earlier marks');
   const files = app.store.db.prepare('SELECT name FROM report_files WHERE report_id=(SELECT id FROM reports ORDER BY created_at DESC LIMIT 1)').all().map(row => row.name);
   assert(files.includes('screenshot.png'), 'the screenshot was attached');
 

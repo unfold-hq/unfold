@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import type { AppConfig, ReportTarget, User } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
-import { ReportDesk, deskProgress, keptInUnfold, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
+import { ReportDesk, deskProgress, keptInUnfold, markedOn, pointedOut, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
 import type { PloegContextItem } from './ploeg.ts';
 import { ReportError } from './report-error.ts';
 import type { ReportNews, ReportNewsKind, WaitingReport } from './notify/report-notices.ts';
@@ -36,12 +36,14 @@ const followWindowMs = 180 * 24 * 3_600_000;
 const followAfterCloseMs = 14 * 24 * 3_600_000;
 const maxAcknowledgement = 280;
 const ownReports = 5;
+const maxMarks = 20;
+const maxContextCharacters = 16_384;
 const newsKinds: Partial<Record<ReportStage, ReportNewsKind>> = { replied: 'answered', 'needs-info': 'question', fixed: 'done', shipped: 'shipped', 'not-planned': 'declined', closed: 'closed', duplicate: 'closed' };
 const reportId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /** What the browser can say about where the person was. Every field is optional and short. */
-export type ReportContext = { route?: string; screen?: string; workItemId?: number; shiftId?: number; runId?: string; browser?: string; viewport?: string; locale?: string; element?: string; trail?: string[] };
+export type ReportContext = { route?: string; screen?: string; workItemId?: number; shiftId?: number; runId?: string; browser?: string; viewport?: string; locale?: string; marks?: string[]; element?: string; trail?: string[] };
 /** What the person reports: something that broke, something confusing, or an idea. */
 export type ReportKind = 'broken' | 'confusing' | 'idea';
 /** How much a broken thing is in the person's way, when they say. */
@@ -58,6 +60,8 @@ export type ReportSummary = {
   stage: ReportStage; words: string; unread: boolean; others: number; joined: boolean;
   fix?: { number: string; url: string; merged: boolean }; release?: { tag: string; url: string; live: boolean };
   comments: { author: string; text: string; at: string; mine: boolean }[];
+  /** The page it is about, and whether Unfold still holds the picture with the person's marks. */
+  route?: string; screenshot: boolean;
   /** Whether the report is answered in Unfold itself, because no tracker holds it. */
   here: boolean;
   /** Whether someone closed it, and the Work Item it became. */
@@ -66,7 +70,7 @@ export type ReportSummary = {
 /** One report in full, for the person who reported it, an administrator, and the AI client either of them hands it to. `screenshot` is the marked-up PNG in base64, or null when none was attached or it was deleted after 90 days. */
 export type ReportDetail = {
   id: string; title: string; kind: ReportKind; status: StoredReport['status']; url?: string; createdAt: string;
-  happened: string; expected: string; page: { route?: string; link?: string; workItemId?: number; pointedAt?: string };
+  happened: string; expected: string; page: { route?: string; link?: string; workItemId?: number; marked: string[]; pointedAt?: string };
   screenshot: string | null; console: unknown[]; requests: unknown[];
   reporter: string; mine: boolean; notes: { author: string; text: string; at: string }[]; work?: DeskReport['work'];
 };
@@ -166,9 +170,15 @@ function trail(value: unknown): string[] | undefined {
   return routes.length ? routes : undefined;
 }
 
+function marks(value: Record<string, unknown>): string[] | undefined {
+  const given = Array.isArray(value.marks) ? value.marks : [value.element];
+  const lines = given.slice(0, maxMarks).flatMap(entry => short(entry, 240) ?? []);
+  return lines.length ? lines : undefined;
+}
+
 function context(raw: FormDataEntryValue | null): ReportContext {
   if (typeof raw !== 'string' || !raw) return {};
-  if (raw.length > 4096) throw new ReportError(422, 'report_context_invalid', 'The page context is too large.');
+  if (raw.length > maxContextCharacters) throw new ReportError(422, 'report_context_invalid', 'The page context is too large.');
   let value: Record<string, unknown>;
   try { value = JSON.parse(raw); } catch { throw new ReportError(422, 'report_context_invalid', 'The page context is not JSON.'); }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -182,7 +192,7 @@ function context(raw: FormDataEntryValue | null): ReportContext {
     ...(short(value.browser, 120) ? { browser: short(value.browser, 120) } : {}),
     ...(short(value.viewport, 32) && /^\d{1,5}×\d{1,5}$/.test(String(value.viewport)) ? { viewport: String(value.viewport) } : {}),
     ...(short(value.locale, 35) && /^[A-Za-z0-9-]+$/.test(String(value.locale)) ? { locale: String(value.locale) } : {}),
-    ...(short(value.element, 240) ? { element: short(value.element, 240) } : {}),
+    ...(marks(value) ? { marks: marks(value) } : {}),
     ...(trail(value.trail) ? { trail: trail(value.trail) } : {}),
   };
   return result;
@@ -277,7 +287,7 @@ function facts(report: StoredReport, version: string, baseUrl: string | undefine
   return [
     ...(impact && impactWords[impact] ? [['Impact', impactWords[impact]] as [string, string]] : []),
     ...(context.route ? [['Page', context.route, link(context.route)] as [string, string, string?]] : []),
-    ...(context.element ? [['Pointed at', context.element] as [string, string]] : []),
+    ...(markedOn(context).length ? [['Pointed at', markedOn(context).join('; ')] as [string, string]] : []),
     ...(context.workItemId !== undefined ? [['Work Item', String(context.workItemId), link(`#work/${context.workItemId}`)] as [string, string, string?]] : []),
     ...(context.shiftId !== undefined ? [['Shift', String(context.shiftId)] as [string, string]] : []),
     ...(context.runId ? [['Run', context.runId] as [string, string]] : []),
@@ -461,6 +471,7 @@ export class ReportService {
     const filed = report.status === 'filed' && report.url;
     const work = kept?.desk.work;
     const fix = kept ? work?.fix : state?.fix;
+    const { route } = report.body.context as ReportContext;
     const comments = kept
       ? kept.notes.map(note => ({ author: note.author, text: note.text, at: note.at, mine: note.userId === report.userId }))
       : (state?.comments ?? []).filter(comment => !(comment.mine && /^\**Someone else hit this too/.test(comment.text)));
@@ -471,6 +482,7 @@ export class ReportService {
       ...(fix ? { fix: { number: fix.number, url: fix.url, merged: fix.merged } } : {}),
       ...(state?.release ? { release: { tag: releaseName(state.release.tag), url: state.release.url, live: state.release.live } } : {}),
       comments: comments.slice(-3).map(({ author, text, at, mine }) => ({ author, text, at, mine })),
+      ...(route ? { route } : {}), screenshot: this.store.hasReportFile(report.id, 'screenshot.png'),
       here: Boolean(kept), closed: kept ? Boolean(kept.desk.outcome) : state?.open === false, ...(work ? { work: reportWork(work) } : {}),
     };
   }
@@ -556,12 +568,13 @@ export class ReportService {
     const report = this.known(user, id);
     const files = new Map(this.store.reportFiles(id).map(file => [file.name, Buffer.from(file.content)]));
     const logged = (name: string): unknown[] => JSON.parse(files.get(name)?.toString('utf8') ?? '[]');
-    const { route, workItemId, element } = report.body.context as ReportContext;
+    const context = report.body.context as ReportContext;
+    const { route, workItemId } = context;
     const { desk, notes } = this.desk.state(id);
     return {
       id, title: report.title, kind: report.body.kind as ReportKind, status: report.status, ...(report.url ? { url: report.url } : {}), createdAt: report.createdAt,
       happened: String(report.body.happened ?? ''), expected: String(report.body.expected ?? ''),
-      page: { ...(route ? { route, ...(this.config.baseUrl ? { link: `${this.config.baseUrl}/${route}` } : {}) } : {}), ...(workItemId !== undefined ? { workItemId } : {}), ...(element ? { pointedAt: element } : {}) },
+      page: { ...(route ? { route, ...(this.config.baseUrl ? { link: `${this.config.baseUrl}/${route}` } : {}) } : {}), ...(workItemId !== undefined ? { workItemId } : {}), ...pointedOut(context) },
       screenshot: files.get('screenshot.png')?.toString('base64') ?? null, console: logged('console.json'), requests: logged('requests.json'),
       reporter: this.desk.reporter(report), mine: report.userId === user.id, notes: notes.map(({ author, text, at }) => ({ author, text, at })), ...(desk.work ? { work: reportWork(desk.work) } : {}),
     };

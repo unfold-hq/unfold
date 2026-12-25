@@ -84,7 +84,7 @@ function factsMarkup(report, now) {
   const facts = [
     ['Reported by', `${escape(report.mine ? 'You' : report.reporter)}, ${timeHtml(report.createdAt, { now })}`],
     ['Page', place],
-    ['Marked', escape(report.page.pointedAt ?? '')],
+    ['Marked', report.page.marked.map(mark => `<span class="desk-mark">${escape(mark)}</span>`).join('')],
     ['Refused by the tracker', escape(report.refusal ?? '')],
   ].filter(([, value]) => value);
   return `<dl class="desk-dl">${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>`;

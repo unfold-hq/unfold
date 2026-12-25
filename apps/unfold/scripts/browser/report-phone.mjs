@@ -44,6 +44,22 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal((await whole()).height, marked, 'the picture is as large as before on the way back');
   await dialog.getByRole('button', { name: 'Undo' }).click();
   await dialog.getByRole('button', { name: 'Next' }).click();
+  await page.locator('#report-happened').fill('The first of many reports.');
+  const many = Array.from({ length: 5 }, (_, at) => ({ id: `6f0c1c1e-0000-4000-8000-00000000000${at}`, title: 'Approve does nothing on the delivery gate', status: 'kept', createdAt: new Date().toISOString(), stage: 'kept', words: 'Waits for an administrator', unread: false, others: 0, joined: false, here: true, closed: false, screenshot: false, comments: [{ author: 'Iris', text: 'It happens on every gate, also after I sign in again.', at: new Date().toISOString(), mine: true }] }));
+  await page.route('**/api/reports', route => route.request().method() === 'GET' ? route.fulfill({ json: { reports: many, updates: 0 } }) : route.fulfill({ status: 201, json: { id: '6f0c1c1e-0000-4000-8000-000000000009', status: 'kept', message: 'The administrators of this Unfold see it.' } }));
+  await dialog.getByRole('button', { name: 'File report' }).click();
+  await dialog.locator('.report-recent').waitFor();
+  const seen = await page.evaluate(() => {
+    const at = selector => document.querySelector(`#report-dialog ${selector}`).getBoundingClientRect();
+    return { top: at('.report-outcome h3').top > at('.dialog-header').bottom, bottom: at('.dialog-footer').bottom <= innerHeight };
+  });
+  assert.deepEqual(seen, { top: true, bottom: true }, 'the thanks and the way out are both on the phone, also with many earlier reports');
+  await page.unroute('**/api/reports');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.locator('.app-topbar').getByRole('button', { name: 'Report a problem' }).click();
+  await canvas.waitFor({ timeout: 15000 });
+  await dialog.getByRole('button', { name: 'Next' }).click();
   await page.locator('#report-happened').fill('A draft about something else.');
   await page.setViewportSize({ width: 820, height: 1180 });
   assert((await whole()).inside, 'the picture is whole on a tablet');
