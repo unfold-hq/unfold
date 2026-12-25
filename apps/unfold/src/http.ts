@@ -31,6 +31,7 @@ import { isLinkProvider, type Links } from './links.ts';
 import type { Oidc, OidcIdentity } from './oidc.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ConnectionWatch } from './broken-connections.ts';
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
@@ -56,7 +57,9 @@ import { AssetError, assetLimits, maxImageSide, maxUploadBytes } from './card-as
 import { CardArtError, CardArtGenerator, maxArtAttempts } from './card-art.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
 import { InsightService, maxEventPayloadBytes, parseInsightEvents } from './insight.ts';
-import { ReportError, ReportService, parseReport } from './reports.ts';
+import { type ReportContext, ReportService } from './reports.ts';
+import { reportWorkReader } from './report-desk.ts';
+import { reportRoute } from './report-routes.ts';
 import { knownSecrets, withoutKnownSecrets } from './redaction.ts';
 import { AskService, type AskAuthority } from './ask/service.ts';
 import { ChatService, type ChatAuthority } from './chat/service.ts';
@@ -117,7 +120,6 @@ import { JobWorker } from './jobs/worker.ts';
 import { jobsRoute } from './jobs/route.ts';
 import { loadChangelog, type Changelog } from './changelog.ts';
 
-const reportRefreshWaitMs = 2500;
 export const applicationVersion = (() => { try { return String(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); } catch { return 'unknown'; } })();
 let applicationChangelog: Changelog | null = null;
 function changelog(): Changelog {
@@ -226,6 +228,11 @@ async function upload(req: IncomingMessage, limit: number, tooLarge = 'asset_too
 function sendDownload(res: ServerResponse, file: { name: string; content: Buffer }): void {
   res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': file.content.length, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)}`, 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox" });
   res.end(file.content);
+}
+
+function sendPicture(res: ServerResponse, png: Uint8Array): void {
+  res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline', 'Cross-Origin-Resource-Policy': 'same-origin' });
+  res.end(png);
 }
 
 function sendAsset(req: IncomingMessage, res: ServerResponse, asset: { mediaType: string; content: Buffer }): void {
@@ -357,6 +364,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       catch (error) { return ploegProbeFailure(error); }
     },
     tickets: user => ploeg.ticketStarts(user),
+    brokenConnections: async user => (await connectionWatch.read(user)).broken.map(entry => onboarding.manages(user) ? entry : { ...entry, href: null }),
     ...(cards ? { cards: () => importStatusLine(cards.status().import) } : {}),
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
   });
@@ -377,7 +385,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const readinessPrepare = new ReadinessPrepare({ store, ploeg, onboarding, targets, maxBudgetUsd: config.maxBudgetUsd });
   onboarding.useReadiness(readinessPrepare);
   onboarding.useFirstTask(new FirstTask({ ploeg, onboarding, lists: () => clickup.handOverLists() }));
-  const reports = new ReportService(store, config, applicationVersion, undefined, { jobs });
+  const reports = new ReportService(store, config, applicationVersion, undefined, { jobs, readWork: reportWorkReader(ploeg) });
   const secrets = knownSecrets(config);
   trackerConnections.onSecret(secret => { if (!secrets.includes(secret)) secrets.push(secret); engine.redact(secret); });
   const auditActor = (user: User) => ({ user: { id: user.id, name: user.name, role: user.role, ...(user.memberships ? { memberships: user.memberships } : {}) } });
@@ -422,7 +430,9 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   });
   const projectSetup = new ProjectSetup({ desk: projectDesk, links: trackerConnections, ploeg, targets, steps: onboarding, guide: readinessPrepare, forges: [github, gitlab], trackers: [clickup], joinRepositories: async () => { await storedRepositories(); trackerConnections.sync(); }, addsRepositories: storedRepositories });
   const claudeRoutines = new ClaudeRoutines({ ploeg, steps: onboarding, store });
-  onboarding.useTools(user => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]));
+  const screenTools = (user: User) => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]);
+  onboarding.useTools(screenTools);
+  const connectionWatch = new ConnectionWatch(screenTools);
   onboarding.useStepLines((manage, context) => ({ ...clickup.lines(manage), ...gitlab.lines(github.lines(manage, context), manage), 'connect-claude': claudeRoutines.line(context.user) }));
   const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof, enabled: (flag, tenant = defaultTenant) => flags.getBooleanValue(flag, false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }) });
   if (oidc) oidc.provisioned = person => lifecycle.tenantProvisioned(person);
@@ -451,7 +461,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     expectations: pinnedExpectations,
   });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), ...(config.ploeg && !ploeg.isDemo ? { ploeg, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), ...(config.ploeg && !ploeg.isDemo ? { ploeg, connections: { manages: user => onboarding.manages(user), read: user => connectionWatch.read(user) }, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   notifications.start();
   const traceComments = config.ploeg && !ploeg.isDemo ? new AgentTraceComments(ploeg, linked.store, { jobs, enabled: team => flags.getBooleanValue('linked.trace-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
   const signOffs = config.ploeg && !ploeg.isDemo ? new ClientSignOffs(ploeg, new ClientSignOffStore(store.db), { jobs, enabled: team => flags.getBooleanValue('client.sign-off', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }), commentEnabled: team => flags.getBooleanValue('client.sign-off-comment', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team }) }) : undefined;
@@ -722,36 +732,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           }
           fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
         }
-        if (method === 'GET' && path === '/api/reports') {
-          await Promise.race([reports.refresh(user).catch(() => undefined), new Promise(done => setTimeout(done, reportRefreshWaitMs).unref())]);
-          const mine = reports.mine(user);
-          return json(res, 200, { reports: mine, updates: mine.filter(report => report.unread).length });
-        }
-        if (method === 'POST' && path === '/api/reports/seen') { reports.seen(user); return json(res, 200, { updates: 0 }); }
-        if (method === 'GET' && path === '/api/reports/similar') return json(res, 200, { reports: reports.similar(user, (url.searchParams.get('q') ?? '').slice(0, 4000), url.searchParams.get('route')?.slice(0, 200) || undefined) });
-        const ownReport = /^\/api\/reports\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
-        if (method === 'GET' && ownReport) {
-          try { return json(res, 200, { report: reports.detail(user, ownReport[1]) }); }
-          catch (error) { if (error instanceof ReportError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
-        }
-        const reportReply = /^\/api\/reports\/([^/]+)\/replies$/.exec(path);
-        if (method === 'POST' && reportReply) {
-          try { return json(res, 201, { report: await reports.reply(user, reportReply[1], (await body(req)).text) }); }
-          catch (error) {
-            if (error instanceof ReportError || error instanceof TaskError) return json(res, error.status, { error: { code: error.code, message: error.message } });
-            throw error;
-          }
-        }
-        if (method === 'POST' && path === '/api/reports') {
-          try {
-            const parsed = await parseReport(req);
-            const outcome = await reports.submit(user, parsed);
-            if (config.productEvents !== false) insight.ingest([{ name: 'report.filed', at: new Date().toISOString(), session: '', screen: parsed.context.screen ?? '', ...(parsed.context.workItemId !== undefined ? { workItemId: parsed.context.workItemId } : {}), props: {} }], user);
-            return json(res, 201, outcome);
-          } catch (error) {
-            if (error instanceof ReportError) return json(res, error.status, { error: { code: error.code, message: error.message } });
-            throw error;
-          }
+        if (path === '/api/reports' || path.startsWith('/api/reports/')) {
+          const filed = (context: ReportContext) => { if (config.productEvents !== false) insight.ingest([{ name: 'report.filed', at: new Date().toISOString(), session: '', screen: context.screen ?? '', ...(context.workItemId !== undefined ? { workItemId: context.workItemId } : {}), props: {} }], user); };
+          const answer = await reportRoute(reports, { method, path, query: url.searchParams, user, req, body: () => body(req), filed });
+          if (answer && 'png' in answer) return sendPicture(res, answer.png);
+          if (answer) return json(res, answer.status, answer.body);
         }
         if (method === 'POST' && path === '/api/insight/events') {
           if (config.productEvents === false) { res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end(); }

@@ -8,7 +8,7 @@ import { count as formatCount, money, moneyHtml, plural, duration, dateTime, dec
 import { elapsedTag } from './core/elapsed.js';
 import * as ui from './core/ui.js';
 import { workItemState, runOutcome, outcomeOf, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason, costStatuses, costStatusWord } from './core/states.js';
-import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, retryable } from './core/reasons.js';
+import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, passedChecksText, retryable } from './core/reasons.js';
 import { grafanaTeam, runExplorer } from './core/observability.js';
 import { checkoutTarget, checkoutCommand, checkoutLink } from './core/checkout.js';
 import { agentsWindowButton } from './agents-window.js';
@@ -26,6 +26,7 @@ import { flightPath } from './live/flight-path.js';
 import { foldStrip } from './live/fold-strip.js';
 import { answers } from './live/answers.js';
 import { nowLine } from './live/layouts.js';
+import { accountParts } from './core/writer-account.js';
 import { workView } from './live/work-view.js';
 import { workPage } from './live/pages.js';
 import { containmentPanel, needsContainment } from './live/containment.js';
@@ -845,7 +846,7 @@ function reviewPlan(detail, card) {
   const reader = leftNoReview(review) ? review.lastReader.id : review.findings.at(-1)?.runId || review.lastReader?.id;
   const readerLabel = leftNoReview(review) ? 'Show what the reviewer did' : review.findings.length ? 'Read the findings' : 'Show the review';
   const findings = reader ? runJump({ id: reader }, readerLabel).replace('button ghost xs', 'button ghost') : '';
-  return { review, hold, failing, primary, findings, actions: [primary, findings].filter(Boolean) };
+  return { review, play, hold, failing, primary, findings, actions: [primary, findings].filter(Boolean) };
 }
 
 /** One muted line for the neutral checks, e.g. "2 not reported: CI, tracker link", so warnings and successes stay visible. */
@@ -879,7 +880,7 @@ function sendBackPart(detail, model) {
  */
 function reviewBox(detail, model, plan) {
   const item = detail.item;
-  const { review, hold, failing } = plan;
+  const { review, play, hold, failing } = plan;
   const spent = review.spend;
   const checks = [];
   if (hold?.code === 'ci_failed') checks.push(check('danger', 'x-circle', escape(hold.lead), failing.length ? `Not passing: ${failing.map(name => `<code>${escape(name)}</code>`).join(' ')}. ${escape(hold.fix)}` : escape(hold.fix), 'CI'));
@@ -900,15 +901,16 @@ function reviewBox(detail, model, plan) {
     if (spent.settledUsd <= spent.authorizedUsd) checks.push(check('success', 'check-circle', `Within its ${moneyText(spent.authorizedUsd)} budget`, `${moneyText(spent.settledUsd)} settled.`));
     else checks.push(check('danger', 'x-circle', `Over its ${moneyText(spent.authorizedUsd)} budget`, `${moneyText(spent.settledUsd)} settled.`));
   }
-  const ci = Array.isArray(model.card?.plays) ? model.card.plays.at(-1)?.ci?.state : '';
-  if (!ci || ci === 'unknown') checks.push(check('neutral', 'circle-dashed', 'CI checks: not reported', 'The forge sent no CI state. Check them on the pull request.', 'CI'));
+  const ci = play?.ci?.state;
+  if (ci === 'success') checks.push(check('success', 'check-circle', 'CI passed', escape(passedChecksText(play.ci)), 'CI'));
+  else if (!ci || ci === 'unknown') checks.push(check('neutral', 'circle-dashed', 'No CI result', 'The forge reported none, so nothing shows that the tests ran on this change.', play ? 'CI result' : 'CI'));
   const files = review.instructionFiles;
   if (files.length) checks.push(check('attention', 'alert', files.length === 1 ? 'Findings name an instruction file' : 'Findings name instruction files', `${files.map(name => `<code>${escape(name)}</code>`).join(' ')} ${files.length === 1 ? 'is' : 'are'} named in the findings. Check ${files.length === 1 ? 'it' : 'them'} in the diff before you merge.`));
   checks.push(taskLink(item) ? check('success', 'check-circle', `Linked to its ${escape(trackerName(item.provider) || 'tracker')} task`, '') : check('neutral', 'circle-dashed', 'No tracker link reported', '', 'tracker link'));
   const rest = checks.filter(entry => entry !== mergeCheck);
-  const reviewed = entry => ['agent verdict', 'agent review'].includes(entry.short);
-  const visible = [...(mergeCheck ? [mergeCheck] : []), ...rest.filter(entry => entry.tone === 'danger' || entry.tone === 'attention'), ...rest.filter(entry => entry.tone === 'neutral' && reviewed(entry)), ...rest.filter(entry => entry.tone === 'success')];
-  const fold = neutralChecksLine(rest.filter(entry => entry.tone === 'neutral' && !reviewed(entry)));
+  const decisive = entry => ['agent verdict', 'agent review', 'CI result'].includes(entry.short);
+  const visible = [...(mergeCheck ? [mergeCheck] : []), ...rest.filter(entry => entry.tone === 'danger' || entry.tone === 'attention'), ...rest.filter(entry => entry.tone === 'neutral' && decisive(entry)), ...rest.filter(entry => entry.tone === 'success')];
+  const fold = neutralChecksLine(rest.filter(entry => entry.tone === 'neutral' && !decisive(entry)));
   const forge = ui.disclosure({ summary: 'On the forge', id: `work-forge-${item.id}`, body: ui.dl([
     ['Merge', 'Ploeg marks the Work Item Done.'],
     ['Request changes', 'Ploeg queues a fix Round for the same Team, on the same branch.'],
@@ -1032,17 +1034,6 @@ export function writerAccount(detail) {
   const run = reported.find(entry => shift && entry.shiftId === shift.id) || reported[0];
   if (!run) return null;
   return { runId: run.id, role: run.role || '', round: run.round || 0, at: run.finishedAt || run.startedAt || '', problem: text(run.problem), solution: text(run.solution), earlierShift: Boolean(shift && run.shiftId !== shift.id) };
-}
-
-/**
- * Splits one half of a writer's account at its "For developers" heading: `plain` is written for a product owner and a
- * client, `developers` holds the technical detail. An account without the heading is all `plain`.
- */
-export function accountParts(text) {
-  const value = String(text ?? '');
-  const heading = /^ {0,3}#{1,6}[ \t]*for developers[ \t]*:?[ \t]*#*[ \t]*$/im.exec(value);
-  if (!heading) return { plain: value.trim(), developers: '' };
-  return { plain: value.slice(0, heading.index).trim(), developers: value.slice(heading.index + heading[0].length).trim() };
 }
 
 function accountMarkup(detail) {

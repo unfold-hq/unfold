@@ -403,6 +403,8 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `project_not_found` | 404 | There is no such project, or it is outside what your account may see. | Reload Projects to see the projects there are. |
 | `project_name_taken` | 409 | There is already a project with this name. | Choose another name, or use the project that is there. |
 | `project_changed` | 409 | A colleague changed the project after you opened it, so Unfold did not go ahead with what you no longer saw. | Reload the project, read what changed, then do it again. |
+| `project_update_days` | 400 | The period of an update is not a whole number of days Unfold looks back over. | Choose a period of 1 to 31 days. |
+| `project_update_unseen` | 404 | The work of this project is done by Teams you are not in, so there is nothing to tell about it. | Ask an administrator to add you to the Team of the project. |
 | `project_own_work` | 409 | Own work is where everything without a Client belongs, so it keeps its name and cannot be removed. | Add a project of its own for this work instead. |
 | `project_in_use` | 409 | Task sources or repositories still belong to the project, so it cannot be removed. | Remove those task sources and repositories first, then remove the project. |
 | `project_tenant` | 409 | Repositories and Lists added from the screen belong to the installation's own Tenant, and the project belongs to another one. | Ask the person who installed Unfold to add them to that Tenant in the configuration. |
@@ -532,6 +534,12 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `report_too_large` | 413 | The report is larger than Unfold keeps. | Leave out the screenshot or shorten the text. |
 | `report_too_many_files` | 413 | The report carries more files than Unfold keeps. | Attach fewer files. |
 | `report_duplicate_invalid` | 422 | The report it repeats is not a filed report. | Choose a filed report from the list. |
+| `report_work_invalid` | 422 | A report is linked to a Work Item by its number. | Name the Work Item by its number, such as 42. |
+| `report_outcome_invalid` | 422 | A report ends as done or declined, or is open again. | Choose done, declined or open. |
+| `report_in_tracker` | 409 | A tracker holds this report, so it is answered there. | Open the report in the tracker. |
+| `report_target_unset` | 409 | No tracker is set up for reports. | An administrator can name one under reports in the configuration. |
+| `report_answered_here` | 409 | Someone answered this report in Unfold or started work on it, so it stays there. | Answer or close it on the Reports page. |
+| `report_screenshot_gone` | 404 | The report has no screenshot, or it was deleted. | Nothing to do: Unfold deletes screenshots 90 days after a report was filed or closed. |
 | `report_unknown` | 404 | There is no such report of yours. | Open your reports from Report a problem. |
 | `report_not_filed` | 409 | The report is not filed yet. | Add to it once it is filed. |
 | `report_provider_unsupported` | 422 | Report a problem cannot file into this tracker. | An administrator must choose a tracker the message names. |

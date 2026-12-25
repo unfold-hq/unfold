@@ -1,0 +1,253 @@
+.desk {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.desk-clear {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.desk-clear .icon {
+  color: var(--success-fg);
+}
+
+.desk-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk-list > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.desk-list .list-row-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.desk-thumb {
+  width: 7.5rem;
+  height: 4.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-subtle);
+  object-fit: cover;
+  object-position: top left;
+}
+
+.desk-thumb-none {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+
+.desk-facts,
+.desk-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.desk-when {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.desk-report {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.desk-report-picture {
+  position: sticky;
+  top: var(--space-4);
+}
+
+.desk-picture {
+  display: block;
+  overflow: auto;
+  max-height: calc(100dvh - 10rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+}
+
+.desk-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.desk-picture-none {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-5);
+  color: var(--text-muted);
+}
+
+.desk-report-side {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.desk-badges,
+.desk-work,
+.desk-ended,
+.desk-hint {
+  margin: 0;
+}
+
+.desk-said h2 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.desk-said p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.desk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.desk-work,
+.desk-ended {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.desk-ended .button {
+  margin-inline-start: auto;
+}
+
+.desk-dl {
+  display: grid;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+}
+
+.desk-dl > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.desk-dl dt {
+  color: var(--text-muted);
+}
+
+.desk-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.desk-notes {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk-note {
+  padding: var(--space-2-5) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--accent-bg);
+}
+
+.desk-note.is-reporter {
+  background: var(--bg-surface-subtle);
+}
+
+.desk-note-who {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.desk-note-text {
+  margin: var(--space-0-5) 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.desk-answer {
+  display: grid;
+  gap: var(--space-1-5);
+}
+
+.desk-answer textarea {
+  width: 100%;
+}
+
+.desk-hint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.desk-answer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.desk-answer-gap {
+  flex: 1;
+}
+
+@media (max-width: 60rem) {
+  .desk-report {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .desk-report-picture {
+    position: static;
+  }
+
+  .desk-picture {
+    max-height: 60dvh;
+  }
+}
+
+@media (max-width: 40rem) {
+  .desk-thumb {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+
+  .desk-list .list-row {
+    align-items: start;
+  }
+
+  .desk-list .list-row-trail {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .desk-answer-gap {
+    flex-basis: 100%;
+  }
+}

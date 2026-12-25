@@ -8,6 +8,7 @@ import type { PloegCompatibility } from './ploeg-compatibility.ts';
 import type { PersonProofStatus } from './person-proof.ts';
 import { residencyReport, type Residency } from './residency.ts';
 import type { TicketStarts, TicketStartState } from './ticket-starts.ts';
+import type { BrokenConnection } from './broken-connections.ts';
 
 export type CheckState = 'ok' | 'degraded' | 'down' | 'idle' | 'not_used';
 export type StatusCheck = { id: 'workspaces' | 'gateway' | 'ploeg'; title: string; state: CheckState; summary: string; checkedAt: string; detail?: string };
@@ -20,6 +21,8 @@ export type StatusReport = {
   checks: StatusCheck[];
   /** Whether agents start on the Work Items of the reader's Teams; absent without a Ploeg that answers. */
   tickets?: TicketStarts;
+  /** The forges and trackers that stopped working until a person connects them again, with the page that repairs each for a reader who may; absent while none did. */
+  brokenConnections?: BrokenConnection[];
   startLimitSeconds?: number;
   waiting: WaitingSession[];
   failures: { since: string; total: number; causes: FailureCause[] };
@@ -39,7 +42,7 @@ export function ploegProbeFailure(error: unknown): PloegProbe {
   if (error.code === 'ploeg_credential' || error.code === 'ploeg_credential_refused') return 'credential';
   return error.status === 403 ? 'ok' : 'down';
 }
-export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; cards?(): string | null; contract?(): PloegCompatibility };
+export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; cards?(): string | null; contract?(): PloegCompatibility };
 
 const hour = 3_600_000;
 export const failureWindowMs = 24 * hour;
@@ -93,13 +96,15 @@ export class StatusBoard {
     const failed = sessions.filter(session => session.status === 'failed' && session.failure && !notPlatformFailures.has(session.failure.category) && session.updatedAt >= since && (visible(session.id) || workbenchCauses.has(session.failure.category)));
     const contract = this.probes.contract?.();
     const [gateway, ploeg] = await Promise.all([this.gatewayCheck(admin), contract?.state === 'incompatible' ? this.mismatchCheck(contract) : this.ploegCheck(user)]);
-    const tickets = ploeg.state === 'ok' ? await this.probes.tickets?.(user).catch(() => null) ?? null : null;
+    const [tickets, broken] = ploeg.state === 'ok'
+      ? await Promise.all([this.probes.tickets?.(user).catch(() => null) ?? null, this.probes.brokenConnections?.(user).catch(() => []) ?? []])
+      : [null, []];
     const checks = [ploeg, gateway, this.workspaceCheck(waits, failed, admin, now)];
     const backend = this.config.runtime.backend;
     const startLimitMs = backend === 'kubernetes' ? this.config.kubernetes?.provisionTimeoutMs ?? 180_000 : backend === 'docker' ? this.config.docker?.provisionTimeoutMs ?? 180_000 : undefined;
     const notes = this.store.statusNotes(new Date(now.getTime() - resolvedNoteWindowMs).toISOString());
     const noted = notes.filter(note => !note.resolvedAt).reduce((worst, note) => Math.max(worst, note.severity === 'outage' ? 2 : note.severity === 'degraded' ? 1 : 0), 0);
-    const worst = Math.max(noted, tickets ? rank[tickets.state] : 0, ...checks.map(check => rank[check.state]));
+    const worst = Math.max(noted, tickets ? rank[tickets.state] : 0, broken.length ? rank.degraded : 0, ...checks.map(check => rank[check.state]));
     const causes = new Map<FailureCategory, FailureCause>();
     for (const session of failed) {
       const category = session.failure!.category;
@@ -114,6 +119,7 @@ export class StatusBoard {
       overall: worst === 2 ? 'down' : worst === 1 ? 'degraded' : 'operational',
       checks,
       ...(tickets ? { tickets } : {}),
+      ...(broken.length ? { brokenConnections: broken } : {}),
       ...(this.config.mode !== 'demo' && startLimitMs ? { startLimitSeconds: Math.round(startLimitMs / 1000) } : {}),
       waiting: waits.map(wait => visible(wait.sessionId)
         ? { sessionId: wait.sessionId, title: titles.get(wait.sessionId)?.title, own: titles.get(wait.sessionId)?.owner === user.id, phase: wait.phase, since: wait.since, ...(admin && wait.reason ? { reason: wait.reason } : {}) }

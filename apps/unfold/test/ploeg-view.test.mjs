@@ -1,7 +1,8 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountParts, activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSummary, canStop, cellSummary, checkoutDialogMarkup, contextDialogMarkup, contextErrors, contextMarkup, contextReach, contextSize, decisionPlan, detailMarkup, laneBackLabel, linkLabel, mergeOverviews, ploegLanes, ploegReview, reasonGroups, refreshOverview, reviewFacts, roundLadder, runLogsMarkup, runAttempts, runGroups, runOrder, runResult, statusFacts, teamOverview, workItemRef, workMarkup, writerAccount } from '../public/ploeg.js';
+import { activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSummary, canStop, cellSummary, checkoutDialogMarkup, contextDialogMarkup, contextErrors, contextMarkup, contextReach, contextSize, decisionPlan, detailMarkup, laneBackLabel, linkLabel, mergeOverviews, ploegLanes, ploegReview, reasonGroups, refreshOverview, reviewFacts, roundLadder, runLogsMarkup, runAttempts, runGroups, runOrder, runResult, statusFacts, teamOverview, workItemRef, workMarkup, writerAccount } from '../public/ploeg.js';
+import { accountParts } from '../public/core/writer-account.js';
 import { detailReason } from '../public/core/reasons.js';
 import { grafanaTeam, runExplorer } from '../public/core/observability.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
@@ -282,7 +283,25 @@ test('with delivery facts, the status panel reads tokens, the diff, checks, appr
   assert.equal(facts.Approval.value, 'ryan');
   const html = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review', card }));
   const box = html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
-  assert.doesNotMatch(box, /CI checks: not reported/, 'the review box does not contradict the reported CI state');
+  assert.match(box, /CI passed/, 'the review box repeats the reported CI state');
+  assert.doesNotMatch(box, /not reported: CI|No CI result/, 'the review box does not contradict the reported CI state');
+});
+
+test('before a merge the review box says what CI checked, and a lone review bot does not pass for the tests', () => {
+  const boxWith = ci => {
+    const card = { workItemId: '50', state: 'in_review', totals: {}, roles: [], plays: [{ number: 9, state: 'open', url: 'https://forge.test/acme/shop/pulls/9', ci }] };
+    const html = detailMarkup(detail(), model({ detailId: '50', lane: 'awaiting_review', card }));
+    return html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
+  };
+  const passed = (...names) => names.map(context => ({ context, state: 'success' }));
+  assert.match(boxWith({ state: 'success', checks: passed('review-bot') }), /CI passed<\/p><p class="meta">Only one check ran: review-bot\.<\/p>/);
+  const full = boxWith({ state: 'success', checks: [...passed('lint', 'types', 'test 1', 'test 2'), { context: 'dependency-audit', state: 'failure' }] });
+  assert.match(full, /4 checks ran\. Did not pass, and may fail without stopping the merge: dependency-audit\./);
+  for (const ci of [null, { state: 'unknown', checks: [] }]) {
+    const box = boxWith(ci);
+    assert.match(box, /data-tone="neutral">[^]*No CI result<\/p><p class="meta">The forge reported none, so nothing shows that the tests ran on this change\./);
+    assert.doesNotMatch(box, /not reported: CI/);
+  }
 });
 
 test('a duration that also counts working hours says so, and never reads as if nobody worked', () => {

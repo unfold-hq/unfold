@@ -63,7 +63,7 @@ model {
       }
 
       send-notice = step 'Send it once' {
-        description 'A message that fails is tried again. One that has become too old is dropped.'
+        description 'A message that fails is tried again. One that waited is checked first and dropped when nothing waits for the person any more. After quiet hours several become one.'
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/notify/service.ts#attempt'
@@ -153,6 +153,30 @@ model {
         }
       }
     }
+
+    tell = part 'Tell a client or a colleague' {
+
+      write = step 'Write an update' {
+        description '''
+          The page of a project gathers what was done in a week, two weeks or a month, and what waits for an answer, stands still or is being checked now. It leaves out prices, code and links.
+
+          **Watch out:** Agents wrote the explanations.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/project-update.ts#projectUpdate'
+          test 'unfold:apps/unfold/test/project-update.test.ts#"an update tells what was done in the period and what waits now, without developer detail"'
+        }
+      }
+
+      send = step 'Read it and send it yourself' {
+        description 'A person changes the text, copies it and pastes it where the reader is. Unfold sends nothing to a client.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/public/core/project-update.js#updateText'
+        }
+      }
+    }
   }
 
   developer -[does]-> follow.now.needs-you
@@ -182,6 +206,9 @@ model {
   product.unfold -[does]-> follow.inside.health
   product.unfold -[does]-> follow.inside.tripwire
   follow.inside.tripwire -[uses]-> gateway
+  product-owner -[does]-> follow.tell.write
+  follow.tell.write -[uses]-> product.unfold
+  product-owner -[does]-> follow.tell.send
 }
 
 views {
@@ -227,6 +254,17 @@ views {
     }
     developer -> product.unfold 'Or talk with Unfold' {
       notes '[[follow.question.chat]]'
+    }
+  }
+
+  dynamic view follow_tell {
+    title 'Tell a client or a colleague'
+    variant sequence
+    product-owner -> product.unfold 'Write an update' {
+      notes '[[follow.tell.write]]'
+    }
+    product-owner -> product-owner 'Read it and send it yourself' {
+      notes '[[follow.tell.send]]'
     }
   }
 
