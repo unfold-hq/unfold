@@ -154,7 +154,7 @@ test('the two tracks fold quiet hours away, name each stretch after the attempts
   assert.match(html, />Attempts 1 to 2<.*>After attempt 2</, 'attempts two hours apart share a stretch');
   assert.match(html, /A Run: failed/);
   assert.match(html, /<rect class="tracks-fold"/);
-  assert.match(html, /class="tracks-fold-label"[^>]*>1 d \d\d h</);
+  assert.match(html, /class="tracks-fold-label"[^>]*><title>1 d \d\d h<\/title>\d\d\u00a0h</, 'one unit, so that the label stays inside its band');
   assert.match(html, /Quiet hours are folded away/);
   assert.match(html, /<li><span class="tracks-swatch" data-tone="success" aria-hidden="true"><\/span>A Run: finished<\/li>/);
   assert.match(html, /<li><span class="tracks-swatch" data-tone="neutral" aria-hidden="true"><\/span>A person’s own session, ended<\/li>/);

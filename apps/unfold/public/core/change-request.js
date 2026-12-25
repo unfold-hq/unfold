@@ -8,6 +8,14 @@ function whereItIs(url, kind) {
 }
 
 /**
+ * The same for another change of the same repository, of which only the number is known.
+ * @param {unknown} address The address of a change beside it.
+ * @param {number|string} number
+ * @returns {ReturnType<typeof changeRequest>}
+ */
+export const siblingRequest = (address, number) => changeRequest(String(address ?? '').replace(numbered, `/$1/${Number(number)}`), number);
+
+/**
  * What a person calls the change an agent proposes, and where they find it, read from its address: merge request !7 in
  * GitLab, pull request #7 on GitHub, or pull request #7 on the host of any other forge.
  * @param {unknown} address The link Ploeg reported, or nothing.

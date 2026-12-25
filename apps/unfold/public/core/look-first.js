@@ -1,5 +1,6 @@
 import { escape, safeUrl } from './dom.js';
 import { icon } from './icons.js';
+import { siblingRequest } from './change-request.js';
 import { plural } from './format.js';
 import { button, disclosure, timeAt } from './ui.js';
 
@@ -22,10 +23,10 @@ function fileMarkup({ path, url }) {
 
 const shownChanges = 3;
 
-function changesMarkup(changes = []) {
+function changesMarkup(changes = [], address = '') {
   if (!changes.length) return '';
   const rest = changes.length - shownChanges;
-  return `<ul class="work-look-changes">${changes.slice(0, shownChanges).map(({ workItemId, title, number, says }) => `<li><a href="#work/${encodeURIComponent(workItemId)}" data-private>${escape(title)}</a> <span class="meta">pull request #${escape(number)}</span>${says ? `<p class="meta"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${says}”`)}</span></p>` : ''}</li>`).join('')}</ul>${rest > 0 ? `<p class="meta">and ${plural(rest, 'more change')}</p>` : ''}`;
+  return `<ul class="work-look-changes">${changes.slice(0, shownChanges).map(({ workItemId, title, number, says }) => `<li><a href="#work/${encodeURIComponent(workItemId)}" data-private>${escape(title)}</a> <span class="meta">${escape(siblingRequest(address, number).name)}</span>${says ? `<p class="meta"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${says}”`)}</span></p>` : ''}</li>`).join('')}</ul>${rest > 0 ? `<p class="meta">and ${plural(rest, 'more change')}</p>` : ''}`;
 }
 
 /** The later changes the answer names, or an empty list. */
@@ -39,12 +40,12 @@ export function laterChangesNote(changes) {
 
 const nameThem = (point, id) => point.kind === 'later_merges' ? `<div class="work-decision-actions">${button({ label: `Send back and name ${point.changes.length === 1 ? 'it' : 'them'}`, icon: 'undo', variant: 'secondary', size: 'sm', action: 'work-send-back-later', data: { id } })}</div>` : '';
 
-function pointMarkup(point, sendBackId) {
+function pointMarkup(point, sendBackId, address) {
   const said = [point.asked === false ? 'The task does not mention it.' : '', point.detail].filter(Boolean).join(' ');
   const rest = point.files - point.paths.length;
   const paths = point.paths.length ? `<p class="work-look-paths">${point.paths.map(fileMarkup).join(' ')}${rest > 0 ? ` <span class="meta">and ${plural(rest, 'more file')}</span>` : ''}</p>` : '';
   const tone = grave.has(point.kind) ? 'danger' : notable(point) ? 'attention' : 'neutral';
-  return `<li class="work-check" data-tone="${tone}"><span class="work-check-icon" aria-hidden="true">${icon(tone === 'neutral' ? 'eye' : 'alert')}</span><div class="work-check-main"><p class="work-check-title">${escape(point.title)}</p>${said ? `<p class="meta">${escape(said)}</p>` : ''}${changesMarkup(point.changes)}${paths}${where(point)}${sendBackId ? nameThem(point, sendBackId) : ''}</div></li>`;
+  return `<li class="work-check" data-tone="${tone}"><span class="work-check-icon" aria-hidden="true">${icon(tone === 'neutral' ? 'eye' : 'alert')}</span><div class="work-check-main"><p class="work-check-title">${escape(point.title)}</p>${said ? `<p class="meta">${escape(said)}</p>` : ''}${changesMarkup(point.changes, address)}${paths}${where(point)}${sendBackId ? nameThem(point, sendBackId) : ''}</div></li>`;
 }
 
 function readNote({ points, files, truncated }) {
@@ -60,15 +61,16 @@ export const lookFirstFiles = entry => (entry?.data?.points ?? []).flatMap(point
  * Where a reviewer should look before the rest of a change, for the decision box of a Work Item that waits for a review
  * or a merge (Unfold ADR 0082). Empty while it loads.
  * @param {{ data: object|null, error: object|null }|null|undefined} entry What `GET …/look-first` answered.
- * @param {{ id: string, canSendBack?: boolean }} options `id` is the Work Item's, for the fold's element id, and
- *   `canSendBack` offers to send the work back with the names of the changes that went in later.
+ * @param {{ id: string, canSendBack?: boolean, address?: string }} options `id` is the Work Item's, for the fold's element id,
+ *   `canSendBack` offers to send the work back with the names of the changes that went in later, and `address` is its
+ *   own pull request, whose forge names the others.
  * @returns {string}
  */
-export function lookFirstPart(entry, { id, canSendBack = false }) {
+export function lookFirstPart(entry, { id, canSendBack = false, address = '' }) {
   if (entry?.error) return `<div class="work-decision-part"><p class="meta">Unfold could not work out where to look first. ${escape(entry.error.message)}</p></div>`;
   if (!entry?.data) return '';
   const { points } = entry.data;
-  const list = shown => `<ul class="work-checklist">${shown.map(point => pointMarkup(point, canSendBack ? id : '')).join('')}</ul>`;
+  const list = shown => `<ul class="work-checklist">${shown.map(point => pointMarkup(point, canSendBack ? id : '', address)).join('')}</ul>`;
   const rest = points.slice(shownPoints);
   const more = rest.length ? disclosure({ summary: `${plural(rest.length, 'more thing')} to look at`, id: `work-look-more-${id}`, body: list(rest) }) : '';
   const note = readNote(entry.data);
