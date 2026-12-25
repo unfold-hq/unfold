@@ -1,4 +1,5 @@
 import { setTrackers } from './core/trackers.js';
+import { setAdministrators } from './core/administrators.js';
 import { state, disconnect, forgetUserData } from './core/state.js';
 import { api, onUnauthorized } from './core/api.js';
 import { $, notify } from './core/dom.js';
@@ -93,7 +94,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const linkNotice = params.get('linked') ? `${({ gitlab: 'GitLab', clickup: 'ClickUp' })[params.get('linked')] || params.get('linked')} is linked to your account.` : params.get('link_error') ? linkFailure(params.get('link_error')) : '';
   if (linkNotice) history.replaceState(null, '', `${location.pathname}#${(params.get('linked') && projectToReturnTo()) || 'settings/accounts'}`);
-  try { state.bootstrap = await api('/api/bootstrap'); setTrackers(state.bootstrap.trackers); insight.configure(state.bootstrap.insight?.events); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); else if (state.bootstrap.onboarding?.land && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}#settings/connections`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); refreshStatusSignal().catch(() => {}); refreshReports().catch(() => {}); startWhatsNew(); startGuides(); startHelp(); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); if (params.get('login_error')) { history.replaceState(null, '', `${location.pathname}${location.hash}`); notify(loginFailure(params.get('login_error')), true); } }
+  try { state.bootstrap = await api('/api/bootstrap'); setTrackers(state.bootstrap.trackers); setAdministrators(state.bootstrap.administrators); insight.configure(state.bootstrap.insight?.events); state.sessions = await api('/api/sessions'); const returnTo = takeReturnHash(); if (returnTo && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}${returnTo}`); else if (state.bootstrap.onboarding?.land && (!location.hash || location.hash === '#now')) history.replaceState(null, '', `${location.pathname}#settings/connections`); await route(); if (state.view !== 'now') refreshCounts().catch(() => {}); refreshStatusSignal().catch(() => {}); refreshReports().catch(() => {}); startWhatsNew(); startGuides(); startHelp(); if (linkNotice) notify(linkNotice, Boolean(params.get('link_error'))); if (params.get('login_error')) { history.replaceState(null, '', `${location.pathname}${location.hash}`); notify(loginFailure(params.get('login_error')), true); } }
   catch (error) { if (!state.bootstrap) renderLogin(error.message.includes('Sign in') ? '' : error.message); else notify(error.message, true); }
 }
 

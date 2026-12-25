@@ -1,6 +1,7 @@
 import { escape } from './dom.js';
 import { badge, button, callout, disclosure } from './ui.js';
 import { checklistMarkup, connectionsMarkup, connectionsModel } from '../connections.js';
+import { administrator, anAdministrator } from './administrators.js';
 
 const lineOf = (data, id) => data.stages.find(line => line.id === id);
 const toolsOf = data => Array.isArray(data.tools) ? data.tools : [];
@@ -50,7 +51,7 @@ function connectMore(data, label) {
 }
 
 function startCard(data) {
-  if (!data.manage) return callout({ tone: 'neutral', title: 'Unfold is not set up yet', body: '<p>An administrator makes the first project. After that you can hand work to agents.</p>' });
+  if (!data.manage) return callout({ tone: 'neutral', title: 'Unfold is not set up yet', body: `<p>${escape(anAdministrator())} makes the first project. After that you can hand work to agents.</p>` });
   return `<section class="card settings-card" aria-labelledby="setup-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="setup-title">Nothing is connected yet</h2></div></header><div class="card-body connect-body"><p>Make a project first. Unfold asks where its code and its tasks are, and connects them.</p><div class="connect-actions">${button({ id: 'setup-now', label: 'New project', variant: 'primary', href: '#projects/new' })}</div></div>${connectMore(data, 'Or connect one first')}</section>`;
 }
 
@@ -106,7 +107,7 @@ function fixCard(problems, manage) {
 function readFailure(data) {
   const code = data.reads?.connections;
   if (data.connections || !code) return '';
-  if (code === 'ploeg_scope') return callout({ tone: 'neutral', title: 'You are not in a Team yet', body: '<p>Ask an administrator to add you to one. After that you see the work of its agents.</p>' });
+  if (code === 'ploeg_scope') return callout({ tone: 'neutral', title: 'You are not in a Team yet', body: `<p>Ask ${escape(administrator())} to add you to one. After that you see the work of its agents.</p>` });
   return callout({ tone: 'attention', title: 'Unfold could not read every connection', body: `<p>Ploeg, the part that runs the agents, did not answer (${escape(code)}). Check again in a minute.</p>` });
 }
 

@@ -6,6 +6,7 @@ import { andList } from './setup.js';
 import { button, callout, demoNote, skeleton } from './ui.js';
 import { capWording } from '../connections.js';
 import { linkOwnButton, nameOf, ownAccountProblem } from './own-account.js';
+import { administrator, anAdministrator } from './administrators.js';
 
 const shownAtOnce = 50;
 const searchFrom = 9;
@@ -71,7 +72,7 @@ const leave = (tool, label, variant = 'secondary') => button({ label, size: 'sm'
 
 function repair(tool, what) {
   if (tool.state === 'waiting') return callout({ tone: 'attention', title: `An owner still has to approve Unfold on ${tool.name}`, body: `<p>After that you choose ${what} here.</p>` });
-  if (!tool.href) return tool.state === 'broken' ? callout({ tone: 'attention', title: `Unfold can no longer reach ${tool.name}`, body: `<p>An administrator repairs it. Until then you choose from what is here.</p>` }) : '';
+  if (!tool.href) return tool.state === 'broken' ? callout({ tone: 'attention', title: `Unfold can no longer reach ${tool.name}`, body: `<p>${escape(anAdministrator())} repairs it. Until then you choose from what is here.</p>` }) : '';
   if (tool.lost?.length) return callout({ tone: 'neutral', title: `Unfold can no longer reach ${tool.name} as ${andList(tool.lost)}`, body: `<p>You can choose ${what} of your other ${tool.accounts.length === 1 ? 'account' : 'accounts'} here.</p>`, actions: leave(tool, `Repair ${tool.name}`) });
   return tool.state === 'broken' ? callout({ tone: 'attention', title: `Unfold can no longer reach ${tool.name}`, body: `<p>Repair the connection to choose ${what} from it.</p>`, actions: leave(tool, `Repair ${tool.name}`, 'primary') }) : '';
 }
@@ -91,7 +92,7 @@ function repositoryList(choices, query, reading) {
   return `${search}<div class="scope-picker"${reading ? ' aria-busy="true"' : ''}>${rows ? `<ul class="scope-list" id="project-repositories">${rows}</ul>` : nothing}${reading ? skeleton({ rows: 2 }) : ''}</div>${more}`;
 }
 
-const maintainsNothing = you => `You maintain no repository in ${nameOf(you.provider)}. A Maintainer of the code or an administrator adds it.`;
+const maintainsNothing = you => `You maintain no repository in ${nameOf(you.provider)}. A Maintainer of the code or ${administrator()} adds it.`;
 const lookAgain = button({ id: 'project-look', label: 'Look again', icon: 'refresh', size: 'sm', variant: 'ghost', action: 'project-look' });
 
 function connectCode(options) {
@@ -100,7 +101,7 @@ function connectCode(options) {
   if (unlinked) return `<p>${agentsWork}</p><p>Link your own ${escape(nameOf(unlinked.provider))} account, and choose from the repositories you maintain there.</p><div class="connect-actions">${linkOwnButton(unlinked, 'primary')}</div>`;
   const without = own(options).find(you => you.state === 'nothing');
   if (without) return `<p>${escape(maintainsNothing(without))}</p><div class="connect-actions">${lookAgain}</div>`;
-  if (!options.manage) return '<p>There is no repository here yet. Ask an administrator to connect one.</p>';
+  if (!options.manage) return `<p>There is no repository here yet. Ask ${escape(administrator())} to connect one.</p>`;
   if (!connectable.length) return '<p>This installation connects no code from the screen. The person who installed Unfold adds the repositories.</p>';
   return `<p>${agentsWork}</p><div class="connect-actions">${connectable.map(tool => leave(tool, `Connect ${tool.name}`, connectable.length === 1 ? 'primary' : 'secondary')).join('')}</div>`;
 }
@@ -110,7 +111,7 @@ function missingOwnRepository(options) {
   if (unlinked) return missing(['Not in the list?', `Link your own ${nameOf(unlinked.provider)} account, and the repositories you maintain there show up too.`], [linkOwnButton(unlinked, 'ghost')]);
   const linked = options.forges.filter(tool => tool.you?.state === 'linked');
   const without = own(options).find(you => you.state === 'nothing');
-  if (!linked.length) return missing(['Not in the list?', without ? maintainsNothing(without) : 'An administrator adds it.'], without ? [lookAgain] : []);
+  if (!linked.length) return missing(['Not in the list?', without ? maintainsNothing(without) : `${anAdministrator()} adds it.`], without ? [lookAgain] : []);
   return missing(['Not in the list?', `You and ${andList(linked.flatMap(tool => tool.accounts.slice(0, 1).map(({ account }) => account || 'the Unfold account')))} both need to be Maintainer of it in ${connectedName(linked)}.`], [lookAgain]);
 }
 
@@ -161,7 +162,7 @@ export function taskPicker({ options, picker }) {
     const taken = new Map(options.lists.filter(list => list.connection === account.id).map(list => [list.id, list.project]));
     return `${repairs}<p>Agents start on the tasks you assign to <strong>${escape(account.account || 'the Unfold member')}</strong> in this List.</p>${accountChoice(accounts, account.id)}${listPicker(picker, { top: account.tool.name, taken })}`;
   }
-  if (!options.manage) return repairs || '<p>No tracker is connected here yet. An administrator connects it once; after that you choose the List here.</p>';
+  if (!options.manage) return repairs || `<p>No tracker is connected here yet. ${escape(anAdministrator())} connects it once; after that you choose the List here.</p>`;
   const connectable = options.trackers.filter(tool => tool.href && tool.state === 'absent');
   return repairs || (connectable.length ? `<p>Assign a task to Unfold in your tracker, and an agent starts on it.</p><div class="connect-actions">${connectable.map(tool => leave(tool, `Connect ${tool.name}`, 'primary')).join('')}</div>` : '');
 }

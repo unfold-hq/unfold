@@ -10,6 +10,7 @@ import { buildHash } from './core/route.js';
 import { sinceLabel } from './now.js';
 import { uptakeMarkup } from './uptake.js';
 import { eventInRange, eventMoment, reachesStart, runInRange, runSpan } from './controls/range-filter.js';
+import { administrator } from './core/administrators.js';
 
 /** The Insights time windows as `[id, label]`. */
 export const ploegWindows = [['24h', '24 hours'], ['7d', '7 days'], ['30d', '30 days']];
@@ -25,7 +26,7 @@ const runStateOptions = [['pending', 'Pending'], ['running', 'Running'], ['finis
 const runOutcomeOptions = ['pr_opened', 'pr_updated', 'issue_updated', 'follow_up_created', 'no_change_needed', 'stuck', 'failed'];
 const problems = {
   ploeg_unsupported: { glyph: 'info', title: 'This Ploeg version has no activity data yet', body: 'Upgrade Ploeg to read Insights, Runs and Activity here. Work and review keep working.', link: ['Open Work', '#work'] },
-  ploeg_scope: { glyph: 'lock', title: 'Your account has no Ploeg Teams', body: 'Ask an administrator to give your account access to a Team.' },
+  ploeg_scope: { glyph: 'lock', title: 'Your account has no Ploeg Teams', get body() { return `Ask ${administrator()} to give your account access to a Team.`; } },
 };
 
 const words = value => String(value ?? '').replaceAll('_', ' ').trim();
@@ -451,7 +452,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   if (!data && view.error) return page('insights', problemMarkup(view.error, 'Insights', helpers));
   if (!data) return page('insights', insightsSkeleton(windowName, switcher, helpers));
   const stale = view.error ? staleNotice(view, helpers) : '';
-  if (!data.teams.length) return page('insights', demoNote(data.demo), stale, `<div class="card">${empty({ glyph: 'lock', title: 'No Teams are visible to your account', body: '<p>Ask an administrator to check your Team access in Unfold and in Ploeg.</p>', compact: false }, helpers)}</div>`);
+  if (!data.teams.length) return page('insights', demoNote(data.demo), stale, `<div class="card">${empty({ glyph: 'lock', title: 'No Teams are visible to your account', body: `<p>Ask ${escape(administrator())} to check your Team access in Unfold and in Ploeg.</p>`, compact: false }, helpers)}</div>`);
   const { runs, workItems: items, spend } = data.totals;
   const settledTile = data.demo
     ? tile({ label: 'Settled spend', value: 'No model calls', detail: 'Demo', glyph: 'coins', text: true }, helpers)

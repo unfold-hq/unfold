@@ -14,6 +14,7 @@ import { readAccounts, readStartTasks, startSources, withBriefs } from '../core/
 import { helpBody, helpFacts, helpPanelMarkup } from '../help.js';
 import { closeGuide, guideContext } from './walk.js';
 import { openReport } from './report.js';
+import { administrator } from '../core/administrators.js';
 
 const narrow = '(max-width: 719.98px)';
 const missedAfterMs = 1500;
@@ -242,7 +243,7 @@ export function startHelp() {
 
 async function copyRequest() {
   const request = connectRequest(`${location.origin}${location.pathname}#projects/new`);
-  try { await navigator.clipboard.writeText(request); notify('Copied. Send it to an administrator.'); }
+  try { await navigator.clipboard.writeText(request); notify(`Copied. Send it to ${administrator()}.`); }
   catch { notify(`Unfold could not copy it. Send this: ${request}`, true); }
 }
 

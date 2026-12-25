@@ -1,9 +1,10 @@
 import { escape } from './dom.js';
 import { button, callout } from './ui.js';
 import { brokenConnectionWords, heldWorkWords } from './connection-words.js';
+import { administrator } from './administrators.js';
 
 function repairCallout(entry, consequence) {
-  const ask = entry.href ? '' : ` Ask an administrator to connect ${entry.name} again.`;
+  const ask = entry.href ? '' : ` Ask ${administrator()} to connect ${entry.name} again.`;
   return callout({ tone: 'danger', title: brokenConnectionWords(entry).title, body: `<p>${escape(consequence + ask)}</p>`, actions: entry.href ? button({ label: `Reconnect ${entry.name}`, size: 'sm', variant: 'primary', href: entry.href }) : '' });
 }
 

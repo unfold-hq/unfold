@@ -116,6 +116,7 @@ import { SnoozeError, maxNowSnoozes, parseSnooze, snoozeKey, snoozeRetentionDays
 import { AuditTrail } from './audit/service.ts';
 import { TenantExports, isTenantExportRoute, tenantExportRoute } from './tenant-export-jobs.ts';
 import { AccountAdministration } from './identity/administration.ts';
+import { administratorsToAsk } from './identity/administrators.ts';
 import { People, isPeopleRoute, peopleRoute } from './identity/people.ts';
 import { ScimAdministration, isScimAdminRoute, scimAdminRoute } from './identity/scim-admin.ts';
 import { identityAccounts } from './identity/accounts.ts';
@@ -983,6 +984,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           taskSources: tenants.sources(user).map(source => ({ ...publicTaskSource(source, config.ploeg), needsLink: sourceLinkProvider(source) ?? null })),
           administratorTaskSources: tenants.administratorSources(user),
           connects: offeredKinds(config),
+          administrators: administratorsToAsk(user, store, person => onboarding.manages(person)),
           trackers: trackerDisplay(),
           teams: config.teams, crews: config.teams, models: config.models,
           runtimes: runtimeKinds.map(id => ({ id, name: id === 'demo' ? 'Demonstration' : id === 'opencode' ? 'OpenCode' : 'Command bridge', available: true })),

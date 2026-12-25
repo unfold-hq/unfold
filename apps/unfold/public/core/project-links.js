@@ -3,6 +3,7 @@ import { waitNote } from './elapsed.js';
 import { badge, button, card, iconButton, skeleton } from './ui.js';
 import { capWording } from '../connections.js';
 import { linkOwnButton, nameOf } from './own-account.js';
+import { administrator, anAdministrator } from './administrators.js';
 
 const repositoryLooks = {
   ready: { tone: 'success', label: 'Ready' },
@@ -57,7 +58,7 @@ function teamLink(project, team) {
 }
 
 const unlinked = own => Boolean(own) && (own.state === 'unlinked' || own.state === 'relink');
-const whoChanges = own => own ? `An administrator, or a Maintainer of the code in ${nameOf(own.provider)},` : 'An administrator';
+const whoChanges = own => own ? `${anAdministrator()}, or a Maintainer of the code in ${nameOf(own.provider)},` : anAdministrator();
 const nextStepAsks = links => links.repositories.some(entry => entry.state === 'needs_guide') || links.lists.some(list => list.state === 'waiting');
 
 function whoElse(links, mayEdit) {
@@ -95,7 +96,7 @@ const repositorySteps = {
   review: entry => ({ title: 'Review and merge the guide', text: `The pull request adds the guide for agents to ${entry.name}. After you merge it, agents can start.`, actions: `${button({ label: 'Open the pull request', variant: 'primary', href: entry.pullRequestUrl, external: true })}${checkAgain}` }),
   stopped: entry => ({ title: 'The agent that writes the guide needs you', text: `It stopped before ${entry.name} was ready.`, actions: follow(entry.workItemId, 'See what it needs') }),
   not_ready: entry => ({ title: `Agents cannot work in ${entry.name}`, text: entry.reason || 'Ploeg does not say why.', actions: checkAgain }),
-  disconnected: (entry, { manage }) => ({ title: `Agents can no longer get into ${entry.name}`, text: `The account they use there stopped working. ${manage ? 'Connect it again' : 'Ask an administrator to connect it again'}; work that waits then goes on by itself.`, actions: `${manage ? button({ label: 'Open Connections', variant: 'primary', href: '#settings/connections' }) : ''}${checkAgain}` }),
+  disconnected: (entry, { manage }) => ({ title: `Agents can no longer get into ${entry.name}`, text: `The account they use there stopped working. ${manage ? 'Connect it again' : `Ask ${administrator()} to connect it again`}; work that waits then goes on by itself.`, actions: `${manage ? button({ label: 'Open Connections', variant: 'primary', href: '#settings/connections' }) : ''}${checkAgain}` }),
   unknown: entry => ({ title: `Unfold cannot find ${entry.name}`, text: entry.reason, actions: checkAgain }),
 };
 

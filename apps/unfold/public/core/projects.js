@@ -7,6 +7,7 @@ import { budgetInput, button, callout, card, demoNote, disclosure, dl, emptyStat
 import { linksCard, nextCard } from './project-links.js';
 import { permissionCard } from './start-permission-view.js';
 import { contextAccept, contextSize } from '../ploeg.js';
+import { administrator } from './administrators.js';
 
 const limits = Object.freeze({ files: 10, bytes: 5 * 1024 * 1024 });
 
@@ -102,7 +103,7 @@ function removal(links) {
   const lists = (links?.lists ?? []).filter(list => list.state !== 'waiting');
   if (!lists.length) return button({ label: 'Remove project', variant: 'danger-ghost', size: 'sm', action: 'project-remove' });
   const names = lists.map(list => list.name).join(', ');
-  return `<p class="meta">${escape(links.manage ? `To remove this project, take ${names} off first: a task you assign there starts an agent here.` : `To remove this project, ask an administrator to take ${names} off first: a task assigned there starts an agent here.`)}</p>`;
+  return `<p class="meta">${escape(links.manage ? `To remove this project, take ${names} off first: a task you assign there starts an agent here.` : `To remove this project, ask ${administrator()} to take ${names} off first: a task assigned there starts an agent here.`)}</p>`;
 }
 
 function details(project, mayEdit, links) {
