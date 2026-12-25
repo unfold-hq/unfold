@@ -1,7 +1,7 @@
 import type { FiledIssue, TaskSourceConfig } from '../tasks.ts';
 import type { IssueFiling, ScopeEntry, TaskProviderAdapter, TaskRequest } from './registry.ts';
 import { authorize } from './repository-issues.ts';
-import { apiWebRoot, entries, field, listPage, nativeTaskId, numericId, plainComment, readOne, record, requireSuffix, TaskError, updated } from './shared.ts';
+import { apiWebRoot, entries, field, listPage, nativeTaskId, numericId, plainComment, readOne, record, requireSuffix, TaskError, updated, withoutMarks } from './shared.ts';
 
 const clickupTaskId = /^[a-zA-Z0-9_-]{1,128}$/;
 const webHost = 'app.clickup.com';
@@ -59,14 +59,7 @@ export function clickupDescription(markdown: string): string {
 
 /** Markdown as the plain text of a ClickUp comment, which shows its marks as typed characters: links keep their address in brackets. */
 export function clickupComment(markdown: string): string {
-  return clickupDescription(markdown)
-    .replace(/^#{1,6} /gm, '')
-    .replace(/^_(.+)_$/gm, '$1')
-    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
-    .replace(/(?<!!)\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)')
-    .replace(/!\\\[/g, '![')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    .trim();
+  return withoutMarks(clickupDescription(markdown).replace(/^_(.+)_$/gm, '$1')).trim();
 }
 
 /** Report a problem on ClickUp: a task in a List, a Markdown description, attachments, and its status, tags and comments. Comments are plain text. The token's own account is the user id `GET /user` answers with. */
@@ -91,7 +84,7 @@ export const clickupIssues: IssueFiling = {
     const comments = entries(listed.comments).map(entry => {
       const user = record(entry.user ?? {});
       const author = String(user.id ?? '');
-      return { id: String(entry.id ?? ''), author: String(user.username ?? user.email ?? author), text: plainComment(entry.comment_text, false), at: updated(entry.date, true) ?? '', mine: Boolean(login) && author === login };
+      return { id: String(entry.id ?? ''), author: String(user.username ?? user.email ?? author), text: plainComment(entry.comment_text, 'text'), at: updated(entry.date, true) ?? '', mine: Boolean(login) && author === login };
     }).filter(comment => comment.text && comment.at).sort((a, b) => a.at.localeCompare(b.at)).slice(-10);
     const type = record(task.status ?? {}).type;
     const closed = task.archived === true || type === 'closed' || type === 'done';

@@ -774,15 +774,18 @@ export function followRow(report, { reply = false, chosen = '' } = {}) {
     report.others ? `${report.others} ${report.others === 1 ? 'other person' : 'other people'} hit this too` : '',
     `${report.here ? 'reported' : 'filed'} ${timeAgo(report.createdAt)}`,
   ].filter(Boolean).join(' · ');
-  const comments = (report.comments ?? []).slice(-2).map(comment => `<li class="report-comment${comment.mine ? ' is-mine' : ''}"><span class="report-comment-who">${comment.mine ? (report.here ? 'You' : 'Added from Unfold') : escape(comment.author)} · ${timeAgo(comment.at)}</span><p>${escape(comment.text)}</p></li>`).join('');
+  const comments = (report.comments ?? []).slice(-2).map(comment => `<li class="report-comment${comment.mine ? ' is-mine' : ''}"><span class="report-comment-who">${comment.mine ? 'You' : escape(comment.author)} · ${timeAgo(comment.at)}</span><p>${escape(comment.text)}</p></li>`).join('');
   const ended = report.here && report.stage === 'fix-merged';
   const open = report.stage === 'needs-info' || report.stage === 'replied';
-  const summary = ended ? 'Not yet' : open ? 'Answer the team' : 'Reply or add details';
+  const live = report.stage === 'shipped';
+  const summary = ended ? 'Not yet' : report.reopens ? 'Not fixed for you?' : open ? 'Answer the team' : 'Reply or add details';
+  const missing = ended || report.reopens;
+  const reader = report.here ? 'The administrators of this Unfold read it.' : report.reopens ? 'Opens the issue again, with your words under your name.' : 'Posted on the issue under your name.';
   const settles = reply && report.here && !report.closed && (ended || !report.work || report.work.ended);
   const verdict = settles ? button({ label: ended ? 'Yes, it is there' : 'No longer needed', icon: 'check', size: 'xs', variant: ended ? 'primary' : 'ghost', action: 'report-settle', data: { id: report.id } }) : '';
-  const picture = reply && report.screenshot ? `<a class="report-follow-picture${ended ? ' is-large' : ''}" href="${screenshotUrl(report.id)}" target="_blank" rel="noopener" aria-label="Open your picture at full size (opens in a new tab)"><img src="${screenshotUrl(report.id)}" alt="" loading="lazy" decoding="async"></a>` : '';
-  const look = settles && ended && report.route ? button({ label: 'Open the page', icon: 'eye', size: 'xs', href: report.route }) : '';
-  const box = reply && (report.here || (report.status === 'filed' && report.url)) ? `<details class="report-reply"${open ? ' open' : ''}><summary>${summary}</summary><form data-form="report-reply" data-id="${escape(report.id)}" novalidate><label class="app-visually-hidden" for="report-reply-${escape(report.id)}">Your reply on “${escape(report.title)}”</label><textarea id="report-reply-${escape(report.id)}" name="text" rows="3" maxlength="4000" placeholder="${ended ? 'What is still missing?' : 'What else should the team know?'}"></textarea><div class="report-reply-row"><small>${report.here ? 'The administrators of this Unfold read it.' : 'Posted on the issue under your name.'}</small>${button({ label: 'Send', icon: 'send', size: 'xs', variant: 'primary', type: 'submit' })}</div><p class="field-error" data-reply-error role="alert" hidden></p></form></details>` : '';
+  const picture = reply && report.screenshot ? `<a class="report-follow-picture${ended || live ? ' is-large' : ''}" href="${screenshotUrl(report.id)}" target="_blank" rel="noopener" aria-label="Open your picture at full size (opens in a new tab)"><img src="${screenshotUrl(report.id)}" alt="" loading="lazy" decoding="async"></a>` : '';
+  const look = reply && (live || (settles && ended)) && report.route ? button({ label: 'Open the page', icon: 'eye', size: 'xs', href: report.route }) : '';
+  const box = reply && (report.here || (report.status === 'filed' && report.url)) ? `<details class="report-reply"${open ? ' open' : ''}><summary>${summary}</summary><form data-form="report-reply" data-id="${escape(report.id)}"${report.reopens ? ' data-reopen' : ''} novalidate><label class="app-visually-hidden" for="report-reply-${escape(report.id)}">Your reply on “${escape(report.title)}”</label><textarea id="report-reply-${escape(report.id)}" name="text" rows="3" maxlength="4000" placeholder="${missing ? 'What is still missing?' : 'What else should the team know?'}"></textarea><div class="report-reply-row"><small>${reader}</small>${button({ label: report.reopens ? 'Send and open again' : 'Send', icon: 'send', size: 'xs', variant: 'primary', type: 'submit' })}</div><p class="field-error" data-reply-error role="alert" hidden></p></form></details>` : '';
   return `<li class="report-follow${report.unread ? ' is-new' : ''}"${report.id === chosen ? ' data-chosen tabindex="-1"' : ''} data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${picture}${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${look}${verdict}${copyForClaudeCode(report, 'xs')}</div>` : ''}${box}</li>`;
 }
 
@@ -898,10 +901,11 @@ async function sendReply(data, form) {
   if (!text) { error.textContent = 'Write what you want to add first.'; error.hidden = false; form.elements.text.focus(); return; }
   error.hidden = true;
   try {
-    const { report } = await api(`/api/reports/${encodeURIComponent(form.dataset.id)}/replies`, { method: 'POST', body: JSON.stringify({ text }) });
+    const reopen = 'reopen' in form.dataset;
+    const { report } = await api(`/api/reports/${encodeURIComponent(form.dataset.id)}/replies`, { method: 'POST', body: JSON.stringify({ text, ...(reopen ? { reopen } : {}) }) });
     const row = form.closest('.report-follow');
     row.outerHTML = followRow(report, { reply: true });
-    announce(report.here ? 'Your reply is with the administrators.' : 'Your reply is on the issue.');
+    announce(report.here ? 'Your reply is with the administrators.' : reopen && !report.closed ? 'Your reply is on the issue, and the issue is open again.' : reopen ? 'Your reply is on the issue, but the issue stayed closed.' : 'Your reply is on the issue.');
   } catch (problem) {
     error.textContent = problem.message;
     error.hidden = false;

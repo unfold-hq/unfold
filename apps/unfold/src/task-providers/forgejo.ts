@@ -36,9 +36,9 @@ export const forgejoIssues: IssueFiling = {
     const events = (Array.isArray(timeline) ? timeline : []).map(entry => record(entry));
     const comments = events.filter(entry => entry.type === 'comment' && when(entry.created_at)).map(entry => {
       const author = String(record(entry.user ?? {}).login ?? '');
-      return { id: String(entry.id ?? ''), author, text: plainComment(entry.body, false), at: when(entry.created_at)!, mine: Boolean(login) && author === login };
+      return { id: String(entry.id ?? ''), author, text: plainComment(entry.body, 'markdown'), at: when(entry.created_at)!, mine: Boolean(login) && author === login };
     }).filter(comment => comment.text);
-    const reference = events.filter(entry => entry.type === 'pull_ref' && entry.ref_issue && typeof entry.ref_issue === 'object').map(entry => record(entry.ref_issue)).at(-1);
+    const reference = events.slice(events.findLastIndex(entry => entry.type === 'reopen') + 1).filter(entry => entry.type === 'pull_ref' && entry.ref_issue && typeof entry.ref_issue === 'object').map(entry => record(entry.ref_issue)).at(-1);
     let fix: IssueFix | undefined;
     if (reference && numericId.test(String(reference.number ?? ''))) {
       const pull = record(await call('GET', `/repos/${target}/pulls/${reference.number}`).catch(() => reference));
@@ -51,6 +51,9 @@ export const forgejoIssues: IssueFiling = {
   },
   async comment(_source, target, issue, body, call) {
     await call('POST', `/repos/${target}/issues/${issue.number}/comments`, { body });
+  },
+  async reopen(_source, target, issue, call) {
+    await call('PATCH', `/repos/${target}/issues/${issue.number}`, { state: 'open' });
   },
 };
 

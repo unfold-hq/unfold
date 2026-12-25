@@ -595,6 +595,10 @@
   color: var(--text-muted);
 }
 
+.report-reply-row > .button {
+  flex: none;
+}
+
 .report-claude {
   display: grid;
   justify-items: center;
