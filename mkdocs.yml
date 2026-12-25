@@ -79,6 +79,7 @@ nav:
       - Receive Requests from feedback tools and email: unfold/operations/request-intake.md
       - Get notified (ntfy and Web Push): unfold/operations/notifications.md
       - Provision and deprovision people: unfold/operations/provision-and-deprovision-people.md
+      - What Unfold keeps about a person: unfold/operations/personal-data.md
       - Set up shared execution: workflows/managed-execution.md
       - Release and live test: operations/first-cutover.md
   - Reference:

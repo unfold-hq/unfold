@@ -74,6 +74,8 @@ const phrases = [
   ['POST', `linked-sessions/${id}/work-items/${id}/handoff`, 'let Ploeg finish their own session’s work'],
   ['POST', `linked-sessions/${id}/messages`, 'sent a message to a person’s own session'],
   ['POST', `linked-sessions/${id}/permissions/${id}/answer`, 'answered a tool prompt of a person’s own session'],
+  ['GET', `admin/people/${id}/data`, 'downloaded what Unfold keeps about a person'],
+  ['DELETE', `admin/people/${id}/data`, 'removed a person from what Unfold keeps'],
   ['PUT', `admin/people/${id}/access`, inputs => inputs?.on === false ? 'turned an account off' : inputs?.on === true ? 'turned an account on' : 'changed whether an account is on'],
   ['POST', `admin/scim/tenants/${id}/token`, 'gave a Tenant a new provisioning token'],
   ['DELETE', `admin/scim/tenants/${id}/token`, 'withdrew a Tenant’s provisioning token'],
