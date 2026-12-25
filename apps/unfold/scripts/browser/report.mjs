@@ -94,7 +94,7 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByText('3 marks.', { exact: false }).waitFor();
 
   await dialog.getByRole('button', { name: 'File report' }).click();
-  assert.equal(await page.locator('#report-happened').getAttribute('aria-invalid'), 'true', 'What went wrong is required');
+  await page.locator('#report-happened[aria-invalid="true"]').waitFor();
   await page.locator('#report-happened').fill('The waiting count did not match the rows. It said 9.');
   const pageTitle = await page.evaluate(() => document.getElementById('page-title')?.textContent?.trim());
   await dialog.getByText(`${pageTitle}: The waiting count did not match the rows.`).waitFor();
