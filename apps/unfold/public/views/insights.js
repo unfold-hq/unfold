@@ -56,7 +56,7 @@ async function loadCourseAlerts(fresh) {
 }
 
 async function loadUptake() {
-  if (state.bootstrap?.user?.role !== 'admin') return;
+  if (state.bootstrap?.user?.role !== 'admin' || state.bootstrap.mode === 'demo') return;
   const view = state.ploegSummary;
   const window = view.window;
   try {
