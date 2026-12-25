@@ -44,6 +44,7 @@ import { runAgent } from './core/agents.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
+import { revertLink, undoOffer } from './core/undo.js';
 import { takeControlOffer, takeOverMarkup } from './core/take-over.js';
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
 import { personNotesFolded, personNotesMarkup } from './core/person-notes.js';
@@ -1054,13 +1055,13 @@ function statusBox(detail, model) {
   }
   if (displayState(item, detail.events) === 'reverted') {
     const again = heldByTracker(item) ? `take the task off the Team in ${trackerName(item.provider) || 'its tracker'} and assign it again. The agents hear that it was reverted and read the reason on the pull request that did it` : 'start it as new work and say why it was reverted';
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape('The pull request was merged, and a later pull request took the change out again.')}</p></div>${whatYouCanDo(`<p>${escape(`Nothing, if it should stay out. To have it done differently, ${again}.`)}</p>`)}`;
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">The pull request was merged, and ${revertLink(detail)} took the change out again.</p></div>${whatYouCanDo(`<p>${escape(`Nothing, if it should stay out. To have it done differently, ${again}.`)}</p>`)}`;
     return ui.card({ id: 'work-decision', region: true, title: 'Reverted', icon: 'undo', level: 3, body });
   }
   if (item.state === 'done') {
     const done = detail.events.find(entry => entry.action === 'work_item.done');
     const sentence = done?.detail?.reason === 'pull request merged' ? 'The pull request was merged.' : shift?.closeReason ? `${closeReasonLabel(shift.closeReason)}.` : 'Ploeg finished this Work Item.';
-    return ui.card({ id: 'work-decision', region: true, title: 'Done', icon: 'check-circle', tone: 'success', level: 3, body: `<div class="work-decision-part"><p class="work-decision-sentence">${escape(sentence)}</p></div>` });
+    return ui.card({ id: 'work-decision', region: true, title: 'Done', icon: 'check-circle', tone: 'success', level: 3, body: `<div class="work-decision-part"><p class="work-decision-sentence">${escape(sentence)}</p>${model.canWrite ? undoOffer(detail) : ''}</div>` });
   }
   if (item.state === 'withdrawn') {
     const event = detail.events.find(entry => entry.action === 'work_item.withdrawn');

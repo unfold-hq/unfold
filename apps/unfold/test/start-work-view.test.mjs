@@ -46,6 +46,18 @@ test('work on a page of Unfold itself goes to the repository with its code, or a
   assert.match(startWorkFacts({ options: { ...options, targets: [], message: 'No repository is ready.' }, draft: about }), /Nothing to start work in/);
 });
 
+test('work about one repository goes there, and never to the one used last or the first one there is', () => {
+  const about = draft({ brief: 'Take it out again', team: 'research', repository: 'example/webshop', baseBranch: 'main', project: '' });
+  assert.deepEqual(chosenWhere(options, about, { team: 'delivery', target: 'order-service' }), { team: 'research', target: 'webshop' });
+  assert(!asksRepository(options, about));
+  const branches = { ...options, targets: [{ key: 'old', repository: 'example/webshop', baseBranch: 'release-1' }, ...options.targets] };
+  assert.equal(chosenWhere(branches, about).target, 'webshop', 'the branch it was merged into');
+  const gone = { ...about, repository: 'example/closed' };
+  assert.equal(chosenWhere(options, gone, { target: 'order-service' }).target, '');
+  assert(asksRepository(options, gone));
+  assert.equal(chosenWhere(options, { ...gone, target: 'order-service' }).target, 'order-service', 'the person still chooses');
+});
+
 test('a retry sends the same request id and an edit gets a new one', () => {
   let made = 0;
   const make = () => `unfold-start-${++made}`;

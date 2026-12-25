@@ -448,6 +448,16 @@ test('merged work that was reverted says so, and how to have it made again', () 
   assert.match(box, /The pull request was merged, and a later pull request took the change out again\./);
   assert.match(box, /take the task off the Team in Vikunja and assign it again/);
   assert.doesNotMatch(box, /The pull request was merged\./);
+  assert.doesNotMatch(box, /work-undo/, 'what is out already is not offered again');
+  assert.match(detailMarkup({ ...detail, revertedBy: { number: 88, mergedAt: at } }, model({ detailId: '111' })), /The pull request was merged, and (<a [^>]*>)?pull request #88/);
+});
+
+test('merged work offers to undo the change, to who may start work', () => {
+  const detail = demoDetail('111');
+  Object.assign(detail.item, { state: 'done', pullRequest: { number: 7, url: 'https://forge.example/example/app/pull/7', mergedAt: at, baseBranch: 'main' } });
+  detail.events = [{ id: '1000', action: 'work_item.done', at, detail: { reason: 'pull request merged' } }];
+  assert.match(detailMarkup(detail, model({ detailId: '111', canWrite: true })), /data-action="work-undo"/);
+  assert.doesNotMatch(detailMarkup(detail, model({ detailId: '111', canWrite: false })), /work-undo/);
 });
 
 test('plan_exhausted tells no pull request apart from unresolved changes and never quotes Ploeg’s plan-complete sentence', () => {

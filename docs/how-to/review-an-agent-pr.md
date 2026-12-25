@@ -117,6 +117,15 @@ In the tracker, ask for another attempt this way:
 1. Put the requested changes in the ticket description. The writer sees only the title, description and findings from earlier Rounds of the current Shift ([prompt.go](../../apps/ploeg/pkg/taskprompt/prompt.go)).
 2. Remove the assignee and assign it again. A new assignment of a `done`, `awaiting_review`, `needs_human` or `stale` Work Item re-queues it with its attempts reset ([store.go](../../apps/ploeg/pkg/store/store.go)). The new Shift reuses the branch, and the writer is told to push to the open pull request instead of opening a second one ([prompt.go](../../apps/ploeg/pkg/taskprompt/prompt.go)).
 
+## Undo it after the merge
+
+Someone finds out a day later that a merged change was wrong. There are two ways to take it out again:
+
+* **You may merge in the repository, and nothing touched the same lines since.** Press **Revert** on the merged pull request on GitHub or GitLab, and merge what it opens. This is the quickest way.
+* **You may not, or other work was merged over it.** Open the Work Item in Unfold and press **Undo this change** in the **Done** box. Say on the first line why it has to go, and press **Start work**. The rest is filled in: the pull request, that everything merged later stays, and when it is done. Agents make the revert and you review it like any other change. It is a new Work Item with its own cost, for the same Team and repository.
+
+Once the revert is merged, the first Work Item reads **Reverted** and links the pull request that did it. Ploeg recognises a revert by its title, which begins with "Revert" and names the number, or by GitLab's and Git's own sentence "This reverts merge request !4" or "This reverts commit …". To have the change made again in another way, see [Send it back](#send-it-back): a new assignment tells the agents that it was reverted.
+
 ## If it fails
 
 | Symptom | Cause | Fix |

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
@@ -234,6 +235,31 @@ test('projection strips unknown fields, credential-bearing links and audit data,
   assert.equal(result.item.url, '');
   assert.deepEqual(result.runs[0].links, ['https://tracker.example.test/changes/1']);
   assert.deepEqual(result.events[0].detail, { reason: 'Echo [redacted]', role: 'reviewer' });
+});
+
+test('a reverted Work Item names the pull request that did it, and stands without it when the facts are out of reach', async t => {
+  const upstreamApi = await upstream(t);
+  const facts = JSON.parse(readFileSync(new URL('./fixtures/cards/service/attribution-flow.json', import.meta.url), 'utf8')).world[0];
+  const detail = upstreamApi.details['105'];
+  facts.workItem.id = '105';
+  facts.pullRequests[0].reverts = [31, 12].map(number => ({ forge: 'github', owner: 'example', repo: 'app', number, mergeCommitSha: 'd'.repeat(40), mergedAt: '2026-12-25T07:53:00Z', mergedBy: null, matchedBy: 'title', detectedAt: '2026-12-25T07:53:02Z' }));
+  Object.assign(detail.item, { state: 'done', pullRequest: { ...detail.item.pullRequest, number: facts.pullRequests[0].number, mergedAt: '2026-12-24T16:02:00Z' } });
+  const asked = () => upstreamApi.seen.filter(call => call.path.endsWith('/facts')).length;
+  let answers = true;
+  upstreamApi.intercept((req, res) => {
+    if (!req.url!.endsWith('/work-items/105/facts') || !answers) return false;
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', facts }));
+    return true;
+  });
+  const ploeg = client(upstreamApi.config);
+  assert.equal((await ploeg.detail(admin, '105')).revertedBy, undefined);
+  assert.equal(asked(), 0, 'work that is still in asks Ploeg nothing more');
+  detail.events.unshift({ ...detail.events[0], id: '9001', action: 'pull_request.reverted', detail: {} });
+  assert.deepEqual((await ploeg.detail(admin, '105', true)).revertedBy, { number: 31, mergedAt: '2026-12-25T07:53:00Z' });
+  answers = false;
+  const alone = await ploeg.detail(admin, '105', true);
+  assert.equal(alone.revertedBy, undefined);
+  assert.equal(alone.events[0].action, 'pull_request.reverted');
 });
 
 test('the tasks a queued Work Item waits for reach its page and Now', async t => {

@@ -23,13 +23,14 @@ import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuesti
 import { detailReason, retryable } from '../core/reasons.js';
 import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../start.js';
 import { attachSession, sessionParts } from './session.js';
-import { startWorkButton } from './start-work.js';
+import { startWorkButton, startWorkFrom } from './start-work.js';
 import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
 import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
 import { answerAlerts } from '../core/off-course.js';
 import { tracksRangeEvent } from '../core/time-cursor.js';
 import { laterChanges, laterChangesNote } from '../core/look-first.js';
+import { undoStart } from '../core/undo.js';
 import { linkOwnAccount } from '../core/own-account.js';
 import { unlikeTheTask, unlikeTheTaskNote } from '../core/wording.js';
 import { returnedToProject } from '../core/project-draft.js';
@@ -1488,6 +1489,16 @@ function openSendBack(control, note = '') {
   dialog.addEventListener('close', () => { (control?.isConnected ? control : $('[data-action="work-send-back"]'))?.focus({ preventScroll: true }); }, { once: true });
 }
 
+/** Opens Start work with what undoes the merged change on this page, with the cursor where the person says why. */
+function openUndo() {
+  const start = undoStart(currentDetail());
+  if (!start) return;
+  const { title, brief, ...where } = start;
+  startWorkFrom({ title, brief, where });
+  const text = $('#start-work-brief');
+  text?.setSelectionRange(brief.indexOf('\n'), brief.indexOf('\n'));
+}
+
 function openSendBackLater(control) {
   const changes = laterChanges(work.lookFirst?.id === work.detailId ? work.lookFirst : null);
   if (changes.length) openSendBack(control, laterChangesNote(changes));
@@ -1837,7 +1848,7 @@ export default {
     'work-ask-open': () => openAsk(),
     'work-answer-open': () => openAnswer(),
     'work-resume': control => openResume(control),
-    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-send-back-unlike': openSendBackUnlike, 'work-own-account': linkForWording,
+    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-undo': openUndo, 'work-send-back-unlike': openSendBackUnlike, 'work-own-account': linkForWording,
     'work-note-open': () => openNote(),
     'work-correct-open': () => openCorrect(),
     'work-take-control': () => openTakeControl(),
