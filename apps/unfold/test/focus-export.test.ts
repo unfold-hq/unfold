@@ -279,6 +279,17 @@ test('each settled Run is one FOCUS row on the day it finished, owned by its Cli
   assert.equal(parquet.rows[3]!.BilledCost, '0.000000123', 'a tiny cost keeps its exact digits in Parquet');
 });
 
+test('a row names the models that answered its Runs, and none when nobody knows', async () => {
+  const models = new Map([['410', ['local/qwen3', 'anthropic/claude-sonnet-4-5']], ['411', ['local/qwen3']], ['420', []]]);
+  const byRun = focusExport(world(), october(), { owner, now, models }).rows;
+  assert.deepEqual(byRun.map(row => [row.x_UnfoldRunId, row.x_UnfoldModels]), [['410', 'anthropic/claude-sonnet-4-5, local/qwen3'], ['411', 'local/qwen3'], ['420', null], ['412', null]]);
+  const byWorkItem = focusExport(world(), october({ granularity: 'work-item' }), { owner, now, models }).rows;
+  assert.equal(byWorkItem.find(row => row.x_UnfoldWorkItemId === '41' && row.x_UnfoldModels)?.x_UnfoldModels, 'anthropic/claude-sonnet-4-5, local/qwen3');
+  const source = { factsPage: async () => ({ facts: world(), nextBefore: null }) };
+  const read = await readFocusExport(source, october(), { teams: ['bronze'], owner, now, models: async () => ({ byRun: models, truncated: true }) });
+  assert.deepEqual([read.rows[1]!.x_UnfoldModels, read.counts.truncated], ['local/qwen3', true]);
+});
+
 test('an earlier month is exported whole, however much work came after it', async () => {
   const august = (id: string) => item(id, [run(`${id}0`, { startedAt: iso(Date.UTC(2026, 7, 3, 9)), finishedAt: iso(Date.UTC(2026, 7, 3, 10)) })]);
   const later = Array.from({ length: 1500 }, (_, index) => item(String(5000 - index), [run(`${5000 - index}0`)]));
@@ -386,6 +397,7 @@ test('GET /api/ploeg/cost-export downloads FOCUS rows for operators and administ
     const send = (data: object) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data }));
     if (req.url!.includes('/teams')) return send({ teams: ploegDemo.teams });
     if (req.url!.includes('/facts?')) return send({ facts: [facts], nextBefore: null });
+    if (req.url!.includes('/runs?')) return send({ runs: [{ id: '410', workItemId: '41', team, role: 'builder', round: 1, writes: true, state: 'finished', startedAt: iso(finished - 600_000), finishedAt: iso(finished), usage: { models: ['local/qwen3'] } }], nextBefore: null });
     res.writeHead(404).end();
   });
   await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
@@ -405,7 +417,7 @@ test('GET /api/ploeg/cost-export downloads FOCUS rows for operators and administ
   assert.deepEqual(['x-unfold-truncated', 'x-unfold-unsettled-runs', 'x-unfold-unreported-runs', 'x-unfold-unowned-work-items'].map(name => csv.response.headers.get(name)), ['false', '0', '0', '0']);
   const parsed = parseCsv(csv.text);
   assertValid(parsed.columns, parsed.rows);
-  assert.deepEqual(parsed.rows.map(row => [row.ResourceId, row.BilledCost, row.BillingAccountId, row.SubAccountType]), [['unfold:run:410', '0.75', 'default', 'Tenant']]);
+  assert.deepEqual(parsed.rows.map(row => [row.ResourceId, row.BilledCost, row.BillingAccountId, row.SubAccountType, row.x_UnfoldModels]), [['unfold:run:410', '0.75', 'default', 'Tenant', 'local/qwen3']]);
   const jsonl = await request(live.url, `/api/ploeg/cost-export?from=${day}&to=${next}&format=jsonl`, session);
   assert.match(jsonl.response.headers.get('content-type') ?? '', /^application\/x-ndjson/);
   assertValid(...Object.values(parseJsonl(jsonl.text)) as [string[], Record<string, Cell>[]]);

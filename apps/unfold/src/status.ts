@@ -6,6 +6,7 @@ import type { AppConfig, User } from './types.ts';
 import { PloegError } from './ploeg.ts';
 import type { PloegCompatibility } from './ploeg-compatibility.ts';
 import type { PersonProofStatus } from './person-proof.ts';
+import type { ModelsUsed } from './models-used.ts';
 import { residencyReport, type Residency } from './residency.ts';
 import type { TicketStarts, TicketStartState } from './ticket-starts.ts';
 import type { BrokenConnection } from './broken-connections.ts';
@@ -46,7 +47,7 @@ export function ploegProbeFailure(error: unknown): PloegProbe {
   if (error.code === 'ploeg_credential' || error.code === 'ploeg_credential_refused') return 'credential';
   return error.status === 403 ? 'ok' : 'down';
 }
-export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; cards?(): string | null; contract?(): PloegCompatibility; reading?(admin: boolean): ReadingCheck | null };
+export type StatusProbes = { gateway(): Promise<boolean>; ploeg(user: User): Promise<PloegProbe>; tickets?(user: User): Promise<TicketStarts | null>; brokenConnections?(user: User): Promise<BrokenConnection[]>; models?(user: User): Promise<ModelsUsed>; cards?(): string | null; contract?(): PloegCompatibility; reading?(admin: boolean): ReadingCheck | null };
 
 const hour = 3_600_000;
 export const failureWindowMs = 24 * hour;
@@ -106,9 +107,9 @@ export class StatusBoard {
     const failed = sessions.filter(session => session.status === 'failed' && session.failure && !notPlatformFailures.has(session.failure.category) && session.updatedAt >= since && (visible(session.id) || workbenchCauses.has(session.failure.category)));
     const contract = this.probes.contract?.();
     const [gateway, ploeg] = await Promise.all([this.gatewayCheck(admin), contract?.state === 'incompatible' ? this.mismatchCheck(contract) : this.ploegCheck(user)]);
-    const [tickets, broken] = ploeg.state === 'ok'
-      ? await Promise.all([this.probes.tickets?.(user).catch(() => null) ?? null, this.probes.brokenConnections?.(user).catch(() => []) ?? []])
-      : [null, []];
+    const [tickets, broken, models] = ploeg.state === 'ok'
+      ? await Promise.all([this.probes.tickets?.(user).catch(() => null) ?? null, this.probes.brokenConnections?.(user).catch(() => []) ?? [], this.probes.models?.(user).catch(() => null) ?? null])
+      : [null, [], null];
     const reading = this.probes.reading?.(admin) ?? null;
     const checks = [ploeg, gateway, this.workspaceCheck(waits, failed, admin, now)];
     const backend = this.config.runtime.backend;
@@ -138,7 +139,7 @@ export class StatusBoard {
         : { own: false, phase: wait.phase, since: wait.since }),
       failures: { since, total: failed.length, causes: [...causes.values()].sort((a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt)) },
       notes,
-      residency: residencyReport({ config: this.config, sessions, now, admin, visible }),
+      residency: residencyReport({ config: this.config, sessions, now, admin, visible, models }),
       ...(contract ? { ploegContract: contract } : {}),
     };
   }

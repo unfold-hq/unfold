@@ -141,7 +141,7 @@ A billing system outside the cluster cannot use this; it needs a person's creden
 | `PricingCurrency`, `PricingCurrencyEffectiveCost` | `USD` and the cost in US$, as the model gateway recorded it |
 | `ServiceName`, `ServiceCategory`, `ServiceSubcategory` | `Model usage`, `AI and Machine Learning`, `Generative AI` |
 | `ServiceProviderName`, `HostProviderName`, `InvoiceIssuerName` | The `provider` parameter, else `unknown` |
-| `ConsumedQuantity`, `ConsumedUnit`, `PricingQuantity`, `PricingUnit` | Null. FOCUS allows a quantity only next to a `SkuPriceId` from the provider's price list. Ploeg records no model or price id per Run, so Unfold writes tokens to `x_` columns instead |
+| `ConsumedQuantity`, `ConsumedUnit`, `PricingQuantity`, `PricingUnit` | Null. FOCUS allows a quantity only next to a `SkuPriceId` from the provider's price list. Ploeg records which models answered a Run, not a price id or the tokens of each, so Unfold writes both to `x_` columns instead |
 
 Unfold's own columns start with `x_Unfold`, as FOCUS requires of custom columns:
 
@@ -156,6 +156,7 @@ Unfold's own columns start with `x_Unfold`, as FOCUS requires of custom columns:
 | `x_UnfoldCostSource`, `x_UnfoldCostBasis` | `ploeg-run` and `metered` on a Run or Work Item row; `linked-session` and `telemetry-estimate` on a Linked Session row. The two never share a row |
 | `x_UnfoldMarkupPercent`, `x_UnfoldBillableCost` | The owner's markup on the row's source that day, and the row's cost plus that markup. On a settled Run row the cost is `BilledCost`, which itself stays the metered cost; on a Linked Session row it is the estimate. Null on an unsettled row, which is never billable |
 | `x_UnfoldEstimatedCost`, `x_UnfoldLinkedSessionCount` | Only on a Linked Session row: the recorded estimate and how many sessions the row adds. Null on a Run row, which holds no estimate |
+| `x_UnfoldModels` | The models that answered the row's Runs, by the names the gateway recorded, separated by commas. Null when no Run on the row called a model, when the gateway has not reported it, and on a Linked Session row |
 
 ## Unsettled spend is never billed
 

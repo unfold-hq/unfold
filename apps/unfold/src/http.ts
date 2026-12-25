@@ -102,6 +102,7 @@ import { ListWork } from './list-work.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute } from './client-projects.ts';
 import { ProjectSetup, projectSetupRoute } from './project-setup.ts';
 import { RepositoryMaintainers } from './repository-maintainers.ts';
+import { ModelsUsedReader } from './models-used.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
 import { LinkedInbox } from './linked-inbox.ts';
@@ -405,6 +406,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const inbox = new LinkedInbox(store.db, linked.store, ploeg);
   const conversation = new LinkedConversation(linked.store);
   const permissions = new LinkedPermissions(store.db, linked.store);
+  const modelsAnswering = new ModelsUsedReader((user, since, until) => ploeg.runsBetween(user, since, until));
   const status = new StatusBoard(config, store, () => engine.provisioning(), {
     gateway: gatewayProbe(config),
     ploeg: async user => {
@@ -413,6 +415,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       catch (error) { return ploegProbeFailure(error); }
     },
     tickets: user => ploeg.ticketStarts(user),
+    models: user => modelsAnswering.read(user),
     brokenConnections: async user => (await connectionWatch.read(user)).broken.map(entry => repairableBy(user, entry)),
     ...(cards ? { cards: () => importStatusLine(cards.status().import) } : {}),
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
@@ -1593,7 +1596,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
                 if (!teams.includes(item.team) || !reachesTarget(item.target)) return undefined;
                 return { item: { id: item.id, title: item.title, team: item.team, target: item.target ? { owner: item.target.owner, repo: item.target.repo } : null, externalRef: ploegTrackerReference(item.provider, item.externalId) ?? '' }, owner: tenants.workItemOwner(item.target) };
               });
-              const result = ploeg.isDemo ? null : sanitize(await readFocusExport(ploeg, query, { teams, reaches: facts => reachesTarget(facts.workItem.target), owner: facts => tenants.workItemOwner(facts.workItem.target), fresh, linked: linkedCosts, markup: (owner, source, dayStart) => linkedUsage.markups.at(owner, source, dayStart) }));
+              const modelsBetween = async (from: number, to: number) => {
+                const { runs, truncated } = await ploeg.runsBetween(user, from, to, { fresh, maxPages: 200 });
+                return { byRun: new Map(runs.map(run => [run.id, run.usage?.models ?? []])), truncated };
+              };
+              const result = ploeg.isDemo ? null : sanitize(await readFocusExport(ploeg, query, { teams, reaches: facts => reachesTarget(facts.workItem.target), owner: facts => tenants.workItemOwner(facts.workItem.target), fresh, linked: linkedCosts, models: () => modelsBetween(query.from, query.to), markup: (owner, source, dayStart) => linkedUsage.markups.at(owner, source, dayStart) }));
               const file = focusFile(result, query);
               res.writeHead(200, { 'Content-Type': file.contentType, 'Content-Disposition': `attachment; filename="${file.filename}"`, 'Cache-Control': 'no-store', ...file.headers });
               res.end(file.body); return;

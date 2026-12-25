@@ -1,6 +1,7 @@
+import type { ModelsUsed } from './models-used.ts';
 import type { AppConfig, GatewayRequest, Session } from './types.ts';
 
-export type ResidencyState = 'ok' | 'degraded' | 'idle' | 'unchecked' | 'unknown' | 'not_used';
+export type ResidencyState = 'ok' | 'degraded' | 'idle' | 'unchecked' | 'named' | 'unknown' | 'not_used';
 export type GatewayPolicy = NonNullable<AppConfig['gatewayPolicy']>;
 /** How many requests in a window one provider or region answered, and whether the policy allows it; `allowed` is null without a rule for it. */
 export type ResidencyCount = { name: string; requests: number; allowed: boolean | null };
@@ -19,8 +20,10 @@ export type Residency = {
   outside: ResidencyBreach[];
   outsideHidden: number;
   places: ResidencyPlace[];
+  /** Which models answered the Runs Ploeg started, when Ploeg said so. */
+  models?: ModelsUsed;
 };
-export type ResidencyInput = { config: AppConfig; sessions: Session[]; now: Date; admin: boolean; visible(sessionId: string): boolean };
+export type ResidencyInput = { config: AppConfig; sessions: Session[]; now: Date; admin: boolean; visible(sessionId: string): boolean; models?: ModelsUsed | null };
 
 const hour = 3_600_000;
 export const residencyWindows = [{ id: '24h', ms: 24 * hour }, { id: '7d', ms: 7 * 24 * hour }] as const;
@@ -74,9 +77,18 @@ export function residencyPlaces(config: AppConfig, admin: boolean): ResidencyPla
   return places;
 }
 
+const gatewayDecides = 'The gateway decides which provider and region serve a model, and Unfold cannot read that.';
+/** What the Status page says about the models that answered the Runs of the last 7 days. */
+function modelsAnswered({ runs, models, truncated }: ModelsUsed): { state: 'named' | 'idle' | 'unknown'; summary: string } {
+  if (!runs) return { state: 'idle', summary: 'No agent finished a Run in the last 7 days, so no model was sent anything.' };
+  const finished = `${truncated ? 'the newest ' : ''}${runs === 1 ? 'one Run' : `${runs} Runs`} of the last 7 days`;
+  if (!models.length) return { state: 'unknown', summary: `Ploeg knows no model for ${finished}. ${gatewayDecides}` };
+  return { state: 'named', summary: `${models.length === 1 ? `One model, ${models[0].name},` : `${models.length} models`} answered ${finished}. ${gatewayDecides}` };
+}
+
 /** The configured provider and region policy, what the gateway's ledger shows in the last 24 hours and 7 days, the requests outside the policy and where each part runs. */
 export function residencyReport(input: ResidencyInput): Residency {
-  const { config, sessions, now, admin, visible } = input;
+  const { config, sessions, now, admin, visible, models } = input;
   const policy = config.gatewayPolicy;
   const enforcedBy = policy ? 'unfold' : config.execution ? 'gateway' : 'none';
   const base = { policy: { providers: policy?.providers ?? null, regions: policy?.regions ?? null, enforcedBy } as Residency['policy'], places: residencyPlaces(config, admin) };
@@ -105,6 +117,7 @@ export function residencyReport(input: ResidencyInput): Residency {
   const week = windows.at(-1)!;
   const result = { ...base, source, windows, outside: shown, outsideHidden: breaches.length - shown.length };
   if (breaches.length) return { ...result, state: 'degraded', summary: `${breaches.length === 1 ? 'One request' : `${breaches.length} requests`} in the last 7 days went to a provider or region outside the policy.` };
+  if (source === 'none' && models) return { ...result, models, ...modelsAnswered(models) };
   if (source === 'none') return { ...result, state: 'unknown', summary: config.execution ? 'Unfold does not read the gateway’s request log here: Ploeg budgets every Run, and the gateway’s own policy decides where requests go. Which providers and regions answered is unknown to Unfold.' : 'Unfold does not read the gateway’s request log here, so which providers and regions answered is unknown.' };
   if (!policy) return { ...result, state: 'unchecked', summary: week.requests ? `No provider or region policy is set, so nothing counts as outside it. ${week.requests === 1 ? 'One request' : `${week.requests} requests`} reached the gateway in the last 7 days.` : 'No provider or region policy is set, and no request reached the gateway in the last 7 days.' };
   if (!week.requests) return { ...result, state: 'idle', summary: 'No request reached the gateway in the last 7 days, so there is nothing to check against the policy.' };

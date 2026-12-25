@@ -101,7 +101,9 @@ export type PloegUnsettledAccount = { runId: string; workItemId: string | null; 
 /** Finished Runs whose budget hold Ploeg cannot release, oldest first, with their count and held total summed from exactly these rows. */
 export type PloegUnsettled = { count: number; heldUsd: number; accounts: PloegUnsettledAccount[] };
 export type PloegSummary = { demo: boolean; window: PloegWindow; generatedAt: string; teams: PloegTeamSummary[]; totals: { workItems: PloegWorkCounts; runs: PloegRunCounts; spend: PloegSpend }; unsettled: PloegUnsettled | null; unsettledError: { code: string; message: string } | null; fetchedAt: string };
-export type PloegRunRow = { id: string; workItemId: string; workItemTitle: string; externalRef: string; team: string; role: string; round: number; writes: boolean; state: string; outcome: string; verdict: string; failureReason: string; startedAt: string | null; finishedAt: string | null; durationSeconds: number | null; authorizedUsd: number | null; settledUsd: number | null; observedUsd: number | null; reservedModels: string[]; usage: { inputTokens: number | null; outputTokens: number | null; models: string[] } | null; shadow?: true } & Pick<PloegRun, 'harness' | 'harnessProfile' | 'harnessVersion'> & PloegAskingRun;
+export type PloegRunRow = { id: string; workItemId: string; workItemTitle: string; externalRef: string; team: string; role: string; round: number; writes: boolean; state: string; outcome: string; verdict: string; failureReason: string; startedAt: string | null; finishedAt: string | null; durationSeconds: number | null; authorizedUsd: number | null; settledUsd: number | null; observedUsd: number | null; reservedModels: string[]; usage: { inputTokens: number | null; outputTokens: number | null; models: string[] } | null; insteadOf?: string; shadow?: true } & Pick<PloegRun, 'harness' | 'harnessProfile' | 'harnessVersion'> & PloegAskingRun;
+/** The finished Runs of a period, newest first, as far as `truncated` says all of them were read. */
+export type PloegRunsBetween = { runs: PloegRunRow[]; truncated: boolean };
 export type PloegRunsPage = { demo: boolean; runs: PloegRunRow[]; nextBefore: string | null; fetchedAt: string };
 export type PloegActivityEvent = PloegEvent & { workItemTitle: string };
 export type PloegEventsPage = { demo: boolean; events: PloegActivityEvent[]; nextCursor: string | null; fetchedAt: string };
@@ -559,6 +561,8 @@ const decisionKinds: PloegDecision[] = ['approve', 'reject', 'cancel'];
 const pageSize = 25;
 /** The rows of an earlier page, larger than the first so that a list reaches the start of a time range in few reads. */
 const olderPageSize = 100;
+/** The rows of one read when a whole period of Runs is added up, the most Ploeg returns at once. */
+const runsPerRead = 200;
 /** The rows read at each step of the search for a time, enough to find one that has a time. */
 const probeSize = 5;
 type Dated = { id: string; at: string | null };
@@ -609,6 +613,10 @@ function unsettledAccount(value: unknown): PloegUnsettledAccount {
 export function unsettledTotals(accounts: PloegUnsettledAccount[]): PloegUnsettled {
   return { count: accounts.length, heldUsd: Math.round(accounts.reduce((sum, entry) => sum + entry.heldUsd, 0) * 10000) / 10000, accounts };
 }
+/** The model a Run is set to use, only when Ploeg says the gateway answered it with another one. */
+function insteadOfModel(data: Record<string, unknown>): { insteadOf?: string } {
+  return data.modelMismatch === true && typeof data.configuredModel === 'string' && data.configuredModel.trim() ? { insteadOf: field(data.configuredModel, 256) } : {};
+}
 function runRow(value: unknown): PloegRunRow {
   const data = record(value);
   const text = (entry: unknown, max: number) => entry === null || entry === undefined ? '' : field(entry, max);
@@ -616,7 +624,7 @@ function runRow(value: unknown): PloegRunRow {
   const usage = nullable(data.usage ?? null, entry => { const usage = record(entry); return { inputTokens: count(usage.inputTokens), outputTokens: count(usage.outputTokens), models: usage.models === undefined || usage.models === null ? [] : array(usage.models, model => field(model, 200), 20) }; });
   const state = token(data.state);
   if (!state) throw invalid();
-  return { id: identifier(data.id), workItemId: identifier(data.workItemId), workItemTitle: text(data.workItemTitle, 4096), externalRef: text(data.externalRef, 512), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state, outcome: token(data.outcome), verdict: token(data.verdict), failureReason: text(data.failureReason, 16000), startedAt: nullable(data.startedAt ?? null, timestamp), finishedAt: nullable(data.finishedAt ?? null, timestamp), durationSeconds: nullable(data.durationSeconds ?? null, value => numeric(value)), authorizedUsd: nullable(data.authorizedUsd ?? null, value => numeric(value)), settledUsd: nullable(data.settledUsd ?? null, value => numeric(value)), observedUsd: nullable(data.observedUsd ?? null, value => numeric(value)), reservedModels: data.reservedModels === undefined || data.reservedModels === null ? [] : array(data.reservedModels, model => field(model, 200), 32), usage, ...harnessOf(data.harness), ...harnessDetailOf(data), ...(data.shadow === true ? { shadow: true as const } : {}) };
+  return { id: identifier(data.id), workItemId: identifier(data.workItemId), workItemTitle: text(data.workItemTitle, 4096), externalRef: text(data.externalRef, 512), team: field(data.team, 100), role: field(data.role, 100), round: numeric(data.round, true), writes: boolean(data.writes), state, outcome: token(data.outcome), verdict: token(data.verdict), failureReason: text(data.failureReason, 16000), startedAt: nullable(data.startedAt ?? null, timestamp), finishedAt: nullable(data.finishedAt ?? null, timestamp), durationSeconds: nullable(data.durationSeconds ?? null, value => numeric(value)), authorizedUsd: nullable(data.authorizedUsd ?? null, value => numeric(value)), settledUsd: nullable(data.settledUsd ?? null, value => numeric(value)), observedUsd: nullable(data.observedUsd ?? null, value => numeric(value)), reservedModels: data.reservedModels === undefined || data.reservedModels === null ? [] : array(data.reservedModels, model => field(model, 200), 32), usage, ...harnessOf(data.harness), ...harnessDetailOf(data), ...(data.shadow === true ? { shadow: true as const } : {}), ...insteadOfModel(data) };
 }
 const pullRequestPath = /\/(?:pulls?|merge_requests)\/\d+\/?$/;
 /** Extracts the pull request link Ploeg recorded for a Work Item, preferring a checkpoint. */
@@ -1713,6 +1721,27 @@ export class PloegClient {
     for (const run of runs) if (run.workItemTitle) this.remember(run.workItemId, run.workItemTitle);
     const reached = await this.reachedIds(user, runs.filter(run => this.allowed(user, run.team)).map(run => run.workItemId), fresh);
     return { demo: this.demo, runs: runs.filter(run => this.allowed(user, run.team) && reached.has(run.workItemId)), nextBefore, fetchedAt: new Date().toISOString() };
+  }
+  /**
+   * The Runs in the caller's Teams that finished from `since` up to `until`, newest first, a question a person asked an
+   * agent included. Ploeg lists Runs by id, so this reads on until a Run started a day before `since`.
+   */
+  async runsBetween(user: User, since: number, until: number, { fresh = false, maxPages = 60 }: { fresh?: boolean; maxPages?: number } = {}): Promise<PloegRunsBetween> {
+    this.connected(user);
+    const startedLongBefore = since - 24 * 3_600_000;
+    const runs: PloegRunRow[] = [];
+    let before = await cursorAt(until, async cursor => (await this.runPage({ state: 'finished', before: cursor }, probeSize)).runs.map(run => ({ id: run.id, at: run.startedAt })));
+    let truncated = true;
+    for (let page = 0; page < maxPages; page += 1) {
+      const { runs: listed, nextBefore } = await this.runPage({ state: 'finished', before }, runsPerRead, fresh);
+      const kept = listed.filter(run => this.allowed(user, run.team) && run.finishedAt !== null && Date.parse(run.finishedAt) >= since && Date.parse(run.finishedAt) < until);
+      const reached = await this.reachedIds(user, kept.map(run => run.workItemId), fresh);
+      runs.push(...kept.filter(run => reached.has(run.workItemId)));
+      const oldest = listed.findLast(run => run.startedAt !== null);
+      if (!nextBefore || (oldest && Date.parse(oldest.startedAt!) < startedLongBefore)) { truncated = false; break; }
+      before = nextBefore;
+    }
+    return { runs, truncated };
   }
   private async runPage(filter: PloegRunFilter, limit: number, fresh = false): Promise<{ runs: PloegRunRow[]; nextBefore: string | null }> {
     if (this.demo) {
