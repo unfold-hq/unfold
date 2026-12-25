@@ -159,11 +159,22 @@ export function disagreementsMarkup(detail) {
 }
 
 const letGo = entry => (entry.unanswered || entry.answer?.status === 'disagree') && entry.approvedRound !== null;
+const passed = entry => !entry.shadow && entry.answer?.status !== 'fixed' && !letGo(entry) && entry.end === 'later';
+const remark = entry => !entry.shadow && !entry.answer && !entry.unanswered && entry.end === 'with';
+
+function unansweredStatus(entry) {
+  if (entry.shadow) return 'Recorded only';
+  if (passed(entry)) return 'Raised in an earlier attempt';
+  if (remark(entry)) return 'The reviewer approved with this remark';
+  if (entry.unanswered) return 'Not answered';
+  return entry.end === 'waiting' ? 'Waiting for the writer' : 'No answer recorded';
+}
 
 function findingLine(entry) {
-  const tone = letGo(entry) ? 'neutral' : entry.answer ? entry.answer.meta.tone : entry.unanswered ? 'danger' : 'neutral';
-  const glyph = letGo(entry) ? 'check-circle' : entry.answer ? entry.answer.meta.glyph : entry.unanswered ? 'x-circle' : 'circle-dashed';
-  const status = entry.answer ? `${entry.answer.meta.label}${entry.answer.role ? ` · ${entry.answer.role}${entry.answer.round ? `, Round ${entry.answer.round}` : ''}` : ''}` : entry.unanswered ? 'Not answered' : entry.shadow ? 'Recorded only' : 'Waiting for the writer';
+  const settledSince = letGo(entry) || passed(entry) || remark(entry);
+  const tone = settledSince ? 'neutral' : entry.answer ? entry.answer.meta.tone : entry.unanswered ? 'danger' : 'neutral';
+  const glyph = settledSince ? 'check-circle' : entry.answer ? entry.answer.meta.glyph : entry.unanswered ? 'x-circle' : 'circle-dashed';
+  const status = entry.answer ? `${entry.answer.meta.label}${entry.answer.role ? ` · ${entry.answer.role}${entry.answer.round ? `, Round ${entry.answer.round}` : ''}` : ''}` : unansweredStatus(entry);
   const facts = [entry.severity?.label, entry.place, `${entry.role || 'reviewer'}${entry.lastRaisedRound ? `, Round ${entry.lastRaisedRound}` : ''}`].filter(Boolean).join(' · ');
   const reason = entry.answer?.reason ? `<p data-private>${escape(entry.answer.reason)}</p>` : '';
   const settled = letGo(entry) ? `<p class="meta">${escape(entry.answer ? `The reviewer approved after this answer, in Round ${entry.approvedRound}.` : `The reviewer approved in Round ${entry.approvedRound} without raising it again.`)}</p>` : '';
@@ -172,7 +183,8 @@ function findingLine(entry) {
 
 /**
  * The Findings card: every finding a reviewer raised by id with the writer's answer, findings left unanswered first.
- * Fixed findings sit in a closed fold, so what is still open and the live view below stay in sight.
+ * Fixed findings sit in a closed fold, and so do those of an earlier attempt once a later one was approved, so what is
+ * still open and the live view below stay in sight.
  * A shadow reviewer's findings sit in a closed fold, because Ploeg never briefs or answers them. '' when Ploeg sent
  * no findings, which is every ploegd before ADR-0121.
  */
@@ -182,14 +194,16 @@ export function findingsMarkup(detail) {
   const acting = all.filter(entry => !entry.shadow);
   const order = entry => letGo(entry) ? 2 : entry.unanswered ? 0 : !entry.answer ? 1 : entry.answer.status === 'disagree' ? 2 : 3;
   const sorted = [...acting].sort((a, b) => order(a) - order(b));
-  const missing = acting.filter(entry => entry.unanswered && !letGo(entry)).length;
+  const missing = acting.filter(entry => entry.unanswered && !letGo(entry) && !passed(entry)).length;
   const lead = missing ? `<p>${escape(`${missing} ${missing === 1 ? 'finding was' : 'findings were'} not answered by the writer that came after it.`)}</p>` : '';
   const isFixed = entry => !entry.unanswered && entry.answer?.status === 'fixed';
-  const open = sorted.filter(entry => !isFixed(entry));
+  const open = sorted.filter(entry => !isFixed(entry) && !passed(entry));
+  const earlier = sorted.filter(passed);
   const fixed = sorted.filter(isFixed);
   const lines = entries => `<ul class="work-checklist">${entries.map(findingLine).join('')}</ul>`;
   const settled = fixed.length ? ui.disclosure({ summary: `The agent says it fixed ${fixed.length} of ${acting.length}`, plain: true, id: `work-findings-fixed-${detail.item.id}`, body: lines(fixed) }) : '';
-  const list = sorted.length ? `${open.length ? lines(open) : ''}${settled}` : `<p class="meta">${escape('Only the shadow reviewer raised findings.')}</p>`;
+  const since = earlier.length ? ui.disclosure({ summary: `${earlier.length} raised in an earlier attempt; a later one was approved`, plain: true, id: `work-findings-earlier-${detail.item.id}`, body: lines(earlier) }) : '';
+  const list = sorted.length ? `${open.length ? lines(open) : ''}${settled}${since}` : `<p class="meta">${escape('Only the shadow reviewer raised findings.')}</p>`;
   const shadows = all.filter(entry => entry.shadow);
   const fold = shadows.length ? ui.disclosure({ summary: `Shadow reviewer findings (${shadows.length}, recorded, never briefed)`, plain: true, id: `work-findings-shadow-${detail.item.id}`, body: lines(shadows) }) : '';
   return ui.card({ id: 'work-findings', region: true, title: 'Reviewer findings', icon: 'list', tone: missing ? 'attention' : undefined, level: 3, body: `${lead}${list}${fold}` });

@@ -378,3 +378,23 @@ test('a point nobody answered is settled once a later review of the change appro
   }
   assert.match(card([step(2, true), step(3, false, 'approve')], { ...raised, lastRaisedRound: 3 }), /1 finding was not answered/, 'raised again in the Round that approved');
 });
+
+test('a finding of an earlier attempt folds away once a later attempt was approved, and never reads as waiting for a writer who will not come', () => {
+  const raised = (id, extra = {}) => ({ id, shiftId: '21', runId: '1', role: 'tests', round: 1, lastRaisedRound: 1, shadow: false, severity: 'blocking', title: `Finding ${id}`, answer: null, unanswered: false, ...extra });
+  const review = (shiftId, round, verdict, extra = {}) => ({ id: `${shiftId}-${round}`, shiftId, role: 'reviewer', round, writes: false, state: 'finished', verdict, ...extra });
+  const closed = id => ({ id, closedAt: '2026-12-25T04:00:00Z' });
+  const card = (runs, findings, shifts) => findingsMarkup({ item: { id: '16' }, findings, runs, shifts });
+  const outsideFold = html => html.replace(/<details[^]*?<\/details>/g, '');
+  const shifts = [closed('21'), closed('26')];
+
+  const settled = card([review('21', 1, 'request_changes'), review('26', 3, 'approve')], [raised('a'), raised('b', { unanswered: true }), raised('c', { shiftId: '26', lastRaisedRound: 3 })], shifts);
+  assert.match(settled, /<details[^>]*id="work-findings-earlier-16"[^>]*><summary[^]*2 raised in an earlier attempt; a later one was approved[^]*Finding b[^]*Finding a/);
+  assert.match(outsideFold(settled), /data-tone="neutral"[^]*Finding c<\/p><p class="meta">The reviewer approved with this remark · Blocking/);
+  assert.doesNotMatch(settled, /Waiting for the writer|not answered by the writer|data-tone="(danger|attention)"/);
+
+  const later = [review('26', 3, 'request_changes'), review('26', 3, 'approve', { shadow: true }), review('26', 3, 'approve', { state: 'running' })];
+  for (const run of later) assert.match(outsideFold(card([review('21', 1, 'request_changes'), run], [raised('a')], shifts)), /Finding a<\/p><p class="meta">No answer recorded/, 'only an approval by the acting reviewers of a later attempt settles it');
+  assert.match(card([review('26', 2, 'approve'), review('26', 3, 'request_changes')], [raised('a')], shifts), /No answer recorded/, 'the last review of the newest attempt counts');
+  assert.match(card([review('20', 3, 'approve')], [raised('a')], shifts), /No answer recorded/, 'an approval from before it settles nothing');
+  assert.match(card([review('21', 1, 'request_changes')], [raised('a')], [{ id: '21', closedAt: null }]), /Waiting for the writer/);
+});
