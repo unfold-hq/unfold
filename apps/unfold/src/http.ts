@@ -68,6 +68,7 @@ import { mcpToolbox } from './chat/tools.ts';
 import { ChatStore } from './chat/store.ts';
 import { RunCourseService } from './run-health/course.ts';
 import { CourseAlerts } from './run-health/alerts.ts';
+import { Corrections } from './corrections/service.ts';
 import { LookFirstService } from './review/service.ts';
 import { RunHealthService } from './run-health/service.ts';
 import { RunJudge, defaultJudgeModels } from './run-health/judge.ts';
@@ -495,6 +496,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   };
   const withNamedEvents = <T extends { events: PloegEvent[] }>(answer: T): T => ({ ...answer, events: answer.events.map(namedEvent) });
   const namedContext = (item: PloegContextItem): PloegContextItem => ({ ...item, addedBy: store.getUser(item.addedBy)?.name ?? item.addedBy });
+  const corrections = new Corrections(store, ploeg, takeOver, {
+    demo: askDemo, user: id => mcpPerson(id), name: id => store.getUser(id)?.name ?? id, secrets,
+    corrected: async (user, workItemId, runId) => { recordWork(user, 'run.corrected', workItemId, { run: runId }); if (courseAlerts.standsOn(runId)) await courseAlerts.answer(user, workItemId, runId, 'right'); },
+  });
   const mcpPerson = (id: string) => { const record = store.getUser(id); return record && lifecycle.admit({ id }) ? signedInUser(record) : undefined; };
   const mcpEvents = new McpEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: user => flags.getBooleanValue('mcp.events', false, flagContext(user)), allowsTeam: (user, team) => ploeg.allows(user, team), findUser: mcpPerson, baseUrl: config.baseUrl });
   const outbound = new OutboundEvents(store, { jobs, settings: config.outboundEvents, tenancy: tenants, enabled: tenant => flags.getBooleanValue('events.webhooks', false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }), ...(config.ploeg && !ploeg.isDemo ? { ploeg, ploegTeams: config.ploeg.teams } : {}), baseUrl: config.baseUrl, calendar: config.acceptanceCalendar, demo: config.mode === 'demo', sink: (event, source, facts, at) => mcpEvents.sink(event, source, facts, at) });
@@ -1351,6 +1356,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const answered = /^\/api\/ploeg\/work-items\/([^/]+)\/questions\/([^/]+)\/answer$/.exec(path);
           const health = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/health$/.exec(path);
           const course = /^\/api\/ploeg\/work-items\/([^/]+)\/course$/.exec(path);
+          const correctionOf = /^\/api\/ploeg\/work-items\/([^/]+)\/correction$/.exec(path);
           const lookFirstOf = /^\/api\/ploeg\/work-items\/([^/]+)\/look-first$/.exec(path);
           const courseVerdict = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/course\/verdict$/.exec(path);
           const wrong = /^\/api\/ploeg\/work-items\/([^/]+)\/runs\/([^/]+)\/health\/judgements\/([A-Za-z0-9-]{1,64})\/wrong$/.exec(path);
@@ -1382,6 +1388,15 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               if (health) { if (method !== 'GET') fault(405, 'method', 'Read Run health with GET.'); return json(res, 200, sanitize(await runHealth.health(user, health[1], health[2]))); }
               if (method !== 'POST') fault(405, 'method', 'Report a wrong judgement with POST.');
               return json(res, 202, await runHealth.wrong(user, wrong![1], wrong![2], wrong![3]));
+            } catch (error) {
+              if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
+              throw error;
+            }
+          }
+          if (correctionOf) {
+            try {
+              if (method !== 'POST') fault(405, 'method', 'Correct the running agent with POST.');
+              return json(res, 202, sanitize(await corrections.correct(user, correctionOf[1], await body(req))));
             } catch (error) {
               if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } });
               throw error;
@@ -1499,7 +1514,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             if (path === '/api/ploeg/proposed') return json(res, 200, sanitize(await ploeg.proposed(user, fresh)));
             if (path === '/api/ploeg/now') {
               const now = await ploeg.now(user, fresh);
-              return json(res, 200, sanitize({ ...now, ...await courseAlerts.now(user, now.running) }));
+              const corrected = corrections.underway();
+              return json(res, 200, sanitize({ ...now, waiting: now.waiting.filter(row => !corrected.has(row.id)), ...await courseAlerts.now(user, now.running) }));
             }
             if (path === '/api/ploeg/connections') {
               const connections = await ploeg.connections(user, fresh);
@@ -1523,7 +1539,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               return json(res, 200, sanitize({ ...listed, context: listed.context.map(namedContext) }));
             }
             const match = /^\/api\/ploeg\/work-items\/([^/]+)$/.exec(path);
-            if (match) return json(res, 200, sanitize(withNamedEvents(await ploeg.detail(user, match[1], fresh))));
+            if (match) return json(res, 200, sanitize({ ...withNamedEvents(await ploeg.detail(user, match[1], fresh)), correction: corrections.of(match[1]) }));
             fault(404, 'not_found', 'Ploeg operator view not found.');
           } catch (error) { if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
         }
@@ -1707,5 +1723,5 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, cards, tripwire, courseAlerts, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
+  return { server, cards, tripwire, courseAlerts, corrections, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
 }

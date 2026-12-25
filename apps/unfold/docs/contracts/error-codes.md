@@ -288,6 +288,8 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `take_over_pending` | 409 | Someone already took this Work Item over. | Reload to see who holds it. |
 | `person_forbidden` | 403 | This Work Item acts for another person. | Only they, or an administrator acting for them, can take it over. |
 | `taken_over_by_another` | 409 | Another person took this Work Item over. | Only they, or an administrator acting for them, can hand it back or restart it. |
+| `correction_note` | 400 | The correction is empty or longer than 4096 characters. | Say in a few words what the agent should do instead. |
+| `correction_pending` | 409 | A correction is already on its way to this agent. | Wait until the agent goes on, then correct it again. |
 | `nothing_to_hand_back` | 409 | Nobody holds this Work Item after a take-over. | Reload the page to see where it stands now, then decide again. |
 | `ploeg_take_over` | 400 | The take-over named no attempt. | Take it over again from the Work Item page. |
 | `ploeg_take_over_unsupported` | 501 | The connected Ploeg version cannot hand a running Run to a person. | Ask an administrator to update Ploeg. |
