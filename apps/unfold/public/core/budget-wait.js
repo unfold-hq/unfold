@@ -17,16 +17,24 @@ export function budgetSentence(item) {
   if (!wait) return '';
   const limit = `The Team may spend ${money(capAmount(wait.usd))} a ${wait.period}`;
   const needs = `the next Run sets aside ${money(capAmount(wait.neededUsd))}`;
-  if (neverFits(wait)) return `${limit}, but ${needs}. It cannot start until an administrator raises the spend cap.`;
+  if (needsHigherCap(item)) return `${limit}, but ${needs}. It cannot start until an administrator raises the spend cap.`;
+  if (heldPastReset(wait)) return `${limit} and ${needs}, but Runs and sessions that are still open keep ${money(capAmount(wait.heldUsd))} of it set aside, also after the reset at ${capResets(wait.periodEnd)}. It starts when enough of those end.`;
   const sooner = wait.heldUsd > 0 ? ', or sooner when a Run that works now costs less than it set aside' : '';
   return `${limit}. ${money(capLeft(wait.remainingUsd))} is left and ${needs}. It starts when the budget resets at ${capResets(wait.periodEnd)}${sooner}.`;
 }
 
-const neverFits = wait => wait.neededUsd > wait.usd;
+/** Whether one Run sets aside more than the whole spend cap, so that no reset ever starts the work. */
+export function needsHigherCap(item) {
+  const wait = budgetWaitOf(item);
+  return wait !== null && wait.neededUsd > wait.usd;
+}
+
+const heldPastReset = wait => wait.heldUsd > 0 && wait.heldUsd + wait.neededUsd > wait.usd;
 
 /** What a person can do about work that waits for its Team's budget; empty when no budget holds it back. */
 export function budgetAdvice(item) {
   const wait = budgetWaitOf(item);
   if (!wait) return '';
-  return neverFits(wait) ? 'Ask an administrator to raise the Team’s spend cap (spendCap) in Ploeg’s settings.' : 'Nothing is needed if this can wait. To start it sooner, an administrator raises the Team’s spend cap (spendCap) in Ploeg’s settings.';
+  if (needsHigherCap(item)) return 'Ask an administrator to raise the Team’s spend cap (spendCap) in Ploeg’s settings.';
+  return heldPastReset(wait) ? 'End the sessions of this Team that nobody needs any more. An administrator can also raise the Team’s spend cap (spendCap) in Ploeg’s settings.' : 'Nothing is needed if this can wait. To start it sooner, an administrator raises the Team’s spend cap (spendCap) in Ploeg’s settings.';
 }

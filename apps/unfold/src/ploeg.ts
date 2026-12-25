@@ -20,7 +20,7 @@ import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptErro
 import { budgetWait, hasSpend, type BudgetWait } from './budget-wait.ts';
 import { failuresInARow, teamStarts, ticketStarts, type CappedTickets, type TicketStarts, type WaitingTicket } from './ticket-starts.ts';
 import { slowStartSeconds, workerWait } from '../public/core/slow-start.js';
-import { budgetAdvice, budgetSentence } from '../public/core/budget-wait.js';
+import { budgetAdvice, budgetSentence, needsHigherCap } from '../public/core/budget-wait.js';
 import { teamSpendCap, type TeamSpendCap } from './hand-off-spend.ts';
 import type { RunCardFlow, RunCardPipeline, RunCardShape, PloegPlayCITiming, PloegPlayShape, PloegPlayTimeline } from './card-kpis.ts';
 
@@ -1803,7 +1803,8 @@ export class PloegClient {
     const waiting = [...leased, ...queued];
     await this.addBudgetWaits(user, waiting, false);
     const capped = waiting.filter(item => budgetSentence(item));
-    if (capped.length) return { waiting: [], capped: { reason: budgetSentence(capped[0]), next: budgetAdvice(capped[0]), items: capped.map(({ id, title }) => ({ id, title })) } };
+    const told = capped.find(needsHigherCap) ?? capped[0];
+    if (told) return { waiting: [], capped: { reason: budgetSentence(told), next: budgetAdvice(told), items: capped.map(({ id, title }) => ({ id, title })) } };
     const oldest = [leased, queued].flatMap(items => items.filter(item => now.getTime() - Date.parse(item.updatedAt) > slowStartSeconds * 1000).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).slice(0, waitingRowsRead));
     return { waiting: await Promise.all(oldest.map(async ({ id, title }) => {
       const detail = await this.detail(user, id);
@@ -1905,13 +1906,16 @@ export class PloegClient {
     });
   }
   /** Adds the Team spend cap that holds each of these waiting Work Items back. A failed read adds nothing: the work then reads as it did before Unfold knew of caps. */
-  private async addBudgetWaits(user: User, waiting: { team: string; budgetWait?: BudgetWait }[], fresh: boolean): Promise<void> {
+  private async addBudgetWaits(user: User, waiting: { id: string; team: string; budgetWait?: BudgetWait }[], fresh: boolean): Promise<void> {
     if (this.demo || !waiting.length) return;
     try {
       const teams = (await this.teams(user, fresh)).filter(entry => hasSpend(entry.spendCap) && waiting.some(row => row.team === entry.id));
       await Promise.all(teams.map(async entry => {
-        const wait = budgetWait(entry.spendCap, (await this.eventPage({ team: entry.id, limit: budgetEventsRead }, fresh)).events);
-        if (wait) for (const row of waiting) if (row.team === entry.id) row.budgetWait = wait;
+        const { events } = await this.eventPage({ team: entry.id, limit: budgetEventsRead }, fresh);
+        for (const row of waiting.filter(candidate => candidate.team === entry.id)) {
+          const wait = budgetWait(entry.spendCap, events, row.id);
+          if (wait) row.budgetWait = wait;
+        }
       }));
     } catch (error) { if (!(error instanceof PloegError)) throw error; }
   }

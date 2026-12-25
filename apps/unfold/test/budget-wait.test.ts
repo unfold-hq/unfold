@@ -30,6 +30,13 @@ test('a refusal of this period stands while the Run needs more than the cap has 
   assert.deepEqual([budgetWait(null, [today]), budgetWait(undefined, [today]), budgetWait(cap, [refusal(today.at, 'much')])], [null, null, null]);
 });
 
+test('a Work Item goes by its own refusal before a newer one of another', () => {
+  const others = refusal('2026-10-27T10:00:00Z', '0.50');
+  const own = { ...today, workItemId: '104' };
+  assert.equal(budgetWait(cap, [others, own], '104')?.neededUsd, 0.2);
+  assert.equal(budgetWait(cap, [others, own], '105')?.neededUsd, 0.5, 'one Ploeg did not try yet goes by the newest');
+});
+
 test('a week and a month start on their own first day', () => {
   const week = { ...cap, period: 'week' as const, periodEnd: '2026-11-02T00:00:00.000Z' };
   const month = { ...cap, period: 'month' as const, periodEnd: '2026-03-01T00:00:00.000Z' };
@@ -63,6 +70,13 @@ test('a cap below what one Run sets aside never resets its way out', () => {
   const { item } = waiting('queued', { ...waits, usd: 0.1 });
   assert.match(budgetSentence(item), /^The Team may spend US\$\s0,10 a day, but the next Run sets aside US\$\s0,20\. It cannot start until an administrator raises the spend cap\.$/);
   assert.match(budgetAdvice(item), /^Ask an administrator/);
+});
+
+test('open sessions that hold the cap are named, because a reset does not free them', () => {
+  const { item } = waiting('queued', { ...waits, remainingUsd: 0, settledUsd: 1, heldUsd: 4.9 });
+  assert.match(budgetSentence(item), /^The Team may spend US\$\s5,00 a day and the next Run sets aside US\$\s0,20, but Runs and sessions that are still open keep US\$\s4,90 of it set aside, also after the reset at 2026-10-28 00:00 UTC\. It starts when enough of those end\.$/);
+  assert.match(budgetAdvice(item), /^End the sessions of this Team that nobody needs any more\./);
+  assert.match(budgetSentence(waiting('queued', { ...waits, remainingUsd: 0, settledUsd: 1, heldUsd: 4.8 }).item), /It starts when the budget resets/, 'a reset that leaves exactly enough is enough');
 });
 
 test('work that runs, or waits for another task first, does not blame the budget', () => {
@@ -117,6 +131,24 @@ test('Unfold reads the refusal from the Team’s record for the Work Item and fo
   assert.equal((await client.detail(admin, '103', true)).item.budgetWait?.neededUsd, 0.2);
   assert.equal((await client.now(admin, true)).active[0].budgetWait?.neededUsd, 0.2);
   assert.ok(asked.includes(`events?${team}`));
+});
+
+test('Now explains each reason of a Team once, and Status leads with the one only a higher cap solves', async t => {
+  const small = waiting('queued', { ...waits, usd: 0.1, neededUsd: 0.05, remainingUsd: 0 }).item;
+  const large = { ...small, id: '104', budgetWait: { ...small.budgetWait, neededUsd: 0.2 } };
+  const data = { demo: false, waiting: [], running: [], recent: [], active: [small, large, { ...large, id: '105' }], errors: {}, fetchedAt: small.createdAt };
+  const html = nowMarkup({ data, error: null, loading: false, summary: { data: null, error: null } } as any, { userName: 'op' } as any, now);
+  assert.equal(html.match(/It starts when the budget resets/g)?.length, 1);
+  assert.equal(html.match(/It cannot start until an administrator raises the spend cap/g)?.length, 1);
+
+  const team = ploegDemo.details['103'].item.team;
+  const refused = (id: string, needed: string) => ({ ...refusal('2126-10-27T09:00:00Z', needed), team, workItemId: id, workItemTitle: 'A Work Item of the Team' });
+  const given = answers({ ...cap, usd: 0.1, remainingUsd: 0, periodEnd: '2126-10-28T00:00:00.000Z' }, [refused('103', '0.05'), refused('104', '0.20')]);
+  const [item] = given['work-items'].items;
+  const { client } = await ploeg(t, { ...given, 'work-items': { items: [item, { ...item, id: '104' }], nextCursor: null } });
+  const starts = await client.ticketStarts(admin);
+  assert.match(JSON.stringify(starts), /It cannot start until an administrator raises the spend cap/);
+  assert.doesNotMatch(JSON.stringify(starts), /It starts when the budget resets/);
 });
 
 test('Unfold asks for no refusals while nothing was spent, and a failed read leaves the work as it was', async t => {
