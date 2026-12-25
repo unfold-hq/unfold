@@ -444,9 +444,17 @@ Two rules keep a session from warning about itself:
 
 A plugin older than 0.11.0 does not name its session in the claim, so its `/unfold:start` session can warn for the few minutes it works on the dispatch, until it goes idle. If you keep prompting a session after handing its Work Item to Ploeg, Unfold does not warn either; stop that session or move it to its own branch.
 
+### The course of a Run
+
+The live view (`work.live-view`) and the one-page Work Item (`work.unified`) show whether the agent is still on course ([ADR 0080](adrs/0080-the-plane-flies-as-high-as-a-run-is-on-course-and-the-flight-stays.md)). [`core/run-course.js`](../public/core/run-course.js) works it out on the server, `GET /api/ploeg/work-items/:id/course` serves it, and the page reads it again with the Work Item.
+
+* **The plane** ([`live/flight-path.js`](../public/live/flight-path.js)) flies as high as the Run is on course: at the top no check has anything to say, at the red dotted line one calls it Off track. A dip carries its percentage and, with room, its problem; the plane carries the percentage of this moment. A dotted line is a Run whose transcript was not kept.
+* **The Course panel** ([`live/course.js`](../public/live/course.js)) says it in words: the percentage, whether the Run is drifting or coming back, the two lanes **Inside the lines** and **Moving forward**, and under **Problems on the way** each problem with how far off it was, its reason and its times. Its last line says who reads the work against the task, or that nobody does.
+* **After landing** the flight and the panel stay, with the average over the time that could be judged, the lowest moment and the problems of every Run.
+
 ### Two tracks
 
-On the one-page Work Item (`work.unified`), when at least one Linked Session is on the Work Item, **Ploeg and people** sits above the Log, Brief and Trace views ([`core/work-tracks.js`](../public/core/work-tracks.js), derived by [`core/session-tracks.js`](../public/core/session-tracks.js)). It reads as two tracks of one story on one time axis:
+On the one-page Work Item (`work.unified`), when at least one Linked Session is on the Work Item, **Ploeg and people** sits above the Log, Result and Trace views ([`core/work-tracks.js`](../public/core/work-tracks.js), derived by [`core/session-tracks.js`](../public/core/session-tracks.js)). It reads as two tracks of one story on one time axis:
 
 * **One folded time axis**: moments closer together than two hours (or a tenth of the whole span, when that is longer) form a stretch on a straight scale, named after the attempts it overlapped or where it sat among them ("Attempt 1", "After attempt 2"). Each quiet gap between stretches folds into a narrow dashed band labelled with how long it lasted, so a session two days after the last Run does not squash the Runs into slivers. A key names every bar colour in use. Dragging across the tracks with the primary mouse button zooms them to that span on a straight scale, as a Grafana panel does; **Show the whole time line** or a double click on the chart goes back.
 * **Ploeg**: the attempts lane and one lane per Role, drawn as in the value stream; each Run bar opens its Run.

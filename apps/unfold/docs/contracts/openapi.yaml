@@ -6638,6 +6638,51 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/course:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    get:
+      tags: [Ploeg]
+      operationId: getWorkItemCourse
+      summary: 'How well each Run of a Work Item kept its course'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{workItemId, runs, reading, judging, demo, asOf}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workItemId: { type: string }
+                  runs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        runId: { type: string }
+                        running: { type: boolean }
+                        share: { type: [integer, 'null'] }
+                        health: { type: string }
+                        trend: { type: string }
+                        average: { type: [integer, 'null'] }
+                        judgedSeconds: { type: integer }
+                        lowest: { type: [object, 'null'] }
+                        lanes: { type: array, items: { type: object } }
+                        points: { type: array, items: { type: object } }
+                        problems: { type: array, items: { type: object } }
+                        checks: { type: object }
+                        reason: { type: string }
+                        judgements: { type: array, items: { type: object } }
+                  reading: { type: string, enum: ['off', no_decider, flag_off, active] }
+                  judging: { type: boolean }
+                  demo: { type: boolean }
+                  asOf: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/tripwire:
     parameters:
       - $ref: '#/components/parameters/WorkItemId'
