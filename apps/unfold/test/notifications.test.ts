@@ -282,6 +282,19 @@ test('several notices of one night become one summary that names what stopped ag
   assert.equal(await f.notify.dispatch(), 0, 'nothing is left to send');
 });
 
+test('changing quiet hours counts for the notices they already hold', async () => {
+  const f = fixture();
+  const ann = await overnight(f, ['1', '2', '3'].map(id => ({ id, action: 'work_item.awaiting_review', state: 'awaiting_review' })));
+  f.clock.now = Date.parse('2026-10-31T05:30:00Z');
+  await optIn(f, ann, ['ntfy'], ['review'], { ...night, end: '06:00' });
+  await f.notify.dispatch();
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.notify.store.recent('ann', 1)[0].nextAt, '2026-10-31T06:00:00.000Z', 'the page shows the new time');
+  await optIn(f, ann, ['ntfy'], ['review']);
+  await f.notify.dispatch();
+  assert.deepEqual(f.sent.map(entry => notice(entry).title), ['3 notices from your quiet hours'], 'turning quiet hours off sends what they held');
+});
+
 test('a summary that cannot be sent keeps every notice for the next attempt', async () => {
   let status = 503;
   const f = fixture({ answer: () => ({ status }) });

@@ -341,7 +341,8 @@ export class Notifications {
    */
   private async stillWaiting(entry: OutboxEntry, preferences: Preferences, at: number): Promise<OutboxEntry[]> {
     if (entry.message.trigger === 'test' || at - Date.parse(entry.createdAt) < recheckAfterMs) return [entry];
-    const fromQuiet = (notice: OutboxEntry) => notice.message.trigger !== 'test' && quietUntil(preferences.quietHours, Date.parse(notice.createdAt)) !== null;
+    const wasHeld = (notice: OutboxEntry) => notice.attempts === 0 && notice.nextAt > notice.createdAt;
+    const fromQuiet = (notice: OutboxEntry) => notice.message.trigger !== 'test' && (wasHeld(notice) || quietUntil(preferences.quietHours, Date.parse(notice.createdAt)) !== null);
     const wanted = (notice: OutboxEntry) => notice.message.about !== 'handed_off' || followsHandedOff(preferences);
     const subjectOf = ({ message }: OutboxEntry) => message.workItemId ?? message.subject?.requestId ?? message.tag;
     const held = fromQuiet(entry) ? this.store.waiting(entry.targetId).filter(notice => fromQuiet(notice) && wanted(notice)) : [entry];
@@ -421,6 +422,7 @@ export class Notifications {
       const preferences = parsePreferences(await readBody(), [...await this.usable(user)]);
       for (const id of preferences.channels) this.registry.get(id)!.enable(user.id, at);
       this.store.setPreferences(user.id, preferences, at);
+      this.store.recheck(user.id, at);
       return { status: 200, body: await this.view(user, true) };
     }
     if (!rest.length && method === 'DELETE') {
