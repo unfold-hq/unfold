@@ -1,3 +1,6 @@
+import { guardSignals, transcriptCalls } from '../core/guard.js';
+import { noCourse, runCourse } from '../core/run-course.js';
+
 /**
  * Fixed moments the live Work Item fixtures are built around. Every fixture is deterministic: the same scenario always
  * gives the same model.
@@ -101,6 +104,22 @@ export function rawEntries(items = [], plan = null) {
   if (plan) timed.push({ at: plan.at, kind: 'plan', plan: plan.steps });
   return timed.map((entry, index) => ({ entry, index })).sort((a, b) => Date.parse(a.entry.at) - Date.parse(b.entry.at) || a.index - b.index)
     .map(({ entry }, index) => Object.fromEntries(Object.entries({ seq: index + 1, ...entry }).filter(([, value]) => value !== undefined)));
+}
+
+function strayedFlight() {
+  seq = 0;
+  const steps = [
+    ...['BRIEF.md', 'docs/delivery.md', 'pkg/delivery/retry.go', 'docs/index.md'].map((path, index) => tool(-44 + index * 1.5, `Read ${path}`, 'read', path, 'completed', [path])),
+    ...[-37, -35.5, -34, -32.5, -31].map((minutes, index) => tool(minutes, 'Edit the docs', 'edit', `docs/section-${index + 1}.md`, 'completed', [`docs/section-${index + 1}.md`])),
+    ...[-24.5, -24, -23.5, -23].map(minutes => tool(minutes, 'Run the docs check', 'execute', 'mise run docs-check', 'failed')),
+    ...[-22, -21.2, -20.4, -19.6, -18.8, -18, -17.2, -16.4].map((minutes, index) => tool(minutes, index % 2 ? 'Run a check' : 'Edit the docs', index % 2 ? 'execute' : 'edit', index % 2 ? `mise run check-${index}` : `docs/page-${index}.md`, 'completed', index % 2 ? [] : [`docs/page-${index}.md`])),
+  ];
+  return rawEntries(steps, { at: at(-44.5), steps: [{ content: 'Read the task', status: 'completed' }, { content: 'Describe the retry rule', status: 'in_progress' }] });
+}
+
+function reviewFlight() {
+  seq = 0;
+  return rawEntries(Array.from({ length: 9 }, (_, index) => tool(-13.5 + index * 0.8, 'Read the change', 'read', `docs/section-${index + 1}.md`, 'completed', [`docs/section-${index + 1}.md`])), { at: at(-13.8), steps: [{ content: 'Review the change', status: 'in_progress' }] });
 }
 
 function hijackedTranscript() {
@@ -233,6 +252,20 @@ function run305Input(now) {
       runs: [run('305', '166', 0, null, { startedAt: run305Start, limits: run305Limits, costStatus: 'observed', usage: { inputTokens: 2600000, outputTokens: 41000, costUsd: 0.19 } })] },
     transcript, entries: rawEntries(transcript, { at: clockAt('09:10:40'), steps: run305Plan() }), now: Date.parse(now), ticketCreatedAt: '2026-10-14T06:10:00Z', allowance,
   };
+}
+
+const sampleReading = (minutes, check) => ({ id: `sample-${check}-${minutes}`, check, score: 3, at: at(minutes), verdict: null });
+
+function withCourse(input) {
+  if (input.course || !input.detail.runs?.length) return input;
+  const followed = input.detail.runs.findLast(each => each.state === 'running');
+  const runs = input.detail.runs.filter(each => each.startedAt).map(each => {
+    const entries = each === followed ? input.entries ?? [] : input.flights?.[each.id] ?? [];
+    if (!entries.length) return { runId: each.id, judgements: [], ...noCourse('No transcript was kept', each.state === 'running') };
+    const judgements = (input.judgements ?? []).filter(entry => entry.runId === each.id);
+    return { runId: each.id, judgements, ...runCourse({ item: input.detail.item, run: each, entries, now: input.now, tripwires: guardSignals(transcriptCalls(entries)), checks: (input.checked ?? []).filter(hit => hit.runId === each.id), judgements }) };
+  });
+  return { ...input, course: { runs, reading: input.checked ? 'active' : 'flag_off', judging: Boolean(input.judgements), demo: false } };
 }
 
 const withEntries = input => input.entries || !input.transcript ? input : { ...input, entries: rawEntries(input.transcript) };
@@ -471,6 +504,21 @@ export const scenarios = {
       now: fixtureNow, allowance,
     }),
   },
+  strayedAndLanded: {
+    label: 'Strayed once, came back, landed',
+    description: 'Illustrative: the builder said it was restyling a page the task never named, tried the same failing test four times, then came back and opened the pull request, which waits for a person. Both dips stay on the flight with their percentages.',
+    input: () => {
+      const limits = started => ({ limits: { promptSeconds: 5400, idleSeconds: 600, promptStartedAt: at(started) } });
+      const flight = strayedFlight();
+      return {
+        detail: { ...empty, item: item({ id: '197', externalId: '2090', title: 'docs: describe how a delivery is retried', state: 'awaiting_review', createdAt: at(-70), pullRequest: { url: 'https://forgejo.example/acme/infra/pulls/840', number: 840, mergeState: 'clean', baseBranch: 'main', headSha: 'd0c5ee1', checkedAt: at(-2) } }), shifts: [shift('198', -46, { workItemId: '197', closedAt: at(-6), closeReason: 'awaiting review' })], runs: [
+          run('1', '198', -45, -15, { workItemId: '197', outcome: 'pr_opened', costStatus: 'settled', usage: { inputTokens: 1800000, outputTokens: 30000, costUsd: 0.16 }, ...limits(-45) }),
+          run('2', '198', -14, -6, { workItemId: '197', role: 'reviewer', writes: false, round: 2, verdict: 'approve', costStatus: 'settled', usage: { inputTokens: 420000, outputTokens: 7000, costUsd: 0.03 }, ...limits(-14) }),
+        ] },
+        flights: { 1: flight, 2: reviewFlight() }, checked: [{ ...sampleReading(-33, 'off_brief'), runId: '1' }], now: fixtureNow, allowance,
+      };
+    },
+  },
   run305Watch: {
     label: 'Run 305 at 09:17: Watch',
     description: 'The real Run 305 of 17 October 2026 (RFC-0007), six minutes after it started a 23-minute command: plan 1 of 6 at 43 of 90 min and no output for 6 min of the 10-minute idle stop. Proposed data: the Run’s limits (Ploeg does not serve them yet).',
@@ -483,7 +531,7 @@ export const scenarios = {
   },
 };
 
-for (const scenario of Object.values(scenarios)) { const draw = scenario.input; scenario.input = () => withEntries(draw()); }
+for (const scenario of Object.values(scenarios)) { const draw = scenario.input; scenario.input = () => withCourse(withEntries(draw())); }
 
 const relabel = (input, id, externalId, title, extra = {}) => ({ ...input, detail: { ...input.detail, item: { ...input.detail.item, id, externalId, title, ...extra } } });
 

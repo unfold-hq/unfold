@@ -44,7 +44,7 @@ export interface TaskHandoff {
 export interface IssueFiling {
   /** The body format the tracker renders. */
   readonly bodyFormat: 'markdown' | 'html';
-  /** The field of the token's own user record that holds its login. */
+  /** The field of the token's own user record that holds its login; a dot steps into a record inside it, as in `user.id`. */
   readonly loginField: string;
   /** Where the token's own user record is read; `/user` when absent. */
   readonly loginPath?: string;

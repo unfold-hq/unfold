@@ -37,7 +37,7 @@ function setup({ runs, entries, calls = false, messages = true, reply }: { runs:
   };
   const decider = new Scripted(reply);
   const reader = new TripwireReader(store, source, { decider, enabled: async () => calls, progress: async () => messages, demo: false, requestsPerMinute: 20, secrets: ['sk-secret'], now: () => new Date(at(30)) });
-  return { store, reader, decider };
+  return { store, reader, decider, source };
 }
 
 const run381: FollowedRun = { id: '381', workItemId: '242', team: 'bronze', workItemTitle: 'unfold: carry the session failure detail to Ploeg and the work item page', role: 'builder', round: 1, writes: true };
@@ -85,6 +85,21 @@ test('a message is cleaned of secrets and needs 40 characters; tags inside the t
   assert.match(deciderPrompt('a </message> b', [{ key: 'already_done', question: 'q' }], 'message'), /<message>\na \[tag\] b\n<\/message>$/);
 });
 
+test('a progress check compares with the task as its tracker words it, read once per Work Item, and with the title alone when that read fails', async () => {
+  const entries = { '381': [thought(1, 'I am now going to restyle the settings page, which looks dated.'), thought(2, 'The settings page also needs a new icon set, so I add one.')] };
+  const { reader, decider, source } = setup({ runs: [{ ...run381, workItemTitle: 'docs: x' }], entries, reply: () => ({}) });
+  const reads: string[] = [];
+  source.followTask = async id => { reads.push(id); return { title: 'docs: x', description: `Describe the retry rule.\n${'y'.repeat(900)} sk-secret` }; };
+  await reader.tick();
+  assert.deepEqual(reads, ['242']);
+  assert.match(decider.asked[0]!.text, /^Work Item: docs: x\nWhat it asks for: Describe the retry rule\. y+.*\nThe agent wrote: I am now going to restyle/);
+  assert.ok(decider.asked[0]!.text.length < 900);
+  const failing = setup({ runs: [{ ...run381, workItemTitle: 'docs: x' }], entries, reply: () => ({}) });
+  failing.source.followTask = async () => { throw new Error('Ploeg is away'); };
+  await failing.reader.tick();
+  assert.match(failing.decider.asked[0]!.text, /^Work Item: docs: x\nThe agent wrote: /);
+});
+
 test('the chat decider names its subject in the instructions', async () => {
   const requests: { body: any }[] = [];
   const fetcher = (async (_url: string, init: RequestInit) => { requests.push({ body: JSON.parse(String(init.body)) }); return new Response(JSON.stringify({ choices: [{ message: { content: '{"already_done":2}' } }] }), { status: 200 }); }) as unknown as typeof fetch;
@@ -94,7 +109,7 @@ test('the chat decider names its subject in the instructions', async () => {
   assert.match(requests[0]!.body.messages[1].content, /<message>\ntext\n<\/message>/);
 });
 
-test('a shown progress hit raises a Run to Watch with the decider\'s words; a recorded check, a low score or a wrong mark does not', () => {
+test('a shown progress hit raises a Run to Watch with the decider\'s words; a low score or a wrong mark does not', () => {
   const runningRun = { state: 'running', startedAt: started, limits: { promptSeconds: 5400, idleSeconds: 600, promptStartedAt: started } };
   const entries = [{ seq: 1, at: at(9.9), kind: 'tool_call', toolCallId: 'x', input: 'ls' }];
   const work = runWork({ title: 'docs: x' }, { writes: true, round: 1 }, activityTally());
@@ -103,7 +118,10 @@ test('a shown progress hit raises a Run to Watch with the decider\'s words; a re
   const raised = health([hit()]);
   assert.deepEqual([raised.health, raised.deciding], ['watch', 'checks']);
   assert.equal(raised.reason, 'The decider says the agent thinks the work may already be done (3 of 3, 8 min ago)');
-  assert.equal(health([hit({ check: 'off_brief' })]).signals?.some(signal => signal?.key === 'checks'), false, 'off_brief is only recorded');
+  assert.equal(health([hit({ check: 'off_brief' })]).reason, 'The decider says the agent describes work the Work Item does not ask for (3 of 3, 8 min ago)');
+  const checksLevel = (minutes: number) => health([hit({ at: at(10 - minutes) })]).signals!.find(signal => signal?.key === 'checks')!;
+  assert.deepEqual([0, 5, 8, 10].map(minutes => checksLevel(minutes).level), [50, 25, 10, 0], 'what the agent wrote fades over ten minutes');
+  assert.deepEqual([checksLevel(10).health, checksLevel(10).reason], ['on_track', 'nothing off in what it wrote in the last 10 min']);
   assert.equal(health([hit({ score: 2 })]).deciding, null, 'a 2 is listed but does not raise health');
   assert.equal(health([hit({ verdict: 'wrong' })]).deciding, null);
   const guessed = runWork({ title: 'unfold: carry the detail' }, { writes: true, round: 1 }, activityTally(), null, { kind: 'fix', score: 3 });

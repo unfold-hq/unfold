@@ -489,15 +489,15 @@ export function refusalSentence(entry) {
     case 'label_not_allowed': return `${label} is not allowed on ${board}.${allowed ? ` Use one of ${allowed}.` : ''}`;
     case 'label_unregistered': return `${label} names no repository Ploeg knows.${allowed ? ` Use one of ${allowed}.` : ' Ask an operator to register it.'}`;
     case 'multiple_labels': return `This task has more than one repo/ label${hints.length > 1 ? ` (${hints.join(', ')})` : ''}. Keep exactly one.${allowed ? ` Allowed: ${allowed}.` : ''}`;
-    case 'labels_unread': return `Ploeg could not read this task’s labels, and ${board} routes by label. Assign the task again.`;
+    case 'labels_unread': return `Ploeg could not read this task’s labels, and ${board} routes by label. Take the task off the Team and assign it again.`;
     case 'no_board_rule': return `${label} selects a repository, but Ploeg takes no work from this task’s board. Ask an operator to add the board, or remove the label.`;
-    case 'target_not_ready': return `The repository this task selects is not ready for agents: ${sentenceEnd(entry.reason) || 'Ploeg gave no reason'}. Fix the repository, then assign the task again.`;
-    case 'team_unknown': return `${reason || 'The Team field on this task names a Team Ploeg does not know'}. Pick one of the known Teams in the field, then assign the task again.`;
-    case 'team_missing': return `${reason || 'Nothing on this task names a Team: the field is empty, the board pins none and the assignee maps to none'}. Set the Team field, then assign the task again.`;
+    case 'target_not_ready': return `The repository this task selects is not ready for agents: ${sentenceEnd(entry.reason) || 'Ploeg gave no reason'}. Fix the repository, then take the task off the Team and assign it again.`;
+    case 'team_unknown': return `${reason || 'The Team field on this task names a Team Ploeg does not know'}. Pick one of the known Teams in the field, then take the task off the Team and assign it again.`;
+    case 'team_missing': return `${reason || 'Nothing on this task names a Team: the field is empty, the board pins none and the assignee maps to none'}. Set the Team field, then take the task off the Team and assign it again.`;
     case 'team_cannot_write': return `${reason || `${team || 'The Team'} has no Role that writes code`}. Give the Team a writing Role, or pick another Team.`;
     case 'budget_exhausted': return `${reason || `${team || 'The Team'} has spent its budget for this period`}. Wait for the next period, raise the cap, or pick another Team.`;
     case 'harness_refuses_repository': return `${reason || `A Role of ${team || 'the Team'} runs a harness that refuses this repository`}. Pick a Team on another harness, or remove the file the harness refuses.`;
-    case 'binding_paused': return `${reason || `The route that takes this task to ${team || 'its Team'} is paused`}. Resume the route, then assign the task again.`;
+    case 'binding_paused': return `${reason || `The route that takes this task to ${team || 'its Team'} is paused`}. Resume the route, then take the task off the Team and assign it again.`;
     default: return `Ploeg did not queue this task: ${sentenceEnd(entry?.reason) || 'it gave no reason'}.`;
   }
 }
@@ -526,7 +526,7 @@ function refusedMarkup(data, context) {
   const shown = refused.slice(0, groupLimit);
   const hidden = refused.length - shown.length;
   const more = hidden > 0 ? `<li class="now-item now-more-item"><span class="now-more">${escape(`${format.plural(hidden, 'more task')} could not start. Ploeg commented on each one.`)}</span></li>` : '';
-  const band = `<div class="reason-band" data-tone="attention"><span class="reason-band-icon" aria-hidden="true">${icon('alert')}</span><h3 class="reason-band-title" id="${id}">Could not start<span class="reason-band-count num"><span class="sr-only">, </span>${escape(format.count(refused.length))}<span class="sr-only"> ${refused.length === 1 ? 'task' : 'tasks'}</span></span></h3><p class="reason-band-fix">Ploeg queued nothing for these tracker tasks. Fix the task, then assign it again.</p></div>`;
+  const band = `<div class="reason-band" data-tone="attention"><span class="reason-band-icon" aria-hidden="true">${icon('alert')}</span><h3 class="reason-band-title" id="${id}">Could not start<span class="reason-band-count num"><span class="sr-only">, </span>${escape(format.count(refused.length))}<span class="sr-only"> ${refused.length === 1 ? 'task' : 'tasks'}</span></span></h3><p class="reason-band-fix">Ploeg queued nothing for these tracker tasks. Fix the task, then take it off the Team and assign it again.</p></div>`;
   return `<div class="now-band now-refused" role="group" aria-labelledby="${id}">${band}<ul class="list now-list" aria-labelledby="${id}">${shown.map(entry => refusalRow(entry, context)).join('')}${more}</ul></div>`;
 }
 
@@ -789,7 +789,7 @@ function statsMarkup(view) {
   const waiting = data.errors?.waiting ? null : data.waiting;
   const running = data.errors?.running ? null : data.running;
   const inGroup = group => waiting.filter(entry => waitingGroup(entry) === group).length;
-  const breakdown = waiting ? [[inGroup('review'), 'to review'], [inGroup('needs'), 'need you'], [inGroup('proposed'), 'proposed']].filter(([n]) => n).map(([n, text]) => `${format.count(n)} ${n === 1 && text === 'need you' ? 'needs you' : text}`) : [];
+  const breakdown = waiting ? [[inGroup('review'), 'to review'], [inGroup('needs'), 'need you'], [inGroup('proposed'), 'proposed'], [data.errors?.refused ? 0 : data.refused.length, 'could not start']].filter(([n]) => n).map(([n, text]) => `${format.count(n)} ${n === 1 && text === 'need you' ? 'needs you' : text}`) : [];
   const unreported = summaryError ? (summaryError.code === 'ploeg_unsupported' ? 'Not reported by this Ploeg' : 'Could not be loaded') : summary ? '' : 'Loading…';
   const queued = summary?.totals?.workItems?.queued;
   const pending = summary?.totals?.runs?.pending;

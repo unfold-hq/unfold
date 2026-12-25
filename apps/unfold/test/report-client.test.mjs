@@ -183,6 +183,7 @@ test('a followed report shows where it stands, the proof and the team’s words 
   assert.match(row, /2 other people hit this too/);
   assert.match(row, /Approve &lt;does&gt; nothing/);
   assert.doesNotMatch(row, /<img/, 'tracker text is escaped');
+  assert.match(row, /data-action="report-copy-prompt"[^>]*data-prompt="Read my Unfold report “Approve &lt;does&gt; nothing” with the unfold_get_report tool \(id r1\)\./);
   assert.match(row, /data-form="report-reply"/);
   assert.match(row, /is-new/);
   assert.doesNotMatch(followRow({ id: 'r2', title: 'Kept', status: 'kept', createdAt: '2026-10-12T08:00:00.000Z', stage: 'kept', words: 'Kept in Unfold', unread: false, others: 0, joined: false, comments: [] }, { reply: true }), /report-reply/, 'nothing to reply on before it is filed');

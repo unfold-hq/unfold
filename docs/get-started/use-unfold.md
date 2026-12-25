@@ -36,7 +36,7 @@ Unfold shows these steps on your own screens too: choose **How do I…** above S
 ## When something is wrong
 
 * **Something in your installation misbehaves,** such as a page that errors or a hand-off that does nothing: use **Report a problem** in the application. It goes to the tracker your installation chose, so the people who run it see it.
-* **You miss something on a screen,** in Unfold or in any other application: open **Report a problem**, draw round the spot (or paste a picture of the other application), choose **Missing** and say what you expect there. **Start work on this** hands it to an agent with the marked-up picture.
+* **You miss something on a screen,** in Unfold or in any other application: open **Report a problem**, draw round the spot (or paste a picture of the other application), choose **Missing** and say what you expect there. **Start work on this** hands it to an agent with the marked-up picture. To do it yourself, send the report and choose **Copy for Claude Code** ([how](../how-to/ask-from-an-ai-client.md#have-your-ai-client-do-what-you-marked-on-a-screen)).
 * **Unfold itself has a bug** you can reproduce on any installation: open an issue at [github.com/unfold-hq/unfold/issues/new](https://github.com/unfold-hq/unfold/issues/new) with your own GitHub account. Leave out your repositories' data. A link in the application that opens this issue prefilled is proposed, not built.
 
 ## How you know it works

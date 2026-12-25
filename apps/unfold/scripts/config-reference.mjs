@@ -214,7 +214,7 @@ function installationTable(list) {
 
 function installationReference() {
   const settings = Object.entries(installationSchema.properties);
-  const nested = child => Boolean(child.properties || child.anyOf);
+  const nested = child => Boolean(child.properties || child.anyOf || child.items?.properties);
   const required = key => installationSchema.required.includes(key);
   const lines = [
     '---',

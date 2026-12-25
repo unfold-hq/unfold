@@ -46,7 +46,7 @@
         "created": "2026-10-17",
         "expires": "2027-03-01",
         "title": "Live Work Item view",
-        "description": "Puts the live view at the top of a Work Item page: the stages as folds, one sentence on what the agent is doing, and the flight path where every Run is a hop whose height follows its tool calls, machine failures bounce back, a stalled Run holds and tripwires and a judge's verdicts are marked. Below it, questions answered from the record. Takes the place of the row of steps and the flight profile. It cannot be on together with Unified Work Item page, which replaces the whole page: turning one on turns the other off.",
+        "description": "Puts the live view at the top of a Work Item page: the stages as folds, one sentence on what the agent is doing, and the flight path, where the plane flies as high as the Run is on course, a dip names its percentage and problem and the flight stays after landing, machine failures bounce back, a stalled Run holds and tripwires and a judge's verdicts are marked. Below it, the course in words and percentages, and questions answered from the record. Takes the place of the row of steps and the flight profile. It cannot be on together with Unified Work Item page, which replaces the whole page: turning one on turns the other off.",
         "client": true,
         "labs": true,
         "excludes": ["work.unified"]
@@ -382,7 +382,7 @@
         "owner": "Ryan Grippeling",
         "created": "2026-10-19",
         "title": "Decider progress checks",
-        "description": "Lets the decider read what the Team's running agents write (RFC-0009): each thought or message of 40 characters or more is scored 0 to 3 on three checks (thinks the work is already done, asks for a person, off the brief), and a Run no rule recognises gets a Work Kind guessed from its title. Same free EU-hosted decider, key and rate limit as the tripwire, off the Run's path. Hits scoring 2 or more are listed on the Work Item page with right and wrong controls, and a 3 on a shown check raises the Run's health to Watch; it never stops, cancels, steers or notes a Run. Evaluated per Team: the context carries the Run's team.",
+        "description": "Lets the decider read what the Team's running agents write (RFC-0009): each thought or message of 40 characters or more is scored 0 to 3 on three checks (thinks the work is already done, asks for a person, off the brief), and a Run no rule recognises gets a Work Kind guessed from its title. Same free EU-hosted decider, key and rate limit as the tripwire, off the Run's path. Hits scoring 2 or more are listed on the Work Item page with right and wrong controls, and a 3 raises the Run's health to Watch for ten minutes at most and pulls its course down; the decider reads the task's title and the start of its description with it. It never stops, cancels, steers or notes a Run. Evaluated per Team: the context carries the Run's team.",
         "client": false,
         "labs": false
       }

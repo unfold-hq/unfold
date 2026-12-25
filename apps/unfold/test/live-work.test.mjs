@@ -9,13 +9,53 @@ import { standingAnswers } from '../public/live/answers.js';
 import { flightLegs } from '../public/live/flight-path.js';
 import { intentBar, decisionDock, acceptanceLedger, roleRoster, timeline } from '../public/live/work-parts.js';
 import { workPage } from '../public/live/pages.js';
+import { taskCard } from '../public/live/task-card.js';
 
-test('a brief lists the items under its acceptance heading as conditions and keeps the text before it', () => {
+test('a brief lists the items under its acceptance heading as conditions and keeps every other line of its text', () => {
   const brief = briefOf('Make it fast.\n\n## Acceptance\n- under 60 min\n* no test skipped\n1. profile attached\n\n## Notes\n- not a condition');
-  assert.equal(brief.text, 'Make it fast.');
+  assert.equal(brief.text, 'Make it fast.\n\n## Notes\n- not a condition');
   assert.deepEqual(brief.conditions, ['under 60 min', 'no test skipped', 'profile attached']);
   assert.deepEqual(briefOf('Just a sentence.\n- a list without a heading').conditions, []);
-  assert.deepEqual(briefOf('### Done when\n- [ ] it ships\n- [x] it is tested').conditions, ['it ships', 'it is tested']);
+  assert.deepEqual(briefOf('### Done when\n- [ ] it ships\n- [x] it is tested'), { text: '', conditions: ['it ships', 'it is tested'] });
+  const explained = '## Acceptance\nCheck these on staging:\n- it ships';
+  assert.deepEqual(briefOf(explained), { text: explained, conditions: ['it ships'] }, 'a section with more than its list stays in the text');
+});
+
+const taskOf = change => {
+  const input = workInputOf('running', { origin: 'tracker' });
+  return workView({ ...input, detail: { ...input.detail, item: { ...input.detail.item, ...change } } });
+};
+
+test('the task card comes first on the page and names the tracker, the key, the link and when the task is done', () => {
+  const view = taskOf({ provider: 'clickup', externalId: '86c4xyz', url: 'https://app.clickup.test/t/86c4xyz', descriptionMarkdown: 'Fix the rounding.\n\n## Acceptance\n- totals match' });
+  const html = workPage(view);
+  const card = html.slice(html.indexOf('lv-task"'), html.indexOf('</section>', html.indexOf('lv-task"')));
+  assert.match(card, /The task<\/h2>/);
+  assert.match(card, /From [^<]*86c4xyz/);
+  assert.match(card, /href="https:\/\/app\.clickup\.test\/t\/86c4xyz"[^>]*data-link-out="tracker"/);
+  assert.match(card, /Fix the rounding\./);
+  assert.match(card, /Done when<\/h3>[\s\S]*totals match/);
+  assert.ok(html.indexOf('lv-task"') > html.indexOf('</h1>') && html.indexOf('lv-task"') < html.indexOf('lv-folds'), 'under the title, above the stages');
+  assert.equal((html.match(/data-link-out="tracker"/g) ?? []).length, 1);
+});
+
+test('a long task folds to its first lines behind a button, a short one shows whole, and no description says so', () => {
+  const long = taskOf({ descriptionMarkdown: 'A sentence about the work that keeps going. '.repeat(20) });
+  assert.match(taskCard(long), /data-clamped[\s\S]*aria-expanded="false"[\s\S]*Show the whole task/);
+  const open = taskCard(long, { open: true });
+  assert.doesNotMatch(open, /data-clamped/);
+  assert.match(open, /aria-expanded="true"[\s\S]*Show less/);
+  assert.doesNotMatch(taskCard(taskOf({ descriptionMarkdown: 'Short.' })), /data-action="work-brief"/);
+  assert.match(taskCard(taskOf({ descriptionMarkdown: '', description: '' })), /The task has no description/);
+  assert.doesNotMatch(taskCard(taskOf({ url: 'javascript:alert(1)' })), /javascript:/);
+});
+
+test('the header leads to the person’s own Claude Code when there is a card for it', () => {
+  const view = workView(workInputOf('running'));
+  const claudeCode = { id: 'work-linked-handoff', label: 'Continue in Claude Code', card: '<section id="work-linked-handoff"></section>' };
+  const html = workPage(view, { claudeCode });
+  assert.match(html, /data-action="work-section"[^>]*data-id="work-linked-handoff"[\s\S]*Continue in Claude Code[\s\S]*id="work-linked-handoff"/);
+  assert.doesNotMatch(workPage(view), /work-linked-handoff/);
 });
 
 test('the timeline folds quiet stretches, groups Runs a machine ended in a row and never folds while a Run works', () => {

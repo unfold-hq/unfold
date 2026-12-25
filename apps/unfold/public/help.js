@@ -260,9 +260,10 @@ const smaller = (text, max) => text.length > max ? `${text.slice(0, max - 1).rep
 
 function actionMarkup(guide, action, id, title = '') {
   const { label, href, external, press, primary } = action;
+  const pressed = press ? { action: 'help-press', data: { press, guide: guide.id } } : { action: action.action, data: { guide: guide.id } };
   return button({
     id, label, icon: action.icon, size: 'sm', variant: primary ? 'primary' : 'secondary', href, external,
-    action: press ? 'help-press' : action.action, data: { ...(press ? { press } : {}), guide: guide.id },
+    ...pressed,
     ariaLabel: title ? `${label}: ${title}` : undefined,
   });
 }

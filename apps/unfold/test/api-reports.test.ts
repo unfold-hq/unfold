@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
 import { application, login } from './api-support.ts';
 import { hashPassword } from '../src/auth.ts';
+import { createMcpServer } from '../src/mcp.ts';
 import { sanitizeBuffer } from '../src/reports.ts';
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
@@ -210,6 +212,64 @@ test('something missing is filed under its own heading without a second expectat
   assert.deepEqual(await list(viewer.cookie), [], 'another person never sees these');
 });
 
+test('a person reads their own report in full with its screenshot; someone else, an administrator included, learns nothing of it', async t => {
+  const app = await application('live', config => { config.baseUrl = 'https://unfold.example.test'; });
+  t.after(() => app.close());
+  const { cookie: admin } = await login(app.url);
+  app.app.store.addUser({ id: 'viewer-iris', name: 'iris@example.test', role: 'viewer', passwordHash: await hashPassword('viewer-password-1414') });
+  const { cookie: iris } = await login(app.url, 'iris@example.test', 'viewer-password-1414');
+  const { body: { id } } = await post(app.url, iris, report());
+  const read = async (cookie: string, report = id) => { const response = await fetch(`${app.url}/api/reports/${report}`, { headers: { cookie } }); return { status: response.status, body: await response.json() }; };
+  const own = await read(iris);
+  assert.equal(own.status, 200);
+  const { createdAt, screenshot, console: logged, requests, ...said } = own.body.report;
+  assert.deepEqual(said, {
+    id, title: 'The Now page shows a stale count', kind: 'broken', status: 'kept',
+    happened: 'The waiting count said 9 but only 7 rows were listed.', expected: 'The count matches the rows.',
+    page: { route: '#now', link: 'https://unfold.example.test/#now', workItemId: 42, pointedAt: 'button “Approve” in “Delivery gate”' },
+  });
+  assert.equal(Number.isNaN(Date.parse(createdAt)), false);
+  assert.deepEqual(Buffer.from(screenshot, 'base64'), Buffer.from(png));
+  assert.equal(logged[0].message, 'TypeError: x is undefined');
+  assert.equal(requests[0].path, '/api/work');
+  assert.deepEqual([await read(admin), await read(iris, '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b')].map(answer => [answer.status, answer.body.error.code]), [[404, 'report_unknown'], [404, 'report_unknown']]);
+
+  app.app.store.db.exec('DELETE FROM report_files');
+  const later = (await read(iris)).body.report;
+  assert.deepEqual([later.screenshot, later.console, later.requests, later.happened], [null, [], [], own.body.report.happened], 'without its files the words are still there');
+});
+
+test('unfold_get_report hands the newest own report to an AI client with the marked-up screenshot as a picture, and nothing a client would prefer over it', async t => {
+  const demo = await application('demo');
+  t.after(() => demo.close());
+  const server = createMcpServer({ url: demo.url });
+  const call = async (args: Record<string, unknown> = {}) => (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'unfold_get_report', arguments: args } }))!.result as Record<string, any>;
+  const none = await call();
+  assert.equal(none.isError, true);
+  assert.match(none.content[0].text, /You have made no report yet/);
+
+  const first = await post(demo.url, '', report({ title: 'First' }));
+  const missing = report({ title: 'Missing on Now: a button for Claude Code', kind: 'idea', happened: 'A button that opens this in Claude Code.' });
+  missing.delete('impact');
+  await setTimeout(5);
+  assert.equal((await post(demo.url, '', missing)).status, 201);
+  const newest = await call();
+  assert.deepEqual(Object.keys(newest).filter(key => key !== 'resultType'), ['content'], 'a client that prefers structuredContent would drop the picture');
+  assert.deepEqual(newest.content[1], { type: 'image', data: Buffer.from(png).toString('base64'), mimeType: 'image/png' });
+  const facts = JSON.parse(newest.content[0].text);
+  assert.deepEqual([facts.report.title, facts.report.happened, facts.report.screenshot], ['Missing on Now: a button for Claude Code', 'A button that opens this in Claude Code.', undefined]);
+  assert.equal(facts.untrusted.console[0].message, 'TypeError: x is undefined', 'what the page logged is marked as untrusted');
+  assert.equal(JSON.parse((await call({ id: first.body.id })).content[0].text).report.title, 'First');
+
+  const bare = report({ title: 'No picture' });
+  bare.delete('screenshot');
+  await setTimeout(5);
+  await post(demo.url, '', bare);
+  const wordsOnly = await call();
+  assert.equal(wordsOnly.content.length, 1);
+  assert.match(JSON.parse(wordsOnly.content[0].text).summary, /It has no screenshot\./);
+});
+
 test('the demo says it is one and files nothing', async t => {
   const app = await application('demo');
   t.after(() => app.close());
@@ -235,7 +295,7 @@ test('reports never default to, or land in, a project Ploeg dispatches work from
   assert.deepEqual(reportSettings({ source: 'ploeg-board', project: '30' }, [dispatch], 'live'), { source: dispatch, project: '30' }, 'the same tracker in another project is fine');
   assert.equal(reportSettings(false, [own], 'live'), null);
   assert.equal(reportSettings(undefined, [own], 'demo'), null, 'the demo never files');
-  assert.throws(() => reportSettings({ source: 'nope' }, [own], 'live'), /must name a Forgejo, GitHub, Vikunja or Jira task source/);
+  assert.throws(() => reportSettings({ source: 'nope' }, [own], 'live'), /must name a Forgejo, GitHub, Vikunja, ClickUp or Jira task source/);
 });
 
 test('reports can have a connection of their own, which is not a task source, and a missing token turns filing off instead of stopping Unfold', async t => {
@@ -258,7 +318,7 @@ test('reports can have a connection of their own, which is not a task source, an
   assert.equal(reportSettings(raw, sources, 'live'), null, 'Unfold starts and keeps reports');
   assert(errors.some(line => line.includes('reports.token_missing') && line.includes('UNFOLD_REPORTS_TEST_TOKEN')));
 
-  assert.throws(() => reportSettings({ ...raw, provider: 'gitlab' }, sources, 'live'), /reports.provider must be forgejo, github, vikunja or jira/);
+  assert.throws(() => reportSettings({ ...raw, provider: 'gitlab' }, sources, 'live'), /reports.provider must be forgejo, github, vikunja, clickup or jira/);
   assert.throws(() => reportSettings({ ...raw, baseUrl: 'http://forgejo.test/api/v1' }, sources, 'live'), /HTTPS/);
   assert.throws(() => reportSettings({ ...raw, project: 'not a repo' }, sources, 'live'), /owner\/repository/);
   assert.throws(() => reportSettings({ ...raw, source: 'ploeg-board' }, sources, 'live'), /provider, baseUrl, project, tokenEnv or githubApp and acknowledgement only/);

@@ -37,7 +37,7 @@ test('every Unfold API call written in the MCP server is within reach of a deleg
   const { auth, request } = await setup(t);
   const { token } = auth.delegate({ id: 'oidc-person', name: 'person@example.com', role: 'operator' }, 60_000);
   const source = await readFile(new URL('../src/mcp.ts', import.meta.url), 'utf8');
-  const example: Record<string, string> = { 'work-items': '184', questions: 'q53-1', sessions: 'session-1', 'linked-sessions': 'session-1', permissions: '6a0c1f0e-2f0b-4a51-9a53-0d4d8d1f5b11', 'task-sources': 'board', tasks: '1505' };
+  const example: Record<string, string> = { reports: '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b', 'work-items': '184', questions: 'q53-1', sessions: 'session-1', 'linked-sessions': 'session-1', permissions: '6a0c1f0e-2f0b-4a51-9a53-0d4d8d1f5b11', 'task-sources': 'board', tasks: '1505' };
   const calls = [...source.matchAll(/[`'](\/api(?:\/(?:[a-z-]+|\$\{(?:[^{}]|\{[^{}]*\})*\}))+)(.{0,4})/g)].map(([, path, after]) => {
     const segments = path.split(/\/(?![^{]*\})/).map((segment, index, all) => segment.startsWith('${') ? example[all[index - 1]] ?? 'messages' : segment);
     return { method: /^[`'], u/.test(after) ? 'PUT' : /^[`'], /.test(after) ? 'POST' : 'GET', url: segments.join('/') };

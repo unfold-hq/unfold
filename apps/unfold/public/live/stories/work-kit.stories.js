@@ -1,4 +1,5 @@
 import { acceptanceLedger, roleRoster, decisionDock, intentBar, leaseBaton, originStamp, presenceStack, spendTape, timeline } from '../work-parts.js';
+import { taskCard } from '../task-card.js';
 import { workViewOf } from '../work-fixtures.js';
 import { meta } from './shared.js';
 
@@ -12,6 +13,8 @@ const parts = {
   lease: view => leaseBaton(view),
   tape: view => spendTape(view),
   ledger: view => acceptanceLedger(view),
+  task: view => taskCard(view),
+  'task-open': view => taskCard(view, { open: true }),
   people: view => `${originStamp(view)}${presenceStack(view)}${presenceStack(view, { names: true })}`,
 };
 
@@ -38,4 +41,6 @@ export const SpendTapeStress = { args: { part: 'tape', scenario: 'stress' } };
 export const AcceptanceLedger = { args: { part: 'ledger' } };
 export const AcceptanceLedgerProven = { args: { part: 'ledger', scenario: 'review' } };
 export const AcceptanceLedgerNoProof = { args: { part: 'ledger', scenario: 'needsYou' } };
+export const TheTask = { args: { part: 'task', origin: 'tracker' } };
+export const TheTaskInFull = { args: { part: 'task-open', origin: 'tracker' } };
 export const OriginAndPresence = { args: { part: 'people' } };
