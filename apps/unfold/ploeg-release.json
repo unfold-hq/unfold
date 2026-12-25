@@ -1,4 +1,4 @@
 {
-  "contract": "ghcr.io/ploeg-hq/ploeg-contract:0.2.0-rc.199@sha256:a52b5fc1a3014cca5c31846d2d83d93ce8957fb82e0c7fa3510496e5e36d5615",
-  "agentImage": "ghcr.io/ploeg-hq/agent-runner:0.2.0-rc.199@sha256:410948da304d00512ecc80fad2958df888ab51518cdabf1ab1f54f4a095cbeed"
+  "contract": "ghcr.io/ploeg-hq/ploeg-contract:0.2.0-rc.204@sha256:e9318dbd9b4df3906fdf2d0bd8728811679962ad2933151cb09249be74b9903b",
+  "agentImage": "ghcr.io/ploeg-hq/agent-runner:0.2.0-rc.204@sha256:f71ef2d5967c095af1280daed81e32687cf0634342926ae57eb79a516897ee1e"
 }
