@@ -79,7 +79,7 @@ test('a signed delivery becomes a Request; a bad signature, an old timestamp and
 
   assert.deepEqual(server.app.store.listSessions(), [], 'no delivery started a session or a Run');
   const actions = await request(url, '/api/actions', { cookie: admin });
-  assert.deepEqual(actions.body.actions.map((entry: Json) => `${entry.userName} ${entry.action} ${entry.outcome}`).sort(), ['admin POST /api/intake/sources done', 'admin POST /api/intake/sources/site-form/secret done', 'vera POST /api/intake/sources refused'], 'administration is an Action Record; deliveries are not a person\'s action');
+  assert.deepEqual(actions.body.actions.map((entry: Json) => `${entry.userName} ${entry.action} ${entry.outcome}`).sort(), ['admin POST /api/intake/sources done', 'admin POST /api/intake/sources/:id/secret done', 'vera POST /api/intake/sources refused'], 'administration is an Action Record; deliveries are not a person\'s action');
 });
 
 test('a token source accepts the token in a header and refuses a wrong one; an event the template skips is acknowledged', async t => {

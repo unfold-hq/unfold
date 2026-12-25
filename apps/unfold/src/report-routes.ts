@@ -41,7 +41,7 @@ export async function reportRoute(reports: ReportService, request: ReportRequest
     if (method === 'GET' && !part) return { status: 200, body: { report: reports.detail(user, id) } };
     if (method === 'GET' && part === 'screenshot') return { png: reports.screenshot(user, id) };
     if (method !== 'POST') return undefined;
-    if (part === 'replies') return { status: 201, body: { report: await reports.reply(user, id, (await body()).text) } };
+    if (part === 'replies') { const { text, reopen } = await body(); return { status: 201, body: { report: await reports.reply(user, id, text, reopen === true) } }; }
     if (part === 'opened') return { status: 200, body: { report: reports.opened(user, id) } };
     if (part === 'answers') { const { text, outcome } = await body(); return { status: 201, body: { report: reports.answer(user, id, { text, outcome }) } }; }
     if (part === 'work') return { status: 201, body: { report: await reports.startedWork(user, id, (await body()).workItemId) } };

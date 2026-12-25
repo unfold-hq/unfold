@@ -172,6 +172,19 @@ test('each trigger occurrence is sent once, also when Ploeg events are read agai
   assert.ok(!f.sent.some(entry => readable(entry).includes('locale')));
 });
 
+test('work that ended with an answer says so, apart from work that got stuck', async () => {
+  const f = fixture();
+  const ann = f.user('ann');
+  await optIn(f, ann, ['ntfy'], ['needs_you']);
+  await f.notify.tick();
+  const closed = (closeReason: string) => ({ shifts: [{ id: '3', closeReason, budgetUsd: 10, spentUsd: 1, reservedUsd: 0 }] });
+  f.facts['7'] = facts('Which products have no VAT?', closed('nothing_changed'));
+  f.facts['9'] = facts('Fix login', closed('fix_round_cap_reached'));
+  f.events.push(event('1', 'work_item.needs_human', '7'), event('2', 'work_item.needs_human', '9'));
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => JSON.parse(entry.body.toString()).title), ['An agent has an answer for you', 'A Work Item needs you']);
+});
+
 test('a question Ploeg asks before the first Run is a question notice, and never quotes it', async () => {
   const f = fixture();
   const ann = f.user('ann');

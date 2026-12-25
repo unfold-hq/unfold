@@ -36,7 +36,7 @@ Every record has `class_uid`, `activity_id`, `type_uid`, `time` (milliseconds), 
 | Billing mapping set or removed; billing line sent again, marked found, priced or reversed | Entity Management (3004) | Update (3), Delete (4), Deactivate (11) for a reversal | `entity.uid` is the Owner (`tenant` or `tenant/client`) or the line id; `entity.data.change` names the line change |
 | Tenant export deleted | Entity Management (3004) | Delete (4) | |
 | Request to `unfold-mcp` over HTTP, and each call it delegates | API Activity (6003) | Create (1) | `ai_agent` is the MCP client, `delegation.uid` a hash of the short-lived credential, so a tool call and the API calls it made correlate. Declares the `ai_operation` profile. Refused tokens and accounts are recorded too |
-| Every other Action (a state-changing API call) | API Activity (6003) | Create, Update or Delete by method | `api.operation` is the route with ids as `:id`; `api.request.data` holds the inputs with secrets removed, as Action Records keep them |
+| Every other Action (a state-changing API call) | API Activity (6003) | Create, Update or Delete by method | `api.operation` is the route with ids as `:id`; `unmapped.target` is what the address named (`{kind, id}`, such as the person, project, repository or flag); `api.request.data` holds the inputs with secrets removed, as Action Records keep them, and under `alsoNamed` any other id of the address |
 
 Unfold cannot tell whether a person or an agent drives an MCP client; it records the client as `ai_agent` because MCP clients are agent harnesses. Ordinary reads are not recorded, except downloads and reads of the audit itself.
 
@@ -66,6 +66,8 @@ Records older than the retention are removed once an hour. Before that, an ancho
 | `UNFOLD_AUDIT_OTLP_HEADERS` | none | Headers for that endpoint as `key=value` pairs separated by commas, URL-encoded, as `OTEL_EXPORTER_OTLP_HEADERS` writes them. Keep the value in a secret |
 
 Check a Tenant's chain on **Settings › Administration** with **Check the audit trail**, which says in sentences whether it is intact and, if not, which record broke it and why, or with `GET /api/admin/audit/verify?tenant=<id>`. It answers `{tenant, ok, checked, anchor, head, break, checkpoints}`, where `break` names the first sequence whose link or fingerprint does not match, and `checkpoints` is the check against the signed copies of the next section (`null` when none are configured).
+
+Nobody has to remember that. Unfold checks every chain a minute after it starts and once a day, with the newest signed copy where there is one. When a record was changed or removed, it logs `audit.changed` at level `error` with the Tenant and the first record that shows it, and tells the administrators of that Tenant who chose **Agents stop starting, a connection breaks, or somebody changed the audit trail** under Settings › Notifications: "Somebody changed the audit trail". Without signed copies a restart forgets how far the chain reached, so records removed from its end between two checks and a restart go unnoticed; [sign the chain head](#sign-the-chain-head-and-copy-it-off-the-box) to catch those too.
 
 ## Sign the chain head and copy it off the box
 
@@ -172,7 +174,7 @@ Set `UNFOLD_AUDIT_OTLP_URL`. About a second after a new record, and every hour, 
 
 ### NDJSON from the API
 
-`GET /api/admin/audit?tenant=<id>&since=<ISO time>&cursor=<sequence>&limit=<1-1000>` answers `application/x-ndjson`, one OCSF event per line, oldest first. Only an administrator who holds the Admin role in that Tenant may read it. `tenant` may be left out when you administer one Tenant. When more records follow, `X-Unfold-Audit-Next-Cursor` and a `Link: <…>; rel="next"` header give the next page. A cron job can poll it with a session cookie or an editor credential and pass the lines on:
+`GET /api/admin/audit?tenant=<id>&since=<ISO time>&cursor=<sequence>&limit=<1-1000>` answers `application/x-ndjson`, one OCSF event per line, oldest first. Only an administrator who holds the Admin role in that Tenant may read it. While `tenancy.enforce` is off, an administrator without any Tenant membership may read every Tenant's: that is what single sign-on makes of somebody in an `auth.oidc.roles.admin` group. `tenant` may be left out when you administer one Tenant. When more records follow, `X-Unfold-Audit-Next-Cursor` and a `Link: <…>; rel="next"` header give the next page. A cron job can poll it with a session cookie or an editor credential and pass the lines on:
 
 ```sh
 curl -fsS -H "Authorization: Bearer $UNFOLD_EDITOR_TOKEN" \

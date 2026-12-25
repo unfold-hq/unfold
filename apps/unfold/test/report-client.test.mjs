@@ -271,6 +271,9 @@ test('a followed report shows where it stands, the proof and the team’s words 
   assert.match(row, /data-form="report-reply"/);
   assert.match(row, /is-new/);
   assert.doesNotMatch(followRow({ id: 'r2', title: 'Underway', status: 'retrying', createdAt: '2026-10-12T08:00:00.000Z', stage: 'waiting', words: 'Waiting for the tracker', unread: false, others: 0, joined: false, comments: [], here: false, closed: false }, { reply: true }), /report-reply/, 'nothing to reply on before it is filed');
+  const stayed = followRow({ id: 'r3', title: 'Old one', status: 'filed', url: 'https://earlier.test/acme/shop/issues/9', createdAt: '2026-10-12T08:00:00.000Z', stage: 'got-it', words: 'In the earlier tracker', unread: false, others: 0, joined: false, comments: [], here: false, closed: false, elsewhere: true }, { reply: true });
+  assert.doesNotMatch(stayed, /report-reply/, 'no box for words that would land on another issue');
+  assert.match(stayed, /this one stayed behind\. <a href="https:\/\/earlier\.test\/acme\/shop\/issues\/9"[^>]*>Open it there<\/a>/);
   const stages = ['filing', 'waiting', 'not-filed', 'kept', 'got-it', 'looking', 'needs-info', 'replied', 'fix-coming', 'fix-merged', 'fixed', 'shipped', 'duplicate', 'not-planned', 'closed'];
   assert.deepEqual(Object.keys(stageLooks).sort(), [...stages].sort(), 'every stage the server names has a look');
 });

@@ -31,15 +31,16 @@ import { firstWork, nothingYet, readFirstStep } from '../core/first-steps.js';
 import { beginningMarkup, handsOver } from '../core/beginning.js';
 import { acceptedPreferences, offerMoment, offerWords, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, subscribeBrowser } from './notifications.js';
-import { canStartWork, startWorkButton } from './start-work.js';
+import { canStartWork, preparedStartsChanged, startWorkButton } from './start-work.js';
+import { preparedStartsCard } from '../core/prepared-start.js';
 import { guideContext } from './walk.js';
 import { currentFacts, readOwnTasks } from './help.js';
 import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
 
 const baselineKey = 'unfold.nowSince';
-const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
+const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
 
-onForget(() => Object.assign(view, { handed: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false }));
+onForget(() => Object.assign(view, { handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false }));
 
 const beginningWaitMs = 1500;
 const beginning = { step: null };
@@ -230,7 +231,7 @@ function loopContent(yours) {
   return loopMarkup(view, { yours, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
 }
 
-function askingCards(left = '') { return view.data ? `${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}` : ''; }
+function askingCards(left = '') { return view.data ? `${preparedStartsCard(view.prepared)}${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}` : ''; }
 
 const handedCard = () => view.data ? handedOffCard(view.handed) : '';
 
@@ -313,6 +314,12 @@ async function loadHanded(fresh) {
   if (onNow() && view.data) renderNow();
 }
 
+async function loadPrepared() {
+  if (!canStart()) return;
+  try { view.prepared = (await api('/api/prepared-starts')).starts; } catch { return; }
+  if (onNow() && view.data) renderNow();
+}
+
 async function loadUnfinished() {
   if (!canStart()) return;
   try { view.unfinished = await api('/api/client-projects/unfinished'); } catch { return; }
@@ -321,7 +328,10 @@ async function loadUnfinished() {
 
 onStatusSignal(() => { if (onNow()) renderNow(); });
 
-if (globalThis.window) window.addEventListener(permissionsChangedEvent, () => { if (onNow()) void loadLinked(); });
+if (globalThis.window) {
+  window.addEventListener(permissionsChangedEvent, () => { if (onNow()) void loadLinked(); });
+  window.addEventListener(preparedStartsChanged, () => void loadPrepared());
+}
 
 function loadParts(fresh) {
   view.partsAt = Date.now();
@@ -329,6 +339,7 @@ function loadParts(fresh) {
   loadAsks();
   loadLinked();
   loadHanded(fresh);
+  loadPrepared();
   loadUnfinished();
 }
 

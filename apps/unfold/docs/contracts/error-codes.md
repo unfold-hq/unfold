@@ -27,6 +27,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `rate_limited` | 429 | Too many requests of this kind arrived in a short time. | Wait the time the message names, then try again. |
 | `page` | 400 | The page number is outside 1 to 1000. | Choose a page between 1 and 1000. |
 | `outcome` | 400 | The outcome filter holds a value Unfold does not know. | Filter by done, refused or failed. |
+| `period` | 400 | The period of a list of actions is not two ISO times in order. | Give from and to as ISO times, such as 2026-06-01T00:00:00Z, the earlier one first. |
 | `streams` | 429 | Unfold already sends live updates to as many pages as it can. | Close Unfold tabs you no longer watch, then reload this one. |
 | `shutting_down` | 503 | The workbench is restarting and refuses new work until it is back. | Wait a minute, reload, and do it again. |
 | `insight_batch_too_large` | 413 | A batch of product events is larger than Unfold takes at once. | Send fewer events per batch. |
@@ -431,6 +432,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `start_permission_outside` | 409 | The start is for another repository or Team than the person allowed without asking. | Start it with a confirmation, or allow it on the project's page. |
 | `start_permission_used_up` | 409 | AI clients started as many jobs today as the person allows in that project without asking. | Call the tool again to be asked to confirm, or wait until 00:00 UTC. |
 | `start_permission_not_found` | 404 | The permission was ended, or it ran out. | Reload the project. |
+| `prepared_start_not_found` | 404 | The start an AI client prepared was put away, or it waited longer than a week. | Ask the AI client for the work again. |
 | `project_file_empty` | 400 | The file holds nothing. | Choose a file with content. |
 | `project_file_too_large` | 413 | The file is larger than one project file may be. | Shorten it, or keep it in the repository and name its path in the brief. |
 | `project_files_full` | 409, 413 | The project holds as many files, or as much together, as Unfold keeps on one project. | Remove a file from the project first. |
@@ -552,9 +554,11 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `report_answered_here` | 409 | Someone answered this report in Unfold or started work on it, so it stays there. | Answer or close it on the Reports page. |
 | `report_screenshot_gone` | 404 | The report has no screenshot, or it was deleted. | Nothing to do: Unfold deletes screenshots 90 days after a report was filed or closed. |
 | `report_unknown` | 404 | There is no such report of yours. | Open your reports from Report a problem. |
+| `report_elsewhere` | 409 | Reports go to another tracker now, and this one stayed in the earlier one. | Reply on the issue itself. |
 | `report_not_filed` | 409 | The report is not filed yet. | Add to it once it is filed. |
 | `report_provider_unsupported` | 422 | Report a problem cannot file into this tracker. | An administrator must choose a tracker the message names. |
 | `report_attachments_unsupported` | 422 | The report tracker takes no file uploads, so the files stay out of the issue. | Nothing to do: the issue names the files that were not attached. |
+| `report_target_closed` | 502 | The repository reports go to is archived, or its issues are off. | An administrator must point reports at another project. |
 | `report_target_missing` | 404 | The tracker cannot find the project reports go to. | An administrator must check the reports project. |
 | `report_write_forbidden` | 502 | The tracker refused the workbench's token. | An administrator must give the token permission to create issues and attachments. |
 | `report_tracker_failed` | 502 | The tracker did not file the report. | Nothing is lost: Unfold keeps the report and files it when the tracker answers. |

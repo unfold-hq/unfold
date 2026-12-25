@@ -34,12 +34,13 @@ export const vikunjaIssues: IssueFiling = {
     await call('PUT', `/tasks/${issue.id}/attachments`, form);
     return undefined;
   },
+  holds: async (source, _target, issue) => issue.url === taskUrl(source, issue.id),
   async state(_source, _target, issue, _version, login, call) {
     const task = record(await call('GET', `/tasks/${issue.id}`));
     const listed = await call('GET', `/tasks/${issue.id}/comments`).catch(() => []);
     const comments = (Array.isArray(listed) ? listed : []).map(entry => record(entry)).filter(entry => when(entry.created)).map(entry => {
       const author = String(record(entry.author ?? {}).username ?? '');
-      return { id: String(entry.id ?? ''), author, text: plainComment(entry.comment, true), at: when(entry.created)!, mine: Boolean(login) && author === login };
+      return { id: String(entry.id ?? ''), author, text: plainComment(entry.comment, 'html'), at: when(entry.created)!, mine: Boolean(login) && author === login };
     }).filter(comment => comment.text);
     const labels = (Array.isArray(task.labels) ? task.labels : []).map(label => String(record(label).title ?? '')).filter(Boolean);
     const assignees = Array.isArray(task.assignees) ? task.assignees : [];

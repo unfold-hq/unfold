@@ -328,6 +328,20 @@ test('a work item whose pull request awaits review is a valid Ploeg state', asyn
   assert.deepEqual(page.items.map(entry => [entry.id, entry.state]), [['101', 'awaiting_review'], ['105', 'awaiting_review']]);
 });
 
+test('a pull request that agents rebased waits once on a person, as its newest work', async t => {
+  const upstreamApi = await upstream(t);
+  const ploeg = client(upstreamApi.config);
+  const before = await ploeg.waitingOnPeople(admin);
+  const task = upstreamApi.details['105'].item;
+  const rebase = structuredClone(upstreamApi.details['105']);
+  Object.assign(rebase.item, { id: '905', title: `Rebase onto main: ${task.title}` });
+  Object.assign(rebase.item.latestShift!, { workItemId: '905', closedAt: '2027-01-02T10:00:00Z' });
+  upstreamApi.details['905'] = rebase;
+  const after = await client(upstreamApi.config).waitingOnPeople(admin);
+  assert(before.some(item => item.id === '105'));
+  assert.deepEqual([after.length, after.some(item => item.id === '105'), after.some(item => item.id === '905')], [before.length, false, true]);
+});
+
 const summaryTeam = (team: string, awaitingReview: number) => ({ team, workItems: { queued: 1, leased: 0, awaitingReview, needsHuman: 0, proposed: 1, withdrawn: 0, done: 4, stale: 0 }, runs: { pending: 0, running: 1, finished: 5, failed: 1, stuck: 1 }, spend: { settledUsd: 1.25, reservedUsd: 0.5 }, lastActivityAt: '2026-09-10T08:00:00Z' });
 const listRun = (id: string, workItemId: string, team: string) => ({ id, workItemId, workItemTitle: `Work ${workItemId}`, externalRef: '', team, role: 'builder', round: 1, writes: true, state: 'finished', outcome: 'failed', verdict: '', failureReason: 'timeout', startedAt: '2026-09-10T08:00:00Z', finishedAt: '2026-09-10T08:10:00Z', durationSeconds: 600, authorizedUsd: 2, settledUsd: null, usage: { inputTokens: 0, outputTokens: 0, models: [] } });
 const reply = (res: ServerResponse, status: number, data: object) => { res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data })); return true; };

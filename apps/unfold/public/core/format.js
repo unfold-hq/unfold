@@ -152,9 +152,9 @@ export function plural(value, singular, pluralForm = `${singular}s`) {
   return `${count(value)} ${value === 1 ? singular : pluralForm}`;
 }
 
-/** Parts of a sentence as one list: `a`, `a and b`, `a, b and c`. */
-export function listed(parts) {
-  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+/** Parts of a sentence as one list: `a`, `a and b`, `a, b and c`, or with another `last` word than "and". */
+export function listed(parts, last = 'and') {
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} ${last} ${parts.at(-1)}`;
 }
 
 /** Formats a date and time as `30-09-2026 21:30` (24-hour, browser time zone); empty for a missing or invalid value. */

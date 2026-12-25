@@ -55,8 +55,12 @@ export interface IssueFiling {
   attach?(source: TaskSourceConfig, project: string, issue: FiledIssue, file: IssueFile, call: FileRequest): Promise<string | undefined>;
   /** Replaces the filed body, so it can show a screenshot uploaded after it. Absent when the tracker cannot show one. */
   updateBody?(source: TaskSourceConfig, project: string, issue: FiledIssue, body: string, call: FileRequest): Promise<void>;
+  /** Whether `issue`, filed under an earlier setting perhaps, is this tracker's own: where numbers repeat between projects or trackers, the number alone names somebody else's issue. */
+  holds(source: TaskSourceConfig, project: string, issue: FiledIssue, call: FileRequest): Promise<boolean>;
   state(source: TaskSourceConfig, project: string, issue: FiledIssue, version: string, login: string, call: FileRequest): Promise<IssueState>;
   comment(source: TaskSourceConfig, project: string, issue: FiledIssue, body: string, call: FileRequest): Promise<void>;
+  /** Opens a closed issue again. Absent when the tracker has no single open state to go back to. */
+  reopen?(source: TaskSourceConfig, project: string, issue: FiledIssue, call: FileRequest): Promise<void>;
 }
 
 /** The app identity a source authenticates as instead of a static token: the app, its installation when configured, and where its private key is read. */

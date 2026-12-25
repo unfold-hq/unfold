@@ -333,10 +333,10 @@ export class Store {
 
   /**
    * Action records newest first, optionally of one person, about one target, with one outcome or through one channel,
-   * older than `before` (an id), at most `limit`. `handOffs` keeps only POSTs and DELETEs about a task or a Work Item
+   * taken from `from` up to and including `to` (ISO times), older than `before` (an id), at most `limit`. `handOffs` keeps only POSTs and DELETEs about a task or a Work Item
    * on a route ending in `/handoff`, hand-offs and take-backs, and the starts of work and of a guide in Unfold itself.
    */
-  actionRecords(filter: { userId?: string; target?: ActionTarget; outcome?: ActionRecord['outcome']; channel?: string; before?: number; handOffs?: boolean; limit: number }): ActionRecord[] {
+  actionRecords(filter: { userId?: string; target?: ActionTarget; outcome?: ActionRecord['outcome']; channel?: string; from?: string; to?: string; before?: number; handOffs?: boolean; limit: number }): ActionRecord[] {
     const where: string[] = [];
     const values: (string | number)[] = [];
     if (filter.userId) { where.push('user_id=?'); values.push(filter.userId); }
@@ -344,6 +344,8 @@ export class Store {
     if (filter.target) { where.push('target_kind=? AND target_id=?'); values.push(filter.target.kind, filter.target.id); }
     if (filter.outcome) { where.push('outcome=?'); values.push(filter.outcome); }
     if (filter.channel) { where.push('channel=?'); values.push(filter.channel); }
+    if (filter.from) { where.push('at>=?'); values.push(filter.from); }
+    if (filter.to) { where.push('at<=?'); values.push(filter.to); }
     if (filter.before) { where.push('id<?'); values.push(filter.before); }
     const rows = this.db.prepare(`SELECT * FROM action_records${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`).all(...values, filter.limit) as Record<string, any>[];
     return rows.map(row => ({ id: Number(row.id), at: String(row.at), userId: String(row.user_id), userName: String(row.user_name), role: String(row.role), channel: String(row.channel), action: String(row.action), method: String(row.method), target: row.target_kind ? { kind: row.target_kind, id: String(row.target_id) } : null, inputs: JSON.parse(String(row.inputs)), confirmation: row.confirmation ?? null, status: Number(row.status), outcome: row.outcome }));
@@ -953,7 +955,7 @@ export class Store {
   }
 
   /** Records what the tracker said about a filed report at `checkedAt`; `state` is absent when the tracker could not be read. */
-  saveReportFollow(id: string, state: IssueState | undefined, checkedAt: string): void {
+  saveReportFollow(id: string, state: FollowedIssue | undefined, checkedAt: string): void {
     this.db.prepare('INSERT INTO report_follow(report_id,state,checked_at) VALUES(?,?,?) ON CONFLICT(report_id) DO UPDATE SET state=COALESCE(excluded.state,report_follow.state), checked_at=excluded.checked_at')
       .run(id, state ? JSON.stringify(state) : null, checkedAt);
   }
@@ -963,11 +965,11 @@ export class Store {
     this.db.prepare("INSERT INTO report_follow(report_id,checked_at,seen_at) VALUES(?,'1970-01-01T00:00:00.000Z',?) ON CONFLICT(report_id) DO UPDATE SET seen_at=excluded.seen_at").run(id, at);
   }
 
-  /** Filed reports created after `since` that Unfold last asked about before `checkedBefore`, skipping those closed before `closedBefore`; least recently asked first. */
-  followDue(since: string, checkedBefore: string, closedBefore: string, limit: number): StoredReport[] {
-    return (this.db.prepare(`SELECT r.* FROM reports r LEFT JOIN report_follow f ON f.report_id=r.id WHERE r.status='filed' AND r.created_at > ? AND (f.checked_at IS NULL OR f.checked_at < ?)
+  /** Filed reports created after `since` that Unfold last asked about before `checkedBefore`, or before `elsewhereBefore` when they stayed in an earlier tracker, skipping those closed before `closedBefore`; least recently asked first. */
+  followDue(since: string, checkedBefore: string, elsewhereBefore: string, closedBefore: string, limit: number): StoredReport[] {
+    return (this.db.prepare(`SELECT r.* FROM reports r LEFT JOIN report_follow f ON f.report_id=r.id WHERE r.status='filed' AND r.created_at > ? AND (f.checked_at IS NULL OR f.checked_at < CASE WHEN json_extract(f.state,'$.elsewhere')=1 THEN ? ELSE ? END)
       AND NOT (COALESCE(json_extract(f.state,'$.open'),1)=0 AND COALESCE(json_extract(f.state,'$.closedAt'),'9999') < ? AND (json_extract(f.state,'$.fix.mergedAt') IS NULL OR json_extract(f.state,'$.release.live')=1))
-      ORDER BY COALESCE(f.checked_at,'') LIMIT ?`).all(since, checkedBefore, closedBefore, limit) as Record<string, string | number | null>[]).map(storedReport);
+      ORDER BY COALESCE(f.checked_at,'') LIMIT ?`).all(since, elsewhereBefore, checkedBefore, closedBefore, limit) as Record<string, string | number | null>[]).map(storedReport);
   }
 
   /** Filed reports created after `since`, newest first, for finding one a new report repeats. */
@@ -1112,7 +1114,9 @@ export type StoredReportWork = { id: string; state: string; startedAt: string; c
 export type StoredReportDesk = { openedAt?: string; openedBy?: string; openedName?: string; work?: StoredReportWork; outcome?: 'done' | 'declined'; closedAt?: string };
 /** Something a person wrote on a report in Unfold. */
 export type StoredReportNote = { userId: string; author: string; text: string; at: string };
-export type StoredReportFollow = { state?: IssueState; checkedAt: string; seenAt?: string };
+export type StoredReportFollow = { state?: FollowedIssue; checkedAt: string; seenAt?: string };
+/** What the tracker last said about an issue. `own` marks an answer Unfold knows to be about this very issue, which earlier versions did not check; `elsewhere` marks an issue that stayed in the tracker reports went to before, so nothing newer is known. */
+export type FollowedIssue = IssueState & { own?: true; elsewhere?: true };
 
 function storedReport(row: Record<string, string | number | null>): StoredReport {
   return { id: String(row.id), userId: String(row.user_id), status: String(row.status) as StoredReport['status'], title: String(row.title), body: JSON.parse(String(row.body)), createdAt: String(row.created_at), attempts: Number(row.attempts), ...(row.next_attempt_at ? { nextAttemptAt: String(row.next_attempt_at) } : {}), ...(row.last_error ? { lastError: String(row.last_error) } : {}), ...(row.url ? { url: String(row.url) } : {}), ...(row.filed_at ? { filedAt: String(row.filed_at) } : {}), ...(row.issue ? { issue: JSON.parse(String(row.issue)) } : {}) };

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectBody, projectDetail, projectFacts, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectTeams, projectValues, targetFacts } from '../public/core/projects.js';
 import { chosenProject, chosenWhere, requestFor, startBody, startWorkFacts, startWorkMarkup } from '../public/core/start-work.js';
-import { actionPhrase } from '../public/action-log.js';
+import { actionPhrase } from '../public/controls/action-phrases.js';
 
 const repositories = [{ key: 'orders', owner: 'example', repo: 'order-service', readiness: 'ready' }, { key: 'shop', owner: 'example', repo: 'webshop', readiness: 'blocked' }];
 const file = fields => ({ id: 'pf-0123456789ab', name: 'terms.md', bytes: 1200, addedBy: 'Sam', addedAt: '2026-12-24T10:00:00Z', ...fields });
@@ -184,4 +184,17 @@ test('the sheet offers every project, and a way to make one while there is none'
 test('changes to projects read as such in the action log', () => {
   for (const operation of ['POST /api/client-projects', 'PATCH /api/client-projects/:id', 'DELETE /api/client-projects/:id', 'POST /api/client-projects/:id/files', 'DELETE /api/client-projects/:id/files/:id', 'POST /api/client-projects/setup', 'POST /api/client-projects/:id/repositories', 'POST /api/client-projects/:id/lists']) assert.match(actionPhrase(operation), /project/, operation);
   assert.equal(actionPhrase('POST /api/client-projects/:id/guide'), 'let an agent write the guide of a repository');
+});
+
+test('a project says who hears that its work waits, and warns when nobody does', () => {
+  const page = audience => projectDetail({ detail: detail({}, { work: [work], started: 1, audience }) });
+  const told = page({ you: true, others: ['Sam <b>'], untold: [], possible: true });
+  assert.match(told, /Unfold tells you and Sam &lt;b&gt; when work here waits for a person\. <a href="#settings\/notifications">Change what you hear<\/a>/);
+  const partly = page({ you: false, others: ['Sam'], untold: ['needs_you', 'review'], possible: true });
+  assert.match(partly, /tells Sam when work here waits for a person, but nobody when an agent stops or a pull request is ready for review\. <a [^>]+>Tell me too</);
+  const nobody = page({ you: false, others: [], untold: ['question', 'needs_you', 'review'], possible: true });
+  assert.match(nobody, /Nobody is told when work here waits/);
+  assert.match(nobody, /on your phone or in your browser/);
+  assert.match(page({ you: false, others: [], untold: ['question', 'needs_you', 'review'], possible: false }), /no way to send a notice yet/);
+  assert.doesNotMatch(page(null), /is told|Unfold tells/);
 });

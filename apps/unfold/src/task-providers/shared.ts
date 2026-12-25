@@ -238,6 +238,13 @@ export async function write(source: TaskSourceConfig, method: 'PUT' | 'POST' | '
   } finally { clearTimeout(timer); }
 }
 
+/** What a tracker's error answer says, without the JSON around it, in at most 300 characters. */
+function toldBy(answer: string): string {
+  let told = answer;
+  try { const { message } = record(JSON.parse(answer)); if (typeof message === 'string' && message) told = message; } catch {}
+  return told.trim().slice(0, 300);
+}
+
 /** A Report a problem request: JSON or a multipart upload, with errors that say what the token needs. */
 export async function fileRequest(source: TaskSourceConfig, method: 'POST' | 'PUT' | 'PATCH' | 'GET', path: string, body?: unknown): Promise<unknown> {
   const controller = new AbortController();
@@ -246,8 +253,9 @@ export async function fileRequest(source: TaskSourceConfig, method: 'POST' | 'PU
     const json = body !== undefined && !(body instanceof FormData);
     const response = await send(source, new URL(`${source.baseUrl}${path}`), { method, ...(body === undefined ? {} : { body: json ? JSON.stringify(body) : body as FormData }), redirect: 'manual', signal: controller.signal }, json ? { 'Content-Type': 'application/json' } : {});
     if (!response.ok) {
-      const answer = (await response.text().catch(() => '')).slice(0, 300);
+      const answer = toldBy((await response.text().catch(() => '')).slice(0, 4000));
       if (response.status >= 300 && response.status < 400) throw new TaskError(502, 'task_redirect_refused', 'The tracker redirected the request. Update its configured API root.');
+      if (response.status === 410 || response.status === 423 || (response.status === 403 && /\barchived\b/i.test(answer))) throw new TaskError(502, 'report_target_closed', `The tracker takes no new issues there: the repository is archived or its issues are off (HTTP ${response.status}). Point reports at another project.`);
       if (response.status === 401 || response.status === 403) throw new TaskError(502, 'report_write_forbidden', `The tracker refused the workbench's token (HTTP ${response.status}). Give it permission to create issues or tasks and attachments.`);
       if (response.status === 404) throw new TaskError(404, 'report_target_missing', 'The tracker could not find the configured repository or project.');
       if (response.status === 429) throw new TaskError(503, 'task_rate_limited', 'The tracker rate limit was reached. Unfold will try again.');
@@ -288,10 +296,20 @@ export async function readOne(id: string, truncate: boolean, reading: TaskReadin
   return { task, value: record(response.value) };
 }
 
-/** A tracker comment as plain text of at most 600 characters; `html` strips Vikunja-style markup, otherwise Markdown images and tags. */
-export function plainComment(value: unknown, html: boolean): string {
+/** Markdown without the marks a plain-text view would show as typed characters: links keep their address in brackets. */
+export function withoutMarks(markdown: string): string {
+  return markdown
+    .replace(/^#{1,6} /gm, '')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/(?<!!)\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)')
+    .replace(/!\\\[/g, '![')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
+/** A tracker comment as plain text of at most 600 characters. `html` and `markdown` lose their markup, `text` stays as typed. */
+export function plainComment(value: unknown, format: 'markdown' | 'html' | 'text'): string {
   const text = String(value ?? '');
-  const flat = html ? text.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') : text.replace(/!\[[^\]]*\]\([^)]*\)/g, '[image]').replace(/<[^>]*>/g, '');
+  const flat = format === 'text' ? text : format === 'html' ? text.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') : withoutMarks(text.replace(/!\[[^\]]*\]\([^)]*\)/g, '[image]').replace(/<[^>]*>/g, ''));
   const squeezed = flat.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   return squeezed.length > maxCommentText ? `${squeezed.slice(0, maxCommentText - 1)}…` : squeezed;
 }

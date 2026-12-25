@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { AppConfig, ReportTarget, User } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
-import type { Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
+import type { FollowedIssue, Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
 import { ReportDesk, deskProgress, keptInUnfold, markedOn, pointedOut, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
 import type { PloegContextItem } from './ploeg.ts';
 import { ReportError } from './report-error.ts';
@@ -11,7 +11,7 @@ import { JobQueue } from './jobs/queue.ts';
 import { JobWorker, type JobOutcome } from './jobs/worker.ts';
 import { appCredentialFields, taskProvider } from './task-providers/index.ts';
 import { hasCredential } from './task-providers/shared.ts';
-import { apiRoot, attachToIssue, canAttachToIssue, canUpdateIssueBody, commentOnIssue, createIssue, describeIssueTarget, filesIssues, issueBodyFormat, issueProviderLabels, issueProviderNames, readIssueState, reportTargetProject, sourceApp, TaskError, updateIssueBody, type IssueFile, type IssueState } from './tasks.ts';
+import { apiRoot, attachToIssue, canAttachToIssue, canReopenIssue, canUpdateIssueBody, commentOnIssue, createIssue, describeIssueTarget, filesIssues, issueBodyFormat, issueProviderLabels, issueProviderNames, readIssueState, reopenIssue, reportTargetProject, sourceApp, TaskError, trackerHolds, updateIssueBody, type IssueComment, type IssueFile } from './tasks.ts';
 
 export { ReportError } from './report-error.ts';
 
@@ -27,10 +27,12 @@ const maxConsoleEntries = 50;
 const maxRequestEntries = 50;
 const firstRetryMs = 60_000;
 const lastRetryGapMs = 3_600_000;
+const refusedWindowMs = 3_600_000;
 export const maxReportsPerHour = 10;
 export const maxRepliesPerHour = 20;
 const followCheckMs = 10 * 60_000;
 const followGapMs = 10 * 60_000;
+const elsewhereGapMs = 24 * 3_600_000;
 const followOnReadGapMs = 2 * 60_000;
 const followWindowMs = 180 * 24 * 3_600_000;
 const followAfterCloseMs = 14 * 24 * 3_600_000;
@@ -64,8 +66,10 @@ export type ReportSummary = {
   route?: string; screenshot: boolean;
   /** Whether the report is answered in Unfold itself, because no tracker holds it. */
   here: boolean;
-  /** Whether someone closed it, and the Work Item it became. */
-  closed: boolean; work?: DeskReport['work'];
+  /** Whether someone closed it, whether the person can open the issue again with a reply, and the Work Item it became. */
+  closed: boolean; reopens: boolean; work?: DeskReport['work'];
+  /** Whether the issue stayed in the tracker reports went to before, so Unfold neither reads it nor writes on it. */
+  elsewhere: boolean;
 };
 /** One report in full, for the person who reported it, an administrator, and the AI client either of them hands it to. `screenshot` is the marked-up PNG in base64, or null when none was attached or it was deleted after 90 days. */
 export type ReportDetail = {
@@ -346,7 +350,7 @@ function releaseName(tag: string): string {
  * `changedAt` is the team's latest act, which decides whether the reporter has something new to see. A report no tracker
  * holds goes through {@link deskProgress} instead.
  */
-export function reportProgress(report: StoredReport, state?: IssueState): ReportProgress {
+export function reportProgress(report: StoredReport, state?: FollowedIssue): ReportProgress {
   if (report.status === 'pending') return { stage: 'filing', words: 'Filing' };
   if (report.status === 'retrying') return { stage: 'waiting', words: 'Waiting for the tracker' };
   if (!state) return { stage: 'got-it', words: 'Got it' };
@@ -360,12 +364,30 @@ export function reportProgress(report: StoredReport, state?: IssueState): Report
     if (notPlannedLabel.test(labels)) return progress('not-planned', 'Closed: not planned');
     return progress('closed', 'Closed');
   }
+  if (state.elsewhere) return progress('got-it', 'In the earlier tracker');
   if (needsInfoLabel.test(labels)) return progress('needs-info', 'Needs more info');
   if (state.fix?.merged) return progress('fix-merged', 'Fix merged');
   if (state.fix) return progress('fix-coming', 'Fix in progress');
   if (state.comments.at(-1) && !state.comments.at(-1)!.mine) return progress('replied', 'The team replied');
   if (team.length || state.assigned) return progress('looking', 'Looking into it');
   return progress('got-it', 'Got it');
+}
+
+/** The stages in which a closed issue says that the problem is gone, so the person who reported it may say it is not. */
+const endedStages: ReadonlySet<ReportStage> = new Set(['shipped', 'fixed', 'closed']);
+const addedFromUnfold = /^(.{1,200}?) adds, from Unfold:\s*/;
+
+/** A tracker comment as its reader sees it: a reply Unfold posted reads under the name of the person who wrote it, without the line that told the tracker so. */
+function commentFor(user: User, { author, text, at, mine }: IssueComment): ReportSummary['comments'][number] {
+  const heading = mine ? addedFromUnfold.exec(text) : null;
+  return heading ? { author: heading[1], text: text.slice(heading[0].length), at, mine: heading[1] === user.name } : { author, text, at, mine: false };
+}
+
+/** How long filing is tried again after a failure: not at all where waiting cannot help, shorter when the tracker refuses the token or the project, so an administrator hears of it the same hour. */
+function waitFor(error: unknown): number {
+  const code = error instanceof TaskError ? error.code : '';
+  if (code === 'report_target_closed') return 0;
+  return code === 'report_write_forbidden' || code === 'report_target_missing' ? refusedWindowMs : retryWindowMs;
 }
 
 function terms(value: string): Set<string> {
@@ -386,7 +408,7 @@ export function joinedMarkdown(report: StoredReport, version: string, baseUrl?: 
 
 /**
  * Stores what people report and files it into the configured tracker. A report is saved before the first attempt, so
- * a refusing or unreachable tracker loses nothing: it is retried with growing gaps for a day, and an issue created
+ * a refusing or unreachable tracker loses nothing: it is retried with growing gaps for a day, or as long as {@link waitFor} says, and an issue created
  * before every file went up is continued rather than filed twice.
  */
 export class ReportService {
@@ -400,6 +422,7 @@ export class ReportService {
   private stopped = false;
   private recent = new Map<string, number[]>();
   private replies = new Map<string, number[]>();
+  private readonly heldIssues = new Set<string>();
   private following: Promise<void> | undefined;
   private followTimer: ReturnType<typeof setInterval> | undefined;
   private readonly desk: ReportDesk;
@@ -474,16 +497,19 @@ export class ReportService {
     const { route } = report.body.context as ReportContext;
     const comments = kept
       ? kept.notes.map(note => ({ author: note.author, text: note.text, at: note.at, mine: note.userId === report.userId }))
-      : (state?.comments ?? []).filter(comment => !(comment.mine && /^\**Someone else hit this too/.test(comment.text)));
+      : (state?.comments ?? []).filter(comment => !(comment.mine && /^Someone else hit this too/.test(comment.text))).map(comment => commentFor(user, comment));
+    const source = this.source();
     return {
       id: report.id, title: report.title, status: report.status, ...(filed ? { url: report.url } : {}), createdAt: report.createdAt,
       stage: progress.stage, words: progress.words, unread,
       others: filed ? Math.max(0, this.store.reportsOnIssue(report.url!) - 1) : 0, joined: Boolean(report.issue?.joined),
       ...(fix ? { fix: { number: fix.number, url: fix.url, merged: fix.merged } } : {}),
       ...(state?.release ? { release: { tag: releaseName(state.release.tag), url: state.release.url, live: state.release.live } } : {}),
-      comments: comments.slice(-3).map(({ author, text, at, mine }) => ({ author, text, at, mine })),
+      comments: comments.slice(-3),
       ...(route ? { route } : {}), screenshot: this.store.hasReportFile(report.id, 'screenshot.png'),
-      here: Boolean(kept), closed: kept ? Boolean(kept.desk.outcome) : state?.open === false, ...(work ? { work: reportWork(work) } : {}),
+      here: Boolean(kept), closed: kept ? Boolean(kept.desk.outcome) : state?.open === false,
+      elsewhere: !kept && Boolean(state?.elsewhere),
+      reopens: !kept && state?.open === false && !state.elsewhere && endedStages.has(progress.stage) && Boolean(source && canReopenIssue(source)), ...(work ? { work: reportWork(work) } : {}),
     };
   }
 
@@ -602,7 +628,7 @@ export class ReportService {
     for (const report of this.store.filedReports(since, 500)) {
       if (report.issue?.joined || !report.url) continue;
       const state = this.store.reportFollow(report.id)?.state;
-      if (state && !state.open) continue;
+      if (state && (!state.open || state.elsewhere)) continue;
       const context = report.body.context as ReportContext;
       const score = likeness(wanted, terms(`${report.title} ${String(report.body.happened ?? '')}`)) + (route && context.route === route.split('?')[0] ? 0.15 : 0);
       if (score < 0.3) continue;
@@ -616,10 +642,11 @@ export class ReportService {
 
   /**
    * Posts what the reporter adds to their own filed report as a comment on its issue, under their name, and reads
-   * the issue again so the answer shows the comment. On a report no tracker took it stays in Unfold, and opens a
-   * closed one again.
+   * the issue again so the answer shows the comment. With `reopen` a closed issue opens again after the comment, on a
+   * tracker that can; one that refuses keeps the comment and stays closed. On a report no tracker took the reply stays
+   * in Unfold, and always opens a closed one again.
    */
-  async reply(user: User, id: string, raw: unknown): Promise<ReportSummary> {
+  async reply(user: User, id: string, raw: unknown, reopen = false): Promise<ReportSummary> {
     const report = reportId.test(id) ? this.store.report(id) : undefined;
     if (!report || report.userId !== user.id) throw new ReportError(404, 'report_unknown', 'This report is unknown.');
     if (keptInUnfold(report)) {
@@ -631,11 +658,19 @@ export class ReportService {
     const value = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').trim() : '';
     if (!value) throw new ReportError(422, 'report_field_missing', 'Say what you want to add.');
     if (value.length > 4000) throw new ReportError(422, 'report_field_too_long', 'A reply is at most 4000 characters.');
+    if (!await this.held(report, source)) {
+      this.leave(report);
+      throw new ReportError(409, 'report_elsewhere', `Reports go to ${this.publicTarget()} now, and this one stayed in the earlier tracker. Reply there: ${report.issue.url}`);
+    }
     this.countReply(user);
     const body = issueBodyFormat(source) === 'markdown'
       ? `**${markdownText(user.name)}** adds, from Unfold:\n\n${markdownText(value)}\n`
       : `<p><strong>${htmlText(user.name)}</strong> adds, from Unfold:</p>${value.split(/\n{2,}/).map(part => `<p>${htmlText(part).replace(/\n/g, '<br>')}</p>`).join('')}`;
-    await commentOnIssue(source, this.config.reports!.project, report.issue, body);
+    const { project } = this.config.reports!;
+    await commentOnIssue(source, project, report.issue, body);
+    if (reopen && this.store.reportFollow(id)?.state?.open === false) {
+      await reopenIssue(source, project, report.issue).catch(error => console.error(JSON.stringify({ level: 'warn', event: 'report.reopen_failed', report: id, message: String((error as Error)?.message ?? error).slice(0, 200) })));
+    }
     await this.follow(report, source);
     return this.summary(user, this.store.report(id)!);
   }
@@ -673,11 +708,28 @@ export class ReportService {
     if (!report.issue) return;
     const checkedAt = this.now().toISOString();
     try {
-      this.store.saveReportFollow(report.id, await readIssueState(source, this.config.reports!.project, report.issue, this.version), checkedAt);
+      if (!await this.held(report, source)) return this.leave(report);
+      this.store.saveReportFollow(report.id, { ...await readIssueState(source, this.config.reports!.project, report.issue, this.version), own: true }, checkedAt);
     } catch (error) {
       this.store.saveReportFollow(report.id, undefined, checkedAt);
       console.error(JSON.stringify({ level: 'warn', event: 'report.follow_failed', report: report.id, message: String((error as Error)?.message ?? error).slice(0, 200) }));
     }
+  }
+
+  /** Whether the tracker reports go to now holds this report's issue, asked once per report while Unfold runs, because the target only changes with a restart. */
+  private async held(report: StoredReport, source: TaskSourceConfig): Promise<boolean> {
+    const { issue } = report;
+    if (!issue) return false;
+    if (this.heldIssues.has(issue.url)) return true;
+    const held = await trackerHolds(source, this.config.reports!.project, issue);
+    if (held) this.heldIssues.add(issue.url);
+    return held;
+  }
+
+  /** Keeps what was last known of a report whose issue stayed in an earlier tracker, unless that answer may have been about another issue. */
+  private leave(report: StoredReport): void {
+    const known = this.store.reportFollow(report.id)?.state;
+    this.store.saveReportFollow(report.id, { ...(known?.own ? known : { open: true, labels: [], assigned: false, comments: [] }), elsewhere: true }, this.now().toISOString());
   }
 
   /** Reads the tracker for up to 20 filed reports not asked about for ten minutes, leaving out issues closed for two weeks. */
@@ -686,7 +738,7 @@ export class ReportService {
       const source = this.source();
       if (!source || this.stopped) return;
       const now = this.now().getTime();
-      const due = this.store.followDue(new Date(now - followWindowMs).toISOString(), new Date(now - followGapMs).toISOString(), new Date(now - followAfterCloseMs).toISOString(), 20);
+      const due = this.store.followDue(new Date(now - followWindowMs).toISOString(), new Date(now - followGapMs).toISOString(), new Date(now - elsewhereGapMs).toISOString(), new Date(now - followAfterCloseMs).toISOString(), 20);
       for (const report of due) {
         if (this.stopped) return;
         await this.follow(report, source);
@@ -732,11 +784,12 @@ export class ReportService {
       const message = error instanceof TaskError || error instanceof Error ? error.message.slice(0, 300) : 'The tracker could not be reached.';
       const age = this.now().getTime() - Date.parse(report.createdAt);
       const gap = Math.min(lastRetryGapMs, firstRetryMs * 2 ** (attempts - 1));
-      const giveUp = age + gap > retryWindowMs;
+      const giveUp = age + gap > waitFor(error);
       this.store.updateReport(report.id, { status: giveUp ? 'failed' : 'retrying', attempts, nextAttemptAt: giveUp ? null : new Date(this.now().getTime() + gap).toISOString(), lastError: message });
       if (!giveUp) this.queue(report.id, this.now().getTime() + gap);
       console.error(JSON.stringify({ level: 'warn', event: 'report.file_failed', report: report.id, attempts, giveUp, message }));
-      return { id: report.id, status: giveUp ? 'failed' : 'retrying', message: 'Saved. Unfold will file it when the tracker answers.' };
+      const reporter = this.store.getUser(report.userId);
+      return { id: report.id, status: giveUp ? 'failed' : 'retrying', message: giveUp && reporter ? `Saved. The tracker does not take it now. ${this.keptWords(reporter)}` : 'Saved. Unfold will file it when the tracker answers.' };
     }
   }
 
@@ -748,15 +801,16 @@ export class ReportService {
     const names = files.map(file => file.name);
     const unattached = attaching ? [] : stored.map(file => file.name);
     const baseUrl = this.config.baseUrl;
-    let issue = report.issue;
+    let issue = report.issue && await this.held(report, source) ? report.issue : undefined;
     const repeated = !issue && typeof report.body.duplicateOf === 'string' ? this.store.report(report.body.duplicateOf) : undefined;
-    if (!issue && repeated?.status === 'filed' && repeated.issue && this.store.reportFollow(repeated.id)?.state?.open !== false) {
+    if (!issue && repeated?.status === 'filed' && repeated.issue && this.store.reportFollow(repeated.id)?.state?.open !== false && await this.held(repeated, source)) {
       issue = { id: repeated.issue.id, number: repeated.issue.number, url: repeated.issue.url, attached: [], joined: true };
       this.store.updateReport(report.id, { status: 'retrying', issue, url: issue.url, nextAttemptAt: report.nextAttemptAt ?? null });
     }
     if (!issue) {
       const created = await createIssue(source, project, report.title, issueBodyFormat(source) === 'markdown' ? markdownBody(report, this.version, baseUrl, undefined, names, unattached) : htmlBody(report, this.version, baseUrl, names, unattached));
       issue = { ...created, attached: [] };
+      this.heldIssues.add(issue.url);
       this.store.updateReport(report.id, { status: 'retrying', issue, url: issue.url, nextAttemptAt: report.nextAttemptAt ?? null });
     }
     for (const file of files) {

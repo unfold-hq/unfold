@@ -8,6 +8,7 @@ import { application, login } from './api-support.ts';
 import { hashPassword } from '../src/auth.ts';
 import { createMcpServer } from '../src/mcp.ts';
 import { sanitizeBuffer } from '../src/reports.ts';
+import { trackerHolds } from '../src/tasks.ts';
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
 
@@ -125,6 +126,36 @@ test('a report is filed as a Vikunja task with its files attached and its addres
   assert(vikunja.calls.filter(call => call.path.endsWith('/attachments')).every(call => call.body.includes('name="files"')), 'Vikunja receives each file in the files field');
 });
 
+test('a report for an archived repository goes to the administrators at once, with the reason, and can be sent again; a refused token is tried for an hour', async t => {
+  let answer: { status: number; body: unknown } | undefined = { status: 423, body: { message: '<Repository 1:acme/unfold> is archived' } };
+  const forgejo = await tracker(call => call.method === 'POST' && call.path.endsWith('/issues') && answer ? answer : filedForgejo(() => undefined)(call));
+  t.after(() => forgejo.close());
+  const app = await application('live', config => { config.taskSources = [forgejoSource(forgejo.url)]; config.reports = { source: forgejoSource(forgejo.url), project: 'acme/unfold' }; });
+  t.after(() => app.close());
+  const { cookie } = await login(app.url);
+  const original = console.error;
+  console.error = () => {};
+  t.after(() => { console.error = original; });
+  const inbox = async () => (await (await fetch(`${app.url}/api/reports/inbox`, { headers: { cookie, 'x-unfold-request': '1' } })).json()).reports;
+
+  const kept = await post(app.url, cookie, report());
+  assert.deepEqual([kept.body.status, kept.body.message], ['failed', 'Saved. The tracker does not take it now. It is on the Reports page, for you and the other administrators of this Unfold.']);
+  assert.deepEqual((await inbox()).map((entry: { waiting: boolean; refusal: string }) => [entry.waiting, entry.refusal]), [[true, 'The tracker takes no new issues there: the repository is archived or its issues are off (HTTP 423). Point reports at another project.']]);
+
+  answer = undefined;
+  const sent = await fetch(`${app.url}/api/reports/${kept.body.id}/file`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1' } });
+  assert.equal(sent.status, 201, await sent.clone().text());
+  assert.equal((await inbox()).length, 0, 'the tracker has it now');
+
+  answer = { status: 401, body: {} };
+  const refused = await post(app.url, cookie, report({ title: 'Second' }));
+  assert.equal(refused.body.status, 'retrying', 'a token may be on its way');
+  app.app.store.db.prepare('UPDATE reports SET created_at=? WHERE id=?').run(new Date(Date.now() - 3_600_000).toISOString(), refused.body.id);
+  app.app.store.db.prepare("UPDATE jobs SET run_at=? WHERE kind='report.file'").run(new Date(Date.now() - 1000).toISOString());
+  await app.app.reports.retryDue();
+  assert.equal(app.app.store.report(refused.body.id)!.status, 'failed', 'after an hour an administrator sees it');
+});
+
 test('a refusing tracker keeps the report, says it will retry, and the retry continues the same issue', async t => {
   let refuseAssets = true;
   const forgejo = await tracker(call => {
@@ -207,7 +238,7 @@ test('something missing is filed under its own heading without a second expectat
   const list = async (as: string) => (await (await fetch(`${app.url}/api/reports`, { headers: { cookie: as, 'x-unfold-request': '1' } })).json()).reports;
   const mine = await list(cookie);
   assert.deepEqual(mine.map((entry: { title: string; status: string }) => [entry.title, entry.status]), [['Second', 'kept'], ['Idea for Runs: filter by repository', 'kept']]);
-  assert.deepEqual(Object.keys(mine[0]).sort(), ['closed', 'comments', 'createdAt', 'here', 'id', 'joined', 'others', 'route', 'screenshot', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
+  assert.deepEqual(Object.keys(mine[0]).sort(), ['closed', 'comments', 'createdAt', 'elsewhere', 'here', 'id', 'joined', 'others', 'reopens', 'route', 'screenshot', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
   assert.deepEqual({ stage: mine[0].stage, words: mine[0].words }, { stage: 'kept', words: 'Waits for an answer' });
   assert.deepEqual(await list(viewer.cookie), [], 'another person never sees these');
 });
@@ -403,11 +434,58 @@ test('a filed report follows its issue: the team’s comment, the merged fix and
   assert.deepEqual({ stage: entry.stage, words: entry.words, unread: entry.unread, updates: shipped.updates }, { stage: 'shipped', words: 'Fixed in 0.0.1-rc.2', unread: true, updates: 1 }, 'the first release of the running line after the merge, never another product’s tag');
   assert.deepEqual(entry.fix, { number: '351', url: 'https://forgejo.test/acme/unfold/pulls/351', merged: true });
   assert.deepEqual(entry.release, { tag: '0.0.1-rc.2', url: 'https://forgejo.test/r/first', live: true });
-  assert.deepEqual(entry.comments.map((comment: { author: string; text: string; mine: boolean }) => [comment.author, comment.text, comment.mine]), [['ryangr0', 'Thanks! I can see it, **looking**. [image]', false]], 'comments travel as plain text without images');
+  assert.deepEqual(entry.comments.map((comment: { author: string; text: string; mine: boolean }) => [comment.author, comment.text, comment.mine]), [['ryangr0', 'Thanks! I can see it, looking. [image]', false]], 'comments travel as plain text without images or Markdown marks');
 
   assert.equal((await fetch(`${app.url}/api/reports/seen`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1' } })).status, 200);
   const looked = await reportsOf(app.url, cookie);
   assert.deepEqual({ unread: looked.reports[0].unread, updates: looked.updates }, { unread: false, updates: 0 });
+});
+
+test('a reporter reads their own replies under their name, and says that a closed issue is not fixed, which opens it again', async t => {
+  const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+  const timeline: Record<string, unknown>[] = [
+    { id: 1, type: 'pull_ref', ref_issue: { number: 351, html_url: 'https://forgejo.test/acme/unfold/pulls/351' }, created_at: at(-20) },
+    { id: 2, type: 'close', created_at: at(-10) },
+  ];
+  let open = false;
+  let refuses = true;
+  const forgejo = await tracker(filedForgejo(call => {
+    if (call.path === '/api/v1/repos/acme/unfold/issues/252' && call.method === 'PATCH') {
+      if (JSON.parse(call.body.toString()).state !== 'open') return undefined;
+      if (refuses) return { status: 403, body: { message: 'no' } };
+      open = true;
+      timeline.push({ id: 10 + timeline.length, type: 'reopen', created_at: at(0) });
+      return { status: 201, body: { number: 252 } };
+    }
+    if (call.path === '/api/v1/repos/acme/unfold/issues/252') return { status: 200, body: { number: 252, state: open ? 'open' : 'closed', closed_at: open ? null : at(-10), labels: [], assignees: [] } };
+    if (call.path.startsWith('/api/v1/repos/acme/unfold/issues/252/timeline')) return { status: 200, body: timeline };
+    if (call.path === '/api/v1/repos/acme/unfold/issues/252/comments') {
+      timeline.push({ id: 10 + timeline.length, type: 'comment', body: JSON.parse(call.body.toString()).body, user: { login: 'unfold-reports' }, created_at: at(0) });
+      return { status: 201, body: { id: 77 } };
+    }
+    if (call.path === '/api/v1/repos/acme/unfold/pulls/351') return { status: 200, body: { number: 351, html_url: 'https://forgejo.test/acme/unfold/pulls/351', merged: true, merged_at: at(-10) } };
+    return undefined;
+  }));
+  t.after(() => forgejo.close());
+  const app = await application('live', config => { config.taskSources = [forgejoSource(forgejo.url)]; config.reports = { source: forgejoSource(forgejo.url), project: 'acme/unfold' }; });
+  t.after(() => app.close());
+  const { cookie, user } = await login(app.url);
+  const filed = await post(app.url, cookie, report());
+  const reply = async (body: object) => (await (await fetch(`${app.url}/api/reports/${filed.body.id}/replies`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()).report;
+
+  const fixed = (await reportsOf(app.url, cookie)).reports[0];
+  assert.deepEqual([fixed.stage, fixed.closed, fixed.reopens], ['fixed', true, true]);
+
+  const thanked = await reply({ text: 'Thanks, 1 < 2 & fast' });
+  assert.deepEqual([thanked.stage, thanked.closed], ['fixed', true], 'a reply alone leaves a closed issue closed');
+  assert.deepEqual(thanked.comments.map(({ author, text, mine }: { author: string; text: string; mine: boolean }) => ({ author, text, mine })), [{ author: user.name, text: 'Thanks, 1 < 2 & fast', mine: true }], 'as typed, without the line and the escapes the tracker got');
+
+  assert.equal((await reply({ text: 'Not for me', reopen: true })).closed, true, 'a tracker that refuses keeps the comment and stays closed');
+
+  refuses = false;
+  const again = await reply({ text: 'Still nothing happens', reopen: true });
+  assert.deepEqual([again.stage, again.closed, again.reopens, again.fix], ['got-it', false, false, undefined], 'open again, and the fix from before no longer counts');
+  assert.equal(again.comments.at(-1).text, 'Still nothing happens');
 });
 
 test('the reporter adds details from Unfold as a comment under their name; nobody else can', async t => {
@@ -463,6 +541,72 @@ test('a report that repeats an open one is suggested while typing and joins that
   const mine = (await reportsOf(app.url, cookie)).reports[0];
   assert.equal(mine.others, 1, 'the first reporter sees that someone else hit it too');
   assert.equal((await post(app.url, cookie, report({ duplicateOf: 'nope' }))).body.error.code, 'report_duplicate_invalid');
+});
+
+test('after reports go somewhere else, an earlier one is neither read from nor written on the issue that has its number there', async t => {
+  let refuses = false;
+  const forgejo = await tracker(filedForgejo(call => {
+    if (refuses && call.path.includes('/assets')) return { status: 503, body: { message: 'storage full' } };
+    if (call.method === 'GET' && call.path === '/api/v1/repos/acme/unfold/issues/252') return { status: 200, body: { id: 9001, number: 252, state: 'open', labels: [], assignees: [] } };
+    if (call.path.startsWith('/api/v1/repos/acme/unfold/issues/252/timeline')) return { status: 200, body: [{ id: 1, type: 'comment', body: 'Salaries of the whole team', user: { login: 'stranger' }, created_at: new Date().toISOString() }] };
+    if (call.path === '/api/v1/repos/acme/unfold/issues/252/comments') return { status: 201, body: { id: 78 } };
+    return undefined;
+  }));
+  t.after(() => forgejo.close());
+  const app = await application('live', config => { config.taskSources = [forgejoSource(forgejo.url)]; config.reports = { source: forgejoSource(forgejo.url), project: 'acme/unfold' }; });
+  t.after(() => app.close());
+  const { cookie } = await login(app.url);
+  const filed = await post(app.url, cookie, report());
+  const earlier = 'https://earlier.test/acme/shop/issues/252';
+  const issue = JSON.stringify({ id: '44', number: '252', url: earlier, attached: [] });
+  app.app.store.db.prepare('UPDATE reports SET url=?, issue=? WHERE id=?').run(earlier, issue, filed.body.id);
+
+  app.app.store.saveReportFollow(filed.body.id, { open: true, labels: [], assigned: true, comments: [{ id: '1', author: 'stranger', text: 'Read before Unfold checked whose issue it was', at: new Date().toISOString(), mine: false }] }, '2000-01-01T00:00:00.000Z');
+
+  const mine = (await reportsOf(app.url, cookie)).reports[0];
+  assert.deepEqual({ words: mine.words, url: mine.url, elsewhere: mine.elsewhere, comments: mine.comments, unread: mine.unread }, { words: 'In the earlier tracker', url: earlier, elsewhere: true, comments: [], unread: false });
+
+  const reply = await fetch(`${app.url}/api/reports/${filed.body.id}/replies`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1', 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Any news?' }) });
+  assert.deepEqual([reply.status, (await reply.json()).error], [409, { code: 'report_elsewhere', message: `Reports go to Forgejo · acme/unfold now, and this one stayed in the earlier tracker. Reply there: ${earlier}` }]);
+  const similar = await (await fetch(`${app.url}/api/reports/similar?q=${encodeURIComponent('The waiting count is wrong, more rows than listed')}&route=%23now`, { headers: { cookie, 'x-unfold-request': '1' } })).json();
+  assert.deepEqual(similar.reports, [], 'nobody is asked to join a report nobody follows');
+
+  const answered = { open: true, labels: [], assigned: true, comments: [{ id: '1', author: 'team', text: 'We are on it', at: '2026-10-12T08:00:00.000Z', mine: false }], own: true } as const;
+  app.app.store.saveReportFollow(filed.body.id, { ...answered, labels: [], comments: [...answered.comments] }, '2000-01-01T00:00:00.000Z');
+  assert.deepEqual((await reportsOf(app.url, cookie)).reports[0].comments.map((entry: { text: string }) => entry.text), ['We are on it'], 'an answer that was about this issue stays');
+
+  refuses = true;
+  const repeated = await post(app.url, cookie, report({ duplicateOf: filed.body.id }));
+  const created = () => forgejo.calls.filter(call => call.method === 'POST' && call.path.endsWith('/issues')).length;
+  assert.deepEqual([repeated.body.status, created()], ['retrying', 2], 'who still picks it gets an issue of their own');
+
+  refuses = false;
+  app.app.store.db.prepare('UPDATE reports SET url=?, issue=? WHERE id=?').run(earlier, issue, repeated.body.id);
+  app.app.store.db.prepare("UPDATE jobs SET run_at=? WHERE kind='report.file'").run(new Date(Date.now() - 1000).toISOString());
+  await app.app.reports.retryDue();
+  assert.equal(created(), 3);
+  assert.equal(app.app.store.report(repeated.body.id)?.url, 'https://forgejo.test/acme/unfold/issues/252', 'a report half filed in the earlier tracker is filed whole in the new one');
+  assert(!forgejo.calls.some(call => call.path.endsWith('/issues/252/comments')), 'nothing was written on an issue that is not the report’s');
+});
+
+test('each tracker knows its own issues from one that only shares the number', async t => {
+  const server = await tracker(call => /\/(issues|issue)\/(252|OPS-12)(\?|$)/.test(call.path) ? { status: 200, body: { id: 9001, number: 252 } } : { status: 404, body: {} });
+  t.after(() => server.close());
+  const held = (provider: string, project: string, id: string, number: string, url: string) => trackerHolds({ id: 'reports', name: 'Reports', provider, baseUrl: server.url, project, repositoryId: '', executionOwner: 'interactive', token: 'test-token-of-the-tracker' }, project, { id, number, url });
+  const site = new URL(server.url).origin;
+  for (const provider of ['forgejo', 'github']) {
+    assert.equal(await held(provider, 'acme/unfold', '9001', '252', 'https://forge.test/acme/before-the-rename/issues/252'), true, `${provider}: a renamed repository keeps its issues`);
+    assert.equal(await held(provider, 'acme/unfold', '44', '252', 'https://forge.test/acme/shop/issues/252'), false);
+    assert.equal(await held(provider, 'acme/unfold', '7', '7', 'https://forge.test/acme/shop/issues/7'), false, `${provider}: no issue has that number`);
+    assert.equal(await held(provider, 'acme/unfold', '9001', '9001', 'https://vikunja.test/tasks/9001'), false);
+  }
+  assert.equal(await held('vikunja', '3', '387', '387', `${site}/tasks/387`), true);
+  assert.equal(await held('vikunja', '3', '4123', '387', 'https://forge.test/acme/shop/issues/387'), false);
+  assert.equal(await held('clickup', '901', '86abc1x2y', '86abc1x2y', 'https://app.clickup.com/t/86abc1x2y'), true);
+  assert.equal(await held('clickup', '901', '387', '387', `${site}/tasks/387`), false);
+  assert.equal(await held('jira', 'OPS', '9001', 'OPS-12', 'https://acme.atlassian.net/browse/OPS-12'), true);
+  assert.equal(await held('jira', 'OPS', '10001', 'OPS-12', 'https://before.atlassian.net/browse/OPS-12'), false);
+  assert.equal(await held('jira', 'OPS', '9001', '252', 'https://forge.test/acme/shop/issues/252'), false);
 });
 
 test('where a report stands reads the tracker the way a reporter would', async () => {
