@@ -674,7 +674,7 @@
                   "maxLength": 2048,
                   "pattern": "^https?://\\S+$",
                   "default": "https://gitlab.com",
-                  "description": "GitLab instance URL."
+                  "description": "Your GitLab. Connect GitLab sends people there for a token, and people link their account of it."
                 },
                 "clientId": {
                   "type": "string",

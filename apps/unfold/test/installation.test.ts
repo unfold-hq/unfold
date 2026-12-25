@@ -63,6 +63,12 @@ test('agents run the image of the Ploeg this Unfold carries, unless the file nam
   assert.equal(ploeg.executor.harness.image, own);
 });
 
+test('Unfold sends people to the GitLab the file names', () => {
+  const linked = (...change: [string, string][]) => (installationValues(readInstallation(changed(...change))) as { config: { links?: unknown } }).config.links;
+  assert.deepEqual(linked(['github: true', 'gitlab: https://gitlab.example.org/']), { gitlab: { baseUrl: 'https://gitlab.example.org' } });
+  assert.equal(linked(), undefined);
+});
+
 test('the settings schema is a valid JSON Schema 2020-12 that ajv and the reader judge alike', () => {
   const schema = installationSchema();
   const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);

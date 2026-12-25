@@ -360,7 +360,7 @@ Accounts people link to act on other forges and trackers as themselves.
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `links.gitlab` | object |  | Linking a GitLab account through OAuth. |
-| `links.gitlab.baseUrl` | string | `https://gitlab.com` | GitLab instance URL. |
+| `links.gitlab.baseUrl` | string | `https://gitlab.com` | Your GitLab. Connect GitLab sends people there for a token, and people link their account of it. |
 | `links.gitlab.clientId` | string |  | OAuth application id. UNFOLD_GITLAB_CLIENT_ID overrides it. |
 | `links.gitlab.scopes` | list of string (1–10 entries) | `["read_api","read_repository","write_repository"]` | OAuth scopes requested. |
 | `links.clickup` | object |  | Linking a ClickUp account through OAuth. |
