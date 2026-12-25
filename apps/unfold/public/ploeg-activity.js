@@ -1,5 +1,6 @@
 import * as ui from './core/ui.js';
 import { elapsedTag } from './core/elapsed.js';
+import { runAgent } from './core/agents.js';
 import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, modelName, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
 import { auditActor, auditEvent, outcomeOf, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
 import { markdown } from './core/markdown.js';
@@ -593,6 +594,11 @@ function modelNames(run, escape) {
   return [...names].map(([short, full]) => `<span class="runs-model-name" title="${escape(full.join(', '))}">${escape(short)}</span>`);
 }
 
+function runAgentNote(run, escape) {
+  const agent = runAgent(run);
+  return agent ? `<span class="meta">${escape(agent)}</span>` : '';
+}
+
 function runTokens(run, escape) {
   const input = run.usage?.inputTokens, output = run.usage?.outputTokens;
   if (!isNumber(input) && !isNumber(output)) return '';
@@ -611,7 +617,7 @@ function runRow(run, demo, helpers, now, { grouped = false, hidden = false } = {
   const models = modelNames(run, escape);
   const tokens = runTokens(run, escape);
   const model = models.length ? `<span class="runs-models">${models.join('')}</span>` : '<span class="subtle">Not reported</span>';
-  const usage = demo ? '' : `<td class="runs-spend">${runSpendCell(run, demo, helpers)}</td><td class="runs-model">${model}${tokens ? `<span class="meta">${tokens}</span>` : ''}</td>`;
+  const usage = demo ? '' : `<td class="runs-spend">${runSpendCell(run, demo, helpers)}</td><td class="runs-model">${model}${runAgentNote(run, escape)}${tokens ? `<span class="meta">${tokens}</span>` : ''}</td>`;
   const item = grouped ? dots([...runRole(run), `Run ${run.id}`], escape) : `<a class="runs-title" href="#work/${escape(run.workItemId)}">${escape(runTitle(run))}</a>${dots(runRole(run), escape)}${dots([run.externalRef, run.team, `Run ${run.id}`], escape)}`;
   return `<tr data-run-id="${escape(run.id)}" data-state="${escape(run.state)}"${hidden ? ' hidden' : ''}><td class="runs-status"><span class="runs-badge">${runBadge(run)}</span>${notes}${next}</td><td class="runs-item">${item}</td><td class="runs-started">${started}${took ? `<span class="meta num">${escape(took)}</span>` : ''}</td>${usage}</tr>`;
 }
@@ -622,7 +628,8 @@ function runCard(run, demo, helpers, now, { grouped = false, hidden = false } = 
   const { started, took } = runTiming(run, now, escape);
   const models = modelNames(run, escape);
   const tokens = runTokens(run, escape);
-  const model = `${models.length ? models.join(', ') : '<span class="subtle">Model not reported</span>'}${tokens ? ` · ${tokens}` : ''}`;
+  const agent = runAgent(run);
+  const model = `${agent ? `${escape(agent)} · ` : ''}${models.length ? models.join(', ') : '<span class="subtle">Model not reported</span>'}${tokens ? ` · ${tokens}` : ''}`;
   const usage = demo ? '' : `<p class="meta runs-card-line">${model}</p><div class="runs-card-spend">${runSpendCell(run, demo, helpers)}</div>`;
   const item = grouped ? dots(runRole(run), escape, 'runs-card-line') : `<a class="runs-card-title" href="#work/${escape(run.workItemId)}">${escape(runTitle(run))}</a>${dots([run.externalRef, run.team, ...runRole(run)], escape, 'runs-card-line')}`;
   return `<li class="runs-card" data-run-id="${escape(run.id)}" data-state="${escape(run.state)}"${grouped ? ' data-grouped' : ''}${hidden ? ' hidden' : ''}><div class="runs-card-head">${runBadge(run)}<span class="meta">Run ${escape(run.id)}</span></div>${notes || next ? `<div class="runs-card-notes">${notes}${next}</div>` : ''}${item}<p class="meta runs-card-line">${started}${took ? ` · ${escape(took)}` : ''}</p>${usage}</li>`;

@@ -11,22 +11,39 @@ const turnedOffHere = 'administrator';
 /** One account as an administrator lists it: `off` says since when and by whom, and is absent while the account is on. */
 export type AccountSummary = { name: string; role: UserRole; signIn: 'password' | 'single sign-on'; off?: { at: string; by: string } };
 
+/** Why an account cannot change as asked: it does not exist, is on already, was turned off by the identity provider, is the last administrator's, or has no password of its own. */
+export type AccountRefusal = 'unknown' | 'already_on' | 'provider_decides' | 'last_administrator' | 'single_sign_on';
+
+/** A change to an account that was refused, with the reason a caller can act on. */
+export class AccountError extends Error {
+  readonly refusal: AccountRefusal;
+  constructor(refusal: AccountRefusal, message: string) { super(message); this.refusal = refusal; }
+}
+
+/** Where a change to an account is recorded, and what ends the person's sign-ins. */
+export type AccountAdministrationOptions = {
+  /** The trail each change is written to. The server leaves it out, because its audit tap records the request. */
+  trail?: Pick<AuditTrail, 'record'>;
+  /** The running server's revocation, which also ends what it holds in memory. */
+  revocation?: Revocation;
+};
+
 /**
- * What an administrator does to other people's accounts from the command line, next to the server or in place of it.
- * Every change reaches the running server at the person's next request, because it reads accounts and sign-ins from the
- * same database. An installation always keeps one administrator whose account is on.
+ * What an administrator does to other people's accounts: on the People page, or from the command line next to the server
+ * or in place of it. Every change reaches the running server at the person's next request, because it reads accounts and
+ * sign-ins from the same database. An installation always keeps one administrator whose account is on.
  */
 export class AccountAdministration {
   private readonly store: Store;
-  private readonly trail: AuditTrail;
+  private readonly trail: Pick<AuditTrail, 'record'> | undefined;
   private readonly accounts: IdentityAccounts;
   private readonly revocation: Revocation;
 
-  constructor(store: Store, trail: AuditTrail) {
+  constructor(store: Store, { trail, revocation }: AccountAdministrationOptions = {}) {
     this.store = store;
     this.trail = trail;
     this.accounts = identityAccounts(store.db);
-    this.revocation = new Revocation(store, { forgetPerson: () => 0 });
+    this.revocation = revocation ?? new Revocation(store, { forgetPerson: () => 0 });
   }
 
   list(): AccountSummary[] {
@@ -51,8 +68,8 @@ export class AccountAdministration {
   turnOn(name: string): void {
     const user = this.named(name);
     const off = this.accounts.disabled(user.id);
-    if (!off) throw new Error(`${user.name} is already on.`);
-    if (!this.accounts.enable(user.id, turnedOffHere)) throw new Error(`The identity provider turned ${user.name} off, so only the identity provider can turn the account on again.`);
+    if (!off) throw new AccountError('already_on', `${user.name} is already on.`);
+    if (!this.accounts.enable(user.id, turnedOffHere)) throw new AccountError('provider_decides', `The identity provider turned ${user.name} off, so only the identity provider can turn the account on again.`);
     this.record('enable', user);
   }
 
@@ -76,23 +93,23 @@ export class AccountAdministration {
 
   private named(name: string): StoredUser {
     const user = this.store.getUserByName(name);
-    if (!user) throw new Error(`No account is named ${name}. List them with user:list.`);
+    if (!user) throw new AccountError('unknown', `No account is named ${name}. List them with user:list.`);
     return user;
   }
 
   private withPassword(name: string, why: string): StoredUser {
     const user = this.named(name);
-    if (user.passwordHash === '') throw new Error(`${user.name} signs in with single sign-on, so ${why}.`);
+    if (user.passwordHash === '') throw new AccountError('single_sign_on', `${user.name} signs in with single sign-on, so ${why}.`);
     return user;
   }
 
   private keepAnAdministrator(user: StoredUser): void {
     const others = this.store.listUsers().filter(entry => entry.id !== user.id && entry.role === 'admin' && !this.accounts.disabled(entry.id));
-    if (user.role === 'admin' && !others.length) throw new Error(`${user.name} is the only administrator. Add another administrator first with user:add.`);
+    if (user.role === 'admin' && !others.length) throw new AccountError('last_administrator', `${user.name} is the only administrator. Add another administrator first with user:add.`);
   }
 
   private record(action: 'disable' | 'enable' | 'password_reset', user: StoredUser): void {
-    this.trail.record({ fact: { kind: 'account', action, user: { id: user.id, name: user.name, role: user.role } }, actor: { invokedBy: 'local account administration' } });
+    this.trail?.record({ fact: { kind: 'account', action, user: { id: user.id, name: user.name, role: user.role } }, actor: { invokedBy: 'local account administration' } });
   }
 }
 

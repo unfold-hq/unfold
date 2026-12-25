@@ -74,6 +74,18 @@ test('work never starts in a repository outside what the person reaches, for a v
   assert.deepEqual(admitted, [admission, admission]);
 });
 
+test('a person starts work with an agent the Team offers, under a permission too, and never with another', async () => {
+  const roles = [{ id: 'implementer', queueDepth: 0, agents: [{ key: 'openhands', standard: true, qualified: true }, { key: 'claude-code', standard: false, qualified: true }, { key: 'acp/goose', standard: false, qualified: false }] }];
+  const { client, admitted } = fakeClient({ teams: [team('delivery', { roles }), team('research')] });
+  const service = starting(client);
+  assert.deepEqual((await service.options(operator)).teams.map(entry => entry.agents), [{ own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [] }] }, undefined]);
+  await service.start(operator, { ...written, agent: 'claude-code' });
+  await service.start(operator, { ...written, agent: '' });
+  assert.deepEqual(admitted.map(entry => entry.harness), ['claude-code', undefined]);
+  for (const fields of [{ agent: 'acp/goose' }, { agent: 'openhands' }, { agent: 7 }, { team: 'research', agent: 'claude-code' }]) await assert.rejects(service.start(operator, { ...written, ...fields }), refusal('unknown_agent', 404), JSON.stringify(fields));
+  assert.equal(admitted.length, 2, 'a refused start reaches Ploeg');
+});
+
 test('listing Work Items stays with the Ploeg views', () => {
   assert.equal(isStartWorkRoute('GET', '/api/ploeg/work-items'), false);
   assert.equal(isStartWorkRoute('POST', '/api/ploeg/work-items'), true);
@@ -81,7 +93,7 @@ test('listing Work Items stays with the Ploeg views', () => {
   assert.equal(isStartWorkRoute('POST', '/api/ploeg/work-items/109/context'), false);
 });
 
-async function fakePloeg(t: TestContext, registered: object[] = []) {
+async function fakePloeg(t: TestContext, registered: object[] = [], teams: object[] = ploegDemo.teams) {
   const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
   process.env[env] = randomBytes(24).toString('hex');
   const admissions: { actor: string; body: Record<string, string> }[] = [];
@@ -90,11 +102,12 @@ async function fakePloeg(t: TestContext, registered: object[] = []) {
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const send = (status: number, data: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...data }));
     const path = new URL(req.url!, 'http://fixture.invalid').pathname.replace('/api/v1/operator/', '');
-    if (path === 'teams') return send(200, { teams: ploegDemo.teams });
+    if (path === 'teams') return send(200, { teams });
     if (path === 'connections') return send(200, { generatedAt: '2026-12-24T10:00:00Z', checkedAt: null, eventWindowDays: 30, repositories: [repository('order-service')], boards: [] });
     if (path === 'targets') return send(200, { targets: registered });
     if (path !== 'work-items' || req.method !== 'POST') return res.writeHead(404).end();
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (body.harness === 'acp/qwen-code') return send(422, { error: { code: 'harness_not_allowed', message: 'Harness acp/qwen-code is not in the allowlist of any Role of team delivery. Allowed: implementer: openhands.' } });
     const earlier = admissions.find(entry => entry.body.requestId === body.requestId);
     if (earlier && JSON.stringify(earlier.body) !== JSON.stringify(body)) return send(409, { error: { code: 'request_conflict', message: 'different body' } });
     admissions.push({ actor: String(req.headers['x-ploeg-actor']), body });
@@ -105,6 +118,25 @@ async function fakePloeg(t: TestContext, registered: object[] = []) {
   const address = server.address(); assert(address && typeof address !== 'string');
   return { config: { url: `http://127.0.0.1:${address.port}`, tokenEnv: env }, admissions };
 }
+
+test('the agents Ploeg lists for a Team are offered, sent as Ploeg names them, and a refusal says what to do', async t => {
+  const listed = (key: string, fields: object = {}) => ({ key, name: key.split('/')[0], profile: key.split('/')[1] ?? null, qualification: 'qualified', default: false, observedVersion: null, ...fields });
+  const role = (id: string, ...harnesses: object[]) => ({ id, queueDepth: 0, harness: { name: 'openhands', profile: null }, harnesses });
+  const own = listed('openhands', { default: true });
+  const ploeg = await fakePloeg(t, [], [{ id: 'delivery', paused: false, queueDepth: 0, roles: [role('implementer', own, listed('claude-code'), listed('acp/qwen-code'), listed('acp/goose', { qualification: 'unqualified' })), role('reviewer', own)] }]);
+  const server = await application('live', config => { config.ploeg = { ...ploeg.config, userTeams: { op: ['delivery'] } }; });
+  t.after(() => server.close());
+  const password = randomBytes(24).toString('hex');
+  server.app.store.addUser({ id: 'op', name: 'op', role: 'operator', passwordHash: await hashPassword(password) });
+  const { cookie } = await login(server.url, 'op', password);
+  const keeps = [{ role: 'reviewer', name: 'OpenHands' }];
+  assert.deepEqual((await request(server.url, '/api/ploeg/start-options', { cookie })).body.teams[0].agents, { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps }, { key: 'acp/qwen-code', name: 'Qwen Code', keeps }] });
+  const start = (agent: string) => request(server.url, '/api/ploeg/work-items', { method: 'POST', cookie, body: { ...written, agent } });
+  assert.equal((await start('claude-code')).status, 201);
+  assert.equal(ploeg.admissions[0].body.harness, 'claude-code');
+  const refused = await start('acp/qwen-code');
+  assert.deepEqual([refused.status, refused.body.error], [422, { code: 'harness_not_allowed', message: 'That Team does not offer this agent any more. Choose another one, or leave the choice to the Team.' }]);
+});
 
 test('an operator starts work without a ticket: Ploeg admits it as them, a retry replays it, and the action is recorded', async t => {
   const ploeg = await fakePloeg(t);

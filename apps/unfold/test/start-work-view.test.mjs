@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenWhere, lateFiles, requestFor, startRequestId, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
+import { chosenAgent, chosenWhere, lateFiles, requestFor, startBody, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
+import { startRequestId } from '../public/core/start-request.js';
 import { actionPhrase } from '../public/action-log.js';
 
 const options = {
@@ -57,6 +58,22 @@ test('before the start the sheet names what the agents get, the Team, what is le
   assert.match(html, /Nothing merges without you/);
   assert.match(html, /A Run that starts sooner works without them/);
   assert.doesNotMatch(startWorkFacts({ options, draft: draft() }), /starts sooner/, 'without files there is nothing to say about them');
+});
+
+test('the sheet offers another agent only where the Team does, says which Role keeps its own, and forgets the choice when the Team changes', () => {
+  const agents = { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [{ role: 'reviewer', name: 'OpenHands' }] }] };
+  const choosing = { ...options, teams: [{ ...options.teams[0], agents }, options.teams[1]] };
+  const shown = fields => startWorkFacts({ options: choosing, draft: draft(fields) });
+  assert.doesNotMatch(startWorkFacts({ options, draft: draft() }), /start-work-agent/);
+  assert.match(shown(), /<option value="" selected>The Team’s own: OpenHands<\/option><option value="claude-code">Claude Code<\/option>/);
+  assert.match(shown({ agent: 'claude-code' }), /<option value="claude-code" selected>.*The reviewer keeps OpenHands\./s);
+  assert.doesNotMatch(shown({ agent: 'claude-code', team: 'research' }), /start-work-agent/);
+  const body = fields => startBody(draft(fields), { team: 'delivery', target: 'webshop' }, null, chosenAgent(choosing.teams[0], draft(fields)));
+  assert.equal(body({ agent: 'claude-code' }).agent, 'claude-code');
+  assert.equal('agent' in body(), false);
+  assert.equal('agent' in body({ agent: 'gone' }), false);
+  const first = requestFor(null, body(), () => 'one');
+  assert.equal(requestFor(first, body({ agent: 'claude-code' }), () => 'two').id, 'two', 'another agent is another start');
 });
 
 test('the sheet says why it offers nothing, and that Ploeg could not be asked', () => {

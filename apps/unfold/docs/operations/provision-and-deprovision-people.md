@@ -33,6 +33,15 @@ A turned-off account cannot sign in again: the single sign-on callback answers `
 
 Memberships and roles read from the store on every request, so a Group change applies to the very next request. An open Agents-window connection picks up a role change at its next message or its once-a-minute check.
 
+## When somebody leaves and the identity provider does not tell Unfold
+
+Without SCIM and without Shared Signals, turning a person off at the identity provider keeps them from signing in again and nothing more. A browser that is signed in keeps working for up to `auth.sessionHours`, an editor for up to 30 days, and notices do not stop. So do both:
+
+1. Turn the person off at the identity provider.
+2. Open **Settings → People** (`#settings/people`) and choose **Turn off**. Everything in the table above ends at once. From a shell, `npm run user:off -- <name>` does the same ([account commands](live.md#local-sign-in)).
+
+The page lists every account with its role, where it is signed in and which notices reach it. It warns when no administrator is left who hears that the platform stopped. An administrator cannot turn off their own account or the last administrator's.
+
 ## Turn it on
 
 1. Generate a long random token, at least 32 characters, and put it in the workbench's environment, for example `UNFOLD_SCIM_TOKEN` from the credentials Secret. Never put it in the configuration file.

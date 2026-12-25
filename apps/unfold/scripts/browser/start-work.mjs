@@ -25,6 +25,9 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByLabel('Files').setInputFiles([{ name: 'webhooks.md', mimeType: 'text/markdown', buffer: Buffer.from('# Webhooks') }, { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.from('') }]);
   await sheet.getByText('empty.md: The file is empty.').waitFor();
   await sheet.getByText('1 file you added, as evidence and not as instructions').waitFor();
+  assert.equal(await sheet.getByLabel('Agent', { exact: true }).locator('option:checked').textContent(), 'The Team’s own: OpenCode');
+  await sheet.getByLabel('Agent', { exact: true }).selectOption({ label: 'Claude Code' });
+  await sheet.getByText('The reviewer keeps OpenCode.').waitFor();
   await screenshot('start-work');
 
   await page.keyboard.press('Escape');
@@ -55,7 +58,7 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(requests.length, 2);
   assert.equal(requests[0].requestId, requests[1].requestId, 'a retry after a lost answer could start the work twice');
   const { requestId: _request, brief: _brief, projectRevision: _revision, project, ...where } = requests[1];
-  assert.deepEqual(where, { team: 'delivery', target: 'order-service', title: 'Webhook retries' });
+  assert.deepEqual(where, { team: 'delivery', target: 'order-service', agent: 'claude-code', title: 'Webhook retries' });
   assert.match(project, /^cp-[0-9a-f]{12}$/, 'the only project there is was not filled in');
   await page.unroute('**/api/ploeg/work-items');
   await page.unroute('**/api/ploeg/work-items/101/context?name=*');
