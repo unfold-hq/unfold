@@ -1,15 +1,16 @@
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
-import { announce } from '../core/dom.js';
+import { announce, notify } from '../core/dom.js';
 import { onCountsChange, refreshCounts } from '../core/counts.js';
 import { onStatusSignal } from '../core/status-signal.js';
 import { dayKey } from '../core/format.js';
 import { button } from '../core/ui.js';
+import { connectRequest, nothingYet, readFirstStep } from '../core/first-steps.js';
 import { parseHash } from '../core/route.js';
 import { prefs } from '../core/prefs.js';
 import { insight, screenFields } from '../core/insight.js';
 import { afterClosed, afterOffered, afterOpened, keepOfferMemory, mayOffer, readOfferMemory } from '../core/help-offer.js';
-import { readStartTasks, startSources } from '../core/start-tasks.js';
+import { readAccounts, readStartTasks, startSources, withBriefs } from '../core/start-tasks.js';
 import { helpBody, helpFacts, helpPanelMarkup } from '../help.js';
 import { closeGuide, guideContext } from './walk.js';
 import { openReport } from './report.js';
@@ -18,13 +19,14 @@ const narrow = '(max-width: 719.98px)';
 const missedAfterMs = 1500;
 const stuckWithinMs = 3000;
 const tasksKeptMs = 300_000;
+const firstStepWaitMs = 1500;
 const offers = {
   new: { text: 'New here? See what this page asks of you.', label: 'Show me' },
   stuck: { text: 'Is something not working as you expect?', label: 'Get help' },
 };
 
-const closed = () => ({ typed: '', asked: null, unfolded: null, drawn: '', guides: [], opener: null, offered: '', missedTimer: 0 });
-const unread = () => ({ summary: null, notifications: null, startTasks: null, startTasksAt: -Infinity });
+const closed = () => ({ typed: '', asked: null, unfolded: null, drawn: '', guides: [], opener: null, offered: '', missedTimer: 0, settling: false });
+const unread = () => ({ summary: null, notifications: null, startTasks: null, startTasksAt: -Infinity, accounts: [], firstStep: null });
 const view = { ...closed(), ...unread() };
 onForget(() => { closeHelp(); withdrawOffer(); Object.assign(view, closed(), unread()); });
 
@@ -40,19 +42,39 @@ function onPage(selector) {
 
 /** What Help knows about the person's own work, from what Unfold read last. */
 export function currentFacts() {
-  return helpFacts({ now: state.latestNow, snoozes: state.nowSnoozes, path: here(), detail: state.ploegDetail?.item, signal: state.statusSignal, summary: view.summary, notifications: view.notifications, startTasks: view.startTasks });
+  return helpFacts({ now: state.latestNow, snoozes: state.nowSnoozes, path: here(), detail: state.ploegDetail?.item, signal: state.statusSignal, summary: view.summary, notifications: view.notifications, startTasks: view.startTasks, accounts: view.accounts, firstStep: view.firstStep });
 }
 
-/** Reads the person's own open tasks, at most once in five minutes, to say which suit a first hand-over. Resolves to whether it read them now. */
+/** Reads the person's own open tasks and whom to assign one to, at most once in five minutes. Resolves to whether it read them now. */
 export async function readOwnTasks() {
   if (!guideContext().acts || performance.now() - view.startTasksAt < tasksKeptMs) return false;
   const { epoch } = state;
   view.startTasksAt = performance.now();
   const sources = startSources();
-  const read = await readStartTasks();
+  const [read, accounts] = await Promise.all([readStartTasks().then(async all => ({ ...all, lists: await withBriefs(all.lists) })), readAccounts().catch(() => view.accounts)]);
   if (state.epoch !== epoch) return false;
-  view.startTasks = { sources, ...read };
+  Object.assign(view, { startTasks: { sources, ...read }, accounts });
   return true;
+}
+
+/** Resolves once Unfold read what waits for this person, or could not. */
+function nowRead() {
+  if (state.latestNow) return Promise.resolve();
+  return new Promise(resolve => {
+    const stop = onCountsChange(() => { stop(); resolve(); });
+    refreshCounts().catch(() => {});
+  });
+}
+
+/** Reads what is still to connect while no agent did anything for this person yet. A failed read keeps what Unfold knew. */
+export async function readOwnFirstStep() {
+  const { acts, hasTasks, starts } = guideContext();
+  const { epoch } = state;
+  if (!acts) return;
+  await nowRead();
+  if (state.epoch !== epoch || !nothingYet(state.latestNow)) return;
+  const step = await readFirstStep({ read: api, hasTasks, mayStart: starts }).catch(() => view.firstStep);
+  if (state.epoch === epoch) view.firstStep = step;
 }
 
 /** Reads what only an answer needs: the spend of a week and whether the person gets messages. A failed read leaves its sentence out. */
@@ -67,7 +89,7 @@ export async function readForAnswers() {
 }
 
 function draw() {
-  if (!isOpen()) return;
+  if (!isOpen() || (view.settling && !view.typed.trim())) return;
   const body = document.getElementById('help-body');
   const { html, guides } = helpBody({ typed: view.typed, path: here(), asked: view.asked, open: view.unfolded, context: guideContext(), facts: currentFacts(), on: onPage });
   view.guides = guides;
@@ -115,7 +137,10 @@ export function openHelp({ from = 'button', guide = null, opener = null } = {}) 
   box.hidden = false;
   showExpanded(true);
   track('help.opened', { from });
-  draw();
+  view.settling = !view.firstStep && (!state.latestNow || nothingYet(state.latestNow));
+  const settle = () => { view.settling = false; draw(); };
+  readOwnFirstStep().then(settle);
+  if (view.settling) setTimeout(settle, firstStepWaitMs); else draw();
   const start = matchMedia(narrow).matches ? box : document.getElementById('help-search');
   start.focus({ preventScroll: true });
   refreshCounts().catch(() => {});
@@ -215,6 +240,12 @@ export function startHelp() {
   if (['work', 'proposed', 'session'].includes(state.view)) offerHelp('new');
 }
 
+async function copyRequest() {
+  const request = connectRequest(`${location.origin}${location.pathname}#projects/new`);
+  try { await navigator.clipboard.writeText(request); notify('Copied. Send it to an administrator.'); }
+  catch { notify(`Unfold could not copy it. Send this: ${request}`, true); }
+}
+
 function closeOnEscape(event) {
   if (event.key !== 'Escape' || !isOpen() || document.querySelector('dialog[open]')) return false;
   if (!panel().contains(document.activeElement) && document.activeElement !== document.body) return false;
@@ -233,6 +264,7 @@ export default {
     },
     'help-close': () => closeHelp(),
     'help-press': press,
+    'help-copy-request': copyRequest,
     'help-ask': control => { closeHelp({ refocus: false }); return openReport({ kind: 'idea', happened: `I looked in Help for “${control.dataset.typed}” and found no answer.` }); },
     'help-offer-take': () => openHelp({ from: view.offered }),
     'help-offer-close': () => { keepOfferMemory(afterClosed(readOfferMemory())); withdrawOffer(); },

@@ -4,7 +4,7 @@ import { openPage } from '../core/navigation.js';
 import { onCountsChange } from '../core/counts.js';
 import { guidesMarkup, guidesPageMarkup } from '../help.js';
 import { shell } from '../shell.js';
-import { currentFacts, readForAnswers, readOwnTasks } from './help.js';
+import { currentFacts, readForAnswers, readOwnFirstStep, readOwnTasks } from './help.js';
 import { guideContext } from './walk.js';
 
 const view = { typed: '', open: '' };
@@ -31,7 +31,7 @@ async function openPageAt(id) {
   Object.assign(view, { typed: '', open: id });
   await openPage('guides');
   if (id) document.getElementById(`how-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  await Promise.all([readForAnswers(), readOwnTasks()]);
+  await Promise.all([readForAnswers(), readOwnTasks(), readOwnFirstStep()]);
   drawBody();
 }
 

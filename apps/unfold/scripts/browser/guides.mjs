@@ -2,7 +2,7 @@ import { guidesFor } from '../../public/core/guides.js';
 
 const demoOperator = { demo: true, admin: true, acts: true, starts: true, hasTasks: true, tracker: '', handOver: 'button' };
 
-/** Help: the panel beside a page with that page's own questions, a search in English and Dutch, a question without an answer that becomes a report, an answer that presses the button on the page, the person's own tasks to start with, the page with every question, every step of every walk finding what it points at in the demo and keeping it clear of the panel, the walk surviving a reload and closing with Escape, the practice round caught and not caught, on a phone too, and the one offer to somebody whose first page is a Work Item. */
+/** Help: the panel beside a page with that page's own questions, a search in English and Dutch, a question without an answer that becomes a report, an answer that presses the button on the page, the person's own tasks to start with, the step that is left while no agent did anything yet, the page with every question, every step of every walk finding what it points at in the demo and keeping it clear of the panel, the walk surviving a reload and closing with Escape, the practice round caught and not caught, on a phone too, and the one offer to somebody whose first page is a Work Item. */
 export async function run({ page, app, assert, screenshot }) {
   const url = hash => `http://127.0.0.1:${app.server.address().port}/#${hash}`;
   const help = page.locator('#help');
@@ -88,6 +88,25 @@ export async function run({ page, app, assert, screenshot }) {
   await suited.click();
   await help.waitFor({ state: 'hidden' });
   assert.match(await page.evaluate(() => location.hash), /^#tasks\?source=.+&task=.+/, 'a suggested task opens on the Tasks page');
+
+  const project = { id: 'cp-000000000001', name: 'Bakery', isDefault: false, targets: ['shop'], team: 'web', updatedAt: '2026-12-25T00:00:00Z' };
+  const answers = {
+    '/api/ploeg/now': { demo: false, teams: ['web'], waiting: [], active: [], refused: [], running: [], recent: [], truncatedStates: [], errors: {}, fetchedAt: new Date().toISOString() },
+    '/api/client-projects': { tenants: [{ tenant: 'default', visible: false, mayEdit: true, projects: [project] }] },
+    [`/api/client-projects/${project.id}`]: { project, mayEdit: true, started: 0 },
+    [`/api/client-projects/${project.id}/links`]: { manage: true, unread: false, team: null, lists: [], repositories: [{ key: 'shop', name: 'acme/shop', state: 'review', reason: '', pullRequestUrl: 'https://forge.example.invalid/acme/shop/pulls/1' }] },
+  };
+  const isAnswered = address => Object.hasOwn(answers, address.pathname);
+  await page.route(isAnswered, route => route.fulfill({ json: answers[new URL(route.request().url()).pathname] }));
+  await goTo('now');
+  await page.reload();
+  await page.locator('.boot-curtain').waitFor({ state: 'detached' });
+  await helpButton.click();
+  await help.locator('#help-connect[open]').getByRole('link', { name: 'Open the project: Review and merge the guide', exact: true }).waitFor();
+  await screenshot('help-first-step');
+  await page.unroute(isAnswered);
+  await page.keyboard.press('Escape');
+  await page.reload();
 
   await goTo('guides');
   await page.getByRole('heading', { level: 1, name: 'Help', exact: true }).waitFor();

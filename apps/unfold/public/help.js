@@ -1,10 +1,12 @@
 import { escape, safeUrl } from './core/dom.js';
 import { icon } from './core/icons.js';
-import { button } from './core/ui.js';
+import { button, skeleton } from './core/ui.js';
 import { money, plural } from './core/format.js';
 import { answerText, findGuide, guideTitle, guidesFor, richText } from './core/guides.js';
+import { nothingYet } from './core/first-steps.js';
 import { listReason, waitingGroup } from './core/reasons.js';
 import { sortOut } from './core/snoozes.js';
+import { trackerOr } from './core/tracker-registry.js';
 import { taskStandings } from './handoff.js';
 import { refusalSentence, refusedTasks } from './now.js';
 import { firstTaskWhy, firstTasks, startQueue } from './start.js';
@@ -29,8 +31,10 @@ const shownResults = 6;
  * @property {'down' | 'degraded' | null} signal Whether new work can start, as Status says it.
  * @property {{ id: string, title: string, situation: string, entry: object } | null} item
  * @property {{ usd: number | null, runs: number } | null} week What the agents spent in the last seven days.
- * @property {{ judged: number, tasks: { id: string, title: string, detail: string, href: string }[] } | null} first The person's own tasks that suit a first hand-over, out of the `judged` ones agents can take.
+ * @property {{ judged: number, unread: number, tasks: { id: string, title: string, detail: string, href: string, assign: { label: string, href: string } | null }[] } | null} first The person's own tasks that suit a first hand-over, out of the `judged` ones agents can take; of `unread` more only the title is known.
  * @property {{ on: boolean } | null} messages Whether Unfold sends this person any message.
+ * @property {{ list: string, member: string }[]} accounts Which account to assign a task to, per List.
+ * @property {import('./core/first-steps.js').FirstStep | null} firstStep What is still to do before agents can work.
  */
 
 const situations = { questions: 'question', stopped: 'stopped', reviews: 'review', proposed: 'proposed', working: 'working', queued: 'queued' };
@@ -53,8 +57,13 @@ function suited(startTasks, now) {
   const read = [...startTasks?.lists ?? []].filter(([, list]) => !list.error);
   if (!read.length) return null;
   const queue = startQueue(read.map(([sourceId, { tasks }]) => ({ sourceId, tasks })), taskStandings(now), [], { sources: startTasks.sources, connections: startTasks.connections, refused: refusedTasks(now) });
-  const { judged, tasks } = firstTasks(queue);
-  return { judged, tasks: tasks.map(entry => ({ id: `${entry.sourceId}-${entry.task.id}`, title: entry.task.title || String(entry.task.id), detail: firstTaskWhy(entry), href: `#tasks?${new URLSearchParams({ source: entry.sourceId, task: String(entry.task.id) })}` })) };
+  const { judged, tasks, unread } = firstTasks(queue);
+  const inTracker = ({ sourceId, task }) => {
+    const source = startTasks.sources.find(({ id }) => id === sourceId);
+    const href = source.held && safeUrl(task.url);
+    return href ? { label: `Assign in ${trackerOr(source.provider, 'the tracker')}`, href } : null;
+  };
+  return { judged, unread, tasks: tasks.map(entry => ({ id: `${entry.sourceId}-${entry.task.id}`, title: entry.task.title || String(entry.task.id), detail: firstTaskWhy(entry), href: `#tasks?${new URLSearchParams({ source: entry.sourceId, task: String(entry.task.id) })}`, assign: inTracker(entry) })) };
 }
 
 /**
@@ -68,9 +77,11 @@ function suited(startTasks, now) {
  * @param {object | null} [input.summary] A `GET /api/ploeg/summary?window=7d` response.
  * @param {{ sources: object[], lists: Map<string, { tasks: object[], error?: string }>, connections: object | null } | null} [input.startTasks] The open tasks of the connections agents take tasks from.
  * @param {object | null} [input.notifications] A `GET /api/me/notifications` response.
+ * @param {{ list: string, member: string }[]} [input.accounts]
+ * @param {import('./core/first-steps.js').FirstStep | null} [input.firstStep]
  * @returns {HelpFacts}
  */
-export function helpFacts({ now, snoozes, path = '', detail = null, signal = null, summary = null, notifications = null, startTasks = null }) {
+export function helpFacts({ now, snoozes, path = '', detail = null, signal = null, summary = null, notifications = null, startTasks = null, accounts = [], firstStep = null }) {
   const data = sortOut(now, snoozes).data;
   const rows = name => Array.isArray(data?.[name]) ? data[name] : [];
   const waiting = rows('waiting');
@@ -90,6 +101,7 @@ export function helpFacts({ now, snoozes, path = '', detail = null, signal = nul
     week: summary && !summary.demo ? { usd: typeof spent === 'number' ? spent : null, runs: (summary.totals?.runs?.finished ?? 0) + (summary.totals?.runs?.failed ?? 0) } : null,
     first: suited(startTasks, now),
     messages: notifications?.enabled ? { on: (notifications.preferences?.channels ?? []).length > 0 } : null,
+    accounts, firstStep: nothingYet(now) ? firstStep : null,
   };
 }
 
@@ -118,6 +130,11 @@ const perPage = {
   work: ['stopped', 'review', 'follow'],
 };
 
+const beforeAnyWork = ['connect', 'live-code', 'costs'];
+const beforeFirstTask = ['give-task', 'start-work', 'live-code'];
+const connecting = /^settings\/connect/;
+const ownTools = ['settings', 'sessions', 'session'];
+
 const urgent = facts => [
   facts.questions.length && 'answer',
   facts.reviews.length && 'review',
@@ -126,17 +143,26 @@ const urgent = facts => [
   facts.proposed.length && 'proposals',
 ].filter(Boolean);
 
+function likely(path, facts) {
+  const page = path.split('/')[0];
+  if (facts.item) return { about: 'About this Work Item', ids: perSituation[facts.item.situation] };
+  if (facts.firstStep && !ownTools.includes(page)) return { about: 'For you now', ids: facts.firstStep.stage === 'task' ? beforeFirstTask : beforeAnyWork };
+  if (connecting.test(path)) return { about: 'On this page', ids: beforeAnyWork };
+  if (Object.hasOwn(perPage, page)) return { about: 'On this page', ids: perPage[page] };
+  const moving = facts.working.length || facts.queued.length;
+  return { about: 'For you now', ids: [...urgent(facts), ...(moving ? ['follow', facts.messages?.on ? 'costs' : 'notify'] : []), 'start-work', 'give-task', 'follow'] };
+}
+
 /**
- * The questions a person most likely has on this page, most likely first: about the Work Item on screen, about the page,
- * or on any other page about what waits for them. `asked` is a question the person already chose; it goes first.
+ * The questions a person most likely has on this page, most likely first: about the Work Item on screen, about the first
+ * step while nothing can start yet, about the page, or on any other page about what waits for them. `asked` is a question
+ * the person already chose; it goes first.
  * @param {string} path
  * @param {HelpFacts} facts
  * @param {import('./core/guides.js').GuideContext} context
  */
 export function suggestGuides(path, facts, context, asked = null) {
-  const page = path.split('/')[0];
-  const ids = facts.item ? perSituation[facts.item.situation] : perPage[page] ?? [...urgent(facts), 'start-work', 'give-task', 'follow'];
-  return [...new Set([asked, ...ids, 'follow', 'costs', 'report'])].map(id => findGuide(id, context)).filter(Boolean).slice(0, shownSuggestions);
+  return [...new Set([asked, ...likely(path, facts).ids, 'follow', 'costs', 'report'])].map(id => findGuide(id, context)).filter(Boolean).slice(0, shownSuggestions);
 }
 
 const smallWords = new Set('how do i can we the a an to my our of in on for with is are it and me what where when why does hoe kan ik je we de het een om te mijn ons onze van op voor met is zijn en er wat waar wanneer waarom doe moet iets'.split(' '));
@@ -185,19 +211,28 @@ function listed(entries, facts, { row, none, all = '#now', about = '', onItem = 
   return { count: entries.length, rows: entries.slice(0, shownRows).map(entry => ({ id: String(entry.id ?? entry.externalId), title: titleOf(entry), ...row(entry) })), more: more > 0 ? { label: `${more} more`, href: all } : null };
 }
 
+const boldList = names => new Intl.ListFormat('en').format(names.map(name => `**${name}**`));
+
+/** Which account to assign a task to, in one sentence per account. */
+function whoToAssign(accounts) {
+  const members = [...new Set(accounts.map(({ member }) => member))];
+  return members.map(member => `In ${boldList([...new Set(accounts.filter(entry => entry.member === member).map(({ list }) => list))])} that account is **${member}**.`).join(' ');
+}
+
 const answers = {
-  'give-task': ({ first }) => {
-    const all = { label: 'Open Tasks', href: '#tasks' };
-    if (first?.tasks.length) return { note: 'Good ones to start with:', rows: first.tasks.map((task, index) => ({ id: task.id, title: task.title, detail: task.detail, actions: [{ label: 'Open', href: task.href, primary: index === 0 }] })) };
-    const unclear = first?.judged === 1 ? 'The task agents can take does not say when it is done.' : first?.judged ? `None of the ${first.judged} tasks agents can take says when it is done.` : '';
-    return { note: unclear && `${unclear} Add that to a small one first: agents get nothing but the text of the task.`, actions: [{ ...all, primary: true }] };
+  'give-task': ({ first, accounts }) => {
+    const account = whoToAssign(accounts);
+    const readsTasks = first || !accounts.length;
+    if (first?.tasks.length) return { note: `${account} Good ones to start with:`.trim(), rows: first.tasks.map((task, index) => ({ id: task.id, title: task.title, detail: task.detail, actions: [task.assign ? { ...task.assign, external: true, primary: index === 0 } : { label: 'Open', href: task.href, primary: index === 0 }] })) };
+    const unclear = !first?.judged ? '' : first.unread ? `None of the first ${first.judged} tasks says when it is done.` : first.judged === 1 ? 'The task agents can take does not say when it is done.' : `None of the ${first.judged} tasks agents can take says when it is done.`;
+    return { note: `${account}${unclear && ` ${unclear} Add that to a small one first: agents get nothing but the text of the task.`}`.trim(), actions: readsTasks ? [{ label: 'Open Tasks', href: '#tasks', primary: true }] : [] };
   },
   'start-work': () => ({ actions: [{ label: 'Start work', icon: 'plus', action: 'start-work', primary: true }] }),
-  follow: facts => listed(facts.working, facts, {
+  follow: facts => listed([...facts.working, ...facts.queued], facts, {
     about: 'working',
-    none: 'No agent is working now.',
-    all: '#work?lane=leased',
-    row: entry => ({ detail: entry.run?.role ? `The ${entry.run.role} is working on it.` : 'An agent is working on it.', actions: [{ label: 'Open', href: pageOf(entry) }] }),
+    none: 'No agent is working now and no task is waiting.',
+    all: facts.working.length ? '#work?lane=leased' : '#work?lane=queued',
+    row: entry => ({ detail: entry.state === 'queued' ? 'It waits for an agent.' : entry.run?.role ? `The ${entry.run.role} is working on it.` : 'An agent is working on it.', actions: [{ label: 'Open', href: pageOf(entry) }] }),
     onItem: entry => ({ note: entry.run?.role ? `The ${entry.run.role} is working on this now.` : 'An agent is working on this now.', actions: [{ label: 'Show the steps', press: '#work-rounds' }] }),
   }),
   answer: facts => listed(facts.questions, facts, {
@@ -256,7 +291,14 @@ const answers = {
   notify: facts => facts.messages?.on
     ? { note: 'You already get messages.', actions: [{ label: 'Change them', href: '#settings/notifications' }] }
     : { note: facts.messages ? 'You get no messages now.' : '', actions: [{ label: 'Choose your messages', icon: 'bell', href: '#settings/notifications', primary: true }] },
-  connect: () => ({ actions: [{ label: 'Make a project', icon: 'plus', href: '#projects/new', primary: true }] }),
+  connect: ({ firstStep }) => {
+    const make = { label: 'Make a project', icon: 'plus', href: '#projects/new', primary: true };
+    if (firstStep?.stage === 'project') return { note: `Next for ${firstStep.name}:`, rows: [{ id: firstStep.id, title: firstStep.title, detail: firstStep.text, actions: [{ label: 'Open the project', href: `#projects/${encodeURIComponent(firstStep.id)}`, primary: true }] }] };
+    if (firstStep?.stage !== 'connect') return { actions: [make] };
+    if (firstStep.offered) return { note: 'Your code is connected, and no project uses it yet.', actions: [make] };
+    if (!firstStep.manage) return { note: 'Nothing is connected yet. An administrator does that once. This message tells them where.', actions: [{ label: 'Copy the message', icon: 'copy', action: 'help-copy-request', primary: true }] };
+    return { note: 'Nothing is connected yet. Start with your code.', actions: [make] };
+  },
   editor: () => ({ actions: [{ label: 'VS Code', href: '#settings/editors' }, { label: 'Claude Code', href: '#settings/agent-sessions' }] }),
 };
 
@@ -311,9 +353,9 @@ function missedMarkup(typed) {
   return `<div class="help-missed"><p>There is no answer for “${escape(smaller(typed.trim(), 80))}” yet.</p>${button({ label: 'Ask for it', icon: 'flag', size: 'sm', action: 'help-ask', data: { typed: smaller(typed.trim(), 200) }, id: 'help-ask' })}</div>`;
 }
 
-/** The frame of the Help panel. Its answers are drawn into `#help-body` with {@link helpBody}, so the search field keeps what is typed. */
+/** The frame of the Help panel. Its answers are drawn into `#help-body` with {@link helpBody}, so the search field keeps what is typed; until then it shows that they are on their way. */
 export function helpPanelMarkup() {
-  return `<header class="help-head"><h2 class="help-title" id="help-title">Help</h2>${button({ icon: 'x', variant: 'ghost', size: 'sm', action: 'help-close', id: 'help-close', ariaLabel: 'Close Help', title: 'Close Help' })}</header>${searchField('help-search', '')}<div id="help-body" class="help-body" aria-live="polite"></div><footer class="help-foot">${button({ label: 'All questions', icon: 'list', variant: 'ghost', size: 'sm', href: '#guides', id: 'help-all' })}${button({ label: 'Practice', icon: 'play', variant: 'ghost', size: 'sm', href: '#practice', id: 'help-practice' })}${button({ label: 'Report', icon: 'flag', variant: 'ghost', size: 'sm', action: 'report-open', id: 'help-report', ariaLabel: 'Report a problem' })}</footer>`;
+  return `<header class="help-head"><h2 class="help-title" id="help-title">Help</h2>${button({ icon: 'x', variant: 'ghost', size: 'sm', action: 'help-close', id: 'help-close', ariaLabel: 'Close Help', title: 'Close Help' })}</header>${searchField('help-search', '')}<div id="help-body" class="help-body" aria-live="polite">${skeleton({ rows: 3 })}</div><footer class="help-foot">${button({ label: 'All questions', icon: 'list', variant: 'ghost', size: 'sm', href: '#guides', id: 'help-all' })}${button({ label: 'Practice', icon: 'play', variant: 'ghost', size: 'sm', href: '#practice', id: 'help-practice' })}${button({ label: 'Report', icon: 'flag', variant: 'ghost', size: 'sm', action: 'report-open', id: 'help-report', ariaLabel: 'Report a problem' })}</footer>`;
 }
 
 /**
@@ -327,7 +369,7 @@ export function helpBody({ typed, path, asked = null, open, context, facts, on }
   if (searching && !guides.length) return { html: missedMarkup(typed), guides: [] };
   const chosen = open === null ? guides[0]?.id : open;
   const entries = guides.map(guide => guideEntry(guide, { context, facts, on, open: guide.id === chosen, spot: 'help' })).join('');
-  return { html: `<p class="overline">${searching ? 'Answers' : facts.item ? 'About this Work Item' : Object.hasOwn(perPage, path.split('/')[0]) ? 'On this page' : 'For you now'}</p><div class="help-list">${entries}</div>`, guides: guides.map(guide => guide.id) };
+  return { html: `<p class="overline">${searching ? 'Answers' : likely(path, facts).about}</p><div class="help-list">${entries}</div>`, guides: guides.map(guide => guide.id) };
 }
 
 /** The search field of the Help page. Its answers are drawn into `#guides-body` with {@link guidesMarkup}. */
