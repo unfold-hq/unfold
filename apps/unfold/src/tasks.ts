@@ -426,3 +426,12 @@ export async function commentOnIssue(source: TaskSourceConfig, project: string, 
   const target = reportProject(source, project);
   await filing(source).comment(source, target, issue, body, call(source));
 }
+
+/** Whether a closed issue of `source`'s tracker can be opened again from Unfold. */
+export function canReopenIssue(source: TaskSourceConfig): boolean { return Boolean(filing(source).reopen); }
+
+/** Opens a closed issue again, on a tracker that can. */
+export async function reopenIssue(source: TaskSourceConfig, project: string, issue: FiledIssue): Promise<void> {
+  const target = reportProject(source, project);
+  await filing(source).reopen?.(source, target, issue, call(source));
+}

@@ -207,7 +207,7 @@ test('something missing is filed under its own heading without a second expectat
   const list = async (as: string) => (await (await fetch(`${app.url}/api/reports`, { headers: { cookie: as, 'x-unfold-request': '1' } })).json()).reports;
   const mine = await list(cookie);
   assert.deepEqual(mine.map((entry: { title: string; status: string }) => [entry.title, entry.status]), [['Second', 'kept'], ['Idea for Runs: filter by repository', 'kept']]);
-  assert.deepEqual(Object.keys(mine[0]).sort(), ['closed', 'comments', 'createdAt', 'here', 'id', 'joined', 'others', 'route', 'screenshot', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
+  assert.deepEqual(Object.keys(mine[0]).sort(), ['closed', 'comments', 'createdAt', 'here', 'id', 'joined', 'others', 'reopens', 'route', 'screenshot', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
   assert.deepEqual({ stage: mine[0].stage, words: mine[0].words }, { stage: 'kept', words: 'Waits for an answer' });
   assert.deepEqual(await list(viewer.cookie), [], 'another person never sees these');
 });
@@ -408,6 +408,53 @@ test('a filed report follows its issue: the team’s comment, the merged fix and
   assert.equal((await fetch(`${app.url}/api/reports/seen`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1' } })).status, 200);
   const looked = await reportsOf(app.url, cookie);
   assert.deepEqual({ unread: looked.reports[0].unread, updates: looked.updates }, { unread: false, updates: 0 });
+});
+
+test('a reporter reads their own replies under their name, and says that a closed issue is not fixed, which opens it again', async t => {
+  const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+  const timeline: Record<string, unknown>[] = [
+    { id: 1, type: 'pull_ref', ref_issue: { number: 351, html_url: 'https://forgejo.test/acme/unfold/pulls/351' }, created_at: at(-20) },
+    { id: 2, type: 'close', created_at: at(-10) },
+  ];
+  let open = false;
+  let refuses = true;
+  const forgejo = await tracker(filedForgejo(call => {
+    if (call.path === '/api/v1/repos/acme/unfold/issues/252' && call.method === 'PATCH') {
+      if (JSON.parse(call.body.toString()).state !== 'open') return undefined;
+      if (refuses) return { status: 403, body: { message: 'no' } };
+      open = true;
+      timeline.push({ id: 10 + timeline.length, type: 'reopen', created_at: at(0) });
+      return { status: 201, body: { number: 252 } };
+    }
+    if (call.path === '/api/v1/repos/acme/unfold/issues/252') return { status: 200, body: { number: 252, state: open ? 'open' : 'closed', closed_at: open ? null : at(-10), labels: [], assignees: [] } };
+    if (call.path.startsWith('/api/v1/repos/acme/unfold/issues/252/timeline')) return { status: 200, body: timeline };
+    if (call.path === '/api/v1/repos/acme/unfold/issues/252/comments') {
+      timeline.push({ id: 10 + timeline.length, type: 'comment', body: JSON.parse(call.body.toString()).body, user: { login: 'unfold-reports' }, created_at: at(0) });
+      return { status: 201, body: { id: 77 } };
+    }
+    if (call.path === '/api/v1/repos/acme/unfold/pulls/351') return { status: 200, body: { number: 351, html_url: 'https://forgejo.test/acme/unfold/pulls/351', merged: true, merged_at: at(-10) } };
+    return undefined;
+  }));
+  t.after(() => forgejo.close());
+  const app = await application('live', config => { config.taskSources = [forgejoSource(forgejo.url)]; config.reports = { source: forgejoSource(forgejo.url), project: 'acme/unfold' }; });
+  t.after(() => app.close());
+  const { cookie, user } = await login(app.url);
+  const filed = await post(app.url, cookie, report());
+  const reply = async (body: object) => (await (await fetch(`${app.url}/api/reports/${filed.body.id}/replies`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()).report;
+
+  const fixed = (await reportsOf(app.url, cookie)).reports[0];
+  assert.deepEqual([fixed.stage, fixed.closed, fixed.reopens], ['fixed', true, true]);
+
+  const thanked = await reply({ text: 'Thanks, 1 < 2 & fast' });
+  assert.deepEqual([thanked.stage, thanked.closed], ['fixed', true], 'a reply alone leaves a closed issue closed');
+  assert.deepEqual(thanked.comments.map(({ author, text, mine }: { author: string; text: string; mine: boolean }) => ({ author, text, mine })), [{ author: user.name, text: 'Thanks, 1 < 2 & fast', mine: true }], 'as typed, without the line and the escapes the tracker got');
+
+  assert.equal((await reply({ text: 'Not for me', reopen: true })).closed, true, 'a tracker that refuses keeps the comment and stays closed');
+
+  refuses = false;
+  const again = await reply({ text: 'Still nothing happens', reopen: true });
+  assert.deepEqual([again.stage, again.closed, again.reopens, again.fix], ['got-it', false, false, undefined], 'open again, and the fix from before no longer counts');
+  assert.equal(again.comments.at(-1).text, 'Still nothing happens');
 });
 
 test('the reporter adds details from Unfold as a comment under their name; nobody else can', async t => {

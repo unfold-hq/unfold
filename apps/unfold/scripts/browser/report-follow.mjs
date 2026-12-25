@@ -8,7 +8,7 @@ export async function run({ page, app, assert, screenshot }) {
   const posted = [];
   const fixed = {
     id: '6f0c1c1e-0000-4000-8000-000000000001', title: 'Approve does nothing on the delivery gate', status: 'filed', url: 'https://forgejo.test/acme/unfold/issues/252', createdAt: iso(-2880),
-    stage: 'shipped', words: 'Fixed in 0.4.0-rc.75', unread: true, others: 2, joined: false,
+    stage: 'shipped', words: 'Fixed in 0.4.0-rc.75', unread: true, others: 2, joined: false, closed: true, reopens: true, route: '#work',
     fix: { number: '351', url: 'https://forgejo.test/acme/unfold/pulls/351', merged: true }, release: { tag: '0.4.0-rc.75', url: 'https://forgejo.test/acme/unfold/releases/tag/unfold-v0.4.0-rc.75', live: true },
     comments: [{ author: 'ryangr0', text: 'Found it: the gate ignored a second click while the first was saving. Fixed in #351.', at: iso(-600), mine: false }],
   };
@@ -27,8 +27,10 @@ export async function run({ page, app, assert, screenshot }) {
   await page.route('**/api/reports/seen', route => { seen = true; return route.fulfill({ json: { updates: 0 } }); });
   await page.route('**/api/reports/similar?*', route => route.fulfill({ json: { reports: /approve/i.test(new URL(route.request().url()).searchParams.get('q') ?? '') ? [{ id: fixed.id, title: fixed.title, words: 'Got it', people: 3, mine: false }] : [] } }));
   await page.route('**/api/reports/*/replies', async route => {
-    replies.push(route.request().postDataJSON());
-    return route.fulfill({ status: 201, json: { report: { ...asked, unread: false, stage: 'looking', words: 'Looking into it', comments: [...asked.comments, { author: 'unfold-reports', text: 'Chrome, and yes, also when paused.', at: iso(0), mine: true }] } } });
+    const reply = route.request().postDataJSON();
+    replies.push(reply);
+    if (reply.reopen) return route.fulfill({ status: 201, json: { report: { ...fixed, unread: false, stage: 'looking', words: 'Looking into it', closed: false, reopens: false, fix: undefined, release: undefined, comments: [...fixed.comments, { author: 'Demo operator', text: reply.text, at: iso(0), mine: true }] } } });
+    return route.fulfill({ status: 201, json: { report: { ...asked, unread: false, stage: 'looking', words: 'Looking into it', comments: [...asked.comments, { author: 'Demo operator', text: 'Chrome, and yes, also when paused.', at: iso(0), mine: true }] } } });
   });
 
   await page.goto(`${base}/#now`);
@@ -66,6 +68,17 @@ export async function run({ page, app, assert, screenshot }) {
   await mine.getByText('Looking into it').waitFor();
   assert.deepEqual(replies, [{ text: 'Chrome, and yes, also when paused.' }]);
   assert.match(await mine.locator('.report-follow').nth(1).textContent(), /You · /);
+
+  assert.equal(await first.getByRole('link', { name: 'Open the page' }).getAttribute('href'), '#work', 'a fix that runs can be compared with the page');
+  await first.getByText('Not fixed for you?').click();
+  await first.getByText('Opens the issue again, with your words under your name.').waitFor();
+  await first.locator('textarea').fill('The second click still does nothing.');
+  assert(await first.getByRole('button', { name: 'Send and open again' }).locator('.button-label').evaluate(label => label.scrollWidth <= label.clientWidth + 1), 'the button shows its whole label');
+  await first.getByRole('button', { name: 'Send and open again' }).click();
+  await first.getByText('Looking into it').waitFor();
+  assert.deepEqual(replies.at(-1), { text: 'The second click still does nothing.', reopen: true });
+  assert.equal(await first.getByText('Not fixed for you?').count(), 0, 'the issue is open again');
+  await screenshot('report-follow-open-again');
 
   await mine.getByRole('button', { name: 'Report a new problem' }).click();
   const dialog = page.getByRole('dialog', { name: 'Report a problem' });

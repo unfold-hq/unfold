@@ -54,7 +54,7 @@ export const githubIssues: IssueFiling = {
       const author = String(record(entry.user ?? entry.actor ?? {}).login ?? '');
       return { id: String(entry.id ?? ''), author, text: plainComment(entry.body, 'markdown'), at: when(entry.created_at)!, mine: Boolean(login) && author === login };
     }).filter(comment => comment.text);
-    const fix = events.filter(entry => entry.event === 'cross-referenced').map(entry => pullRequestIn(target, entry)).filter((entry): entry is IssueFix => Boolean(entry)).at(-1);
+    const fix = events.slice(events.findLastIndex(entry => entry.event === 'reopened') + 1).filter(entry => entry.event === 'cross-referenced').map(entry => pullRequestIn(target, entry)).filter((entry): entry is IssueFix => Boolean(entry)).at(-1);
     const release = fix?.mergedAt ? await releaseAfter(call, `/repos/${target}/releases?per_page=50`, fix.mergedAt, version).catch(() => undefined) : undefined;
     const labels = (Array.isArray(value.labels) ? value.labels : []).map(label => String(record(label).name ?? '')).filter(Boolean);
     const assignees = Array.isArray(value.assignees) ? value.assignees : [];
@@ -62,6 +62,9 @@ export const githubIssues: IssueFiling = {
   },
   async comment(_source, target, issue, body, call) {
     await call('POST', `/repos/${target}/issues/${issue.number}/comments`, { body });
+  },
+  async reopen(_source, target, issue, call) {
+    await call('PATCH', `/repos/${target}/issues/${issue.number}`, { state: 'open' });
   },
 };
 

@@ -11,7 +11,7 @@ import { JobQueue } from './jobs/queue.ts';
 import { JobWorker, type JobOutcome } from './jobs/worker.ts';
 import { appCredentialFields, taskProvider } from './task-providers/index.ts';
 import { hasCredential } from './task-providers/shared.ts';
-import { apiRoot, attachToIssue, canAttachToIssue, canUpdateIssueBody, commentOnIssue, createIssue, describeIssueTarget, filesIssues, issueBodyFormat, issueProviderLabels, issueProviderNames, readIssueState, reportTargetProject, sourceApp, TaskError, updateIssueBody, type IssueComment, type IssueFile, type IssueState } from './tasks.ts';
+import { apiRoot, attachToIssue, canAttachToIssue, canReopenIssue, canUpdateIssueBody, commentOnIssue, createIssue, describeIssueTarget, filesIssues, issueBodyFormat, issueProviderLabels, issueProviderNames, readIssueState, reopenIssue, reportTargetProject, sourceApp, TaskError, updateIssueBody, type IssueComment, type IssueFile, type IssueState } from './tasks.ts';
 
 export { ReportError } from './report-error.ts';
 
@@ -64,8 +64,8 @@ export type ReportSummary = {
   route?: string; screenshot: boolean;
   /** Whether the report is answered in Unfold itself, because no tracker holds it. */
   here: boolean;
-  /** Whether someone closed it, and the Work Item it became. */
-  closed: boolean; work?: DeskReport['work'];
+  /** Whether someone closed it, whether the person can open the issue again with a reply, and the Work Item it became. */
+  closed: boolean; reopens: boolean; work?: DeskReport['work'];
 };
 /** One report in full, for the person who reported it, an administrator, and the AI client either of them hands it to. `screenshot` is the marked-up PNG in base64, or null when none was attached or it was deleted after 90 days. */
 export type ReportDetail = {
@@ -368,6 +368,8 @@ export function reportProgress(report: StoredReport, state?: IssueState): Report
   return progress('got-it', 'Got it');
 }
 
+/** The stages in which a closed issue says that the problem is gone, so the person who reported it may say it is not. */
+const endedStages: ReadonlySet<ReportStage> = new Set(['shipped', 'fixed', 'closed']);
 const addedFromUnfold = /^(.{1,200}?) adds, from Unfold:\s*/;
 
 /** A tracker comment as its reader sees it: a reply Unfold posted reads under the name of the person who wrote it, without the line that told the tracker so. */
@@ -483,6 +485,7 @@ export class ReportService {
     const comments = kept
       ? kept.notes.map(note => ({ author: note.author, text: note.text, at: note.at, mine: note.userId === report.userId }))
       : (state?.comments ?? []).filter(comment => !(comment.mine && /^Someone else hit this too/.test(comment.text))).map(comment => commentFor(user, comment));
+    const source = this.source();
     return {
       id: report.id, title: report.title, status: report.status, ...(filed ? { url: report.url } : {}), createdAt: report.createdAt,
       stage: progress.stage, words: progress.words, unread,
@@ -491,7 +494,8 @@ export class ReportService {
       ...(state?.release ? { release: { tag: releaseName(state.release.tag), url: state.release.url, live: state.release.live } } : {}),
       comments: comments.slice(-3),
       ...(route ? { route } : {}), screenshot: this.store.hasReportFile(report.id, 'screenshot.png'),
-      here: Boolean(kept), closed: kept ? Boolean(kept.desk.outcome) : state?.open === false, ...(work ? { work: reportWork(work) } : {}),
+      here: Boolean(kept), closed: kept ? Boolean(kept.desk.outcome) : state?.open === false,
+      reopens: !kept && state?.open === false && endedStages.has(progress.stage) && Boolean(source && canReopenIssue(source)), ...(work ? { work: reportWork(work) } : {}),
     };
   }
 
@@ -624,10 +628,11 @@ export class ReportService {
 
   /**
    * Posts what the reporter adds to their own filed report as a comment on its issue, under their name, and reads
-   * the issue again so the answer shows the comment. On a report no tracker took it stays in Unfold, and opens a
-   * closed one again.
+   * the issue again so the answer shows the comment. With `reopen` a closed issue opens again after the comment, on a
+   * tracker that can; one that refuses keeps the comment and stays closed. On a report no tracker took the reply stays
+   * in Unfold, and always opens a closed one again.
    */
-  async reply(user: User, id: string, raw: unknown): Promise<ReportSummary> {
+  async reply(user: User, id: string, raw: unknown, reopen = false): Promise<ReportSummary> {
     const report = reportId.test(id) ? this.store.report(id) : undefined;
     if (!report || report.userId !== user.id) throw new ReportError(404, 'report_unknown', 'This report is unknown.');
     if (keptInUnfold(report)) {
@@ -643,7 +648,11 @@ export class ReportService {
     const body = issueBodyFormat(source) === 'markdown'
       ? `**${markdownText(user.name)}** adds, from Unfold:\n\n${markdownText(value)}\n`
       : `<p><strong>${htmlText(user.name)}</strong> adds, from Unfold:</p>${value.split(/\n{2,}/).map(part => `<p>${htmlText(part).replace(/\n/g, '<br>')}</p>`).join('')}`;
-    await commentOnIssue(source, this.config.reports!.project, report.issue, body);
+    const { project } = this.config.reports!;
+    await commentOnIssue(source, project, report.issue, body);
+    if (reopen && this.store.reportFollow(id)?.state?.open === false) {
+      await reopenIssue(source, project, report.issue).catch(error => console.error(JSON.stringify({ level: 'warn', event: 'report.reopen_failed', report: id, message: String((error as Error)?.message ?? error).slice(0, 200) })));
+    }
     await this.follow(report, source);
     return this.summary(user, this.store.report(id)!);
   }
