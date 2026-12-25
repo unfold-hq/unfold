@@ -181,6 +181,11 @@ export async function run({ page, app, assert, screenshot }) {
   assert.match(await sheet.getByLabel('What should be done?').inputValue(), new RegExp(`^A button that continues this work in my own Claude Code\\.\\n\\nWhere:\\n- Page: ${pageTitle} \\(#work/${item}\\)\\n[\\s\\S]*marked-up-screenshot\\.png shows it`));
   assert.equal(await sheet.getByLabel('Title').inputValue(), `Missing on ${pageTitle}: A button that continues this work in my own Claude Code.`);
   await sheet.getByText('marked-up-screenshot.png', { exact: true }).waitFor();
+  const where = sheet.getByLabel('Repository');
+  await where.waitFor();
+  assert.equal(await where.inputValue(), '', 'a page of Unfold went to a repository nobody chose');
+  await sheet.getByText('You marked a page of Unfold itself. Choose the repository that holds its code.').waitFor();
+  assert.equal(await sheet.getByRole('button', { name: 'Start work', exact: true }).isDisabled(), true);
   await screenshot('report-start-work');
   await sheet.getByLabel('What should be done?').fill('');
   await page.keyboard.press('Escape');

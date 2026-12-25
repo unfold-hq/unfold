@@ -48,6 +48,7 @@ export async function run({ page, app, assert, screenshot }) {
   const brief = await start.locator('#start-work-brief').inputValue();
   assert.match(brief, /^A search box above this list\.\n\nSaid since:\n- Demo operator: Good idea\. An agent makes it\.\n\nWhere:\n- Page: #now\n- Marked: section “Waiting on you”\n- marked-up-screenshot\.png shows it/);
   await start.getByText('marked-up-screenshot.png', { exact: true }).waitFor();
+  await start.getByLabel('Repository').selectOption({ index: 1 });
   const files = [];
   await page.route('**/api/ploeg/work-items', route => route.fulfill({ status: 201, json: { workItem: { id: item, team: 'delivery', state: 'queued', shiftId: null, budgetUsd: 5, poolUsd: null, created: true, replayed: false } } }));
   await page.route(`**/api/ploeg/work-items/${item}/context?name=*`, route => { files.push(new URL(route.request().url()).searchParams.get('name')); return route.fulfill({ status: 201, json: { created: true, context: { name: 'marked-up-screenshot.png', addedAt: '2020-01-01T00:00:00Z' } } }); });

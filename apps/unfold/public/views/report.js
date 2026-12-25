@@ -685,7 +685,7 @@ async function workOn(form, control) {
   dropDraft();
   current = null;
   form.closest('dialog').close();
-  startWorkFrom({ title, brief, files, started: workItemId => { kept.append('startedWork', workItemId); return sendReport(kept).then(refreshReports); } });
+  startWorkFrom({ title, brief, files, ofUnfold: !report.picture, started: workItemId => { kept.append('startedWork', workItemId); return sendReport(kept).then(refreshReports); } });
 }
 
 function reportData(form, report, happened, found) {

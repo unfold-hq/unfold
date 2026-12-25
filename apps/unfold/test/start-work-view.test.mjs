@@ -28,6 +28,22 @@ test('the form shows what was picked, else what was used last, else the first', 
   assert.deepEqual(chosenWhere(null, draft()), { team: '', target: '' });
 });
 
+test('work on a page of Unfold itself goes to the repository with its code, or asks, and never to the first one there is', () => {
+  const about = draft({ brief: 'A button here', ofUnfold: true, project: '' });
+  assert.deepEqual(chosenWhere(options, about), { team: 'delivery', target: '' });
+  const html = startWorkFacts({ options, draft: about });
+  assert.match(html, /<option value="" selected disabled>Choose a repository<\/option>/);
+  assert.match(html, /You marked a page of Unfold itself\. Choose the repository that holds its code\./);
+  assert.doesNotMatch(html, /with its own AGENTS\.md/, 'nothing is promised about a repository nobody chose');
+
+  assert.equal(chosenWhere(options, { ...about, target: 'webshop' }).target, 'webshop');
+  assert.equal(chosenWhere(options, about, { target: 'webshop' }).target, 'webshop', 'the one used last for a page of Unfold');
+  const own = { ...options, targets: [...options.targets, { key: 'manifold', repository: 'example/manifold', baseBranch: 'main' }, { key: 'app', repository: 'Example/Unfold', baseBranch: 'main' }] };
+  assert.equal(chosenWhere(own, about).target, 'app');
+  assert.doesNotMatch(startWorkFacts({ options: own, draft: about }), /Choose a repository/);
+  assert.match(startWorkFacts({ options: { ...options, targets: [], message: 'No repository is ready.' }, draft: about }), /Nothing to start work in/);
+});
+
 test('a retry sends the same request id and an edit gets a new one', () => {
   let made = 0;
   const make = () => `unfold-start-${++made}`;
