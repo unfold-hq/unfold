@@ -132,6 +132,7 @@ import { JobQueue } from './jobs/queue.ts';
 import { JobWorker } from './jobs/worker.ts';
 import { jobsRoute } from './jobs/route.ts';
 import { loadChangelog, type Changelog } from './changelog.ts';
+import { requestUrl } from './request-url.ts';
 
 export const applicationVersion = (() => { try { return String(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); } catch { return 'unknown'; } })();
 let applicationChangelog: Changelog | null = null;
@@ -613,7 +614,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     for (const [name, value] of Object.entries(responseHeaders)) res.setHeader(name, value);
     try {
-      const url = new URL(req.url || '/', 'http://localhost');
+      const url = requestUrl(req);
       const path = url.pathname;
       const method = req.method || 'GET';
       if (path === '/healthz' || path === '/readyz') {
@@ -1743,7 +1744,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       const { status, code, message } = publicError(error, error instanceof TaskError || error instanceof PloegError || error instanceof CardArtError || error instanceof AssetError || error instanceof ThemeError);
       if (status >= 500 && !(error instanceof PloegContractIncompatible)) {
         console.error(JSON.stringify({ level: 'error', event: 'http.failed', message: String(error.message).slice(0, 200).replace(/sk-[\w-]+/g, '[redacted]') }));
-        const route = `${req.method || 'GET'} ${routeShape(new URL(req.url || '/', 'http://localhost').pathname)}`;
+        const route = `${req.method || 'GET'} ${routeShape(requestUrl(req).pathname)}`;
         errors.capture(error, { level: 'error', tags: { feature: 'http', route, http_status: status, code: String(error.code || code) }, fingerprint: ['http', route, String(error.code || code)] });
       }
       if (error instanceof TaskError && error.retryAfter) res.setHeader('Retry-After', String(error.retryAfter));
@@ -1753,7 +1754,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const server = createServer((req, res) => {
     audit.watch(req, res, auth, () => parsedBodies.get(req));
     const method = req.method || 'GET';
-    const requested = new URL(req.url || '/', 'http://localhost');
+    const requested = requestUrl(req);
     const path = requested.pathname;
     if (!isAction(method, path)) { void handle(req, res); return; }
     const scope = auth.scope(req);
