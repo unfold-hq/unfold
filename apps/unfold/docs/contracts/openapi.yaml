@@ -520,7 +520,7 @@ paths:
       tags: [Workbench]
       operationId: getStatus
       summary: 'The Status page'
-      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `ploegContract`, `personProof` and `residency` when they apply. `detail` and other administrator-only fields are left out for other roles.'
+      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `ploegContract`, `personProof` and `residency` when they apply. `detail` and other administrator-only fields are left out for other roles.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -534,6 +534,17 @@ paths:
                   overall: { type: string, enum: [operational, degraded, down] }
                   checks: { type: array, items: { type: object } }
                   tickets: { type: object }
+                  brokenConnections:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, name, role, accounts, href]
+                      properties:
+                        kind: { type: string }
+                        name: { type: string }
+                        role: { type: string, enum: [code, tasks] }
+                        accounts: { type: array, items: { type: string } }
+                        href: { type: [string, 'null'] }
                   waiting: { type: array, items: { type: object } }
                   failures: { type: object }
                   notes: { type: array, items: { $ref: '#/components/schemas/StatusNote' } }

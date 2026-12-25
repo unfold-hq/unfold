@@ -43,16 +43,18 @@ export function contractBanner(contract) {
   });
 }
 
-/** Calls `listener()` whenever the navigation signal changes. Returns an unsubscribe function. */
+/** Calls `listener()` whenever the navigation signal, the contract mismatch or the broken connections change. Returns an unsubscribe function. */
 export function onStatusSignal(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 
-/** Stores the signal and the contract mismatch of a status report in `state.statusSignal` and `state.ploegContract`, and tells the listeners when either changed. */
+/** Stores the signal, the contract mismatch and the broken connections of a status report in `state.statusSignal`, `state.ploegContract` and `state.brokenConnections`, and tells the listeners when one changed. */
 export function applyStatusReport(report) {
   const next = signalFrom(report);
   const contract = contractFrom(report);
-  if (next === state.statusSignal && contract?.message === state.ploegContract?.message) return;
+  const broken = Array.isArray(report?.brokenConnections) ? report.brokenConnections : [];
+  if (next === state.statusSignal && contract?.message === state.ploegContract?.message && JSON.stringify(broken) === JSON.stringify(state.brokenConnections)) return;
   state.statusSignal = next;
   state.ploegContract = contract;
+  state.brokenConnections = broken;
   for (const listener of listeners) { try { listener(); } catch {} }
 }
 

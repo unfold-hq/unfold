@@ -6,6 +6,7 @@ import { createECDH } from 'node:crypto';
 import { Store } from '../src/store.ts';
 import type { User } from '../src/types.ts';
 import type { PloegEvent } from '../src/ploeg.ts';
+import type { ConnectionHealth } from '../src/broken-connections.ts';
 import { Notifications, retrySchedule } from '../src/notify/service.ts';
 import { NtfyChannel, WebPushChannel, ChannelRegistry, parseSubscription, publicAddress, type Transport, type HttpResult } from '../src/notify/channels.ts';
 import { NotifyStore } from '../src/notify/store.ts';
@@ -34,7 +35,7 @@ const env = { UNFOLD_VAPID_PUBLIC_KEY: vapid.publicKey, UNFOLD_VAPID_PRIVATE_KEY
 const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org/', tokenEnv: 'UNFOLD_NTFY_TOKEN' }, webPush: { subject: 'mailto:ops@example.org', publicKeyEnv: 'UNFOLD_VAPID_PUBLIC_KEY', privateKeyEnv: 'UNFOLD_VAPID_PRIVATE_KEY' } });
 
 type Fixture = { store: Store; notify: Notifications; sent: Sent[]; events: PloegEvent[]; facts: Record<string, any>; clock: { now: number }; user: (id: string, extra?: Partial<User>) => User };
-function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean } = {}): Fixture {
+function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean; connections?: () => ConnectionHealth } = {}): Fixture {
   const store = new Store(':memory:');
   const { sent, transport } = recording(options.answer);
   const events: PloegEvent[] = [];
@@ -48,6 +49,7 @@ function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answ
   };
   const notify = new Notifications(store, {
     settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg,
+    ...(options.connections ? { connections: { manages: (user: User) => user.role === 'admin', read: async () => options.connections!() } } : {}),
     enabled: async user => options.flag ? options.flag(user) : true,
     canRead: options.readable ?? ((user, team) => user.role === 'admin' || team === 'bronze'),
     channels: [new NtfyChannel(notifyStore, settings.ntfy, transport, env), new WebPushChannel(notifyStore, settings.webPush, transport, env, () => clock.now)],
@@ -378,4 +380,31 @@ test('each notice carries the route of its decision: the Work Item page, the ses
   assert.equal(unconfigured.url, null, 'without a base URL no absolute link exists for ntfy, Slack or Teams');
   assert.equal(sameOriginLink(unconfigured), '/#work/42', 'Web Push still opens the Work Item on the origin it subscribed from');
   assert.equal(sameOriginLink({ url: 'https://unfold.example.org/#work/7' }), 'https://unfold.example.org/#work/7', 'a notice queued before routes existed keeps its URL');
+});
+
+test('an administrator hears once that a connection broke, and again only when it breaks after a repair', async () => {
+  const gitlab = { kind: 'gitlab', name: 'GitLab', role: 'code' as const, accounts: [], href: '#settings/connections/gitlab' };
+  let health: ConnectionHealth = { broken: [gitlab], unread: [] };
+  const f = fixture({ connections: () => health });
+  await optIn(f, f.user('ann', { role: 'admin' }), ['ntfy'], ['needs_you']);
+  await optIn(f, f.user('bob'), ['ntfy'], ['needs_you']);
+  await optIn(f, f.user('cas', { role: 'admin' }), ['ntfy'], ['review']);
+  await f.notify.tick();
+  assert.equal(f.sent.length, 1);
+  assert.match(readable(f.sent[0]), /Unfold can no longer reach GitLab/);
+  assert.match(readable(f.sent[0]), /https:\/\/unfold\.example\.org\/#settings\/connections\/gitlab/);
+  f.clock.now += 60_000;
+  await f.notify.tick();
+  health = { broken: [], unread: ['gitlab'] };
+  await f.notify.tick();
+  health = { broken: [gitlab], unread: [] };
+  f.clock.now += 60_000;
+  await f.notify.tick();
+  assert.equal(f.sent.length, 1);
+  health = { broken: [], unread: [] };
+  await f.notify.tick();
+  health = { broken: [gitlab], unread: [] };
+  f.clock.now += 60_000;
+  await f.notify.tick();
+  assert.equal(f.sent.length, 2);
 });

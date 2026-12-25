@@ -19,6 +19,7 @@ The page shows the three moments that ask something of a person already ticked f
 | Trigger | When | Who is told |
 | --- | --- | --- |
 | A Work Item needs you | Ploeg records `work_item.needs_human` or `work_item.stale` | Everyone who can read the Team and reaches the Work Item's owner |
+| The same choice, for administrators: a connection broke | A forge or tracker connected from the screen needs a repair, such as a token the forge no longer accepts or a secret that is gone. Unfold asks Ploeg at most once a minute | Administrators who chose **A Work Item needs you**, once per break; again only when it breaks after a repair |
 | A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`, or with a question Ploeg asks before the first Run (its reason starts with `premise check:`); or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
 | A pull request is ready for review | `work_item.awaiting_review` | Readers of the Work Item |
 | A Client Sign-off was recorded | A current Client Sign-off is stored | Readers of the Work Item |
@@ -138,6 +139,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 | --- | --- |
 | A Work Item needs you, a question waits, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
+| A connection broke | The page that repairs it, such as `#settings/connections/gitlab` |
 | The test notice | `#settings/notifications` |
 
 ntfy, Slack and Teams carry the absolute link, so they need `baseUrl`. A Web Push notice carries the route itself, `/#work/<id>`, which the service worker opens on the origin the browser subscribed from, so it lands on the decision without `baseUrl` and behind another host name too. A click moves an open Unfold window there; when the browser does not let the worker move that window, it opens a new one. Unfold sends no notice when a Work Item is proposed, so no notice opens the **Approve** of a proposal yet.

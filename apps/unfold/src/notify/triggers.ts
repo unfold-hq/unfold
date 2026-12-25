@@ -1,6 +1,8 @@
 import { plainRedactedText } from '../redaction.ts';
 import { findTaskProvider } from '../task-providers/index.ts';
 import { taskMention } from '../tracker-display.ts';
+import { brokenConnectionWords } from '../../public/core/connection-words.js';
+import type { BrokenConnection } from '../broken-connections.ts';
 
 /** What can notify a person. */
 export const triggerIds = ['needs_you', 'question', 'review', 'sign_off', 'budget'] as const;
@@ -11,7 +13,7 @@ export type TriggerSpec = { id: TriggerId; label: string; detectedFrom: string }
 
 /** Every trigger, in the order the Notifications page lists them. */
 export const triggers: readonly TriggerSpec[] = [
-  { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale' },
+  { id: 'needs_you', label: 'A Work Item needs you', detectedFrom: 'Ploeg audit actions work_item.needs_human and work_item.stale, and for administrators a forge or tracker connection that stopped working' },
   { id: 'question', label: 'A question or tool permission waits for you', detectedFrom: 'work_item.needs_human after a Shift closed question_for_person or with a question from Ploeg\'s check before the first Run, and a pending tool-permission request in your own agent session' },
   { id: 'review', label: 'A pull request is ready for review', detectedFrom: 'Ploeg audit action work_item.awaiting_review' },
   { id: 'sign_off', label: 'A Client Sign-off was recorded', detectedFrom: 'Unfold\'s Client Sign-off store' },
@@ -113,6 +115,12 @@ export function permissionMessage(sessionId: string, baseUrl?: string, requestId
     trigger: 'question', title: 'A tool permission waits for you', body: 'Your agent session asks before it runs a tool.', ...routed(baseUrl, linkedSessionRoute(sessionId)), tag: `permission-${sessionId}`,
     ...(requestId ? { subject: { kind: 'permission' as const, sessionId, requestId } } : {}),
   };
+}
+
+/** The notice to an administrator that a forge or tracker stopped working, with a link to the page that repairs it. */
+export function brokenConnectionMessage(broken: BrokenConnection, baseUrl?: string): NotificationMessage {
+  const { title, consequence } = brokenConnectionWords(broken);
+  return { trigger: 'needs_you', title: noticeTitle(title), body: consequence, ...routed(baseUrl, (broken.href ?? '#settings/connections').replace(/^#/, '')), tag: `connection-${broken.kind}` };
 }
 
 /** The test notice a person sends themselves from the Notifications page. */

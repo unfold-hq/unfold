@@ -11,7 +11,8 @@ import { NotifyError, followsHandedOff, parsePreferences, quietUntil, refuse, ty
 import { defaultBudgetThresholds, type NotificationSettings } from './settings.ts';
 import { NotifyStore, noticeJob, type OutboxEntry } from './store.ts';
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
-import { handedOffMessage, permissionMessage, testMessage, triggers, workItemMessage, type NotificationMessage, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import type { ConnectionHealth } from '../broken-connections.ts';
+import { brokenConnectionMessage, handedOffMessage, permissionMessage, testMessage, triggers, workItemMessage, type NotificationMessage, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
 export { NotifyError };
 
@@ -25,6 +26,7 @@ const ploegCursor = 'ploeg-events';
 const publicPrefix = '/api/notifications/channels/';
 const permissionCursor = 'linked-permissions';
 const signOffCursor = 'client-sign-offs';
+const brokenConnectionsCursor = 'broken-connections';
 const movedOn = new Set(['run.finished', 'work_item.approved', 'work_item.handed_off', 'work_item.done']);
 
 /** What the notifier needs from Ploeg's operator API, in the consumer's scope. */
@@ -51,6 +53,8 @@ export type NotificationsOptions = {
   /** Whether a person may read a Work Item of `team` with `target`: its Team in their scope and its owner within their reach. */
   canRead: (user: User, team: string, target: TaskTarget | null) => boolean;
   ploeg?: NotifyPloeg;
+  /** Who may repair a connection, and how every connection fares now, read as that person. */
+  connections?: { manages(user: User): boolean; read(user: User): Promise<ConnectionHealth> };
   baseUrl?: string;
   demo?: boolean;
   /** Channels to register instead of ntfy, Web Push, Slack and Microsoft Teams from `settings`. */
@@ -135,6 +139,7 @@ export class Notifications {
     if (this.options.demo) return;
     await this.collectPermissions();
     await this.collectSignOffs();
+    await this.collectBrokenConnections();
     await this.followPloeg();
   }
 
@@ -315,6 +320,23 @@ export class Notifications {
       queued += this.queue(await this.recipients('sign_off', this.readersOf(facts, facts.workItem.team)), `sign_off:${row.id}`, workItemMessage('sign_off', noticeItem(id, facts), this.options.baseUrl));
     }
     return queued;
+  }
+
+  /**
+   * Queues one `needs_you` notice per break to each administrator who chose that trigger, for every forge or tracker
+   * that stopped working. A connection that breaks again after a repair notifies again; one Ploeg did not answer for
+   * counts as neither broken nor repaired.
+   */
+  async collectBrokenConnections(): Promise<number> {
+    const connections = this.options.connections;
+    if (!connections) return 0;
+    const administrators = await this.recipients('needs_you', user => connections.manages(user));
+    if (!administrators.length) return 0;
+    const { broken, unread } = await connections.read(administrators[0].user);
+    const known = JSON.parse(this.store.cursor(brokenConnectionsCursor) ?? '{}') as Record<string, string>;
+    const since = Object.fromEntries([...unread.filter(kind => known[kind]), ...broken.map(entry => entry.kind)].map(kind => [kind, known[kind] ?? this.now()]));
+    this.store.setCursor(brokenConnectionsCursor, JSON.stringify(since), this.now());
+    return broken.reduce((queued, entry) => queued + this.queue(administrators, `connection:${entry.kind}:${since[entry.kind]}`, brokenConnectionMessage(entry, this.options.baseUrl)), 0);
   }
 
   private async attempt(entry: OutboxEntry, at: number): Promise<JobOutcome> {
