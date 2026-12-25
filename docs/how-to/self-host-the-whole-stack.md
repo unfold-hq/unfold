@@ -295,6 +295,8 @@ Then:
 
 Test a restore before you rely on it: [delete Unfold's volume](../../apps/unfold/docs/operations/storage.md#coming-back-after-the-volume-is-lost) before your people use it, and see it come back. Encrypt the backup target of Ploeg's database: [Protect data at rest and in transit](protect-data-at-rest-and-in-transit.md#5-encrypt-volumes-and-backups).
 
+With these backups you can also [move to another cluster](move-to-another-cluster.md).
+
 ## 11. Upgrade
 
 A cluster moves one version: the Unfold chart. Each release carries the Ploeg chart it was tested with, and an Unfold release supports the Ploeg it carries and the Ploeg minor before it ([ADR-0044](../adr/adr-0044-unfold-refuses-a-ploeg-that-does-not-serve-the-contract-majors-it-requires.md)).

@@ -112,7 +112,7 @@ storeKey:
 ```
 
 - **The bucket.** Any S3-compatible one works. Keep it outside the cluster, so it is still there when the cluster is not. The key pair has to list, read, write and delete under the prefix. Without the right to delete, backups still work and the bucket's own lifecycle rule has to remove old ones, which also keeps them safe from somebody who takes over Unfold.
-- **The prefix.** Give each installation its own. Two that share one would restore each other's backups.
+- **The prefix.** Give each installation its own. Two that share one would restore each other's backups. To practise with a copy of an installation, give the copy a key pair that can only list and read ([Move to another cluster](../../../../docs/how-to/move-to-another-cluster.md#2-practise-without-touching-real-work)).
 - **The store key.** Unfold encrypts each backup with a key it derives from [`UNFOLD_STORE_KEY`](#the-store-key), so whoever reads the bucket reads nothing. A key in a file on the volume would be lost with the volume, so Unfold refuses to start with a bucket and no `UNFOLD_STORE_KEY`. Keep the key in your vault: without it no backup opens.
 - **How often.** Every 6 hours, or what `backup.everyHours` says. All backups of the last two days stay, then the newest of each day and every one made before an upgrade, for 30 days or what `backup.keepDays` says. The newest three always stay.
 
