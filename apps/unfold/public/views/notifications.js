@@ -6,6 +6,7 @@ import { failureCallout, failureOf } from '../core/failure.js';
 import { proposedTriggers } from '../core/push-offer.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
+import { administrator } from '../core/administrators.js';
 
 const view = { data: null, error: null, busy: '' };
 onForget(() => Object.assign(view, { data: null, error: null, busy: '' }));
@@ -134,7 +135,7 @@ function render() {
   else if (!data.enabled) content = `<section class="card settings-card">${emptyState({ icon: 'bell', title: 'Notifications are off for you', body: 'An administrator turned them off with the notifications.push flag. Ask them to turn it on for you.', compact: true })}</section>`;
   else {
     const demo = data.demo ? callout({ tone: 'neutral', title: 'This is the demo', body: '<p>The demo saves your choices but sends no notifications.</p>' }) : '';
-    const noTeam = data.readsNoTeam ? callout({ tone: 'attention', title: 'You are in no Team yet, so you get no notices about work', body: '<p>Notices about work go to the people in its Team. Ask an administrator to add you to one. What you choose here is kept and starts working then.</p>' }) : '';
+    const noTeam = data.readsNoTeam ? callout({ tone: 'attention', title: 'You are in no Team yet, so you get no notices about work', body: `<p>Notices about work go to the people in its Team. Ask ${escape(administrator())} to add you to one. What you choose here is kept and starts working then.</p>` }) : '';
     content = `${demo}${noTeam}<section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off and what you reported, unless you turn that off.</p></div></header><div class="card-body">${form(data)}</div></section>
 <section class="card settings-card" aria-labelledby="notify-channels"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-channels">Channels</h2></div></header><div class="card-body settings-rows">${data.channels.map(channelBlock).join('')}</div></section>
 <section class="card settings-card" aria-labelledby="notify-recent"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-recent">Recent</h2></div></header><div class="card-body">${recentNotices(data.recent)}</div></section>`;

@@ -39,7 +39,7 @@ export const vikunjaIssues: IssueFiling = {
     const listed = await call('GET', `/tasks/${issue.id}/comments`).catch(() => []);
     const comments = (Array.isArray(listed) ? listed : []).map(entry => record(entry)).filter(entry => when(entry.created)).map(entry => {
       const author = String(record(entry.author ?? {}).username ?? '');
-      return { id: String(entry.id ?? ''), author, text: plainComment(entry.comment, true), at: when(entry.created)!, mine: Boolean(login) && author === login };
+      return { id: String(entry.id ?? ''), author, text: plainComment(entry.comment, 'html'), at: when(entry.created)!, mine: Boolean(login) && author === login };
     }).filter(comment => comment.text);
     const labels = (Array.isArray(task.labels) ? task.labels : []).map(label => String(record(label).title ?? '')).filter(Boolean);
     const assignees = Array.isArray(task.assignees) ? task.assignees : [];
@@ -70,11 +70,14 @@ export const vikunja: TaskProviderAdapter = {
   project: numericProject,
   webRoot: apiWebRoot,
   taskUrl: (_source, id, _value, base) => `${base}/tasks/${id}`,
+  ploegTaskId(candidate) {
+    if (candidate.kind === 'key') { const [prefix, id] = candidate.key.split('-'); return prefix === referencePrefix ? id : undefined; }
+    return candidate.kind === 'url' ? /^\/tasks\/([1-9][0-9]{0,18})$/.exec(candidate.path)?.[1] : undefined;
+  },
   async resolveReference(_source, candidate, webHost) {
-    if (candidate.kind === 'key') { const [prefix, id] = candidate.key.split('-'); return prefix === referencePrefix ? { externalId: id } : undefined; }
-    if (candidate.kind !== 'url' || !webHost || candidate.host !== webHost) return undefined;
-    const match = /^\/tasks\/([1-9][0-9]{0,18})$/.exec(candidate.path);
-    return match ? { externalId: match[1] } : undefined;
+    if (candidate.kind === 'url' && (!webHost || candidate.host !== webHost)) return undefined;
+    const externalId = vikunja.ploegTaskId!(candidate);
+    return externalId ? { externalId } : undefined;
   },
   headers: (source, headers) => authorize(source, headers, 'Bearer'),
   parse(source, value, limit) {

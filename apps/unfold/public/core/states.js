@@ -425,6 +425,7 @@ const closeLabels = {
   plan_exhausted: ['Every planned Round ran', 'neutral'],
   nothing_changed: ['The writer changed nothing', 'attention'],
   nothing_left_to_repair: ['The pull request needed no more repair', 'success'],
+  request_for_changes_withdrawn: ['The person who asked for changes approved after all', 'success'],
   question_for_person: ['An agent asked a person a question', 'attention'],
   taken_over: ['A person took it over', 'attention'],
   review_failed: ['No agent reviewed it: the reviewer kept failing', 'attention'],

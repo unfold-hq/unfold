@@ -23,6 +23,7 @@
     "user:on": "node scripts/user-access.ts on",
     "user:role": "node scripts/user-access.ts role",
     "user:password": "node scripts/user-access.ts password",
+    "decider:check": "node scripts/decider-check.ts",
     "store:forget-secrets": "node scripts/store-key.ts forget",
     "mcp": "node scripts/mcp.ts",
     "smoke": "node scripts/smoke.mjs",

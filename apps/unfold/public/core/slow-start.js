@@ -1,12 +1,13 @@
 import { blockersOf } from './blockers.js';
 import { budgetWaitOf } from './budget-wait.js';
 import { roleWaitOf } from './role-wait.js';
+import { administrator } from './administrators.js';
 
 /** How long work may wait for a worker, in seconds, before a screen stops saying that nothing is needed. */
 export const slowStartSeconds = 10 * 60;
 
 /** What a person can do about work that waits longer than `slowStartSeconds`. */
-export const slowStartAdvice = 'If no other work of this Team is running, ask an administrator to check the Team’s workers.';
+export const slowStartAdvice = () => `If no other work of this Team is running, ask ${administrator()} to check the Team’s workers.`;
 
 const moment = value => { const ms = Date.parse(String(value ?? '')); return Number.isFinite(ms) ? ms : null; };
 

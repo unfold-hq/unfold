@@ -18,6 +18,10 @@
   overflow-wrap: anywhere;
 }
 
+.project-row > .badge {
+  justify-self: start;
+}
+
 .project-row:hover .project-row-name {
   text-decoration: underline;
 }

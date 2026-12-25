@@ -16,7 +16,7 @@ export type CourseReading = 'off' | 'no_decider' | 'flag_off' | 'active';
 export type CourseProblem = { key: string; label: string; times: number; from: string; to: string | null; peak: number; peakAt: string; open: boolean; level: number; trend: string; health: string; reason: string };
 /** How well one Run kept its course, as `runCourse` computes it. */
 export type RunCourse = {
-  running: boolean; share: number | null; health: string; trend: string; average: number | null; judgedSeconds: number;
+  running: boolean; share: number | null; health: string; trend: string; average: number | null; judgedSeconds: number; ownWorkFrom: string | null;
   lowest: { share: number; at: string; label: string; reason: string } | null; lanes: { key: string; label: string; share: number | null }[]; points: { at: string; share: number | null; problem: string | null }[];
   problems: CourseProblem[]; checks: { judged: number; fine: number; missing: string[] }; reason: string;
 };
@@ -105,7 +105,7 @@ export class RunCourseService {
     const tripwires = guardSignals(transcriptCalls(transcript.entries)) as Hit[];
     const course = isoMoments(runCourse({
       item: detail.item, run, entries: transcript.entries, now: this.clock(),
-      tripwires, checks, judgements, expectations: this.options.expectations?.(run.team) ?? null, kind,
+      tripwires, checks, judgements, expectations: this.options.expectations?.(run.team) ?? null, kind, runs: detail.runs,
     }));
     if (transcript.complete) this.transcripts.delete(run.id);
     this.courses.set(run.id, { key, readAt: transcript.complete ? settled : transcript.readAt, course });

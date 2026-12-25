@@ -68,6 +68,7 @@ export const workTabs = Object.freeze(['log', 'result', 'trace', 'evidence']);
  * @param {string} [extras.primary] The app's next-step button.
  * @param {string} [extras.actions] Header actions that replace the defaults.
  * @param {{ busy?: boolean } | null} [extras.cancel] Whether Cancel would stop anything; null hides the button.
+ * @param {string} [extras.alert] What calls a person to this page now, such as an agent that goes off course: above the task, so nobody scrolls for it.
  * @param {string} [extras.decision] The app's own decision box.
  * @param {string} [extras.account] The writer's problem and solution.
  * @param {boolean} [extras.taskOpen] Whether a long task shows in full.
@@ -112,7 +113,7 @@ export function workItemPage(view, extras = {}, render = text => `<p>${escape(te
   ].join('');
   const control = extras.takeControl ?? '';
   const tracks = view.tracks ? workTracksMarkup(view.tracks.model, { detail: view.tracks.detail, sessions: view.tracks.sessions, now: live.now, runTone: extras.runTone, control, range: extras.tracksRange ?? null }) : '';
-  return `<article class="lv lv-page lv-desk lv-unified" data-live="work-item" aria-labelledby="lv-page-title-${escape(view.id)}">${head(view, extras)}${taskCard(view, { open: Boolean(extras.taskOpen) }, render)}${foldStrip(live)}${contain(view)}${decisionBand(view, extras, tracks ? '' : control)}${flightDeck(view, extras)}<div class="lv-page-cols"><div class="lv-page-main">${tracks}<section class="lv-panel lv-desk-main" aria-label="Work Item views"><fieldset class="lv-desk-tabs"><legend class="sr-only">Show</legend>${switches}</fieldset>${panels}</section>${extras.claudeCode?.card ?? ''}${intentBar(view, { id: `lv-unified-intent-${view.id}`, mode: extras.intent })}</div><aside class="lv-page-side" aria-label="At a glance">${side}</aside></div></article>`;
+  return `<article class="lv lv-page lv-desk lv-unified" data-live="work-item" aria-labelledby="lv-page-title-${escape(view.id)}">${head(view, extras)}${extras.alert ?? ''}${taskCard(view, { open: Boolean(extras.taskOpen) }, render)}${foldStrip(live)}${contain(view)}${decisionBand(view, extras, tracks ? '' : control)}${flightDeck(view, extras)}<div class="lv-page-cols"><div class="lv-page-main">${tracks}<section class="lv-panel lv-desk-main" aria-label="Work Item views"><fieldset class="lv-desk-tabs"><legend class="sr-only">Show</legend>${switches}</fieldset>${panels}</section>${extras.claudeCode?.card ?? ''}${intentBar(view, { id: `lv-unified-intent-${view.id}`, mode: extras.intent })}</div><aside class="lv-page-side" aria-label="At a glance">${side}</aside></div></article>`;
 }
 
 /**

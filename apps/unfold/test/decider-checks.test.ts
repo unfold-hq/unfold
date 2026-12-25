@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChatDecider, deciderPrompt, type Decider, type DeciderAnswer, type DeciderQuestion, type DeciderSubject } from '../src/decider/decider.ts';
-import { TripwireReader, messageText, readableMessage, type FollowedRun, type TripwireSource } from '../src/tripwire/reader.ts';
+import { TripwireReader, messageExcerpt, messageText, readableMessage, type FollowedRun, type TripwireSource } from '../src/tripwire/reader.ts';
 import type { RunTranscript, TranscriptEntry } from '../src/run-transcript.ts';
 import { Store } from '../src/store.ts';
 import { kindFromScores, kindQuestions, progressChecks } from '../public/core/checks.js';
@@ -127,4 +127,25 @@ test('a shown progress hit raises a Run to Watch with the decider\'s words; a lo
   const guessed = runWork({ title: 'unfold: carry the detail' }, { writes: true, round: 1 }, activityTally(), null, { kind: 'fix', score: 3 });
   assert.deepEqual([guessed.kind, guessed.source, guessed.rule], ['fix', 'decider', 'the decider scored the title 3 of 3 as Fix work']);
   assert.equal(runWork({ title: 'docs: x' }, { writes: true, round: 1 }, activityTally(), null, { kind: 'fix', score: 3 }).kind, 'docs', 'a rule beats a guess');
+});
+
+test('of a long thought the decider reads the start and most of all the end, where the agent decides', () => {
+  const long = `First I read the page. ${'The state is spread over many calls. '.repeat(100)}I am going to rewrite the player.`;
+  const text = messageText(thought(1, long), 'fix: y', [], 'Rename one button.');
+  assert.equal(text.length, 2000);
+  assert.match(text, /^Work Item: fix: y\nWhat it asks for: Rename one button\.\nThe agent wrote: First I read the page\./);
+  assert.match(text, / \[…\] .*I am going to rewrite the player\.$/);
+  assert.ok(text.indexOf('[…]') < 700, 'the end gets most of the room');
+});
+
+test('a hit on a long thought keeps its last whole sentences, where the agent says what it will do', () => {
+  const long = `${'I looked at the page and at every part of it. '.repeat(20)}The button is already green. I will close this without a change.`;
+  const kept = messageExcerpt(thought(1, long), []);
+  assert.match(kept, /^… I looked/);
+  assert.match(kept, /The button is already green\. I will close this without a change\.$/);
+  assert.ok(kept.length <= 300);
+  assert.equal(messageExcerpt(thought(1, 'Short\nand whole.'), []), 'Short and whole.');
+  const unbroken = messageExcerpt(thought(1, `${'word '.repeat(200)}end sk-secret`), ['sk-secret']);
+  assert.match(unbroken, /^… word .*end \[redacted\]$/);
+  assert.ok(unbroken.length <= 300);
 });

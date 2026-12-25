@@ -10,6 +10,7 @@ import { trackerOr } from './core/tracker-registry.js';
 import { taskStandings } from './handoff.js';
 import { refusalSentence, refusedTasks } from './now.js';
 import { firstTaskWhy, firstTasks, startQueue } from './start.js';
+import { anAdministrator } from './core/administrators.js';
 
 const shownRows = 3;
 const shownSuggestions = 3;
@@ -308,7 +309,7 @@ const answers = {
     if (firstStep?.stage === 'project') return { note: `Next for ${firstStep.name}:`, rows: [{ id: firstStep.id, title: firstStep.title, detail: firstStep.text, actions: [{ label: 'Open the project', href: `#projects/${encodeURIComponent(firstStep.id)}`, primary: true }] }] };
     if (firstStep?.stage !== 'connect') return { actions: [make] };
     if (firstStep.offered) return { note: 'Your code is connected, and no project uses it yet.', actions: [make] };
-    if (!firstStep.manage) return { note: 'Nothing is connected yet. An administrator does that once. This message tells them where.', actions: [{ label: 'Copy the message', icon: 'copy', action: 'help-copy-request', primary: true }] };
+    if (!firstStep.manage) return { note: `Nothing is connected yet. ${anAdministrator()} does that once. This message tells them where.`, actions: [{ label: 'Copy the message', icon: 'copy', action: 'help-copy-request', primary: true }] };
     return { note: 'Nothing is connected yet. Start with your code.', actions: [make] };
   },
   editor: () => ({ actions: [{ label: 'VS Code', href: '#settings/editors' }, { label: 'Claude Code', href: '#settings/agent-sessions' }] }),

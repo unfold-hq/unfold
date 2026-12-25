@@ -288,10 +288,20 @@ export async function readOne(id: string, truncate: boolean, reading: TaskReadin
   return { task, value: record(response.value) };
 }
 
-/** A tracker comment as plain text of at most 600 characters; `html` strips Vikunja-style markup, otherwise Markdown images and tags. */
-export function plainComment(value: unknown, html: boolean): string {
+/** Markdown without the marks a plain-text view would show as typed characters: links keep their address in brackets. */
+export function withoutMarks(markdown: string): string {
+  return markdown
+    .replace(/^#{1,6} /gm, '')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/(?<!!)\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)')
+    .replace(/!\\\[/g, '![')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
+/** A tracker comment as plain text of at most 600 characters. `html` and `markdown` lose their markup, `text` stays as typed. */
+export function plainComment(value: unknown, format: 'markdown' | 'html' | 'text'): string {
   const text = String(value ?? '');
-  const flat = html ? text.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') : text.replace(/!\[[^\]]*\]\([^)]*\)/g, '[image]').replace(/<[^>]*>/g, '');
+  const flat = format === 'text' ? text : format === 'html' ? text.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') : withoutMarks(text.replace(/!\[[^\]]*\]\([^)]*\)/g, '[image]').replace(/<[^>]*>/g, ''));
   const squeezed = flat.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   return squeezed.length > maxCommentText ? `${squeezed.slice(0, maxCommentText - 1)}…` : squeezed;
 }

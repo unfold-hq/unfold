@@ -89,6 +89,7 @@ import { McpEvents } from './mcp-events.ts';
 import { entitledRole, exchangedAccountId } from './oidc.ts';
 import { LinkedSessions, parseLinkedEvent } from './linked-sessions.ts';
 import { TaskReferenceResolver } from './linked-references.ts';
+import { findWorkItems, lookupLimits } from './work-item-lookup.ts';
 import { LinkedUsage, linkedWorkCharges, ploegRunUsage } from './linked-usage.ts';
 import { ploegTrackerReference } from './task-providers/index.ts';
 import { LinkedHandoff, handoffRoute as serveLinkedHandoff, isHandoffRoute } from './linked-handoff.ts';
@@ -117,11 +118,13 @@ import { SnoozeError, maxNowSnoozes, parseSnooze, snoozeKey, snoozeRetentionDays
 import { AuditTrail } from './audit/service.ts';
 import { TenantExports, isTenantExportRoute, tenantExportRoute } from './tenant-export-jobs.ts';
 import { AccountAdministration } from './identity/administration.ts';
+import { administratorsToAsk } from './identity/administrators.ts';
 import { People, isPeopleRoute, peopleRoute } from './identity/people.ts';
 import { ScimAdministration, isScimAdminRoute, scimAdminRoute } from './identity/scim-admin.ts';
 import { identityAccounts } from './identity/accounts.ts';
 import { scimBase } from './identity/scim.ts';
 import { Notifications } from './notify/service.ts';
+import type { WaitingWork } from './notify/late-work.ts';
 import { readPlatform } from './notify/platform.ts';
 import { connectedTools } from './connected-tools.ts';
 import { IdentityLifecycle } from './identity/lifecycle.ts';
@@ -485,15 +488,16 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     expectations: pinnedExpectations,
   });
   const courseAlertsEnabled = (team: string) => flags.getBooleanValue('runs.course-alerts', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
-  const courseAlerts = new CourseAlerts(store, ploeg, runCourses, { demo: askDemo, enabled: courseAlertsEnabled, record: recordWork, secrets });
+  const courseAlerts = new CourseAlerts(store, ploeg, runCourses, { demo: askDemo, enabled: courseAlertsEnabled, told: since => notifications.store.toldOffCourse(since), record: recordWork, secrets });
   const economicsOf = async (user: User, window: EconomicsWindow, fresh = false) => readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh });
   const weekOf = async (user: User) => {
     const [economics, { totals }] = await Promise.all([economicsOf(user, '7d'), ploeg.summary(user, '7d')]);
-    return { merged: economics.merged, more: economics.truncated, pace: economics.pace, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman };
+    return { merged: economics.merged, more: economics.truncated, pace: economics.pace, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman, stopped: totals.workItems.stale };
   };
+  const waitingOf = async (user: User) => (await ploeg.waitingOnPeople(user)).map(({ id, title, state, updatedAt }) => ({ id, title, state: state as WaitingWork['state'], since: updatedAt }));
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), workItemFacts: id => ploeg.workItemFacts(id), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
     singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
@@ -987,6 +991,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           taskSources: tenants.sources(user).map(source => ({ ...publicTaskSource(source, config.ploeg), needsLink: sourceLinkProvider(source) ?? null })),
           administratorTaskSources: tenants.administratorSources(user),
           connects: offeredKinds(config),
+          administrators: administratorsToAsk(user, store, person => onboarding.manages(person)),
           trackers: trackerDisplay(),
           teams: config.teams, crews: config.teams, models: config.models,
           runtimes: runtimeKinds.map(id => ({ id, name: id === 'demo' ? 'Demonstration' : id === 'opencode' ? 'OpenCode' : 'Command bridge', available: true })),
@@ -1527,7 +1532,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               const window = url.searchParams.get('window') ?? '7d';
               if (!isEconomicsWindow(window)) fault(400, 'ploeg_filter', 'Choose a window of 24h, 7d or 30d.');
               if (ploeg.isDemo) return json(res, 200, { demo: true, window });
-              return json(res, 200, sanitize(await readCourseAlertSummary({ alerts: courseAlerts.store, corrections: corrections.store }, ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh })));
+              return json(res, 200, sanitize(await readCourseAlertSummary({ alerts: courseAlerts.store, corrections: corrections.store, told: since => notifications.store.toldOffCourse(since) }, ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh })));
             }
             if (path === '/api/ploeg/deliveries') {
               const window = url.searchParams.get('window') ?? '7d';
@@ -1557,6 +1562,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             }
             if (path === '/api/ploeg/runs') return json(res, 200, sanitize(await ploeg.runs(user, { team: optional('team'), state: optional('state'), outcome: optional('outcome'), before: optional('before'), until: optional('until') }, fresh)));
             if (path === '/api/ploeg/events') return json(res, 200, sanitize(withNamedEvents(await ploeg.events(user, { team: optional('team'), before: optional('before'), until: optional('until') }, fresh))));
+            if (path === '/api/ploeg/find') {
+              const reference = url.searchParams.get('reference')?.trim() ?? '';
+              if (!reference || reference.length > lookupLimits.reference) fault(400, 'ploeg_filter', 'Give the id or the link of a tracker task.');
+              return json(res, 200, sanitize({ demo: ploeg.isDemo, items: await findWorkItems(user, reference, { trackerItems: (...task) => ploeg.trackerItems(...task), resolve: references.resolve }) }));
+            }
             if (path === '/api/ploeg/proposed') return json(res, 200, sanitize(await ploeg.proposed(user, fresh)));
             if (path === '/api/ploeg/now') {
               const now = await ploeg.now(user, fresh);

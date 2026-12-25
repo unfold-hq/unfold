@@ -22,6 +22,15 @@ test('a Run\'s Work Kind comes from its Role, its Round, then its title, and say
   assert.match(workKindOf({ title: 'docs: x' }, writer).rule, /^the title starts with docs:$/);
 });
 
+test('the first Run that builds is no Repair because another Role went before it, and one after a delivered change is', () => {
+  const run = { id: '2', writes: true, round: 2, role: 'builder', startedAt: '2026-12-25T10:00:00Z' };
+  const kind = outcome => { const result = workKindOf({ title: 'Free delivery for larger orders' }, run, [{ id: '1', outcome, finishedAt: '2026-12-25T09:59:00Z' }, { ...run, outcome: null, finishedAt: null }]); return [result.kind, result.source]; };
+  assert.deepEqual(kind('no_change_needed'), ['feature', 'default']);
+  assert.deepEqual(kind('failed'), ['feature', 'default']);
+  assert.deepEqual(kind('pr_opened'), ['repair', 'round']);
+  assert.deepEqual(kind('pr_updated'), ['repair', 'round']);
+});
+
 test('every Work Kind has a family, a label, a result and defaults; an unknown key reads as Feature', () => {
   assert.deepEqual([...new Set(workKinds.map(entry => entry.family))], ['change', 'chore', 'repair', 'investigate', 'review']);
   for (const entry of workKinds) assert.ok(expectationDefaults[entry.key], entry.key);
@@ -86,4 +95,18 @@ test('without a transcript or a tally the expectation signals are not listed', (
   const work = runWork({ title: 'fix: x' }, writer, activityTally());
   assert.equal(runHealth({ run: running, now: Date.parse(at(30)), transcriptState: 'loading', work }).signals.some(signal => signal.key === 'first_change'), false);
   assert.equal(runHealth({ run: running, entries: [], now: Date.parse(at(30)), transcriptState: 'loaded' }).signals.some(signal => signal.key === 'first_change'), false);
+});
+
+test('the work is its own from the first file a Run changed, or from its start when an earlier Run delivered a change', () => {
+  const start = '2026-12-25T10:00:00Z';
+  const run = { id: '3', writes: true, round: 3, role: 'builder', startedAt: start };
+  const own = (tally, runs) => runWork({ title: 'fix: x' }, run, tally, null, null, runs).ownWorkFrom;
+  const changed = tallyCalls([{ activity: 'explore', at: Date.parse(start) + 1000 }, { activity: 'change', at: Date.parse(start) + 60_000 }]);
+  const earlier = (outcome, finishedAt = '2026-12-25T09:50:00Z') => [{ id: '2', outcome, finishedAt }, { ...run, outcome: null }];
+  assert.equal(own(activityTally(), []), null);
+  assert.equal(own(changed, []), Date.parse(start) + 60_000);
+  assert.equal(own(changed, earlier('pr_opened')), Date.parse(start));
+  assert.equal(own(activityTally(), earlier('pr_updated')), Date.parse(start));
+  assert.equal(own(activityTally(), earlier('no_change_needed')), null, 'a Run that only read changed nothing');
+  assert.equal(own(activityTally(), earlier('pr_opened', '2026-12-25T10:30:00Z')), null, 'a Run that finished later came after');
 });

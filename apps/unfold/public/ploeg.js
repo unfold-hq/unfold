@@ -55,6 +55,7 @@ import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMark
 import { heldWorkMarkup } from './core/broken-connection.js';
 import { waitsForForge } from './core/connection-words.js';
 import { prioritySource, priorityWord, urgentChip, urgentFirst } from './core/urgency.js';
+import { administrator } from './core/administrators.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -562,7 +563,7 @@ function listMarkup(model) {
   const heading = `<h2 class="sr-only" id="work-list-title">${escape(label)}${data.allTeams ? ', all teams' : data.selectedTeam ? `, team ${escape(data.selectedTeam)}` : ''}</h2>`;
   const note = refusedNote(lane, model.refused);
   if (!page.items.length) {
-    const [glyph, title, body, tone] = data.teams.length ? laneEmpty[lane] || laneEmpty.all : ['lock', 'No Teams for your account', 'Ask an administrator to give your account access to a Ploeg Team.', 'neutral'];
+    const [glyph, title, body, tone] = data.teams.length ? laneEmpty[lane] || laneEmpty.all : ['lock', 'No Teams for your account', `Ask ${administrator()} to give your account access to a Ploeg Team.`, 'neutral'];
     return `<section class="card work-list" aria-labelledby="work-list-title">${heading}${note}${ui.emptyState({ icon: glyph, title, body: `<p>${escape(body)}</p>`, tone })}</section>`;
   }
   const more = page.partial ? `<footer class="work-list-footer"><p class="meta">${data.allTeams ? 'Showing the loaded pages of each Team.' : 'Showing the loaded pages.'} Counts cover the loaded Work Items.</p><button type="button" class="button secondary sm" data-action="ploeg-more"${model.loadingMore ? ' aria-disabled="true" aria-busy="true"' : ''}>${model.loadingMore ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">Load more</span></button></footer>` : '';
@@ -954,7 +955,7 @@ function reviewBox(detail, model, plan) {
 
 function slowStartNote(detail, now) {
   const wait = workerWait(detail, now);
-  return wait !== null && wait > slowStartSeconds ? `No worker has picked this up for ${duration(wait)}. ${slowStartAdvice}` : '';
+  return wait !== null && wait > slowStartSeconds ? `No worker has picked this up for ${duration(wait)}. ${slowStartAdvice()}` : '';
 }
 
 const repeatedFailures = 3;
@@ -1841,7 +1842,7 @@ export function liveViewMarkup(detail, model) {
  * its Asks, context and linked sessions, drawn by `workPage`. Every Run in the log opens in place to the same body as
  * on the current page, with what the agent did and its pod logs. `model.session` carries the session's own parts.
  */
-export function onePageMarkup(detail, model, { primary = '', decision, account, claudeCode } = {}) {
+export function onePageMarkup(detail, model, { primary = '', alert, decision, account, claudeCode } = {}) {
   const stream = model.stream && String(model.stream.workItemId) === String(detail.item.id) ? model.stream : null;
   const view = workView({ live: liveOf(detail, model), detail, asks: model.asksEnabled === false ? null : model.asks, context: model.context, linked: model.linkedSessions, sessions: model.sessions, viewer: model.userName || 'You', canOperate: model.canAddContext !== false, stream });
   const context = { demo: detail.demo, now: model.now, live: !stopped.has(detail.item.state), detail, attempts: runAttempts(detail.runs || []), grafanaUrl: model.grafanaUrl, logs: model.runLogs, transcripts: model.runTranscripts, health: model.runHealth };
@@ -1849,21 +1850,28 @@ export function onePageMarkup(detail, model, { primary = '', decision, account, 
   const runDetail = id => { const run = runs.get(id); return run ? runBody(run, context) : ''; };
   const cancel = model.canCancel && canStop(detail) ? { busy: Boolean(model.cancelBusy) } : null;
   const viewer = viewerOf(model);
-  const takeControl = correcting(detail) ? '' : takeOverMarkup(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null, correct: correctButton(detail, viewer, { busy: Boolean(model.writeBusy) }) });
-  const extras = { primary, runDetail, runTone: runResult, cancel, taskOpen: Boolean(model.briefOpen), ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
+  const takeControl = correcting(detail) || (standsOffCourse(detail, model) && boxControl(detail, model)) ? '' : takeOverMarkup(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null, correct: correctButton(detail, viewer, { busy: Boolean(model.writeBusy) }) });
+  const extras = { primary, runDetail, runTone: runResult, cancel, taskOpen: Boolean(model.briefOpen), ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(alert ? { alert } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
   return workPage(view, extras, text => markdown(text, { baseLevel: 3 }));
 }
 
 const viewerOf = model => model.userId ? { id: model.userId, role: model.userRole } : null;
+
+const standsOffCourse = (detail, model) => !correcting(detail) && strayingRuns(model.course?.data?.runs, answeredAlerts).length > 0;
+const thinksItIsDone = model => strayingRuns(model.course?.data?.runs, answeredAlerts)[0]?.problems[0].problem === 'already_done';
+
+function boxControl(detail, model) {
+  if (model.takeOverResult || !takeControlOffer(detail, viewerOf(model))?.enabled) return '';
+  return ui.button({ label: 'Take control', icon: 'pause-circle', size: 'sm', action: 'work-take-control', disabled: Boolean(model.takeOverBusy), data: { id: detail.item.id } });
+}
 
 function offCourseMarkup(detail, model) {
   const { item } = detail;
   const viewer = viewerOf(model);
   const correct = correctButton(detail, viewer, { variant: 'primary', busy: Boolean(model.writeBusy) });
   const note = !correct && model.canWrite && takesNotes(item) ? ui.button({ label: 'Leave a note', icon: 'send', size: 'sm', action: 'work-note-open' }) : '';
-  const offer = takeControlOffer(detail, viewer);
-  const control = offer?.enabled ? ui.button({ label: 'Take control', icon: 'pause-circle', size: 'sm', action: 'work-take-control', disabled: Boolean(model.takeOverBusy), data: { id: item.id } }) : '';
-  const box = correcting(detail) ? '' : offCourseBox(model.course?.data?.runs, { workItemId: item.id, now: model.now, answered: answeredAlerts, correct, actions: [note, control].filter(Boolean) });
+  const cancel = thinksItIsDone(model) && model.canCancel && canStop(detail) ? ui.button({ label: 'Cancel Work Item', icon: 'x-circle', size: 'sm', action: 'work-cancel', disabled: Boolean(model.cancelBusy), data: { id: item.id } }) : '';
+  const box = correcting(detail) ? '' : offCourseBox(model.course?.data?.runs, { workItemId: item.id, now: model.now, answered: answeredAlerts, correct, actions: [note, cancel, boxControl(detail, model)].filter(Boolean) });
   return `${correctionMarkup(detail, { viewer, busy: Boolean(model.writeBusy) })}${box}`;
 }
 
@@ -1886,7 +1894,7 @@ export function detailMarkup(recordedDetail, model) {
     plan = reviewPlan(detail, model.card);
     primary = plan.primary;
   }
-  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${heldWorkMarkup(detail)}${onePageMarkup(detail, model, { primary, decision: `${offCourseMarkup(detail, model)}${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
+  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${heldWorkMarkup(detail)}${onePageMarkup(detail, model, { primary, alert: offCourseMarkup(detail, model), decision: `${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
   const status = statusMarkup(detail, model, { reason, plan });
   let decision;
   if (reason) decision = needsYouBox(detail, model, reason, plan);

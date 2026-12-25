@@ -57,6 +57,8 @@ export interface IssueFiling {
   updateBody?(source: TaskSourceConfig, project: string, issue: FiledIssue, body: string, call: FileRequest): Promise<void>;
   state(source: TaskSourceConfig, project: string, issue: FiledIssue, version: string, login: string, call: FileRequest): Promise<IssueState>;
   comment(source: TaskSourceConfig, project: string, issue: FiledIssue, body: string, call: FileRequest): Promise<void>;
+  /** Opens a closed issue again. Absent when the tracker has no single open state to go back to. */
+  reopen?(source: TaskSourceConfig, project: string, issue: FiledIssue, call: FileRequest): Promise<void>;
 }
 
 /** The app identity a source authenticates as instead of a static token: the app, its installation when configured, and where its private key is read. */
@@ -173,6 +175,11 @@ export interface TaskProviderAdapter {
    * Unfold recognises for this tracker.
    */
   resolveReference?(source: TaskSourceConfig, candidate: TaskCandidate, webHost: string, request: TaskRequest): Promise<ResolvedTask | undefined>;
+  /**
+   * The id under which Ploeg keeps the task that `candidate` names on its own, without a source or a read of the tracker,
+   * or undefined when it names none. Absent when Ploeg takes no work from this tracker.
+   */
+  ploegTaskId?(candidate: TaskCandidate): string | undefined;
 }
 
 /**

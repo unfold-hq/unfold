@@ -1,3 +1,4 @@
+import { administrator } from './core/administrators.js';
 import { state } from './core/state.js';
 import { $, escape, announce } from './core/dom.js';
 import { icon } from './core/icons.js';
@@ -55,7 +56,7 @@ const ploegStates = {
   unavailable: ['danger', 'Ploeg unreachable', 'Ploeg did not answer the last check. Pages show the last data they read.'],
   credential: ['danger', 'Ploeg refuses Unfold', 'Unfold has no credential that Ploeg accepts. Pages show the last data they read.'],
   unconfigured: ['neutral', 'Ploeg not configured', 'No Ploeg connection is configured for this workbench.'],
-  'no-access': ['neutral', 'No Ploeg teams', 'Your account has no Ploeg teams. Ask an administrator for access.'],
+  get 'no-access'() { return ['neutral', 'No Ploeg teams', `Your account has no Ploeg teams. Ask ${administrator()} for access.`]; },
 };
 let lastTitle = 'Unfold';
 

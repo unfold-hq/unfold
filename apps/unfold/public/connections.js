@@ -2,6 +2,7 @@ import { escape } from './core/dom.js';
 import { icon } from './core/icons.js';
 import { badge, button, disclosure } from './core/ui.js';
 import { plural, relative } from './core/format.js';
+import { administrator } from './core/administrators.js';
 
 const looks = {
   ok: { tone: 'success', glyph: 'check-circle', label: 'Works' },
@@ -233,6 +234,6 @@ export function checklistMarkup(checklist) {
   if (!stages.length) return '';
   const values = Array.isArray(checklist.installValues) ? checklist.installValues : [];
   const budget = Array.isArray(checklist.budget) ? checklist.budget : [];
-  const intro = checklist.manage ? 'From signing in to the first agent pull request. Each line is checked against Ploeg, not against what was submitted.' : 'You can read these lines. Ask an administrator to connect what is missing.';
+  const intro = checklist.manage ? 'From signing in to the first agent pull request. Each line is checked against Ploeg, not against what was submitted.' : `You can read these lines. Ask ${administrator()} to connect what is missing.`;
   return `<section class="card settings-card checklist" aria-labelledby="checklist-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="checklist-title">Onboarding checklist</h2><p class="card-subtitle">${escape(intro)}</p></div></header><p class="checklist-headline">${escape(checklistHeadline(checklist))}</p><ol class="health-list checklist-stages">${stages.map(line => stageRow(line, values, false, budget)).join('')}</ol></section>`;
 }

@@ -392,6 +392,14 @@
           "mcp": "nothing_left_to_repair"
         },
         {
+          "value": "request_for_changes_withdrawn",
+          "ploegSource": "pkg/shiftengine/withdrawnrequest.go",
+          "label": "The person who asked for changes approved after all",
+          "chip": null,
+          "mcp": "request_for_changes_withdrawn",
+          "acceptedAhead": "Ploeg sends it from the first release with ploeg-hq/ploeg#590."
+        },
+        {
           "value": "review_failed",
           "ploegSource": "pkg/shiftengine/reviewloop.go",
           "label": "No agent reviewed it: the reviewer kept failing",

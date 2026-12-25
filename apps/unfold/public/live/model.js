@@ -314,7 +314,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
   const runningRun = running ? runs.find(run => String(run.id) === running.id) : null;
   const latestJudge = running ? (served ? served.judge ?? null : judgements.findLast(entry => entry.runId === running.id) ?? null) : null;
   const progress = (hits ?? []).map(progressHitOf).filter(Boolean);
-  const localWork = followed ? runWork(item, runs.find(run => String(run.id) === followed.id) ?? null, tallyCalls(calls), null) : null;
+  const localWork = followed ? runWork(item, runs.find(run => String(run.id) === followed.id) ?? null, tallyCalls(calls), null, null, runs) : null;
   const health = !running ? null : served ? healthOf(served, latestJudge, { stale: served.stale, demo: served.demo }) : healthOf(runHealth({
     run: runningRun,
     entries: ownTranscript ? entries : [],
@@ -324,7 +324,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     work: ownTranscript && known ? localWork : null,
     checks: progress.filter(hit => hit.runId === running.id),
   }), latestJudge);
-  const work = served?.work?.kind ? served.work : localWork ? (({ tally: _tally, ...rest }) => rest)(localWork) : null;
+  const work = served?.work?.kind ? served.work : localWork ? (({ tally: _tally, ownWorkFrom: _ownWorkFrom, ...rest }) => rest)(localWork) : null;
   const landed = hasLanded(detail, runs);
   const stageList = stageStates(item, runs, running, landed);
   const roleWork = allRuns.filter(run => !run.machine);
