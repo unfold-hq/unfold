@@ -45,6 +45,14 @@ What building it changed:
 * **Copy for Claude Code.** The success screen and *Your reports* copy one line for the person's own Claude Code. It reads the report with the MCP tool [`unfold_get_report`](../how-to/ask-from-an-ai-client.md#have-your-ai-client-do-what-you-marked-on-a-screen): the text, the page and the marked-up screenshot as a picture. Only the reporter's own reports open this way, and for an administrator the ones on the Reports page.
 * **A picture of another application.** Paste, drop or choose a picture and mark that up instead of the page. Unfold then sends no page, console messages or requests with it, and says that it hides nothing in the picture.
 
+**On a phone, built on 2026-12-25.** Whoever sees something on a phone wants to circle it there and then. Below 960 px the dialog showed only the top third of the screenshot, so most of the page could not be marked, and a tall picture was cut off on a wide screen too.
+
+* **One thing at a time.** On a phone or a tablet the dialog first shows the whole picture, as large as the screen allows, with the tools above it. **Next** asks for the words, with the marked picture small above them, and **Draw on it** goes back.
+* **Share from any other application.** An installed Unfold is in the share sheet of an Android phone, through [`share_target`](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/share_target) in the manifest. `public/sw.js` keeps the first picture and the words in the browser and opens Unfold, which takes them out again and starts the report with them. Nothing goes to the server before the person sends the report. Someone who is signed out signs in first; a picture that waited longer than an hour is thrown away. Chrome on Android offers this and Safari on an iPhone does not ([support](https://caniuse.com/mdn-manifests_webapp_share_target)), so *Other picture* stays the way there.
+* **Another website can post to the same address,** because the browser does not say who sent a share. All it reaches is an open dialog with a picture the person did not choose, which they close; it sends nothing and changes nothing.
+* **Marks grow with the picture.** A line drawn on a phone screenshot of 1080 by 2400 pixels was one pixel wide on the screen, too thin for the next person to see.
+* **A picture always fits.** A phone screen full of photographs is a PNG of more than 6 MB, which the server refuses, and an AI client reads less than that. The browser makes such a picture smaller until it is 3.7 MB, with the marks already drawn in it.
+
 **Who reads a report, built on 2026-12-25.** An installation without a tracker for reports kept what people wrote, and nobody ever saw it: no page listed the kept reports, so *Thanks, it's saved* was the end. The question behind this slice is who looks, and when:
 
 | Who | What they need | What Unfold does |
@@ -54,7 +62,15 @@ What building it changed:
 | An administrator who opens **Reports** | To decide | The marked-up screenshot, the words and the page, with *Start work on this*, *Copy for Claude Code*, an answer, *Done* and *Will not happen* (which asks for the reason, because the reporter reads it) |
 | The agent that gets the work | To know what is meant and where | The words, the page, what the marks point at in text, and the marked-up screenshot as a file. A model that reads no pictures still gets the place in words |
 
-* **It is no alert.** A report waits for an answer, it does not wake anybody. One line per report on Now is all it takes, and no message leaves Unfold.
+* **It is no alert, unless somebody is stuck.** Most reports wait quietly: one line per report on Now is all it takes. A message leaves Unfold only for a person who chose a [notification channel](../../apps/unfold/docs/operations/notifications.md), and only in the moments below.
+
+| Who gets a message | When | Why not sooner or more often |
+| --- | --- | --- |
+| Administrators who ticked the moment | At once when somebody chose *Blocks me* | That person cannot go on, so it interrupts as an agent's question does |
+| The same administrators | Once a report waits longer than a day, at most one message a day that names all of them | Nobody seems to open Unfold; before that, Now is enough |
+| The person who reported | Their report has an answer or a question, its work is over and they can check *Is it there now?*, or it is closed | That somebody looked or that work started changes nothing for them; *Your reports* shows it |
+
+A message carries the title of the report and a link, never the answer, the text or who wrote it. Nobody gets one about what they did themselves, or about news they already saw. The success screen and *Your reports* offer it with one button, because that is the moment somebody wants to know.
 * **When somebody waits.** From the first thing the reporter wrote that nobody answered. An answer or started work ends it; asking again does not make it younger; work that was stopped puts it back.
 * **Is it there now?** When the work a report became is merged or finished, the reporter gets that question. *Yes, it is there* closes the report. *Not yet* takes a sentence and puts it back with the administrators, who can start new work that names the first try. After two weeks without a word the report closes as done.
 * **Start work on this from the dialog** keeps the report too, linked to its Work Item, so whoever started the work gets the same question at the end.

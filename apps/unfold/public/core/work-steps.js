@@ -2,6 +2,7 @@ import { workStages } from './stages.js';
 import { plural } from './format.js';
 import { blockersOf } from './blockers.js';
 import { budgetWaitOf } from './budget-wait.js';
+import { waitsForForge } from './connection-words.js';
 import { runFailure, outcomeOf, verdict as verdictMeta, workItemState } from './states.js';
 
 const longPause = 60;
@@ -77,10 +78,11 @@ function foldEarlier(steps) {
   return [{ id: 'earlier', kind: 'earlier', label: plural(folded.filter(step => step.kind === 'agent').length, 'earlier agent'), status: 'done', note: '', startedAt: folded[0].startedAt, endedAt: folded.at(-1).endedAt }, ...steps.slice(from)];
 }
 
-function waitsFor(item) {
-  if (blockersOf(item).length) return 'For another task';
-  if (budgetWaitOf(item)) return 'For budget';
-  return 'For a worker';
+function waitsFor(detail, otherwise) {
+  if (blockersOf(detail.item).length) return 'For another task';
+  if (budgetWaitOf(detail.item)) return 'For budget';
+  const forge = waitsForForge(detail);
+  return forge ? `For ${forge}` : otherwise;
 }
 
 function workingSteps(detail, shift) {
@@ -89,10 +91,10 @@ function workingSteps(detail, shift) {
   const firstStart = moment(runs[0]?.startedAt);
   const asked = lastEvent(detail, queuedAgain, firstStart ?? Infinity) ?? moment(runs.length ? shift.openedAt : item.updatedAt) ?? moment(item.createdAt);
   const waits = waitsToStart(item.state) || item.state === 'leased';
-  const waiting = { id: 'waiting', kind: 'wait', label: 'Waiting', status: firstStart === null ? waits ? 'current' : 'done' : 'done', note: firstStart === null && waits ? waitsFor(item) : '', startedAt: asked, endedAt: firstStart };
+  const waiting = { id: 'waiting', kind: 'wait', label: 'Waiting', status: firstStart === null ? waits ? 'current' : 'done' : 'done', note: firstStart === null && waits ? waitsFor(detail, 'For a worker') : '', startedAt: asked, endedAt: firstStart };
   if (firstStart === null) return waits ? [waiting] : [];
   const steps = withPauses(groupByJob(runs).map(agentStep));
-  if (waits && runs.every(run => run.state === 'finished' || run.state === 'stopped')) steps.push({ id: 'next', kind: 'wait', label: 'Waiting', status: 'current', note: 'For the next agent', startedAt: steps.at(-1).endedAt, endedAt: null });
+  if (waits && runs.every(run => run.state === 'finished' || run.state === 'stopped')) steps.push({ id: 'next', kind: 'wait', label: 'Waiting', status: 'current', note: waitsFor(detail, 'For the next agent'), startedAt: steps.at(-1).endedAt, endedAt: null });
   return foldEarlier([waiting, ...steps]);
 }
 

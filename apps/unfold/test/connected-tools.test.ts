@@ -4,9 +4,9 @@ import { connectedTools, lostAccounts, toolState, type ScreenTool } from '../src
 import type { PloegConnections } from '../src/ploeg.ts';
 
 const screen = (extra: Partial<ScreenTool>[] = []): ScreenTool[] => [
-  { kind: 'github', role: 'code', state: 'absent', reaches: [], lost: [], ...extra[0] },
-  { kind: 'gitlab', role: 'code', state: 'absent', reaches: [], lost: [], ...extra[1] },
-  { kind: 'clickup', role: 'tasks', state: 'absent', reaches: [], lost: [], ...extra[2] },
+  { kind: 'github', role: 'code', state: 'absent', reaches: [], lost: [], stopped: [], ...extra[0] },
+  { kind: 'gitlab', role: 'code', state: 'absent', reaches: [], lost: [], stopped: [], ...extra[1] },
+  { kind: 'clickup', role: 'tasks', state: 'absent', reaches: [], lost: [], stopped: [], ...extra[2] },
 ];
 const configured = (repositories: [string, string][], boards: [string, string][]) => ({
   repositories: repositories.map(([forge, repo]) => ({ forge, owner: 'acme', repo })),

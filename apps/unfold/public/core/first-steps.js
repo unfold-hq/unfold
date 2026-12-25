@@ -13,7 +13,7 @@ const nowLists = ['waiting', 'active', 'refused', 'running', 'recent'];
 export const nothingYet = now => Boolean(now) && !now.demo && !Object.keys(now.errors ?? {}).length && nowLists.every(name => now[name]?.length === 0);
 
 function ofProject(detail, links, mayStart) {
-  const step = detail.started ? null : nextStep({ detail, links, mayStart });
+  const step = detail.started || links.unread ? null : nextStep({ detail, links, mayStart });
   const assigns = links.lists.some(list => list.state === 'works');
   if (!step || (step.connected && !assigns)) return null;
   return { stage: step.connected ? 'task' : 'project', id: detail.project.id, name: detail.project.name, title: step.title, text: step.text };
@@ -24,6 +24,9 @@ export const newestProjects = tenants => tenants.flatMap(tenant => tenant.projec
 
 /** Where a project is read. */
 export const projectAddress = id => `/api/client-projects/${encodeURIComponent(id)}`;
+
+/** Whether somebody chooses repositories from a connected forge: an administrator, or a colleague through their own account there. */
+const choosesFrom = manage => forge => forge.state === 'works' && (manage || Boolean(forge.you) && forge.you.state !== 'nothing');
 
 /**
  * Reads the {@link FirstStep}, or null when there is none: the step of the project somebody changed last, or without a
@@ -41,7 +44,36 @@ export async function readFirstStep({ read, hasTasks, mayStart }) {
   }
   if (hasTasks) return null;
   const { forges, repositories, manage } = await read('/api/client-projects/options');
-  return { stage: 'connect', offered: repositories.length > 0 || (manage && forges.some(forge => forge.state === 'works')), manage };
+  return { stage: 'connect', offered: repositories.length > 0 || forges.some(choosesFrom(manage)), manage };
+}
+
+/**
+ * How somebody for whom nothing is left to connect gives the first work away: a task of their own (`choose`) or a
+ * sentence about what they want (`start`).
+ * @typedef {{ stage: 'choose' | 'start' }} FirstWork
+ * @param {{ hasTasks: boolean, mayStart: boolean }} person
+ * @returns {FirstWork | null}
+ */
+export function firstWork({ hasTasks, mayStart }) {
+  if (hasTasks) return { stage: 'choose' };
+  return mayStart ? { stage: 'start' } : null;
+}
+
+const firstWorkOffers = {
+  choose: { title: 'Hand over the first task', text: 'Start with a small one that says when it is done. An agent then opens a pull request for it.', label: 'Choose a task', href: '#tasks' },
+  start: { title: 'Start the first work', text: 'Say what should be done. An agent then opens a pull request for you to review.', label: 'Start work', action: 'start-work' },
+};
+
+/**
+ * A first step as one thing to press, wherever Unfold offers it.
+ * @param {FirstStep | FirstWork} step
+ * @returns {{ title: string, text: string, label: string, href?: string, action?: string }}
+ */
+export function firstStepOffer(step) {
+  if (step.stage === 'choose' || step.stage === 'start') return firstWorkOffers[step.stage];
+  if (step.stage !== 'connect') return { title: step.title, text: step.text, label: 'Open the project', href: `#projects/${encodeURIComponent(step.id)}` };
+  if (step.offered || step.manage) return { title: 'Connect your code and tasks', text: 'Unfold asks for them one at a time.', label: 'Make a project', href: '#projects/new' };
+  return { title: 'Your code and tasks are not connected yet', text: 'An administrator does that once. This message tells them where.', label: 'Copy the message', action: 'help-copy-request' };
 }
 
 /** What to send an administrator who has to connect the first code. `address` is that of the page where it starts. */

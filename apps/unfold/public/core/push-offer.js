@@ -6,12 +6,12 @@ export const phoneQuery = '(max-width: 719.98px)';
 /** The moments the offer turns on: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. */
 export const offeredTriggers = Object.freeze(['needs_you', 'question', 'off_course', 'review']);
 
-/** The moment only administrators are offered: agents stop starting, or a connection breaks. */
-export const administratorTrigger = 'platform';
+/** The moments only administrators are offered: agents stop starting or a connection breaks, and somebody is stuck and reported it. */
+const administratorTriggers = Object.freeze(['platform', 'report']);
 
-/** The moments offered to this person: the ones for everyone, and the one for administrators when the server lists it. */
+/** The moments offered to this person: the ones for everyone, and those for administrators that the server lists. */
 export function momentsFor(triggers = []) {
-  return triggers.some(trigger => trigger.id === administratorTrigger) ? [...offeredTriggers, administratorTrigger] : [...offeredTriggers];
+  return [...offeredTriggers, ...administratorTriggers.filter(id => triggers.some(trigger => trigger.id === id))];
 }
 
 /** Whether this screen has the phone layout. */
@@ -37,10 +37,16 @@ export function pushOffer({ phone, answered, data, pushReady, permission }) {
   return 'settings';
 }
 
+const union = (list, extra) => [...new Set([...(list ?? []), ...extra])];
+
+/** The preferences of a person who follows only their own reports: Web Push added to the chosen channels, and no other moment chosen for them. */
+export function followingPreferences(preferences = {}) {
+  return { channels: union(preferences.channels, ['web-push']), triggers: preferences.triggers ?? [], handedOff: preferences.handedOff !== false, reports: preferences.reports !== false, quietHours: preferences.quietHours ?? null };
+}
+
 /** The preferences after accepting the offer: Web Push added to the chosen channels and the offered moments to the chosen triggers. */
 export function acceptedPreferences(preferences = {}, triggers = []) {
-  const union = (list, extra) => [...new Set([...(list ?? []), ...extra])];
-  return { channels: union(preferences.channels, ['web-push']), triggers: union(preferences.triggers, momentsFor(triggers)), handedOff: preferences.handedOff !== false, quietHours: preferences.quietHours ?? null };
+  return { ...followingPreferences(preferences), triggers: union(preferences.triggers, momentsFor(triggers)) };
 }
 
 /**
@@ -58,10 +64,26 @@ export function pushOfferMarkup(kind, { busy = false, administrator = false } = 
   const accept = kind === 'push'
     ? button({ label: 'Turn on', icon: 'bell', variant: 'primary', size: 'sm', action: 'now-push-accept', busy })
     : button({ label: 'Choose how', icon: 'bell', variant: 'primary', size: 'sm', action: 'now-push-settings' });
-  const how = kind === 'push' ? 'Your phone asks you to allow it after you tap Turn on.' : 'This browser cannot get notices here; the Notifications page says how to get them on this phone.';
+  const how = kind === 'push' ? 'Your phone asks you to allow it after you tap Turn on.' : 'This browser cannot get notices yet; Choose how shows what this phone needs.';
   return `<section class="now-push-offer" aria-label="Notifications on this phone">${callout({
     tone: 'accent', icon: 'bell', title: 'Get told on this phone when something waits for you',
-    body: `<p>A notice when work needs you or asks you a question, when an agent goes off course, and when a pull request is ready for your review.${administrator ? ' As an administrator you also hear when agents stop starting or a connection breaks.' : ''} Tapping a notice opens the Work Item or session it is about. ${how} Change it any time under Settings › Notifications.</p>`,
+    body: `<p>When work needs you or asks you a question, when an agent goes off course, and when a pull request is ready for your review.${administrator ? ' As an administrator you also hear when agents stop starting, a connection breaks or somebody is stuck and reported it.' : ''} Tap a notice to open it. ${how}</p>`,
     actions: [accept, button({ label: 'Not now', variant: 'ghost', size: 'sm', action: 'now-push-dismiss', disabled: busy })],
   })}</section>`;
+}
+
+/**
+ * The offer to somebody who follows their own reports to be told about them, so they need not come back to look: `push`
+ * turns it on in this browser, `settings` opens the Notifications page. Empty when there is nothing to offer. `refused`
+ * says that this browser tried and could not.
+ * @param {'push' | 'settings' | null} kind
+ * @param {{ refused?: boolean }} [options]
+ */
+export function reportOfferMarkup(kind, { refused = false } = {}) {
+  if (!kind) return '';
+  const accept = kind === 'push'
+    ? button({ label: 'Tell me here', icon: 'bell', size: 'sm', action: 'report-tell' })
+    : button({ label: 'Choose how', icon: 'bell', size: 'sm', action: 'report-tell-settings' });
+  const offer = refused ? 'This browser cannot get messages now. Another browser, your phone or a chat app may.' : 'Get a message when your report is answered or done, also when Unfold is closed.';
+  return `<p class="report-tell"><span>${offer}</span>${accept}</p>`;
 }

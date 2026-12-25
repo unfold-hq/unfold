@@ -65,11 +65,11 @@ const rows = (reports, now) => `<ul class="card flush desk-list">${reports.map(r
 export function deskMarkup({ reports, target = null, error = '' }, { now = Date.now() } = {}) {
   const failure = error ? callout({ tone: 'danger', title: 'Unfold could not read the reports', body: `<p>${escape(error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'desk-refresh' }) }) : '';
   if (!reports) return failure || skeleton({ rows: 4 });
-  if (!reports.length) return `${failure}${emptyState({ icon: 'flag', title: 'No reports here', body: `<p>${target ? `Reports go to ${escape(target)}. One lands here only when the tracker keeps refusing it.` : 'When someone presses the flag at the top of a page and says what is wrong or missing, you see it here, with their marked-up screenshot.'}</p>` })}`;
+  if (!reports.length) return `${failure}${emptyState({ icon: 'flag', title: 'No reports here', body: `<p>${target ? `Reports go to ${escape(target)}. One lands here only when the tracker keeps refusing it.` : 'When someone presses the flag at the top of a page and says what is wrong or missing, you see it here, with their marked-up screenshot.'}</p><p>You need not look here every day. Unfold can <a href="#settings/notifications">send you a message</a> when somebody is stuck.</p>` })}`;
   const groups = deskGroups(reports);
   const waiting = groups.waiting.length
     ? section({ id: 'desk-waiting', title: 'Waits for an answer', count: groups.waiting.length, body: rows(groups.waiting, now) })
-    : `<p class="desk-clear">${icon('check-circle')}<span>Nobody waits for an answer.</span></p>`;
+    : `<p class="desk-clear">${icon('check-circle')}<span>Nobody waits for an answer. Unfold can <a href="#settings/notifications">send you a message</a> when somebody does.</span></p>`;
   const going = groups.going.length ? section({ id: 'desk-going', title: 'Answered or in progress', count: groups.going.length, body: rows(groups.going, now) }) : '';
   const done = groups.closed.length ? disclosure({ id: 'desk-closed', summary: `Closed (${groups.closed.length})`, body: rows(groups.closed, now), open: !groups.waiting.length && !groups.going.length }) : '';
   return `<div class="desk">${failure}${waiting}${going}${done}</div>`;
@@ -80,7 +80,7 @@ function saidMarkup(heading, text) {
 }
 
 function factsMarkup(report, now) {
-  const place = report.page.route ? `<a href="${escape(report.page.route)}">${escape(placeName(report.page.route))}</a>` : '';
+  const place = report.page.route ? `<a href="${escape(report.page.route)}">${escape(placeName(report.page.route))}</a>` : report.screenshot ? 'Another app, see the picture' : '';
   const facts = [
     ['Reported by', `${escape(report.mine ? 'You' : report.reporter)}, ${timeHtml(report.createdAt, { now })}`],
     ['Page', place],

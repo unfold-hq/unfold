@@ -159,6 +159,6 @@ These limits also bound the exposure: the per-Run key budget, the harness timeou
 | Queued, but no Run starts | No worker workload for the Team or Role | Add `executor.teams` entry; check KEDA |
 | Run is `stuck`: `no repository for this work item` | No route and no fallback repository | Add the project route |
 | No comment on the ticket | Tracker URL or token unset | Set `PLOEG_VIKUNJA_URL` and `PLOEG_VIKUNJA_TOKEN` |
-| Unfold: `Your account has no Ploeg team access` | `userTeams` lacks your user | Add the team to your user in Unfold's config |
+| Unfold: `Your account has access to no Team in Ploeg` | No Team is shared with everyone, or `userTeams` gives you none | Add the Team to `ploeg.sharedTeams` in Unfold's config, or to your user in `ploeg.userTeams` |
 
 Next: [review the agent's pull request](review-an-agent-pr.md). Background: [ADR-0002](../adr/adr-0002-ploeg-is-the-only-engine.md) and the [tracker execution contract](../../apps/ploeg/docs/contracts/tracker-execution.md).

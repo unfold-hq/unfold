@@ -21,7 +21,7 @@ export type PrepareRecord = {
 export type ReadinessLines = { prepare: ChecklistLine; review: ChecklistLine | null; bindable: string[] };
 
 type PreparePloeg = Pick<PloegClient, 'connections' | 'routing' | 'admitPrepare' | 'decide' | 'detail'> & { readonly isDemo: boolean };
-type Gate = Pick<Onboarding, 'manages' | 'admit' | 'pullRequestOpened'>;
+type Gate = Pick<Onboarding, 'manages' | 'connects' | 'admit' | 'pullRequestOpened'>;
 type StateStore = { getSecret<T>(id: string): T | undefined; setSecret(id: string, value: unknown): void };
 type Options = { store: StateStore; ploeg: PreparePloeg; onboarding: Gate; targets?: (user: User) => Promise<PloegWorkTarget[]>; maxBudgetUsd?: number; now?: () => Date };
 
@@ -72,16 +72,18 @@ export class ReadinessPrepare {
    * The step gate answers first (`503 ploeg_step_unavailable`, `409 budget_missing`, `409 spend_cap_unconfirmed`);
    * then `409 spend_cap_changed` when the cap Unfold reads now is another one, and `409 prepare_unavailable` when
    * Ploeg does not report `prepareAvailable: true`. A repository whose readiness Work Item is live answers that one.
+   * With `keys`, the repository keys of `target` as the caller proved them, a Maintainer of it confirms instead of an
+   * Admin.
    */
-  async start(user: User, input: unknown): Promise<{ prepare: PrepareRecord; replayed: boolean }> {
-    if (!this.onboarding.manages(user)) throw new PloegError(403, 'forbidden', 'Only an administrator prepares a repository.');
+  async start(user: User, input: unknown, keys: readonly string[] = []): Promise<{ prepare: PrepareRecord; replayed: boolean }> {
+    if (!this.onboarding.connects(user, keys)) throw new PloegError(403, 'forbidden', 'Only an administrator prepares a repository.');
     const data = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {};
     const target = typeof data.target === 'string' ? data.target : '';
     const team = typeof data.team === 'string' ? data.team : '';
     if (!keyPattern.test(target) || !keyPattern.test(team) || typeof data.usd !== 'number' || !Number.isFinite(data.usd) || data.usd <= 0) throw new PloegError(400, 'invalid_input', 'Send the repository, the Team and the cap you were shown: {target, team, usd}.');
     const usd = data.usd;
     if (this.ploeg.isDemo) throw new PloegError(409, 'ploeg_demo', 'The demo opens no readiness pull request: no Run starts and no money is spent.');
-    await this.onboarding.admit(user, 'prepare-repository', team);
+    await this.onboarding.admit(user, 'prepare-repository', team, keys);
     return this.locked(target, async () => {
       const stored = this.records()[target];
       const held = stored?.state === 'admitted' && stored.workItemId ? await this.follow(user, stored, true, true) : stored;

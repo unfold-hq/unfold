@@ -229,3 +229,13 @@ test('a tiny text file is served uncompressed even when gzip is accepted', { tim
   assert.equal(tiny.body.toString('utf8'), 'a{}');
   assert.equal((await fetchRaw(server.url, '/styles/tiny.css', { 'accept-encoding': 'gzip', 'if-none-match': tiny.headers.etag! })).status, 304);
 });
+
+test('a picture shared before the service worker runs opens the page without it, and changes nothing', { timeout: testTimeout(15_000) }, async t => {
+  const app = await application('demo');
+  t.after(() => app.close());
+  const share = (path: string) => fetch(`${app.url}${path}`, { method: 'POST', body: (() => { const form = new FormData(); form.append('picture', new File(['x'], 'shot.png', { type: 'image/png' })); return form; })(), redirect: 'manual' });
+  const answer = await share('/share');
+  assert.deepEqual([answer.status, answer.headers.get('location'), await answer.text()], [303, '/#shared', '']);
+  assert.equal((await share('/share/more')).status, 403, 'every other change still needs the header of the page');
+  assert.equal((await fetch(`${app.url}/share`)).status, 404);
+});

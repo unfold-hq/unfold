@@ -1,5 +1,5 @@
 import { state } from '../core/state.js';
-import { $, announce, escape } from '../core/dom.js';
+import { $, announce, escape, notify } from '../core/dom.js';
 import { badge, button, iconButton, segmented, timeAgo } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { isMac, isTyping, keyLabel, singleKeyAllowed } from '../core/keys.js';
@@ -7,9 +7,12 @@ import { browserName, buffers, captureScreen, privateRegions, rememberRequest } 
 import { applyReports, filing, markReportsSeen, refreshReports } from '../core/report-follow.js';
 import { claudeCodePrompt, stageLooks, workBrief, workPicture } from '../core/report-looks.js';
 import { api, uploadRefusal } from '../core/api.js';
-import { createAnnotation, markAround, markFrom, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
+import { createAnnotation, markAround, markFrom, pngWithin, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
 import { screenFields } from '../core/insight.js';
 import { parseHash } from '../core/route.js';
+import { followingPreferences, pushOffer, reportOfferMarkup } from '../core/push-offer.js';
+import { pushSupported, subscribeBrowser } from './notifications.js';
+import { takeShared } from '../core/shared-picture.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
 
 export const kinds = Object.freeze({
@@ -18,6 +21,8 @@ export const kinds = Object.freeze({
   idea: { label: 'Missing', glyph: 'plus', question: 'What do you expect here?', example: 'A button that continues this work in my own Claude Code.' },
 });
 export const impacts = Object.freeze({ blocks: 'Blocks me', slows: 'Slows me down', minor: 'Small thing' });
+/** The width below which the dialog asks one thing at a time: first the marks on a picture as large as the screen allows, then the words. Keep in step with `styles/report.css`. */
+const narrowQuery = '(max-width: 60rem)';
 const toolSet = [
   { id: 'pen', glyph: 'marker', label: 'Marker', key: 'm', hint: 'Draw round what you mean, or click a thing to box it' },
   { id: 'box', glyph: 'square', label: 'Highlight', key: 'h', hint: 'Click a thing on the screenshot to box it, or drag a box' },
@@ -25,7 +30,7 @@ const toolSet = [
   { id: 'text', glyph: 'type', label: 'Label', key: 't', hint: 'Click where the label goes, type, then press Enter' },
   { id: 'blur', glyph: 'blur', label: 'Hide', key: 'b', hint: 'Click a thing to blur it, or drag over what to hide' },
 ];
-const pictureHint = 'Or paste a picture of any other app';
+const pictureHint = () => oneStepAtATime() ? 'Or choose a picture of any other app with the picture button' : 'Or paste a picture of any other app';
 const pictureWidth = 2000;
 const pictureHeight = 3000;
 const draftKey = 'unfold.report.draft';
@@ -151,7 +156,7 @@ function includedMarkup(collected, workItemId) {
     collected.console.length ? row('console', `${collected.console.length} console ${collected.console.length === 1 ? 'message' : 'messages'}`, lastMessage?.message ?? '') : '',
     collected.requests.length ? row('requests', `${collected.requests.length} recent ${collected.requests.length === 1 ? 'request' : 'requests'}${failedRequests.length ? `, ${failedRequests.length} failed` : ''}`, lastRequest ? `${lastRequest.method} ${lastRequest.path} → ${lastRequest.status ?? 'no answer'} · ${ago(lastRequest.at)}` : '') : '',
   ].join('');
-  const always = ['this page', ...(workItemId !== undefined ? [`Work Item ${workItemId}`] : []), ...(collected.trail.length > 1 ? [`the last ${collected.trail.length} pages you opened`] : []), 'Unfold version', 'browser', 'window size'];
+  const always = [...(current?.picture ? [] : ['this page']), ...(workItemId !== undefined ? [`Work Item ${workItemId}`] : []), ...(collected.trail.length > 1 ? [`the last ${collected.trail.length} pages you opened`] : []), 'Unfold version', 'browser', 'window size'];
   return `<fieldset class="report-included"><legend class="field-label">Sent with it</legend>${rows}<p class="report-always">${icon('info')}<span>Also ${escape(always.join(', ').replace(/, ([^,]*)$/, ' and $1'))}. Never headers, request bodies or text outside the screenshot.</span></p></fieldset>`;
 }
 
@@ -161,20 +166,21 @@ function sendButtons(mod) {
   return `${canStartWork() ? button({ label: 'Start work on this', action: 'report-work' }) : ''}${button({ label: 'File report', ...last })}`;
 }
 
-function formMarkup(collected, context, draft) {
+function formMarkup(collected, context, draft, left) {
   const kind = kinds[current.kind];
   const toolbar = toolSet.map(tool => `<button type="button" class="report-tool" data-action="report-tool" data-tool="${tool.id}" aria-pressed="${tool.id === current.tool}" title="${escape(`${tool.hint} (${tool.key.toUpperCase()})`)}" aria-keyshortcuts="${tool.key}" aria-label="${tool.label}">${icon(tool.glyph)}<span aria-hidden="true">${tool.label}</span></button>`).join('');
   const mod = keyLabel('Mod', isMac());
-  return `<form data-form="report" novalidate>
+  return `<form data-form="report" data-step="mark" novalidate>
 <header class="dialog-header"><h2 id="report-title">Report a problem</h2>${mineLink()}${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header>
 <div class="dialog-body report-body">
   <section class="report-stage" aria-label="Screenshot">
-    <div class="report-tools" role="toolbar" aria-label="Mark up the screenshot">${toolbar}<span class="report-tools-gap"></span><button type="button" class="report-tool" data-action="report-picture" title="${pictureHint}" aria-label="Other picture">${icon('image')}<span aria-hidden="true">Other picture</span></button><input type="file" id="report-picture" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" hidden><button type="button" class="report-tool" data-action="report-undo" disabled aria-keyshortcuts="Control+Z Meta+Z" title="Undo the last mark (${escape(mod)} Z)" aria-label="Undo">${icon('undo')}<span aria-hidden="true">Undo</span></button></div>
+    <div class="report-tools" role="toolbar" aria-label="Mark up the screenshot">${toolbar}<span class="report-tools-gap"></span><button type="button" class="report-tool" data-action="report-picture" title="${pictureHint()}" aria-label="Other picture">${icon('image')}<span aria-hidden="true">Other picture</span></button><input type="file" id="report-picture" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" hidden><button type="button" class="report-tool" data-action="report-undo" disabled aria-keyshortcuts="Control+Z Meta+Z" title="Undo the last mark (${escape(mod)} Z)" aria-label="Undo">${icon('undo')}<span aria-hidden="true">Undo</span></button></div>
     <div class="report-canvas" data-report-canvas><p class="report-taking" role="status"><span class="spinner" aria-hidden="true"></span>Taking a screenshot of the page…</p></div>
-    <p class="report-stage-hint" data-report-hint>${escape(`${toolSet[0].hint}. ${pictureHint}.`)}</p>
+    <button type="button" class="report-mark-again" data-action="report-mark-again"><span>${icon('marker')}Draw on it</span></button>
+    <p class="report-stage-hint" data-report-hint>${escape(`${toolSet[0].hint}. ${pictureHint()}.`)}</p>
   </section>
   <section class="report-panel" aria-label="Your report">
-    ${draft ? `<p class="report-draft" role="status">${icon('clock')}<span>Your unsent report is back.</span>${button({ label: 'Start over', variant: 'ghost', size: 'xs', action: 'report-discard-draft' })}</p>` : ''}
+    ${left ? `<p class="report-draft" role="status">${icon('clock')}<span>Your unsent report is back.</span>${button({ label: 'Start over', variant: 'ghost', size: 'xs', action: 'report-discard-draft' })}</p>` : ''}
     <div class="report-kinds">${segmented({ label: 'What kind of report', action: 'report-kind', items: Object.entries(kinds).map(([id, entry]) => ({ id, label: entry.label, icon: entry.glyph, selected: id === current.kind })) })}</div>
     <div class="field"><label class="field-label" for="report-happened" data-report-question>${escape(kind.question)}</label><textarea id="report-happened" name="happened" rows="5" maxlength="4000" required aria-describedby="report-happened-error" placeholder="${escape(`For example: ${kind.example}`)}"></textarea><p class="field-error" id="report-happened-error" data-error-for="report-happened" hidden></p></div>
     <div class="report-similar" data-report-similar aria-live="polite" hidden></div>
@@ -194,7 +200,7 @@ function formMarkup(collected, context, draft) {
     <p class="field-error" data-report-error role="alert" hidden></p>
   </section>
 </div>
-<footer class="dialog-footer report-footer"><p class="report-target">${icon('send')}<span>${escape(target())}</span></p>${button({ label: 'Cancel', variant: 'ghost', action: 'close-dialog' })}${sendButtons(mod)}</footer>
+<footer class="dialog-footer report-footer"><p class="report-target">${icon('send')}<span>${escape(target())}</span></p>${button({ label: 'Cancel', variant: 'ghost', action: 'close-dialog' })}${button({ label: 'Next', variant: 'primary', action: 'report-next' })}${sendButtons(mod)}</footer>
 </form>`;
 }
 
@@ -276,24 +282,39 @@ function sayOnStage(text) {
 }
 
 /** Marks up a picture the person brings, such as a screenshot of another app, instead of the page they were on. */
-async function usePicture(file) {
+async function usePicture(file, first = '') {
   const report = current;
-  if (!report || !file) return;
+  if (!report || !file) return false;
   let bitmap;
-  try { bitmap = await createImageBitmap(file); } catch { sayOnStage('Unfold could not read that file as a picture. Use a PNG, JPEG or WebP.'); return; }
-  if (current !== report) return;
+  try { bitmap = await createImageBitmap(file); } catch { sayOnStage('Unfold could not read that file as a picture. Use a PNG, JPEG or WebP.'); return false; }
+  if (current !== report) return false;
   const ratio = Math.min(1, pictureWidth / bitmap.width, pictureHeight / bitmap.height);
   const picture = document.createElement('canvas');
   picture.width = Math.round(bitmap.width * ratio);
   picture.height = Math.round(bitmap.height * ratio);
   picture.getContext('2d').drawImage(bitmap, 0, 0, picture.width, picture.height);
   bitmap.close();
-  Object.assign(report, { picture: true, page: '', targets: { found: [], byElement: new Map(), hidden: [], width: picture.width }, shot: Promise.resolve() });
+  const { browser, viewport, locale } = report.context;
+  Object.assign(report, { picture: true, page: '', context: { browser, viewport, locale }, collected: { console: [], requests: [], trail: [] }, targets: { found: [], byElement: new Map(), hidden: [], width: picture.width }, shot: Promise.resolve() });
   const form = $('#report-dialog form[data-form="report"]');
-  for (const box of form.querySelectorAll('input[name="attach"]')) { const shown = box.value === 'screenshot'; box.checked = shown; if (shown) box.disabled = false; }
+  form.querySelector('.report-included').outerHTML = includedMarkup(report.collected);
   attachCanvas(picture);
   updateTitle(form);
-  sayOnStage(`${toolSet.find(tool => tool.id === report.tool).hint.replace('a thing to box it, or ', '')}.`);
+  sayOnStage(`${first}Draw round what you mean. Blur what is private, because Unfold hides nothing in your own picture.`);
+  return true;
+}
+
+function leaveEmpty(dialog, reason) {
+  const holder = dialog.querySelector('[data-report-canvas]');
+  if (holder) holder.innerHTML = `<p class="report-taking">${icon('alert')}${reason}</p>`;
+  const box = dialog.querySelector('input[value="screenshot"]');
+  if (box) { box.checked = false; box.disabled = true; }
+}
+
+async function useShared(dialog, { picture, pictures }) {
+  const report = current;
+  const shown = await usePicture(picture, pictures > 1 ? `This is the first of the ${pictures} pictures you shared. ` : '');
+  if (!shown && current === report) leaveEmpty(dialog, 'No picture came along. Choose one with Other picture, or go on without one.');
 }
 
 function pictureIn(transfer, into) {
@@ -367,7 +388,7 @@ function attachCanvas(shot) {
     start = null;
     repaint();
     const hint = $('#report-dialog [data-report-hint]');
-    if (hint && current.annotation.marks.length) hint.textContent = 'Marked. Add more, or say what you mean on the right.';
+    if (hint && current.annotation.marks.length) hint.textContent = oneStepAtATime() ? 'Marked. Add more, or choose Next.' : 'Marked. Add more, or say what you mean on the right.';
   });
   view.addEventListener('pointercancel', () => { start = null; repaint(); });
 }
@@ -375,8 +396,9 @@ function attachCanvas(shot) {
 /**
  * Opens Report a problem: the dialog first, then the screenshot taken behind it with the dialog left out.
  * @param {{ kind: keyof typeof kinds, happened: string } | null} [suggested] What the person already said elsewhere. A draft they left behind wins.
+ * @param {import('../core/shared-picture.js').Shared | null} [shared] What they sent from another app. It takes the place of the screenshot, and its words that of a draft.
  */
-export async function openReport(suggested = null) {
+export async function openReport(suggested = null, shared = null) {
   if (!state.bootstrap) return;
   const dialog = $('#report-dialog');
   if (!dialog || dialog.open) return;
@@ -385,14 +407,15 @@ export async function openReport(suggested = null) {
   await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
   const collected = buffers();
   const place = screenFields(state.view, parseHash(location.hash).path);
-  const draft = readDraft() ?? suggested;
+  const left = shared?.text ? null : readDraft();
+  const draft = left ?? suggested;
   current = {
     tool: 'pen', kind: draft && kinds[draft.kind] ? draft.kind : 'broken', impact: draft && impacts[draft.impact] ? draft.impact : null, collected,
     context: { route: location.hash || '#now', screen: place.screen, ...(place.workItemId !== undefined ? { workItemId: place.workItemId } : {}), browser: browserName(), viewport: `${window.innerWidth}×${window.innerHeight}`, locale: navigator.language, ...(collected.trail.length > 1 ? { trail: collected.trail } : {}) },
     page: pageName(), titleEdited: Boolean(draft?.title), targets: snapshotTargets(dialog),
   };
   dialog.className = 'dialog report-dialog';
-  dialog.innerHTML = formMarkup(collected, current.context, draft);
+  dialog.innerHTML = formMarkup(collected, current.context, draft, Boolean(left));
   const form = dialog.querySelector('form');
   if (draft) {
     form.elements.happened.value = draft.happened;
@@ -402,17 +425,15 @@ export async function openReport(suggested = null) {
   updateTitle(form);
   dialog.showModal();
   dialog.addEventListener('close', () => { writeDraft(form); current = null; }, { once: true });
-  form.elements.happened.focus({ preventScroll: true });
+  if (oneStepAtATime()) form.querySelector('.report-tool').focus({ preventScroll: true });
+  else form.elements.happened.focus({ preventScroll: true });
   takePictures(dialog);
+  if (shared) { current.shot = useShared(dialog, shared); return; }
   const report = current;
   current.shot = captureScreen({ exclude: dialog }).then(shot => {
     if (dialog.open && current === report && !report.picture) attachCanvas(shot);
   }, () => {
-    if (current !== report || report.picture) return;
-    const holder = dialog.querySelector('[data-report-canvas]');
-    if (holder) holder.innerHTML = `<p class="report-taking">${icon('alert')}Unfold could not take a screenshot of this page. Paste a picture, or go on without one.</p>`;
-    const box = dialog.querySelector('input[value="screenshot"]');
-    if (box) { box.checked = false; box.disabled = true; }
+    if (current === report && !report.picture) leaveEmpty(dialog, 'Unfold could not take a screenshot of this page. Paste a picture, or go on without one.');
   });
 }
 
@@ -514,7 +535,7 @@ async function suggestSimilar(form) {
   if (text.length < 12) { holder.hidden = true; holder.innerHTML = ''; return; }
   const asked = text;
   let found = [];
-  try { ({ reports: found = [] } = await api(`/api/reports/similar?q=${encodeURIComponent(text.slice(0, 600))}&route=${encodeURIComponent(current.context.route)}`)); } catch { return; }
+  try { ({ reports: found = [] } = await api(`/api/reports/similar?q=${encodeURIComponent(text.slice(0, 600))}${current.context.route ? `&route=${encodeURIComponent(current.context.route)}` : ''}`)); } catch { return; }
   if (!current || current.duplicateOf || `${form.elements.title.value} ${form.elements.happened.value}`.trim() !== asked) return;
   found = found.filter(entry => !current.notSame?.has(entry.id));
   holder.hidden = !found.length;
@@ -560,8 +581,13 @@ function reportKeys(event) {
   return false;
 }
 
-function blob(canvas) {
-  return new Promise(done => canvas.toBlob(done, 'image/png'));
+const oneStepAtATime = () => window.matchMedia(narrowQuery).matches;
+
+function showStep(form, step) {
+  form.dataset.step = step;
+  if (!oneStepAtATime()) return;
+  if (step === 'say') form.elements.happened.focus();
+  else form.querySelector('.report-tool[aria-pressed="true"]').focus({ preventScroll: true });
 }
 
 function saidWhat(form) {
@@ -571,6 +597,7 @@ function saidWhat(form) {
   if (happened) { form.elements.happened.removeAttribute('aria-invalid'); return happened; }
   error.textContent = 'Say it in a sentence or two. The screenshot and details are already attached.';
   form.elements.happened.setAttribute('aria-invalid', 'true');
+  form.dataset.step = 'say';
   form.elements.happened.focus();
   return '';
 }
@@ -584,7 +611,7 @@ async function evidence(form, report) {
   await Promise.race([report.shot, new Promise(done => setTimeout(done, 15000))]);
   const attach = new Set([...form.querySelectorAll('input[name="attach"]:checked')].map(box => box.value));
   const log = name => attach.has(name) && report.collected[name].length ? new Blob([JSON.stringify(report.collected[name])], { type: 'application/json' }) : null;
-  return { screenshot: attach.has('screenshot') && report.annotation ? await blob(report.annotation.flatten()) : null, console: log('console'), requests: log('requests') };
+  return { screenshot: attach.has('screenshot') && report.annotation ? await pngWithin(report.annotation.flatten()) : null, console: log('console'), requests: log('requests') };
 }
 
 const titleOf = (form, report, happened) => form.elements.title.value.trim() || suggestTitle(report.page, happened, report.kind);
@@ -681,9 +708,10 @@ function copyForClaudeCode(report, size = 'sm') {
  * is set, a box to add details that lands on the issue or, without a tracker, with the administrators of this Unfold.
  * Once its work ended the person says whether it is there now.
  * @param {Record<string, any>} report
- * @param {{ reply?: boolean }} [options]
+ * `chosen` is the id of the report a notice led to; its row is marked.
+ * @param {{ reply?: boolean, chosen?: string }} [options]
  */
-export function followRow(report, { reply = false } = {}) {
+export function followRow(report, { reply = false, chosen = '' } = {}) {
   const [glyph, tone] = stageLooks[report.stage] ?? stageLooks.kept;
   const title = report.url ? link(report.url, report.title) : escape(report.title);
   const proof = [
@@ -701,7 +729,7 @@ export function followRow(report, { reply = false } = {}) {
   const settles = reply && report.here && !report.closed && (ended || !report.work || report.work.ended);
   const verdict = settles ? button({ label: ended ? 'Yes, it is there' : 'No longer needed', icon: 'check', size: 'xs', variant: ended ? 'primary' : 'ghost', action: 'report-settle', data: { id: report.id } }) : '';
   const box = reply && (report.here || (report.status === 'filed' && report.url)) ? `<details class="report-reply"${open ? ' open' : ''}><summary>${summary}</summary><form data-form="report-reply" data-id="${escape(report.id)}" novalidate><label class="app-visually-hidden" for="report-reply-${escape(report.id)}">Your reply on “${escape(report.title)}”</label><textarea id="report-reply-${escape(report.id)}" name="text" rows="3" maxlength="4000" placeholder="${ended ? 'What is still missing?' : 'What else should the team know?'}"></textarea><div class="report-reply-row"><small>${report.here ? 'The administrators of this Unfold read it.' : 'Posted on the issue under your name.'}</small>${button({ label: 'Send', icon: 'send', size: 'xs', variant: 'primary', type: 'submit' })}</div><p class="field-error" data-reply-error role="alert" hidden></p></form></details>` : '';
-  return `<li class="report-follow${report.unread ? ' is-new' : ''}" data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${verdict}${copyForClaudeCode(report, 'xs')}</div>` : ''}${box}</li>`;
+  return `<li class="report-follow${report.unread ? ' is-new' : ''}"${report.id === chosen ? ' data-chosen tabindex="-1"' : ''} data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${verdict}${copyForClaudeCode(report, 'xs')}</div>` : ''}${box}</li>`;
 }
 
 async function recentReports(skip) {
@@ -726,7 +754,8 @@ async function showOutcome(form, outcome) {
   body.classList.add('is-done');
   form.closest('dialog')?.classList.add('is-done');
   const heading = filed ? (outcome.joined ? 'Thanks, you’re on it too' : 'Thanks, it’s filed') : 'Thanks, it’s saved';
-  body.innerHTML = `<div class="report-outcome" role="status">${icon(filed ? 'check-circle' : 'clock')}<h3>${heading}</h3><p>${lead}</p>${outcome.acknowledgement ? `<p class="report-acknowledgement">${escape(outcome.acknowledgement)}</p>` : ''}${outcome.id ? `<div class="report-claude">${copyForClaudeCode({ id: outcome.id })}<small>Paste it in your own Claude Code. It reads this report and your marks through Unfold’s tools.</small></div>` : ''}</div>`;
+  body.innerHTML = `<div class="report-outcome" role="status">${icon(filed ? 'check-circle' : 'clock')}<h3>${heading}</h3><p>${lead}</p>${outcome.acknowledgement ? `<p class="report-acknowledgement">${escape(outcome.acknowledgement)}</p>` : ''}${outcome.id ? `<div class="report-claude">${copyForClaudeCode({ id: outcome.id })}<small>Paste it in your own Claude Code. It reads this report and your marks through Unfold’s tools.</small></div>` : ''}<div data-report-offer></div></div>`;
+  void offerToTell(body);
   const actions = filed ? `${button({ label: 'Copy link', icon: 'copy', action: 'report-copy-link', data: { url: outcome.url } })}${button({ label: 'Open issue', href: outcome.url, external: true })}` : '';
   form.querySelector('.dialog-footer').innerHTML = `${actions}${button({ label: 'Done', variant: 'primary', action: 'close-dialog', autofocus: true })}`;
   form.querySelector('.dialog-footer [data-action="close-dialog"]')?.focus();
@@ -734,8 +763,8 @@ async function showOutcome(form, outcome) {
   if (recent && body.isConnected) body.insertAdjacentHTML('beforeend', recent);
 }
 
-/** Shows the person's own reports in the dialog: where each stands, the proof, the team's comments and a reply box. */
-export async function openMine() {
+/** Shows the person's own reports in the dialog: where each stands, the proof, the team's comments and a reply box. `id` names the one to go to. */
+export async function openMine(id = '') {
   const dialog = $('#report-dialog');
   if (!dialog || !state.bootstrap) return;
   const form = dialog.querySelector('form[data-form="report"]');
@@ -755,12 +784,45 @@ export async function openMine() {
     if (!holder.isConnected) return;
     const reports = data.reports ?? [];
     holder.innerHTML = reports.length
-      ? `<p class="report-mine-lead">Your last ${reports.length === 1 ? 'report' : `${reports.length} reports`} and what happened with ${reports.length === 1 ? 'it' : 'them'}.</p><ul class="report-follows">${reports.map(report => followRow(report, { reply: true })).join('')}</ul>`
+      ? `<p class="report-mine-lead">Your last ${reports.length === 1 ? 'report' : `${reports.length} reports`} and what happened with ${reports.length === 1 ? 'it' : 'them'}.</p><ul class="report-follows">${reports.map(report => followRow(report, { reply: true, chosen: id })).join('')}</ul><div data-report-offer></div>`
       : `<p class="report-mine-lead">You have not reported anything yet. When you do, you follow it here: the answers, the work and whether it is there.</p>`;
+    const row = holder.querySelector('[data-chosen]');
+    row?.scrollIntoView({ block: 'start' });
+    row?.focus({ preventScroll: true });
+    void offerToTell(holder);
     await markReportsSeen().catch(() => {});
   } catch (problem) {
     if (holder.isConnected) holder.innerHTML = `<p class="report-taking">${icon('alert')}${escape(problem.message)}</p>`;
   }
+}
+
+const notificationsPath = '/api/me/notifications';
+
+async function offerToTell(holder) {
+  const place = holder.querySelector('[data-report-offer]');
+  if (!place) return;
+  const data = await api(notificationsPath).catch(() => null);
+  place.innerHTML = reportOfferMarkup(pushOffer({ phone: true, answered: false, data, pushReady: pushSupported(), permission: globalThis.Notification?.permission }));
+}
+
+async function tellMe(control) {
+  const place = control.closest('[data-report-offer]');
+  busy(control, true);
+  try {
+    const offered = await api(notificationsPath);
+    const subscribed = await subscribeBrowser(offered.channels.find(channel => channel.id === 'web-push').publicKey).catch(problem => { if (problem instanceof DOMException) return null; throw problem; });
+    if (!subscribed) { place.innerHTML = reportOfferMarkup('settings', { refused: true }); return; }
+    await api(notificationsPath, { method: 'PUT', body: JSON.stringify(followingPreferences(subscribed.preferences)) });
+    place.innerHTML = `<p class="report-tell">${icon('check-circle')}<span>You get a message in this browser. Change it under Settings › Notifications.</span></p>`;
+  } catch (problem) { busy(control, false); notify(problem.message, true); }
+}
+
+/** Opens on top of Now what a link asks for: the report a notice was about, or a new report with what the person shared from another app. */
+async function openFromLink({ id, shared }) {
+  location.replace('#now');
+  if (!shared) { await openMine(id); return; }
+  const came = await takeShared() ?? { text: '', picture: null, pictures: 0 };
+  await openReport(came.text ? { kind: 'broken', happened: came.text } : null, came);
 }
 
 async function newReport() {
@@ -807,11 +869,19 @@ async function copyFrom(control, text) {
 /** Report a problem: the dialog, its markup tools and the form that files the report. */
 export default {
   id: 'report',
+  match(path) {
+    if (path === 'shared') return { id: '', shared: true };
+    const found = /^your-reports(?:\/([0-9a-f-]{36}))?$/.exec(path);
+    return found ? { id: found[1] ?? '', shared: false } : null;
+  },
+  enter: openFromLink,
   actions: {
     'report-open': () => openReport(),
     'report-tool': control => chooseTool(control.dataset.tool),
     'report-undo': () => undo(),
     'report-picture': () => $('#report-picture')?.click(),
+    'report-next': control => showStep(control.closest('form'), 'say'),
+    'report-mark-again': control => showStep(control.closest('form'), 'mark'),
     'report-work': control => workOn(control.closest('form'), control),
     'report-file': control => fileReport(control.closest('form'), control),
     'report-kind': control => chooseKind(control),
@@ -823,6 +893,8 @@ export default {
     'report-copy-prompt': control => copyFrom(control, control.dataset.prompt),
     'report-settle': control => settle(control),
     'report-mine': () => openMine(),
+    'report-tell': control => tellMe(control),
+    'report-tell-settings': () => { location.hash = '#settings/notifications'; $('#report-dialog')?.close(); },
     'report-new': () => newReport(),
     'report-same': control => chooseSame(control),
     'report-not-same': control => notSame(control),

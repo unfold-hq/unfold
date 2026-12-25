@@ -33,7 +33,7 @@ export async function run({ page, app, assert, screenshot }) {
       for (let row = 0; row < data.height; row++) for (let column = 1; column < data.width; column++) { const at = (row * data.width + column) * 4; edges += Math.abs(data.data[at] - data.data[at - 4]); }
       return edges / (data.width * data.height);
     };
-    const privateBox = [...document.querySelectorAll('main [data-private]')].map(visible).find(Boolean);
+    const privateBox = visible(document.getElementById('work-brief-text'));
     const openBox = [...document.querySelectorAll('main p')].filter(element => !element.closest('[data-private]') && element.textContent.trim().length > 40).map(visible).find(Boolean);
     return { secret: privateBox ? density(privateBox, 22) : null, open: openBox ? density(openBox) : null };
   });
@@ -94,7 +94,7 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByText('3 marks.', { exact: false }).waitFor();
 
   await dialog.getByRole('button', { name: 'File report' }).click();
-  assert.equal(await page.locator('#report-happened').getAttribute('aria-invalid'), 'true', 'What went wrong is required');
+  await page.locator('#report-happened[aria-invalid="true"]').waitFor();
   await page.locator('#report-happened').fill('The waiting count did not match the rows. It said 9.');
   const pageTitle = await page.evaluate(() => document.getElementById('page-title')?.textContent?.trim());
   await dialog.getByText(`${pageTitle}: The waiting count did not match the rows.`).waitFor();

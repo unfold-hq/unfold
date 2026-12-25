@@ -370,7 +370,7 @@ The token then needs more than reads. A read-only token still browses and previe
 * **Vikunja:** give it permission to add and remove task assignees and to add task comments on the project. Vikunja lists these as separate API token permissions.
 * **ClickUp:** the account behind the personal token must be able to edit tasks and comment in the List. Unfold adds and removes the assignee with `PUT /task/{id}` (`assignees.add` and `assignees.rem`) and comments with `POST /task/{id}/comment` with `notify_all: false`. It finds the team's tracker user among the List's members (`GET /list/{id}/member`) and then the Workspace's (`GET /team`). Ploeg routes a ClickUp assignee by username or email, so either may be the team's tracker user.
 
-A person can hand a task only to a Ploeg team they may use (`ploeg.userTeams`, or any team in scope for an administrator) that has a tracker user. Viewers see the status but cannot hand off. The server rereads the task first. A done, closed or archived task, or one that changed since it was opened, is refused, and the client reloads it. Handing off again, or taking back a task that is not assigned, changes nothing.
+A person can hand a task only to a Ploeg team they may use (`ploeg.sharedTeams` or `ploeg.userTeams`, or any team in scope for an administrator) that has a tracker user. Viewers see the status but cannot hand off. The server rereads the task first. A done, closed or archived task, or one that changed since it was opened, is refused, and the client reloads it. Handing off again, or taking back a task that is not assigned, changes nothing.
 
 The comment reads *Handed to Ploeg team `silver` by NAME from Unfold.*, posted by the connection's tracker account; on ClickUp it is plain text. Taking back removes the assignee only while Ploeg's Work Items for that team are queued, withdrawn, done or stale; once Ploeg has started, cancel the work from the Ploeg view. Ploeg itself withdraws a queued Work Item when its assignee is removed.
 
@@ -483,11 +483,30 @@ Ploeg does not report which methods its `connections.allow` lists, so the page l
 
 Unfold adds repositories only from a GitLab with HTTPS on the standard port and a public host name, the same rule as for [every repository added from the screen](#repositories-added-from-the-screen). When `links.gitlab.baseUrl` is another address, the page says so in place of the form, and a new connection, the list of projects and adding one are refused with `409 forge_address_refused` before Ploeg is asked. Repairing and removing a connection that exists still work. Such a GitLab is configured in Ploeg's chart and its repositories in Unfold's configuration.
 
-Choosing, adding and removing projects are the GitHub steps above, with paths such as `group/subgroup/project`. The page warns when Ploeg reports that a connection cannot give each Run its own credential (`canMint`: a token with the `api` scope and Maintainer reach). Where it cannot, the dry run answers `422 capability_missing`; the page shows that reason in plain words with Ploeg's own reason and the release that mints through a connection (`gitlab.mint` in `src/ploeg-steps.json`, 0.2.0-rc.131) and stores nothing. On the pinned Ploeg that means the connection's token lacks the `api` scope or Maintainer reach; connect again with a token that has both, or the person who installed Ploeg configures GitLab projects in Ploeg's chart, as [Connect GitLab](../../../../docs/how-to/connect-gitlab.md) describes. With ploeg-hq/ploeg#464 registering a GitLab project needs Maintainer on it and adds the project webhook first, so a dry run can also answer `grant_insufficient` (give the account Maintainer), `webhook_base_missing` (the person who installed Ploeg sets `PLOEG_PUBLIC_WEBHOOK_BASE`) or `webhook_failed` (GitLab refused the webhook: check the role and that GitLab reaches Ploeg), each shown with its fix.
+Choosing, adding and removing projects are the GitHub steps above, with paths such as `group/subgroup/project`. Someone who is no administrator gets from this read the projects they maintain on GitLab themselves, and adds those ([Who maintains a repository](#who-maintains-a-repository)). The page warns when Ploeg reports that a connection cannot give each Run its own credential (`canMint`: a token with the `api` scope and Maintainer reach). Where it cannot, the dry run answers `422 capability_missing`; the page shows that reason in plain words with Ploeg's own reason and the release that mints through a connection (`gitlab.mint` in `src/ploeg-steps.json`, 0.2.0-rc.131) and stores nothing. On the pinned Ploeg that means the connection's token lacks the `api` scope or Maintainer reach; connect again with a token that has both, or the person who installed Ploeg configures GitLab projects in Ploeg's chart, as [Connect GitLab](../../../../docs/how-to/connect-gitlab.md) describes. With ploeg-hq/ploeg#464 registering a GitLab project needs Maintainer on it and adds the project webhook first, so a dry run can also answer `grant_insufficient` (give the account Maintainer), `webhook_base_missing` (the person who installed Ploeg sets `PLOEG_PUBLIC_WEBHOOK_BASE`) or `webhook_failed` (GitLab refused the webhook: check the role and that GitLab reaches Ploeg), each shown with its fix.
 
 A connection whose token GitLab refuses shows the same form again. The new token goes to Ploeg with that `connection`, so its id and its projects stay. **Replace the token** does the same for a working connection made with `token`.
 
 **Disconnect** removes the connection's projects, then calls `DELETE /api/v1/operator/forge-connections/{id}` and forgets the Integration Account, audited as deleted; `409 connection_in_use` while something in Ploeg still uses it. Ploeg's `leftAtVendor` is listed under **Still on GitLab**: the `service_account` Ploeg created stays in the group, and a `token` it could not revoke must be revoked by hand.
+
+### Who maintains a repository
+
+An administrator adds any repository and List. Somebody else adds the repositories they maintain on GitLab, and the Lists of projects of which they maintain every repository. Unfold asks GitLab with the account that person linked themselves ([`src/repository-maintainers.ts`](../../src/repository-maintainers.ts)):
+
+- which projects they maintain, for the list to choose from: `GET /projects?min_access_level=40`, at most the 2,000 newest;
+- their role on one project, when they add it or change what it is connected to: `GET /projects/{path}/members/all/{id}`, which counts a role they have through a group. Access level 40 or higher and an `active` membership is a Maintainer.
+
+An answer counts for fifteen seconds. A token GitLab refuses answers 409 `link_rejected`, one that may not read projects 409 `link_scope`, and a GitLab that does not answer 503 `link_unreachable`; the step is then refused and nothing changes.
+
+This is open only when all of these hold. Otherwise adding stays with administrators, and nobody is asked to link an account:
+
+| Setting | Value |
+|---|---|
+| `links.gitlab` in Unfold's configuration | present, with the same address as the connected GitLab; the scope `read_api` is enough |
+| `targetRegistration.requireClaims` in Ploeg's configuration | names a group the person is in, next to the administrators' group. Unfold finds out with an empty dry run (`POST /api/v1/operator/targets?dryRun=true`), which registers nothing, and keeps the answer for five minutes |
+| The person's role in Unfold | operator |
+
+Ploeg does not know what GitLab said: it sees an operator register a repository through Unfold. GitHub has no account link in Unfold, so adding its repositories stays with administrators.
 
 ### Connect ClickUp and bind Lists
 
@@ -503,7 +522,7 @@ Each connection and binding created or removed is an OCSF Entity Management reco
 
 A bound List shows on **Tasks** and in Now's **Up next** as soon as it is bound. Unfold reads it through Ploeg and holds no token for it, so three things differ from a source with its own token:
 
-- **Only administrators see it.** Ploeg reads with the organisation's ClickUp member, and Unfold does not know yet what each person may see in ClickUp. Everyone else reads on **Tasks** that administrators see these tasks for now. The Work Items that come from them stay visible on Now and Work.
+- **Only administrators see its tasks.** Ploeg reads with the organisation's ClickUp member, and Unfold does not know yet what each person may see in ClickUp. Everyone else reads on **Tasks** that administrators see these tasks for now. The Work Items that come from them stay visible on Now and Work.
 - **The list shows titles.** Ploeg lists a task by its title; its description and labels load when you open it.
 - **You hand over in ClickUp.** Ploeg serves no action that assigns a tracker item, so the task's **Ploeg** card names the member to assign it to and links to the task. Once Ploeg takes the task in, the card follows the work like any other. To take a task back before a worker starts it, remove the member from the task in ClickUp.
 
@@ -524,7 +543,7 @@ Below the checklist, every board and repository Ploeg routes to is marked **Conf
 | Not sure whether a source works | **Settings › Connect a tracker › Test connection** reads it the way the Tasks page does, says as whom, and names the code and fix of the first step that fails |
 | `task_rate_limited` | The tracker refused because this token asked too often; the message names the seconds until it may ask again. On ClickUp, several people sharing one `tokenEnv` source share its 100 requests a minute; sources read with linked accounts spend each person's own |
 | Hand-off refused with `task_write_forbidden` | The tracker token can read but not change the task. Grant it task assignee and comment permissions in Vikunja, or task edit and comment access to the List in ClickUp |
-| No team to hand off to | Your account needs Ploeg team access in `ploeg.userTeams`, and the team needs a tracker user in Ploeg's configuration. An older Ploeg does not report tracker users at all |
+| No team to hand off to | Your account needs Ploeg team access in `ploeg.sharedTeams` or `ploeg.userTeams`, and the team needs a tracker user in Ploeg's configuration. An older Ploeg does not report tracker users at all |
 
 The tests exercise provider contracts with local HTTP fixtures. They do not demonstrate live authentication against your accounts, verify every self-hosted version, or create external tasks. The [connector source notes](../research/task-connector-sources.md) record the inspected official API contracts and adapter limits. Record the instance version and a real list → preview → import result in [validation](../validation.md) during qualification.
 

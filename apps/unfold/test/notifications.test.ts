@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createECDH } from 'node:crypto';
+import { identityAccounts } from '../src/identity/accounts.ts';
 import { Store } from '../src/store.ts';
 import type { User } from '../src/types.ts';
 import type { PloegEvent } from '../src/ploeg.ts';
@@ -238,6 +239,25 @@ async function overnight(f: Fixture, happened: { id: string; action: string; sta
   assert.equal(f.sent.length, 0, 'nothing goes out during quiet hours');
   return ann;
 }
+
+test('an account that is turned off hears nothing more, also not what quiet hours held, until it is on again', async () => {
+  const f = fixture();
+  const ann = await overnight(f, [{ id: '7', action: 'work_item.awaiting_review', state: 'awaiting_review' }]);
+  const accounts = identityAccounts(f.store.db);
+  accounts.disable(ann.id, 'administrator', 'Left');
+  f.clock.now = Date.parse('2026-10-31T09:00:00Z');
+  await f.notify.dispatch();
+  f.facts['8'] = facts('Task 8');
+  f.events.push({ ...event('2', 'work_item.needs_human', '8'), at: '2026-10-31T09:00:00Z' });
+  await f.notify.tick();
+  assert.deepEqual(f.sent, []);
+  assert.deepEqual(f.notify.store.recent(ann.id, 5).map(entry => [entry.message.workItemId, entry.state, entry.lastError]), [['7', 'dropped', 'account_off']]);
+  accounts.enable(ann.id);
+  f.facts['9'] = facts('Task 9');
+  f.events.push({ ...event('3', 'work_item.needs_human', '9'), at: '2026-10-31T09:00:00Z' });
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => notice(entry).message), ['#9 Task 9 · Team bronze']);
+});
 
 test('after quiet hours a notice about work that moved on in the meantime is dropped, not sent', async () => {
   const f = fixture();

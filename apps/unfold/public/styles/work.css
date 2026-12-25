@@ -476,6 +476,14 @@
   color: inherit;
 }
 
+.work-detail-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
 .work-detail-tools {
   display: flex;
   flex: 0 1 auto;
@@ -483,7 +491,6 @@
   justify-content: flex-end;
   align-items: center;
   gap: var(--space-1);
-  margin-inline-start: auto;
 }
 
 .work-detail-tools > .button:last-child {
@@ -1826,6 +1833,25 @@ button.stream-bar:hover {
   gap: var(--space-1);
 }
 
+.work-correction {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.work-correction > .meta {
+  margin: 0;
+}
+
+.work-correction-note {
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--border-strong);
+  max-inline-size: 70ch;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .work-off-course {
   margin: 0 0 var(--space-3);
 }
@@ -1999,6 +2025,17 @@ button.stream-bar:hover {
   }
 }
 
+@container work-detail (max-width: 64rem) {
+  .work-copy > .button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 @container work-detail (max-width: 34rem) {
   .work-detail-title {
     font-size: var(--text-xl);
@@ -2007,15 +2044,6 @@ button.stream-bar:hover {
 
   .work-detail-kind {
     display: none;
-  }
-
-  .work-copy > .button-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .work-ladder,
@@ -2084,6 +2112,11 @@ button.stream-bar:hover {
 }
 
 @media (max-width: 719.98px) {
+  .work-detail-tools > .work-checkout,
+  .work-detail-tools > [data-action="work-agents-window"] {
+    display: none;
+  }
+
   .work-sticky-actions {
     position: sticky;
     bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-2));
@@ -2300,6 +2333,10 @@ button.step-box-body:focus-visible {
   gap: var(--space-1);
   min-height: var(--leading-sm);
   white-space: nowrap;
+}
+
+.step-box-time .live-dot {
+  margin-inline: 0.1875rem;
 }
 
 .step-box-time .icon {

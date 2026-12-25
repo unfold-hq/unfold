@@ -4,6 +4,7 @@ import type { AppConfig, Credential, ExecutionBinding, Session, User } from './t
 import type { Store } from './store.ts';
 import { PloegError, contractRefusal } from './ploeg.ts';
 import type { PloegContractGate } from './ploeg-compatibility.ts';
+import { teamsGiven } from './ploeg-teams.ts';
 import type { PloegRevision } from './investigation.ts';
 import type { PersonProof } from './person-proof.ts';
 import { logPloegWarning, personUnprovenCode, unprovenAnswer, unprovenMessage, type PloegAttribution } from './ploeg-attribution.ts';
@@ -56,7 +57,7 @@ export class ExecutionAuthority {
 
   authorize(user: User): void {
     const team = this.config.execution!.team;
-    if (user.role === 'viewer' || (this.config.ploeg!.teams && !this.config.ploeg!.teams.includes(team)) || (user.role !== 'admin' && !this.config.ploeg!.userTeams?.[user.id]?.includes(team))) throw new PloegError(403, 'execution_scope', 'Your account may not run work for this Team. Ask an administrator to give you access to it.');
+    if (user.role === 'viewer' || (this.config.ploeg!.teams && !this.config.ploeg!.teams.includes(team)) || (user.role !== 'admin' && !teamsGiven(this.config.ploeg, user).includes(team))) throw new PloegError(403, 'execution_scope', 'Your account may not run work for this Team. Ask an administrator to give you access to it.');
   }
 
   private async request(session: Session, path: string, body?: unknown, actingUser = session.ownerId): Promise<Record<string, any>> {

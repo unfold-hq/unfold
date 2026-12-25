@@ -15,6 +15,7 @@ import { LinkedPermissionStore } from '../src/linked-permissions.ts';
 import { NotifyStore } from '../src/notify/store.ts';
 import { OutboundStore } from '../src/outbound/store.ts';
 import { CourseAlertStore } from '../src/run-health/alert-store.ts';
+import { CorrectionStore } from '../src/corrections/store.ts';
 import { buildTenantExport, curatedSources, databaseTables, excludedTables, tableEntities, type ExportSources, type TenantExportManifest } from '../src/tenant-export.ts';
 import { ustarHeader } from '../src/tar-writer.ts';
 import type { AppConfig, Session } from '../src/types.ts';
@@ -51,6 +52,7 @@ async function workspace(t: test.TestContext) {
   new CardStore(store.db); new ClientSignOffStore(store.db); new ChatStore(store.db);
   new LinkedSessionStore(store.db); new LinkedInboxStore(store.db); new LinkedPermissionStore(store.db);
   new CourseAlertStore(store);
+  new CorrectionStore(store);
   return { dir, store };
 }
 

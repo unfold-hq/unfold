@@ -38,6 +38,7 @@ async function fakePloeg(t: TestContext, options: FakeOptions = {}) {
     const refuse = (status: number, code: string, message = `refused: ${code}`, extra: object = {}) => send(status, { error: { code, message, ...extra } });
     if (req.method === 'GET' && path === 'teams') return send(200, { teams: [{ id: 'bronze', paused: false, queueDepth: 0, roles: [], assignees: [], pinnedScopes: [] }] });
     if (req.method === 'GET' && path === 'connections') return send(200, { checkedAt: null, eventWindowDays: 30, boards: [], repositories: [] });
+    if (req.method === 'GET' && path === 'work-items/5') return send(200, { item: { id: '5', provider: 'manual', externalId: '5', revision: 'r1', team: 'bronze', state: 'leased', title: 'Add opening hours', description: '', url: '', priority: 0, attempts: 1, infraFailures: 0, nextEligibleAt: null, createdAt: '2026-11-19T10:00:00Z', updatedAt: '2026-11-19T10:00:00Z', target: { forge: 'gitlab', owner: 'acme/web', repo: 'shop', baseBranch: 'main' }, latestShift: null, lease: null }, shifts: [], runs: [], checkpoints: [], events: [], truncated: { shifts: false, runs: false, checkpoints: false, events: false } });
     if (options.served === false && (path === 'forge-connections' || path === 'targets')) return res.writeHead(404).end();
     const connection = { id: 'gitlab-acme', port: 'forge', kind: 'gitlab', instance: 'gitlab', method: 'token', account: { id: '77', login: 'unfold-bot' }, source: 'runtime', state: 'active', invalidReason: null, canMint: options.mints === true, label: 'Unfold service account', revision: 1, secrets: { token: { store: 'kv', path: 'forge/gitlab-acme', version: 1 } }, lastProbe: null, usedBy: [], createdBy: 'oidc-admin', createdAt: '2026-11-19T10:00:00Z', updatedBy: 'oidc-admin', updatedAt: '2026-11-19T10:00:00Z' };
     const otherGroup = { ...connection, id: 'gitlab-other', account: { id: '78', login: 'unfold-other' } };
@@ -80,7 +81,7 @@ async function live(t: TestContext, options: FakeOptions = {}) {
   const env = `UNFOLD_CONNECT_GITLAB_${randomBytes(6).toString('hex').toUpperCase()}`;
   process.env[env] = randomBytes(24).toString('hex');
   const api = await application('live', config => {
-    config.ploeg = { url: ploeg.url, tokenEnv: env };
+    config.ploeg = { url: ploeg.url, tokenEnv: env, userTeams: { 'u-reader': ['bronze'] } };
     config.baseUrl = 'http://127.0.0.1';
     config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'on' } } }, unknown: [] };
   });
@@ -255,7 +256,7 @@ test('with a Ploeg that serves gitlab_service_account, the Owner token and group
         throw new PloegOperatorRefusal(404, 'not_found', 'not found', {});
       },
     },
-    steps: { manages: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
+    steps: { manages: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
     stored: async () => true, usedBy: () => [], audit: (_user, fact) => { facts.push(fact); }, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
   });
@@ -378,6 +379,19 @@ test('a connection made before GitLab got its present address is repaired like a
   assert.deepEqual(accounts, [{ account_id: 'gitlab-acme', base_url: 'https://gitlab.com' }]);
 });
 
+test('a repository added before GitLab got its present address stays with its connection, and its work still says what it waits for', async t => {
+  const states: Record<string, string> = {};
+  const { api, cookie } = await live(t, { states, mints: true });
+  const call = async (path: string, body?: unknown, method = body ? 'POST' : 'GET') => { const done = await request(api.url, path, { method, cookie, ...(body ? { body } : {}) }); assert.ok(done.status < 300, done.text); return done.body; };
+  await call('/api/onboarding/gitlab/connections', { method: 'token', token: serviceToken });
+  await call('/api/onboarding/gitlab/targets', { connection: 'gitlab-acme', repository: 'acme/web/shop', key: 'acme-shop', dryRun: false });
+  api.app.store.db.prepare("UPDATE repositories SET key=replace(key, 'gitlab.com', 'gitlab.old.example.com'), body=replace(body, 'gitlab.com', 'gitlab.old.example.com')").run();
+  const [repository] = (await call('/api/onboarding/gitlab')).repositories;
+  assert.deepEqual([repository.repository, repository.connection], ['acme/web/shop', 'gitlab-acme']);
+  states['gitlab-acme'] = 'invalid';
+  assert.equal((await call('/api/ploeg/work-items/5')).brokenConnection.name, 'GitLab');
+});
+
 test('one broken GitLab account of two is named on Connections and in New project, where the other one still offers repositories', async t => {
   const { api, cookie } = await live(t, { states: { 'gitlab-acme': 'invalid' } });
   for (const token of [serviceToken, otherToken]) assert.equal((await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token } })).status, 201);
@@ -398,6 +412,21 @@ test('a GitLab connection that broke is on Status with its repair for an adminis
   const status = async (session: string) => (await request(api.url, '/api/status', { cookie: session })).body.brokenConnections;
   assert.deepEqual(await status(cookie), [{ kind: 'gitlab', name: 'GitLab', role: 'code', accounts: [], href: '#settings/connections/gitlab' }]);
   assert.equal((await status(other.cookie))[0].href, null);
+});
+
+test('the Work Item a broken GitLab connection holds back says so, with the repair for an administrator only', async t => {
+  const states: Record<string, string> = {};
+  const { api, cookie } = await live(t, { states, mints: true });
+  assert.equal((await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token: serviceToken } })).status, 201);
+  api.app.store.addUser({ id: 'u-reader', name: 'dev', role: 'operator', passwordHash: hashPassword('test-dev-password-314159') });
+  const other = await login(api.url, 'dev', 'test-dev-password-314159');
+  const held = async (session: string) => { const read = await request(api.url, '/api/ploeg/work-items/5', { cookie: session }); assert.equal(read.status, 200, read.text); return read.body.brokenConnection; };
+  const added = await request(api.url, '/api/onboarding/gitlab/targets', { method: 'POST', cookie, body: { connection: 'gitlab-acme', repository: 'acme/web/shop', key: 'acme-shop', dryRun: false } });
+  assert.equal(added.status, 201, added.text);
+  states['gitlab-acme'] = 'invalid';
+  const broken = { kind: 'gitlab', name: 'GitLab', role: 'code', accounts: [], href: '#settings/connections/gitlab' };
+  assert.deepEqual(await held(cookie), broken);
+  assert.deepEqual(await held(other.cookie), { ...broken, href: null });
 });
 
 test('a GitLab project refused for its webhook or the account’s role is shown with the fix', async t => {
@@ -456,7 +485,7 @@ test('listing a connection’s repositories asks Ploeg with the slow timeout, be
         throw new PloegOperatorRefusal(404, 'not_found', 'not found', {});
       },
     },
-    steps: { manages: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
+    steps: { manages: () => true, connects: () => true, admit: async () => undefined, available: async () => ({ served: true }), notOptedIn: () => undefined, optedIn: () => undefined },
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
     stored: async () => true, usedBy: () => [], audit: () => undefined, pinned: '0.2.0-rc.130', plan: ploegSteps, gitlabUrl: 'https://gitlab.example.com/',
   });
