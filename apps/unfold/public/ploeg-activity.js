@@ -383,9 +383,32 @@ export function focusCostLink(view, demo, { escape, costExport }, now = Date.now
   const months = costMonths(now);
   const chosen = months.find(({ id }) => id === view.costMonth) ?? months[0];
   const what = `Settled model cost per Run in ${chosen.label} as FinOps FOCUS 1.4, in US$`;
-  const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" href="/api/ploeg/cost-export?month=${chosen.id}&amp;format=${format}" download aria-label="${escape(`Download the FOCUS cost of ${chosen.label} as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
+  const busy = view.costFile?.loading ? ' aria-disabled="true"' : '';
+  const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" data-action="cost-file" data-label="${escape(chosen.label)}"${busy} href="/api/ploeg/cost-export?month=${chosen.id}&amp;format=${format}" download aria-label="${escape(`Download the FOCUS cost of ${chosen.label} as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
   const options = months.map(({ id, label }) => `<option value="${id}"${id === chosen.id ? ' selected' : ''}>${escape(label)}</option>`).join('');
   return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><label class="meta" id="insights-focus-label" for="insights-focus-month">Cost per month (FOCUS)</label><select id="insights-focus-month">${options}</select>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
+}
+
+/**
+ * What the last downloaded cost file adds up to and what it leaves out, from the headers of the answer
+ * (`costFileFigures`), because the file itself cannot say it and it is compared with a provider's invoice.
+ */
+export function costFileNote(file, { escape }) {
+  if (!file) return '';
+  if (file.loading) return `<p class="meta" id="insights-cost-file" role="status">${escape(`Adding up ${file.label}. A month with a lot of work takes a while.`)}</p>`;
+  const { label, usd, settledRuns, freeRuns, unsettledRuns, unreportedRuns, unownedWorkItems, truncated } = file;
+  const missing = [
+    truncated ? 'The file is incomplete: this period has more work than one file reads, and the oldest is missing.' : '',
+    freeRuns ? `${plural(freeRuns, 'Run')} used a model and ${freeRuns === 1 ? 'counts' : 'count'} as ${money(0)}: the model is free, or the model gateway has no price for it. Give it one there if your provider charges for it.` : '',
+    unreportedRuns ? `${plural(unreportedRuns, 'Run')} ${unreportedRuns === 1 ? 'is' : 'are'} not in it, because the model gateway booked no cost for ${unreportedRuns === 1 ? 'it' : 'them'}. Usually ${unreportedRuns === 1 ? 'it' : 'they'} stopped before the model answered.` : '',
+    unsettledRuns ? `${plural(unsettledRuns, 'Run')} ${unsettledRuns === 1 ? 'is' : 'are'} not settled yet. Download the file again later to include ${unsettledRuns === 1 ? 'it' : 'them'}.` : '',
+    unownedWorkItems ? `${plural(unownedWorkItems, 'Work Item')} ${unownedWorkItems === 1 ? 'is' : 'are'} not in it, because the repository belongs to more than one owner.` : '',
+  ].filter(Boolean);
+  const list = missing.length ? `<ul>${missing.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : '<p>Every Run of this period is in it.</p>';
+  return `<div id="insights-cost-file" role="status">${ui.callout({
+    tone: missing.length ? 'attention' : 'neutral', icon: 'download', title: `${label}: ${money(usd)} for ${plural(settledRuns, 'Run')}`,
+    body: `${list}<p>${escape('A Run counts on the day it finished (UTC). Sessions and questions to Ask are on the invoice of your model provider, but not in this file.')}</p>`,
+  })}</div>`;
 }
 
 function teamTable({ caption, columns, rows }, { escape }) {
@@ -507,7 +530,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
   const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers, now)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}${data.demo ? '' : usedSection(view.uptake, windowName, helpers)}</div>`);
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, `${costFileNote(view.costFile, helpers)}${deliveriesMarkup(view, windowName, data.demo, helpers)}`, helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers, now)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}${data.demo ? '' : usedSection(view.uptake, windowName, helpers)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {
