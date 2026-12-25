@@ -76,7 +76,7 @@ model {
     question = part 'Ask how something works or stands' {
 
       look-up = step 'Look up how to do something' {
-        description 'Under "How do I…", Unfold goes to the page of each step and rings what to press.'
+        description 'Help answers beside the page, with the work of the person in the answer, and points at what to press.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/public/core/guides.js#guideGroups'

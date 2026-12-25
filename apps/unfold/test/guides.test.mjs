@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clearestPlace, findGuide, guideGroups, guideQuestion, guidesFor, guidesMarkup, handOverFor, onPage, opensDirectly, pageName, richText, stepNote, stepText } from '../public/core/guides.js';
+import { answerText, clearestPlace, findGuide, guideGroups, guideQuestion, guidesFor, handOverFor, onPage, opensDirectly, pageName, richText, stepNote, stepText } from '../public/core/guides.js';
 import { createRegistry, findRoute } from '../public/core/registry.js';
 import { paletteEntries, searchPalette } from '../public/views/palette.js';
 import { views } from '../public/views/index.js';
 
-const context = (extra = {}) => ({ demo: false, admin: true, acts: true, starts: true, tracker: 'Linear', handOver: 'button', ...extra });
+const context = (extra = {}) => ({ demo: false, admin: true, acts: true, starts: true, hasTasks: true, tracker: 'Linear', handOver: 'button', ...extra });
 const all = guideGroups.flatMap(group => group.guides);
 const steps = all.flatMap(guide => guide.steps.map(step => ({ guide: guide.id, ...step })));
 const idsFor = extra => guidesFor(context(extra)).flatMap(group => group.guides.map(guide => guide.id));
@@ -29,13 +29,22 @@ test('a guide starts on a page that Unfold can open by itself', () => {
   for (const guide of all) assert(opensDirectly(guide.steps[0].page), guide.id);
 });
 
+test('an answer stays short: two or three sentences, a walk of at most three steps and no page called by its address', () => {
+  for (const guide of all) {
+    const answer = answerText(guide, context());
+    assert(answer.length <= 200, `${guide.id} answers in ${answer.length} characters`);
+    assert.doesNotMatch(answer, /#|https?:/, guide.id);
+    assert(guide.steps.length <= 3, `${guide.id} walks ${guide.steps.length} steps`);
+  }
+});
+
 test('the words speak to the person: no unfilled value, no unpaired bold, nothing about "we" or the system behind Unfold', () => {
   for (const handOver of ['button', 'assign', 'either']) {
-    for (const step of steps) {
-      const words = [stepText(step, context({ handOver })), step.none ?? '', step.demo ?? ''].join(' ');
-      assert.doesNotMatch(words, /undefined|null|\[object/, step.guide);
-      assert.doesNotMatch(richText(words), /\*\*/, `${step.guide} leaves a bold mark open`);
-      assert.doesNotMatch(words, /\b(we|our|I|forge|Ploeg)\b/, step.guide);
+    const said = [...all.map(guide => [guide.id, answerText(guide, context({ handOver }))]), ...steps.map(step => [step.guide, [stepText(step, context({ handOver })), step.none ?? '', step.demo ?? ''].join(' ')])];
+    for (const [guide, words] of said) {
+      assert.doesNotMatch(words, /undefined|null|\[object/, guide);
+      assert.doesNotMatch(richText(words), /\*\*/, `${guide} leaves a bold mark open`);
+      assert.doesNotMatch(words, /\b(we|our|I|forge|Ploeg)\b/, guide);
     }
   }
 });
@@ -44,7 +53,7 @@ test('people see the guides for what they may do', () => {
   assert(idsFor().includes('connect') && idsFor().includes('start-work'));
   assert(!idsFor({ admin: false }).includes('connect'), 'only an administrator connects code and tasks');
   assert(!idsFor({ starts: false }).includes('start-work'), 'without the Start work button there is nothing to point at');
-  assert.deepEqual(idsFor({ admin: false, acts: false, starts: false }), ['follow', 'not-started', 'report', 'costs', 'notify'], 'a viewer changes no work');
+  assert.deepEqual(idsFor({ admin: false, acts: false, starts: false }), ['follow', 'not-started', 'report', 'live-code', 'costs', 'notify'], 'a viewer changes no work');
   assert.equal(findGuide('connect', context({ admin: false })), null);
   assert.equal(findGuide('nothing', context()), null);
   assert(guidesFor(context({ acts: false, admin: false })).every(group => group.guides.length), 'no empty group');
@@ -56,10 +65,10 @@ test('handing a task over follows how the task lists of this installation work',
   assert.equal(handOverFor([{ handoff: false }]), 'assign');
   assert.equal(handOverFor([]), 'button');
   const [, handOver] = findGuide('give-task', context()).steps;
-  assert.match(stepText(handOver, context()), /^Open a task and choose \*\*Hand to\*\*/);
+  assert.match(stepText(handOver, context()), /^Open the task and choose \*\*Hand to\*\*/);
   assert.doesNotMatch(stepText(handOver, context()), /Linear/);
   assert.doesNotMatch(stepText(handOver, context({ handOver: 'assign' })), /Hand to/);
-  assert.match(stepText(handOver, context({ handOver: 'assign' })), /in Linear\./);
+  assert.match(stepText(handOver, context({ handOver: 'assign' })), /in Linear /);
   assert.match(stepText(handOver, context({ handOver: 'either' })), /Hand to[\s\S]*in Linear/);
 });
 
@@ -94,15 +103,6 @@ test('the panel takes the first place that leaves the target free', () => {
   assert.equal(clearestPlace(places, { left: 0, top: 50, right: 100, bottom: 100 }), 'bottom-end', 'a tie keeps the usual place');
 });
 
-test('the page lists each guide with its steps and unfolds the one its address names', () => {
-  const html = guidesMarkup(context(), 'review');
-  assert.match(html, /<details class="disclosure guide-entry" id="how-review" name="guides" open>/);
-  assert.equal(html.match(/ open>/g).length, 1);
-  assert.equal(html.match(/data-action="guide-start"/g).length, all.length);
-  assert.match(html, /aria-label="Show me how to review a pull request"/);
-  assert.doesNotMatch(guidesMarkup(context()), / open>/);
-});
-
 test('the command palette answers "how do I" questions, but does not list them before you type', () => {
   const guides = guidesFor(context()).flatMap(group => group.guides);
   const entries = paletteEntries({ guides });
@@ -110,6 +110,6 @@ test('the command palette answers "how do I" questions, but does not list them b
   const answers = searchPalette('how do i review', entries).find(group => group.id === 'guides');
   assert.equal(answers.label, 'How do I…');
   assert.equal(answers.results[0].entry.label, guideQuestion(findGuide('review', context())));
-  assert.equal(answers.results[0].entry.hash, 'guides/review');
-  assert.equal(searchPalette('stuck', entries).find(group => group.id === 'guides').results[0].entry.hash, 'guides/stopped');
+  assert.deepEqual([answers.results[0].entry.action, answers.results[0].entry.value], ['help-open', 'review'], 'the answer opens beside the page the person is on');
+  assert.equal(searchPalette('stuck', entries).find(group => group.id === 'guides').results[0].entry.value, 'stopped');
 });

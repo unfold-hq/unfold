@@ -55,11 +55,12 @@ export function onCountsChange(listener) { listeners.add(listener); return () =>
 
 /**
  * Stores the counts and Ploeg status from a Now response (or its error) in `state.counts` and `state.ploegStatus`,
- * and the stopped Work Items in `state.stoppedWork`; an error keeps the last known stopped Work Items.
+ * the stopped Work Items in `state.stoppedWork` and the response itself in `state.latestNow`; an error keeps the last
+ * known stopped Work Items and response.
  */
 export function applyNowCounts(data, error = null) {
   state.counts = { ...(data ? countsFromNow(data) : unknownCounts), sessions: sessionsNeedingYou(state.sessions) };
-  if (data) state.stoppedWork = stoppedWorkIds(data);
+  if (data) { state.stoppedWork = stoppedWorkIds(data); state.latestNow = data; }
   state.ploegStatus = ploegStatusFrom(data, error);
   for (const listener of listeners) { try { listener(data, error); } catch {} }
 }

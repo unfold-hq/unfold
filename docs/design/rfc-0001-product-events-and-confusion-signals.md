@@ -47,6 +47,12 @@ An event the catalogue does not list is dropped at the server, and so is any pro
 | `ui.dead_click` | A click on an interactive element changes nothing within 100 ms | `screen`, `element` |
 | `ui.u_turn` | A detail view is left within 3 s, twice for the same item | `screen` |
 | `ui.link_out_burst` | 3 or more `link_out.opened` before one `needs_you.command_sent` on the same item | `count` |
+| `help.opened` | The person opens Help | `from` (`button`, `search`, or the offer that was taken: `new`, `stuck`) |
+| `help.answered` | An answer in Help is unfolded by the person | `guide`, `from` (`page`, `search`) |
+| `help.followed` | A button or link in an answer is used | `guide` |
+| `help.missed` | A search in Help stays without an answer for 1.5 s; what was typed is never sent | |
+| `practice.started` | The made-up task is handed over | |
+| `practice.finished` | The made-up change is merged | `seconds`, `caught` (bool) |
 
 `element` is the value of a `data-insight` attribute that the screen sets on its controls, for example `needs-you.row.primary`. Elements without one are reported as `unnamed`, never by their text or CSS path. Every event also carries `work_item_id` and `shift_id` when the screen has them.
 

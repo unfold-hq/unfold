@@ -755,7 +755,7 @@ function digestFrame(kind, glyph, title, body, action = '') {
 function digestMarkup(view, since, now) {
   const data = view.data;
   const waiting = data.errors?.waiting ? null : data.waiting.length;
-  if (since === null) return digestFrame('welcome', 'spark', 'Welcome to Unfold', '<p class="now-digest-body">From your next visit, this line sums up what changed while you were away.</p>', button({ id: 'now-tour', label: 'Show me around', icon: 'help-circle', size: 'sm', action: 'guide-start', data: { id: 'tour' } }));
+  if (since === null) return digestFrame('welcome', 'spark', 'Welcome to Unfold', '<p class="now-digest-body">Try it once with a made-up task: give it away, answer a question and decide on the result. It takes about a minute and costs nothing.</p>', button({ id: 'now-practice', label: 'Try it', icon: 'play', size: 'sm', variant: 'primary', href: '#practice' }));
   const start = moment(since);
   const counts = digestCounts(data, since);
   const items = [
