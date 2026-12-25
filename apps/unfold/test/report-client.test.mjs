@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 globalThis.location ??= new URL('https://unfold.test/#now');
 const { buffers, clearBuffers, consoleLimit, holdSingleLines, inlineSvgPaint, neededInCopy, privateRegions, rememberConsole, rememberRequest, rememberRoute, requestLimit, trailLimit } = await import('../public/core/report-capture.js');
-const { arrowHead, markAround, markFrom, numberSpot, numberedMarks, spanned, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy, enclosedBy } = await import('../public/core/annotate.js');
+const { arrowHead, markAround, markFrom, numberSpot, numberedMarks, spanned, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy, enclosedBy, crossedBy, sidesOf } = await import('../public/core/annotate.js');
 const { hasMarkLines, withMarkLines, withoutEmptyMarkLines } = await import('../public/core/mark-lines.js');
 
 const publicDir = new URL('../public/', import.meta.url);
@@ -228,6 +228,23 @@ test('one line round several things names each of them, in the order a person re
   assert.deepEqual(enclosedBy(targets, { x: 762, y: 76, w: 20, h: 20 }, lift), [], 'the glyph alone is not the button it sits in');
   assert.deepEqual(enclosedBy([copy, { ...copy, id: 'label' }], round), [copy], 'two things on the same spot count once');
   assert.deepEqual(enclosedBy(targets, { x: 300, y: 140, w: 40, h: 20 }), [], 'an empty spot holds nothing');
+});
+
+test('an empty spot has a nearest neighbour on each side, and none of them is what it lies over', () => {
+  const header = { id: 'header', x: 0, y: 50, w: 1100, h: 60 };
+  const title = { id: 'title', x: 0, y: 64, w: 300, h: 30 };
+  const glyph = { id: 'glyph', x: 700, y: 70, w: 14, h: 14 };
+  const copy = { id: 'copy', x: 694, y: 64, w: 80, h: 28 };
+  const cancel = { id: 'cancel', x: 800, y: 64, w: 130, h: 28 };
+  const bar = { id: 'bar', x: 0, y: 0, w: 1100, h: 48 };
+  const card = { id: 'card', x: 0, y: 130, w: 1100, h: 300 };
+  const far = { id: 'far', x: 0, y: 460, w: 1100, h: 200 };
+  const targets = [far, header, cancel, glyph, copy, title, card, bar];
+  const spot = { x: 450, y: 60, w: 100, h: 40 };
+  const ids = Object.fromEntries(Object.entries(sidesOf(targets, spot, target => (target === glyph ? copy : undefined))).map(([side, found]) => [side, found.map(target => target.id)]));
+  assert.deepEqual(ids, { left: ['title'], right: ['copy', 'cancel'], above: ['bar'], below: ['card', 'far'] });
+  assert.deepEqual(crossedBy(targets, spot), [], 'inside the header it crosses nothing');
+  assert.deepEqual(crossedBy(targets, { x: 260, y: 60, w: 100, h: 40 }), [title]);
 });
 
 test('a mark between two parts of a page names both, and one in a gap names what is next to it', () => {
