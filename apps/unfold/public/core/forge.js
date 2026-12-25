@@ -1,6 +1,7 @@
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { badge, button, callout, connectNotOffered, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
+import { administrator } from './administrators.js';
 
 const checkAgain = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'forge-reload' });
 
@@ -113,13 +114,13 @@ function brokenConnection(view, connection) {
   const { data } = view;
   const forge = forges[view.kind];
   if (works(connection)) return data.manage && connection.canMint === false ? callout({ tone: 'attention', title: `Unfold may need more access on ${forge.name}`, body: `<p>${escape(forge.limited)}</p>` }) : '';
-  if (connection.state === 'removed') return callout({ tone: 'danger', title: `This ${forge.name} connection no longer exists`, body: `<p>${data.manage ? `Remove it here, then connect ${forge.name} again.` : `Ask an administrator to connect ${forge.name} again.`}</p>`, actions: data.manage ? button({ label: 'Remove it', size: 'sm', action: 'forge-disconnect', data: { connection: connection.id } }) : '' });
+  if (connection.state === 'removed') return callout({ tone: 'danger', title: `This ${forge.name} connection no longer exists`, body: `<p>${data.manage ? `Remove it here, then connect ${forge.name} again.` : `Ask ${escape(administrator())} to connect ${forge.name} again.`}</p>`, actions: data.manage ? button({ label: 'Remove it', size: 'sm', action: 'forge-disconnect', data: { connection: connection.id } }) : '' });
   if (connection.state === 'awaiting_consent') {
     const { title, text } = forge.waiting(connection);
     return callout({ tone: 'attention', title, body: `<p>${escape(text)}</p>`, actions: checkAgain });
   }
   const { title, text, reconnects = false, actions = '' } = forge.repair(view, connection);
-  if (!data.manage) return callout({ tone: 'danger', title, body: `<p>Ask an administrator to connect ${forge.name} again.</p>` });
+  if (!data.manage) return callout({ tone: 'danger', title, body: `<p>Ask ${escape(administrator())} to connect ${forge.name} again.</p>` });
   if (connection.source === 'static') return callout({ tone: 'danger', title, body: '<p>The installation’s configuration makes this connection. Ask the person who installed Unfold to repair it.</p>' });
   if (!reconnects) return callout({ tone: 'danger', title, body: `<p>${escape(text)}</p>${formError(view)}`, actions });
   const open = view.replacing === connection.id;
@@ -195,7 +196,7 @@ function forColleagues(view) {
   const { data } = view;
   const { name } = forges[view.kind];
   const known = data.accounts.length || data.connections.length;
-  const empty = known ? { title: `${name} has no repositories here yet`, body: '<p>Ask an administrator to add one.</p>' } : { title: `${name} is not connected yet`, body: '<p>Ask an administrator to connect it.</p>' };
+  const empty = known ? { title: `${name} has no repositories here yet`, body: `<p>Ask ${escape(administrator())} to add one.</p>` } : { title: `${name} is not connected yet`, body: `<p>Ask ${escape(administrator())} to connect it.</p>` };
   return `${connectionsOf(data).map(connection => brokenConnection(view, connection)).join('')}${repositoriesCard(view) || `<div class="card">${emptyState({ icon: 'link', ...empty })}</div>`}`;
 }
 

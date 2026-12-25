@@ -2,6 +2,7 @@ import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { icon } from './icons.js';
 import { badge, button, callout, connectNotOffered, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
+import { administrator } from './administrators.js';
 
 const plural = (count, one, many) => count === 1 ? one : many;
 const memberOf = data => data.connections.length === 1 && data.connections[0].account ? data.connections[0].account : 'the Unfold member';
@@ -46,10 +47,10 @@ function brokenConnection(view, connection) {
   if (works(connection)) return '';
   if (!ploeg && !data.manage) return '';
   if (!ploeg) return callout({ tone: 'attention', title: 'Unfold could not check the ClickUp connection', body: '<p>Try again in a minute.</p>', actions: button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'clickup-reload' }) });
-  if (ploeg.state === 'removed') return callout({ tone: 'danger', title: 'This ClickUp connection no longer exists', body: `<p>${data.manage ? 'Remove it here, then connect ClickUp again.' : 'Ask an administrator to connect ClickUp again.'}</p>`, actions: data.manage ? button({ label: 'Remove it', size: 'sm', action: 'clickup-disconnect', data: { connection: connection.id } }) : '' });
+  if (ploeg.state === 'removed') return callout({ tone: 'danger', title: 'This ClickUp connection no longer exists', body: `<p>${data.manage ? 'Remove it here, then connect ClickUp again.' : `Ask ${escape(administrator())} to connect ClickUp again.`}</p>`, actions: data.manage ? button({ label: 'Remove it', size: 'sm', action: 'clickup-disconnect', data: { connection: connection.id } }) : '' });
   const title = ploeg.state === 'token_missing' ? 'Unfold’s ClickUp token is missing' : brokenTitles[ploeg.invalidReason] ?? `The ClickUp connection stopped working${ploeg.invalidReason ? ` (${ploeg.invalidReason})` : ''}`;
   const kept = 'Your Lists stay as they are, and tasks assigned in the meantime start by themselves within ten minutes.';
-  const how = !data.manage ? 'Ask an administrator to connect ClickUp again.' : data.method === 'oauth' ? `Sign in again as the Unfold member. ${kept}` : `Make a new token as ${connection.account || 'the Unfold member'} in ClickUp and paste it here. ${kept}`;
+  const how = !data.manage ? `Ask ${administrator()} to connect ClickUp again.` : data.method === 'oauth' ? `Sign in again as the Unfold member. ${kept}` : `Make a new token as ${connection.account || 'the Unfold member'} in ClickUp and paste it here. ${kept}`;
   return callout({ tone: 'danger', title, body: `<p>${escape(how)}</p>${data.manage ? credentials(view, { submit: 'Reconnect' }) : ''}` });
 }
 
@@ -120,7 +121,7 @@ export function clickupMarkup(view) {
   if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: '<p>The demo connects nothing. In your own Unfold, you connect ClickUp here.</p>' });
   if (data.offered === false && !data.connections.length) return connectNotOffered({ name: 'ClickUp' });
   if (data.refused && data.manage) return connectionsRefused({ refused: data.refused, name: 'ClickUp', action: 'clickup-reload' });
-  if (!data.connections.length && !data.manage) return `<div class="card">${emptyState({ icon: 'link', title: 'ClickUp is not connected yet', body: '<p>Ask an administrator to connect it.</p>' })}</div>`;
+  if (!data.connections.length && !data.manage) return `<div class="card">${emptyState({ icon: 'link', title: 'ClickUp is not connected yet', body: `<p>Ask ${escape(administrator())} to connect it.</p>` })}</div>`;
   if (!data.connections.length && data.steps.connect !== true) return connectNotServed({ name: 'ClickUp', served: data.steps.connect, action: 'clickup-reload' });
   const pending = unfinished(view);
   if (!data.connections.length) return pending || connectCard(view);
