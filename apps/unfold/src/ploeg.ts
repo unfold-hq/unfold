@@ -6,6 +6,7 @@ import type { AppConfig, User } from './types.ts';
 import { ploegDemo } from './ploeg-demo.ts';
 import { DemoPloegPort } from './ploeg-demo-port.ts';
 import type { PloegContextUpload, PloegPort } from './ploeg-port.ts';
+import { connectKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
 import { takeOverRefusal } from '../public/core/take-over.js';
 import { descriptionMarkdown } from './rich-text.ts';
@@ -1244,10 +1245,16 @@ function personTokenSettings(raw: unknown, demo: boolean): PersonTokenSettings {
 /** Why a demo-mode Unfold refuses a `ploeg` block that is not `ploeg.demo`: demo mode signs every visitor in as an administrator. */
 export const demoRefusesRealPloeg = 'Demo mode gives every visitor admin; it cannot use a real Ploeg. Set mode: live, or use ploeg.demo';
 
+function parseConnects(value: unknown): string[] {
+  const known = connectKinds();
+  if (!Array.isArray(value) || value.some(kind => !known.includes(kind))) throw new Error(`ploeg.connects must list forges and trackers from ${known.join(', ')}`);
+  return known.filter(kind => value.includes(kind));
+}
+
 export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig['ploeg'] {
   if (raw === undefined) return undefined;
   const data = record(raw);
-  if (Object.keys(data).some(key => !['url', 'tokenEnv', 'teams', 'userTeams', 'sharedTeams', 'forgeLogins', 'trackerUrl', 'demo', 'personTokens'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
+  if (Object.keys(data).some(key => !['url', 'tokenEnv', 'teams', 'userTeams', 'sharedTeams', 'connects', 'forgeLogins', 'trackerUrl', 'demo', 'personTokens'].includes(key))) throw new Error('Unknown ploeg field; credentials must use tokenEnv');
   if (data.demo !== undefined && (data.demo !== true || mode !== 'demo')) throw new Error('ploeg.demo requires explicit application demo mode');
   if (mode === 'demo' && data.demo !== true) throw new Error(demoRefusesRealPloeg);
   if (mode === 'demo' && data.tokenEnv !== undefined) throw new Error('Demo mode gives every visitor admin; it cannot hold ploeg.tokenEnv, and the demo Ploeg needs no credential. Remove ploeg.tokenEnv, or set mode: live');
@@ -1263,13 +1270,14 @@ export function validatePloeg(raw: unknown, mode: AppConfig['mode']): AppConfig[
   const sharedTeams = data.sharedTeams === undefined ? undefined : parseTeams(data.sharedTeams);
   const outside = teams && sharedTeams?.find(team => !teams.includes(team));
   if (outside !== undefined) throw new Error(`ploeg.sharedTeams names ${outside}, which is outside ploeg.teams`);
+  const connects = data.connects === undefined ? undefined : parseConnects(data.connects);
   if (data.forgeLogins !== undefined && (!data.forgeLogins || typeof data.forgeLogins !== 'object' || Array.isArray(data.forgeLogins))) throw new Error('ploeg.forgeLogins must map user IDs to forge logins');
   const forgeLogins = data.forgeLogins === undefined ? undefined : data.forgeLogins as Record<string, unknown>;
   if (forgeLogins && (Object.keys(forgeLogins).length > 1000 || Object.entries(forgeLogins).some(([id, login]) => !/^[A-Za-z0-9_-]{1,128}$/.test(id) || typeof login !== 'string' || !forgeLogin.test(login)))) throw new Error('ploeg.forgeLogins must map user IDs to forge logins');
   const trackerUrl = data.trackerUrl === undefined ? undefined : link(data.trackerUrl);
   if (data.trackerUrl !== undefined && !trackerUrl) throw new Error('ploeg.trackerUrl must be an HTTP(S) URL without credentials');
   const personTokens = data.personTokens === undefined ? undefined : personTokenSettings(data.personTokens, Boolean(data.demo));
-  return { url: url.href.replace(/\/+$/, ''), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
+  return { url: url.href.replace(/\/+$/, ''), ...(data.tokenEnv ? { tokenEnv: data.tokenEnv as string } : {}), ...(personTokens ? { personTokens } : {}), ...(teams ? { teams } : {}), ...(sharedTeams ? { sharedTeams } : {}), ...(connects ? { connects } : {}), ...(userTeams ? { userTeams: Object.fromEntries(Object.entries(userTeams).map(([id, value]) => [id, parseTeams(value)])) } : {}), ...(forgeLogins ? { forgeLogins: { ...forgeLogins } as Record<string, string> } : {}), ...(trackerUrl ? { trackerUrl } : {}), ...(data.demo ? { demo: true } : {}) };
 }
 
 type PloegRequestOptions = { added?: boolean; actor?: string; body?: unknown; raw?: Uint8Array; versions?: unknown[]; context?: boolean; comment?: boolean; ask?: boolean; chat?: boolean; requeue?: boolean; takeOver?: boolean; actingUser?: string; admission?: boolean; claim?: boolean; note?: string; questionAnswer?: string; cancel?: string; method?: 'GET' | 'PUT' | 'DELETE'; answer?: { status: number; code?: string }; contractProbe?: boolean; operator?: boolean; slow?: boolean; proven?: boolean };

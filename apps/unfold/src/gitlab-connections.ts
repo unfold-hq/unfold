@@ -12,7 +12,7 @@ export type GitlabMethodState = {
 };
 /** `GET /api/onboarding/gitlab`: the GitLab address, which methods this Ploeg serves, the connections it holds and what Unfold stored. */
 export type GitlabOverview = {
-  demo: boolean; manage: boolean; gitlabUrl: string; instance: string; tokenPage: string; serviceAccountDocs: string;
+  demo: boolean; manage: boolean; offered: boolean; gitlabUrl: string; instance: string; tokenPage: string; serviceAccountDocs: string;
   served: { connect: boolean | null; register: boolean | null }; methods: GitlabMethodState[];
   secondForge: SecondForge; refused: { code: string; message: string; install: string | null } | null;
   addressRefused: string | null;
@@ -143,7 +143,7 @@ export class GitlabConnections extends ForgeConnections {
   async overview(user: User): Promise<GitlabOverview> {
     const manage = this.options.steps.manages(user);
     const instance = this.options.plan.gitlab.instance;
-    const base = { manage, gitlabUrl: this.gitlabUrl, instance, tokenPage: tokenPage(this.gitlabUrl), serviceAccountDocs, accounts: this.accounts(), repositories: this.added(), refused: null, addressRefused: this.addressRefused };
+    const base = { manage, offered: this.offered, gitlabUrl: this.gitlabUrl, instance, tokenPage: tokenPage(this.gitlabUrl), serviceAccountDocs, accounts: this.accounts(), repositories: this.added(), refused: null, addressRefused: this.addressRefused };
     if (this.options.ploeg.isDemo) return { demo: true, served: { connect: false, register: false }, methods: [], secondForge: null, connections: [], ...base };
     const available = (id: StepId) => this.options.steps.available(user, id, true).then(result => result.served).catch(() => null);
     const [connect, serviceAccount, register] = await Promise.all([available('connect-gitlab'), available('connect-gitlab-service-account'), available('register-repositories')]);
@@ -159,14 +159,17 @@ export class GitlabConnections extends ForgeConnections {
 
   /**
    * Stage 2 of the checklist with GitLab next to GitHub: green with Connect GitLab once Ploeg holds a GitLab
-   * connection made from this screen, else the GitHub line with Connect GitLab as a second action while it waits.
+   * connection made from this screen, else the GitHub line with Connect GitLab as a second action while it waits, or
+   * Connect GitLab alone where this installation does not offer GitHub.
    */
   lines(lines: Partial<Record<StepId, ChecklistLine>>, manage: boolean): Partial<Record<StepId, ChecklistLine>> {
     const github = lines['connect-github'];
     if (!github || github.status === 'ok') return lines;
     const action = { label: 'Connect GitLab', href: connectGitlabHref, kind: 'link' as const };
     if (this.usable() > 0) return { ...lines, 'connect-github': { id: 'connect-github', stage: 2, title: 'Connect GitLab', status: 'ok', text: 'Ploeg holds a GitLab connection made from this screen. Ploeg keeps its token; Unfold keeps none.', ...(manage ? { action: { ...action, label: 'Open Connect GitLab' } } : {}) } };
-    if (!manage || github.status !== 'pending') return lines;
+    if (github.status !== 'pending' || !this.offered) return lines;
+    if (!this.options.steps.offers(this.options.plan.pair.forge)) return { ...lines, 'connect-github': { id: 'connect-github', stage: 2, title: 'Connect GitLab', status: 'pending', text: 'Give Unfold access to the GitLab group whose repositories agents work in. Ploeg keeps the token; Unfold keeps none.', ...(manage ? { action } : { fix: github.fix }) } };
+    if (!manage) return lines;
     return { ...lines, 'connect-github': { ...github, text: `${github.text} Code on GitLab? Connect GitLab instead.`, actions: [...(github.actions ?? []), action] } };
   }
 

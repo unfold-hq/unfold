@@ -487,6 +487,7 @@ paths:
                   repositories: { type: array, items: { type: object } }
                   taskSources: { type: array, items: { type: object } }
                   administratorTaskSources: { type: integer, description: 'How many task connections of the person''s own Tenants and Clients only an administrator reads, because Ploeg reads them with the organisation''s tracker account.' }
+                  connects: { type: array, description: 'The forges and trackers this installation lets an administrator connect from the screen: `ploeg.connects`, or all of them when it is left out.', items: { type: string, enum: [github, gitlab, clickup] } }
                   trackers:
                     type: array
                     description: 'Every registered tracker: its provider key, product name, the mark it shows before a non-numeric task id, and whether a task is handed off by assigning the Team''s tracker user.'
@@ -5125,15 +5126,16 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{manage, demo, method, guide, steps, refused, connections, unrecorded}`'
+          description: '`{manage, demo, offered, method, guide, steps, refused, connections, unrecorded}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [manage, demo, method, guide, steps, refused, connections, unrecorded]
+                required: [manage, demo, offered, method, guide, steps, refused, connections, unrecorded]
                 properties:
                   manage: { type: boolean }
                   demo: { type: boolean }
+                  offered: { type: boolean, description: 'Whether this installation lets people connect it from the screen (`ploeg.connects`). The page of one that is not offered and not connected shows no form.' }
                   method: { type: string, enum: [token, oauth] }
                   guide: { type: [object, 'null'], properties: { why: { type: string }, steps: { type: array, items: { type: string } }, docs: { type: string }, tokenLabel: { type: string }, tokenShape: { type: string } } }
                   steps: { type: object, properties: { connect: { type: [boolean, 'null'] }, lists: { type: [boolean, 'null'] }, bind: { type: [boolean, 'null'] } } }
@@ -5561,15 +5563,16 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, served, secondForge, callbackUrl, apps, connections, accounts, repositories}`'
+          description: '`{demo, manage, offered, served, secondForge, callbackUrl, apps, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, served, secondForge, refused, callbackUrl, apps, connections, accounts, repositories]
+                required: [demo, manage, offered, served, secondForge, refused, callbackUrl, apps, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
+                  offered: { type: boolean, description: 'Whether this installation lets people connect it from the screen (`ploeg.connects`). The page of one that is not offered and not connected shows no form.' }
                   served: { type: object, required: [connect, register], properties: { connect: { type: [boolean, 'null'] }, register: { type: [boolean, 'null'] } } }
                   secondForge: { type: [object, 'null'], description: '`unread` when Ploeg''s connections read failed: Unfold then starts no connection.', properties: { forges: { type: array, items: { type: string } }, unread: { type: boolean }, waitsFor: { type: object, properties: { record: { type: string }, release: { type: [string, 'null'] } } } } }
                   refused: { type: [object, 'null'], description: 'Ploeg refused the forge connections read; `install` names the install value when the installation has not opted in.', properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
@@ -5782,15 +5785,16 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
+          description: '`{demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
+                required: [demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
+                  offered: { type: boolean, description: 'Whether this installation lets people connect it from the screen (`ploeg.connects`). The page of one that is not offered and not connected shows no form.' }
                   gitlabUrl: { type: string }
                   instance: { type: string, description: 'The Ploeg instance name Unfold starts GitLab flows on.' }
                   tokenPage: { type: string }

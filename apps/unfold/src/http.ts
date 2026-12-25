@@ -35,6 +35,7 @@ import { ConnectionWatch, holdingBack, type BrokenConnection } from './broken-co
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
+import { offeredKinds } from './connect-kinds.ts';
 import { teamsGiven } from './ploeg-teams.ts';
 import { CardService, importStatusLine } from './cards/service.ts';
 import { CardStore } from './cards/card-store.ts';
@@ -963,6 +964,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           repositories: tenants.repositories(user).map(({ id, name, description, baseBranch, trackerUrl, executionOwner }) => ({ id, name, description, baseBranch, trackerUrl, executionOwner: executionOwner ?? 'interactive' })),
           taskSources: tenants.sources(user).map(source => ({ ...publicTaskSource(source, config.ploeg), needsLink: sourceLinkProvider(source) ?? null })),
           administratorTaskSources: tenants.administratorSources(user),
+          connects: offeredKinds(config),
           trackers: trackerDisplay(),
           teams: config.teams, crews: config.teams, models: config.models,
           runtimes: runtimeKinds.map(id => ({ id, name: id === 'demo' ? 'Demonstration' : id === 'opencode' ? 'OpenCode' : 'Command bridge', available: true })),

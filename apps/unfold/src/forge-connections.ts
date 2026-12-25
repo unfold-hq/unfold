@@ -35,7 +35,7 @@ export type AddedRepository = { id: string; repository: string; connection: stri
 export type LeftAtForge = { kind: string; id: string; url: string | null };
 /** `GET /api/onboarding/github`: whether this Ploeg serves the steps, the apps and connections it holds, and what Unfold stored. */
 export type GithubOverview = {
-  demo: boolean; manage: boolean; served: { connect: boolean | null; register: boolean | null };
+  demo: boolean; manage: boolean; offered: boolean; served: { connect: boolean | null; register: boolean | null };
   secondForge: SecondForge;
   refused: ShownRefusal | null;
   callbackUrl: string | null; apps: ConnectionApp[]; connections: ForgeConnection[];
@@ -49,6 +49,7 @@ type PloegCalls = {
 };
 type Steps = {
   manages(user: User): boolean;
+  offers(kind: string): boolean;
   connects(user: User, keys: readonly string[]): boolean;
   admit(user: User, id: StepId, team?: string, keys?: readonly string[]): Promise<void>;
   available(user: User, id: StepId, fresh?: boolean): Promise<{ served: boolean | null }>;
@@ -399,6 +400,9 @@ export class ForgeConnections {
   /** How many connections of this forge made from this screen Ploeg last reported usable. */
   usable(): number { return this.accounts().filter(entry => entry.state === 'active' || entry.state === 'awaiting_consent').length; }
 
+  /** Whether this installation lets people connect this forge from the screen. */
+  protected get offered(): boolean { return this.options.steps.offers(this.forge.kind); }
+
   /** Ploeg's adapter kind of this forge. */
   get kind(): string { return this.forge.kind; }
 
@@ -415,7 +419,7 @@ export class ForgeConnections {
     const live = held && 'connections' in held ? this.liveAccounts(held.connections).map(entry => ({ connection: entry.connection, account: entry.account || entry.connection, state: entry.state })) : accounts.map(entry => ({ connection: entry.connection, account: entry.account || entry.connection, state: 'unknown' }));
     const states = new Map(live.map(entry => [entry.connection, entry.state]));
     const added = this.added().filter(entry => states.has(entry.connection));
-    return { kind: this.forge.kind, role: 'code', state: toolState(live.map(entry => entry.state)), reaches: added.map(entry => entry.repository), lost: lostAccounts(live), stopped: added.filter(entry => asksRepair(states.get(entry.connection)!)).map(entry => entry.repository) };
+    return { kind: this.forge.kind, offered: this.offered, role: 'code', state: toolState(live.map(entry => entry.state)), reaches: added.map(entry => entry.repository), lost: lostAccounts(live), stopped: added.filter(entry => asksRepair(states.get(entry.connection)!)).map(entry => entry.repository) };
   }
 
   /** The repositories of this forge people added from the screen, oldest first, also those added while the forge had another address. */
@@ -528,7 +532,7 @@ export class GithubConnections extends ForgeConnections {
    */
   async overview(user: User): Promise<GithubOverview> {
     const manage = this.options.steps.manages(user);
-    const base = { manage, callbackUrl: manage ? this.callbackUrl() : null, accounts: this.accounts(), repositories: this.added(), refused: null };
+    const base = { manage, offered: this.offered, callbackUrl: manage ? this.callbackUrl() : null, accounts: this.accounts(), repositories: this.added(), refused: null };
     if (this.options.ploeg.isDemo) return { demo: true, served: { connect: false, register: false }, secondForge: null, apps: [], connections: [], ...base };
     const [connect, register] = await Promise.all([this.options.steps.available(user, 'connect-github', true), this.options.steps.available(user, 'register-repositories', true)]);
     const served = { connect: connect.served, register: register.served };

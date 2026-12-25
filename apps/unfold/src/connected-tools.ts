@@ -8,10 +8,10 @@ export type ToolRole = 'code' | 'tasks';
 export type ToolState = 'works' | 'waiting' | 'broken' | 'unknown' | 'absent';
 /** An account of a tool as Ploeg reports it: the name people know it by and the state of its connection. */
 export type ToolAccount = { account: string; state: string };
-/** A forge or tracker people connect from the screen: its state, the repositories or Lists it reaches, in `lost` the accounts that need a repair while another account works, and in `stopped` the repositories or Lists reached through an account that needs one. */
-export type ScreenTool = { kind: string; role: ToolRole; state: ToolState; reaches: string[]; lost: string[]; stopped: string[] };
+/** A forge or tracker with a screen to connect it: whether this installation lets people do that (`offered`), its state, the repositories or Lists it reaches, in `lost` the accounts that need a repair while another account works, and in `stopped` the repositories or Lists reached through an account that needs one. */
+export type ScreenTool = { kind: string; offered: boolean; role: ToolRole; state: ToolState; reaches: string[]; lost: string[]; stopped: string[] };
 /** One tool on Settings → Connections with the page that connects it, null when only the installation's configuration can. `configured` when that configuration connects it. */
-export type ConnectedTool = ScreenTool & { name: string; href: string | null; configured: boolean };
+export type ConnectedTool = Omit<ScreenTool, 'offered'> & { name: string; href: string | null; configured: boolean };
 
 const needsRepair = new Set(['invalid', 'token_missing', 'removed']);
 
@@ -49,16 +49,17 @@ function configuredTools(connections: Pick<PloegConnections, 'repositories' | 'b
 
 /**
  * Every forge and tracker of this installation in one list: those people can connect from the screen, connected or
- * not, joined with those the installation's configuration connects.
+ * not, joined with those the installation's configuration connects. One the installation does not offer shows only
+ * while an account of it is still connected.
  */
 export function connectedTools(screen: ScreenTool[], connections: Pick<PloegConnections, 'repositories' | 'boards'> | null): ConnectedTool[] {
   const configured = configuredTools(connections);
-  const offered = screen.map(tool => {
+  const shown = screen.filter(tool => tool.offered || tool.state !== 'absent').map(({ offered: _offered, ...tool }) => {
     const held = configured.get(`${tool.role}:${tool.kind}`);
     const state = tool.state === 'absent' && held ? 'unknown' : tool.state;
     return { ...tool, state, name: nameOf(tool.role, tool.kind), href: adapterOf(tool.role, tool.kind)?.connectPage ?? null, configured: Boolean(held), reaches: [...new Set([...held?.reaches ?? [], ...tool.reaches])] };
   });
-  const known = new Set(screen.map(tool => `${tool.role}:${tool.kind}`));
+  const known = new Set(shown.map(tool => `${tool.role}:${tool.kind}`));
   const others = [...configured].filter(([key]) => !known.has(key)).map(([, tool]) => ({ ...tool, name: nameOf(tool.role, tool.kind), href: null, state: 'unknown' as const, configured: true, lost: [], stopped: [] }));
-  return [...offered, ...others];
+  return [...shown, ...others];
 }

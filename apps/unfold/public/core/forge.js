@@ -1,6 +1,6 @@
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
-import { badge, button, callout, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
+import { badge, button, callout, connectNotOffered, connectNotServed, connectionsRefused, disclosure, emptyState, iconButton, skeleton } from './ui.js';
 
 const checkAgain = button({ label: 'Check again', icon: 'refresh', size: 'sm', action: 'forge-reload' });
 
@@ -205,12 +205,14 @@ export function forgeMarkup(view) {
   const forge = forges[view.kind];
   if (!data) return view.error ? callout({ tone: 'danger', title: 'Unfold could not open this page', body: `<p role="alert">${escape(view.error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'forge-reload' }) }) : skeleton({ rows: 4 });
   if (data.demo) return callout({ tone: 'neutral', title: 'Demo', body: `<p>The demo connects nothing. In your own Unfold, you connect ${forge.name} here.</p>` });
+  const shut = data.offered === false;
+  if (shut && !connectionsOf(data).length) return connectNotOffered({ name: forge.name });
   if (!data.manage) return forColleagues(view);
   const stop = blocked(view);
   if (stop) return stop;
   const connections = connectionsOf(data);
   if (!connections.length) return `${aftermath(view)}${data.addressRefused ? addressRefused(view) : card('forge-connect-title', forge.connectTitle, forge.form(view))}`;
   const another = view.another ? `${card('forge-connect-title', forge.another, forge.form(view))}<div class="connect-actions">${button({ label: 'Cancel', action: 'forge-another' })}</div>` : '';
-  const more = !view.another && !data.addressRefused && data.connections.length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
+  const more = !shut && !view.another && !data.addressRefused && data.connections.length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
   return `${aftermath(view)}${connections.map(connection => brokenConnection(view, connection)).join('')}${whatNext(view)}${repositoriesCard(view)}${another}${connections.map(connection => accountLine(view, connection)).join('')}${more}`;
 }
