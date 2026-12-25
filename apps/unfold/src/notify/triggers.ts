@@ -26,7 +26,7 @@ export const triggers: readonly TriggerSpec[] = [
 export const waitingStates: Readonly<Partial<Record<TriggerId | 'test', readonly string[]>>> = { needs_you: ['needs_human', 'stale'], question: ['needs_human', 'stale'], review: ['awaiting_review'] };
 /** The triggers that interrupt a person: agents have stopped until somebody answers, or one spends time on the wrong thing. The others can wait until the person looks. */
 export const interrupts: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question', 'off_course', 'platform']);
-/** Whether a notice interrupts a person: its trigger does, or it is `urgent` because a colleague stopped. One that says a problem is over, or that a project is ready, never does. */
+/** Whether a notice interrupts a person: its trigger does, or it is `urgent` because a colleague stopped or the task is urgent in its tracker. One that says a problem is over, or that a project is ready, never does. */
 export const interrupting = (message: Pick<NotificationMessage, 'trigger' | 'over' | 'urgent' | 'project'>): boolean => (interrupts.has(message.trigger) || message.urgent === true) && !message.over && !message.project;
 
 /** Whether `value` names a trigger. */
@@ -45,7 +45,7 @@ export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: 
  * or null without one. A notice queued before `route` existed has none. `about` is `handed_off` when the notice goes
  * to the person who handed the Work Item off, under their "work I handed off" choice instead of the trigger, and
  * `own_report` when it goes to the person who made the report, under their "what I reported" choice. `urgent` marks a
- * notice that interrupts although its trigger usually does not.
+ * notice that interrupts although its trigger usually does not, as for a review of a task marked urgent in its tracker.
  * `workItemId` names the Work Item whose state the notice is about, `runId` the Run that is off course, and `project` the
  * project that waits for its next step, for a notice that is only true while it waits.
  * `over` marks the notice that says a problem with the platform is over.
@@ -56,7 +56,14 @@ export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; 
 export type NoticeTask = { mention: string; label: string; url: string | null };
 
 /** The Work Item facts a notice may carry. */
-export type NoticeWorkItem = { id: string; title: string; team?: string; provider?: string; externalId?: string; url?: string };
+export type NoticeWorkItem = { id: string; title: string; team?: string; provider?: string; externalId?: string; url?: string; priority?: number };
+
+const urgentRank = 4;
+/** Whether a person marked the task urgent, or higher, in its tracker: Ploeg's rank, where a higher number is more urgent. */
+const isUrgent = (workItem: NoticeWorkItem) => (workItem.priority ?? 0) >= urgentRank;
+const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+/** The headline and interruption of a notice that waits for a person: "Urgent: a pull request is ready for review" when the tracker says so. */
+const waitingNotice = (trigger: TriggerId, headline: string, workItem: NoticeWorkItem): Pick<NotificationMessage, 'title' | 'urgent'> => waitingStates[trigger] && isUrgent(workItem) ? { title: `Urgent: ${lowerFirst(headline)}`, urgent: true } : { title: headline };
 
 const headlines: Record<Exclude<TriggerId, 'budget' | 'platform' | 'report'>, string> = {
   off_course: 'An agent goes off course',
@@ -107,7 +114,7 @@ export function workItemMessage(trigger: Exclude<TriggerId, 'platform' | 'report
   const name = noticeTitle(workItem.title);
   const task = noticeTask(workItem);
   const body = [name ? `#${workItem.id} ${name}` : `Work Item #${workItem.id}`, ...(workItem.team ? [`Team ${noticeTitle(workItem.team)}`] : []), ...(task ? [task.mention] : [])].join(' · ');
-  return { trigger, title, body, ...routed(baseUrl, workItemRoute(workItem.id)), tag: `${trigger}-${workItem.id}`, ...(task ? { task } : {}), ...(waitingStates[trigger] ? { workItemId: workItem.id } : {}) };
+  return { trigger, ...waitingNotice(trigger, title, workItem), body, ...routed(baseUrl, workItemRoute(workItem.id)), tag: `${trigger}-${workItem.id}`, ...(task ? { task } : {}), ...(waitingStates[trigger] ? { workItemId: workItem.id } : {}) };
 }
 
 /** The tracker task of a Work Item a tracker holds, or undefined for work no tracker the registry knows holds. Only an http(s) address without credentials is kept. */
@@ -143,7 +150,7 @@ const handedHeadlines: Record<'needs_you' | 'question' | 'review' | 'off_course'
  * a fixed headline, the Work Item's number and clipped title, and a link to its page, where its question is answered.
  */
 export function handedOffMessage(trigger: 'needs_you' | 'question' | 'review', workItem: NoticeWorkItem, baseUrl?: string): NotificationMessage {
-  return { ...workItemMessage(trigger, { ...workItem, team: undefined }, baseUrl), title: handedHeadlines[trigger], about: 'handed_off' };
+  return { ...workItemMessage(trigger, { ...workItem, team: undefined }, baseUrl), ...waitingNotice(trigger, handedHeadlines[trigger], workItem), about: 'handed_off' };
 }
 
 /** The review notice with where to look first in the change, in Unfold's own words: never a path, a diff or an agent's text. */
