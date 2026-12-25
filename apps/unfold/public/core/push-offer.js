@@ -3,8 +3,8 @@ import { button, callout } from './ui.js';
 /** The media query of the phone layout, the width below which the sidebar becomes the bottom bar. */
 export const phoneQuery = '(max-width: 719.98px)';
 
-/** The moments the offer turns on: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. */
-export const offeredTriggers = Object.freeze(['needs_you', 'question', 'off_course', 'review']);
+/** The moments the offer turns on: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, a pull request is ready for review, and work that nobody picked up waits longer than a day. */
+export const offeredTriggers = Object.freeze(['needs_you', 'question', 'off_course', 'review', 'late_work']);
 
 /** The moments only administrators are offered: agents stop starting or a connection breaks, and somebody is stuck and reported it. */
 const administratorTriggers = Object.freeze(['platform', 'report']);
