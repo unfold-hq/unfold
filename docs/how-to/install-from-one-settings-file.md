@@ -20,6 +20,8 @@ You need the cluster and services in [Before you start](self-host-the-whole-stac
 * **Two host names:** one for Unfold, and one at which GitHub and ClickUp reach Ploeg from the internet.
 * **Token exchange** (RFC 8693) at your identity provider. Ploeg connects a repository or board only for a person the provider vouches for.
 
+On a cluster that other people run, first read [Install on a cluster other people run](install-on-a-cluster-other-people-run.md): it has the manifest to send them and the check that needs no rights on the whole cluster.
+
 ## 1. Fill in the settings file
 
 Take the version you are going to install from [the releases](https://github.com/unfold-hq/unfold/releases), and start from the example it carries:

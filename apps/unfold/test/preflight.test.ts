@@ -5,6 +5,7 @@ import { checkCluster, preflightReport, readCluster, type ClusterFacts, type Fin
 const values = (overrides: Partial<PreflightValues> = {}): PreflightValues => ({
   mode: 'live',
   releaseNamespace: 'unfold',
+  clusterRights: true,
   ingress: { enabled: true, className: 'traefik', host: 'unfold.example.com' },
   storage: { className: '' },
   workspaceNamespace: 'unfold-workspaces',
@@ -20,7 +21,7 @@ const values = (overrides: Partial<PreflightValues> = {}): PreflightValues => ({
   reach: { models: [], issuers: [], forges: [], repositories: [], gitRewrites: [] },
   missingLiveSettings: [],
   passwordSignIn: false,
-  ploeg: { enabled: true, namesConsumers: true, executorTypes: [], runtimeClasses: [], nodeArchitectures: [{ value: 'ploeg.nodeSelector', architecture: '' }, { value: 'ploeg.executor.nodeSelector', architecture: '' }], monitoring: {} },
+  ploeg: { enabled: true, namesConsumers: true, executorTypes: [], runtimeClasses: [], nodeArchitectures: [{ value: 'ploeg.nodeSelector', architecture: '' }, { value: 'ploeg.executor.nodeSelector', architecture: '' }], admissionPolicy: 'ploeg-unfold-agent-security', monitoring: {} },
   ...overrides,
 });
 const facts = (overrides: Partial<ClusterFacts> = {}): ClusterFacts => ({
@@ -48,7 +49,7 @@ const says = (finding: Finding, status: Finding['status'], found: RegExp, fix?: 
 test('a cluster that has everything the values name passes every line', () => {
   const findings = checkCluster(values(), facts());
   assert.deepEqual(findings.filter(({ status }) => status !== 'PASS'), []);
-  assert.match(preflightReport(findings, 'live'), /7 passed, 0 to look at, 0 to fix\.\n.*\nThe cluster has what these values name\.$/);
+  assert.match(preflightReport(findings, values()), /7 passed, 0 to look at, 0 to fix\.\n.*\nThe cluster has what these values name\.$/);
 });
 
 test('a value Unfold does not start without is named', () => {
@@ -110,7 +111,7 @@ test('the sandbox provisioner reads its own RuntimeClass value and needs agent-s
 test('every RuntimeClass Ploeg and the verifier name is checked at its own path', () => {
   const findings = checkCluster(values({
     delivery: { enabled: true, runtimeClassName: 'gone', namespace: 'unfold-verifier', createNamespace: true },
-    ploeg: { enabled: true, namesConsumers: true, monitoring: {}, executorTypes: [], nodeArchitectures: [], runtimeClasses: [{ value: 'ploeg.executor.runtimeClassName', name: 'kata' }, { value: 'ploeg.executor.teams[0].plan[1].roles[0].runtimeClassName', name: 'gone' }] },
+    ploeg: { enabled: true, namesConsumers: true, monitoring: {}, executorTypes: [], nodeArchitectures: [], admissionPolicy: '', runtimeClasses: [{ value: 'ploeg.executor.runtimeClassName', name: 'kata' }, { value: 'ploeg.executor.teams[0].plan[1].roles[0].runtimeClassName', name: 'gone' }] },
   }), facts({ namespaces: { 'unfold-workspaces': { exists: false }, 'unfold-verifier': { exists: false } } }));
   assert.deepEqual(findings.filter(({ status }) => status === 'FAIL').map(({ subject }) => subject), [
     'delivery.verifier.runtimeClassName',
@@ -120,7 +121,7 @@ test('every RuntimeClass Ploeg and the verifier name is checked at its own path'
 });
 
 test('a component is asked for only when a value turns it on', () => {
-  const executor = (...executorTypes: string[]) => values({ ploeg: { enabled: true, namesConsumers: true, executorTypes, runtimeClasses: [], nodeArchitectures: [], monitoring: { serviceMonitor: true } }, externalSecrets: { enabled: true } });
+  const executor = (...executorTypes: string[]) => values({ ploeg: { enabled: true, namesConsumers: true, executorTypes, runtimeClasses: [], nodeArchitectures: [], admissionPolicy: '', monitoring: { serviceMonitor: true } }, externalSecrets: { enabled: true } });
   const findings = checkCluster(executor('keda'), facts({ apis: ['external-secrets.io/v1beta1'] }));
   says(about(findings, 'ploeg.executor.type'), 'FAIL', /keda\.sh\/v1alpha1/, /ploeg\.executor\.type: cronjob/);
   says(about(findings, 'externalSecrets.enabled'), 'FAIL', /external-secrets\.io\/v1, .*too old/, /0\.17 or later/);
@@ -143,7 +144,19 @@ test('an old Kubernetes and an unreachable API server fail; a refused read only 
   says(about(checkCluster(values(), facts({ version: null })), 'Kubernetes version'), 'FAIL', /did not answer/, /reach the Kubernetes API server/);
   const refused = checkCluster(values(), facts({ ingressClasses: null, storageClasses: null, runtimeClasses: null, nodes: null, namespaces: { 'unfold-workspaces': null } }));
   assert.deepEqual(refused.map(({ status }) => status), ['PASS', 'WARN', 'WARN', 'WARN', 'WARN', 'WARN', 'WARN']);
-  assert.match(preflightReport(refused, 'live'), /Nothing here stops the installation\. Read the WARN lines before you install\.$/);
+  assert.match(preflightReport(refused, values()), /Nothing here stops the installation\. Read the WARN lines before you install\.$/);
+});
+
+test('without rights on the whole cluster the check says what to have made and what to look up', () => {
+  const own = values({ clusterRights: false, createWorkspaceNamespace: false });
+  const refused = facts({ ingressClasses: null, storageClasses: null, runtimeClasses: null, nodes: null, namespaces: { 'unfold-workspaces': null } });
+  const findings = checkCluster(own, refused);
+  assert.deepEqual(findings.filter(({ status }) => status === 'WARN').map(({ fix }) => /"(kubectl .*)"/.exec(fix ?? '')?.[1]), ['kubectl get nodes -L kubernetes.io/arch', 'kubectl get ingressclass', 'kubectl get storageclass', 'kubectl get storageclass', 'kubectl get runtimeclass', undefined, 'kubectl get namespace unfold-workspaces']);
+  says(about(findings, 'ploeg.security.workerAdmission'), 'WARN', /ValidatingAdmissionPolicy ploeg-unfold-agent-security .*whole cluster/, /by name: https:.*install-on-a-cluster-other-people-run\.md$/);
+  assert.match(preflightReport(findings, own), /can still stop the installation\. Go through them with whoever runs the cluster\.$/);
+  says(about(checkCluster({ ...own, createWorkspaceNamespace: true }, refused), 'createWorkspaceNamespace'), 'FAIL', /rights on the whole cluster/, /createWorkspaceNamespace: false$/);
+  assert.deepEqual(checkCluster({ ...own, ploeg: { ...own.ploeg, admissionPolicy: '' } }, refused).filter(({ subject }) => subject === 'ploeg.security.workerAdmission'), []);
+  assert.deepEqual(checkCluster(values(), facts()).filter(({ subject }) => subject === 'ploeg.security.workerAdmission'), [], 'an installer with rights on the cluster needs no grant');
 });
 
 test('the demo asks only for Kubernetes, storage and its namespace', () => {

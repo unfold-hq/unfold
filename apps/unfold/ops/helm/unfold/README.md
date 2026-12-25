@@ -30,6 +30,8 @@ helm test unfold-preflight -n unfold --logs
 helm uninstall unfold-preflight -n unfold
 ```
 
+When you may only change your own namespaces, add `--set preflight.clusterRights=false`. The check then renders no ClusterRole, and each line it cannot answer becomes a `WARN` with the command that whoever runs the cluster can answer it with ([Install on a cluster other people run](../../../../../docs/how-to/install-on-a-cluster-other-people-run.md)).
+
 Without a values file yet, use `--set mode=live,install=false`: the check then lists what this cluster offers for each value. It works on incomplete values, which an installation refuses.
 
 | Subject | `FAIL` when |
@@ -58,7 +60,7 @@ Without a values file yet, use `--set mode=live,install=false`: the check then l
 
 `helm test` exits with an error when a line says `FAIL`. A `WARN` never fails it. When a node cannot pull the image, `helm test` stops after three minutes with `trying and failing to pull image` instead of a report; that node cannot run Unfold either.
 
-The check reads the cluster through its own ServiceAccount, which may list ingress classes, storage classes, runtime classes and nodes, and get the namespaces above, the Secrets the values name and its own test pod, one by one. The chart passes it names, switches and addresses from your values, never a credential. Where a value pairs an address with a credential, the check sends that credential to that address, reads only and follows no redirect. The report never shows a credential; from a Secret it shows key names and, for PostgreSQL, the host. A cluster that denies egress by default must let the check's pod (`app.kubernetes.io/name: unfold-preflight`) reach what Unfold and Ploeg will reach. Secrets the External Secrets Operator will create from `externalSecrets`, and those of Ploeg workers in a separate `ploeg.executor.namespace`, are not checked. The report ends with what else it did not check.
+The check reads the cluster through its own ServiceAccount, which may list ingress classes, storage classes, runtime classes and nodes, and get the namespaces above (none of these with `preflight.clusterRights: false`), the Secrets the values name and its own test pod, one by one. The chart passes it names, switches and addresses from your values, never a credential. Where a value pairs an address with a credential, the check sends that credential to that address, reads only and follows no redirect. The report never shows a credential; from a Secret it shows key names and, for PostgreSQL, the host. A cluster that denies egress by default must let the check's pod (`app.kubernetes.io/name: unfold-preflight`) reach what Unfold and Ploeg will reach. Secrets the External Secrets Operator will create from `externalSecrets`, and those of Ploeg workers in a separate `ploeg.executor.namespace`, are not checked. The report ends with what else it did not check.
 
 The check's own pod has no NetworkPolicy, so an address can answer the check while Ploeg may not call it. The `NetworkPolicy rules` line covers that by comparing the rules with the addresses the names lead to. When a private address belongs to an ingress controller or load balancer in this cluster, some network plugins, Cilium among them, look at the pods behind it: name their namespace as the peer instead of the address.
 

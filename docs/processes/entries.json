@@ -628,6 +628,7 @@
       {"entries": "follow-handed-off-work.md", "step": "follow.now.own-hand-offs"},
       {"entries": "use-unfold-from-an-acp-editor.md", "step": "follow.now.own-hand-offs"},
       {"entries": "install-from-one-settings-file.md", "step": "operate.prepare.settings"},
+      {"entries": "install-on-a-cluster-other-people-run.md", "step": "operate.prepare.settings"},
       {"entries": "install-the-unfold-plugin.md", "step": "own-claude.join.sign-in-plugin"},
       {"entries": "keep-the-agent-standards-catalogue-current.md", "step": "upkeep.decisions.outside-rules"},
       {"entries": "link-claude-code-sessions.md", "step": "own-claude.join.connect-item"},

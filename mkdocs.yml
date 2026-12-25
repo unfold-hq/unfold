@@ -65,6 +65,7 @@ nav:
       - Answer a security review: how-to/answer-a-security-review.md
       - Install from one settings file: how-to/install-from-one-settings-file.md
       - Self-host the whole stack in the EU: how-to/self-host-the-whole-stack.md
+      - Install on a cluster other people run: how-to/install-on-a-cluster-other-people-run.md
       - Set up sign-in with Zitadel: how-to/set-up-sign-in-with-zitadel.md
       - Keep the agent-standards catalogue current: how-to/keep-the-agent-standards-catalogue-current.md
       - Operate Ploeg:

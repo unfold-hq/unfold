@@ -14,5 +14,5 @@ const [facts, reached, fences, enforced] = await Promise.all([
   values.standIn ? checkStandIn(values.standIn, client, process.env.POD_IP ?? '') : [],
 ]);
 const findings = [...checkCluster(values, facts), ...reached, ...fences, ...enforced];
-console.log(preflightReport(findings, values.mode));
+console.log(preflightReport(findings, values));
 process.exitCode = findings.some(({ status }) => status === 'FAIL') ? 1 : 0;

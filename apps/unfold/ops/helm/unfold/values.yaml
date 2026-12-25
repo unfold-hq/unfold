@@ -263,6 +263,10 @@ tests:
     limits:
       cpu: 500m
       memory: 128Mi
+# The check with install: false. Set clusterRights: false when you may only change your own namespaces: the check then
+# asks for no right on the whole cluster and lists what the people who run it have to look up (README.md#check-the-cluster-first).
+preflight:
+  clusterRights: true
 # Before `helm upgrade` changes anything, one pod of the new version starts Unfold with the new settings on an
 # empty data directory; the running version stops only after that worked (README.md#start-check-on-upgrade).
 startCheck:

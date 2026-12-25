@@ -8,6 +8,7 @@ import type { KubernetesClient } from './runtime/kubernetes.ts';
 export type PreflightValues = {
   mode: 'demo' | 'live';
   releaseNamespace: string;
+  clusterRights: boolean;
   ingress: { enabled: boolean; className: string; host: string };
   storage: { className: string };
   workspaceNamespace: string;
@@ -32,6 +33,7 @@ export type PreflightValues = {
     executorTypes: string[];
     runtimeClasses: { value: string; name: string }[];
     nodeArchitectures: { value: string; architecture: string }[];
+    admissionPolicy: string;
     monitoring: { serviceMonitor?: boolean; prometheusRule?: boolean };
   };
 };
@@ -62,11 +64,12 @@ const architectureLabel = 'kubernetes.io/arch';
 const ploegArchitecture = 'amd64';
 const docs = 'https://github.com/unfold-hq/unfold/blob/development/docs/how-to';
 const sandboxGuide = `${docs}/run-agent-code-in-a-sandbox-runtime.md`;
+const sharedClusterGuide = `${docs}/install-on-a-cluster-other-people-run.md`;
 
 const pass = (subject: string, found: string): Finding => ({ status: 'PASS', subject, found });
 const fail = (subject: string, found: string, fix: string): Finding => ({ status: 'FAIL', subject, found, fix });
 const warn = (subject: string, found: string, fix?: string): Finding => ({ status: 'WARN', subject, found, ...(fix ? { fix } : {}) });
-const unread = (subject: string, what: string): Finding => warn(subject, `The API server did not let this check read ${what}, so the value is not compared with the cluster.`);
+const unread = (subject: string, what: string, command: string): Finding => warn(subject, `The API server did not let this check read ${what}, so the value is not compared with the cluster.`, `Compare it with the answer to "${command}", which whoever runs the cluster can give you`);
 const defaults = (classes: ClassFact[]) => classes.map(({ name, isDefault }) => isDefault ? `${name} (default)` : name).join(', ');
 const choice = (value: string, names: string[]) => names.length === 1 ? `set ${value}: ${names[0]}` : `set ${value} to one of: ${names.join(', ')}`;
 const choose = (value: string, names: string[], wanted: string) => wanted ? `Add ${wanted} to the cluster, or ${choice(value, names)}` : choice(value, names).replace(/^s/, 'S');
@@ -81,7 +84,7 @@ function kubernetesVersion(version: string | null): Finding {
 }
 
 function classChoice(value: string, kind: string, wanted: string, classes: ClassFact[] | null, whenNone: string): Finding {
-  if (classes === null) return unread(value, `${kind} objects`);
+  if (classes === null) return unread(value, `${kind} objects`, `kubectl get ${kind.toLowerCase()}`);
   const names = classes.map(({ name }) => name);
   if (wanted && names.includes(wanted)) return pass(value, `${wanted} exists.`);
   const fallback = classes.find(({ isDefault }) => isDefault);
@@ -102,7 +105,7 @@ function ingress(values: PreflightValues, facts: ClusterFacts): Finding[] {
 }
 
 function sandboxRuntime(value: string, wanted: string, facts: ClusterFacts): Finding {
-  if (facts.runtimeClasses === null) return unread(value, 'RuntimeClass objects');
+  if (facts.runtimeClasses === null) return unread(value, 'RuntimeClass objects', 'kubectl get runtimeclass');
   const sandboxes = facts.runtimeClasses.filter(({ handler }) => sandboxHandler.test(handler)).map(({ name }) => name);
   const fix = sandboxes.length ? choose(value, sandboxes, wanted) : `Install Kata Containers or gVisor with its RuntimeClass, then set ${value} to that class: ${sandboxGuide}`;
   const listed = facts.runtimeClasses.length ? `It has: ${facts.runtimeClasses.map(({ name }) => name).join(', ')}.` : 'It has none.';
@@ -127,7 +130,7 @@ function ploegNodes(values: PreflightValues, facts: ClusterFacts): Finding[] {
   if (!ploeg.enabled) return [];
   const subject = 'Node architecture';
   const ready = facts.nodes?.filter(node => node.ready);
-  if (!ready) return [unread(subject, 'the nodes')];
+  if (!ready) return [unread(subject, 'the nodes', `kubectl get nodes -L ${architectureLabel}`)];
   const others = ready.filter(({ labels }) => labels[architectureLabel] !== ploegArchitecture);
   const listed = [...new Set(others.map(({ labels }) => labels[architectureLabel] ?? 'unlabelled'))].join(', ');
   const needed = `Ploeg's released images, the agent's included, run on ${ploegArchitecture} only`;
@@ -157,13 +160,19 @@ function components(values: PreflightValues, facts: ClusterFacts): Finding[] {
     { needed: ploeg.enabled && ploeg.monitoring.prometheusRule, value: 'ploeg.monitoring.prometheusRule.enabled', name: 'Prometheus Operator', api: 'monitoring.coreos.com/v1', fix: 'Install the Prometheus Operator, or set ploeg.monitoring.prometheusRule.enabled: false' },
   ];
   return needs.filter(({ needed }) => needed).map(({ value, name, api, fix }) => {
-    if (facts.apis === null) return unread(value, 'which APIs the cluster serves');
+    if (facts.apis === null) return unread(value, 'which APIs the cluster serves', 'kubectl api-versions');
     return facts.apis.includes(api) ? pass(value, `The cluster serves ${api} of ${name}.`) : fail(value, `The cluster does not serve ${api}, so ${name} is missing or too old.`, fix);
   });
 }
 
-function namespace({ value, nameValue, name, create }: { value: string; nameValue: string; name: string; create: boolean }, installsInto: string, fact: NamespaceFact | null | undefined): Finding {
-  if (!fact) return unread(value, `the namespace ${name}`);
+function admissionPolicy({ clusterRights, ploeg }: PreflightValues): Finding[] {
+  if (clusterRights || !ploeg.admissionPolicy) return [];
+  return [warn('ploeg.security.workerAdmission', `Ploeg's chart creates the ValidatingAdmissionPolicy ${ploeg.admissionPolicy} and its binding, and both belong to the whole cluster.`, `Ask whoever runs the cluster for the right to these two objects by name: ${sharedClusterGuide}`)];
+}
+
+function namespace({ value, nameValue, name, create }: { value: string; nameValue: string; name: string; create: boolean }, { releaseNamespace: installsInto, clusterRights }: PreflightValues, fact: NamespaceFact | null | undefined): Finding {
+  if (create && !clusterRights) return fail(value, `true, and creating the namespace ${name} takes rights on the whole cluster, which preflight.clusterRights: false says you do not have.`, `Have ${name} created with the label pod-security.kubernetes.io/enforce=restricted, and set ${value}: false`);
+  if (!fact) return unread(value, `the namespace ${name}`, `kubectl get namespace ${name}`);
   if (!create) return fact.exists ? pass(value, `false, and the namespace ${name} exists.`) : fail(value, `false, and the namespace ${name} does not exist.`, `Create it with the label pod-security.kubernetes.io/enforce=restricted, or set ${value}: true`);
   if (!fact.exists) return pass(value, `true; the chart will create the namespace ${name}.`);
   if (fact.helmRelease && fact.helmNamespace && fact.helmNamespace !== installsInto) return fail(value, `true, but the namespace ${name} belongs to the Helm release ${fact.helmRelease} in ${fact.helmNamespace}, so Helm refuses the installation in ${installsInto}.`, `Set ${nameValue} to a namespace of its own for this installation, such as ${installsInto}-${name.replace(/^unfold-/, '')}. When the installation in ${fact.helmNamespace} is gone for good, ${value}: false takes over what it left`);
@@ -185,8 +194,9 @@ export function checkCluster(values: PreflightValues, facts: ClusterFacts): Find
     classChoice('storage.className', 'StorageClass', values.storage.className, facts.storageClasses, noStorage),
     ...(live ? [classChoice('workspaceStorageClass', 'StorageClass', values.workspaceStorageClass, facts.storageClasses, noStorage), ...runtimes(values, facts)] : []),
     ...components(values, facts),
-    namespace({ value: 'createWorkspaceNamespace', nameValue: 'workspaceNamespace', name: values.workspaceNamespace, create: values.createWorkspaceNamespace }, values.releaseNamespace, facts.namespaces[values.workspaceNamespace]),
-    ...(values.delivery.enabled ? [namespace({ value: 'delivery.verifier.createNamespace', nameValue: 'delivery.verifier.namespace', name: values.delivery.namespace, create: values.delivery.createNamespace }, values.releaseNamespace, facts.namespaces[values.delivery.namespace])] : []),
+    ...(live ? admissionPolicy(values) : []),
+    namespace({ value: 'createWorkspaceNamespace', nameValue: 'workspaceNamespace', name: values.workspaceNamespace, create: values.createWorkspaceNamespace }, values, facts.namespaces[values.workspaceNamespace]),
+    ...(values.delivery.enabled ? [namespace({ value: 'delivery.verifier.createNamespace', nameValue: 'delivery.verifier.namespace', name: values.delivery.namespace, create: values.delivery.createNamespace }, values, facts.namespaces[values.delivery.namespace])] : []),
     ...checkSecrets(values, facts.secrets, facts.namespaces),
   ];
 }
@@ -214,7 +224,8 @@ export async function readCluster(client: Pick<KubernetesClient, 'request'>, val
 }
 
 /** The report as the Job prints it: every finding, then what to do next. */
-export function preflightReport(findings: Finding[], mode: PreflightValues['mode']): string {
+export function preflightReport(findings: Finding[], { mode, clusterRights }: Pick<PreflightValues, 'mode' | 'clusterRights'>): string {
+  const warnings = clusterRights ? 'Nothing here stops the installation. Read the WARN lines before you install.' : 'What a WARN line leaves open can still stop the installation. Go through them with whoever runs the cluster.';
   const count = (status: Finding['status']) => findings.filter(finding => finding.status === status).length;
   const [failed, warned] = [count('FAIL'), count('WARN')];
   return [
@@ -224,6 +235,6 @@ export function preflightReport(findings: Finding[], mode: PreflightValues['mode
     '',
     `${count('PASS')} passed, ${warned} to look at, ${failed} to fix.`,
     'Not checked: the tracker, NetworkPolicies your cluster adds of its own, and a certificate from the side of Ploeg or its workers.',
-    failed ? 'Correct the values or the cluster, then run this check again.' : warned ? 'Nothing here stops the installation. Read the WARN lines before you install.' : 'The cluster has what these values name.',
+    failed ? 'Correct the values or the cluster, then run this check again.' : warned ? warnings : 'The cluster has what these values name.',
   ].join('\n');
 }
