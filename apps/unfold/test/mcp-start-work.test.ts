@@ -48,7 +48,7 @@ test('the confirmation says what the agents get besides the brief, and what boun
 
 test('projects are listed with their repositories by name, and a long brief is cut', () => {
   const [first, second] = listedProjects(offered({ projects: [project({ gives: 'x'.repeat(2001) }), project({ targets: ['gone'] })] }));
-  assert.deepEqual({ ...first, gives: first.gives.length }, { id: 'cp-00000000000a', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery', budgetUsd: 3, files: ['terms.md'], gives: 2001 });
+  assert.deepEqual({ ...first, gives: first.gives.length }, { id: 'cp-00000000000a', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery', budgetUsd: 3, files: ['terms.md'], gives: 2001, withoutAsking: null });
   assert.deepEqual(second.repositories, ['gone']);
 });
 
@@ -105,6 +105,21 @@ test('unfold_start_work states the exact start, starts it once the person agrees
   assert.deepEqual({ ...body, requestId: undefined }, { requestId: undefined, team: 'delivery', target: 'order-service', title: work.title, brief: work.brief, project: 'cp-00000000000a', projectRevision: 'r1' });
   assert.equal(confirmation, `${body.requestId.replace('unfold-mcp-', '')}:${createHash('sha256').update(message).digest('hex')}`, 'a retry of the same confirmation is the same request to Ploeg');
   assert.equal(posted.length, 1);
+});
+
+test('unfold_start_work starts without asking what the person allowed, says so when it was started before, and asks about anything else', async () => {
+  const permission = { id: 'sp-00000000000a', team: 'delivery', targets: ['order-service'], perDay: 3, leftToday: 1, budgetUsd: 2, until: '2027-01-24' };
+  const allowed = (fields: object = {}, shop: object = {}) => offered({ projects: [project({ permission: { ...permission, ...fields } }), project({ id: 'cp-00000000000b', name: 'Shop', targets: ['order-service', 'checkout'], permission: { ...permission, ...shop } })] });
+  const { posted, call } = served(allowed());
+  const done = await call('unfold_start_work', work);
+  assert.equal(done.structuredContent.result.workItemId, '109');
+  assert.deepEqual(posted[0].body, { permission: permission.id, team: 'delivery', target: 'order-service', title: work.title, brief: work.brief, project: 'cp-00000000000a', projectRevision: 'r1' });
+  assert.equal(posted[0].confirmation, undefined, 'it does not claim a confirmation of its own');
+  const elsewhere = await call('unfold_start_work', { ...work, project: 'Shop', repository: 'example/checkout' });
+  assert.match(elsewhere.inputRequests.confirm_action.params.message, /^Start "Round half up" in example\/checkout/);
+  for (const fields of [{ leftToday: 0 }, { team: 'research' }]) assert.ok((await served(allowed(fields)).call('unfold_start_work', work)).inputRequests, JSON.stringify(fields));
+  const listed = (await call('unfold_projects', {})).structuredContent.projects[0];
+  assert.deepEqual(listed.withoutAsking, { perDay: 3, leftToday: 1, budgetUsd: 2, until: '2027-01-24' });
 });
 
 test('unfold_start_work starts nothing without a confirmation, a brief or a place to work', async () => {

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage } from 'node:http';
 import { once } from 'node:events';
@@ -10,6 +10,7 @@ import { listedTools } from './mcp-tools-listed.ts';
 import { AccessTokenVerifier, TokenRefused, mcpHttpSettings, metadataDocumentClientId, resourceMetadata, type McpHttpSettings } from '../src/mcp-auth.ts';
 import { createMcpHttp } from '../src/mcp-http.ts';
 import { createMcpServer } from '../src/mcp.ts';
+import { startPermissionText } from '../public/core/start-permission.js';
 import { unfoldMcpIcons, type McpIcon } from '../src/mcp-icons.ts';
 import { entitledRole, subjectUserId } from '../src/oidc.ts';
 
@@ -563,7 +564,7 @@ test('an action through unfold-mcp over HTTPS asks with input_required, acts onc
   assert.equal(records().length, 1);
 });
 
-test('work started from a project over HTTPS is the person\'s, carries what the project gives, and tells the client how it ended', async t => {
+async function startingOverHttps(t: TestContext) {
   const rsa = rsaSigner();
   const idp = await identityProvider([{ publicKey: rsa.publicKey, kid: 'rsa-1' }]);
   t.after(() => idp.close());
@@ -604,9 +605,13 @@ test('work started from a project over HTTPS is the person\'s, carries what the 
   const { project } = (await request(unfold.url, '/api/client-projects', { method: 'POST', cookie, body: { name: 'Checkout', brief: 'Amounts are cents.', targets: ['order-service'], team: 'delivery', budgetUsd: 3 } })).body;
 
   const clientMeta = { ...meta({ elicitation: {}, extensions: { 'io.modelcontextprotocol/tasks': {} } }), 'io.modelcontextprotocol/clientInfo': { name: 'Claude', version: '1.0' } };
-  const start = (id: number, extra: Record<string, unknown> = {}) => post(unfold.url, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'unfold_start_work', arguments: { project: 'Checkout', title: 'Round half up', brief: 'Make totals round half up.' }, _meta: clientMeta, ...extra } }, { token: jwt(rsa.signer, claimsFor(idp.issuer)) });
+  const start = (id: number, extra: Record<string, unknown> = {}, input: Record<string, unknown> = {}) => post(unfold.url, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'unfold_start_work', arguments: { project: 'Checkout', title: 'Round half up', brief: 'Make totals round half up.', ...input }, _meta: clientMeta, ...extra } }, { token: jwt(rsa.signer, claimsFor(idp.issuer)) });
   const follow = (taskId: string, subject = 'person-sub') => post(unfold.url, { jsonrpc: '2.0', id: 9, method: 'tasks/get', params: { taskId, _meta: clientMeta } }, { token: jwt(rsa.signer, claimsFor(idp.issuer, { sub: subject })) });
+  return { unfold, personId, cookie, project, admitted, item, clientMeta, start, follow };
+}
 
+test('work started from a project over HTTPS is the person\'s, carries what the project gives, and tells the client how it ended', async t => {
+  const { unfold, personId, cookie, project, admitted, item, start, follow } = await startingOverHttps(t);
   const pending = (await start(1)).json.result;
   assert.equal(admitted.length, 0);
   const created = (await start(2, { inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } }, requestState: pending.requestState })).json.result;
@@ -629,6 +634,41 @@ test('work started from a project over HTTPS is the person\'s, carries what the 
   assert.equal(ended.status, 'completed', JSON.stringify(ended));
   assert.match(ended.result.structuredContent.summary, /^Work Item 109, started for Team delivery, was withdrawn, so nothing more runs/);
   assert.equal(ended.result.isError, true);
+});
+
+test('under a permission the person gave in the browser, a client that cannot ask starts work, and the record names what they agreed to', async t => {
+  const { unfold, personId, cookie, project, admitted, clientMeta, start } = await startingOverHttps(t);
+  const { elicitation: _unable, ...able } = clientMeta['io.modelcontextprotocol/clientCapabilities'] as Record<string, unknown>;
+  const cannotAsk = { _meta: { ...clientMeta, 'io.modelcontextprotocol/clientCapabilities': able } };
+  const page = `/api/client-projects/${project.id}`;
+  const refused = (await start(1, cannotAsk)).json.result;
+  assert.equal(refused.isError, true);
+  assert.ok(refused.content[0].text.endsWith(`Do it in Unfold instead, or allow your AI clients there to start work in this project without asking: ${resource.replace('/mcp', '')}/#projects/${project.id}`), refused.content[0].text);
+
+  const { offer } = (await request(unfold.url, `${page}/start-permissions`, { cookie })).body;
+  const limits = { perDay: 1, budgetUsd: 2, until: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) };
+  const statement = startPermissionText({ ...offer, ...limits });
+  const given = await request(unfold.url, `${page}/start-permissions`, { method: 'POST', cookie, body: { ...limits, statement } });
+  assert.equal(given.status, 201, JSON.stringify(given.body));
+  const [permission] = given.body.permissions;
+  assert.equal(unfold.app.store.actionRecords({ userId: personId, limit: 1 })[0].inputs.statement, statement, 'the record holds the text the person agreed to');
+
+  const started = (await start(2, cannotAsk)).json.result;
+  assert.equal(started.resultType, 'task', JSON.stringify(started));
+  const confirmation = `${permission.id}:${createHash('sha256').update(statement).digest('hex')}`;
+  const [record] = unfold.app.store.actionRecords({ userId: personId, limit: 1 });
+  assert.deepEqual([record.action, record.channel, record.outcome, record.confirmation], ['POST /api/ploeg/work-items', 'mcp:Claude 1.0', 'done', confirmation]);
+  assert.deepEqual([admitted[0].actor, admitted[0].via, admitted[0].confirmation, admitted[0].body.budgetUsd], [personId, 'mcp:Claude 1.0', confirmation, 2]);
+
+  const next = (await start(3, {}, { title: 'Round half down' })).json.result;
+  assert.match(next.inputRequests.confirm_action.params.message, /^Start "Round half down" in example\/order-service/, 'after the last start of the day the person is asked again');
+  assert.equal(admitted.length, 1);
+  const shown = (await request(unfold.url, page, { cookie })).body.permissions;
+  assert.deepEqual(shown.map((entry: any) => [entry.person, entry.startedToday, entry.perDay]), [['Robin', 1, 1]]);
+
+  assert.deepEqual((await request(unfold.url, `${page}/start-permissions/${permission.id}`, { method: 'DELETE', cookie })).body.permissions, []);
+  assert.equal((await start(4, cannotAsk)).json.result.isError, true);
+  assert.equal(admitted.length, 1);
 });
 
 test('an action through unfold-mcp over HTTPS proves the person to Ploeg with a token exchanged from that request\'s access token', async t => {

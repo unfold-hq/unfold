@@ -2077,6 +2077,81 @@ paths:
         '422': { $ref: '#/components/responses/UnprocessableContent' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/start-permissions:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: readStartPermissions
+      summary: 'What AI clients may start in a project without asking'
+      description: '`offer` is what the person can allow now, `{project, team, repositories, budgetUsd}`, or null with the reason in `message`. `permissions` lists what people allowed and still holds (system ADR-0070, proposed).'
+      x-unfold-role: operator
+      responses:
+        '200':
+          description: '`{offer, message, permissions}`'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Tasks]
+      operationId: giveStartPermission
+      summary: 'Let your own AI clients start work in a project without asking'
+      description: 'Replaces the permission the person gave before in that project. `statement` is the exact text the person read; 409 `start_permission_changed` when it is not the text Unfold writes for these limits now, 409 `start_permission_unavailable` when nothing can be allowed yet. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [perDay, budgetUsd, until, statement]
+              properties:
+                perDay: { type: integer, minimum: 1, maximum: 20, description: 'Different jobs a UTC day.' }
+                budgetUsd: { type: number, minimum: 0.01, maximum: 10000, description: 'The most for one attempt. The project''s own budget applies when it is lower.' }
+                until: { type: string, format: date, description: 'The last UTC day it holds, at most 90 days ahead.' }
+                statement: { type: string, description: 'What the person agreed to, word for word.' }
+      responses:
+        '201':
+          description: '`{permissions}`'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/start-permissions/{startPermissionId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+      - { name: startPermissionId, in: path, required: true, example: sp-0123456789ab, schema: { type: string, pattern: '^sp-[0-9a-f]{12}$' } }
+    delete:
+      tags: [Tasks]
+      operationId: endStartPermission
+      summary: 'End a start permission'
+      description: 'One''s own, or as an administrator anyone''s. Work it started keeps running. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{permissions}` that are left'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/client-projects/{clientProjectId}/files:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
@@ -5736,7 +5811,7 @@ paths:
       tags: [Ploeg]
       operationId: startWorkItem
       summary: 'Admit a Work Item without a tracker task'
-      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. An editor credential or an AI client needs `X-Unfold-Confirmation` naming what the person agreed to (else 403 `confirmation_required`). The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
+      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. An editor credential or an AI client needs `X-Unfold-Confirmation` naming what the person agreed to (else 403 `confirmation_required`), or for an AI client over HTTPS the `permission` that covers the start. The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -5756,6 +5831,7 @@ paths:
                 requestId: { type: string, minLength: 1, maxLength: 128 }
                 project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
                 projectRevision: { type: string, description: 'The `revision` the person saw; required with `project`.' }
+                permission: { type: string, pattern: '^sp-[0-9a-f]{12}$', description: 'The start permission the start rests on, from the project in `GET /api/ploeg/start-options`. Only an AI client over HTTPS uses it.' }
       responses:
         '200':
           description: 'Ploeg''s first answer to this `requestId`, with `replayed: true`'

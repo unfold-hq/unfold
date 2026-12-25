@@ -411,6 +411,12 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `list_in_project` | 409 | The List already sends its tasks to another project, and a List belongs to one. | Take it off the project the message names first, or choose another List. |
 | `list_refused` | 422 | Ploeg looked at the List and refused it, so no task in it starts an agent. The message names Ploeg's reason. | Fix what the message names in the tracker, then choose Start taking tasks on the page of the project. |
 | `project_target` | 409 | The project names its repositories, and the chosen one is not among them. | Choose one of the project's repositories, or start the work without the project. |
+| `start_permission_invalid` | 400 | A limit of the permission is missing or outside what Unfold allows. | Correct the number or the day the message names. |
+| `start_permission_unavailable` | 409 | The project cannot let AI clients start work yet. | Do what the message asks for on the project first. |
+| `start_permission_changed` | 409 | The text you agreed to is not what Unfold would store: the project changed meanwhile. | Open it again, read what you allow, then agree. |
+| `start_permission_outside` | 409 | The start is for another repository or Team than the person allowed without asking. | Start it with a confirmation, or allow it on the project's page. |
+| `start_permission_used_up` | 409 | AI clients started as many jobs today as the person allows in that project without asking. | Call the tool again to be asked to confirm, or wait until 00:00 UTC. |
+| `start_permission_not_found` | 404 | The permission was ended, or it ran out. | Reload the project. |
 | `project_file_empty` | 400 | The file holds nothing. | Choose a file with content. |
 | `project_file_too_large` | 413 | The file is larger than one project file may be. | Shorten it, or keep it in the repository and name its path in the brief. |
 | `project_files_full` | 409, 413 | The project holds as many files, or as much together, as Unfold keeps on one project. | Remove a file from the project first. |

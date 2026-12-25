@@ -1,10 +1,12 @@
-import { actionContext } from './action-records.ts';
+import { createHash } from 'node:crypto';
+import { actionContext, confirmedEarlier } from './action-records.ts';
 import type { ProjectDesk, SentFiles, StartProject } from './client-projects.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import { LinkedSessionError } from './linked-sessions.ts';
 import { admissionTargets, startInput } from './linked-handoff.ts';
 import { registeredRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient } from './ploeg.ts';
+import { permissionConfirmation, type StartPermission, type StartPermissions } from './start-permissions.ts';
 import { TaskError } from './task-providers/shared.ts';
 import type { TenantScope } from './tenant-scope.ts';
 import type { User } from './types.ts';
@@ -20,6 +22,8 @@ export type StartedWorkItem = { workItem: PloegAdmitted; projectFiles?: SentFile
 /** The Client Projects work can start from. */
 export type StartProjects = Pick<ProjectDesk, 'startable' | 'started'>;
 
+type Admission = Parameters<PloegClient['admitWorkItem']>[1];
+
 /** One request to the Start work routes, as `http.ts` hands it over. */
 export type StartWorkRequest = { method: string; path: string; user: User; body: () => Promise<Record<string, unknown>> };
 
@@ -32,13 +36,14 @@ export class StartWork {
   private readonly tenants: Pick<TenantScope, 'reachesWorkItem'>;
   private readonly projects: StartProjects;
   private readonly registered: RegisteredTargets;
-  constructor(ploeg: StartPloeg, tenants: Pick<TenantScope, 'reachesWorkItem'>, projects: StartProjects, registered: RegisteredTargets) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.registered = registered; }
+  private readonly permissions: StartPermissions;
+  constructor({ ploeg, tenants, projects, registered, permissions }: { ploeg: StartPloeg; tenants: Pick<TenantScope, 'reachesWorkItem'>; projects: StartProjects; registered: RegisteredTargets; permissions: StartPermissions }) { this.ploeg = ploeg; this.tenants = tenants; this.projects = projects; this.registered = registered; this.permissions = permissions; }
 
   private refuseViewer(user: User): void {
     if (user.role === 'viewer') throw new PloegError(403, 'forbidden', 'Viewers cannot start work.');
   }
 
-  /** The Teams the person may use, the ready repositories they reach and the projects they can start from. */
+  /** The Teams the person may use, the ready repositories they reach and the projects they can start from, for an AI client each with what it may start there without asking. */
   async options(user: User): Promise<StartOptions> {
     this.refuseViewer(user);
     const [teams, connections] = await Promise.all([this.ploeg.teams(user), this.ploeg.connections(user)]);
@@ -48,26 +53,53 @@ export class StartWork {
     const message = !teams.length ? 'You have no Team to start work with. An administrator gives you one.'
       : !connections.supported ? 'This Ploeg cannot list its repositories, so none can be offered.'
       : !targets.length ? 'Ploeg has no ready repository to start work in. Connections shows what each one still needs.' : '';
-    return { demo: this.ploeg.isDemo, teams: teams.map(team => ({ id: team.id, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })), targets, message, projects: this.projects.startable(user, ready) };
+    return { demo: this.ploeg.isDemo, teams: teams.map(team => ({ id: team.id, roles: team.roles.map(role => role.id), ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })), targets, message, projects: this.offered(user, this.projects.startable(user, ready)) };
+  }
+
+  private offered(user: User, projects: StartProject[]): StartProject[] {
+    return projects.map(project => ({ ...project, permission: this.permissions.standing(project.id, user.id) }));
   }
 
   /**
    * Admits the Work Item. The browser's own form is the person's go-ahead; from an editor or an AI client it takes the
-   * confirmation of what it starts (system ADR-0037). Work started from a project carries the project's text after what
-   * the person wrote, its budget and its files; `projectRevision` must still be the project the person saw.
+   * confirmation of what it starts (system ADR-0037), or for an AI client the permission the person gave in the project
+   * (system ADR-0070). Work started from a project carries the project's text after what the person wrote, its budget
+   * and its files; `projectRevision` must still be the project the person saw.
    */
   async start(user: User, input: Record<string, unknown>): Promise<StartedWorkItem> {
     this.refuseViewer(user);
     const { scope = 'browser', confirmation = null } = actionContext.getStore() ?? {};
-    if (scope !== 'browser' && !confirmation) throw new PloegError(403, 'confirmation_required', 'Starting work from an editor or an AI client needs your confirmation of what it starts.');
+    const permission = scope === 'mcp' && !confirmation ? this.permitted(user, input) : undefined;
+    if (scope !== 'browser' && !confirmation && !permission) throw new PloegError(403, 'confirmation_required', 'Starting work from an editor or an AI client needs your confirmation of what it starts.');
     const { brief, ...admission } = startInput(input, 'unfold-start');
     const { targets, projects } = await this.options(user);
     if (!targets.some(target => target.key === admission.target)) throw new PloegError(404, 'unknown_target', 'Choose a repository from the list. This one is not ready in Ploeg, or you do not reach it.');
     if (input.project === undefined || input.project === null || input.project === '') return { workItem: await this.ploeg.admitWorkItem(user, { ...admission, description: brief }) };
     const project = this.chosen(projects, input, admission.target);
     const description = [brief, project.gives].filter(Boolean).join('\n\n');
-    const workItem = await this.ploeg.admitWorkItem(user, { ...admission, description, ...(project.budgetUsd === null ? {} : { budgetUsd: project.budgetUsd }) }).catch(error => { throw overBudget(error, project); });
+    const start = { ...admission, description, ...(project.budgetUsd === null ? {} : { budgetUsd: project.budgetUsd }) };
+    const workItem = await (permission ? this.startPermitted(user, start, permission) : this.ploeg.admitWorkItem(user, start)).catch(error => { throw overBudget(error, project); });
     return { workItem, projectFiles: await this.projects.started(user, project.id, workItem.id) };
+  }
+
+  private permitted(user: User, input: Record<string, unknown>): StartPermission | undefined {
+    const permission = typeof input.project === 'string' ? this.permissions.held(input.project, user.id) : undefined;
+    return permission && permission.id === input.permission ? permission : undefined;
+  }
+
+  /** Admits work under a permission: within its repositories, Team and limits, once per day for the same words, so a client that asks again gets the Work Item it started. */
+  private async startPermitted(user: User, start: Admission, permission: StartPermission): Promise<PloegAdmitted> {
+    if (start.team !== permission.team || !permission.targets.some(target => target.key === start.target)) throw new TaskError(409, 'start_permission_outside', `What you allowed in this project covers Team ${permission.team} in ${permission.targets.map(target => target.repository).join(', ')}, not this start.`);
+    const budgetUsd = Math.min(start.budgetUsd ?? permission.budgetUsd, permission.budgetUsd);
+    const { requestId: _, ...asked } = { ...start, budgetUsd };
+    const requestId = `unfold-permission-${createHash('sha256').update(JSON.stringify([permission.userId, permission.projectId, this.permissions.today(), asked])).digest('hex').slice(0, 40)}`;
+    if (!this.permissions.reserve(permission, requestId)) throw new TaskError(409, 'start_permission_used_up', `AI clients already started the ${permission.perDay} jobs you allow in this project a day. The count starts again at 00:00 UTC.`);
+    confirmedEarlier(permissionConfirmation(permission));
+    try { return await this.ploeg.admitWorkItem(user, { ...asked, requestId }); }
+    catch (error) {
+      if (error instanceof PloegError && error.status < 500) this.permissions.release(permission, requestId);
+      throw error;
+    }
   }
 
   private chosen(projects: StartProject[], input: Record<string, unknown>, target: string): StartProject {
