@@ -56,6 +56,11 @@ function teamProblem(entry: TeamStarts): PlatformProblem | null {
   return { id: `team:${entry.team}`, title: `The agents of ${entry.team} do not start`, body: withRepair(entry.reason, entry.next), route: 'status', again: `The agents of ${entry.team} start again`, ...(entry.last?.event === 'failed' ? { failedAt: entry.last.at } : {}) };
 }
 
+function readingProblem(reading: StatusReport['reading']): PlatformProblem | null {
+  if (reading?.state !== 'down') return null;
+  return { id: 'reading', title: 'The model that reads along does not answer', body: withRepair('Nobody hears it when an agent works on something else or gets stuck.', reading.next), route: 'status', again: 'The model that reads along answers again' };
+}
+
 function toolProblem(tool: ConnectedTool): PlatformProblem | null {
   if (tool.state !== 'broken') return null;
   const { title, consequence } = brokenConnectionWords({ name: tool.name, role: tool.role, accounts: tool.lost });
@@ -67,13 +72,14 @@ function toolProblem(tool: ConnectedTool): PlatformProblem | null {
  * because every one of them fails on it, and unknown while Ploeg does not answer. `gateway` is false for an
  * installation without a model gateway in Unfold's configuration, which is a choice and not an outage.
  */
-export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets'>, tools: ConnectedTool[] | null, options: { gateway: boolean }): PlatformReading {
+export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | 'reading'>, tools: ConnectedTool[] | null, options: { gateway: boolean }): PlatformReading {
   const checks = report.checks.filter(check => check.id !== 'gateway' || options.gateway);
   const gatewayDown = checks.some(check => check.id === 'gateway' && check.state === 'down');
   const teams = gatewayDown ? null : report.tickets?.teams ?? null;
   const problems = [
     ...checks.filter(check => check.state === 'down').map(check => ({ id: check.id, ...checkWords[check.id], body: check.next ? withRepair(check.summary, check.next) : line(check.summary), route: 'status' })),
     ...(teams ?? []).map(teamProblem),
+    readingProblem(report.reading),
     ...(tools ?? []).map(toolProblem),
   ].filter(problem => problem !== null);
   const verdict = (id: string): PlatformVerdict => {
@@ -88,6 +94,7 @@ export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets'>, t
       const state = tools?.find(tool => tool.kind === name)?.state;
       return state === 'works' ? 'works' : state === 'absent' ? 'over' : 'unknown';
     }
+    if (kind === 'reading') return report.reading?.state === 'ok' ? 'works' : 'unknown';
     const state = checks.find(check => check.id === kind)?.state;
     return state === 'ok' ? 'works' : state === 'degraded' ? 'unknown' : 'over';
   };
