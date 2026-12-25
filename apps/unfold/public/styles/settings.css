@@ -9,6 +9,13 @@
   display: none;
 }
 
+.notify-away {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  max-width: 24rem;
+}
+
 .settings-card {
   min-width: 0;
 }

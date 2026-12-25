@@ -55,5 +55,5 @@ export function silentNoticesMarkup(silence) {
   return `${channels.map(channel => channelCallout(channel, silence.own)).join('')}${covered ? '' : ownSilenceMarkup(silence?.own, { repairs: silence?.repairs })}`;
 }
 
-/** What a `GET /api/status` report says about notices that do not arrive. */
-export const silenceFrom = report => ({ own: report?.ownSilence ?? null, channels: Array.isArray(report?.silentChannels) ? report.silentChannels : [], repairs: Array.isArray(report?.silentChannels) });
+/** What a `GET /api/status` report says about notices that do not arrive, and until when the reader is away. */
+export const silenceFrom = report => ({ away: typeof report?.away === 'string' ? report.away : null, own: report?.ownSilence ?? null, channels: Array.isArray(report?.silentChannels) ? report.silentChannels : [], repairs: Array.isArray(report?.silentChannels) });

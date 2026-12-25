@@ -44,6 +44,14 @@ The same switch covers work your AI client prepared and you have not started: on
 
 A notice carries a fixed headline, the Work Item's number and its title cut to 120 characters, and a link to the Work Item. It never carries the question, the agent's text or any amount. If you also chose **A Work Item needs you** or **A pull request is ready for review**, you get the hand-off notice instead, not both.
 
+### Before a holiday
+
+1. Open **Settings › Notifications** and find **When you are away**.
+2. Read who hears about each of your Teams meanwhile. Where it says nobody is told, ask a colleague to turn those notices on.
+3. Choose your **first day back** and press **Hold my notices**.
+
+Nothing is sent until then. On the morning you are back, from eight, one notice says what still waits for you. Back early? Press **I am back** on Now.
+
 ## Answer from the notice
 
 Tap the notice. Unfold opens the Work Item. Choose **Answer** under **Why this needs you**, type your answer and send it; the page works the same at phone width. A pull request notice leads to the same page, with the **Pull request** button to review it on the forge.

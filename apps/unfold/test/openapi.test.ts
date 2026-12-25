@@ -117,9 +117,9 @@ function codeRoutes(): CodeRoute[] {
   };
   const notify = source('src/notify/service.ts');
   const channels = source('src/notify/channels.ts');
-  assert(notify.includes("path.slice('/api/me/notifications'.length)") && notify.includes("rest[0] === 'test'") && notify.includes("rest[0] === 'channels'"), 'src/notify/service.ts no longer routes /api/me/notifications by the path parts this test knows; update codeRoutes');
+  assert(notify.includes("path.slice('/api/me/notifications'.length)") && notify.includes("rest[0] === 'test'") && notify.includes("rest[0] === 'away'") && notify.includes("rest[0] === 'channels'"), 'src/notify/service.ts no longer routes /api/me/notifications by the path parts this test knows; update codeRoutes');
   assert(channels.includes("readonly id = 'ntfy'") && channels.includes("rest.join('/') !== 'topic'") && channels.includes("readonly id = 'web-push'") && channels.includes("rest[0] !== 'subscriptions' || rest.length > 2"), 'the notification channels changed their routes; update codeRoutes');
-  byTemplate('src/notify', ['/api/me/notifications/test', '/api/me/notifications/channels/ntfy/topic', '/api/me/notifications/channels/web-push/subscriptions', `/api/me/notifications/channels/web-push/subscriptions/${param}`]);
+  byTemplate('src/notify', ['/api/me/notifications/test', '/api/me/notifications/away', '/api/me/notifications/channels/ntfy/topic', '/api/me/notifications/channels/web-push/subscriptions', `/api/me/notifications/channels/web-push/subscriptions/${param}`]);
   const slack = source('src/notify/slack.ts');
   const teams = source('src/notify/teams.ts');
   assert(slack.includes("readonly id = 'slack'") && slack.includes("rest.join('/') !== 'link'") && slack.includes("request.rest.join('/') !== 'interactions'") && teams.includes("readonly id = 'teams'") && teams.includes("rest[0] !== 'webhooks' || rest.length > 2"), 'the Slack or Teams channel changed its routes; update codeRoutes');

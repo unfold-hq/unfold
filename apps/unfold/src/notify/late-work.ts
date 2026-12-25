@@ -11,6 +11,12 @@ const maxNamed = 3;
 const freeDays = new Set(['Sat', 'Sun']);
 const waitsFor: Record<WaitingWork['state'], string> = { awaiting_review: 'for a review', needs_human: 'for an answer or a decision', stale: 'because agents kept failing' };
 
+/** One line of a notice about work that waits: its title, for what and, from a day on, how many days. */
+export function waitedFor(item: WaitingWork, now: number): string {
+  const days = Math.floor((now - Date.parse(item.since)) / dayMs);
+  return `${noticeTitle(item.title)}: ${days ? plural(days, 'day') : 'waits'} ${waitsFor[item.state]}`;
+}
+
 /** The date of this working day in `timeZone` once it is nine in the morning there, and null at any other moment. */
 export function reminderDue(at: number, timeZone: string): string | null {
   const morning = morningOf(at, timeZone, reminderHour);
@@ -29,7 +35,7 @@ export function lateWorkMessage(work: readonly WaitingWork[], date: string, now:
   const more = late.length - maxNamed;
   return {
     trigger: 'late_work', title: late.length === 1 ? 'A piece of work waits longer than a day' : `${late.length} pieces of work wait longer than a day`,
-    body: [...late.slice(0, maxNamed).map(item => `${noticeTitle(item.title)}: ${plural(Math.floor(waited(item) / dayMs), 'day')} ${waitsFor[item.state]}`), ...(more > 0 ? [`and ${more} more`] : [])].join('\n'),
+    body: [...late.slice(0, maxNamed).map(item => waitedFor(item, now)), ...(more > 0 ? [`and ${more} more`] : [])].join('\n'),
     ...routed(baseUrl, late.length === 1 ? workItemRoute(late[0].id) : 'now'), tag: `late-work-${date}`,
   };
 }

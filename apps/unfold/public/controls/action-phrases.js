@@ -154,6 +154,8 @@ const phrases = [
   ['DELETE', 'now/snoozes', 'took something back onto Now'],
   ['PUT', 'me/notifications', 'changed their notices'],
   ['DELETE', 'me/notifications', 'turned their notices off'],
+  ['PUT', 'me/notifications/away', 'said when they are back, so their notices wait'],
+  ['DELETE', 'me/notifications/away', 'said they are back'],
   ['POST', 'me/notifications/test', 'sent themselves a test notice'],
   ['POST', 'me/notifications/channels/ntfy/topic', 'made a new ntfy topic for their notices'],
   ['POST', 'me/notifications/channels/web-push/subscriptions', 'turned on notices in a browser'],
