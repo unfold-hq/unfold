@@ -1,4 +1,4 @@
-/** Feature flags: Settings › Labs lists the live view off by default, turning it on draws a demo Work Item's live view under the CSP in place of the stage strip, a hop opens its Run, the flight stands up as a vertical log at phone width without widening the page, Default restores the stage strip, and an administrator's 100 % rollout authored in the editor turns it on without a Labs choice until the rollout is removed. */
+/** Feature flags: Settings › Labs lists the live view off by default, turning it on draws a demo Work Item's live view under the CSP in place of the stage strip, a hop opens its Run, the flight stands up as a vertical log at phone width without widening the page, Default restores the stage strip, and an administrator's 100 % rollout authored in the editor turns it on without a Labs choice until the rollout is removed. The one-page Work Item opens with its task, a long task unfolds without losing the focus, and a landed Work Item keeps its flight, its course and its problems. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   await page.setViewportSize({ width: 1440, height: 1040 });
@@ -59,4 +59,38 @@ export async function run({ app, page, assert, screenshot }) {
   assert.equal(await removal.getByRole('button', { name: 'Keep the rollout' }).evaluate(element => element === document.activeElement), true, 'the safe choice does not have the focus');
   await removal.getByRole('button', { name: 'Remove rollout' }).click();
   await page.locator('#toast').getByText(/work.live-view follows its Git rules again/).waitFor();
+
+  await onePageShowsTheTaskAndKeepsTheFlight({ origin, page, assert, screenshot });
+}
+
+async function onePageShowsTheTaskAndKeepsTheFlight({ origin, page, assert, screenshot }) {
+  const longTask = `${'The totals on the invoice differ from the cart by a cent. '.repeat(20)}\n\n## Acceptance\n- Cart and invoice show the same total`;
+  const detail = '**/api/ploeg/work-items/105';
+  await page.route(detail, async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, item: { ...body.item, descriptionMarkdown: longTask } } });
+  });
+  await page.goto(`${origin}/#settings/labs`);
+  const row = page.locator('.labs-row', { has: page.getByRole('group', { name: 'Unified Work Item page: your choice' }) });
+  await row.getByRole('button', { name: 'On', exact: true }).click();
+  await row.getByText(/Your choice: on/).waitFor();
+  await page.goto(`${origin}/#work/105?lane=awaiting_review`);
+  const task = page.getByRole('region', { name: 'The task' });
+  await task.getByText('Cart and invoice show the same total').waitFor();
+  const height = () => task.locator('.lv-task-body').evaluate(element => element.clientHeight);
+  const folded = await height();
+  await task.getByRole('button', { name: 'Show the whole task' }).click();
+  await task.getByRole('button', { name: 'Show less' }).waitFor();
+  assert.ok(await height() > folded, 'the whole task takes no more room than its first lines');
+  assert.equal(await task.getByRole('button', { name: 'Show less' }).evaluate(element => element === document.activeElement), true, 'the focus leaves the button that opened the task');
+  const course = page.getByRole('region', { name: 'Course' });
+  await course.getByText('On course, on average').waitFor();
+  assert.ok(await course.locator('.lv-course-problem').count() > 0, 'a landed Work Item no longer says what pulled the agent off course');
+  assert.ok(await page.locator('.lv-unified .lv-fp-dip').count() > 0, 'a landed flight lost its dips');
+  await screenshot('one-page-landed');
+  await page.unroute(detail);
+  await page.goto(`${origin}/#settings/labs`);
+  await row.getByRole('button', { name: 'Default' }).click();
+  await row.getByText(/The default/).waitFor();
 }

@@ -1,11 +1,13 @@
 import { blockedSentence } from '../core/blockers.js';
 import { budgetSentence } from '../core/budget-wait.js';
+import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
 import { runFailure as failureOf } from '../core/states.js';
 import { combineHealth, healthMeta, reportsSteps, runHealth } from '../core/run-health.js';
 import { guardSignals, policyDrift } from '../core/guard.js';
 import { tripwireChecks, tripwireHitScore, tripwireMaxScore } from '../core/tripwire.js';
 import { activityOf, activityTime, moveActivities, tallyCalls } from '../core/activity.js';
+import { withMoments } from '../core/run-course.js';
 import { runWork } from '../core/expectations.js';
 import { isProgressCheck } from '../core/checks.js';
 
@@ -224,15 +226,18 @@ function stageStates(item, runs, current, landed) {
  *   evidence is dropped.
  * @param {object[]} [input.tripwire] Hits of Unfold's decider tripwire on the followed Run (`TripwireHit`: `{ id, runId,
  *   at, check, score, excerpt, decider, demo? }`). A hit on an unknown check or below 2 is dropped.
+ * @param {{ runs: object[], reading?: string, judging?: boolean, demo?: boolean }|null} [input.course] How well each
+ *   Run kept its course, as Unfold's course route answers it; each Run carries its own as `course`.
  * @param {{ data?: object }|null} [input.health] The running Run's entry from Unfold's health route, the same entry its
  *   Run row shows, so the two never disagree. Without one, the health is computed here with `runHealth` from `entries`
  *   and raised by the newest of `judgements` the way the server does.
  * @returns {object}
  */
-export function liveModel({ detail, transcript = [], transcriptRunId, now, ticketCreatedAt, estimate = null, allowance = null, allowedHosts = null, policy = null, transcriptKnown = transcript.length > 0, transcriptMissing = null, entries = [], judgements: verdicts = [], tripwire: hits = [], health: given = null }) {
+export function liveModel({ detail, transcript = [], transcriptRunId, now, ticketCreatedAt, estimate = null, allowance = null, allowedHosts = null, policy = null, transcriptKnown = transcript.length > 0, transcriptMissing = null, entries = [], judgements: verdicts = [], tripwire: hits = [], health: given = null, course = null }) {
   const item = detail.item;
   const shifts = [...(detail.shifts ?? [])].sort((a, b) => (toMs(a.openedAt) ?? 0) - (toMs(b.openedAt) ?? 0));
   const runs = [...(detail.runs ?? [])].sort(byStart);
+  const courses = new Map((course?.runs ?? []).map(entry => [String(entry.runId), withMoments(entry, moment => typeof moment === 'number' ? moment : toMs(moment))]));
   const groups = new Map(shifts.map(shift => [shift.id, []]));
   for (const run of runs) {
     const key = attemptOf(run, shifts);
@@ -258,6 +263,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
         stepless: run.state === 'running' && !reportsSteps(run, !transcriptRunId || String(run.id) === String(transcriptRunId) ? entries : []),
         authorizedUsd: isAmount(run.authorizedUsd) ? run.authorizedUsd : null, outcome: run.outcome, verdict: run.verdict || null,
         said: String(run.solution || run.summary || '').split(/\n\s*\n/)[0].trim(),
+        course: courses.get(String(run.id)) ?? null,
       };
     });
     return { n: index + 1, id: key, openedAt: toMs(shift?.openedAt) ?? list[0]?.startedAt ?? null, closedAt: toMs(shift?.closedAt), closeReason: shift?.closeReason || '', budgetUsd: isAmount(shift?.budgetUsd) ? shift.budgetUsd : null, runs: list, lost: list.filter(run => run.machine).length };
@@ -294,7 +300,8 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
   const guard = { signals, drift: policyDrift(policy), allowedHosts, high: signals.filter(signal => signal.severity === 'high').length, source: signals.find(signal => signal.rule === 'injection') ?? null };
   const served = given?.data?.health ? given.data : null;
   const history = served && Array.isArray(served.history) ? served.history : null;
-  const judgements = (history ?? verdicts ?? []).map(judgementOf).filter(Boolean).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  const recorded = [...(course?.runs ?? []).flatMap(entry => entry.judgements ?? []), ...(history ?? verdicts ?? [])];
+  const judgements = [...new Map(recorded.map(entry => [entry?.id, entry])).values()].map(judgementOf).filter(Boolean).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   const transcriptState = read ? 'loaded' : ['demo', 'unsupported', 'failed'].includes(transcriptMissing) ? transcriptMissing : 'loading';
   const ownTranscript = Boolean(running && followed && followed.id === running.id);
   const runningRun = running ? runs.find(run => String(run.id) === running.id) : null;
@@ -320,7 +327,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
   const lastTrouble = [...moves].reverse().find(move => move.trouble && !move.live) ?? null;
   return {
     id: String(item.id),
-    ref: `${trackerOf(item.provider)?.label ?? capital(item.provider)} ${taskIdText(item.provider, item.externalId)}`,
+    ref: heldByTracker(item) ? `${trackerOf(item.provider)?.label ?? capital(item.provider)} ${taskIdText(item.provider, item.externalId)}` : `#${item.id}`,
     title: item.title,
     team: item.team,
     state: item.state,
@@ -357,6 +364,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     health,
     guard,
     judgements,
+    course: course ? { reading: course.reading ?? 'off', judging: course.judging === true, demo: course.demo === true } : null,
     tripwire: (hits ?? []).map(tripwireHitOf).filter(Boolean).sort((a, b) => (a.at ?? 0) - (b.at ?? 0)),
     checks: progress,
     estimate: estimate && typeof estimate.text === 'string' && estimate.text ? estimate : null,

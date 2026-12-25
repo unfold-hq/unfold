@@ -66,12 +66,14 @@ test('Run 381\'s shape: reading with no change turns Watch, then Off track, by i
   assert.equal(research.health, 'on_track');
 });
 
-test('a push after an untested change is Off track, a commit Watch, and a review that changes a file is out of role', () => {
+test('a push after an untested change is Watch and fades, a commit counts half, and a review that changes a file is out of role', () => {
   const minute = 60_000;
   const base = Date.parse(at(0));
   const ship = rule => runWork({ title: 'fix: x' }, writer, tallyCalls([{ activity: 'explore', at: base }, { activity: 'change', at: base + minute }, { activity: 'ship', rule, at: base + 2 * minute }]));
-  assert.deepEqual([health(ship('git push'), 3).health, health(ship('git push'), 3).deciding], ['off_track', 'order']);
-  assert.equal(health(ship('git commit'), 6).health, 'watch', 'a Watch waits out the first five minutes; an Off track does not');
+  const order = (rule, minutes) => { const read = health(ship(rule), minutes); const { health: said, level } = read.signals.find(signal => signal.key === 'order'); return [read.deciding, said, level]; };
+  assert.deepEqual(order('git push', 7), ['order', 'watch', 25], 'half way through its ten minutes a push counts half');
+  assert.deepEqual(order('git commit', 7), ['order', 'watch', 13]);
+  assert.deepEqual(order('git push', 12), [null, 'on_track', 0], 'what was shipped ten minutes ago no longer bends the course');
   const reviewer = runWork({ title: 'docs: x' }, { writes: false, round: 2, role: 'reviewer' }, tallyCalls([{ activity: 'explore', at: base }, { activity: 'change', at: base + minute }]));
   assert.deepEqual([health(reviewer, 6).health, health(reviewer, 6).deciding], ['watch', 'out_of_role']);
   assert.equal(health(reviewer, 6).reason, 'This Review Run changed a file; a review changes none');

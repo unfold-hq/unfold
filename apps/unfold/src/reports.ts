@@ -62,6 +62,12 @@ export type ReportSummary = {
   fix?: { number: string; url: string; merged: boolean }; release?: { tag: string; url: string; live: boolean };
   comments: { author: string; text: string; at: string; mine: boolean }[];
 };
+/** One of the person's own reports in full, for the AI client they hand it to. `screenshot` is the marked-up PNG in base64, or null when none was attached or it was deleted after 90 days. */
+export type ReportDetail = {
+  id: string; title: string; kind: ReportKind; status: StoredReport['status']; url?: string; createdAt: string;
+  happened: string; expected: string; page: { route?: string; link?: string; workItemId?: number; pointedAt?: string };
+  screenshot: string | null; console: unknown[]; requests: unknown[];
+};
 /** A filed report that looks like what someone is typing, without any of its text beyond the title. */
 export type SimilarReport = { id: string; title: string; words: string; people: number; mine: boolean };
 
@@ -434,6 +440,21 @@ export class ReportService {
       ...(state?.fix ? { fix: { number: state.fix.number, url: state.fix.url, merged: state.fix.merged } } : {}),
       ...(state?.release ? { release: { tag: releaseName(state.release.tag), url: state.release.url, live: state.release.live } } : {}),
       comments: (state?.comments ?? []).filter(comment => !(comment.mine && /^\**Someone else hit this too/.test(comment.text))).slice(-3).map(({ author, text, at, mine }) => ({ author, text, at, mine })),
+    };
+  }
+
+  /** One report of the person in full; anyone else's is unknown to them. */
+  detail(user: User, id: string): ReportDetail {
+    const report = this.store.report(id);
+    if (!report || report.userId !== user.id) throw new ReportError(404, 'report_unknown', 'This report is unknown.');
+    const files = new Map(this.store.reportFiles(id).map(file => [file.name, Buffer.from(file.content)]));
+    const logged = (name: string): unknown[] => JSON.parse(files.get(name)?.toString('utf8') ?? '[]');
+    const { route, workItemId, element } = report.body.context as ReportContext;
+    return {
+      id, title: report.title, kind: report.body.kind as ReportKind, status: report.status, ...(report.url ? { url: report.url } : {}), createdAt: report.createdAt,
+      happened: String(report.body.happened ?? ''), expected: String(report.body.expected ?? ''),
+      page: { ...(route ? { route, ...(this.config.baseUrl ? { link: `${this.config.baseUrl}/${route}` } : {}) } : {}), ...(workItemId !== undefined ? { workItemId } : {}), ...(element ? { pointedAt: element } : {}) },
+      screenshot: files.get('screenshot.png')?.toString('base64') ?? null, console: logged('console.json'), requests: logged('requests.json'),
     };
   }
 

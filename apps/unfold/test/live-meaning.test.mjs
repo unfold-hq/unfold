@@ -4,6 +4,7 @@ import { access } from 'node:fs/promises';
 import { meaningLedger, meaningLegend, unexplained } from '../public/live/meaning.js';
 import { scenarios } from '../public/live/fixtures.js';
 import { liveModel } from '../public/live/model.js';
+import { coursePanel } from '../public/live/course.js';
 import { flightPath } from '../public/live/flight-path.js';
 import { foldStrip } from '../public/live/fold-strip.js';
 import { shiftDial } from '../public/live/dial.js';
@@ -14,9 +15,10 @@ import { runHealthBadge, runHealthMarkup } from '../public/ploeg.js';
 import { healthEntry } from '../public/live/stories/shared.js';
 import { workView } from '../public/live/work-view.js';
 import { workInputOf } from '../public/live/work-fixtures.js';
+import { taskCard } from '../public/live/task-card.js';
 import { acceptanceLedger, roleRoster, decisionDock, intentBar, leaseBaton, originStamp, presenceStack, spendTape, timeline } from '../public/live/work-parts.js';
 
-const components = ['flight', 'folds', 'dial', 'trace', 'instruments', 'answers', 'containment', 'health', 'timeline', 'intent', 'dock', 'roles', 'tape', 'ledger', 'people'];
+const components = ['flight', 'course', 'folds', 'dial', 'trace', 'instruments', 'answers', 'containment', 'health', 'timeline', 'intent', 'dock', 'roles', 'tape', 'ledger', 'task', 'people'];
 const containmentUrl = new URL('../public/live/containment.js', import.meta.url);
 const containment = await access(containmentUrl).then(() => import(containmentUrl.href), () => null);
 
@@ -29,6 +31,7 @@ function workRenders(name) {
     roles: views.flatMap(view => [roleRoster(view), leaseBaton(view)]),
     tape: views.map(spendTape),
     ledger: views.map(acceptanceLedger),
+    task: views.map(view => taskCard(view)),
     people: views.flatMap(view => [originStamp(view), presenceStack(view), presenceStack(view, { names: true })]),
   };
 }
@@ -36,6 +39,7 @@ function workRenders(name) {
 function renders(model) {
   const out = {
     flight: [flightPath(model)],
+    course: [coursePanel(model)],
     folds: [foldStrip(model), foldStrip(model, { size: 'mini' })],
     dial: [shiftDial(model)],
     trace: [traceLanes(model), traceLanes(model, { scope: 'run' }), moveList(model), moveList(model, { selectedCall: model.moves.at(-1)?.calls.at(-1)?.id ?? null })],

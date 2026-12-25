@@ -131,7 +131,7 @@ model {
       }
 
       health = step 'See if it is on track' {
-        description 'Unfold compares time, cost and activity of the Run with what is normal.'
+        description 'Unfold compares time, cost and activity of the Run with what is normal, and shows how many percent it is on course.'
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/run-health/service.ts#health'

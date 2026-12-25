@@ -42,7 +42,8 @@ const oneIssuer: [string, string][] = [
   ['url: https://auth.example.com/application/o/token/', 'url: https://auth.example.com/realms/main/protocol/openid-connect/token'],
   ['    issuer: https://auth.example.com/application/o/ploeg-for-unfold/\n', ''],
 ];
-const installations = { 'GitHub and ClickUp': [], GitLab: gitlab, 'no sandbox and no Ingress': unsandboxedWithoutIngress, 'OpenBao and a database elsewhere': openbaoAndDatabase, 'a provider with one issuer': oneIssuer };
+const threeTeams: [string, string][] = [['agents:\n', 'moreTeams:\n  - name: marketing\n    taskBudgetUsd: 8\n    dailyCapUsd: 30\n  - name: support\nagents:\n']];
+const installations = { 'GitHub and ClickUp': [], GitLab: gitlab, 'no sandbox and no Ingress': unsandboxedWithoutIngress, 'OpenBao and a database elsewhere': openbaoAndDatabase, 'a provider with one issuer': oneIssuer, 'three Teams': threeTeams };
 
 test('the example is a valid settings file, and what it leaves out has a default', () => {
   const settings = readInstallation(example);
@@ -114,6 +115,8 @@ const mistakes: { mistake: string; change: [string, string][]; says: RegExp[] }[
   { mistake: 'no token exchange', change: [['  tokenExchange:\n    url: https://auth.example.com/application/o/token/\n    issuer: https://auth.example.com/application/o/ploeg-for-unfold/\n', '']], says: [/^8: signIn\.tokenExchange is required/] },
   { mistake: 'an image without its digest', change: [['runtimeClass: kata', 'runtimeClass: kata\n  image: ghcr.io/example/agent:1.0']], says: [/^21: agents\.image must be an image with its digest/] },
   { mistake: 'a budget above the cap', change: [['taskBudgetUsd: 5', 'taskBudgetUsd: 50']], says: [/^17: team\.taskBudgetUsd must not be above team\.dailyCapUsd \(20\), or Ploeg would never start a task/] },
+  { mistake: 'a budget above the cap of another Team', change: [['agents:\n', 'moreTeams:\n  - {name: marketing, taskBudgetUsd: 30}\nagents:\n']], says: [/^20: moreTeams\[0\]\.taskBudgetUsd must not be above moreTeams\[0\]\.dailyCapUsd \(20\), or Ploeg would never start a task/] },
+  { mistake: 'two Teams with one name', change: [['agents:\n', 'moreTeams:\n  - name: marketing\n  - name: delivery\nagents:\n']], says: [/^21: moreTeams\[1\]\.name must be another name than delivery, which an earlier Team has/] },
   { mistake: 'a budget as text', change: [['taskBudgetUsd: 5', 'taskBudgetUsd: "5"']], says: [/^17: team\.taskBudgetUsd must be a number/] },
   { mistake: 'an id written as a number', change: [['  tokenExchange:\n', '  clientId: 318294756102938471\n  tokenExchange:\n']], says: [/^10: signIn\.clientId must be text, so write it in quotes$/] },
   { mistake: 'a GitLab only the own network knows', change: [['github: true', 'gitlab: https://gitlab.acme.internal']], says: [/^22: connect\.gitlab must be on a public host name, because Unfold adds repositories from no other GitLab/] },
@@ -169,6 +172,20 @@ test('the command names every Secret with its keys, the namespace, the route and
   assert.match(run(changed(...unsandboxedWithoutIngress)).stderr, /Agent code will run on the node's own kernel\./);
 });
 
+test('every Team gets workers, a cap, a token and the same rights as the first', () => {
+  const settings = readInstallation(changed(...threeTeams));
+  assert.deepEqual(settings.moreTeams[1], { name: 'support', taskBudgetUsd: 5, dailyCapUsd: 20 });
+  const { config, ploeg } = installationValues(settings) as Record<'config' | 'ploeg', any>;
+  const names = ['delivery', 'marketing', 'support'];
+  assert.deepEqual([config.ploeg.teams, ploeg.operator.consumers[0].teams, Object.keys(ploeg.config.teams)], [names, names, names]);
+  assert.deepEqual(ploeg.executor.teams.map(({ name, budget, spendCap }: any) => [name, budget, (spendCap ?? ploeg.executor.spendCap).usd]), [['delivery', '5', 20], ['marketing', '8', 30], ['support', '5', 20]]);
+  assert.deepEqual(ploeg.executor.workerAuth.additionalLLMPolicies.map(({ team, budgetUsd }: any) => [team, budgetUsd]), [['delivery', 5], ['marketing', 8], ['support', 5]]);
+  assert.deepEqual([config.maxBudgetUsd, ploeg.operator.consumers[0].maxBudgetUsd, config.execution.team], [8, 8, 'delivery']);
+  const { stderr } = run(changed(...threeTeams));
+  assert.match(stderr, /marketing--default: a random token, the worker token of marketing\n/);
+  assert.match(stderr, /registry\.json: \[\{"token": "<the worker token of delivery>", "team": "delivery", "role": ""\}, \{"token": "<the worker token of marketing>"/);
+});
+
 test('Ploeg accepts the person whichever client the provider writes in the exchanged token', () => {
   const operatorOf = (source: string) => (installationValues(readInstallation(source)) as { ploeg: { operator: { personTokens: Record<string, string>; consumers: Record<string, unknown>[] } } }).ploeg.operator;
   const both = operatorOf(example);
@@ -221,8 +238,9 @@ for (const [name, changes] of Object.entries(installations)) test(`the chart ren
   writeFileSync(join(directory, 'values.yaml'), written.stdout);
   const rendered = spawnSync('helm', ['template', 'unfold', chart, '--namespace', 'unfold', '-f', join(directory, 'values.yaml')], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   assert.equal(rendered.status, 0, rendered.stderr);
-  assert.deepEqual(workerSchedules(rendered.stdout), ['* * * * *'], 'an agent waits at most a minute for its turn');
-  const listed = installationSecrets(readInstallation(source));
+  const settings = readInstallation(source);
+  assert.deepEqual(workerSchedules(rendered.stdout), [settings.team, ...settings.moreTeams].map(() => '* * * * *'), 'an agent waits at most a minute for its turn');
+  const listed = installationSecrets(settings);
   const references = secretReferences(rendered.stdout);
   assert.deepEqual([...new Set(references.map(reference => reference.split('/')[0]))].sort(), listed.map(secret => secret.name).sort());
   for (const [secret, key] of references.map(reference => reference.split('/')).filter(([, key]) => key)) assert.ok(listed.find(entry => entry.name === secret)?.keys.some(entry => entry.key === key), `${secret} lists ${key}`);

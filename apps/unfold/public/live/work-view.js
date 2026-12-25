@@ -1,4 +1,5 @@
-import { taskIdText, trackerOf } from '../core/trackers.js';
+import { safeUrl } from '../core/dom.js';
+import { openTaskLabel, taskIdText, trackerOf } from '../core/trackers.js';
 import { closeReasonLabel } from '../core/states.js';
 import { liveSentence } from './parts.js';
 import { collisionSentence, collisions, collisionsOf, runningRunsOf } from '../core/collisions.js';
@@ -13,35 +14,41 @@ export const foldGapSeconds = 10 * 60;
 const toMs = value => { const at = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(at) ? at : null; };
 const isAmount = value => typeof value === 'number' && Number.isFinite(value);
 const initial = name => String(name || '?').trim().split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || '?';
-const conditionHeading = /^#{1,6}\s*(acceptance|done when|definition of done|verification|acceptatie)/i;
+const heading = /^#{1,6}\s*(.+)$/;
+const boldLine = /^\*\*([^*]+)\*\*:?$/;
+const namesConditions = /^(?:acceptance|done when|definition of done|verification|acceptatie|klaar als|klaar wanneer|definitie van klaar|verificatie)/i;
 const listItem = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/;
 
 /**
  * The brief of a Work Item and the acceptance conditions it lists: the list items under the first heading that names
- * acceptance, done-when, the definition of done or verification. A brief without such a heading has no conditions.
+ * acceptance, done-when, the definition of done or verification, in English or Dutch. A line that is
+ * bold from start to end counts as a heading. The text leaves that section out when it holds
+ * nothing but the list; a brief without such a heading has no conditions.
  * @param {string} text Markdown.
  * @returns {{ text: string, conditions: string[] }}
  */
 export function briefOf(text) {
   const source = String(text ?? '').trim();
   const lines = source.split('\n');
-  const start = lines.findIndex(line => conditionHeading.test(line.trim()));
+  const titleOf = line => (heading.exec(line.trim()) ?? boldLine.exec(line.trim()))?.[1].trim() ?? '';
+  const start = lines.findIndex(line => namesConditions.test(titleOf(line)));
   if (start < 0) return { text: source, conditions: [] };
-  const conditions = [];
-  for (const line of lines.slice(start + 1)) {
-    if (/^#{1,6}\s/.test(line.trim())) break;
-    const match = listItem.exec(line);
-    if (match) conditions.push(match[1].trim());
-  }
-  return { text: lines.slice(0, start).join('\n').trim() || source, conditions };
+  const startsBold = boldLine.test(lines[start].trim());
+  const next = lines.findIndex((line, index) => index > start && (/^#{1,6}\s/.test(line.trim()) || (startsBold && boldLine.test(line.trim()))));
+  const end = next < 0 ? lines.length : next;
+  const section = lines.slice(start + 1, end).filter(line => line.trim());
+  const conditions = section.flatMap(line => listItem.exec(line)?.[1].trim() ?? []);
+  if (conditions.length < section.length || !conditions.length) return { text: source, conditions };
+  return { text: [lines.slice(0, start), lines.slice(end)].map(part => part.join('\n').trim()).filter(Boolean).join('\n\n'), conditions };
 }
 
 function origin(detail, session) {
   const item = detail.item;
   if (session) return { kind: 'unfold', label: `Started in Unfold${session.ownerName ? ` by ${session.ownerName}` : ''}`, by: session.ownerName || '', initials: initial(session.ownerName || 'Unfold'), sessionId: session.id };
   if (item.parentId || item.followUpOf) return { kind: 'follow-up', label: `Follow-Up of #${item.parentId ?? item.followUpOf}`, by: '', initials: 'F', sessionId: null };
+  if (item.provider === 'manual') return { kind: 'unfold', label: 'Started in Unfold', by: '', initials: 'U', sessionId: null };
   const provider = trackerOf(item.provider)?.label ?? String(item.provider ?? 'Tracker');
-  return { kind: 'tracker', label: `From ${provider} ${taskIdText(item.provider, item.externalId)}`, by: '', initials: provider[0] ?? 'T', url: item.url || null, sessionId: null };
+  return { kind: 'tracker', label: `From ${provider} ${taskIdText(item.provider, item.externalId)}`, by: '', initials: provider[0] ?? 'T', sessionId: null };
 }
 
 function conditionsOf(brief, proofs) {
@@ -71,7 +78,7 @@ function burstsOf(entries) {
 function entriesOf(live, { detail, brief, asks, context, linked, messages, origin: from }) {
   const list = [];
   const created = toMs(detail.item.createdAt);
-  list.push({ kind: 'brief', at: created, who: from.by || 'The tracker', text: brief.text, conditions: brief.conditions.length });
+  list.push({ kind: 'brief', at: created, who: from.by || (from.kind === 'unfold' ? 'Someone' : 'The tracker'), text: brief.text, conditions: brief.conditions.length });
   for (const attempt of live.attempts) list.push({ kind: 'admit', at: attempt.openedAt, attempt: attempt.n, budgetUsd: attempt.budgetUsd });
   for (const attempt of live.unstarted ?? []) list.push({ kind: 'unstarted', at: attempt.openedAt, end: attempt.closedAt, reason: attempt.closeReason ? closeReasonLabel(attempt.closeReason) : '', withdrawn: attempt.closeReason.startsWith('withdrawn') });
   const move = live.moves.findLast(each => each.live) ?? null;
@@ -181,6 +188,7 @@ function presenceOf(live, linked, viewer) {
 export function workView({ live, detail, asks = null, context = null, linked = null, sessions = [], messages = [], proofs = [], viewer = 'You', canOperate = true, stream = null }) {
   const session = (sessions ?? []).find(each => String(each.execution?.workItemId ?? '') === String(detail.item.id)) ?? null;
   const from = origin(detail, session);
+  const url = safeUrl(detail.item.url);
   const brief = briefOf(detail.item.descriptionMarkdown ?? detail.item.description ?? session?.objective ?? '');
   const sentence = liveSentence(live);
   const closed = ['done', 'withdrawn'].includes(live.state);
@@ -189,6 +197,7 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     id: live.id,
     title: live.title,
     origin: from,
+    task: { url, openLabel: openTaskLabel(detail.item.provider) },
     session: session ? { id: session.id, status: session.status } : null,
     sentence,
     brief: { text: brief.text, conditions: conditionsOf(brief, proofs), proofsReported: proofs.length > 0 },

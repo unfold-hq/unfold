@@ -2,8 +2,9 @@ import { money } from './format.js';
 import { guardSignals, transcriptCalls } from './guard.js';
 import { progressCheck, raiseScore } from './checks.js';
 
-/** A Run is not judged in its first five minutes while it has no plan. */
+/** A Run is not judged until it has a plan, made this many tool calls or ran for this long. */
 export const startupSeconds = 300;
+export const startupCalls = 5;
 /** Quiet: time since the newest transcript entry, as a share of the idle limit. */
 export const quietWatch = 0.5;
 export const quietOffTrack = 0.8;
@@ -19,13 +20,18 @@ export const timeOffTrack = 0.9;
 export const budgetWatch = 0.7;
 export const budgetOffTrack = 0.9;
 export const budgetStatuses = Object.freeze(['observed', 'provisional']);
-/** Repeat: the same tool-call input this many times in the last `repeatWindow` tool calls. */
+/** Repeat: the same command this many times in the last `repeatWindow` tool calls. An edit, or a call that names files, says which tool it used and not what it did there, so it never counts. */
 export const repeatWindow = 10;
 export const repeatWatch = 3;
 export const repeatOffTrack = 5;
 
 /** Tripwire: a guard.js tripwire of this severity in the Run's calls makes it Watch or Off track. */
 export const tripwireHealth = Object.freeze({ medium: 'watch', high: 'off_track' });
+
+/** Checks and Order: what an agent wrote or shipped counts less as it ages and no longer counts after this long. */
+export const checkFadeSeconds = 600;
+/** How far off course a signal is that is on at Watch or not at all, and one a judge or a rule put at Watch. */
+export const watchLevel = 50;
 
 /** The signals, in the order a reason lists them; on a tie of the worst health the first one decides. The five after `time` judge a Run against its Work Kind's expectations (RFC-0009) and appear only when Unfold knows its Activities. */
 export const healthSignals = Object.freeze(['tripwire', 'quiet', 'pace', 'time', 'out_of_role', 'order', 'first_change', 'overstay', 'churn', 'checks', 'budget', 'repeat']);
@@ -35,7 +41,7 @@ export const healthStates = Object.freeze(Object.fromEntries(Object.entries({
   on_track: ['On track', 'success', 'check', 'Plan 3 of 6 at 38 of 90 min · US$0.31 of US$1.00 · last activity 20 s ago'],
   watch: ['Watch', 'attention', 'eye', 'A command has had no output for 6 min; the idle stop is at 10 min'],
   off_track: ['Off track', 'danger', 'alert', 'Plan 1 of 6 at 70 of 90 min: at this pace the time limit comes first'],
-  not_yet: ['Not judged yet', 'neutral', 'minus', 'Starting: health is shown once the agent has a plan or 5 min have passed'],
+  not_yet: ['Not judged yet', 'neutral', 'minus', 'Starting: health is shown once the agent has a plan, took five steps or worked for 5 min'],
   unknown: ['Not known', 'neutral', 'help-circle', 'Ploeg did not report this Run\'s limits'],
 }).map(([key, [label, tone, glyph, example]]) => [key, Object.freeze({ key, label, tone, glyph, example })])));
 
@@ -43,7 +49,7 @@ export const healthStates = Object.freeze(Object.fromEntries(Object.entries({
 export function healthMeta(key) { return healthStates[key] ?? healthStates.unknown; }
 
 const rank = { on_track: 0, watch: 1, off_track: 2 };
-const startedText = 'Starting: health is shown once the agent has a plan or 5 min have passed';
+const startedText = 'Starting: health is shown once the agent has a plan, took five steps or worked for 5 min';
 const noLimits = 'Ploeg did not report this Run\'s limits';
 const noTimeLimit = 'This Run has no time limit of its own';
 /** Why a transcript-dependent signal could not be judged, per transcript state. `loaded` judges them. */
@@ -57,7 +63,20 @@ const minutes = seconds => Math.round(seconds / 60);
 const since = seconds => seconds < 60 ? `${Math.max(0, Math.round(seconds))} s` : `${minutes(seconds)} min`;
 const time = value => { const parsed = typeof value === 'string' ? Date.parse(value) : Number.NaN; return Number.isFinite(parsed) ? parsed : null; };
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
-const signal = (key, health, reason) => ({ key, health, reason, judged: health !== 'unknown' });
+const signal = (key, health, reason, reached = watchLevel / 100) => ({ key, health, reason, judged: health !== 'unknown', level: signalLevel(health, reached) });
+
+/**
+ * How far off course a signal is, in percent: 0 while it is On track, 100 once it is Off track, and at Watch how much of
+ * the way from its Watch line to its Off track line is used (`reached`, 0 to 1), never quite 0 or 100.
+ */
+export function signalLevel(health, reached = watchLevel / 100) {
+  if (health === 'off_track') return 100;
+  if (health !== 'watch') return 0;
+  return Math.min(99, Math.max(1, Math.round(reached * 100)));
+}
+
+const between = (value, from, to) => (value - from) / (to - from);
+const faded = (age, level) => level / 100 * (1 - age / checkFadeSeconds);
 
 /** The Run's limits when Ploeg reported usable ones: prompt and idle seconds and when the prompt started. */
 export function runLimits(run) {
@@ -82,12 +101,13 @@ export function latestPlan(entries) {
   return null;
 }
 
-/** The last `repeatWindow` distinct tool calls in seq order, each with its first non-empty input. */
+/** The last `repeatWindow` distinct tool calls in seq order, each with its first non-empty input and whether that input is a command. */
 export function recentToolCalls(entries) {
   const calls = new Map();
   for (const entry of entries ?? []) {
     if (entry?.kind !== 'tool_call' || !entry.toolCallId) continue;
-    const call = calls.get(entry.toolCallId) ?? { id: entry.toolCallId, seq: entry.seq, input: '' };
+    const call = calls.get(entry.toolCallId) ?? { id: entry.toolCallId, seq: entry.seq, command: true, input: '' };
+    if (entry.toolKind === 'edit' || entry.paths?.length) call.command = false;
     if (!call.input && typeof entry.input === 'string' && entry.input.trim()) call.input = entry.input.trim();
     calls.set(entry.toolCallId, call);
   }
@@ -110,7 +130,7 @@ function quietSignal(entries, limits, now, state) {
   const waiting = last?.kind === 'tool_call' && (last.status === 'in_progress' || last.status === 'pending');
   const said = `${waiting ? 'A command has had no output' : 'Nothing new'} for ${since(quiet)}; the idle stop is at ${since(limits.idleSeconds)}`;
   if (share >= quietOffTrack) return signal('quiet', 'off_track', said);
-  if (share >= quietWatch) return signal('quiet', 'watch', said);
+  if (share >= quietWatch) return signal('quiet', 'watch', said, between(share, quietWatch, quietOffTrack));
   return signal('quiet', 'on_track', `last activity ${since(quiet)} ago`);
 }
 
@@ -124,7 +144,7 @@ function paceSignal(plan, limits, elapsed, state) {
   const head = `Plan ${done} of ${total} at ${minutes(elapsed)} of ${minutes(limits.promptSeconds)} min`;
   if (progress >= 1) return signal('pace', 'on_track', head);
   if (used >= paceOffTrackAfter && overrun >= paceOffTrackOverrun) return signal('pace', 'off_track', `${head}: at this pace the time limit comes first`);
-  if (used >= paceWatchAfter && overrun > 0) return signal('pace', 'watch', `${head}: at this pace it runs past the time limit`);
+  if (used >= paceWatchAfter && overrun > 0) return signal('pace', 'watch', `${head}: at this pace it runs past the time limit`, Math.min(1, overrun / paceOffTrackOverrun) * Math.min(1, used / paceOffTrackAfter));
   return signal('pace', 'on_track', head);
 }
 
@@ -134,7 +154,7 @@ function timeSignal(plan, limits, elapsed) {
   const said = `${minutes(elapsed)} of ${minutes(limits.promptSeconds)} min used`;
   const finishing = plan?.length ? planProgress(plan).lastWorking : false;
   if (used >= timeOffTrack && !finishing) return signal('time', 'off_track', `${said} and the plan's last step has not started`);
-  if (used >= timeWatch) return signal('time', 'watch', said);
+  if (used >= timeWatch) return signal('time', 'watch', said, between(used, timeWatch, timeOffTrack));
   return signal('time', 'on_track', `${minutes(elapsed)} of ${minutes(limits.promptSeconds)} min`);
 }
 
@@ -145,18 +165,18 @@ function budgetSignal(run) {
   const share = spent / run.authorizedUsd;
   const said = `${money(spent)} of ${money(run.authorizedUsd)}`;
   if (share >= budgetOffTrack) return signal('budget', 'off_track', `${said} authorized spent (${Math.round(share * 100)} %)`);
-  if (share >= budgetWatch) return signal('budget', 'watch', `${said} authorized spent (${Math.round(share * 100)} %)`);
+  if (share >= budgetWatch) return signal('budget', 'watch', `${said} authorized spent (${Math.round(share * 100)} %)`, between(share, budgetWatch, budgetOffTrack));
   return signal('budget', 'on_track', said);
 }
 
 function repeatSignal(entries, state) {
   if (state !== 'loaded') return signal('repeat', 'unknown', transcriptStates[state]);
   const counts = new Map();
-  for (const call of recentToolCalls(entries)) if (call.input) counts.set(call.input, (counts.get(call.input) ?? 0) + 1);
+  for (const call of recentToolCalls(entries)) if (call.command && call.input) counts.set(call.input, (counts.get(call.input) ?? 0) + 1);
   const most = Math.max(0, ...counts.values());
   const said = `The same command ran ${most} times in the last ${repeatWindow} tool calls`;
   if (most >= repeatOffTrack) return signal('repeat', 'off_track', said);
-  if (most >= repeatWatch) return signal('repeat', 'watch', said);
+  if (most >= repeatWatch) return signal('repeat', 'watch', said, between(most, repeatWatch - 1, repeatOffTrack));
   return signal('repeat', 'on_track', 'no repeated commands');
 }
 
@@ -169,7 +189,8 @@ function tripwireSignal(entries, state, tripwires, allowedHosts, now) {
   const hitAt = time(worst.at) ?? (Number.isFinite(worst.at) ? worst.at : null);
   const ago = hitAt !== null && Number.isFinite(now) ? ` ${since(Math.max(0, (now - hitAt) / 1000))} ago` : '';
   const more = hits.length - 1;
-  return signal('tripwire', tripwireHealth[worst.severity], `Tripwire${ago}: ${worst.label.toLowerCase()}${more ? ` (and ${more} more)` : ''}`);
+  const what = `${worst.label.toLowerCase()}${more ? ` (and ${more} more)` : ''}`;
+  return { ...signal('tripwire', tripwireHealth[worst.severity], `Tripwire${ago}: ${what}`), said: capital(what) };
 }
 
 const pinnedWord = (work, setting) => work.expectations.pinned?.includes(setting) ? 'set for this Team' : 'default';
@@ -185,7 +206,9 @@ function expectationSignals(work, now) {
   }
   if (expect.verifyBeforeShip && tally.unverifiedShip) {
     const ship = tally.unverifiedShip;
-    out.push(signal('order', ship.push ? 'off_track' : 'watch', `${capital(ship.rule)} after its last change with no test run in between`));
+    const age = since(ship.at);
+    const said = `${capital(ship.rule)} after its last change with no test run in between`;
+    out.push(age >= checkFadeSeconds ? signal('order', 'on_track', `shipped ${minutes(age)} min ago without a test run`) : { ...signal('order', 'watch', said, faded(age, ship.push ? watchLevel : watchLevel / 2)), said });
   } else if (expect.verifyBeforeShip && tally.firstChangeAt !== null) out.push(signal('order', 'on_track', 'tested after its last change before shipping'));
   if (expect.firstChangeMinutes) {
     const limit = expect.firstChangeMinutes * 60;
@@ -193,7 +216,7 @@ function expectationSignals(work, now) {
     const word = pinnedWord(work, 'firstChangeMinutes');
     if (tally.firstChangeAt !== null) out.push(signal('first_change', 'on_track', `first change after ${minutes((tally.firstChangeAt - tally.firstAt) / 1000)} min`));
     else if (waited >= 2 * limit) out.push(signal('first_change', 'off_track', `No file changed after ${minutes(waited)} min; ${label} work usually changes one by ${minutes(limit)} min (${word})`));
-    else if (waited >= limit) out.push(signal('first_change', 'watch', `No file changed after ${minutes(waited)} min; ${label} work usually changes one by ${minutes(limit)} min (${word})`));
+    else if (waited >= limit) out.push(signal('first_change', 'watch', `No file changed after ${minutes(waited)} min; ${label} work usually changes one by ${minutes(limit)} min (${word})`, between(waited, limit, 2 * limit)));
     else out.push(signal('first_change', 'on_track', `no change yet, expected by ${minutes(limit)} min`));
   }
   if (expect.readMinutes && tally.readingSince !== null) {
@@ -201,23 +224,27 @@ function expectationSignals(work, now) {
     const read = since(tally.readingSince);
     const word = pinnedWord(work, 'readMinutes');
     const said = `Reading for ${minutes(read)} min without changing, testing or shipping; ${label} work usually moves on within ${minutes(limit)} min (${word})`;
-    out.push(read >= 2 * limit ? signal('overstay', 'off_track', said) : read >= limit ? signal('overstay', 'watch', said) : signal('overstay', 'on_track', `reading for ${minutes(read)} min`));
+    out.push(read >= 2 * limit ? signal('overstay', 'off_track', said) : read >= limit ? signal('overstay', 'watch', said, between(read, limit, 2 * limit)) : signal('overstay', 'on_track', `reading for ${minutes(read)} min`));
   } else if (expect.readMinutes) out.push(signal('overstay', 'on_track', `${activityWord(tally.last)} now`));
   if (expect.cycles) {
     const said = `${tally.cycles} change-and-test rounds; ${label} work usually needs at most ${expect.cycles} (${pinnedWord(work, 'cycles')})`;
-    out.push(tally.cycles >= 2 * expect.cycles ? signal('churn', 'off_track', said) : tally.cycles > expect.cycles ? signal('churn', 'watch', said) : signal('churn', 'on_track', `${tally.cycles} change-and-test ${tally.cycles === 1 ? 'round' : 'rounds'}`));
+    out.push(tally.cycles >= 2 * expect.cycles ? signal('churn', 'off_track', said) : tally.cycles > expect.cycles ? signal('churn', 'watch', said, between(tally.cycles, expect.cycles, 2 * expect.cycles)) : signal('churn', 'on_track', `${tally.cycles} change-and-test ${tally.cycles === 1 ? 'round' : 'rounds'}`));
   }
   return out;
 }
 
 function checksSignal(hits, now) {
-  const shown = (hits ?? []).filter(hit => progressCheck(hit?.check) && progressCheck(hit.check).authority !== 'record' && hit.verdict !== 'wrong' && hit.score >= raiseScore);
-  if (!shown.length) return null;
+  const raised = (hits ?? []).filter(hit => progressCheck(hit?.check) && progressCheck(hit.check).authority !== 'record' && hit.verdict !== 'wrong' && hit.score >= raiseScore);
+  if (!raised.length) return null;
+  const age = hit => Number.isFinite(now) && time(hit.at) !== null ? Math.max(0, (now - time(hit.at)) / 1000) : 0;
+  const shown = raised.filter(hit => age(hit) < checkFadeSeconds);
+  if (!shown.length) return signal('checks', 'on_track', `nothing off in what it wrote in the last ${minutes(checkFadeSeconds)} min`);
   const worst = shown.reduce((best, hit) => hit.score > best.score || (hit.score === best.score && (time(hit.at) ?? 0) >= (time(best.at) ?? 0)) ? hit : best);
   const hitAt = time(worst.at);
   const ago = hitAt !== null && Number.isFinite(now) ? `, ${since(Math.max(0, (now - hitAt) / 1000))} ago` : '';
   const more = shown.length - 1;
-  return signal('checks', 'watch', `The decider says ${progressCheck(worst.check).reason} (${worst.score} of 3${ago})${more ? ` and ${more} more` : ''}`);
+  const what = progressCheck(worst.check).reason;
+  return { ...signal('checks', 'watch', `The decider says ${what} (${worst.score} of 3${ago})${more ? ` and ${more} more` : ''}`, faded(Math.min(...shown.map(age)), watchLevel)), check: worst.check, said: `The decider says ${what}` };
 }
 
 const activityWord = key => ({ change: 'changing files', verify: 'testing', ship: 'shipping', setup: 'setting up' })[key] ?? 'working';
@@ -232,8 +259,10 @@ function onTrackReason(signals) {
  * verdict and the reason line of the deciding one. The worst judged signal wins. A Run is On track only when at least
  * one progress signal (`progressSignals`: Quiet, Time or Pace) was judged; Budget, Repeat and Tripwire alone can make
  * it Watch or Off track but never On track. Not known lists every distinct reason a signal could not be judged, once,
- * after "Nothing is off, but its progress cannot be judged: " when every judged signal was on track. In its first five
- * minutes without a plan a Run is Not judged yet unless a signal is already Off track. Tripwire reads the guard.js
+ * after "Nothing is off, but its progress cannot be judged: " when every judged signal was on track. Without a
+ * plan, `startupCalls` tool calls or `startupSeconds` a Run is Not judged yet, unless a signal is already Off track.
+ * A commit or push without a test run after the last change is at most Watch and fades like a decider hit: it is a
+ * fact for the reviewer, and nothing the Run still flies wrong. Tripwire reads the guard.js
  * tripwires in the transcript's calls (egress is checked only against an `allowedHosts` list), or `tripwires` when the caller kept
  * the hits of entries it no longer holds. `transcriptState` says whether the transcript was read (`loaded`), is
  * `loading`, is missing because of the `demo` or a Ploeg that does not report one (`unsupported`), or could not be
@@ -258,7 +287,7 @@ export function runHealth({ run, entries = [], now, transcriptState, transcriptA
   const signals = [tripwireSignal(entries, state, tripwires, allowedHosts, now), quietSignal(entries, limits, now, state), paceSignal(plan, limits, elapsed, state), timeSignal(plan, limits, elapsed), ...(state === 'loaded' ? expectationSignals(work, now) : []), ...[checksSignal(checks, now)].filter(Boolean), budgetSignal(run), repeatSignal(entries, state)];
   const judged = signals.filter(entry => entry.judged);
   const worst = judged.reduce((current, entry) => !current || rank[entry.health] > rank[current.health] ? entry : current, null);
-  const startup = started !== null && elapsed < startupSeconds && !plan?.length;
+  const startup = started !== null && elapsed < startupSeconds && !plan?.length && recentToolCalls(state === 'loaded' ? entries : []).length < startupCalls;
   if (startup && worst?.health !== 'off_track') return { health: 'not_yet', signals, deciding: null, reason: startedText };
   const progress = judged.some(entry => progressSignals.includes(entry.key));
   if (!worst || (worst.health === 'on_track' && !progress)) {

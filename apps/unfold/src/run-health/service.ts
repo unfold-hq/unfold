@@ -5,7 +5,7 @@ import type { RunTranscript, TranscriptEntry } from '../run-transcript.ts';
 import type { Store } from '../store.ts';
 import { combineHealth, latestPlan, runHealth } from '../../public/core/run-health.js';
 import { guardSignals, transcriptCalls } from '../../public/core/guard.js';
-import { activityOf, activityTally, tallyCall } from '../../public/core/activity.js';
+import { tailAdd, tailEntries, transcriptTail } from '../../public/core/transcript-tail.js';
 import { runWork } from '../../public/core/expectations.js';
 import { isProgressCheck } from '../../public/core/checks.js';
 import { latestOutput, planStep } from '../../public/core/latest-output.js';
@@ -17,8 +17,8 @@ export interface RunHealthWorkItems {
   runTranscript(user: User, id: string, runId: string, after?: string, fresh?: boolean): Promise<RunTranscript>;
 }
 
-/** One signal's verdict, as `runHealth` computes it. */
-export type HealthSignal = { key: string; health: string; reason: string; judged: boolean };
+/** One signal's verdict, as `runHealth` computes it, with how far off course it is in percent; the Checks signal names the decider's check, and Checks and Tripwire also say what they saw without its age. */
+export type HealthSignal = { key: string; health: string; reason: string; judged: boolean; level: number; check?: string; said?: string };
 /** What the health route answers for one Run. `health` is null for a Run that is not running; `combined` is the badge, the signals raised by the judge. */
 /** A Run's Work Kind as the rules set it, with why, and the expectations it was judged against (RFC-0009). */
 export type RunWorkView = { kind: string; family: string; label: string; source: string; rule: string; expectations: { readMinutes: number | null; firstChangeMinutes: number | null; cycles: number | null; verifyBeforeShip: boolean; changes: boolean; pinned: string[] } };
@@ -36,11 +36,9 @@ export type RunHealthOptions = {
 
 type Result = { health: string | null; signals: HealthSignal[]; deciding: string | null; reason: string; stale?: boolean };
 type Tripwire = { id: string; severity: string; label: string; at: number | null };
-type Tally = ReturnType<typeof activityTally>;
-type Tail = { tally: Tally; placed: Set<string>; cursor: number; entries: TranscriptEntry[]; plan: TranscriptEntry | null; calls: Map<string, TranscriptEntry>; tripwires: Map<string, Tripwire>; available: boolean; reason: 'demo' | 'unsupported'; reading: Promise<boolean> | null; last: Result | null; lastAt: string; reported: string | null; signals: Record<string, string>; turnedWatch: boolean; planKey: string; judgedPlanKey: string; judgedAt: number; attempts: number | null; state: JudgeState; judging: Promise<void> | null };
+type TranscriptTail = Omit<ReturnType<typeof transcriptTail>, 'entries' | 'plan' | 'calls'> & { entries: TranscriptEntry[]; plan: TranscriptEntry | null; calls: Map<string, TranscriptEntry> };
+type Tail = TranscriptTail & { cursor: number; tripwires: Map<string, Tripwire>; available: boolean; reason: 'demo' | 'unsupported'; reading: Promise<boolean> | null; last: Result | null; lastAt: string; reported: string | null; signals: Record<string, string>; turnedWatch: boolean; planKey: string; judgedPlanKey: string; judgedAt: number; attempts: number | null; state: JudgeState; judging: Promise<void> | null };
 
-const tailEntries = judgeLimits.windowEntries;
-const tailCalls = 20;
 const pagesPerRead = 10;
 const trackedRuns = 200;
 const historyLimit = 20;
@@ -66,7 +64,7 @@ export class RunHealthService {
   private tail(runId: string): Tail {
     let tail = this.tails.get(runId);
     if (!tail) {
-      tail = { tally: activityTally(), placed: new Set(), cursor: 0, entries: [], plan: null, calls: new Map(), tripwires: new Map(), available: true, reason: 'unsupported', reading: null, last: null, lastAt: '', reported: null, signals: {}, turnedWatch: false, planKey: '', judgedPlanKey: '', judgedAt: 0, attempts: null, state: 'idle', judging: null };
+      tail = { ...(transcriptTail() as TranscriptTail), cursor: 0, tripwires: new Map(), available: true, reason: 'unsupported', reading: null, last: null, lastAt: '', reported: null, signals: {}, turnedWatch: false, planKey: '', judgedPlanKey: '', judgedAt: 0, attempts: null, state: 'idle', judging: null };
       this.tails.set(runId, tail);
       if (this.tails.size > trackedRuns) for (const [id, entry] of this.tails) { if (!entry.judging && id !== runId) { this.tails.delete(id); break; } }
     }
@@ -78,22 +76,7 @@ export class RunHealthService {
     for (const hit of guardSignals(transcriptCalls([...[...tail.calls.values()].filter(call => ids.has(call.toolCallId)), ...entries])) as Tripwire[]) {
       if (!tail.tripwires.has(hit.id) && tail.tripwires.size < tripwireLimit) tail.tripwires.set(hit.id, { id: hit.id, severity: hit.severity, label: hit.label, at: hit.at });
     }
-    for (const entry of entries) {
-      tail.entries.push(entry);
-      if (entry.kind === 'plan') tail.plan = entry;
-      if (entry.kind === 'tool_call' && entry.toolCallId) {
-        const known = tail.calls.get(entry.toolCallId);
-        const input = known?.input || entry.input || '';
-        if (!tail.placed.has(entry.toolCallId) && (input || (entry.toolKind && entry.toolKind !== 'execute'))) {
-          tail.placed.add(entry.toolCallId);
-          const at = Date.parse(entry.at);
-          tallyCall(tail.tally, { ...activityOf({ kind: entry.toolKind ?? 'other', input, title: entry.title ?? '', paths: entry.paths ?? [] }), at: Number.isFinite(at) ? at : null });
-        }
-        tail.calls.set(entry.toolCallId, known ? { ...known, at: entry.at, status: entry.status ?? known.status, input: known.input || entry.input } : entry);
-        while (tail.calls.size > tailCalls) tail.calls.delete(tail.calls.keys().next().value!);
-      }
-    }
-    tail.entries = tail.entries.slice(-tailEntries);
+    for (const entry of entries) tailAdd(tail as never, entry);
   }
 
   private read(user: User, workItemId: string, runId: string, tail: Tail): Promise<boolean> {
@@ -114,12 +97,6 @@ export class RunHealthService {
     return tail.reading;
   }
 
-  private entries(tail: Tail): TranscriptEntry[] {
-    const bySeq = new Map<number, TranscriptEntry>();
-    for (const entry of [...(tail.plan ? [tail.plan] : []), ...tail.calls.values(), ...tail.entries]) bySeq.set(entry.seq, entry);
-    return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
-  }
-
   /** The health of one Run of a Work Item the caller can see. Finished and pending Runs answer their stored verdicts only. */
   async health(user: User, workItemId: string, runId: string): Promise<RunHealthView> {
     const detail = await this.workItems.detail(user, workItemId);
@@ -135,7 +112,7 @@ export class RunHealthService {
     }
     const tail = this.tail(runId);
     const fresh = await this.read(user, workItemId, runId, tail);
-    const entries = this.entries(tail);
+    const entries = tailEntries(tail as never) as TranscriptEntry[];
     const stale = !fresh && tail.last !== null;
     const work = runWork(detail.item, run, tail.tally, this.options.expectations?.(run.team) ?? null, this.store.deciderKind(run.id) ?? null);
     const checks = this.store.tripwireHits(workItemId).filter(hit => hit.runId === run.id && isProgressCheck(hit.check));

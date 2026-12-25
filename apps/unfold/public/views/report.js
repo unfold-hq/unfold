@@ -668,6 +668,18 @@ function link(url, text) {
 }
 
 /**
+ * What a person pastes in their own Claude Code so that it reads the report, its marked-up screenshot included.
+ * @param {{ id: string, title?: string }} report
+ */
+export function claudeCodePrompt({ id, title }) {
+  return `Read my Unfold report${title ? ` “${title}”` : ''} with the unfold_get_report tool (id ${id}). The screenshot shows what I marked and the text says what I expect there. Make that change in this repository.`;
+}
+
+function copyForClaudeCode(report, size = 'sm') {
+  return button({ label: 'Copy for Claude Code', icon: 'copy', size, action: 'report-copy-prompt', data: { prompt: claudeCodePrompt(report) } });
+}
+
+/**
  * One of the person's reports as the dialog lists it: where it stands in words, the proof (the pull request, the
  * release that carries it, how many others hit it), the team's latest comments and, when `reply` is set and the
  * report is filed, a box to add details that lands on the issue.
@@ -687,7 +699,7 @@ export function followRow(report, { reply = false } = {}) {
   const comments = (report.comments ?? []).slice(-2).map(comment => `<li class="report-comment${comment.mine ? ' is-mine' : ''}"><span class="report-comment-who">${comment.mine ? 'Added from Unfold' : escape(comment.author)} · ${timeAgo(comment.at)}</span><p>${escape(comment.text)}</p></li>`).join('');
   const open = report.stage === 'needs-info' || report.stage === 'replied';
   const box = reply && report.status === 'filed' && report.url ? `<details class="report-reply"${open ? ' open' : ''}><summary>${open ? 'Answer the team' : 'Reply or add details'}</summary><form data-form="report-reply" data-id="${escape(report.id)}" novalidate><label class="app-visually-hidden" for="report-reply-${escape(report.id)}">Your reply on “${escape(report.title)}”</label><textarea id="report-reply-${escape(report.id)}" name="text" rows="3" maxlength="4000" placeholder="What else should the team know?"></textarea><div class="report-reply-row"><small>Posted on the issue under your name.</small>${button({ label: 'Send', icon: 'send', size: 'xs', variant: 'primary', type: 'submit' })}</div><p class="field-error" data-reply-error role="alert" hidden></p></form></details>` : '';
-  return `<li class="report-follow${report.unread ? ' is-new' : ''}" data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${box}</li>`;
+  return `<li class="report-follow${report.unread ? ' is-new' : ''}" data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? copyForClaudeCode(report, 'xs') : ''}${box}</li>`;
 }
 
 async function recentReports(skip) {
@@ -712,7 +724,7 @@ async function showOutcome(form, outcome) {
   body.classList.add('is-done');
   form.closest('dialog')?.classList.add('is-done');
   const heading = filed ? (outcome.joined ? 'Thanks, you’re on it too' : 'Thanks, it’s filed') : 'Thanks, it’s saved';
-  body.innerHTML = `<div class="report-outcome" role="status">${icon(filed ? 'check-circle' : 'clock')}<h3>${heading}</h3><p>${lead}</p>${outcome.acknowledgement ? `<p class="report-acknowledgement">${escape(outcome.acknowledgement)}</p>` : ''}</div>`;
+  body.innerHTML = `<div class="report-outcome" role="status">${icon(filed ? 'check-circle' : 'clock')}<h3>${heading}</h3><p>${lead}</p>${outcome.acknowledgement ? `<p class="report-acknowledgement">${escape(outcome.acknowledgement)}</p>` : ''}${outcome.id ? `<div class="report-claude">${copyForClaudeCode({ id: outcome.id })}<small>Paste it in your own Claude Code. It reads this report and your marks through Unfold’s tools.</small></div>` : ''}</div>`;
   const actions = filed ? `${button({ label: 'Copy link', icon: 'copy', action: 'report-copy-link', data: { url: outcome.url } })}${button({ label: 'Open issue', href: outcome.url, external: true })}` : '';
   form.querySelector('.dialog-footer').innerHTML = `${actions}${button({ label: 'Done', variant: 'primary', action: 'close-dialog', autofocus: true })}`;
   form.querySelector('.dialog-footer [data-action="close-dialog"]')?.focus();
@@ -771,10 +783,10 @@ async function sendReply(data, form) {
   }
 }
 
-async function copyLink(control) {
+async function copyFrom(control, text) {
   const label = control.querySelector('.button-label');
   try {
-    await navigator.clipboard.writeText(control.dataset.url);
+    await navigator.clipboard.writeText(text);
     if (label) label.textContent = 'Copied';
   } catch {
     if (label) label.textContent = 'Copy failed';
@@ -796,7 +808,8 @@ export default {
     'report-add-expected': control => addExpected(control),
     'report-edit-title': control => editTitle(control),
     'report-discard-draft': control => discardDraft(control),
-    'report-copy-link': control => copyLink(control),
+    'report-copy-link': control => copyFrom(control, control.dataset.url),
+    'report-copy-prompt': control => copyFrom(control, control.dataset.prompt),
     'report-mine': () => openMine(),
     'report-new': () => newReport(),
     'report-same': control => chooseSame(control),

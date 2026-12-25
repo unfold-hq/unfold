@@ -31,6 +31,23 @@ test('Send back is offered only where Ploeg takes the work back', () => {
   assert.equal(canSendBack(reviewed(), { ...writer, sessions: [{ id: 's1', execution: { workItemId: '50' } }] }), false, 'an Unfold session drives it');
 });
 
+test('work the agents approved and handed back for the merge can be sent back too', () => {
+  const approved = reviewed({ state: 'needs_human' });
+  approved.item = { ...approved.item, latestShift: approved.shifts[0], pullRequestState: 'open' };
+  assert.equal(canSendBack(approved, { canWrite: true }), true);
+  assert.match(detailMarkup(approved, model({ lane: 'needs_human' })), button);
+  approved.item.pullRequestState = 'closed';
+  assert.equal(canSendBack(approved, { canWrite: true }), false, 'its pull request is closed');
+});
+
+test('an attempt that changed nothing says that the pull request does not hold what you asked for', () => {
+  const approved = reviewed({ state: 'needs_human' });
+  approved.item = { ...approved.item, latestShift: approved.shifts[0], pullRequestState: 'open' };
+  assert.doesNotMatch(detailMarkup(approved, model({ lane: 'needs_human' })), /changed nothing/);
+  approved.runs[0].outcome = 'no_change_needed';
+  assert.match(detailMarkup(approved, model({ lane: 'needs_human' })), /The last attempt changed nothing, and the agent reviewers approved the pull request as it already was\. Changes you asked for are not in it\./);
+});
+
 test('the Send back dialog names the pull request and the cost and asks what is not right yet', () => {
   const { item } = reviewed();
   const html = sendBackMarkup(item, { pullRequest: '#9' });

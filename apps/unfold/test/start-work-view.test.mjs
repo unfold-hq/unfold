@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenWhere, lateFiles, requestFor, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
+import { chosenWhere, lateFiles, requestFor, startRequestId, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
 import { actionPhrase } from '../public/action-log.js';
 
 const options = {
@@ -34,6 +34,17 @@ test('a retry sends the same request id and an edit gets a new one', () => {
   const first = requestFor(null, body, make);
   assert.equal(requestFor(first, { ...body }, make).id, 'unfold-start-1');
   assert.equal(requestFor(first, { ...body, brief: 'Fix it well' }, make).id, 'unfold-start-2');
+});
+
+test('a start is named after its title, because Ploeg names the branch after it', () => {
+  const unique = '3fa9c2d1-2e54-4a8a-8b9e-d66839a65e68';
+  assert.equal(startRequestId('Keep the chosen Team', unique), 'keep-the-chosen-team-3fa9c2d1');
+  assert.equal(startRequestId("Maak 'Afdoen' in één keer duidelijk (inbox)", unique), 'maak-afdoen-in-een-keer-duidelijk-inbox-3fa9c2d1');
+  const long = startRequestId('A title that goes on for a long while and still names what the work is about', unique);
+  assert.equal(long, 'a-title-that-goes-on-for-a-long-while-and-still-3fa9c2d1');
+  assert.match(long, /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/, 'what Ploeg takes as a request id');
+  assert.equal(startRequestId('注文を直す', unique), 'work-3fa9c2d1');
+  assert.equal(startRequestId('x'.repeat(200), unique), 'work-3fa9c2d1');
 });
 
 test('before the start the sheet names what the agents get, the Team, what is left of its budget and that a person merges', () => {

@@ -2,8 +2,8 @@
 type: how-to
 audience: [operator]
 owner: unfold
-last_verified: 2026-12-24
-verified_by: "Followed on a throwaway k3s 1.34 cluster with NetworkPolicy enforcement, from an image built from this checkout through the commands of steps 2 to 4, the cluster check included, to a signed-in administrator who connected ClickUp and started the GitHub App flow, with Ploeg 0.2.0-rc.163 and stand-ins for the identity provider and ClickUp. Not done with a real identity provider, GitHub or ClickUp, not with a sandbox runtime, and no agent reached a model. The authentik settings were read in Ploeg's and Unfold's code and pages, not clicked through."
+last_verified: 2026-12-25
+verified_by: "Followed on a throwaway k3s 1.34 cluster with NetworkPolicy enforcement, from an image built from this checkout through the commands of steps 2 to 4, the cluster check included, to a signed-in administrator who connected ClickUp and started the GitHub App flow, with Ploeg 0.2.0-rc.163 and stand-ins for the identity provider and ClickUp. Not done with a real identity provider, GitHub or ClickUp, not with a sandbox runtime, and no agent reached a model. The authentik settings were read in Ploeg's and Unfold's code and pages, not clicked through. Adding another Team was followed on 2026-12-25 on a kind cluster with NetworkPolicy enforced, a real GitLab and a real Keycloak, while an agent of the first Team worked; the new Team then opened a merge request."
 ---
 
 # Install from one settings file
@@ -108,6 +108,41 @@ Until you say which Teams they may use, only administrators can start work. Afte
 
 Then set up [backups](self-host-the-whole-stack.md#10-back-up) before you rely on it.
 
+## Add another Team
+
+A Team has its own workers, budget per task and cap per day. Add it to the settings file; work that is under way goes on during the change.
+
+1. Name it in `installation.yaml`:
+
+    ```yaml
+    moreTeams:
+      - name: marketing
+        taskBudgetUsd: 3
+        dailyCapUsd: 10
+    ```
+
+2. Give its workers a token, before the upgrade. Ploeg reads the list of tokens when it starts, and the upgrade restarts it. This keeps the tokens that are there and needs `jq`:
+
+    ```sh
+    team=marketing
+    worker_token="$(openssl rand -hex 32)"
+    kubectl -n unfold get secret ploeg-worker-bootstrap -o json \
+      | jq --arg team "$team" --arg token "$worker_token" '
+          (.data["registry.json"] | @base64d | fromjson + [{token: $token, team: $team, role: ""}] | tojson | @base64) as $registry
+          | {data: {"registry.json": $registry, "\($team)--default": ($token | @base64)}}' \
+      | kubectl -n unfold patch secret ploeg-worker-bootstrap --patch-file /dev/stdin
+    ```
+
+    If you keep your Secrets in a vault, add the key `marketing--default` and the entry in `registry.json` there instead.
+
+3. Write `values.yaml` again (step 2), [check the cluster](#4-check-the-cluster-then-install), and upgrade with the same files as before:
+
+    ```sh
+    helm upgrade unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n unfold -f values.yaml
+    ```
+
+The Team is then one of the choices when you make or edit a project. Its workers ask for CPU and memory once a minute even when nothing waits, so leave room for one worker per Team. When they stop with `claim: HTTP 401`, the token is missing in `registry.json` or Ploeg has not restarted since you added it: `kubectl -n unfold rollout restart deployment/ploeg`.
+
 ## What the file decides for you
 
 | Choice | Value | Why |
@@ -116,7 +151,7 @@ Then set up [backups](self-host-the-whole-stack.md#10-back-up) before you rely o
 | Connecting accounts | On, for the administrators' group only | They do it once, on the screen |
 | Registering repositories and binding Lists | On, for the administrators' group. With GitLab also for whoever is Maintainer of the repository there; Unfold asks GitLab, for which people link their own account with the scope `read_api` | The person who answers for a repository decides whether agents work in it ([ADR-0071](../adr/adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md)) |
 | Credentials people connect | In the namespace `unfold-connections`, or in OpenBao | Ploeg writes them; neither Unfold nor an agent reads them |
-| Spending | One budget per task and one cap per day for the Team | Ploeg starts nothing over it |
+| Spending | One budget per task and one cap per day for each Team | Ploeg starts nothing over it |
 | Workers | A CronJob that looks for work every minute | It needs no KEDA |
 | Network | Agents reach the gateway and the forge. With a forge on the internet, that is every public address on its port | A NetworkPolicy knows no host names. A Service or an IP address in the file gives a rule for that one alone. A GitLab on a private address needs two rules in your second values file, which the cluster check writes out for you |
 

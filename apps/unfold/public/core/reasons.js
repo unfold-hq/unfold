@@ -661,6 +661,12 @@ function heldDetail(detail, shift, reason) {
   return { sentence: parts.join(' '), fix, action: `${fix} ${reason.requeue}` };
 }
 
+/** Whether every writing Run of the attempt ended without a change, so its pull request is the one an earlier attempt left. */
+function changedNothing(detail, shift) {
+  const writers = (detail.runs || []).filter(entry => entry.writes && !entry.shadow && (!shift?.id || entry.shiftId === shift.id));
+  return writers.length > 0 && writers.every(entry => entry.outcome === 'no_change_needed');
+}
+
 const killedWriters = (detail, shift) => (detail.runs || []).filter(entry => entry.writes && (!shift?.id || entry.shiftId === shift.id) && failureReason(entry.failureReason)?.infra).length;
 
 /**
@@ -704,6 +710,7 @@ export function detailReason(detail) {
     reason = build('approved_to_merge', item, closeReason, Boolean(detail.demo));
     headline = null;
   }
+  if (reason.code === 'approved_to_merge' && changedNothing(detail, shift)) reason = { ...reason, sentence: 'The last attempt changed nothing, and the agent reviewers approved the pull request as it already was. Changes you asked for are not in it.' };
   if (budgetCodes.has(reason.code) || reason.code === 'merged_untracked' || startCheck(item)) headline = null;
   if (reason.code === 'writing_run_failed_repeatedly') {
     headline = null;
