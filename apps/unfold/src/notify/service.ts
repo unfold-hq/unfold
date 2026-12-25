@@ -456,6 +456,15 @@ export class Notifications {
     return queued;
   }
 
+  /** The channels that carry notices to `userId` now, by the name people know them by: chosen, usable and with an address. */
+  async reachedOn(userId: string): Promise<string[]> {
+    const user = this.userOf(userId);
+    const chosen = this.store.subscribers().find(entry => entry.userId === userId)?.preferences.channels ?? [];
+    if (this.options.demo || !user || !chosen.length || !await this.options.enabled(user).catch(() => false)) return [];
+    const usable = await this.usable(user);
+    return this.registry.list().filter(channel => chosen.includes(channel.id) && usable.has(channel.id) && this.store.targets(userId, channel.id).length > 0).map(channel => channel.label);
+  }
+
   /**
    * How many administrators a notice about the platform reaches now, whether `user` is one of them, and whether this
    * installation offers them a channel; undefined for anyone but an administrator, and in the demo.

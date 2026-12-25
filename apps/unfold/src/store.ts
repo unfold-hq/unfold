@@ -687,6 +687,11 @@ export class Store {
 
   deleteEditorCredentialByToken(tokenHash: string): void { this.db.prepare('DELETE FROM editor_credentials WHERE token_hash=?').run(tokenHash); }
 
+  /** When each live browser sign-in of `userId` ends, the one that lasts longest first. */
+  loginExpiries(userId: string): string[] {
+    return (this.db.prepare('SELECT expires_at FROM logins WHERE user_id=? AND expires_at>? ORDER BY expires_at DESC').all(userId, new Date().toISOString()) as { expires_at: string }[]).map(row => row.expires_at);
+  }
+
   /** The hashes of every browser login of `userId`, live or not. */
   loginHashes(userId: string): string[] { return (this.db.prepare('SELECT token_hash FROM logins WHERE user_id=?').all(userId) as { token_hash: string }[]).map(row => row.token_hash); }
 

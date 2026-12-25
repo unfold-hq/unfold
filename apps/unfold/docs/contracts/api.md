@@ -85,6 +85,13 @@ The `token` is an editor credential, `vle_` followed by 43 base64url characters,
 
 Every SCIM call needs `Authorization: Bearer <token>` with the token `identity.scim.tokenEnv` names or a Tenant's own token, and answers 401 with a SCIM Error otherwise. A Tenant's token sees, changes and grants only that Tenant's Users, Groups and memberships; another Tenant's User or Group is 404 to it, and the `identity.scim` flag is evaluated for that Tenant. Each change, refusal, SET event and revocation leaves an Action Record with channel `scim` or `ssf`, role `system` and a `person` or `group` target; its person is `scim`, `scim:<tenant>` for a Tenant's token, or `ssf:<transmitter>`.
 
+An administrator reads and ends people's access from a browser session (403 `forbidden`, 403 `browser_only`). While `tenancy.enforce` is on, they see only people whose every Tenant they administer.
+
+| Method and path | Response |
+| --- | --- |
+| `GET /api/admin/people` | `{people, leaving, sessionHours, alerted}`: each account as `{id, name, role, signIn, you, signedIn: {browsers, editors, until}, notices, off}`, where `notices` names the channels that reach the person now and `off` is `{at, by}` or null. `leaving` is `provider` when SCIM or Shared Signals reports people who leave, `by_hand` with single sign-on that does not, and `here` without single sign-on. `alerted` counts the administrators who hear when the platform stops, null without notices |
+| `PUT /api/admin/people/:id/access` | `{on}` → `{person}`. Off ends every sign-in and notice of the account. 404 `person_not_found`; 409 `own_account`, `last_administrator`, `already_on`, or `provider_decides` for an account the identity provider turned off |
+
 Tenant administrators manage their Tenant's SCIM under `/api/admin/scim`. Every route needs a browser session of an administrator (403 `forbidden`, 403 `browser_only`); while `tenancy.enforce` is on, a Tenant answers only to an Admin of it (404 `tenant_not_found`), and while it is off only `default` exists. Each change is an Action Record and an Entity Management audit record in the Tenant.
 
 | Method and path | Response |

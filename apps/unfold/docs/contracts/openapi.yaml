@@ -9880,6 +9880,73 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/admin/people:
+    get:
+      tags: [Administration]
+      operationId: getPeople
+      summary: 'Every account, where it is signed in and which notices reach it'
+      description: |
+        While `tenancy.enforce` is on, only the caller and people whose every Tenant the caller administers. `leaving`
+        says how Unfold learns that somebody left: `provider` when the identity provider reports it with SCIM or Shared
+        Signals, `by_hand` with single sign-on that does not, `here` without single sign-on. `alerted` is how many
+        administrators hear when the platform stops, or null without notices. A browser session only (403 `browser_only`).
+      x-unfold-role: admin
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: '`{people, leaving, sessionHours, alerted}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  people: { type: array, items: { $ref: '#/components/schemas/Person' } }
+                  leaving: { type: string, enum: [provider, by_hand, here] }
+                  sessionHours: { type: number }
+                  alerted: { type: [integer, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/people/{id}/access:
+    parameters:
+      - { name: id, in: path, required: true, example: ann, schema: { type: string } }
+    put:
+      tags: [Administration]
+      operationId: setPersonAccess
+      summary: 'Turn an account off, which ends every sign-in and notice it has, or on again'
+      description: |
+        404 `person_not_found` for an account the caller does not manage. 409 `own_account` for the caller's own,
+        `last_administrator` for the only administrator whose account is on, `provider_decides` to turn on an account the
+        identity provider turned off, and `already_on`. A browser session only (403 `browser_only`).
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              additionalProperties: false
+              properties:
+                on: { type: boolean }
+      responses:
+        '200':
+          description: '`{person}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  person: { $ref: '#/components/schemas/Person' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/scim:
     get:
       tags: [Administration]
@@ -11127,6 +11194,28 @@ components:
         rows: { type: [integer, 'null'] }
         error: { type: [string, 'null'] }
         downloadUrl: { type: [string, 'null'] }
+    Person:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [admin, operator, viewer] }
+        signIn: { type: string, enum: [password, 'single sign-on'] }
+        you: { type: boolean }
+        signedIn:
+          type: object
+          description: 'The live sign-ins; `until` is when the browser sign-in that lasts longest ends.'
+          properties:
+            browsers: { type: integer }
+            editors: { type: integer }
+            until: { type: [string, 'null'], format: date-time }
+        notices: { type: array, items: { type: string }, description: 'The channels that carry notices to this person now.' }
+        off:
+          type: [object, 'null']
+          description: 'Since when the account is off and who turned it off; null while it is on.'
+          properties:
+            at: { type: string, format: date-time }
+            by: { type: string, enum: [administrator, 'identity provider'] }
     ScimGroupMapping:
       type: object
       required: [value]

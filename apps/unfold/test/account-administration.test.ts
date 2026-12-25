@@ -72,7 +72,7 @@ test('the identity provider and an administrator turn accounts on only when they
   const store = new Store(':memory:');
   t.after(() => store.close());
   const trail = new AuditTrail({ store });
-  const administration = new AccountAdministration(store, trail);
+  const administration = new AccountAdministration(store, { trail });
   const accounts = identityAccounts(store.db);
   store.addUser({ id: 'ada', name: 'Ada Example', role: 'admin', passwordHash: 'scrypt$00$00' });
   store.addUser({ id: 'sso', name: 'Sam Example', role: 'operator', passwordHash: '' });

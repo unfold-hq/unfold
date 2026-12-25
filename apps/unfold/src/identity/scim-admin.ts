@@ -77,6 +77,14 @@ export class ScimAdministration {
     return { tenant, enabled, token: token ? { issuedAt: token.issuedAt, issuedBy: token.issuedBy } : null, mappings: this.options.accounts.mappings(tenant) };
   }
 
+  /** Whether every Tenant `user` administers has an identity provider that can report a person who leaves over SCIM. */
+  async reports(user: User): Promise<boolean> {
+    const { configured, installationToken, accounts, enabled } = this.options;
+    const tenants = this.tenantsOf(user);
+    if (!configured || !tenants.length) return false;
+    return (await Promise.all(tenants.map(async tenant => (installationToken || accounts.token(tenant) !== undefined) && await enabled(tenant).catch(() => false)))).every(Boolean);
+  }
+
   /** The answer to `GET /api/admin/scim`: every Tenant the caller administers, with its token state and mappings. */
   async overview(user: User): Promise<Record<string, unknown>> {
     const tenants = await Promise.all(this.tenantsOf(user).map(async tenant => this.view(tenant, await this.options.enabled(tenant).catch(() => false))));
