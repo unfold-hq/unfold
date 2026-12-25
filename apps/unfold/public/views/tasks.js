@@ -1,4 +1,4 @@
-import { state } from '../core/state.js';
+import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
 import { $, escape, safeUrl, renderHtml, notify, announce } from '../core/dom.js';
 import { amountText, dateTime, money, parseAmount, plural, relative } from '../core/format.js';
@@ -8,6 +8,8 @@ import { parseHash, buildHash } from '../core/route.js';
 import { singleKeyAllowed, singleKeysEnabled } from '../core/keys.js';
 import { sessionStatus, withdrawnReason, workItemState } from '../core/states.js';
 import { badge, budgetInput, button, callout, chip, count, demoNote, demoSessionsText, disclosure, emptyState, segmented, skeleton, stateBadge, timeAgo } from '../core/ui.js';
+import { readAccounts } from '../core/start-tasks.js';
+import { tasksFirstRun } from '../core/tasks-first-run.js';
 import { administratorSourcesText, repoName, taskSources, selectedTaskSource, providerName, providerLabels } from '../core/lookup.js';
 import { live } from '../core/live.js';
 import { onCountsChange } from '../core/counts.js';
@@ -25,6 +27,8 @@ const statuses = { open: ['Open', 'circle'], closed: ['Closed', 'check-circle'],
 const longBrief = 1200;
 
 let requestedId = '';
+let accounts = [];
+onForget(() => { accounts = []; });
 let previewFailed = false;
 let listErrorCode = '';
 let briefExpanded = false;
@@ -403,8 +407,7 @@ function renderTasks() {
   const actions = act('data-action="connections"', { label: 'Connections', icon: 'link' });
   const page = { title: 'Tasks', subtitle: ploegOwned(source) ? 'Read a task from your tracker, then hand it to a Ploeg Team.' : 'Preview a task from your tracker, then import it as a session.', actions };
   if (!sources.length) {
-    const body = state.bootstrap.administratorTaskSources ? emptyState({ icon: 'lock', title: 'Administrators read these tasks for now', body: `${administratorSourcesText(state.bootstrap.administratorTaskSources)} Assign a task to Unfold in the tracker and Ploeg starts it; you follow it on Now.`, actions: button({ label: 'Open Now', href: '#now', variant: 'primary' }) }) : emptyState({ icon: 'link', title: 'No task connections yet', body: 'Pick a board by name, check that Unfold can read it, and see what it would import. An administrator then adds it, and its open tasks show up here.', actions: `${button({ label: 'Connect a tracker', href: '#settings/task-setup', variant: 'primary' })}${act('data-action="connections"', { label: 'How connections work' })}` });
-    renderHtml(shell(`<div class="tasks-page"><section class="card tasks-first-run">${body}</section></div>`, page));
+    renderHtml(shell(`<div class="tasks-page"><section class="card tasks-first-run">${tasksFirstRun({ hidden: state.bootstrap.administratorTaskSources ?? 0, accounts })}</section></div>`, { title: 'Tasks', subtitle: 'The tasks that agents can take from your tracker.', actions }));
     return;
   }
   const focus = layoutFocus();
@@ -656,9 +659,18 @@ function chooseTeam(element, event) {
   renderTasks();
 }
 
+async function loadAccounts() {
+  const { epoch } = state;
+  const read = await readAccounts().catch(() => accounts);
+  if (state.epoch !== epoch) return;
+  accounts = read;
+  if (onTasks()) renderTasks();
+}
+
 async function loadTaskPage() {
   if (state.view === 'tasks' && !state.links) { try { state.links = (await api('/api/links')).links; } catch { state.links = []; } }
-  if (state.view !== 'tasks' || !taskSources().length) return;
+  if (state.view !== 'tasks') return;
+  if (!taskSources().length) return loadAccounts();
   const { query } = parseHash(location.hash);
   const source = taskSources().some(entry => entry.id === query.source) ? query.source : state.taskSourceId || taskSources()[0].id;
   await Promise.all([loadTasks(source, 1, { keepTask: query.task || '' }), loadStandings()]);
