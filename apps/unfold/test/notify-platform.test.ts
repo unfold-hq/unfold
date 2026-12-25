@@ -153,6 +153,20 @@ test('a broken connection opens the page that repairs it, and a tool that was ta
   assert.deepEqual(titles(), ['GitLab is connected again']);
 });
 
+test('a repair that starts no agents does not silence a Team that failed before it', async () => {
+  const { view, person, subscribe, pass, titles } = fixture();
+  await subscribe(person('ada'));
+  view.platform = { audit: [{ tenant: 'default', record: 30, gone: false, bySignedCopy: false }] };
+  await pass(4);
+  assert.deepEqual(titles(), ['Somebody changed the audit trail']);
+  view.platform = { audit: [], teams: [team('bronze', 'ok')] };
+  await pass(6);
+  assert.deepEqual(titles(), ['The audit trail checks out again']);
+  view.platform = { teams: [team('bronze', 'down', { last: { event: 'failed', at: '2026-12-25T01:03:00.000Z' } })] };
+  await pass(4);
+  assert.deepEqual(titles(), ['The agents of bronze do not start']);
+});
+
 test('an administrator hears that somebody changed the audit trail, and an audit not checked yet changes nothing about that', async () => {
   const { view, person, subscribe, pass, notices } = fixture();
   await subscribe(person('ada'));

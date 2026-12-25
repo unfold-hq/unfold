@@ -121,6 +121,7 @@ export function lasted(ms: number): string {
 const teamOf = (problem: PlatformProblem) => problem.id.slice('team:'.length);
 const isTeam = (id: string) => id.startsWith('team:');
 const isBudget = (id: string) => id.startsWith('budget:');
+const stopsAgents = (id: string) => !['team', 'budget', 'audit', 'reading'].includes(id.split(':')[0]);
 
 /** The notice for problems told together: one in its own words, several Teams by name. */
 export function problemText(problems: PlatformProblem[]): PlatformText {
@@ -158,7 +159,7 @@ export class PlatformWatch {
     const present = new Map(readings.flatMap(reading => reading.problems).map(problem => [problem.id, problem]));
     for (const incident of known.values()) {
       if (present.has(incident.id) || incident.goneAt || this.verdict(readings, incident.id) === 'unknown') continue;
-      if (!isTeam(incident.id) && !isBudget(incident.id)) this.store.setCursor(restoredCursor, at, at);
+      if (stopsAgents(incident.id)) this.store.setCursor(restoredCursor, at, at);
       if (incident.toldAt) this.store.putIncident({ ...incident, goneAt: at }, at);
       else this.store.deleteIncident(incident.id);
     }
