@@ -172,7 +172,7 @@ Set `UNFOLD_AUDIT_OTLP_URL`. About a second after a new record, and every hour, 
 
 ### NDJSON from the API
 
-`GET /api/admin/audit?tenant=<id>&since=<ISO time>&cursor=<sequence>&limit=<1-1000>` answers `application/x-ndjson`, one OCSF event per line, oldest first. Only an administrator who holds the Admin role in that Tenant may read it. `tenant` may be left out when you administer one Tenant. When more records follow, `X-Unfold-Audit-Next-Cursor` and a `Link: <…>; rel="next"` header give the next page. A cron job can poll it with a session cookie or an editor credential and pass the lines on:
+`GET /api/admin/audit?tenant=<id>&since=<ISO time>&cursor=<sequence>&limit=<1-1000>` answers `application/x-ndjson`, one OCSF event per line, oldest first. Only an administrator who holds the Admin role in that Tenant may read it. While `tenancy.enforce` is off, an administrator without any Tenant membership may read every Tenant's: that is what single sign-on makes of somebody in an `auth.oidc.roles.admin` group. `tenant` may be left out when you administer one Tenant. When more records follow, `X-Unfold-Audit-Next-Cursor` and a `Link: <…>; rel="next"` header give the next page. A cron job can poll it with a session cookie or an editor credential and pass the lines on:
 
 ```sh
 curl -fsS -H "Authorization: Bearer $UNFOLD_EDITOR_TOKEN" \

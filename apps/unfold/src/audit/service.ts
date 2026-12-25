@@ -34,7 +34,7 @@ export type McpAuditEntry = { user?: User; client?: string; method?: string; too
 export type AuditTrailOptions = {
   store: Store;
   settings?: AuditConfig;
-  config?: Pick<AppConfig, 'mode' | 'repositories' | 'taskSources' | 'auth' | 'trustedProxies'>;
+  config?: Pick<AppConfig, 'mode' | 'repositories' | 'taskSources' | 'auth' | 'trustedProxies' | 'tenancy'>;
   /** Whether a Tenant's records may leave Unfold: the `audit.export` flag. Off when absent. */
   exportEnabled?: (tenant: string) => Promise<boolean>;
   /** Runs retention and checkpoints at start and hourly, and sends to the OTLP endpoint after each record. */
@@ -274,6 +274,16 @@ export class AuditTrail {
     this.jobs.queue.enqueue(auditExportJob, 'otlp', {}, now, { runAt: now + delayMs, maxAttempts: 24, repeat: 'when_finished' });
   }
 
+  /**
+   * The Tenants whose audit an administrator reads. While Tenant checks are off, an administrator without a Tenant
+   * membership, as single sign-on makes one from a role group, administers the installation: every Tenant with a chain.
+   */
+  private administered(user: User): string[] {
+    const held = (user.memberships ?? []).filter(entry => entry.kind === 'tenant');
+    if (!held.length && this.config?.tenancy?.enforce !== true) return [...new Set([defaultTenant, ...this.chain.tenants()])];
+    return [...new Set(held.filter(entry => entry.role === 'admin').map(entry => entry.tenant))];
+  }
+
   private warn(event: string, message: string): void {
     const now = this.now().getTime();
     if (now - (this.lastWarnAt.get(event) ?? -Infinity) < hourMs) return;
@@ -290,7 +300,7 @@ export class AuditTrail {
     const fail = (status: number, code: string, message: string) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ error: { code, message } })); };
     if (request.method !== 'GET') return fail(405, 'method', 'Read the audit with GET.');
     if (request.user.role !== 'admin') return fail(403, 'forbidden', 'Only administrators read the audit.');
-    const administered = [...new Set((request.user.memberships ?? []).filter(entry => entry.kind === 'tenant' && entry.role === 'admin').map(entry => entry.tenant))];
+    const administered = this.administered(request.user);
     const tenant = request.query.get('tenant') || (administered.length === 1 ? administered[0] : undefined);
     if (!tenant) return fail(400, 'audit_tenant', `Name the Tenant with ?tenant=. You administer ${administered.length ? administered.join(', ') : 'no Tenant'}.`);
     if (!administered.includes(tenant)) return fail(403, 'audit_tenant_forbidden', 'You are not an administrator of this Tenant.');

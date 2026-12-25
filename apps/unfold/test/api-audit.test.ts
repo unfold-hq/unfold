@@ -83,6 +83,11 @@ test('the admin audit API answers only an administrator of the Tenant asked for,
   assert.equal((await request(app.url, '/api/admin/audit', { cookie: both })).body.error.code, 'audit_tenant', 'two administered Tenants need a choice');
   assert.equal((await request(app.url, '/api/admin/audit?tenant=beta', { cookie: both })).status, 403, 'a developer membership is not enough');
 
+  const outsider = signIn(app, 'outside-admin', []);
+  const choice = await request(app.url, '/api/admin/audit/verify', { cookie: outsider });
+  assert.deepEqual([choice.status, choice.body.error.message], [400, 'Name the Tenant with ?tenant=. You administer default, acme, beta, gamma.'], 'with Tenant checks off, an administrator without a membership administers the installation');
+  assert.equal((await request(app.url, '/api/admin/audit/verify?tenant=acme', { cookie: outsider })).body.ok, true);
+
   const read = await lines(app.url, '/api/admin/audit', acme);
   assert.ok(read.events.length >= 2);
   assert.ok(read.events.every(event => event.metadata.tenant_uid === 'acme'));
@@ -100,4 +105,17 @@ test('the audit records the forwarded client as the source address only behind a
     const failed = (await lines(app.url, '/api/admin/audit', admin.cookie)).events.find(event => event.class_uid === 3002 && event.status_id === 2);
     assert.ok(failed.src_endpoint.ip.endsWith(expected), `${trusted}: ${failed.src_endpoint.ip}`);
   }
+});
+
+test('an administrator single sign-on made from a role group checks and reads the audit, unless Tenant checks are on', async t => {
+  const open = await application('live', exportOn);
+  t.after(() => open.close());
+  const checked = await request(open.url, '/api/admin/audit/verify', { cookie: signIn(open, 'sso-admin', []) });
+  assert.deepEqual([checked.status, checked.body.ok, checked.body.tenant], [200, true, 'default'], checked.text);
+  assert.equal((await lines(open.url, '/api/admin/audit', signIn(open, 'sso-admin-too', []))).result.status, 200);
+
+  const enforced = await application('live', config => { exportOn(config); config.tenancy = { enforce: true }; });
+  t.after(() => enforced.close());
+  const refused = await request(enforced.url, '/api/admin/audit/verify?tenant=default', { cookie: signIn(enforced, 'sso-admin', []) });
+  assert.deepEqual([refused.status, refused.body.error.code], [403, 'audit_tenant_forbidden']);
 });
