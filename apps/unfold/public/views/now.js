@@ -20,6 +20,8 @@ import { segmented } from '../core/ui.js';
 import { fleetBoard, fleetModel } from '../live/fleet.js';
 import { linkedWaitingCard } from '../core/linked-waiting.js';
 import { handedOffCard } from '../core/handed-off.js';
+import { reportsCard } from '../core/report-desk.js';
+import { onReportUpdates } from '../core/report-follow.js';
 import { permissionsChangedEvent } from '../core/linked-permissions.js';
 import { taskStandings } from '../handoff.js';
 import { acceptedPreferences, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
@@ -199,7 +201,7 @@ function loopContent() {
   return loopMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
 }
 
-function yoursCard() { return view.data ? `${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${handedOffCard(view.handed)}` : ''; }
+function yoursCard() { return view.data ? `${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${handedOffCard(view.handed)}` : ''; }
 
 function renderNow() {
   if (view.since === undefined) arrive();
@@ -676,6 +678,7 @@ function startKeys(event) {
   return true;
 }
 
+onReportUpdates(() => { if (onNow() && view.data) renderNow(); });
 live.register('now', { interval: () => nowPace(view.data), refresh: () => loadNow('live') });
 
 /** The Now page: the "Since you were away" digest, what waits on you, what runs now and what finished recently, across every Team you can read. `j`/`k` move between rows, Enter opens one and `o` opens its pull request or task. Refreshes every 30 seconds and holds new rows behind an "N new" button. */

@@ -12,7 +12,8 @@ const noteStates = new Set(['queued', 'leased', 'active']);
 const findingsClip = 1200;
 
 const jump = (id, label) => `<button type="button" class="button ghost xs work-jump" data-action="work-run" data-id="${escape(id)}">${escape(label)}${icon('arrow')}</button>`;
-const asker = question => question.beforeStart ? 'Ploeg' : question.role ? `The ${question.role}` : 'An agent';
+const namesAPerson = /(?:er|or|ist)$/i;
+const asker = question => question.beforeStart ? 'Ploeg' : question.role ? `The ${question.role}${namesAPerson.test(question.role) ? '' : ' agent'}` : 'An agent';
 const clip = (value, max) => { const body = String(value ?? '').trim(); return body.length > max ? `${body.slice(0, max - 1)}…` : body; };
 
 /** Whether a person may leave a note on this Work Item now: Ploeg's note route takes only queued and running work. */
@@ -74,7 +75,7 @@ export function answerDialogMarkup(detail, questions, { demo = false, budget = '
   const starts = list.some(question => question.beforeStart);
   const fields = list.map((question, index) => {
     const id = `work-answer-text-${index}`;
-    const quote = `<blockquote class="work-quote"><p data-private>${escape(`${several ? `Question ${index + 1}: ` : ''}“${clip(question.text, 600)}”`)}</p><footer class="meta">${escape(`${asker(question)}${question.round ? ` · Round ${question.round}` : ''}`)}</footer></blockquote>`;
+    const quote = `<blockquote class="work-quote"><p data-private>${escape(`${several ? `Question ${index + 1}: ` : ''}“${question.text}”`)}</p><footer class="meta">${escape(`${asker(question)}${question.round ? ` · Round ${question.round}` : ''}`)}</footer></blockquote>`;
     return `${quote}<div class="field"><label class="field-label" for="${id}">${escape(several ? `Your answer to question ${index + 1}` : 'Your answer')}</label><textarea id="${id}" name="${escape(answerField(question))}" rows="4" maxlength="${answerLimit}" required aria-describedby="work-answer-hint"></textarea><p class="field-error" data-error-for="${escape(answerField(question))}" hidden></p></div>`;
   }).join('');
   const hint = `<p class="field-hint" id="work-answer-hint">${escape(`Say what the agent should do, as you would to a colleague. At most ${answerLimit} characters${several ? ' each. Ploeg resumes only once every question has an answer' : ''}.`)}</p>`;

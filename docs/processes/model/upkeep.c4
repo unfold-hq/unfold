@@ -164,8 +164,21 @@ model {
         }
       }
 
+      answer-report = step 'Answer it in Unfold' {
+        description '''
+          Without a tracker the report waits on the Reports page. An administrator answers it, starts work on it or closes it.
+
+          **Watch out:** Now names it only while somebody waits. Nobody gets a message.
+        '''
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/report-desk.ts#ReportDesk'
+          test 'unfold:apps/unfold/test/api-report-desk.test.ts#"a report that became work follows that work to the end"'
+        }
+      }
+
       follow-report = step 'Tell the person what happened' {
-        description 'The person can answer from Unfold.'
+        description 'The person can answer from Unfold, and says at the end whether it is there now.'
         metadata {
           certainty 'implemented'
           source 'unfold:apps/unfold/src/reports.ts#follow'
@@ -237,6 +250,8 @@ model {
   upkeep.report.report-problem -[uses]-> product.unfold
   product.unfold -[does]-> upkeep.report.file-report
   upkeep.report.file-report -[uses]-> tracker
+  administrator -[does]-> upkeep.report.answer-report
+  upkeep.report.answer-report -[uses]-> product.unfold
   product.unfold -[does]-> upkeep.report.follow-report
   upkeep.report.follow-report -[uses]-> tracker
   contributor -[does]-> upkeep.decisions.write-decision
@@ -317,6 +332,9 @@ views {
     }
     product.unfold -> tracker 'Put it on the board' {
       notes '[[upkeep.report.file-report]]'
+    }
+    administrator -> product.unfold 'Answer it in Unfold' {
+      notes '[[upkeep.report.answer-report]]'
     }
     product.unfold -> tracker 'Tell the person what happened' {
       notes '[[upkeep.report.follow-report]]'

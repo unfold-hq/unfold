@@ -63,10 +63,10 @@ export async function run({ page, app, assert, screenshot }) {
   });
   await page.mouse.move(flagOnShot.x, flagOnShot.y);
   await page.mouse.click(flagOnShot.x, flagOnShot.y);
-  await dialog.getByText('Pointed at button “Report a problem”').waitFor();
+  await dialog.getByText('Marked: button “Report a problem”').waitFor();
   await screenshot('report-pointed');
   await undo.click();
-  await dialog.getByText('Pointed at', { exact: false }).waitFor({ state: 'hidden' });
+  await dialog.getByText('Marked: ', { exact: false }).waitFor({ state: 'hidden' });
   const reach = await page.evaluate(() => {
     const flag = document.querySelector('.app-topbar .app-report').getBoundingClientRect();
     const ratio = document.querySelector('#report-dialog canvas').getBoundingClientRect().width / document.documentElement.clientWidth;
@@ -76,7 +76,7 @@ export async function run({ page, app, assert, screenshot }) {
   await page.mouse.down();
   for (let turn = 0; turn <= Math.PI * 2; turn += Math.PI / 12) await page.mouse.move(flagOnShot.x + reach.w * Math.cos(turn), flagOnShot.y + reach.h * Math.sin(turn));
   await page.mouse.up();
-  await dialog.getByText('Pointed at button “Report a problem”').waitFor();
+  await dialog.getByText('Marked: button “Report a problem”').waitFor();
   await dialog.getByText('1 mark.', { exact: false }).waitFor();
   await screenshot('report-marker');
   await dialog.getByRole('button', { name: 'Highlight' }).click();
@@ -117,7 +117,7 @@ export async function run({ page, app, assert, screenshot }) {
   const request = await posted;
   assert.match(request.headers()['content-type'], /^multipart\/form-data; boundary=/);
   assert.equal(request.headers()['x-unfold-request'], '1');
-  await dialog.getByRole('status').filter({ hasText: 'This is the demo: Unfold kept the report and filed nothing.' }).waitFor();
+  await dialog.getByRole('status').filter({ hasText: 'This is the demo, so nothing leaves this computer.' }).waitFor();
   await screenshot('report-filed');
   await dialog.getByRole('button', { name: 'Done' }).click();
   await dialog.waitFor({ state: 'hidden' });
