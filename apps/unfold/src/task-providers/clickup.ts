@@ -1,10 +1,11 @@
 import type { FiledIssue, TaskSourceConfig } from '../tasks.ts';
 import type { IssueFiling, ScopeEntry, TaskProviderAdapter, TaskRequest } from './registry.ts';
 import { authorize } from './repository-issues.ts';
-import { apiWebRoot, entries, field, listPage, nativeTaskId, numericId, plainComment, readOne, record, requireSuffix, TaskError, updated } from './shared.ts';
+import { apiWebRoot, entries, field, listPage, nativeTaskId, numericId, plainComment, readOne, record, requireSuffix, TaskError, updated, withoutMarks } from './shared.ts';
 
 const clickupTaskId = /^[a-zA-Z0-9_-]{1,128}$/;
-const taskUrl = (id: string): string => `https://app.clickup.com/t/${encodeURIComponent(id)}`;
+const webHost = 'app.clickup.com';
+const taskUrl = (id: string): string => `https://${webHost}/t/${encodeURIComponent(id)}`;
 const containerId = /^[a-zA-Z0-9_-]{1,64}$/;
 const homeList = (value: unknown): string => { const list = value && typeof value === 'object' ? (value as Record<string, unknown>).list : undefined; return list && typeof list === 'object' ? String((list as Record<string, unknown>).id ?? '') : ''; };
 const named = (value: unknown): value is Record<string, unknown> & { id: string | number; name: string } => Boolean(value) && typeof value === 'object' && (typeof (value as Record<string, unknown>).id === 'string' || typeof (value as Record<string, unknown>).id === 'number') && containerId.test(String((value as Record<string, unknown>).id)) && typeof (value as Record<string, unknown>).name === 'string' && ((value as Record<string, unknown>).name as string).trim().length > 0;
@@ -58,14 +59,7 @@ export function clickupDescription(markdown: string): string {
 
 /** Markdown as the plain text of a ClickUp comment, which shows its marks as typed characters: links keep their address in brackets. */
 export function clickupComment(markdown: string): string {
-  return clickupDescription(markdown)
-    .replace(/^#{1,6} /gm, '')
-    .replace(/^_(.+)_$/gm, '$1')
-    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
-    .replace(/(?<!!)\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)')
-    .replace(/!\\\[/g, '![')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    .trim();
+  return withoutMarks(clickupDescription(markdown).replace(/^_(.+)_$/gm, '$1')).trim();
 }
 
 /** Report a problem on ClickUp: a task in a List, a Markdown description, attachments, and its status, tags and comments. Comments are plain text. The token's own account is the user id `GET /user` answers with. */
@@ -90,7 +84,7 @@ export const clickupIssues: IssueFiling = {
     const comments = entries(listed.comments).map(entry => {
       const user = record(entry.user ?? {});
       const author = String(user.id ?? '');
-      return { id: String(entry.id ?? ''), author: String(user.username ?? user.email ?? author), text: plainComment(entry.comment_text, false), at: updated(entry.date, true) ?? '', mine: Boolean(login) && author === login };
+      return { id: String(entry.id ?? ''), author: String(user.username ?? user.email ?? author), text: plainComment(entry.comment_text, 'text'), at: updated(entry.date, true) ?? '', mine: Boolean(login) && author === login };
     }).filter(comment => comment.text && comment.at).sort((a, b) => a.at.localeCompare(b.at)).slice(-10);
     const type = record(task.status ?? {}).type;
     const closed = task.archived === true || type === 'closed' || type === 'done';
@@ -128,12 +122,15 @@ export const clickup: TaskProviderAdapter = {
   webRoot: apiWebRoot,
   issues: clickupIssues,
   taskUrl: (_source, id) => taskUrl(id),
+  ploegTaskId(candidate) {
+    if (candidate.kind === 'mark') return markedId.test(candidate.id) ? candidate.id : undefined;
+    return candidate.kind === 'url' && candidate.host === webHost ? /^\/t\/(?:[0-9]{1,20}\/)?([0-9a-z]{6,12})$/.exec(candidate.path)?.[1] : undefined;
+  },
   async resolveReference(source, candidate, _webHost, request) {
-    if (candidate.kind === 'mark') return markedId.test(candidate.id) ? { externalId: candidate.id } : undefined;
+    const native = clickup.ploegTaskId!(candidate);
+    if (native) return { externalId: native };
     if (candidate.kind === 'key') { const id = customId.test(candidate.key) ? await customTask(source, candidate.key, await workspaceIds(request), request) : undefined; return id ? { externalId: id } : undefined; }
-    if (candidate.kind !== 'url' || candidate.host !== 'app.clickup.com') return undefined;
-    const native = /^\/t\/([0-9a-z]{6,12})$/.exec(candidate.path);
-    if (native) return { externalId: native[1] };
+    if (candidate.kind !== 'url' || candidate.host !== webHost) return undefined;
     const custom = /^\/t\/([0-9]{1,20})\/([A-Z][A-Z0-9_]{1,9}-[1-9][0-9]{0,9})$/.exec(candidate.path);
     const id = custom ? await customTask(source, custom[2], [custom[1]], request) : undefined;
     return id ? { externalId: id } : undefined;

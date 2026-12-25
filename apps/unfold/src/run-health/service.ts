@@ -130,13 +130,13 @@ export class RunHealthService {
     const fresh = sample !== null || await this.read(user, workItemId, runId, tail);
     const entries = tailEntries(tail as never) as TranscriptEntry[];
     const stale = !fresh && tail.last !== null;
-    const work = runWork(detail.item, run, tail.tally, this.options.expectations?.(run.team) ?? null, this.store.deciderKind(run.id) ?? null);
+    const work = runWork(detail.item, run, tail.tally, this.options.expectations?.(run.team) ?? null, this.store.deciderKind(run.id) ?? null, detail.runs);
     const checks = sample ? sample.checks : this.store.tripwireHits(workItemId).filter(hit => hit.runId === run.id && isProgressCheck(hit.check));
     const result = (stale ? runHealth({ run, now, stale: tail.last }) : runHealth({ run, entries, now, transcriptState: !fresh ? 'failed' : tail.available ? 'loaded' : tail.reason, tripwires: [...tail.tripwires.values()], work, checks })) as Result;
     if (!stale && !sample) this.remember(user, workItemId, runId, tail, result, now);
     const judgeState = await this.consider(user, detail, run, tail, result, entries, stale, demo);
     const view = { ...base, judge: this.store.runJudgements(runId, 1)[0] ?? null, judgements: this.store.countRunJudgements(runId) };
-    const { tally: _tally, ...workView } = work;
+    const { tally: _tally, ownWorkFrom: _ownWorkFrom, ...workView } = work;
     return { ...view, health: result.health, signals: result.signals, deciding: result.deciding, reason: result.reason, combined: combineHealth({ health: result.health ?? 'unknown' }, view.judge), judgeState, stale, asOf: tail.lastAt, work: workView as RunWorkView, doing: stale || !tail.available ? null : { step: planStep(tail.plan?.plan), output: latestOutput(tail.entries, tail.calls) } };
   }
 

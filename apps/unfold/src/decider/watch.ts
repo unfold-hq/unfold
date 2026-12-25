@@ -24,7 +24,7 @@ const advice: readonly [RegExp, string][] = [
   [/^gateway_429$/, 'The gateway limits it. Lower requestsPerMinute in the decider settings, or raise the limit.'],
   [/^gateway_\d+$/, 'The gateway answers with an error. Its log says why.'],
 ];
-const adviceFor = (failure: string) => advice.find(([pattern]) => pattern.test(failure))?.[1] ?? 'It does not answer in the form Unfold asks for. Choose another model.';
+const adviceFor = (failure: string) => advice.find(([pattern]) => pattern.test(failure))?.[1] ?? 'It does not answer in the form Unfold asks for. Measure it with scripts/decider-check.ts, or choose another model.';
 
 /**
  * What a list of attempts says, the oldest first; null while nothing was asked in the last day, because then nobody

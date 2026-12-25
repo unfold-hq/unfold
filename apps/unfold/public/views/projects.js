@@ -63,8 +63,18 @@ async function loadDetail(id) {
   if (visible(id)) renderProjects();
 }
 
+const readRepositories = () => api('/api/ploeg/connections').then(answer => [...answer.repositories, ...answer.registered ?? []]);
+
+async function refreshList() {
+  const [{ tenants }, repositories] = await Promise.all([api('/api/client-projects'), readRepositories().catch(() => view.repositories)]);
+  if (!visible('')) return false;
+  const changed = JSON.stringify([tenants, repositories]) !== JSON.stringify([view.tenants, view.repositories]);
+  Object.assign(view, { tenants, repositories, error: '' });
+  if (changed) renderProjects();
+}
+
 async function refreshDetail() {
-  if (!view.id || view.busy || view.uploading) return false;
+  if (view.busy || view.uploading) return false;
   const { id } = view;
   const [detail, links] = await Promise.all([api(address(id)), api(address(id, '/links'))]);
   if (!visible(id) || view.busy) return false;
@@ -83,7 +93,7 @@ async function enterProjects({ id = '' } = {}) {
 }
 
 async function loadRepositories() {
-  view.repositories = await api('/api/ploeg/connections').then(answer => [...answer.repositories, ...answer.registered ?? []], () => []);
+  view.repositories = await readRepositories().catch(() => []);
   if (visible('')) renderProjects();
 }
 
@@ -261,7 +271,7 @@ function showPermissions(id, permissions) {
 const editPermission = () => { const { project, permissions } = view.detail; return openStartPermission(project, permissions, left => showPermissions(project.id, left)); };
 const endPermission = ({ dataset }) => { const { project } = view.detail; endStartPermission(project, dataset, left => showPermissions(project.id, left)); };
 
-live.register('projects', { interval: linksPace, refresh: refreshDetail });
+live.register('projects', { interval: linksPace, refresh: () => view.id ? refreshDetail() : refreshList() });
 
 /**
  * Projects (`#projects` and `#projects/<id>`): the code, Lists and Team a project connects with the one step to take

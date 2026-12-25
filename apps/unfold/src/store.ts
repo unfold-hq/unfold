@@ -333,10 +333,10 @@ export class Store {
 
   /**
    * Action records newest first, optionally of one person, about one target, with one outcome or through one channel,
-   * older than `before` (an id), at most `limit`. `handOffs` keeps only POSTs and DELETEs about a task or a Work Item
+   * taken from `from` up to and including `to` (ISO times), older than `before` (an id), at most `limit`. `handOffs` keeps only POSTs and DELETEs about a task or a Work Item
    * on a route ending in `/handoff`, hand-offs and take-backs, and the starts of work and of a guide in Unfold itself.
    */
-  actionRecords(filter: { userId?: string; target?: ActionTarget; outcome?: ActionRecord['outcome']; channel?: string; before?: number; handOffs?: boolean; limit: number }): ActionRecord[] {
+  actionRecords(filter: { userId?: string; target?: ActionTarget; outcome?: ActionRecord['outcome']; channel?: string; from?: string; to?: string; before?: number; handOffs?: boolean; limit: number }): ActionRecord[] {
     const where: string[] = [];
     const values: (string | number)[] = [];
     if (filter.userId) { where.push('user_id=?'); values.push(filter.userId); }
@@ -344,6 +344,8 @@ export class Store {
     if (filter.target) { where.push('target_kind=? AND target_id=?'); values.push(filter.target.kind, filter.target.id); }
     if (filter.outcome) { where.push('outcome=?'); values.push(filter.outcome); }
     if (filter.channel) { where.push('channel=?'); values.push(filter.channel); }
+    if (filter.from) { where.push('at>=?'); values.push(filter.from); }
+    if (filter.to) { where.push('at<=?'); values.push(filter.to); }
     if (filter.before) { where.push('id<?'); values.push(filter.before); }
     const rows = this.db.prepare(`SELECT * FROM action_records${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`).all(...values, filter.limit) as Record<string, any>[];
     return rows.map(row => ({ id: Number(row.id), at: String(row.at), userId: String(row.user_id), userName: String(row.user_name), role: String(row.role), channel: String(row.channel), action: String(row.action), method: String(row.method), target: row.target_kind ? { kind: row.target_kind, id: String(row.target_id) } : null, inputs: JSON.parse(String(row.inputs)), confirmation: row.confirmation ?? null, status: Number(row.status), outcome: row.outcome }));

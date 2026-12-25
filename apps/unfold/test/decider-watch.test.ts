@@ -32,7 +32,7 @@ test('an administrator reads what to do about each kind of failure, anybody else
   assert.match(next('gateway_404'), /does not know this model/);
   assert.match(next('gateway_429'), /requestsPerMinute/);
   assert.match(next('gateway_503'), /Its log says why/);
-  assert.match(next('no_json_object'), /another model/);
+  assert.match(next('no_json_object'), /decider-check/);
   assert.equal(read(times(3, 'timeout'))!.detail, 'small: timeout');
   const everyone = read(times(3, 'timeout'), false)!;
   assert.deepEqual([everyone.next, everyone.detail], [undefined, undefined]);

@@ -1523,7 +1523,7 @@ export class PloegClient {
   async trackerItems(user: User, provider: string, externalId: string, fresh = false, scoped = true): Promise<PloegTrackerItems> {
     this.authorize(user);
     if (this.demo) return { items: [], supported: false, message: 'Illustrative Ploeg records are not linked to tracker tasks.' };
-    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(provider) || !/^[A-Za-z0-9_-]{1,128}$/.test(externalId)) throw new PloegError(400, 'ploeg_filter', 'Use a valid tracker provider and task identifier.');
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(provider) || !/^[A-Za-z0-9_.:-]{1,256}$/.test(externalId)) throw new PloegError(400, 'ploeg_filter', 'Use a valid tracker provider and task identifier.');
     let result: PloegPage;
     try { result = page(await this.request(`work-items?${new URLSearchParams({ provider, externalId, limit: '25' })}`, fresh, { added: true })); }
     catch (error) { if (error instanceof PloegError && error.code === 'ploeg_unsupported') return { items: [], supported: false, message: olderTracker }; throw error; }
@@ -2060,6 +2060,11 @@ export class PloegClient {
     await Promise.all(newestFirst.filter(row => reviewRead(row) === 'approved').slice(0, reviewRowsRead).map(row => this.reviewFacts(row, fresh)));
     const truncated: PloegNowTruncatedState[] = [...states.filter(state => reads.some(read => read.state === state && read.truncated)), ...(proposed.truncated ? ['proposed' as const] : [])];
     return { rows: rows.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1)), truncated };
+  }
+  /** Every Work Item of the person's Teams that waits for a person: for a review, for an answer or a decision, or because agents kept failing. */
+  async waitingOnPeople(user: User): Promise<PloegPresentedItem[]> {
+    const reads = await Promise.all((await this.teams(user)).flatMap(team => (['awaiting_review', 'needs_human', 'stale'] as const).map(state => this.stateItems(user, team.id, state, false))));
+    return reads.flatMap(read => read.items);
   }
   private async stateItems(user: User, team: string, state: PloegState, fresh: boolean): Promise<{ items: PloegPresentedItem[]; truncated: boolean }> {
     const items: PloegPresentedItem[] = [];

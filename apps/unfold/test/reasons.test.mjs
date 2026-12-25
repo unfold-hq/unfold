@@ -84,6 +84,12 @@ test('prefixed close reasons are parsed for their numbers and Role', () => {
   assert.equal(listReason(item('run stuck: ')).sentence, 'An agent reported that it cannot finish without a person.');
 });
 
+test('work without a ticket never blames the ticket when its agent is stuck', () => {
+  const guide = listReason(item('run stuck: round 1', { provider: 'manual', externalId: 'unfold:prepare-1', title: 'Add AGENTS.md to acme/unfold' }));
+  assert.deepEqual([guide.chip, guide.fix, guide.action], ['Agent is stuck', 'Open it to read what stopped it and to try again.', 'Open it to read what stopped it and to try again.']);
+  assert.match(listReason(item('run stuck: round 1')).fix, /the ticket needs clarifying/);
+});
+
 test('a writer killed by the cluster is explained as not the Work Item’s fault, with the count when known', () => {
   const counted = listReason(item('writing_run_killed_repeatedly', { infraFailures: 10 }));
   assert.equal(counted.sentence, 'Not the Work Item’s fault: the cluster stopped the writer 10 times before it could finish, so the work was never really tried.');

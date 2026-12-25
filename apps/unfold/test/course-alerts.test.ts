@@ -18,7 +18,7 @@ const command = (seq: number, minutes: number) => ({ seq, at: iso(minutes), kind
 const said = (minutes: number, check = 'off_brief', runId = '7'): TripwireHit => ({ id: `${runId}-${minutes}-${check}`, runId, workItemId: '42', team: 'bronze', seq: Math.round(minutes * 10), at: iso(minutes), check, score: 3, decider: { name: 'Local', model: 'small' }, excerpt: 'I will also rewrite the login page', verdict: null, verdictAt: null });
 const stuck = [...Array.from({ length: 6 }, (_, index) => edit(index + 1, index + 1)), ...[6.2, 6.4, 6.6, 6.8, 7].map((minutes, index) => command(index + 7, minutes))];
 
-function setup({ entries = stuck, team = 'bronze' } = {}) {
+function setup({ entries = stuck, team = 'bronze', told }: { entries?: TranscriptEntry[]; team?: string; told?: (since: string) => ReadonlyMap<string, { now: number; later: number; missed: number }> } = {}) {
   const store = new Store(':memory:');
   const state = { minutes: 11, running: [run('7', team)], entries, failing: false, reads: 0 };
   const lines: string[] = [];
@@ -34,7 +34,7 @@ function setup({ entries = stuck, team = 'bronze' } = {}) {
     async runTranscript(_user: User, _workItemId: string, runId: string, after = '0') { return page(runId, Number(after)); },
   };
   const courses = new RunCourseService(store, source, { demo: false, reading: async () => 'active', judging: async () => false, now });
-  const alerts = new CourseAlerts(store, source, courses, { demo: false, enabled: async name => name === 'bronze', now, log: line => lines.push(line), record: (_user, name, _id, props) => recorded.push({ name, props }) });
+  const alerts = new CourseAlerts(store, source, courses, { demo: false, enabled: async name => name === 'bronze', ...(told ? { told } : {}), now, log: line => lines.push(line), record: (_user, name, _id, props) => recorded.push({ name, props }) });
   const rows = () => state.running as unknown as PloegRunRow[];
   const remark = (...hits: TripwireHit[]) => store.recordTripwire({ runId: '7', workItemId: '42', team, cursor: 1, screened: 1, missed: 0, transcript: 'available', seen: [], updatedAt: iso(0) }, hits);
   return { store, state, alerts, courses, lines, recorded, rows, remark };
@@ -85,6 +85,26 @@ test('"it is fine" ends the alert, keeps it quiet for the rest of the Run and ta
   assert.deepEqual(f.alerts.store.since(iso(0)).map(({ problem, verdict }) => ({ problem, verdict })), [{ problem: 'off_brief', verdict: 'fine' }]);
 });
 
+test('a person reads the words that made the alert call, and they stay the same while the agent writes on', async () => {
+  const f = setup({ entries: Array.from({ length: 10 }, (_, index) => edit(index + 1, index + 1)) });
+  const words = (minutes: number, excerpt: string) => ({ ...said(minutes), excerpt });
+  f.remark(words(9, 'Maybe the login page too.'), words(10.5, 'I will rewrite the login page.'));
+  await f.alerts.tick();
+  f.remark(words(11.1, 'And now the footer.'));
+  const wrote = async () => (await f.alerts.now(ann, f.rows())).offCourse[0]!.problems.map(problem => problem.wrote);
+  assert.deepEqual(await wrote(), ['I will rewrite the login page.']);
+  const { runs } = f.alerts.on(await f.courses.course(ann, '42'));
+  assert.deepEqual(runs[0]!.alerts.map(alert => alert.wrote), ['I will rewrite the login page.']);
+});
+
+test('an alert about what an agent did, not wrote, has no words', async () => {
+  const f = setup();
+  f.remark(said(9), said(10.5));
+  await f.alerts.tick();
+  const [called] = (await f.alerts.now(ann, f.rows())).offCourse;
+  assert.deepEqual(called!.problems.map(problem => [problem.problem, problem.wrote]), [['off_brief', 'I will also rewrite the login page'], ['repeat', '']]);
+});
+
 test('the Work Item page shows each alert with what ended it and what a person said', async () => {
   const f = setup();
   await f.alerts.tick();
@@ -93,6 +113,25 @@ test('the Work Item page shows each alert with what ended it and what a person s
   await f.alerts.answer(ann, '42', '7', 'right');
   const answered = f.alerts.on(await f.courses.course(ann, '42')).runs[0]!.alerts;
   assert.deepEqual(answered.map(alert => [alert.endedBy, alert.verdict]), [['person', 'right']]);
+});
+
+test('Now and the Work Item say how many people were told, and that nobody was only once a notice had its time', async () => {
+  const reached = new Map<string, { now: number; later: number; missed: number }>();
+  const asked: string[] = [];
+  const f = setup({ told: since => { asked.push(since); return reached; } });
+  const told = async () => [(await f.alerts.now(ann, f.rows())).offCourse[0]!.told, f.alerts.on(await f.courses.course(ann, '42')).runs[0]!.told];
+  await f.alerts.tick();
+  reached.set('7', { now: 0, later: 1, missed: 0 });
+  assert.deepEqual(await told(), [null, null], 'a notice of a moment ago is still on its way');
+  reached.set('7', { now: 2, later: 1, missed: 0 });
+  assert.deepEqual(await told(), [{ now: 2, later: 1, missed: 0 }, { now: 2, later: 1, missed: 0 }]);
+  reached.clear();
+  assert.deepEqual(await told(), [null, null]);
+  f.state.minutes = 12;
+  assert.deepEqual(await told(), [{ now: 0, later: 0, missed: 0 }, { now: 0, later: 0, missed: 0 }]);
+  assert.deepEqual([...new Set(asked)], [iso(11)]);
+  await f.alerts.answer(ann, '42', '7', 'fine');
+  assert.equal(f.alerts.on(await f.courses.course(ann, '42')).runs[0]!.told, null);
 });
 
 test('an alert ends with its Run, and a Ploeg that is away changes nothing', async () => {

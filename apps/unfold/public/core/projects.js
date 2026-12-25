@@ -3,10 +3,11 @@ import { icon } from './icons.js';
 import { markdown } from './markdown.js';
 import { amountText, money, parseAmount, plural } from './format.js';
 import { workItemState } from './states.js';
-import { budgetInput, button, callout, card, demoNote, disclosure, dl, emptyState, iconButton, section, skeleton, stateBadge, timeAgo } from './ui.js';
+import { badge, budgetInput, button, callout, card, demoNote, disclosure, dl, emptyState, iconButton, section, skeleton, stateBadge, timeAgo } from './ui.js';
 import { linksCard, nextCard } from './project-links.js';
 import { permissionCard } from './start-permission-view.js';
 import { contextAccept, contextSize } from '../ploeg.js';
+import { administrator } from './administrators.js';
 
 const limits = Object.freeze({ files: 10, bytes: 5 * 1024 * 1024 });
 
@@ -30,10 +31,18 @@ export function projectFacts(project, repositories) {
   ].filter(Boolean);
 }
 
+/** Says which repositories of a project agents cannot work in yet, or '' when Ploeg reports none. A repository Ploeg could not check, or does not show this person, says nothing. */
+export function notReady(project, repositories) {
+  const waiting = project.targets.filter(key => repositories?.some(repository => repository.key === key && repository.readiness === 'not_ready')).length;
+  if (!waiting) return '';
+  return project.targets.length === 1 ? 'Not ready for agents yet' : `${waiting} of ${project.targets.length} repositories not ready yet`;
+}
+
 function projectRow(project, repositories) {
+  const waits = notReady(project, repositories);
   const goal = project.goal || (project.isDefault ? 'Work that belongs to no other project.' : '');
   const facts = projectFacts(project, repositories).map(fact => `<li>${escape(fact)}</li>`).join('');
-  return `<li><a class="card project-row" href="#projects/${escape(project.id)}"><span class="project-row-name">${escape(project.name)}</span>${goal ? `<span class="project-row-goal">${escape(goal)}</span>` : ''}<ul class="project-row-facts">${facts}</ul></a></li>`;
+  return `<li><a class="card project-row" id="row-${escape(project.id)}" href="#projects/${escape(project.id)}"><span class="project-row-name">${escape(project.name)}</span>${goal ? `<span class="project-row-goal">${escape(goal)}</span>` : ''}<ul class="project-row-facts">${facts}</ul>${waits ? badge({ tone: 'attention', label: waits, size: 'sm' }) : ''}</a></li>`;
 }
 
 const newProjectLink = label => button({ label, icon: 'plus', variant: 'primary', href: '#projects/new' });
@@ -102,7 +111,7 @@ function removal(links) {
   const lists = (links?.lists ?? []).filter(list => list.state !== 'waiting');
   if (!lists.length) return button({ label: 'Remove project', variant: 'danger-ghost', size: 'sm', action: 'project-remove' });
   const names = lists.map(list => list.name).join(', ');
-  return `<p class="meta">${escape(links.manage ? `To remove this project, take ${names} off first: a task you assign there starts an agent here.` : `To remove this project, ask an administrator to take ${names} off first: a task assigned there starts an agent here.`)}</p>`;
+  return `<p class="meta">${escape(links.manage ? `To remove this project, take ${names} off first: a task you assign there starts an agent here.` : `To remove this project, ask ${administrator()} to take ${names} off first: a task assigned there starts an agent here.`)}</p>`;
 }
 
 function details(project, mayEdit, links) {

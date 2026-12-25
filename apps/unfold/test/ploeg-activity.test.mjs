@@ -655,7 +655,7 @@ test('Insights says where agents went wrong and what makes it happen less, and n
   const now = Date.parse('2026-12-25T12:00:00Z');
   const latest = { workItemId: '7', title: 'Show <VAT>', at: '2026-12-25T10:00:00Z' };
   const summary = {
-    alerts: 3, runs: 2, right: 1, fine: 0, unanswered: 2, unnoticed: 1, truncated: false,
+    alerts: 3, runs: 2, right: 1, fine: 0, unanswered: 2, unnoticed: 1, untold: 0, untoldSince: '2026-12-18T12:00:00Z', since: '2026-12-18T12:00:00Z', truncated: false,
     problems: [
       { problem: 'repeat', title: 'Runs the same command again and again', prevent: 'Try the command.', alerts: 2, right: 1, fine: 0, latest },
       { problem: 'off_brief', title: 'Works on something the task does not ask for', prevent: 'Say what does not belong.', alerts: 1, right: 0, fine: 0, latest },
@@ -666,8 +666,11 @@ test('Insights says where agents went wrong and what makes it happen less, and n
   assert.match(html, /<a href="#work\/7">Show &#60;VAT&#62;<\/a>/);
   assert.match(html, /<strong>2 times<\/strong><span class="meta">1 right<\/span>/);
   assert.match(html, /<strong>1 time<\/strong><span class="meta">Nobody answered<\/span>/);
-  assert.match(html, /3 notices on 2 Runs: 1 right, 2 not answered\. People corrected 1 agent without a notice\./);
-  assert.match(courseAlertsSection({ ...summary, alerts: 0, problems: [] }, '7 days', helpers, now), />No notices\. People corrected 1 agent without a notice\.</);
+  assert.match(html, /3 alerts on 2 Runs: 1 right, 2 not answered\. People corrected 1 agent without an alert\./);
+  assert.match(courseAlertsSection({ ...summary, alerts: 0, problems: [] }, '7 days', helpers, now), />No alerts\. People corrected 1 agent without an alert\.</);
+  assert.doesNotMatch(html, /Nobody was told/);
+  assert.match(courseAlertsSection({ ...summary, untold: 1 }, '7 days', helpers, now), /Nobody was told about 1 agent in the last 7 days[^]*It went off course[^]*href="#settings\/notifications"/);
+  assert.match(courseAlertsSection({ ...summary, untold: 2, since: '2026-11-25T12:00:00Z', untoldSince: '2026-12-11T12:00:00Z' }, '30 days', helpers, now), /Nobody was told about 2 agents in the last 14 days[^]*They went off course/);
   assert.match(courseAlertsSection({ ...summary, truncated: true }, '7 days', helpers, now), /there may be more/);
   for (const nothing of [null, undefined, { demo: true, window: '7d' }, { ...summary, alerts: 0, unnoticed: 0, problems: [] }]) assert.equal(courseAlertsSection(nothing, '7 days', helpers, now), '');
 });

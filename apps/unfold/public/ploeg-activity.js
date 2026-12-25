@@ -10,6 +10,7 @@ import { buildHash } from './core/route.js';
 import { sinceLabel } from './now.js';
 import { uptakeMarkup } from './uptake.js';
 import { eventInRange, eventMoment, reachesStart, runInRange, runSpan } from './controls/range-filter.js';
+import { administrator } from './core/administrators.js';
 
 /** The Insights time windows as `[id, label]`. */
 export const ploegWindows = [['24h', '24 hours'], ['7d', '7 days'], ['30d', '30 days']];
@@ -25,7 +26,7 @@ const runStateOptions = [['pending', 'Pending'], ['running', 'Running'], ['finis
 const runOutcomeOptions = ['pr_opened', 'pr_updated', 'issue_updated', 'follow_up_created', 'no_change_needed', 'stuck', 'failed'];
 const problems = {
   ploeg_unsupported: { glyph: 'info', title: 'This Ploeg version has no activity data yet', body: 'Upgrade Ploeg to read Insights, Runs and Activity here. Work and review keep working.', link: ['Open Work', '#work'] },
-  ploeg_scope: { glyph: 'lock', title: 'Your account has no Ploeg Teams', body: 'Ask an administrator to give your account access to a Team.' },
+  ploeg_scope: { glyph: 'lock', title: 'Your account has no Ploeg Teams', get body() { return `Ask ${administrator()} to give your account access to a Team.`; } },
 };
 
 const words = value => String(value ?? '').replaceAll('_', ' ').trim();
@@ -396,6 +397,16 @@ function insightsSection(id, title, description, body, { escape }, actions = '')
   return `<section class="section insights-section" aria-labelledby="${id}-title"><header class="section-header"><div class="section-heading"><h2 class="section-title" id="${id}-title">${escape(title)}</h2><p class="section-description">${escape(description)}</p></div>${actions ? `<div class="section-actions">${actions}</div>` : ''}</header><div class="section-body stack gap-md">${body}</div></section>`;
 }
 
+function untoldCallout(summary, windowName, { escape }) {
+  if (!summary.untold) return '';
+  const period = Date.parse(summary.untoldSince) > Date.parse(summary.since) ? '14 days' : windowName;
+  const [agents, went] = summary.untold === 1 ? ['1 agent', 'It'] : [`${count(summary.untold)} agents`, 'They'];
+  return ui.callout({
+    tone: 'attention', icon: 'bell', title: `Nobody was told about ${agents} in the last ${period}`,
+    body: `<p>${escape(`${went} went off course while nobody who can see the work had asked for a notice, so only somebody who happened to look could step in.`)} Everybody chooses it for themselves: <strong>A running agent goes off course</strong> under <a href="#settings/notifications">Notifications</a>.</p>`,
+  });
+}
+
 /** What went wrong with running agents in the window and what a Team can change about it, from `GET /api/ploeg/course-alerts`: nothing while nobody was called and nobody corrected an agent. */
 export function courseAlertsSection(summary, windowName, helpers, now = Date.now()) {
   if (!summary?.alerts && !summary?.unnoticed) return '';
@@ -403,8 +414,8 @@ export function courseAlertsSection(summary, windowName, helpers, now = Date.now
   const judged = entry => [entry.right ? `${count(entry.right)} right` : '', entry.fine ? `${count(entry.fine)} fine` : ''].filter(Boolean).join(' · ') || 'Nobody answered';
   const rows = summary.problems.map(entry => `<li class="insights-problem" data-problem="${escape(entry.problem)}"><div class="insights-problem-text"><h3 class="insights-problem-title">${escape(entry.title)}</h3><p>${escape(entry.prevent)}</p><p class="meta">Latest: <a href="#work/${escape(entry.latest.workItemId)}">${escape(entry.latest.title)}</a>, ${timeHtml(entry.latest.at, { now })}</p></div><p class="insights-problem-count"><strong>${escape(plural(entry.alerts, 'time'))}</strong><span class="meta">${escape(judged(entry))}</span></p></li>`).join('');
   const answers = [summary.right ? `${count(summary.right)} right` : '', summary.fine ? `${count(summary.fine)} fine` : '', summary.unanswered ? `${count(summary.unanswered)} not answered` : ''].filter(Boolean).join(', ');
-  const called = `${summary.alerts ? `${plural(summary.alerts, 'notice')} on ${plural(summary.runs, 'Run')}: ${answers}.` : 'No notices.'}${summary.unnoticed ? ` People corrected ${plural(summary.unnoticed, 'agent')} without a notice.` : ''}${summary.truncated ? ' The window holds more work than one reading covers, so there may be more.' : ''}`;
-  return insightsSection('insights-problems', 'Where agents went wrong', `Last ${windowName} · and what makes it happen less`, `${rows ? `<div class="card flush"><ul class="insights-problems">${rows}</ul></div>` : ''}<p class="meta insights-footnote">${escape(called)}</p>`, helpers);
+  const called = `${summary.alerts ? `${plural(summary.alerts, 'alert')} on ${plural(summary.runs, 'Run')}: ${answers}.` : 'No alerts.'}${summary.unnoticed ? ` People corrected ${plural(summary.unnoticed, 'agent')} without an alert.` : ''}${summary.truncated ? ' The window holds more work than one reading covers, so there may be more.' : ''}`;
+  return insightsSection('insights-problems', 'Where agents went wrong', `Last ${windowName} · and what makes it happen less`, `${untoldCallout(summary, windowName, helpers)}${rows ? `<div class="card flush"><ul class="insights-problems">${rows}</ul></div>` : ''}<p class="meta insights-footnote">${escape(called)}</p>`, helpers);
 }
 
 /** The onboarding clocks for an administrator, from `GET /api/onboarding/clocks`: nothing until a Tenant started onboarding on the screen. */
@@ -451,7 +462,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   if (!data && view.error) return page('insights', problemMarkup(view.error, 'Insights', helpers));
   if (!data) return page('insights', insightsSkeleton(windowName, switcher, helpers));
   const stale = view.error ? staleNotice(view, helpers) : '';
-  if (!data.teams.length) return page('insights', demoNote(data.demo), stale, `<div class="card">${empty({ glyph: 'lock', title: 'No Teams are visible to your account', body: '<p>Ask an administrator to check your Team access in Unfold and in Ploeg.</p>', compact: false }, helpers)}</div>`);
+  if (!data.teams.length) return page('insights', demoNote(data.demo), stale, `<div class="card">${empty({ glyph: 'lock', title: 'No Teams are visible to your account', body: `<p>Ask ${escape(administrator())} to check your Team access in Unfold and in Ploeg.</p>`, compact: false }, helpers)}</div>`);
   const { runs, workItems: items, spend } = data.totals;
   const settledTile = data.demo
     ? tile({ label: 'Settled spend', value: 'No model calls', detail: 'Demo', glyph: 'coins', text: true }, helpers)

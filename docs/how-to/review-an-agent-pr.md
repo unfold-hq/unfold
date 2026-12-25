@@ -23,6 +23,7 @@ The Shift's close reason tells you why it stopped ([reviewloop.go](../../apps/pl
 | `review_approved` | An agent reviewer returned an explicit approval. This is not a human review. |
 | `plan_exhausted` | Every planned Round ran and no fix loop was configured, or the last reviewer gave no verdict. |
 | `review_failed` | No agent reviewed the pull request. A reviewer Run failed, was retried under the writer's attempt budgets, and failed every time ([failedreader.go](../../apps/ploeg/pkg/shiftengine/failedreader.go), [ADR-0043](../../apps/ploeg/docs/adrs/0043-a-failed-reading-run-is-retried-and-a-missing-review-closes-review-failed.md)). Review it yourself. |
+| `request_for_changes_withdrawn` | A person asked for changes and then approved before an agent started on them, so no agent changed the code. The pull request waits for a merge again. |
 | `fix_round_cap_reached` | The reviewer still requested changes when `maxFixRounds` ran out. |
 | `budget_exhausted_before_fix_round` | The Shift pool could not pay for another fix round. |
 | `budget exhausted: pool …, spent …, reserved …` | The Shift pool could not pay for the next planned Round. |
@@ -30,7 +31,7 @@ The Shift's close reason tells you why it stopped ([reviewloop.go](../../apps/pl
 | `credential_leak` | A Run leaked one of its credentials. Ploeg never retries it and tries to close the pull request. Rotate the credential and read the pushed commits first ([credentialleak.go](../../apps/ploeg/pkg/shiftengine/credentialleak.go), [ADR-0105](../../apps/ploeg/docs/adrs/0105-a-credential-leak-parks-the-work-item-and-closes-its-pull-request.md)). |
 | `shared_budget_spent` | A LiteLLM budget wider than the Run's own key is spent. Raise or reset it in LiteLLM, then restart the Work Item ([budgetspent.go](../../apps/ploeg/pkg/shiftengine/budgetspent.go), [ADR-0111](../../apps/ploeg/docs/adrs/0111-a-spent-litellm-budget-wider-than-the-runs-key-parks-the-work-item.md)). |
 
-A Shift that closes with `review_approved`, `plan_exhausted` or `review_failed` after a writer opened or updated the pull request settles the Work Item as `awaiting_review`. A `plan_exhausted` or `review_failed` close whose last review after that writer asked for changes settles as `needs_human` instead. Every other close reason, and a `stuck` Run, settles it as `needs_human` ([engine.go](../../apps/ploeg/pkg/shiftengine/engine.go)). No agent merges. The ticket stays open until you merge or close the pull request; see [After you merge or close](#after-you-merge-or-close).
+A Shift that closes with `review_approved`, `plan_exhausted` or `review_failed` after a writer opened or updated the pull request settles the Work Item as `awaiting_review`. A `plan_exhausted` or `review_failed` close whose last review after that writer asked for changes settles as `needs_human` instead. `request_for_changes_withdrawn` always settles as `awaiting_review`. Every other close reason, and a `stuck` Run, settles it as `needs_human` ([engine.go](../../apps/ploeg/pkg/shiftengine/engine.go)). No agent merges. The ticket stays open until you merge or close the pull request; see [After you merge or close](#after-you-merge-or-close).
 
 ## Find what waits for you
 

@@ -1,4 +1,4 @@
-import { compactDuration, count, money, plural } from './format.js';
+import { compactDuration, count, listed, money, plural } from './format.js';
 
 const link = (href, text) => `<a href="${href}">${text}</a>`;
 
@@ -15,21 +15,28 @@ function paceSentence({ workItems, agentSeconds, personSeconds }) {
   return `${typical} <strong>${compactDuration(agentSeconds)}</strong> on ${workItems === 1 ? 'it' : 'one'}. ${waited}`;
 }
 
-function waitingSentence({ awaitingReview, needsHuman }) {
+function workingSentence({ leased, queued }) {
+  const turns = queued ? link('#work?lane=queued', `${plural(queued, 'waits its', 'wait their')} turn`) : '';
+  if (!leased) return turns ? `${turns}.` : '';
+  return `${link('#work?lane=leased', `Agents are working on ${plural(leased, 'piece')} of work`)} now${turns ? ` and ${turns}` : ''}.`;
+}
+
+function waitingSentence({ awaitingReview, needsHuman, stale }) {
   const waits = [
     awaitingReview ? link('#work?lane=awaiting_review', `${plural(awaitingReview, 'waits', 'wait')} for a review`) : '',
     needsHuman ? link('#work?lane=needs_human', `${plural(needsHuman, 'waits', 'wait')} for an answer or a decision`) : '',
+    stale ? link('#work?lane=stale', `${count(stale)} stopped after failing again and again`) : '',
   ].filter(Boolean);
-  return waits.length ? `Right now ${waits.join(' and ')}.` : 'Right now nothing waits for a person.';
+  return waits.length ? `Right now ${listed(waits)}.` : 'Right now nothing waits for a person.';
 }
 
 /**
  * Insights in a few sentences, for someone who pays for the work or plans it and reads no Runs: what was merged and
- * what it cost, how long agents worked on it against how long it waited for a person, and what waits now. `economics`
- * is null while it is read or when it could not be, and then only what waits now is said. It ends with the way to get the
+ * what it cost, how long agents worked on it against how long it waited for a person, what agents work on and what waits now. `economics`
+ * is null while it is read or when it could not be, and then only what happens now is said. It ends with the way to get the
  * past week as a notice, because whoever pays seldom opens this page.
  */
 export function inShort({ economics, workItems, windowName }) {
   const measured = economics ? [mergedSentence(economics, windowName), economics.pace ? paceSentence(economics.pace) : '', economics.truncated ? `Unfold read ${count(economics.scanned)} Work Items and stopped there, so there may be more.` : ''] : [];
-  return `<div class="card insights-short">${[...measured, waitingSentence(workItems)].filter(Boolean).map(sentence => `<p>${sentence}</p>`).join('')}<p class="meta insights-short-week">${link('#settings/notifications', 'Get this every Monday morning')}</p></div>`;
+  return `<div class="card insights-short">${[...measured, workingSentence(workItems), waitingSentence(workItems)].filter(Boolean).map(sentence => `<p>${sentence}</p>`).join('')}<p class="meta insights-short-week">${link('#settings/notifications', 'Get this every Monday morning')}</p></div>`;
 }

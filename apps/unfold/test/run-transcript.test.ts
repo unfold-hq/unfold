@@ -146,3 +146,14 @@ test('the demo runs no agents, so its Runs have no transcript and it says so', a
   }
   await assert.rejects(unfold.runTranscript(admin, '102', '53'), (error: PloegError) => error.status === 404);
 });
+
+test('the system prompt a Harness reports as the first thought is left out, and so is its Reasoning label', () => {
+  const entries = [
+    { seq: 1, at, kind: 'thought', text: 'System Prompt:\nYou are OpenHands agent, a helpful AI assistant.' },
+    { seq: 2, at, kind: 'thought', text: '**Reasoning**:\nThe total leaves out delivery. I read invoice.js first.' },
+    { seq: 3, at, kind: 'message', text: 'System Prompt: this is what the task calls the field, so a message keeps it.' },
+    { seq: 4, at, kind: 'thought', text: 'The page shows the **Reasoning**: label twice.' },
+  ];
+  const page = parseTranscriptPage({ schemaVersion: '1.0', runId: '7', entries, nextAfter: 4, hasMore: false, truncated: false, complete: true }, '7', 0);
+  assert.deepEqual(page.entries.map(entry => [entry.seq, entry.text]), [[2, 'The total leaves out delivery. I read invoice.js first.'], [3, entries[2]!.text], [4, entries[3]!.text]]);
+});

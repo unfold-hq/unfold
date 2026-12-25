@@ -15,15 +15,16 @@ const found = (problem: string) => ({ problem, reason: 'The same command ran 5 t
 
 async function fixture() {
   let clock = Date.parse(at);
+  let [ploegAway, arrives] = [false, true];
   const store = new Store(':memory:');
   const sent: { to: string; message: NotificationMessage }[] = [];
-  const channel: NotificationChannel = { id: 'desk', label: 'Desk', available: () => true, describe: () => ({}), enable: userId => { notify.store.putTarget(userId, 'desk', userId, {}, at, 1); }, send: async (message, target) => { sent.push({ to: target.userId, message }); return { kind: 'delivered' }; } };
+  const channel: NotificationChannel = { id: 'desk', label: 'Desk', available: () => true, describe: () => ({}), enable: userId => { notify.store.putTarget(userId, 'desk', userId, {}, at, 1); }, send: async (message, target) => { if (!arrives) return { kind: 'failed', reason: 'refused' }; sent.push({ to: target.userId, message }); return { kind: 'delivered' }; } };
   const events: PloegEvent[] = [];
   const notify = new Notifications(store, {
     baseUrl: 'https://unfold.example.org', clock: () => clock, channels: [channel], enabled: async () => true,
     canRead: (user, team) => user.role === 'admin' || team === 'bronze',
     handedOffBy: () => ['ann'],
-    ploeg: { latestEvents: async () => ({ lastCursor: '0' }), followEvents: async after => ({ events: events.filter(event => Number(event.id) > Number(after)), lastCursor: events.at(-1)?.id ?? after, more: false }), workItemFacts: async () => ({ workItem: { title: 'Describe the retry rule', team: 'bronze', target: null, provider: 'clickup', externalId: '86c0abc12', url: '' }, shifts: [] }) as never },
+    ploeg: { latestEvents: async () => ({ lastCursor: '0' }), followEvents: async after => ({ events: events.filter(event => Number(event.id) > Number(after)), lastCursor: events.at(-1)?.id ?? after, more: false }), workItemFacts: async () => { if (ploegAway) throw new Error('Ploeg is away'); return ({ workItem: { title: 'Describe the retry rule', team: 'bronze', target: null, provider: 'clickup', externalId: '86c0abc12', url: '' }, shifts: [] }) as never; } },
   });
   const join = async (id: string, triggers: string[], handedOff = true, quietHours: object | null = null) => {
     const user: User = { id, name: id, role: 'operator' };
@@ -34,7 +35,7 @@ async function fixture() {
   const corrections = new CorrectionStore(store);
   const parks = (moment: string) => { events.push({ id: String(events.length + 1), at: moment, actor: 'ploeg', action: 'work_item.needs_human', workItemId: '42', team: 'bronze', detail: {} }); };
   await notify.tick();
-  return { notify, alerts, corrections, parks, sent, join, until: (moment: string) => { clock = Date.parse(moment); } };
+  return { notify, alerts, corrections, parks, sent, join, until: (moment: string) => { clock = Date.parse(moment); }, ploegIsAway: (away: boolean) => { ploegAway = away; }, noticesArrive: (arrive: boolean) => { arrives = arrive; } };
 }
 
 test('who handed the work off hears that the agent goes off course, and so does who chose it, each once', async () => {
@@ -94,6 +95,44 @@ test('after quiet hours a person hears only of the agents that are still off cou
   f.until('2026-12-20T10:01:00.000Z');
   await f.notify.tick();
   assert.deepEqual(f.sent.map(({ message }) => message.tag), ['off_course-8']);
+});
+
+test('a notice waits for a Ploeg that is away, and is still sent once', async () => {
+  const f = await fixture();
+  await f.join('bob', ['off_course']);
+  await f.notify.tick();
+  f.alerts.raise(run('7'), found('repeat'), at);
+  f.ploegIsAway(true);
+  await f.notify.tick();
+  await f.notify.tick();
+  assert.equal(f.sent.length, 0);
+  f.alerts.raise(run('8'), found('churn'), at);
+  f.ploegIsAway(false);
+  await f.notify.tick();
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(({ message }) => message.tag), ['off_course-7', 'off_course-8']);
+});
+
+test('who was told is counted per Run: a notice in quiet hours waits, and one that never arrives told nobody', async () => {
+  const f = await fixture();
+  const told = () => f.notify.store.toldOffCourse(at);
+  f.alerts.raise(run('6'), found('repeat'), at);
+  await f.notify.tick();
+  assert.deepEqual([...told()], [], 'nobody asked for it');
+  await f.join('ann', []);
+  await f.join('bob', ['off_course']);
+  await f.join('cat', ['off_course'], true, { start: '09:00', end: '10:00', timeZone: 'UTC' });
+  f.alerts.raise(run('7'), found('repeat'), at);
+  await f.notify.tick();
+  f.alerts.raise(run('7'), found('tripwire'), at);
+  await f.notify.tick();
+  assert.deepEqual([...told()], [['7', { now: 2, later: 1, missed: 0 }]]);
+  f.noticesArrive(false);
+  f.alerts.raise(run('8', 'silver'), found('repeat'), at);
+  f.alerts.raise(run('9'), found('repeat'), at);
+  await f.notify.tick();
+  assert.deepEqual(told().get('9'), { now: 0, later: 1, missed: 2 });
+  assert.deepEqual([...f.notify.store.toldOffCourse('2026-12-20T09:12:00.000Z')], []);
 });
 
 const correction = { workItemId: '42', team: 'bronze', shiftId: '3', runId: '7', userId: 'ann', note: 'Leave the login page alone', requestedAt: at };

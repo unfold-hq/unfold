@@ -133,6 +133,7 @@ const copy = {
     chip: 'Agent is stuck',
     sentence: 'An agent reported that it cannot finish without a person.',
     fix: 'Read the stuck reason on that Run. Usually the ticket needs clarifying or splitting.',
+    fixWithoutTicket: 'Open it to read what stopped it and to try again.',
   },
   plan_removed: {
     chip: 'Team plan removed',
@@ -340,14 +341,15 @@ export function reasonGlyph(reason) {
 
 function build(code, item, text = '', demo = false) {
   const entry = copy[code === 'unknown' && text ? 'recorded' : code];
+  const fix = !heldByTracker(item) && entry.fixWithoutTicket || entry.fix;
   const requeue = sessionCodes.has(code) || answeredHere.has(code) ? '' : `Then assign the task to the Team again in ${trackerOf(item.provider)}.`;
   return {
     code,
     chip: code === 'unrecognised' ? `Unrecognised: ${text}` : entry.chip,
     sentence: sentenceFor(code, text, item, demo),
-    fix: entry.fix,
+    fix,
     requeue,
-    action: requeue && heldByTracker(item) ? `${entry.fix} ${requeue}` : entry.fix,
+    action: requeue && heldByTracker(item) ? `${fix} ${requeue}` : fix,
     trackerUrl: typeof item.url === 'string' ? item.url : '',
     tone: code.startsWith('stale_') ? 'severe' : 'attention',
     glyph: reasonGlyphs[code] || 'alert',

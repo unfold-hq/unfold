@@ -765,7 +765,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  reports: { type: array, items: { type: object }, description: 'With `route`, the page a report is about, and `screenshot`, whether Unfold still holds its marked-up picture.' }
+                  reports: { type: array, items: { type: object }, description: 'With `route`, the page a report is about, `screenshot`, whether Unfold still holds its marked-up picture, and `reopens`, whether a reply with `reopen` opens its closed issue again. In `comments`, `mine` marks what the person wrote themselves.' }
                   updates: { type: integer }
                   desk:
                     type: object
@@ -929,7 +929,7 @@ paths:
       tags: [Workbench]
       operationId: replyToReport
       summary: 'Reply on the person''s own report'
-      description: 'Goes on the issue in the tracker, or to the administrators when no tracker holds the report; a closed report opens again. 404 for someone else''s or an unknown report, 409 while it is being filed, 429 after 20 replies an hour.'
+      description: 'Goes on the issue in the tracker, or to the administrators when no tracker holds the report, which opens a closed one again. 404 for someone else''s or an unknown report, 409 while it is being filed, 429 after 20 replies an hour.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -943,6 +943,7 @@ paths:
               required: [text]
               properties:
                 text: { type: string, maxLength: 4000 }
+                reopen: { type: boolean, default: false, description: 'Opens a closed issue again after the reply, on Forgejo and GitHub. When the tracker refuses, the reply stands and `closed` stays true.' }
       responses:
         '201':
           description: 'The report.'
@@ -3718,7 +3719,7 @@ paths:
       tags: [Workbench]
       operationId: listActionRecords
       summary: 'Action Records, newest first'
-      description: 'A person sees only their own; an administrator sees everyone''s and may filter by `userId`. 400 `outcome` for another outcome.'
+      description: 'A person sees only their own; an administrator sees everyone''s and may filter by `userId`. `from` and `to` choose a period, both included. `target` is `{kind, id}`, with `name` for a person or a project. 400 `outcome` for another outcome, 400 `period` for anything but ISO times in order.'
       x-unfold-role: viewer
       parameters:
         - { name: workItemId, in: query, required: false, schema: { type: string, maxLength: 40 } }
@@ -3726,6 +3727,8 @@ paths:
         - { name: outcome, in: query, required: false, schema: { type: string, enum: [done, refused, failed] } }
         - { name: channel, in: query, required: false, schema: { type: string, maxLength: 200 } }
         - { name: userId, in: query, required: false, schema: { type: string } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
         - { name: before, in: query, required: false, schema: { type: integer, minimum: 1 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
@@ -4856,7 +4859,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, window, since, until, alerts, runs, right, fine, unanswered, unnoticed, problems, truncated}`'
+          description: '`{demo, window, since, until, alerts, runs, right, fine, unanswered, unnoticed, untold, untoldSince, problems, truncated}`'
           content:
             application/json:
               schema:
@@ -4872,6 +4875,8 @@ paths:
                   fine: { type: integer }
                   unanswered: { type: integer }
                   unnoticed: { type: integer }
+                  untold: { type: integer }
+                  untoldSince: { type: string }
                   problems:
                     type: array
                     items:
@@ -5022,6 +5027,26 @@ paths:
         '501': { $ref: '#/components/responses/NotImplemented' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/find:
+    get:
+      tags: [Ploeg]
+      operationId: findWorkItemsByTask
+      summary: 'Work Items made from one tracker task'
+      description: 'Finds the Work Items Ploeg made from the tracker task a link, key or native id names, in the Teams the caller may see, newest first.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: reference, in: query, required: true, description: 'The link, key or native id of a tracker task.', schema: { type: string, minLength: 1, maxLength: 500 } }
+      responses:
+        '200':
+          description: '`{demo, items}`'
+          content:
+            application/json:
+              schema: { type: object, properties: { demo: { type: boolean }, items: { type: array, items: { type: object } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/proposed:
     get:
       tags: [Ploeg]
@@ -5079,6 +5104,7 @@ paths:
                         role: { type: string }
                         round: { type: integer }
                         share: { type: [integer, 'null'] }
+                        told: { type: [object, 'null'], properties: { now: { type: integer }, later: { type: integer }, missed: { type: integer } } }
                         problems: { type: array, items: { type: object } }
                   runningTruncated: { type: boolean }
                   recentTruncated: { type: boolean }
@@ -7332,6 +7358,7 @@ paths:
                         trend: { type: string }
                         average: { type: [integer, 'null'] }
                         judgedSeconds: { type: integer }
+                        ownWorkFrom: { type: [string, 'null'] }
                         lowest: { type: [object, 'null'] }
                         lanes: { type: array, items: { type: object } }
                         points: { type: array, items: { type: object } }

@@ -10,10 +10,18 @@ test('an action is named by its route with identifiers replaced, and knows what 
   assert.equal(isAction('POST', '/api/ploeg/work-items/106/approve'), true);
   assert.equal(isAction('GET', '/api/ploeg/work-items/106'), false);
   for (const path of ['/api/login', '/api/auth/editor', '/api/insight/events', '/api/ofrep/v1/evaluate/flags']) assert.equal(isAction('POST', path), false, path);
-  assert.deepEqual(describeAction('POST', '/api/ploeg/work-items/106/approve'), { action: 'POST /api/ploeg/work-items/:id/approve', target: { kind: 'work-item', id: '106' } });
-  assert.deepEqual(describeAction('POST', '/api/sessions/3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/messages'), { action: 'POST /api/sessions/:id/messages', target: { kind: 'session', id: '3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d' } });
-  assert.deepEqual(describeAction('POST', '/api/task-sources/board/tasks/1897/handoff'), { action: 'POST /api/task-sources/board/tasks/:id/handoff', target: { kind: 'task', id: 'board:1897' } });
-  assert.deepEqual(describeAction('POST', '/api/status/notes'), { action: 'POST /api/status/notes', target: null });
+  assert.deepEqual(describeAction('POST', '/api/ploeg/work-items/106/approve'), { action: 'POST /api/ploeg/work-items/:id/approve', target: { kind: 'work-item', id: '106' }, alsoNamed: [] });
+  assert.deepEqual(describeAction('POST', '/api/sessions/3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/messages'), { action: 'POST /api/sessions/:id/messages', target: { kind: 'session', id: '3b1f2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d' }, alsoNamed: [] });
+  assert.deepEqual(describeAction('POST', '/api/task-sources/board/tasks/1897/handoff'), { action: 'POST /api/task-sources/board/tasks/:id/handoff', target: { kind: 'task', id: 'board:1897' }, alsoNamed: [] });
+  const about = (method: string, path: string) => { const { action, target, alsoNamed } = describeAction(method, path); return [action, target && `${target.kind} ${target.id}`, alsoNamed]; };
+  assert.deepEqual(about('PUT', '/api/admin/people/oidc-4fd3e5ee896bfb2645002eef36058ccb/access'), ['PUT /api/admin/people/:id/access', 'person oidc-4fd3e5ee896bfb2645002eef36058ccb', []], 'whose access changed');
+  assert.deepEqual(about('DELETE', '/api/client-projects/cp-0123456789ab/repositories/shop-storefront-website'), ['DELETE /api/client-projects/:id/repositories/:id', 'project cp-0123456789ab', ['shop-storefront-website']], 'the project and the repository that left it');
+  assert.deepEqual(about('DELETE', '/api/onboarding/gitlab/targets/shop'), ['DELETE /api/onboarding/gitlab/targets/:id', 'repository shop', []], 'a short name reads as the same action as a long one');
+  assert.deepEqual(about('POST', '/api/client-projects/setup'), ['POST /api/client-projects/setup', null, []]);
+  assert.deepEqual(about('PUT', '/api/admin/flags/new-board/override'), ['PUT /api/admin/flags/:id/override', 'flag new-board', []]);
+  assert.deepEqual(about('PUT', '/api/admin/flag-segments/early%20birds'), ['PUT /api/admin/flag-segments/:id', 'segment early birds', []]);
+  assert.deepEqual(about('POST', '/api/editor-requests/ABCDEFGHIJKLMNOPQRSTUVWX/approve'), ['POST /api/editor-requests/:id/approve', null, []], 'the code of a sign-in is not kept');
+  assert.deepEqual(describeAction('POST', '/api/status/notes'), { action: 'POST /api/status/notes', target: null, alsoNamed: [] });
 });
 
 test('recorded inputs drop secrets and clip long text, and channel and confirmation are bounded', () => {
@@ -136,4 +144,41 @@ test('actions filter by outcome and channel, and the filters list people for an 
   const own = (await request(server.url, `/api/actions/filters?userId=${adminUser.id}`, reader)).body;
   assert.deepEqual(own.people.map((person: { userId: string; count: number }) => [person.userId, person.count]), [['reader', 1]], 'a person sees only themselves, whoever they ask for');
   assert.equal((await request(server.url, '/api/actions/filters', { method: 'POST', body: {}, ...admin })).status, 405);
+});
+
+test('actions of one period are listed from its first to its last moment, page by page', async t => {
+  const server = await application('live'); t.after(() => server.close());
+  const admin = await login(server.url);
+  const adminId = server.app.store.getUserByName('admin')!.id;
+  const record = { userId: adminId, userName: 'admin', role: 'admin', channel: 'browser', action: 'POST /api/ploeg/work-items/:id/approve', method: 'POST', target: { kind: 'work-item' as const, id: '7' }, inputs: {}, confirmation: null, status: 200, outcome: 'done' as const };
+  for (const at of ['2026-05-31T23:59:59.999Z', '2026-06-01T00:00:00.000Z', '2026-06-15T12:00:00.000Z', '2026-06-30T23:59:59.999Z', '2026-07-01T00:00:00.000Z']) server.app.store.recordAction({ ...record, at });
+  const times = async (query: string) => (await request(server.url, `/api/actions?${query}`, admin)).body.actions.map((entry: { at: string }) => entry.at);
+  assert.deepEqual(await times('from=2026-06-01T00:00:00Z&to=2026-06-30T23:59:59.999Z'), ['2026-06-30T23:59:59.999Z', '2026-06-15T12:00:00.000Z', '2026-06-01T00:00:00.000Z'], 'a month holds its first and its last moment');
+  assert.deepEqual(await times('from=2026-06-01T02:00:00%2B02:00&to=2026-06-01T02:00:00%2B02:00'), ['2026-06-01T00:00:00.000Z'], 'a time in another zone means the same moment');
+  const firstPage = (await request(server.url, '/api/actions?from=2026-06-01T00:00:00Z&to=2026-06-30T23:59:59.999Z&limit=2', admin)).body;
+  assert.deepEqual((await times(`from=2026-06-01T00:00:00Z&to=2026-06-30T23:59:59.999Z&limit=2&before=${firstPage.nextBefore}`)), ['2026-06-01T00:00:00.000Z'], 'the next page stays inside the period');
+  for (const query of ['from=june', 'to=2026-06-30', 'from=2026-07-01T00:00:00Z&to=2026-06-01T00:00:00Z']) assert.equal((await request(server.url, `/api/actions?${query}`, admin)).body.error.code, 'period', query);
+});
+
+test('an action names the person or project it was about, also after the project is gone, and never one the reader may not see', async t => {
+  const server = await application('live'); t.after(() => server.close());
+  const admin = await login(server.url);
+  const password = randomBytes(24).toString('hex');
+  const { hashPassword } = await import('../src/auth.ts');
+  server.app.store.addUser({ id: 'u-sam', name: 'sam', role: 'operator', passwordHash: hashPassword(password) });
+  const sam = await login(server.url, 'sam', password);
+  assert.equal((await request(server.url, '/api/admin/people/u-sam/access', { method: 'PUT', body: { on: true }, ...admin })).status, 409, 'sam is already on');
+  const made = await request(server.url, '/api/client-projects', { method: 'POST', body: { name: 'Webshop' }, ...admin });
+  assert.equal(made.status, 201, made.text);
+  const project = made.body.project.id;
+  const about = async (who: typeof admin) => (await request(server.url, '/api/actions', who)).body.actions.map((record: { action: string; target: { kind: string; id: string; name?: string } | null }) => [record.action, record.target?.kind, record.target?.name]);
+  assert.deepEqual((await about(admin))[0], ['POST /api/client-projects', 'project', 'Webshop'], 'what an action made is what it was about');
+  assert.equal((await request(server.url, `/api/client-projects/${project}`, { method: 'PATCH', body: { goal: 'Sell more' }, ...admin })).status, 200);
+  assert.deepEqual((await about(admin))[0], ['PATCH /api/client-projects/:id', 'project', 'Webshop']);
+  assert.equal((await request(server.url, `/api/client-projects/${project}`, { method: 'DELETE', ...admin })).status, 200);
+  const afterwards = await about(admin);
+  assert.deepEqual(afterwards[0], ['DELETE /api/client-projects/:id', 'project', 'Webshop'], 'a removed project keeps its name');
+  assert.deepEqual(afterwards.at(-1), ['PUT /api/admin/people/:id/access', 'person', 'sam']);
+  assert.equal((await request(server.url, '/api/admin/people/admin/access', { method: 'PUT', body: { on: false }, ...sam })).status, 403);
+  assert.deepEqual(await about(sam), [['PUT /api/admin/people/:id/access', 'person', undefined]]);
 });

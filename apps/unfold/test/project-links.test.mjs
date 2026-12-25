@@ -103,9 +103,9 @@ test('Now names the one thing left in a project the person set going, and nothin
   const unfinished = (linked, extra) => ({ project: project(extra), mayEdit: true, started: 0, links: links(linked) });
   const card = (...projects) => unfinishedCard({ projects }, { mayStart: true });
   const waiting = card(unfinished({ lists: [list('waiting')] }));
-  assert.match(waiting, /Your project is not ready yet[\s\S]*Start taking tasks from Sprint 12[\s\S]*Web shop[\s\S]*href="#projects\/cp-0123456789ab"/);
+  assert.match(waiting, /Continue with your project[\s\S]*Start taking tasks from Sprint 12[\s\S]*Web shop[\s\S]*href="#projects\/cp-0123456789ab"/);
   assert.match(waiting, /aria-label="Continue with Web shop: Start taking tasks from Sprint 12"/);
-  assert.match(card(unfinished({ repositories: [repository('needs_guide')] }), unfinished({}, { name: 'Docs' })), /Your projects are not ready yet[\s\S]*Get acme\/shop ready for agents[\s\S]*Start the first work[\s\S]*Docs/);
+  assert.match(card(unfinished({ repositories: [repository('needs_guide')] }), unfinished({}, { name: 'Docs' })), /Continue with your projects[\s\S]*Get acme\/shop ready for agents[\s\S]*Start the first work[\s\S]*Docs/);
   for (const state of ['preparing', 'review', 'stopped']) assert.equal(card(unfinished({ repositories: [repository(state, { workItemId: '41', pullRequestUrl: 'https://git.example.test/pulls/4' })] })), '', state);
   assert.equal(card(unfinished({ unread: true })), '');
   assert.equal(card(unfinished({ repositories: [repository('not_ready', { reason: 'No AGENTS.md' })] })), '', 'checking again is nothing to come back for');

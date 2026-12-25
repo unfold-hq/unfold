@@ -17,6 +17,7 @@ import { sortOut, snoozeKey } from './core/snoozes.js';
 import { onePerPullRequest } from './core/pull-request-rows.js';
 import { answeredAlerts, bearingFact, offCourseRuns } from './core/off-course.js';
 import { urgentChip, urgentFirst } from './core/urgency.js';
+import { administrator } from './core/administrators.js';
 
 /** How long the Now page must be out of sight before the digest starts a new "since" period. */
 export const awayAfter = 30 * 60 * 1000;
@@ -845,7 +846,7 @@ function statsMarkup(view) {
 function failureMarkup(error) {
   const code = error?.code || '';
   if (code === 'ploeg_unconfigured') return ploegUnconfigured();
-  if (code === 'ploeg_scope') return emptyState({ icon: 'lock', title: 'Your account has no Ploeg Teams', body: 'Ask an administrator to give your account access to a Team. Its work shows up here as soon as they do.' });
+  if (code === 'ploeg_scope') return emptyState({ icon: 'lock', title: 'Your account has no Ploeg Teams', body: `Ask ${escape(administrator())} to give your account access to a Team. Its work shows up here as soon as they do.` });
   const actions = `${retryButton('page')}${button({ id: 'now-environment', label: 'Check Environment', size: 'sm', variant: 'ghost', href: '#settings/environment' })}`;
   return emptyState({ icon: 'x-circle', tone: 'danger', title: ploegStatusFrom(null, error) === 'credential' ? 'Ploeg refuses Unfold' : 'Could not reach Ploeg', body: `${escape(error?.message || 'Ploeg did not answer.')} Nothing was started or changed.`, actions });
 }

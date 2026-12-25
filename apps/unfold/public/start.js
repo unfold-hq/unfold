@@ -4,6 +4,7 @@ import { count as formatCount, money, namedDate, plural } from './core/format.js
 import { badge, button, callout, count, demoNote, emptyState, errorCodeNote, kbd, listRow, skeleton } from './core/ui.js';
 import { openTaskLabel, trackerOf, trackerOr } from './core/trackers.js';
 import { spendCapLine, spendCapShort } from './core/spend-cap.js';
+import { anAdministrator } from './core/administrators.js';
 
 /** How many agent pull requests may wait for your review before the Start lane says to decide first. */
 export const reviewRoom = 4;
@@ -292,8 +293,8 @@ const unreadable = new Set(['unknown_connection', 'permission_required']);
 export function startCard({ queue, sources, error = '', errorCode = '', room, singleKeys = false, demo = false, board = '', all = false, include = false, manage = false }) {
   const names = new Map(sources.map(source => [source.id, source.name]));
   let body;
-  if (!sources.length) body = emptyState({ icon: 'tasks', compact: true, title: 'No task connection hands work to Ploeg', body: 'An administrator adds a List to a project. Its open tasks show up here to hand off.', actions: manage ? button({ label: 'Open Projects', icon: 'arrow', size: 'sm', href: '#projects', id: 'start-projects' }) : '' });
-  else if (error && !queue && unreadable.has(errorCode)) body = emptyState({ icon: 'tasks', compact: true, title: 'Your open tasks are not shown here yet', body: `Ploeg starts work from this List, but does not let Unfold read it. Assign a task to its Team in ${escape(trackerNames(sources))} and it starts. ${manage ? 'To show the List here, whoever installed Ploeg adds its connection to readTrackers on Unfold’s consumer.' : 'An administrator can turn this on.'}` });
+  if (!sources.length) body = emptyState({ icon: 'tasks', compact: true, title: 'No task connection hands work to Ploeg', body: `${escape(anAdministrator())} adds a List to a project. Its open tasks show up here to hand off.`, actions: manage ? button({ label: 'Open Projects', icon: 'arrow', size: 'sm', href: '#projects', id: 'start-projects' }) : '' });
+  else if (error && !queue && unreadable.has(errorCode)) body = emptyState({ icon: 'tasks', compact: true, title: 'Your open tasks are not shown here yet', body: `Ploeg starts work from this List, but does not let Unfold read it. Assign a task to its Team in ${escape(trackerNames(sources))} and it starts. ${manage ? 'To show the List here, whoever installed Ploeg adds its connection to readTrackers on Unfold’s consumer.' : `${escape(anAdministrator())} can turn this on.`}` });
   else if (error && !queue) body = emptyState({ icon: 'x-circle', compact: true, tone: 'danger', title: 'Could not list your tasks', body: `${escape(error)}${errorCodeNote(errorCode)}`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'start-reload', id: 'start-reload' }) });
   else if (!queue) body = skeleton({ rows: 3 });
   else if (!queue.length) body = emptyState({ icon: 'check-circle', compact: true, title: 'Nothing left to start', body: `Every open task is with Ploeg already. Make more work Ready in ${escape(trackerNames(sources))}.`, actions: button({ label: 'Open Tasks', size: 'sm', variant: 'ghost', href: '#tasks', id: 'start-tasks' }) });

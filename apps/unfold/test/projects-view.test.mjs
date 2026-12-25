@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectBody, projectDetail, projectFacts, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectTeams, projectValues, targetFacts } from '../public/core/projects.js';
 import { chosenProject, chosenWhere, requestFor, startBody, startWorkFacts, startWorkMarkup } from '../public/core/start-work.js';
-import { actionPhrase } from '../public/action-log.js';
+import { actionPhrase } from '../public/controls/action-phrases.js';
 
 const repositories = [{ key: 'orders', owner: 'example', repo: 'order-service', readiness: 'ready' }, { key: 'shop', owner: 'example', repo: 'webshop', readiness: 'blocked' }];
 const file = fields => ({ id: 'pf-0123456789ab', name: 'terms.md', bytes: 1200, addedBy: 'Sam', addedAt: '2026-12-24T10:00:00Z', ...fields });
@@ -24,6 +24,15 @@ test('a row says what the project sets and leaves out what it does not', () => {
   assert.deepEqual([target, team, files], ['example/order-service', 'Team delivery', '1 file']);
   assert.match(budget, /^at most .*5[.,]00 for one attempt$/);
   assert.equal(projectFacts(project({ targets: ['orders', 'shop'] }), repositories)[0], '2 repositories');
+});
+
+test('a row says when agents cannot work in the project yet, and only when Ploeg says so', () => {
+  const ready = [{ key: 'orders', owner: 'example', repo: 'order-service', readiness: 'ready' }, { key: 'shop', owner: 'example', repo: 'webshop', readiness: 'not_ready' }, { key: 'docs', owner: 'example', repo: 'docs', readiness: 'unknown' }];
+  const said = (targets, known = ready) => /class="badge[^>]*>([\s\S]*?)<\/a>/.exec(projectList({ tenants: [{ tenant: 'default', mayEdit: true, projects: [project({ targets })] }], repositories: known }))?.[1].replace(/<[^>]*>/g, '') ?? '';
+  assert.equal(said(['shop']), 'Not ready for agents yet');
+  assert.equal(said(['orders', 'shop', 'docs']), '1 of 3 repositories not ready yet');
+  for (const quiet of [['orders'], ['docs'], ['gone'], []]) assert.equal(said(quiet), '', String(quiet));
+  assert.equal(said(['shop'], null), '', 'an unread list warns nobody');
 });
 
 test('the list explains itself while it is empty, and offers a new project only to who may make one', () => {

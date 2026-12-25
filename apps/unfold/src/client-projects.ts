@@ -162,6 +162,12 @@ export class ProjectDesk {
     return project;
   }
 
+  /** The name of a project, or undefined when it is gone or the person may not read it. */
+  nameFor(user: User, id: string): string | undefined {
+    const project = this.projects.project(id);
+    return project && this.reach.reachedTenants(user).includes(project.tenant) ? project.name : undefined;
+  }
+
   /** A project the person may read, as Unfold stores it. */
   held(user: User, id: string): ClientProject { return this.found(user, id); }
 

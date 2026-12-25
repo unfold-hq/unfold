@@ -6,8 +6,9 @@ export const nl: Dictionary = {
     heroAccent: 'Jij beslist.',
     heroIntro:
       'Van Work Item naar pull request, met AI-agents, expliciete budgetten en bewijs dat je kunt inspecteren. Jij beslist wat wordt gemerged.',
+    practice: 'Probeer het zelf',
+    practiceNote: 'Eén minuut, zonder account, in het Engels.',
     explore: 'Verken een Shift',
-    source: 'Bekijk de broncode',
     category: 'Zelf gehoste agentorkestratie',
     assemblyCaption: 'Eén Work Item. Ontvouwen tot bewijs.',
     unfoldAgain: 'Opnieuw ontvouwen',
