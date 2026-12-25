@@ -134,8 +134,23 @@ const forgeSilentSummary = /^could not clone the repository, because the forge d
 const forgeClosedSummary = /^could not (?:(?:mint|record) a (?:push|read) credential|check target readiness)\b/;
 const forgeDisconnectedSummary = /^could not check target readiness: the connection \S+ no longer gets into\b/;
 const certificateWords = /\bfailed to verify certificate\b|\bSSL certificate problem\b/;
+const modelFault = (label, owner, next) => Object.freeze({ ...failureReasons.infra_llm, label, owner, cause: label, action: `It retries automatically. ${next}`, next, remedy: next });
+const waitsForPerson = fault => Object.freeze({ ...fault, waitsForPerson: true });
+const modelFaults = Object.entries({
+  'the model provider refused the gateway’s credential': waitsForPerson(modelFault('The model provider refused the model gateway’s key', 'the model gateway', 'Put a working key of the provider in the model gateway. The old one was revoked, expired or lost its access.')),
+  'the model provider’s quota or credit is used up': waitsForPerson(modelFault('The credit or quota at the model provider is used up', 'the model provider', 'Add credit or raise the limit at the model provider.')),
+  'the model gateway or provider is rate limiting': modelFault('The model provider allows no more calls right now', 'the model provider', 'If it keeps happening, ask the provider for a higher limit or let fewer agents work at once.'),
+  'the model provider is unavailable': modelFault('The model provider has an outage', 'the model provider', 'If it keeps happening, look at the provider’s status page.'),
+  'the model gateway timed out': modelFault('The model gave no answer in time', 'the model provider', 'If it keeps happening, look at the provider’s status page and at the gateway’s time limit.'),
+  'the model gateway could not be reached': modelFault('Agents cannot reach the model gateway', 'the model gateway', 'If it keeps happening, check that the gateway runs and that the cluster reaches it.'),
+  'the model gateway broke off its answer': modelFault('The model gateway broke off its answer', 'the model gateway', 'If it keeps happening, check whether the gateway restarts or cuts long answers.'),
+});
+const plainQuotes = text => String(text ?? '').replaceAll('’', "'");
+const modelFaultOf = summary => modelFaults.find(([words]) => plainQuotes(summary).endsWith(`: ${plainQuotes(words)}`))?.[1];
+const modelGone = Object.freeze({ ...failureReasons.agent_error, label: 'The model is not available any more', owner: 'whoever manages the model gateway', action: 'Check that the gateway still offers the Team’s model.', cause: 'The model gateway does not offer the model of this Run', next: 'Check in the model gateway that it still offers the Team’s model, and in Ploeg’s settings that the Team uses one it offers.', retryCaution: 'A new attempt ends the same way until the gateway offers the model or the Team uses another one.' });
+const modelGoneSummary = /: the model is not available to the Run's key$/;
 const harnessOutput = 'What the agent printed';
-const keyBudgetWords = /Budget has been exceeded!?\s*Key=|ExceededBudget:\s*Key\b/;
+const keyBudgetWords = /Budget has been exceeded!?\s*Key=|ExceededBudget:\s*Key\b|last model call failed: (?:a LiteLLM|the Run's own model) budget is spent$/;
 const sharedBudgetWords = /Budget has been exceeded!?\s*(?:Team|TeamMember|User|End User|Organization|Project|Tag|Model access group)=|ExceededBudget:\s*(?:Team|User|End User|Organization|Project|Tag)=/i;
 const spentAmounts = /(?:Current cost|Spend)[:=]\s*(\d+(?:\.\d+)?)[\s\S]*?(?:Max budget|Budget)[:=]\s*(\d+(?:\.\d+)?)/;
 
@@ -151,7 +166,7 @@ const sharedSpent = Object.freeze({ ...failureReasons.shared_budget_spent, outpu
 /**
  * The failure meta of a Run, or null when it did not fail. A Run whose summary says an ACP watchdog stopped it reads
  * as an agent that stopped responding, and one whose summary says the system killed it as a killed agent. An `infra_node` Run whose summary names the forge reads as the forge's fault, not
- * the machine's. So does a Run after which Ploeg could not read the forge, also from a Ploeg that gave it no failure reason. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
+ * the machine's, and an `infra_llm` Run reads as what its summary says of the model provider. So does a Run after which Ploeg could not read the forge, also from a Ploeg that gave it no failure reason. An `agent_error` or `budget` Run whose stuck reason carries LiteLLM's spent-budget
  * answer reads as a Run that spent its own allowance (its key's budget) or as a spent shared budget, with `foldOutput`
  * set so the raw harness output stays folded. Every other Run reads as its `failureReason`, whose key it keeps.
  * @param {{ failureReason?: string | null, summary?: string | null }} run
@@ -166,6 +181,8 @@ export function runFailure(run) {
   if (run.failureReason === 'infra_node' && forgeSilentSummary.test(run.summary || '')) return forgeSilent;
   if (run.failureReason === 'infra_node' && forgeDisconnectedSummary.test(run.summary || '')) return forgeDisconnected;
   if (run.failureReason === 'infra_node' && forgeClosedSummary.test(run.summary || '')) return forgeClosed;
+  if (run.failureReason === 'infra_llm') return modelFaultOf(run.summary) ?? failureReasons.infra_llm;
+  if (run.failureReason === 'agent_error' && modelGoneSummary.test(run.summary || '')) return modelGone;
   if (run.failureReason === 'agent_error' || run.failureReason === 'budget') {
     const text = `${run.stuckReason || ''} ${run.summary || ''}`;
     if (keyBudgetWords.test(text)) return allowanceSpent;
