@@ -10027,10 +10027,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [on]
+              required: ['on']
               additionalProperties: false
               properties:
-                on: { type: boolean }
+                'on': { type: boolean }
       responses:
         '200':
           description: '`{person}`'
@@ -11310,7 +11310,7 @@ components:
             editors: { type: integer }
             until: { type: [string, 'null'], format: date-time }
         notices: { type: array, items: { type: string }, description: 'The channels that carry notices to this person now.' }
-        off:
+        'off':
           type: [object, 'null']
           description: 'Since when the account is off and who turned it off; null while it is on.'
           properties:
