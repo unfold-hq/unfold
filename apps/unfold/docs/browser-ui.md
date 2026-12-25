@@ -476,6 +476,15 @@ A person who handed work off does not watch it, so a running agent that goes off
 * **The Work Item page**, classic and one-page, opens with a box that says the same with the measured fact, and with **See what it does** (the Run and its log), **Leave a note**, **Take control** where the person can, and **It is fine**.
 * **It is fine** removes both at once and keeps those problems quiet for the rest of the Run.
 
+### Look here first
+
+A Work Item that waits for a review or a merge says where to look first, on top of its decision box ([ADR 0082](adrs/0082-a-reviewer-is-told-where-to-look-first.md)). [`src/review/look-first.ts`](../src/review/look-first.ts) decides it on the server, `GET /api/ploeg/work-items/:id/look-first` serves it, and [`core/look-first.js`](../public/core/look-first.js) draws it:
+
+* At most three points, the rest behind **1 more thing to look at**. Each has what it is, what to do and up to three files. A file opens its own place in the pull request's changes; a point about an agent opens that Run's log.
+* **The task does not mention it.** marks a change in a place the title and description of the task say nothing about.
+* With nothing to name the part says how many files were looked at and that nothing stands out. While Ploeg does not know the changed files, it says that instead and asks again after a minute.
+* **Before you merge** leaves out an instruction file the points already name.
+
 ### Two tracks
 
 On the one-page Work Item (`work.unified`), when at least one Linked Session is on the Work Item, **Ploeg and people** sits above the Log, Result and Trace views ([`core/work-tracks.js`](../public/core/work-tracks.js), derived by [`core/session-tracks.js`](../public/core/session-tracks.js)). It reads as two tracks of one story on one time axis:

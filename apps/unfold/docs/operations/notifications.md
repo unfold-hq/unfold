@@ -21,7 +21,7 @@ The page shows the four moments that ask something of a person already ticked fo
 | A Work Item needs you | Ploeg records `work_item.needs_human` or `work_item.stale` | Everyone who can read the Team and reaches the Work Item's owner |
 | A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`, or with a question Ploeg asks before the first Run (its reason starts with `premise check:`); or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
 | A running agent goes off course | Unfold's own look at a running Run finds something a person should correct ([off-course alerts](live.md#off-course-alerts)): one notice per Run, and one more when it crosses a tripwire | Readers of the Work Item |
-| A pull request is ready for review | `work_item.awaiting_review` | Readers of the Work Item |
+| A pull request is ready for review, opening with [where to look first](../browser-ui.md#look-here-first) when something stands out | `work_item.awaiting_review` | Readers of the Work Item |
 | A Client Sign-off was recorded | A current Client Sign-off is stored | Readers of the Work Item |
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |
 | Agents stop starting, or a connection breaks | [The platform needs an administrator](#when-the-platform-needs-an-administrator) for three minutes, and again when it works | Administrators only, each for the Teams they see |
@@ -173,7 +173,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 
 | Notice | Opens |
 | --- | --- |
-| A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or the **Before you merge** checklist |
+| A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
 | Agents stop starting, a spend cap, Ploeg, the gateway or the workspaces | `#status` |
 | A connection broke | Its page under Settings › Connections, which reconnects it |

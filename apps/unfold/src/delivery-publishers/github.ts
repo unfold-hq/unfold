@@ -1,7 +1,7 @@
 import { deliveryFailure } from '../trusted-candidate.ts';
 import { aiGeneratedLabel } from '../ai-marking.ts';
 import type { DeliveryPublisher, DeliveryPublisherAdapter, PublisherConfig } from './registry.ts';
-import { ForgeConnection, httpsRepository, publicationMarker, underAddress, type PublicationRecord, type PullRequestEvidence, type PushOutcome } from './shared.ts';
+import { ForgeConnection, changedFileAddress, httpsRepository, publicationMarker, underAddress, type PublicationRecord, type PullRequestEvidence, type PushOutcome } from './shared.ts';
 
 type GitHubPullRequest = { number: number; html_url: string; body: string | null; state: string; user?: { login?: string }; head: { ref: string; sha: string; repo?: { full_name?: string } | null }; base: { ref: string; repo?: { full_name?: string } | null } };
 
@@ -94,5 +94,6 @@ export const githubPublishing: DeliveryPublisherAdapter = {
   },
   acceptsRepository: url => httpsRepository(url),
   accountRequest: (address, token) => ({ url: new URL(address).hostname === 'github.com' ? 'https://api.github.com/user' : underAddress(address, '/api/v3/user'), headers: { authorization: `Bearer ${token}` } }),
+  changedFileUrl: (pullRequestUrl, path) => changedFileAddress(pullRequestUrl, '/files#diff-', 'sha256', path),
   create: (config, options) => new GitHubPublisher(config, options),
 };
