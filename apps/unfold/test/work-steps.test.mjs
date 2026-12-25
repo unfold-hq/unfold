@@ -113,6 +113,14 @@ test('merged work ends on the merge with where it is live, and work without a ch
   assert.equal(nothing.steps.at(-1).note, 'No change to deliver');
 });
 
+test('work that was merged and taken out again ends on Reverted, not on where it was live', () => {
+  const card = { plays: [{ state: 'merged', mergedAt: at(400) }], release: { environment: 'production', source: 'deploy' } };
+  const events = [{ id: '1', action: 'work_item.queued', at: at(0) }, { id: '2', action: 'work_item.awaiting_review', at: at(100) }, { id: '3', action: 'work_item.done', at: at(400) }, { id: '4', action: 'pull_request.reverted', at: at(700) }];
+  const work = workSteps(detail('done', [run(1, 'builder', 1, 100)], { shifts: [shift({ closedAt: at(100) })], events }), card, now(900));
+  assert.deepEqual(brief(work), ['Waiting:done:1', 'Builder:done:99', 'Your review:done:300', 'Merged:done', 'Reverted:done']);
+  assert.doesNotMatch(stepsMarkup(work, now(900)), /Live in/);
+});
+
 test('proposed work waits for a person, and missing times never become a zero', () => {
   assert.deepEqual(brief(workSteps(detail('proposed', [], { shifts: [] }), null, now(0))), ['Your approval:current:60', 'Agents:ahead', 'Your review:ahead', 'Merged:ahead']);
   const bare = workSteps({ item: { id: '7', state: 'withdrawn' }, shifts: [], runs: [], events: [] }, null, now(0));

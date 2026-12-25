@@ -293,6 +293,16 @@ test('a rejected proposal reads as neutral Rejected, never a green Done, while i
   assert.equal(proposal.state, 'done');
 });
 
+test('merged work that was taken out again reads Reverted, until it is merged once more', () => {
+  const item = { state: 'done', provider: 'vikunja', latestShift: { id: '1' }, attempts: 3 };
+  const merged = { id: '5', action: 'work_item.done' };
+  const reverted = { id: '12', action: 'pull_request.reverted' };
+  assert.equal(displayState(item, [reverted, merged]), 'reverted');
+  assert.equal(displayState(item, [{ id: '20', action: 'work_item.done' }, reverted, merged]), 'done');
+  assert.equal(displayState({ ...item, state: 'leased' }, [reverted, merged]), 'leased');
+  assert.equal(workItemState('reverted').label, 'Reverted');
+});
+
 test('a Run cancelled before it started says so, and tiles say the same thing on Now and Insights', () => {
   assert.equal(unreportedOutcome({ startedAt: null, summary: 'cancelled: shift closed (budget exhausted)' }).label, 'Cancelled before it started');
   assert.equal(unreportedOutcome({ startedAt: '2026-09-30T10:00:00Z', summary: 'cancelled: work item withdrawn' }).label, 'Cancelled while it worked');
