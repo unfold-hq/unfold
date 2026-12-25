@@ -9,6 +9,7 @@ import { sessionsNeedingYou } from './core/counts.js';
 import { lockupSvg, markSvg } from './core/brand.js';
 import { avatar } from './core/ui.js';
 import { enabled } from './core/flags.js';
+import { readsReports } from './core/report-follow.js';
 import { contractBanner } from './core/status-signal.js';
 import { unreadReleases } from './views/whats-new.js';
 
@@ -23,6 +24,7 @@ const groups = [
     { id: 'projects', href: '#projects', glyph: 'folder', label: 'Projects' },
     { id: 'work', href: '#work', glyph: 'work', label: 'Work' },
     { id: 'proposed', href: '#proposed', glyph: 'proposed', label: 'Proposed', count: 'proposed', describe: n => `${n} proposed`, tone: 'neutral' },
+    { id: 'reports', href: '#reports', glyph: 'flag', label: 'Reports', count: 'reports', describe: n => `${n} waiting for an answer`, tone: 'attention', shown: readsReports },
     { id: 'take-on', href: '#take-on', glyph: 'check-circle', label: 'Take on' },
     { id: 'tasks', href: '#tasks', glyph: 'tasks', label: 'Tasks' },
     { id: 'teams', href: '#teams', glyph: 'layers', label: 'Teams', when: () => enabled('teams.builder') },
@@ -98,7 +100,7 @@ function hrefOf(item) {
 
 function itemMarkup(item, where) {
   const current = area() === item.id;
-  return `<li><a class="app-nav-item" href="${hrefOf(item)}" aria-label="${escape(item.label)}" data-tip="${escape(item.label)}" ${item.count ? `aria-describedby="${where}-count-${item.id}"` : item.signal ? `aria-describedby="${where}-signal-${item.id}"` : ''} ${current ? 'aria-current="page"' : ''}>${icon(item.glyph)}<span class="app-nav-label" aria-hidden="true">${escape(item.label)}</span>${countMarkup(item, where)}${signalMarkup(item, where)}</a></li>`;
+  return `<li${item.shown ? ` data-nav-shown="${item.id}"${item.shown() ? '' : ' hidden'}` : ''}><a class="app-nav-item" href="${hrefOf(item)}" aria-label="${escape(item.label)}" data-tip="${escape(item.label)}" ${item.count ? `aria-describedby="${where}-count-${item.id}"` : item.signal ? `aria-describedby="${where}-signal-${item.id}"` : ''} ${current ? 'aria-current="page"' : ''}>${icon(item.glyph)}<span class="app-nav-label" aria-hidden="true">${escape(item.label)}</span>${countMarkup(item, where)}${signalMarkup(item, where)}</a></li>`;
 }
 
 function navMarkup(where) {
@@ -302,6 +304,7 @@ export function updateChrome() {
   }
   for (const dot of document.querySelectorAll('[data-signal]')) { dot.hidden = !state.statusSignal; dot.dataset.tone = state.statusSignal === 'down' ? 'danger' : 'attention'; }
   for (const description of document.querySelectorAll('[data-signal-describe]')) description.textContent = state.statusSignal ? signals[state.statusSignal] : '';
+  for (const row of document.querySelectorAll('[data-nav-shown="reports"]')) row.hidden = !readsReports();
   for (const dot of document.querySelectorAll('[data-report-signal]')) dot.hidden = !state.reportUpdates;
   for (const dot of document.querySelectorAll('[data-whats-new]')) dot.hidden = !unreadReleases();
   for (const description of document.querySelectorAll('[data-whats-new-describe]')) description.textContent = whatsNewDescription();

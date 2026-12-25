@@ -7,12 +7,17 @@ const listeners = new Set();
 const noticedKey = 'unfold.report.noticed';
 export const followInterval = 5 * 60_000;
 
-/** Whether reports go to a tracker that Unfold can follow: never in the demo, never without a target. */
-export function following() {
+/** Whether reports go to a tracker. Without one, and in the demo, they stay in Unfold and its administrators answer them. */
+export function filing() {
   return Boolean(state.bootstrap?.reports?.target) && !state.bootstrap?.reports?.demo;
 }
 
-/** Calls `listener()` whenever the number of reports with news changes. Returns an unsubscribe function. */
+/** Whether the signed-in person reads the reports no tracker took: an administrator, once there is one. */
+export function readsReports() {
+  return state.bootstrap?.user?.role === 'admin' && (Boolean(state.reportDesk?.total) || state.view === 'reports');
+}
+
+/** Calls `listener()` whenever the number of reports with news, or of those that wait for an administrator, changes. Returns an unsubscribe function. */
 export function onReportUpdates(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 
 function readNoticed() {
@@ -25,21 +30,24 @@ function writeNoticed(value) {
 
 /**
  * The toast for the first report with news this browser has not announced yet, such as
- * `Your report “Approve does nothing” is now Fixed in 0.4.0-rc.75.`, or '' when there is none. Each report's stage is
+ * `“Approve does nothing”: Fixed in 0.4.0-rc.75`, or '' when there is none. Each report's stage is
  * announced once.
  * @param {{ id: string, title: string, words: string, unread: boolean }[]} reports
  * @param {Record<string, string>} noticed
  */
 export function noticeFor(reports, noticed) {
   const fresh = reports.find(report => report.unread && noticed[report.id] !== report.words);
-  return fresh ? `Your report “${fresh.title}” is now ${fresh.words}. Open Report a problem to see it.` : '';
+  return fresh ? `Your report “${fresh.title}”: ${fresh.words.replace(/[^.?!]$/, '$&.')} Open Report a problem to see it.` : '';
 }
 
-/** Stores the person's reports and their news count, tells the listeners, and announces new news once. */
-export function applyReports({ reports = [], updates = 0 } = {}) {
+/** Stores the person's reports and their news count, and what waits for an administrator, tells the listeners, and announces new news once. */
+export function applyReports({ reports = [], updates = 0, desk = state.reportDesk } = {}) {
   state.myReports = reports;
-  const changed = state.reportUpdates !== updates;
+  const before = [state.reportUpdates, state.reportDesk?.waiting, state.reportDesk?.total].join();
   state.reportUpdates = updates;
+  state.reportDesk = desk;
+  if (desk) state.counts = { ...state.counts, reports: desk.waiting };
+  const changed = before !== [updates, desk?.waiting, desk?.total].join();
   const noticed = readNoticed();
   const message = noticeFor(reports, noticed);
   if (message) {
@@ -49,9 +57,9 @@ export function applyReports({ reports = [], updates = 0 } = {}) {
   if (changed) for (const listener of listeners) { try { listener(); } catch {} }
 }
 
-/** Reads the person's reports and where each stands, when Unfold follows a tracker. */
+/** Reads the person's reports and where each stands, and for an administrator what waits for one. */
 export async function refreshReports() {
-  if (!state.bootstrap || !following()) return;
+  if (!state.bootstrap) return;
   const epoch = state.epoch;
   const data = await api('/api/reports');
   if (state.bootstrap && state.epoch === epoch) applyReports(data);
@@ -59,7 +67,7 @@ export async function refreshReports() {
 
 /** Tells Unfold the person looked at their reports, so nothing so far counts as news. */
 export async function markReportsSeen() {
-  if (!following() || !state.reportUpdates) return;
+  if (!state.reportUpdates) return;
   await api('/api/reports/seen', { method: 'POST', body: '{}' });
   applyReports({ reports: (state.myReports ?? []).map(report => ({ ...report, unread: false })), updates: 0 });
 }
