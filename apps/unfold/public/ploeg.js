@@ -40,14 +40,14 @@ import { consoleMarkup, consoleSections } from './console-view.js';
 import { healthMeta } from './core/run-health.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
-import { answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions } from './core/blackboard.js';
+import { answeredNotResumed, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
 import { takeControlOffer, takeOverMarkup } from './core/take-over.js';
 import { lookFirstFiles, lookFirstPart } from './core/look-first.js';
 import { answeredAlerts, offCourseBox, strayingRuns } from './core/off-course.js';
 import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './core/slow-start.js';
 import { blockersOf } from './core/blockers.js';
 import { budgetAdvice, budgetSentence } from './core/budget-wait.js';
-import { answeredMarkup, canNote, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
+import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -1812,7 +1812,7 @@ export function onePageMarkup(detail, model, { primary = '', decision, account, 
 
 function offCourseMarkup(detail, model) {
   const { item } = detail;
-  const note = model.canWrite && canNote(item) ? ui.button({ label: 'Leave a note', icon: 'send', size: 'sm', action: 'work-note-open' }) : '';
+  const note = model.canWrite && takesNotes(item) ? ui.button({ label: 'Leave a note', icon: 'send', size: 'sm', action: 'work-note-open' }) : '';
   const offer = model.userId ? takeControlOffer(detail, { id: model.userId, role: model.userRole }) : null;
   const control = offer?.enabled ? ui.button({ label: 'Take control', icon: 'pause-circle', size: 'sm', action: 'work-take-control', disabled: Boolean(model.takeOverBusy), data: { id: item.id } }) : '';
   return offCourseBox(model.course?.data?.runs, { workItemId: item.id, now: model.now, answered: answeredAlerts, actions: [note, control].filter(Boolean) });
