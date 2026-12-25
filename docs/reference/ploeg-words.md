@@ -271,6 +271,7 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `follow_up.created` | [Follow-Up](glossary.md#follow-up) | Follow-up created from the forge | not exposed |  |
 | `follow_up.skipped` | [Follow-Up](glossary.md#follow-up) | Follow-up skipped | not exposed |  |
 | `review.commented` | [Verdict](glossary.md#verdict) | A person commented on the pull request | not exposed |  |
+| `review.comment_taken_back` | [Verdict](glossary.md#verdict) | A comment on the pull request was taken back | not exposed |  |
 | `review.changes_requested` | [Verdict](glossary.md#verdict) | Changes requested on the pull request | not exposed |  |
 | `review.rework_capped` | [Verdict](glossary.md#verdict) | Request for changes kept for later: this Work Item reached its rework cap | not exposed |  |
 | `review.rework_refused` | [Verdict](glossary.md#verdict) | Request for changes ignored: the reviewer may not send work back | not exposed |  |
@@ -279,6 +280,7 @@ MCP: not exposed; unfold_get_work quotes the reason of the latest `work_item.<st
 | `run.claimed` | [Run](glossary.md#run) | An agent started | not exposed |  |
 | `run.expired` | [Run](glossary.md#run) | An agent stopped responding | not exposed |  |
 | `run.shared_forge_token` | [Run](glossary.md#run) | An agent pushes with the token all agents share | not exposed |  |
+| `run.reselected` | [Run](glossary.md#run) | Waiting work moved to the agent and model its Team uses now | not exposed | Accepted ahead of Ploeg: Ploeg writes it from the first release with ploeg-hq/ploeg#633. |
 | `shift.closed` | [Shift](glossary.md#shift) | Attempt closed | not exposed |  |
 | `lease.acquired` | [Lease](glossary.md#lease) | A worker took the Work Item | not exposed |  |
 | `lease.expired` | [Lease](glossary.md#lease) | Worker stopped responding · Ploeg retries | not exposed |  |

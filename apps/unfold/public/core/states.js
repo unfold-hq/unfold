@@ -605,6 +605,7 @@ export function auditEvent(entry) {
     case 'run.claimed': return event(`${capital(role(detail))} started${round ? ` Round${round}` : ''}${access ? ` as ${access}` : ''}`, 'live', 'play', authorized);
     case 'run.expired': return event(`${capital(role(detail))} stopped responding`, 'severe', 'zap', said);
     case 'run.shared_forge_token': return event(`${capital(role(detail))} pushes with the token all agents share`, 'attention', 'lock', '');
+    case 'run.reselected': return event('Waiting work moved to the agent and model its Team uses now', 'neutral', 'refresh', 'The ones it waited for are no longer set up for this Team.');
     case 'shift.closed': { const meta = closeReasonMeta(reason); return event('Attempt closed', reason ? meta.tone : 'neutral', 'stop', reason ? meta.label : ''); }
     case 'lease.acquired': return event('A worker took the Work Item', 'live', 'play', said);
     case 'lease.expired': return event('Worker stopped responding · Ploeg retries', 'severe', 'zap', failures);
