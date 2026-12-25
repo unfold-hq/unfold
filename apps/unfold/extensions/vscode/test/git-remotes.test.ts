@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cloneUrl, expectedRepository, hostAliases, hostsMatch, matchingRepositories, parseRemote, parseWorktrees, remoteMatches, type GitRepository } from '../src/git-remotes.ts';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cloneUrl, expectedRepository, followUpstream, hostAliases, hostsMatch, matchingRepositories, parseRemote, parseWorktrees, remoteMatches, type GitRepository } from '../src/git-remotes.ts';
 
 test('a remote parses to its forge host and full repository path over HTTPS, ssh:// and SCP-style', () => {
   const cases: [string, { host: string; path: string } | undefined][] = [
@@ -103,4 +107,36 @@ test('worktrees parse from porcelain output with the local branch each has check
   const output = 'worktree /src/shop\nHEAD aaaa\nbranch refs/heads/main\n\nworktree /src/shop-agent-vik-50\nHEAD bbbb\nbranch refs/heads/agent/vik-50\n\nworktree /src/shop-detached\nHEAD cccc\ndetached\n\n';
   assert.deepEqual(parseWorktrees(output), [{ path: '/src/shop', branch: 'main' }, { path: '/src/shop-agent-vik-50', branch: 'agent/vik-50' }, { path: '/src/shop-detached' }]);
   assert.deepEqual(parseWorktrees(''), []);
+});
+
+test('a checked-out branch follows an agent that replaced its commits, and never drops a person’s own work', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'unfold-follow-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.org' };
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd: join(dir, cwd), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const deliver = (price: string, ...commit: string[]) => { writeFileSync(join(dir, 'agent', 'price.txt'), price); git('agent', 'commit', '-qa', ...commit); git('agent', 'push', '-qf', 'origin', 'agent/x'); };
+  const look = () => { git('shop', 'fetch', '-q', 'origin', 'agent/x'); return followUpstream(async (...args) => git('shop', ...args), 'origin/agent/x'); };
+  const price = () => readFileSync(join(dir, 'shop', 'price.txt'), 'utf8');
+  git('.', 'init', '-q', '--bare', '-b', 'agent/x', 'origin.git');
+  git('.', 'clone', '-q', 'origin.git', 'agent');
+  git('agent', 'switch', '-q', '-C', 'agent/x');
+  writeFileSync(join(dir, 'agent', 'price.txt'), '50');
+  git('agent', 'add', '.');
+  deliver('50', '-m', 'feat: a price');
+  git('.', 'clone', '-q', 'origin.git', 'shop');
+
+  deliver('60', '-m', 'fix: raise it');
+  assert.equal(await look(), 'current');
+  assert.equal(price(), '60', 'a new commit is a fast-forward');
+  deliver('75', '--amend', '-m', 'fix: raise it to 75');
+  assert.equal(await look(), 'current');
+  assert.equal(price(), '75', 'a replaced commit is followed too');
+
+  writeFileSync(join(dir, 'shop', 'price.txt'), '76');
+  deliver('80', '--amend', '-m', 'fix: raise it to 80');
+  assert.equal(await look(), 'own-edits');
+  assert.equal(price(), '76', 'an uncommitted edit stays');
+  git('shop', 'commit', '-qam', 'my own commit');
+  assert.equal(await look(), 'own-commits');
+  assert.equal(price(), '76', 'a commit of one’s own stays');
 });

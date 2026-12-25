@@ -11,7 +11,7 @@ import * as ui from './core/ui.js';
 import { workItemState, runOutcome, outcomeOf, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason, costStatuses, costStatusWord } from './core/states.js';
 import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, passedChecksText, retryable } from './core/reasons.js';
 import { grafanaTeam, runExplorer } from './core/observability.js';
-import { checkoutTarget, checkoutCommand, checkoutLink } from './core/checkout.js';
+import { checkoutTarget, checkoutCommand, updateCommand, checkoutLink } from './core/checkout.js';
 import { agentsWindowButton } from './agents-window.js';
 import { traceMarkup } from './core/attribution.js';
 import { workSteps } from './core/work-steps.js';
@@ -1955,17 +1955,19 @@ export function workMarkup(model) {
  */
 /**
  * The dialog that checks out a Work Item's branch: open it in VS Code through the Unfold extension, or copy the
- * git command. `origin` is this workbench, so the extension can refuse a link meant for another one. '' without a branch.
+ * git command, for a first look and for a later one. `origin` is this workbench, so the extension can refuse a link meant
+ * for another one. '' without a branch.
  */
 export function checkoutDialogMarkup(detail, card, { origin = '' } = {}) {
   const target = checkoutTarget(detail, card);
   if (!target) return '';
   const repo = `${target.owner}/${target.repo}`;
-  const command = checkoutCommand(target.branch, 'origin', target.repo.split('/').at(-1));
+  const clone = target.repo.split('/').at(-1);
+  const command = (purpose, value) => `<div class="work-checkout-part"><p>${escape(purpose)}</p><pre data-private class="work-checkout-command mono">${escape(value)}</pre>${ui.button({ label: 'Copy command', icon: 'copy', variant: 'secondary', action: 'work-copy-command', data: { value } })}</div>`;
   const link = checkoutLink(detail.item.id, origin);
   const facts = ui.dl([['Branch', `<span class="mono">${escape(target.branch)}</span>`], ['Repository', `${escape(repo)}${target.baseBranch ? ` <span class="subtle">→ ${escape(target.baseBranch)}</span>` : ''}`]], { rows: true });
   const editor = `<div class="work-checkout-part"><a class="button primary" href="${escape(link)}">${icon('external')}<span class="button-label">Open in VS Code</span></a><p class="meta">${escape(`Needs the Unfold extension, connected to this workbench, and a clone of ${repo} open in VS Code. It asks first, then adds a worktree for the branch beside that clone and opens it in a new window. Your clone stays on its branch.`)}</p></div>`;
-  const terminal = `<div class="work-checkout-part"><p>${escape(`Or, in a terminal in your clone of ${repo}, to add a worktree beside it:`)}</p><pre data-private class="work-checkout-command mono">${escape(command)}</pre>${ui.button({ label: 'Copy command', icon: 'copy', variant: 'secondary', action: 'work-copy-command', data: { value: command } })}</div>`;
+  const terminal = `${command(`Or, in a terminal in your clone of ${repo}, to add a worktree beside it:`, checkoutCommand(target.branch, 'origin', clone))}${command('Checked it out before? This gets what the agent changed since and keeps your own commits:', updateCommand(target.branch, 'origin', clone))}`;
   return `<form method="dialog" class="work-checkout-form"><header class="dialog-header"><h2 id="confirm-title">Check out this branch</h2><button type="submit" class="button ghost icon-only sm" value="close" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p><strong>${escape(detail.item.title || `Work Item ${detail.item.id}`)}</strong> <span class="subtle">${escape(workItemRef(detail.item))}</span></p>${facts}${editor}${terminal}</div><footer class="dialog-footer"><button type="submit" class="button secondary" value="close" autofocus>Close</button></footer></form>`;
 }
 
