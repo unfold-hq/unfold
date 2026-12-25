@@ -2,8 +2,8 @@
 type: how-to
 audience: [owner]
 owner: unfold
-last_verified: 2026-09-29
-verified_by: "Read apps/ploeg pkg/worker/{task,worker}.go, pkg/shiftengine/{engine,reviewloop,publish,review}.go, pkg/store/{store,review}.go, pkg/httpapi/server.go, cmd/ploegd/{main,sweep}.go and apps/unfold/public/ploeg.js on 2026-09-23. On 2026-09-30 the Unfold sections were re-read against apps/unfold at 68c90cf on feat/unfold-redesign, after the screen rebuild (public/shell.js, core/route.js, core/counts.js, now.js, ploeg.js, views/now.js, views/work.js; src/ploeg.ts) Read apps/ploeg pkg/shiftengine/{usage,publish,engine}.go, pkg/store/{usage,llm_settlement}.go, pkg/provider/provider.go, cmd/ploegd/{main,sweep}.go and ops/helm/ploeg/values.yaml on 2026-09-29"
+last_verified: 2026-12-25
+verified_by: "Read apps/ploeg pkg/worker/{task,worker}.go, pkg/shiftengine/{engine,reviewloop,publish,review}.go, pkg/store/{store,review}.go, pkg/httpapi/server.go, cmd/ploegd/{main,sweep}.go and apps/unfold/public/ploeg.js on 2026-09-23. On 2026-09-30 the Unfold sections were re-read against apps/unfold at 68c90cf on feat/unfold-redesign, after the screen rebuild (public/shell.js, core/route.js, core/counts.js, now.js, ploeg.js, views/now.js, views/work.js; src/ploeg.ts) Read apps/ploeg pkg/shiftengine/{usage,publish,engine}.go, pkg/store/{usage,llm_settlement}.go, pkg/provider/provider.go, cmd/ploegd/{main,sweep}.go and ops/helm/ploeg/values.yaml on 2026-09-29. On 2026-12-25 how a person hears about a pull request, how a review sends it back and how GitLab asks for a new review were walked on a GitLab CE 19.7 with a mailbox, Ploeg and Unfold"
 ---
 
 # Review an agent's pull request
@@ -39,12 +39,21 @@ Unfold opens on **Now**, which lists what waits on you across your Teams. **Read
 - **Open pull request #N**, a link to the pull request on the forge. Unfold takes it from the newest checkpoint, or else from the Runs' links. If Ploeg recorded neither, the box says so and you find the pull request by its branch.
 - A receipt: the agent reviewer's verdict (never presented as a human review), the number of findings, the Rounds, the time the Shift took, the branch, and the spend against the Shift's budget. **Read the findings** jumps to the reviewer's Run.
 - **Look here first**, what to look at before the rest of the change: removed tests, changes in a place the task does not mention, such as access, money, the database or the CI pipeline, what an agent did outside its task, and a change that is big or has no test. Each file opens at its own place in the pull request. The points come from the names of the changed files and the words of the task, not from reading the code, so "nothing stands out" is no approval ([look-first.ts](../../apps/unfold/src/review/look-first.ts)).
-- **Before you merge**, a checklist that only turns green on data Unfold has. CI always reads "not reported", because Unfold does not read CI. Spend is green only when Ploeg settled it within the budget; an amount Ploeg did not report reads **Not reported**, never `US$ 0,00`. It also names **instruction files** a reviewer's findings mention: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.agents/`, `.openhands/`, `.mcp.json` or `.cursorrules`. Ploeg has no structured flag for this. Unfold matches the findings text, so check those files in the diff yourself.
-- **On the forge**, what merging, requesting changes and closing without merging will do. Its line for requesting changes holds only on Forgejo and when the Team sets `forgeFollowUps.reworkOnChangesRequested`; see [Send it back](#send-it-back).
+- **Before you merge**, a checklist that only turns green on data Unfold has. CI is green only when the forge reported that it passed on the head commit; without a result it reads **No CI result**. Spend is green only when Ploeg settled it within the budget; an amount Ploeg did not report reads **Not reported**, never `US$ 0,00`. It also names **instruction files** a reviewer's findings mention: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.agents/`, `.openhands/`, `.mcp.json` or `.cursorrules`. Ploeg has no structured flag for this. Unfold matches the findings text, so check those files in the diff yourself.
+- **On the forge**, what merging, requesting changes and closing without merging will do. Its line for requesting changes holds only when the Team sets `forgeFollowUps.reworkOnChangesRequested`; see [Send it back](#send-it-back).
 
 Further down the page are the brief, the Round ladder with each Run's Role, outcome, verdict and findings, the Shift's spend, and the audit events.
 
 Unfold does not merge. You merge or send the work back on the forge and in the tracker. To withdraw the Work Item instead, operators and administrators have **Cancel Work Item** at the top of the page; it leaves the pull request on the forge ([stop it](assign-work-to-an-agent.md#stop-it)).
+
+## Hear about it
+
+No forge mails anybody when an agent opens a pull request, because nobody is assigned to it. Choose one of these:
+
+- **Unfold tells you when it is ready.** In **Settings › Notifications**, tick **A pull request is ready for review**. The notice comes after the agent's own review, so there is something to decide ([get notified on your phone](follow-handed-off-work.md#get-notified-on-your-phone)).
+- **GitLab tells you when it is opened.** On the project's page in GitLab, open the bell, choose **Custom** and tick **Merge request is created**. This mail comes before the agent's own review, so CI and that review may still say no.
+
+Once you comment on a merge request, GitLab counts you as a participant and mails you every comment and push on it, also those between two agents. The mail that asks something of you is **Ploeg requested a new review**: the correction you asked for is finished ([Send it back](#send-it-back)).
 
 ## Check the evidence
 
@@ -61,6 +70,7 @@ Every agent pull request carries one comment by Ploeg headed `### Ploeg report` 
 
 It opens with what you need to judge the change:
 
+- **Does it add what does not belong in a repository.** The report names files that look like they hold a password or key, and directories of installed packages such as `node_modules`. A key that was pushed stays in the history of the branch, so replace it where it was issued. Older versions of Ploeg leave this out.
 - **Did the change touch its own checks.** When the pull request changes the CI configuration, or deletes tests, switches them off or changes what existing tests expect, the report names those files first. Read them before you trust a green result.
 - **What the forge's checks said** on the head commit when the report was last updated.
 - **Did Ploeg check the work.** The verification result of the writing Run (`passed`, `failed (<command>)` or `incomplete (<reason>)`) and the commit it verified. The full output is in the writing Run's findings comment. When Ploeg recorded no verification — a reading Role, no configured checks, or checks skipped because the Run was cancelled or opened no pull request — it says **Verification: not recorded**; it never leaves a blank that could read as a pass. The result and commit come only from the worker's own check record: text in the agent's summary or findings that looks like Ploeg's verification never counts. Only a Run stored before Ploeg kept that distinction shows the verification prose of its time, labelled **historical prose, not a worker record** and **unverified**.
@@ -94,7 +104,11 @@ Both paths need a forge provider (`PLOEG_FORGEJO_URL` or `PLOEG_GITLAB_URL`) and
 
 From Unfold: open the Work Item, press **Send back** in **Ready for your review**, or in **Why this needs you** when the agents approved it and it waits for your merge, and say what is not right yet. Ploeg starts a new attempt from Round 1, its Runs read what you wrote, and the writer continues on the same pull request. The attempt spends from the Team's budget. The button is there for an operator or administrator while a pull request waits for review or for the merge.
 
-On the forge: if the Team sets `forgeFollowUps.reworkOnChangesRequested`, submit a review on the forge that **requests changes** and put what you want in the review body. Ploeg queues the Work Item again. The new Shift works the same branch, and its writer receives your review body as a finding. With an empty body, the writer is told to read the review's line comments on the pull request instead ([forge_followup.go](../../apps/ploeg/pkg/httpapi/forge_followup.go)). If a Shift is still running, its plan finishes first and then runs a fix Round for your review. Only Forgejo reviews are classified today. A plain comment or an approval sends nothing back.
+On the forge: if the Team sets `forgeFollowUps.reworkOnChangesRequested`, submit a review on the forge that **requests changes** and put what you want in the review body. Ploeg queues the Work Item again. The new Shift works the same branch, and its writer receives your review body as a finding. With an empty body, the writer is told to read the review's line comments on the pull request instead ([forge_followup.go](../../apps/ploeg/pkg/httpapi/forge_followup.go)). If a Shift is still running, its plan finishes first and then runs a fix Round for your review. This works on GitLab, GitHub and Forgejo, for people who may push to the repository, and at most `maxReworks` times (default 3) per Work Item ([Ploeg ADR-0151](../../apps/ploeg/docs/adrs/0151-a-request-for-changes-sends-work-back-only-from-a-named-or-writing-reviewer-and-only-up-to-a-cap.md)). Forgejo shows who may push only to an administrator, so list the reviewers there in `reworkReviewers`. On GitLab, choose **Your review**, then **Request changes**.
+
+A plain comment or an approval sends nothing back. On GitLab, Ploeg gives the next writer the comments of people who may push, with the file and line they stand on. Ploeg's report on the pull request says how to ask for a change when the Team acts on reviews; when it does not, use one of the other two ways.
+
+When the correction is finished, GitLab asks you to look again: one mail, a to-do and the merge request under your reviews. Older versions of Ploeg leave the merge request on **Changes requested** and ask nothing.
 
 In the tracker, ask for another attempt this way:
 
