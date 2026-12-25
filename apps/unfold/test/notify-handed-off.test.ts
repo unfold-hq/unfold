@@ -19,7 +19,7 @@ const sources = ['board', 'other-board'];
 
 type Sent = { to: string; notice: Record<string, unknown> };
 
-function fixture(options: { readable?: (user: User, team: string) => boolean; lookFirst?: (user: User, workItemId: string) => Promise<string | undefined>; projects?: { readyAfter(workItemId: string): ReadyProject | null; waits(id: string): boolean } } = {}) {
+function fixture(options: { readable?: (user: User, team: string) => boolean; lookFirst?: (user: User, workItemId: string) => Promise<string | undefined>; priority?: (user: User, workItemId: string) => Promise<number>; projects?: { readyAfter(workItemId: string): ReadyProject | null; waits(id: string): boolean } } = {}) {
   const store = new Store(':memory:');
   const sent: Sent[] = [];
   const transport: Transport = async (_url, _headers, body) => { const notice = JSON.parse(body.toString()); sent.push({ to: String(notice.topic), notice }); return { status: 200 }; };
@@ -39,6 +39,7 @@ function fixture(options: { readable?: (user: User, team: string) => boolean; lo
     handedOffBy: (item, before) => handedOffBy(store, item, sources, before),
     ...(options.projects ? { projects: options.projects } : {}),
     ...(options.lookFirst ? { lookFirst: options.lookFirst } : {}),
+    ...(options.priority ? { priority: options.priority } : {}),
     channels: [new NtfyChannel(notifyStore, settings.ntfy, transport, env)],
   });
   const user = (id: string) => { const entry = { id, name: id, role: 'operator' as const }; store.addUser({ ...entry, passwordHash: 'unused' }); return entry; };
@@ -155,6 +156,27 @@ test('a review notice goes out as before when nothing stands out or the look fai
     await f.notify.tick();
     assert.deepEqual(f.sent.map(entry => entry.notice.message), ['#7 Fix login · Vikunja DEMO-7']);
   }
+});
+
+test('a pull request for a task marked urgent says so and interrupts, and a high one or an unreadable one does not', async t => {
+  t.mock.method(console, 'error', () => {});
+  const notices = async (priority: () => Promise<number>) => {
+    const f = fixture({ priority });
+    const ann = f.user('ann');
+    const bob = f.user('bob');
+    f.record(ann, {});
+    await optIn(f, ann);
+    await optIn(f, bob, ['review']);
+    await f.notify.tick();
+    f.facts['7'] = facts('Closed at Christmas');
+    f.events.push(event('1', 'work_item.awaiting_review'));
+    await f.notify.tick();
+    return f.sent.map(entry => [entry.notice.title, entry.notice.priority]);
+  };
+  assert.deepEqual(await notices(async () => 4), [['Urgent: work you handed off has a pull request ready', 4], ['Urgent: a pull request is ready for review', 4]]);
+  const usual = [['Work you handed off has a pull request ready', 3], ['A pull request is ready for review', 3]];
+  assert.deepEqual(await notices(async () => 3), usual);
+  assert.deepEqual(await notices(async () => { throw new Error('Ploeg did not answer'); }), usual);
 });
 
 test('a replayed event and the general trigger never send a second notice to the person who handed it off', async () => {

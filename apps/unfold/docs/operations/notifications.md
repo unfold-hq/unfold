@@ -87,6 +87,8 @@ The person's own view of what they handed off is the **Handed off by you** card 
 ### What interrupts
 
 Three moments mean agents stopped until somebody acts: a Work Item needs you, a question or tool permission waits for you, and the platform needs an administrator. A fourth means an agent spends its time on the wrong thing: it goes off course. A fifth means a colleague stopped: somebody is stuck and reported it. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off, the news that the platform works again, every other notice about a report and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
+
+A task that somebody marked urgent in its tracker (ClickUp's **Urgent**, Vikunja's **urgent** and **do now**) changes this for the notices that wait for a person: the headline starts with "Urgent:", as in "Urgent: a pull request is ready for review", and a review goes out with high urgency too. Unfold reads the priority from Ploeg when it writes the notice; when that read fails, the notice goes out as usual.
 * The demo follows nothing and sends nothing; the page says so.
 
 ## Configure the channels
