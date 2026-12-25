@@ -161,6 +161,19 @@ test('questions, findings and disagreements are read defensively: absent lists a
   assert.equal(findingsMarkup({ item: { id: '1' } }), '');
 });
 
+test('a finding the writer disagreed with says when the reviewer approved after that answer, unless it was raised again', () => {
+  const finding = (extra = {}) => ({ id: 'f1-1', shiftId: '7', runId: '3', role: 'reviewer', round: 3, lastRaisedRound: 3, severity: 'blocking', title: 'A test fails', answer: { status: 'disagree', reason: 'Every test passes.', runId: '4', role: 'builder', round: 4 }, ...extra });
+  const page = (runs, extra) => findingsMarkup({ item: { id: '50' }, runs, findings: [finding(extra)] });
+  const approved = reader('5', 'approve', { round: 5 });
+  assert.match(page([approved]), /data-tone="neutral"[^]*Disagrees · builder, Round 4[^]*The reviewer approved after this answer, in Round 5\./);
+  const open = [
+    page([]), page([approved], { lastRaisedRound: 5 }), page([{ ...approved, shadow: true }]), page([{ ...approved, state: 'running' }]), page([{ ...approved, shiftId: '6' }]),
+    page([approved, reader('6', 'request_changes', { round: 5, role: 'security' })]), page([reader('2', 'approve', { round: 2 })]),
+  ];
+  for (const markup of open) { assert.match(markup, /data-tone="attention"/); assert.doesNotMatch(markup, /approved after/); }
+  assert.doesNotMatch(page([approved], { answer: { status: 'deferred', reason: 'Later.', runId: '4', role: 'builder', round: 4 } }), /approved after/, 'what still has to be done stays as it is');
+});
+
 test('an answer without a question id becomes one restart note that quotes the question and fits Ploeg’s note limit', () => {
   const note = answerNote({ text: 'q'.repeat(5000), role: 'builder', round: 2 }, `  ${'a'.repeat(2000)}  `);
   assert(note.length <= 4096, `${note.length}`);

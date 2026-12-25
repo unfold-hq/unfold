@@ -194,22 +194,32 @@ export function disagreementSummary(runs, reported) {
   return latest ? { round: latest.round, acting: latest.acting, shadow: latest.shadows[0].verdict } : null;
 }
 
+function approvedAfter({ shiftId, answer, lastRaisedRound }, runs) {
+  if (!answer?.round || (lastRaisedRound ?? 0) > answer.round) return null;
+  const later = (runs || []).filter(run => !run.writes && !run.shadow && run.state === 'finished' && (run.shiftId ?? null) === shiftId && run.round > answer.round);
+  const rounds = [...new Set(later.map(run => run.round))].sort((a, b) => a - b);
+  return rounds.find(round => combined(later.filter(run => run.round === round)) === 'approve') ?? null;
+}
+
 /**
  * The findings of a Work Item detail (Ploeg ADR-0121 `findings`), in the order first raised, each with its severity,
- * place and the writer's answer when it has one. Absent on an older ploegd; an entry Unfold cannot read is left out.
- * @returns {{ id: string, shiftId: string | null, runId: string, role: string, round: number | null, lastRaisedRound: number | null, shadow: boolean, severity: object | null, title: string, body: string, place: string, answer: { status: string, meta: object, reason: string, runId: string, role: string, round: number | null } | null, unanswered: boolean }[]}
+ * place and the writer's answer when it has one. `approvedRound` is the first Round after that answer in which the
+ * reviewers approved without raising it again. Absent on an older ploegd; an entry Unfold cannot read is left out.
+ * @returns {{ id: string, shiftId: string | null, runId: string, role: string, round: number | null, lastRaisedRound: number | null, shadow: boolean, severity: object | null, title: string, body: string, place: string, answer: { status: string, meta: object, reason: string, runId: string, role: string, round: number | null } | null, approvedRound: number | null, unanswered: boolean }[]}
  */
 export function workItemFindings(detail) {
   return (listed(detail?.findings) || []).map(entry => {
     const answer = entry?.answer && typeof entry.answer === 'object' && Object.hasOwn(findingAnswerKinds, entry.answer.status)
       ? { status: entry.answer.status, meta: findingAnswerKinds[entry.answer.status], reason: text(entry.answer.reason, 4096), runId: text(entry.answer.runId, 32), role: text(entry.answer.role, 100), round: whole(entry.answer.round) }
       : null;
+    const shiftId = text(entry?.shiftId, 32) || null;
+    const lastRaisedRound = whole(entry?.lastRaisedRound);
     const path = text(entry?.path, 1024);
     const line = Number.isInteger(entry?.line) && entry.line > 0 ? entry.line : null;
     return {
-      id: text(entry?.id, 128), shiftId: text(entry?.shiftId, 32) || null, runId: text(entry?.runId, 32), role: text(entry?.role, 100), round: whole(entry?.round), lastRaisedRound: whole(entry?.lastRaisedRound),
+      id: text(entry?.id, 128), shiftId, runId: text(entry?.runId, 32), role: text(entry?.role, 100), round: whole(entry?.round), lastRaisedRound,
       shadow: entry?.shadow === true, severity: Object.hasOwn(findingSeverities, entry?.severity) ? findingSeverities[entry.severity] : null,
-      title: text(entry?.title, 4096), body: text(entry?.body, 16000), place: path ? `${path}${line ? `:${line}` : ''}` : '', answer, unanswered: !answer && entry?.unanswered === true,
+      title: text(entry?.title, 4096), body: text(entry?.body, 16000), place: path ? `${path}${line ? `:${line}` : ''}` : '', answer, approvedRound: approvedAfter({ shiftId, answer, lastRaisedRound }, detail.runs), unanswered: !answer && entry?.unanswered === true,
     };
   }).filter(entry => entry.id && entry.title).slice(0, 200);
 }
