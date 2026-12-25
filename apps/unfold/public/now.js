@@ -638,10 +638,13 @@ function queuedRow(entry, context) {
   return `<li>${listRow({ href: `#work/${entry.id}`, id: `now-row-q-${entry.id}`, tone: leased ? 'live' : 'neutral', lead: icon(leased ? 'circle-half' : 'circle-dashed'), title: entry.title || `Work Item ${entry.id}`, meta: facts, trail, data: { nowRow: true, flight: entry.state } })}</li>`;
 }
 
-/** The first row of each Team that waits for budget: one explanation serves the whole Team. */
+/** The first row with each explanation of a Team that waits for budget, so that no Team reads the same one twice. */
 function budgetExplainers(rows) {
   const first = new Map();
-  for (const entry of rows) if (!blockerNames(entry) && budgetSentence(entry) && !first.has(entry.team)) first.set(entry.team, String(entry.id));
+  for (const entry of rows) {
+    const explanation = blockerNames(entry) ? '' : budgetSentence(entry);
+    if (explanation && !first.has(`${entry.team} ${explanation}`)) first.set(`${entry.team} ${explanation}`, String(entry.id));
+  }
   return new Set(first.values());
 }
 
