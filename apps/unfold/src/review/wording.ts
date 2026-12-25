@@ -190,7 +190,7 @@ const shorten = (value: string | null) => value && value.length > longestText ? 
  * out, and so is a text that only moved.
  */
 export function wordingOf(files: readonly ChangedDiff[], task: string, rules: Pick<PathRules, 'test' | 'doc'>): Wording {
-  const shown = files.flatMap(file => { const source = rules.test(file.path) || rules.doc(file.path) ? null : textSource(file.path); return source ? [{ file, source }] : []; });
+  const shown = files.flatMap(file => { const source = rules.test(file.path) || rules.doc(file.path) ? null : textSource(file.path, file.diff ?? ''); return source ? [{ file, source }] : []; });
   const read = shown.filter(({ file }) => file.diff !== null);
   const runs = read.flatMap(({ file, source }) => runsOf(file, source));
   dropMoved(runs);

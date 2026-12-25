@@ -37,6 +37,23 @@ A discount of 15 % that the task asked for read "In the task", and the removal o
 * A text that only moved is left out. In a large refactoring it was most of the list.
 * Lines without a word or an amount are counted and said, because the rules cannot judge them.
 
+## Laravel, which the first three sets did not hold
+
+The first real use on Laravel code showed code in the list on three of five tickets: lists of CSS classes, the line that names a PHP class, and function calls. The first three sets held no Laravel, so a fourth one was read the same day: 81 merged merge requests of public Laravel projects on gitlab.com.
+
+| Laravel, 81 changes | First rules | Now |
+| --- | --- | --- |
+| Texts listed | 8,032 | 7,577 |
+| Lines that name a class, enum, trait or interface | 124 | 0 |
+
+Four fifths of these texts come from one change that adds a library with its translations. The texts that went away were read through, and all of them were code. The public projects of the first set give the same lists as before. In Unfold's own changes four lines went away: a selector, a header and two sentences that compare amounts with `>=`.
+
+* A PHP file is read as a page only when its name or the diff shows markup. In a class, only what stands between quotes can be a text.
+* A list of CSS classes is recognised by its words, because in Laravel it often stands in an enum or a condition and not in `class="…"`.
+* A tag is read past the arrow of a PHP call, so `->` no longer ends it halfway.
+
+Still listed: comments inside a style sheet that PHP writes out as a string.
+
 ## What it does not show
 
 Whether the calculation around an amount is right, whether a text shows at the right moment, and whether something is missing that the task asked for. The task was a title and a description here; how often a real ticket has quotes, amounts or days in it was not measured.
