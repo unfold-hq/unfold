@@ -16,7 +16,8 @@ import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
 import { readyProjectMessage, type NotifyProjects } from './project-notices.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
-import { correctionFailedMessage, handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { correctionFailedMessage, handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, traceable, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { weekDue, weekMessage, type WeekReading } from './week.ts';
 
 export { NotifyError };
 
@@ -38,6 +39,8 @@ const offCourseCursor = 'course-alerts';
 const clockSkewMs = 10_000;
 const failedCorrectionMs = 60 * 60_000;
 const lateReportsCursor = 'late-reports';
+const weekCursor = 'week';
+const serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const movedOn = new Set(['run.finished', 'work_item.approved', 'work_item.handed_off', 'work_item.done']);
 
 /** What the notifier needs from Ploeg's operator API, in the consumer's scope. */
@@ -63,6 +66,8 @@ export type NotificationsOptions = {
   handedOffBy?: (workItem: { id: string; team: string; provider: string; externalId: string }, before: string) => string[];
   /** The title of the first thing to look at in a Work Item's pull request, for a person who may read it; undefined when nothing stands out. */
   lookFirst?: (user: User, workItemId: string) => Promise<string | undefined>;
+  /** The priority a Work Item's task has in its tracker, as Ploeg ranks it (higher is more urgent), read as a person who may read it. */
+  priority?: (user: User, workItemId: string) => Promise<number>;
   /** Whether a person may read a Work Item of `team` with `target`: its Team in their scope and its owner within their reach. */
   canRead: (user: User, team: string, target: TaskTarget | null) => boolean;
   /** Whether a person reads no Team at all, so no Work Item can reach them. */
@@ -74,6 +79,10 @@ export type NotificationsOptions = {
   platform?: (user: User) => Promise<PlatformReading>;
   /** The reports that wait for an administrator, and the news about a person's own. Absent, nobody gets notices about reports. */
   reports?: NotifyReports;
+  /** Counts a notice that arrived, once per person whatever the number of channels. Absent, nothing is counted and links carry no moment. */
+  arrived?: (user: User, trigger: TriggerId) => void;
+  /** What the past seven days brought and what waits now, as a person reads it. Absent, nobody gets the Monday summary. */
+  week?: (user: User) => Promise<WeekReading>;
   baseUrl?: string;
   demo?: boolean;
   /** Channels to register instead of ntfy, Web Push, Slack and Microsoft Teams from `settings`. */
@@ -112,7 +121,7 @@ export class Notifications {
   private readonly jobs: JobWorker;
   private readonly watch: PlatformWatch;
   private timers: NodeJS.Timeout[] = [];
-  private busy = { follow: false, platform: false };
+  private busy = { follow: false, platform: false, week: false };
   private stopped = false;
 
   constructor(store: Store, options: NotificationsOptions) {
@@ -155,13 +164,14 @@ export class Notifications {
     if (!this.options.jobs) every(5_000, () => this.dispatch());
     every(15_000, () => this.collect());
     every(60_000, () => this.watchPlatform());
+    every(300_000, () => this.collectWeek());
     every(3_600_000, async () => this.store.prune(new Date(this.clock() - retentionDays * 86_400_000).toISOString()));
   }
   /** Stops the loops. A send in flight finishes; a notice not yet settled is sent again after the next start. */
   stop(): void { this.stopped = true; if (!this.options.jobs) this.jobs.stop(); for (const timer of this.timers) clearInterval(timer); this.timers = []; }
 
   /** One round of every source and then of delivery; public so a test can drive it. */
-  async tick(): Promise<void> { await this.collect(); await this.watchPlatform(); await this.dispatch(); }
+  async tick(): Promise<void> { await this.collect(); await this.watchPlatform(); await this.collectWeek(); await this.dispatch(); }
 
   /** Reads every source once. Idle while nobody chose a trigger, and always in the demo. */
   async collect(): Promise<void> {
@@ -253,6 +263,12 @@ export class Notifications {
     return found;
   }
 
+  private async ranked(item: NoticeWorkItem, recipients: readonly Recipient[]): Promise<NoticeWorkItem> {
+    if (!recipients.length || !this.options.priority) return item;
+    const priority = await this.options.priority(recipients[0].user, item.id).catch(error => { this.log('notify.priority_failed', { workItem: item.id, message: String(error?.message ?? error).slice(0, 200) }); return 0; });
+    return { ...item, priority };
+  }
+
   private async hint(recipients: readonly Recipient[], workItemId: string): Promise<string | undefined> {
     if (!recipients.length || !this.options.lookFirst) return undefined;
     return this.options.lookFirst(recipients[0].user, workItemId).catch(error => { this.log('notify.look_first_failed', { workItem: workItemId, message: String(error?.message ?? error).slice(0, 200) }); return undefined; });
@@ -293,11 +309,11 @@ export class Notifications {
       if (!repeat) this.store.setHandedTransition(event.workItemId, kind, event.id, this.now());
       const handers = await this.handers(event, facts, readers);
       for (const recipient of handers) covered.add(recipient.user.id);
-      if (!repeat) queued += this.queue(handers, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, withLookFirst(handedOffMessage(trigger, item, this.options.baseUrl), review ? await this.hint(handers, event.workItemId) : undefined));
+      if (!repeat) queued += this.queue(handers, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, withLookFirst(handedOffMessage(trigger, await this.ranked(item, handers), this.options.baseUrl), review ? await this.hint(handers, event.workItemId) : undefined));
     }
     if (!wanted.has(trigger)) return queued;
     const others = (await this.recipients(trigger, readers)).filter(recipient => !covered.has(recipient.user.id));
-    return queued + this.queue(others, `${trigger}:ploeg-${event.id}`, withLookFirst(workItemMessage(trigger, item, this.options.baseUrl), review ? await this.hint(others, event.workItemId) : undefined));
+    return queued + this.queue(others, `${trigger}:ploeg-${event.id}`, withLookFirst(workItemMessage(trigger, await this.ranked(item, others), this.options.baseUrl), review ? await this.hint(others, event.workItemId) : undefined));
   }
 
   /**
@@ -469,6 +485,31 @@ export class Notifications {
     return queued;
   }
 
+  /**
+   * Queues the summary of the past week for everybody who chose it, once per Monday, from eight in the morning in the
+   * time zone of their quiet hours, or this server's without them. A summary that cannot be read is tried again until
+   * that Monday is over.
+   */
+  async collectWeek(): Promise<number> {
+    const read = this.options.week;
+    if (this.options.demo || !read || this.busy.week) return 0;
+    this.busy.week = true;
+    let queued = 0;
+    try {
+      for (const recipient of await this.recipients('week', () => true)) {
+        const monday = weekDue(this.clock(), recipient.preferences.quietHours?.timeZone ?? serverTimeZone);
+        const cursor = `${weekCursor}:${recipient.user.id}`;
+        if (!monday || this.store.cursor(cursor) === monday) continue;
+        const reading = await read(recipient.user).catch((error: Error) => { this.log('notify.week_unread', { message: String(error?.message ?? error).slice(0, 200) }); return null; });
+        if (!reading) continue;
+        const message = weekMessage(reading, monday, this.options.baseUrl);
+        if (message) queued += this.queue([recipient], `week:${monday}`, message);
+        this.store.setCursor(cursor, monday, this.now());
+      }
+    } finally { this.busy.week = false; }
+    return queued;
+  }
+
   /** The channels that carry notices to `userId` now, by the name people know them by: chosen, usable and with an address. */
   async reachedOn(userId: string): Promise<string[]> {
     const user = this.userOf(userId);
@@ -581,10 +622,13 @@ export class Notifications {
     const together = await this.stillWaiting(entry, preferences, at);
     if (!together.some(notice => notice.id === entry.id)) return { done: true };
     const summarised = together.length > maxSeparateAfterQuiet;
-    const outcome: SendOutcome = await channel.send(summarised ? summaryMessage(together.map(notice => notice.message), this.options.baseUrl) : entry.message, target).catch((error: Error) => ({ kind: 'retry' as const, reason: String(error?.message ?? 'send_failed').slice(0, 64) }));
+    const message = summarised ? summaryMessage(together.map(notice => notice.message), this.options.baseUrl) : entry.message;
+    const outcome: SendOutcome = await channel.send(this.options.arrived ? traceable(message) : message, target).catch((error: Error) => ({ kind: 'retry' as const, reason: String(error?.message ?? 'send_failed').slice(0, 64) }));
     const attempts = entry.attempts + 1;
     if (outcome.kind === 'delivered') {
-      for (const notice of summarised ? together : [entry]) this.store.settle(notice.id, 'delivered', iso, { attempts: notice.attempts + 1, lastError: '' });
+      const notices = summarised ? together : [entry];
+      if (message.trigger !== 'test' && !notices.some(notice => this.store.arrived(user.id, notice.dedupeKey).length)) this.options.arrived?.(user, message.trigger);
+      for (const notice of notices) this.store.settle(notice.id, 'delivered', iso, { attempts: notice.attempts + 1, lastError: '' });
       return { done: true };
     }
     if (outcome.kind === 'gone') {

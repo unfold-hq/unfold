@@ -87,7 +87,10 @@ function world(t: TestContext, apiUrl: string, items: WorkItemFacts[], options: 
   const clock = { now: Date.parse('2026-10-22T12:00:00Z') };
   const make = () => new BillingService(new BillingStore(db), {
     settings, definition, exporter: definition.create(settings.options, { fetch, env: process.env, dataDir: tmpdir(), timeoutMs: 500 }),
-    facts: { factsPage: async () => ({ facts: items, nextBefore: null }) },
+    facts: { factsPage: async ({ before, limit = 25 }) => {
+      const from = Number(before ?? 0);
+      return { facts: items.slice(from, from + limit), nextBefore: from + limit < items.length ? String(from + limit) : null };
+    } },
     tenants: new TenantScope({ repositories, taskSources: [], tenancy: { enforce: options.enforce ?? false } } as Pick<AppConfig, 'repositories' | 'taskSources' | 'tenancy'>),
     enabled: async tenant => options.enabled ? options.enabled(tenant) : true, demo: false, now: () => clock.now, schedule: false, log: () => undefined,
   });
@@ -119,6 +122,16 @@ test('an accepted Work Item becomes one fixed-fee project service in the mapped 
   const [line] = service.store.recent(10);
   assert.equal(line.state, 'sent');
   assert.equal(line.remoteId, 'service:1');
+});
+
+test('an accepted Work Item is billed however much work came after it', async t => {
+  const simplicate = await fakeSimplicate(t);
+  const later = Array.from({ length: 600 }, (_, index) => facts(String(5000 - index), 'blog'));
+  const { service } = world(t, simplicate.apiUrl, [...later, facts('41', 'shop')]);
+  map(service, 'acme', 'project:acme');
+  const { added, unmapped } = await service.sync();
+  assert.deepEqual({ added, unmapped }, { added: 1, unmapped: 600 });
+  assert.deepEqual(simplicate.requests.map(entry => entry.body.external_id), ['unfold:agency:41:acceptance']);
 });
 
 test('each Client’s lines go to its own project, switched-off Tenants get none, and lines start at the mapping date', async t => {

@@ -4,8 +4,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 globalThis.location ??= new URL('https://unfold.test/#now');
-const { buffers, clearBuffers, consoleLimit, inlineSvgPaint, privateRegions, rememberConsole, rememberRequest, rememberRoute, requestLimit, trailLimit } = await import('../public/core/report-capture.js');
-const { arrowHead, markAround, markFrom, spanned, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } = await import('../public/core/annotate.js');
+const { buffers, clearBuffers, consoleLimit, holdSingleLines, inlineSvgPaint, neededInCopy, privateRegions, rememberConsole, rememberRequest, rememberRoute, requestLimit, trailLimit } = await import('../public/core/report-capture.js');
+const { arrowHead, markAround, markFrom, numberSpot, numberedMarks, spanned, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } = await import('../public/core/annotate.js');
+const { hasMarkLines, withMarkLines, withoutEmptyMarkLines } = await import('../public/core/mark-lines.js');
 
 const publicDir = new URL('../public/', import.meta.url);
 
@@ -57,6 +58,49 @@ test('a shape inside an svg carries its stylesheet paint into the copy, and ever
   restore();
   assert.deepEqual(Object.fromEntries(ring.style.values), { stroke: ['red', ''] });
   assert.deepEqual(Object.fromEntries(label.style.values), { fill: ['rgb(1, 2, 3)', ''] });
+});
+
+function boxed(tagName, [left, top, width, height], display, children = []) {
+  const element = {
+    tagName, display, children, parentElement: null, parentNode: null, getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height }),
+    querySelectorAll: () => children.flatMap(child => [child, ...child.querySelectorAll('*')]),
+  };
+  for (const child of children) child.parentElement = child.parentNode = element;
+  return element;
+}
+
+test('the copy leaves out what is not rendered and empties what is out of sight, but keeps the size and the text that hold the visible page together', () => {
+  const words = { name: 'text' };
+  const seen = boxed('P', [0, 10, 300, 20], 'block');
+  const choice = boxed('OPTION', [0, 0, 0, 0], 'block');
+  const select = boxed('SELECT', [0, 40, 100, 30], 'inline-block', [choice]);
+  const hidden = boxed('SVG', [0, 0, 0, 0], 'none');
+  const inner = boxed('SPAN', [0, 905, 50, 20], 'inline');
+  const below = boxed('SECTION', [0, 900, 300, 200], 'block', [inner]);
+  const scrolledPastLink = boxed('A', [0, -40, 50, 20], 'inline');
+  const paragraph = boxed('P', [0, -60, 300, 90], 'block', [scrolledPastLink]);
+  const menu = boxed('DIV', [10, 700, 80, 40], 'block');
+  const rowBelow = boxed('DIV', [0, 820, 300, 20], 'block', [menu]);
+  const root = boxed('BODY', [0, 0, 400, 2000], 'block', [paragraph, seen, select, hidden, below, rowBelow]);
+  const needed = neededInCopy(root, { width: 400, height: 800 }, element => element.display);
+  assert.deepEqual([paragraph, seen, select, below, rowBelow].map(needed), [true, true, true, true, true], 'every box on the page keeps its place');
+  assert.equal(needed(hidden), false);
+  assert.equal(needed(inner), false, 'nothing inside a box below the screen is copied');
+  assert.equal(needed({ ...words, parentNode: below }), false);
+  assert.equal(needed({ ...words, parentNode: scrolledPastLink }), true, 'the text of an inline element gives it its size');
+  assert.equal(needed(choice), true, 'a select keeps the option it shows');
+  assert.equal(needed(menu), true, 'an element on screen is copied although its parent is not');
+});
+
+test('a row of buttons that stands on one line keeps that line in the copy, and one that already wraps keeps wrapping', () => {
+  const row = (style, ...boxes) => ({ ...boxed('DIV', [0, 0, 300, 40], 'flex', boxes.map(box => boxed('BUTTON', box, 'flex'))), computed: { display: 'flex', flexWrap: 'wrap', flexDirection: 'row', ...style }, style: fakeStyle() });
+  const single = row({}, [0, 0, 100, 40], [110, 4, 100, 32]);
+  const wrapped = row({}, [0, 0, 200, 40], [0, 48, 200, 40]);
+  const column = row({ flexDirection: 'column' }, [0, 0, 100, 40], [110, 0, 100, 40]);
+  const restore = holdSingleLines({ querySelectorAll: () => [single, wrapped, column] }, element => element.computed);
+  assert.deepEqual([single, wrapped, column].map(({ style }) => Object.fromEntries(style.values)), [{ 'flex-wrap': ['nowrap', 'important'] }, {}, {}]);
+  restore();
+  assert.deepEqual(Object.fromEntries(single.style.values), {});
 });
 
 test('a private region the person cannot see, such as one inside a closed fold, is not marked as hidden on the screenshot', () => {
@@ -136,6 +180,8 @@ test('the suggested title is the page name and the first sentence of what happen
   assert.equal(suggestTitle('Runs', 'Is it still going?', 'confusing'), 'Confusing on Runs: Is it still going?');
   assert.equal(suggestTitle('Work', 'Retry does nothing\nsecond line'), 'Work: Retry does nothing');
   assert.equal(suggestTitle('Now', '  '), '');
+  assert.equal(suggestTitle('Now', '1. A count here. Please.\n2. '), 'Now: A count here.', 'the number of a mark is no title');
+  assert.equal(suggestTitle('Now', '1. \n2. '), '');
   assert.equal(suggestTitle('', 'A button for Claude Code. Here.', 'idea'), 'A button for Claude Code', 'a picture of another app has no page of Unfold to name');
 });
 
@@ -167,6 +213,32 @@ test('a mark between two parts of a page names both, and one in a gap names what
   assert.deepEqual(touchedBy(targets, { x: 50, y: 40, w: 200, h: 100 }), [tile, card], 'what is most like the mark comes first and a part of it is left out');
   assert.deepEqual(touchedBy(targets, { x: 20, y: 104, w: 40, h: 10 }), [tile, card]);
   assert.deepEqual(touchedBy(targets, { x: 900, y: 900, w: 10, h: 10 }), [], 'far from everything it names nothing');
+});
+
+test('two marks or more get a number in the order they were drawn, and a label or a blur gets none', () => {
+  const pen = { kind: 'pen', points: [{ x: 40, y: 60 }, { x: 90, y: 30 }] };
+  const box = { kind: 'box', x: 2, y: 500, w: 80, h: 30 };
+  const arrow = { kind: 'arrow', x1: 398, y1: 599, x2: 300, y2: 300 };
+  const label = { kind: 'text', x: 10, y: 10, text: 'here' };
+  const blur = { kind: 'blur', x: 0, y: 0, w: 10, h: 10 };
+  assert.deepEqual(numberedMarks([pen, label, blur]), [], 'one mark needs no number');
+  assert.deepEqual(numberedMarks([pen, label, box, blur, arrow]), [pen, box, arrow]);
+  const picture = { width: 400, height: 600 };
+  assert.deepEqual(numberSpot(pen, picture, 10), { x: 35, y: 25 }, 'just outside the corner of what a stroke goes round');
+  assert.deepEqual(numberSpot(box, picture, 10), { x: 10, y: 495 }, 'never cut off by the edge');
+  assert.deepEqual(numberSpot(arrow, picture, 10), { x: 390, y: 590 }, 'the tail of an arrow, so the tip stays free');
+});
+
+test('a line for each number is added to what was said, and a number without words is left out again', () => {
+  assert.deepEqual(withMarkLines('', 2), { text: '1. \n2. ', caret: 3 });
+  assert.deepEqual(withMarkLines('This page misses two things.\n', 2), { text: 'This page misses two things.\n1. \n2. ', caret: 32 });
+  assert.deepEqual(withMarkLines('1. A button here', 3), { text: '1. A button here\n2. \n3. ', caret: 20 });
+  assert.deepEqual(withMarkLines('1. A button\n2) A count', 2), { text: '1. A button\n2) A count', caret: 22 });
+  assert.equal(hasMarkLines('1. A button\n2) A count', 2), true);
+  assert.equal(hasMarkLines('1. A button and 2. more', 2), false, 'a number in the middle of a line is no line');
+  assert.equal(withoutEmptyMarkLines('1. A button\n2. \n3. A count'), '1. A button\n3. A count');
+  assert.equal(withoutEmptyMarkLines('1. \n2. '), '');
+  assert.equal(withoutEmptyMarkLines('It shows 1.5 of 2.\n\nNothing else.'), 'It shows 1.5 of 2.\n\nNothing else.');
 });
 
 test('a marked-up picture as work says what is expected, where it was seen and which file shows it', async () => {
@@ -210,7 +282,10 @@ test('a report without a tracker says who reads the reply, and once its work end
   assert.match(open, /The administrators of this Unfold read it\./);
   assert.match(open, /<span class="report-comment-who">You · /);
   assert.match(open, /No longer needed/);
-  const ended = followRow({ ...kept, stage: 'fix-merged', words: 'Merged. Is it there now?', work: { id: '7', state: 'done' } }, { reply: true });
+  assert.doesNotMatch(open, /report-follow-picture|Open the page/, 'without a picture there is none to show, and nothing is there to look at yet');
+  const ended = followRow({ ...kept, stage: 'fix-merged', words: 'Merged. Is it there now?', work: { id: '7', state: 'done' }, screenshot: true, route: '#work/42' }, { reply: true });
+  assert.match(ended, /class="report-follow-picture is-large" href="\/api\/reports\/r3\/screenshot" target="_blank"/, 'the picture says what it was about');
+  assert.match(ended, /href="#work\/42"[^>]*>.*Open the page/, 'and one press goes to the page to look');
   assert.match(ended, /became <a href="#work\/7">Work Item 7<\/a>/);
   assert.match(ended, /data-action="report-settle"[\s\S]*Yes, it is there/);
   assert.match(ended, /<summary>Not yet<\/summary>/);
@@ -227,7 +302,7 @@ test('news about a report is announced once per stage', async () => {
 
 test('the Reports page puts who waits longest first and closed reports away, and names people and pages as text', async () => {
   const { deskMarkup, deskReportMarkup, placeName, reportsCard } = await import('../public/core/report-desk.js');
-  const report = { id: 'a1', title: 'No <b>button</b>', status: 'kept', kind: 'idea', createdAt: '2026-12-25T08:00:00.000Z', reporter: 'Iris', mine: false, happened: '<img src=x onerror=alert(1)>', expected: '', page: { route: '#work/42', pointedAt: 'inside article “Claude Code”' }, screenshot: true, stage: 'kept', words: 'Waits for an answer', waiting: true, waitingSince: '2026-12-25T08:00:00.000Z', notes: [] };
+  const report = { id: 'a1', title: 'No <b>button</b>', status: 'kept', kind: 'idea', createdAt: '2026-12-25T08:00:00.000Z', reporter: 'Iris', mine: false, happened: '<img src=x onerror=alert(1)>', expected: '', page: { route: '#work/42', marked: ['1. inside article “Claude Code”', '2. <b>heading</b>'] }, screenshot: true, stage: 'kept', words: 'Waits for an answer', waiting: true, waitingSince: '2026-12-25T08:00:00.000Z', notes: [] };
   const page = deskMarkup({ reports: [report, { ...report, id: 'a2', waiting: false, stage: 'fix-coming', words: 'An agent works on it' }, { ...report, id: 'a3', waiting: false, outcome: 'done', closedAt: '2026-12-25T09:00:00.000Z', stage: 'fixed', words: 'Done' }] });
   assert.ok(page.indexOf('Waits for an answer') < page.indexOf('Answered or in progress') && page.indexOf('Answered or in progress') < page.indexOf('Closed (1)'));
   assert.doesNotMatch(page, /<b>button/);
@@ -238,9 +313,10 @@ test('the Reports page puts who waits longest first and closed reports away, and
   assert.doesNotMatch(one, /<img src=x/);
   assert.match(one, /data-action="desk-start"/);
   assert.match(one, /<a href="#work\/42">Work Item 42<\/a>/);
+  assert.match(one, /<span class="desk-mark">1\. inside article “Claude Code”<\/span><span class="desk-mark">2\. &lt;b&gt;heading&lt;\/b&gt;<\/span>/, 'each mark has a line of its own');
   assert.match(one, /Answer Iris/);
-  assert.match(deskReportMarkup({ ...report, page: {} }), /<dt>Page<\/dt><dd>Another app/);
-  assert.doesNotMatch(deskReportMarkup({ ...report, page: {}, screenshot: false }), /<dt>Page/);
+  assert.match(deskReportMarkup({ ...report, page: { marked: [] } }), /<dt>Page<\/dt><dd>Another app/);
+  assert.doesNotMatch(deskReportMarkup({ ...report, page: { marked: [] }, screenshot: false }), /<dt>Page/);
   assert.doesNotMatch(one, /desk-file/, 'nothing to send it to');
   assert.match(deskReportMarkup(report, { target: 'Forgejo acme/app' }), /Send to Forgejo acme\/app/);
   const linked = deskReportMarkup({ ...report, work: { id: '7', state: 'done', startedBy: 'Eva', fix: { number: '12', url: 'javascript:alert(1)', merged: true } } }, { canStart: true, target: 'Forgejo acme/app' });

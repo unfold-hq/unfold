@@ -601,6 +601,14 @@ test('the infrastructure step is said once per Work Item, naming each failure wh
   assert.equal([...html.matchAll(/<span class="runs-note" data-tone="severe">Infrastructure stopped the Run<\/span>/g)].length, 2, 'each failed row and card keeps its short label');
 });
 
+test('a Role that ran again after an infrastructure failure asks nothing of the reader any more', () => {
+  const failed = run({ id: '38', outcome: 'failed', failureReason: 'lease_lost' });
+  const note = runs => runsMarkup({ runs, filter: {}, demo: false }, [], helpers, now).match(/<span class="runs-next">([^<]*)<\/span><\/th>/)?.[1];
+  assert.equal(note([run({ id: '39', outcome: 'pr_opened' }), failed]), 'Not the agent’s fault: the worker stopped responding (1 Run). Ploeg ran it again.');
+  assert.equal(note([run({ id: '39', role: 'reviewer', outcome: 'pr_opened' }), failed]), 'Not the agent’s fault. It retries automatically.', 'another Role that worked does not replace it');
+  assert.equal(note([run({ id: '40', outcome: 'failed', failureReason: 'infra_node' }), run({ id: '39', outcome: 'pr_opened' }), failed]), 'Not the agent’s fault. It retries automatically. If it keeps happening, read what the Run reported: it names the machine, the image or the forge.', 'only the failure that is still open is explained');
+});
+
 test('Insights lists Deliveries with Acceptance, model cost and what is not settled yet, and the demo shows no amounts', () => {
   const deliveries = {
     demo: false, window: '30d', scanned: 3, truncated: false,
@@ -627,10 +635,15 @@ test('Insights lists Deliveries with Acceptance, model cost and what is not sett
   assert.match(demo, /Demo · no model calls/);
   assert.doesNotMatch(demo, /US\$/);
   assert.equal(deliveriesCsvLink({ deliveries: { demo: true } }, '30d', true, helpers), '');
-  const focus = focusCostLink({ deliveries }, false, { ...helpers, costExport: true });
-  assert.match(focus, /role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">Cost this month \(FOCUS\)</);
-  assert.match(focus, /href="\/api\/ploeg\/cost-export\?format=csv" download aria-label="Download this month’s FOCUS cost as CSV" title="[^"]*FinOps FOCUS 1\.4[^"]*">CSV</);
-  assert.match(focus, /id="insights-focus-parquet" href="\/api\/ploeg\/cost-export\?format=parquet" download aria-label="Download this month’s FOCUS cost as Parquet" title="[^"]*data tool[^"]*">Parquet</, 'the Parquet download sits next to the CSV one');
+  const january = Date.parse('2027-01-04T09:00:00Z');
+  const focus = focusCostLink({ deliveries }, false, { ...helpers, costExport: true }, january);
+  assert.match(focus, /role="group" aria-labelledby="insights-focus-label"><label class="meta" id="insights-focus-label" for="insights-focus-month">Cost per month \(FOCUS\)</);
+  assert.match(focus, /<select id="insights-focus-month"><option value="2027-01" selected>January 2027, so far<\/option><option value="2026-12">December 2026<\/option>/);
+  assert.match(focus, /<option value="2026-01">January 2026<\/option><\/select>/, 'the same month a year ago is the last one offered');
+  assert.match(focus, /href="\/api\/ploeg\/cost-export\?month=2027-01&amp;format=csv" download aria-label="Download the FOCUS cost of January 2027, so far as CSV" title="[^"]*FinOps FOCUS 1\.4[^"]*">CSV</);
+  const december = focusCostLink({ deliveries, costMonth: '2026-12' }, false, { ...helpers, costExport: true }, january);
+  assert.match(december, /<option value="2026-12" selected>December 2026</);
+  assert.match(december, /id="insights-focus-parquet" href="\/api\/ploeg\/cost-export\?month=2026-12&amp;format=parquet" download aria-label="Download the FOCUS cost of December 2026 as Parquet" title="[^"]*data tool[^"]*">Parquet</, 'the month that just ended is the one an invoice needs');
   assert.equal(focusCostLink({ deliveries }, false, { ...helpers, costExport: false }), '', 'a viewer gets no cost export');
   assert.match(focusCostLink({ deliveries: { demo: true } }, true, { ...helpers, costExport: true }), /Demo · no cost to export/);
   assert.match(deliveriesMarkup({ deliveries: null, deliveriesError: { code: 'ploeg_unsupported' } }, '30 days', false, helpers), /Not reported by this Ploeg/);

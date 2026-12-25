@@ -1,4 +1,4 @@
-import { economicsPageBound, economicsWindows, readWindowFacts, type EconomicsWindow, type FactsReach, type FactsSource } from '../delivery-economics.ts';
+import { economicsPageBound, economicsWindows, readInsightsFacts, type EconomicsWindow, type FactsReach, type FactsSource } from '../delivery-economics.ts';
 import { alertRule } from '../../public/core/course-alert.js';
 import type { CorrectionStore } from '../corrections/store.ts';
 import { retentionDays } from '../notify/service.ts';
@@ -59,7 +59,7 @@ export async function readCourseAlertSummary({ alerts: raised, corrections, told
   const corrected = corrections.since(span.since).filter(correction => teams.includes(correction.team));
   const kept = { from: new Date(Math.max(since, now - retentionDays * 86_400_000)).toISOString(), to: new Date(now - watchLimits.noticeMs).toISOString() };
   if (!alerts.length && !corrected.length) return { ...span, ...summarizeCourseAlerts([], [], new Map()), untold: 0, untoldSince: kept.from, truncated: false };
-  const { facts, truncated } = await readWindowFacts(source, { since, teams, reaches, fresh, maxPages });
+  const { facts, truncated } = await readInsightsFacts(source, { window, teams, reaches, now, fresh, maxPages });
   const titles = new Map(facts.map(({ workItem }) => [workItem.id, workItem.title]));
   return { ...span, ...summarizeCourseAlerts(alerts, corrected, titles), untold: untoldRuns(alerts, titles, told(kept.from), kept), untoldSince: kept.from, truncated };
 }

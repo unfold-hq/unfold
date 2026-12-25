@@ -54,9 +54,14 @@ export function runtimeRepositories(targets: PloegWorkTarget[], reported: PloegC
 /** Reads the Work Targets registered in Ploeg as `user`. */
 export type RegisteredTargets = (user: User) => Promise<PloegWorkTarget[]>;
 
-/** The repositories people registered at runtime, which Ploeg's connections read leaves out. A Ploeg that serves no runtime registration has none. */
-export async function registeredRepositories(user: User, reported: PloegConnectionRepository[], registered: RegisteredTargets): Promise<PloegConnectionRepository[]> {
-  return runtimeRepositories(await registered(user).catch(() => []), reported);
+/**
+ * What Ploeg's connections read answers, with the repositories people registered at runtime, which that read may leave
+ * out. Both are asked for at the same time: Ploeg asks the forge about every repository that is not ready before it
+ * answers either of them. A Ploeg that serves no runtime registration has none.
+ */
+export async function connectedRepositories<Read extends { repositories: PloegConnectionRepository[] }>(user: User, reading: Promise<Read>, targets: RegisteredTargets): Promise<{ connections: Read; registered: PloegConnectionRepository[] }> {
+  const [connections, registered] = await Promise.all([reading, targets(user).catch(() => [])]);
+  return { connections, registered: runtimeRepositories(registered, connections.repositories) };
 }
 
 /**

@@ -6,8 +6,8 @@ import { costBasis, fromMicros, markedUp, markupPercent, type CostSource, type L
 
 /** The FinOps FOCUS release the export follows: the Cost and Usage dataset of FOCUS 1.4. */
 export const focusVersion = '1.4';
-/** How many facts pages of 25 Work Items one export walks before it stops and says it truncated. */
-export const focusPageBound = 40;
+/** How many facts pages of 25 Work Items one export walks before it stops and says it truncated. Ploeg lists the newest activity first, so the export of an earlier month walks past every Work Item since. */
+export const focusPageBound = 400;
 /** The longest period one export covers, in days. */
 export const focusMaxDays = 366;
 
@@ -354,9 +354,11 @@ export function focusFile(result: FocusExport | null, query: FocusExportQuery): 
   return { body, contentType: kind.contentType, filename: `unfold-focus-cost-${result ? '' : 'demo-'}${period}.${kind.extension}`, headers };
 }
 
-/** Reads the facts of every Work Item with activity since the period started within `teams` that `reaches` accepts, and exports them. */
+const ranBefore = (facts: WorkItemFacts, end: number): boolean => facts.runs.some(run => { const started = at(run.startedAt) ?? at(run.finishedAt); return started === null || started < end; });
+
+/** Reads the facts of every Work Item with activity since the period started within `teams` that `reaches` accepts, and exports them. It keeps only those with a Run that started before the period ended, so a long walk back holds no more than the period needs. */
 export async function readFocusExport(source: FactsSource, query: FocusExportQuery, { teams, reaches, owner, now = Date.now(), fresh = false, maxPages = focusPageBound, linked, markup }: { teams: readonly string[]; reaches?: FactsReach; owner: FocusOwner; now?: number; fresh?: boolean; maxPages?: number; linked?: () => Promise<{ charges: LinkedFocusCharge[]; unowned: number; truncated: boolean }>; markup?: FocusMarkup }): Promise<FocusExport> {
-  const { facts, truncated } = await readWindowFacts(source, { since: query.from, teams, reaches, fresh, maxPages });
+  const { facts, truncated } = await readWindowFacts(source, { since: query.from, teams, reaches: entry => ranBefore(entry, query.to) && (reaches?.(entry) ?? true), fresh, maxPages });
   const sessions = query.linkedSessions === 'include' && linked ? await linked() : { charges: [], unowned: 0, truncated: false };
   const result = focusExport(facts, query, { owner, now, truncated: truncated || sessions.truncated, linked: sessions.charges, markup });
   result.counts.unownedWorkItems += sessions.unowned;

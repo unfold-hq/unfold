@@ -2,8 +2,8 @@
 type: explanation
 audience: [owner, integrator, contributor, agent]
 owner: unfold
-last_verified: 2026-09-23
-verified_by: "source read of apps/ploeg on development, 2026-09-23; go test ./... in apps/ploeg"
+last_verified: 2026-12-25
+verified_by: "source read of apps/ploeg on development, 2026-09-23; go test ./... in apps/ploeg. On 2026-12-25 the forge events were re-read against Ploeg pkg/httpapi/forge_followup.go, pkg/work/followup.go and pkg/provider/{github,gitlab,forgejo}"
 ---
 
 # How work flows
@@ -73,8 +73,8 @@ Not every unit of work is code. Deciding what to build, splitting a large Work I
 | A Run that splits a Work Item, makes it Ready or records work it discovered | Implemented, proposed in [Ploeg ADR-0031](../../apps/ploeg/docs/adrs/0031-runs-create-work-items-held-for-approval-within-limits.md). Created Work Items stay in Ploeg and wait for your approval |
 | A failed check on a Ploeg pull request | Implemented, off by default. With `repairFailedChecks`, Ploeg queues a repair Follow-Up for the Team that owns the branch |
 | A person's review requesting changes on a Ploeg pull request | Implemented, off by default. With `reworkOnChangesRequested`, the review goes back to the same Work Item: it creates no new Work Item |
-| A merge conflict on an open pull request | Recorded only. Proposed in [Ploeg ADR-0040](../../apps/ploeg/docs/adrs/0040-a-conflicted-pull-request-becomes-a-priority-ticket-ploeg-resolves.md): Ploeg polls for conflicts and files a priority ticket that a configured Team picks up |
-| Other forge events, such as a review comment | Recorded only |
+| A merge conflict on a pull request that waits for review | Implemented, off by default. With `rebaseOnConflict`, Ploeg queues a Follow-Up that rebases the branch and resolves the conflict ([Ploeg ADR-0146](../../apps/ploeg/docs/adrs/0146-a-writing-run-rebases-onto-its-base-branch-and-passes-its-repositorys-fast-check-before-review.md)) |
+| Other forge events, such as a review comment | Recorded only. On GitLab, the next writer on the pull request reads the comments of people who may push |
 
 A Work Item created by work is a **Follow-Up**. It names its source. One that a Run creates names the source Work Item and Run, and states whether it is Ready. A Run returns the Work Items it wants in `createdWorkItems` on its outcome. A Role marked `planner` in a team's plan is told to do only that: split or clarify the Work Item instead of writing code.
 
@@ -96,7 +96,7 @@ Two questions are still open for the owner: whether created Work Items should al
 
 ### Forge events that act
 
-Both switches are per Team, under `teams.<name>.forgeFollowUps` in the `PLOEG_CONFIG` file ([configuration reference](../../apps/ploeg/docs/reference/configuration.md)). A Team without them acts on no forge event, so deploying this changes nothing until you turn it on.
+These switches are per Team, under `teams.<name>.forgeFollowUps` in the `PLOEG_CONFIG` file ([configuration reference](../../apps/ploeg/docs/reference/configuration.md)). A Team without them acts on no forge event, so deploying this changes nothing until you turn it on.
 
 ```yaml
 teams:
@@ -105,12 +105,14 @@ teams:
       repairFailedChecks: true
       maxRepairs: 2                  # per pull request; 0 or unset means 2
       reworkOnChangesRequested: true
+      maxReworks: 3                  # per Work Item; 0 or unset means 3
+      rebaseOnConflict: true
 ```
 
 Ploeg only acts on a pull request branch that one of its Shifts worked, in the repository the Work Item targets ([`forge_followup.go`](../../apps/ploeg/pkg/httpapi/forge_followup.go), [`store/followup.go`](../../apps/ploeg/pkg/store/followup.go)).
 
 * **Failed check.** When the source Work Item is `awaiting_review`, Ploeg creates a queued Follow-Up with origin `follow_up`. The Follow-Up names the source Work Item, the pull request and the branch. It carries the source's Work Target and Team, and its Shift pushes to the same branch, so the open pull request is updated. The failure text from the forge is quoted in the task as evidence. At most one repair Follow-Up per pull request is open at a time. After `maxRepairs` repairs, later failures are recorded with reason `capped` and nothing runs. A failure while the source is queued or has a live Shift is skipped, because that Shift is already working the branch.
-* **Changes requested.** A review that requests changes, from anyone except Ploeg's own forge user (`PLOEG_FORGEJO_BOT`), is stored against the Work Item. The review body reaches the next writer in its briefing, marked as evidence. If a Shift is still live, its plan continues and then runs a fix Round for the review, within the plan's `maxFixRounds` and budget. If the Work Item is `awaiting_review`, Ploeg queues it again and opens a new Shift on the same branch.
+* **Changes requested.** A review that requests changes, from someone who may push to the repository or a login in `reworkReviewers`, is stored against the Work Item. The review body reaches the next writer in its briefing, marked as evidence. If a Shift is still live, its plan continues and then runs a fix Round for the review, within the plan's `maxFixRounds` and budget. If the Work Item is `awaiting_review`, Ploeg queues it again and opens a new Shift on the same branch.
 
 ## Who holds authority
 
@@ -135,8 +137,7 @@ Unfold is the front end. It is where you watch Shifts, steer work, read evidence
 * Ploeg records the pull request but does not merge or publish anything. Candidate delivery stores approvals without a publisher.
 * An operator-owned Work Item ignores unassignment in the tracker. Cancel its execution instead.
 * Runs cannot create Work Items yet; see below.
-* Forge webhooks act on merged and closed pull requests. Failed checks and requested changes act only for Teams that turned on `forgeFollowUps`. Other forge events, including merge conflicts and plain review comments, are recorded but not acted on.
-* Failed-check repairs parse Forgejo commit-status events and GitLab pipeline events. Only Forgejo reviews are classified, so a GitLab review never sends work back.
+* Forge webhooks act on merged and closed pull requests. Failed checks, requested changes and merge conflicts act only for Teams that turned on `forgeFollowUps`. Other forge events, including plain review comments, start nothing.
 * A requested change that arrives after a live Shift's fix-round cap or budget has run out stays stored. The Work Item goes to `needs_human`, and a later assignment gives the review to the next Shift.
 * Merge detection needs a Work Item whose target repository resolved. An item that ran on the worker's fallback repository stays `awaiting_review` after its merge.
 

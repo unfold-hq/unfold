@@ -158,6 +158,10 @@
   color: var(--text-muted);
 }
 
+.desk-mark {
+  display: block;
+}
+
 .desk-dl dd {
   margin: 0;
   overflow-wrap: anywhere;

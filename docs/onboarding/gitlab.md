@@ -2,8 +2,8 @@
 type: how-to
 audience: [operator, developer, product-owner]
 owner: unfold
-last_verified: 2026-11-26
-verified_by: "Read docs/how-to/connect-gitlab.md, docs/how-to/review-an-agent-pr.md, apps/unfold/src/gitlab-connections.ts, apps/unfold/src/ploeg-steps.json, apps/unfold/src/onboarding.ts (available), apps/unfold/public/views/connect-forge.js, apps/unfold/public/core/forge.js, apps/unfold/src/links.ts, apps/unfold/src/link-providers/gitlab.ts, apps/unfold/src/config.ts (links), apps/unfold/src/http.ts (the link callback), apps/unfold/public/views/account.js, apps/unfold/public/app.js, apps/unfold/public/shell.js, apps/unfold/public/views/session.js (What to do), apps/unfold/docs/operations/configuration.md (links.gitlab), apps/unfold/ops/helm/unfold/values.schema.json (config.links.gitlab) and apps/unfold/docs/operations/task-connections.md; read apps/unfold/src/engine.ts (linkHint, requireCloneLink), apps/unfold/src/error-catalogue.ts and apps/unfold/changes/ on origin/development at 235877dd. Nothing was run: no test, no installation, no GitLab. On 2026-11-26 the Status, Before you start and the table were updated for the 0.2.0-rc.131 release that src/ploeg-steps.json records for connect-gitlab-service-account and gitlab.mint, checked by test/connect-gitlab.test.ts against a fake Ploeg."
+last_verified: 2026-12-25
+verified_by: "Read docs/how-to/connect-gitlab.md, docs/how-to/review-an-agent-pr.md, apps/unfold/src/gitlab-connections.ts, apps/unfold/src/ploeg-steps.json, apps/unfold/src/onboarding.ts (available), apps/unfold/public/views/connect-forge.js, apps/unfold/public/core/forge.js, apps/unfold/src/links.ts, apps/unfold/src/link-providers/gitlab.ts, apps/unfold/src/config.ts (links), apps/unfold/src/http.ts (the link callback), apps/unfold/public/views/account.js, apps/unfold/public/app.js, apps/unfold/public/shell.js, apps/unfold/public/views/session.js (What to do), apps/unfold/docs/operations/configuration.md (links.gitlab), apps/unfold/ops/helm/unfold/values.schema.json (config.links.gitlab) and apps/unfold/docs/operations/task-connections.md; read apps/unfold/src/engine.ts (linkHint, requireCloneLink), apps/unfold/src/error-catalogue.ts and apps/unfold/changes/ on origin/development at 235877dd. Nothing was run: no test, no installation, no GitLab. On 2026-11-26 the Status, Before you start and the table were updated for the 0.2.0-rc.131 release that src/ploeg-steps.json records for connect-gitlab-service-account and gitlab.mint, checked by test/connect-gitlab.test.ts against a fake Ploeg. On 2026-12-25 the parts about hearing of a merge request and sending it back were walked on a GitLab CE 19.7 with a mailbox, Ploeg and Unfold"
 ---
 
 # GitLab onboarding
@@ -59,7 +59,9 @@ You are Maintainer or Owner of the repository on GitLab, and an operator in Unfo
 
 **When it works**, the GitLab card on **Settings › Linked accounts** (`#settings/accounts`) reads **Linked**, with **Signed in as**, **Method** (**Signed in with OAuth** or **Personal token**) and, for OAuth, **Access: Renews when used**. A token link shows its expiry and **Expires soon** in its last week.
 
-**To send work back on GitLab**, put the requested changes in the ticket description, then remove the assignee and assign it again. Requesting changes in a GitLab review sends nothing back; only Forgejo reviews are read ([Send it back](../how-to/review-an-agent-pr.md#send-it-back)).
+**To hear about a merge request**, tick **A pull request is ready for review** in **Settings › Notifications**: GitLab mails nobody when an agent opens one ([Hear about it](../how-to/review-an-agent-pr.md#hear-about-it)).
+
+**To send work back**, press **Send back** on the Work Item in Unfold and say what is missing. When the Team sets `forgeFollowUps.reworkOnChangesRequested`, **Request changes** in your GitLab review does the same, and GitLab asks you to look again when the correction is finished. A comment alone starts nobody ([Send it back](../how-to/review-an-agent-pr.md#send-it-back)).
 
 **When it fails**, see the table below. **Unlink GitLab** on the card forgets your tokens and asks GitLab to revoke them; a pasted token stays valid at GitLab until you revoke it there.
 

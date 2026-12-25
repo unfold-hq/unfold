@@ -47,12 +47,14 @@ import { takeControlOffer, takeOverMarkup } from './core/take-over.js';
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
 import { lookFirstFiles, lookFirstPart } from './core/look-first.js';
 import { answeredAlerts, offCourseBox, strayingRuns } from './core/off-course.js';
+import { busyWith, roleWaitOf } from './core/role-wait.js';
 import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './core/slow-start.js';
 import { blockersOf } from './core/blockers.js';
 import { budgetAdvice, budgetSentence } from './core/budget-wait.js';
 import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 import { heldWorkMarkup } from './core/broken-connection.js';
 import { waitsForForge } from './core/connection-words.js';
+import { prioritySource, priorityWord, urgentChip, urgentFirst } from './core/urgency.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -67,7 +69,7 @@ export const ploegLanes = Object.freeze([
 
 const laneIds = ploegLanes.map(lane => lane.id);
 const newestFirstLane = lane => Boolean(ploegLanes.find(entry => entry.id === lane)?.newestFirst);
-const laneOrder = lane => newestFirstLane(lane) ? newestFirst : byId;
+const laneOrder = lane => newestFirstLane(lane) ? newestFirst : (a, b) => urgentFirst(a, b) || byId(a, b);
 const spansStates = lane => lane === 'open' || lane === 'closed';
 const laneEmpty = {
   awaiting_review: ['pull-request', 'No pull requests wait for your review', 'When the agents finish a Work Item, its pull request shows up here.', 'neutral'],
@@ -452,6 +454,8 @@ function rowMeta(item, context) {
   const reason = listReason(item, { demo });
   const warning = routingWarning(item);
   const chips = [];
+  const urgent = lane === 'closed' ? null : urgentChip(item);
+  if (urgent) chips.push(ui.chip(urgent));
   if (spansStates(lane)) chips.push(`<span class="work-row-state"${reason ? ` title="${escape(`${reason.chip}: ${reason.sentence}`)}"` : ''}>${ui.stateBadge(workItemState(displayState(item)), reason ? { reason: reason.chip, reasonTone: reason.tone } : {})}</span>`);
   else if (reason && !grouped) chips.push(ui.chip({ label: reason.chip, tone: reason.tone, title: `${reason.sentence} ${reason.fix}` }));
   const hint = laneHint(item, context);
@@ -938,7 +942,7 @@ function reviewBox(detail, model, plan) {
   const fold = neutralChecksLine(rest.filter(entry => entry.tone === 'neutral' && !decisive(entry)));
   const forge = ui.disclosure({ summary: 'On the forge', id: `work-forge-${item.id}`, body: ui.dl([
     ['Merge', 'Ploeg marks the Work Item Done.'],
-    ['Request changes', 'Ploeg queues a fix Round for the same Team, on the same branch.'],
+    ['Request changes', 'If this Team acts on reviews, an agent starts on the same branch and reads your comments. A comment alone starts nobody.'],
     ['Close without merging', 'The Work Item comes back to you as Needs you.'],
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
@@ -976,6 +980,8 @@ function blockerList(blockers) {
   }).join('');
   return rows ? `<ul class="work-evidence-list">${rows}</ul>` : '';
 }
+
+const workItemLink = run => `<a href="#work/${escape(run.workItemId)}">${escape(run.title || `Work Item ${run.workItemId}`)}</a>`;
 
 function unfundedSentence(detail) {
   return blockersOf(detail.item).length || detail.runs.some(run => run.state === 'running') ? '' : budgetSentence(detail.item);
@@ -1016,12 +1022,13 @@ function statusBox(detail, model) {
     const alarming = Boolean(slow) || starts.count >= repeatedFailures;
     const settled = !waiting && !between && !alarming;
     const straying = strayingRuns(model.course?.data?.runs, answeredAlerts).length > 0;
+    const behind = waiting ? roleWaitOf(item) : null;
     const state = waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : between ? 'No Run works on this right now. Ploeg opens the next one by itself.' : `${workingAgents(detail)}${settled && !straying ? ' Nothing is needed from you now.' : ''}`;
     const lease = item.lease?.renewedAt ? `<p class="meta">The worker last checked in ${ui.timeAgo(item.lease.renewedAt)}.</p>` : '';
     const steps = [slow || (alarming ? '' : 'Nothing is needed now.'), 'This page refreshes itself while live updates are on.', model.canCancel ? 'Cancel the Work Item to stop its Runs.' : ''].filter(Boolean);
     const advice = settled ? '' : whatYouCanDo(`<p>${escape(steps.join(' '))}</p>`);
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(state)}</p>${starts.note ? `<p>${escape(starts.note)}</p>` : ''}${lease}</div>${advice}${noteAction(item, { canWrite: Boolean(model.canWrite), correct: correctButton(detail, viewerOf(model), { size: 'md', busy: Boolean(model.writeBusy) }) })}`;
-    return ui.card({ id: 'work-decision', region: true, title: waiting ? 'Waiting for a worker' : between ? 'Between Runs' : 'Running now', icon: waiting || between ? 'clock' : 'activity', tone: alarming ? 'attention' : waiting || between ? '' : 'live', level: 3, body });
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${behind ? `The Team’s ${escape(behind.role)} works on ${busyWith(behind, workItemLink)} first. Ploeg starts this by itself after that.` : escape(state)}</p>${starts.note ? `<p>${escape(starts.note)}</p>` : ''}${lease}</div>${advice}${noteAction(item, { canWrite: Boolean(model.canWrite), correct: correctButton(detail, viewerOf(model), { size: 'md', busy: Boolean(model.writeBusy) }) })}`;
+    return ui.card({ id: 'work-decision', region: true, title: behind ? `Waiting for the ${behind.role}` : waiting ? 'Waiting for a worker' : between ? 'Between Runs' : 'Running now', icon: waiting || between ? 'clock' : 'activity', tone: alarming ? 'attention' : waiting || between ? '' : 'live', level: 3, body });
   }
   if (item.state === 'queued' || item.state === 'ingested') {
     const blockers = blockersOf(item);
@@ -1442,7 +1449,7 @@ function technicalMarkup(detail, model) {
     ['Tracker', `${escape(trackerName(item.provider) || item.provider || '—')} · <span class="mono">${escape(item.externalId || '—')}</span>`],
     ['Revision', item.revision ? `<span class="mono">${escape(item.revision)}</span>` : null],
     ['Team', escape(item.team)],
-    ['Priority', amount(item.priority) ? `${escape(item.priority)} <span class="subtle">(set in the tracker)</span>` : null],
+    ['Priority', priorityWord(item) ? `${escape(priorityWord(item))}${prioritySource(item) ? ` <span class="subtle">(${escape(prioritySource(item))})</span>` : ''}` : null],
     ['Repository', item.target ? `${escape(item.target.forge)} · ${escape(repoName(item.target))} → ${escape(item.target.baseBranch)}` : item.provider === 'manual' ? 'Registered in a Unfold session' : '<span class="subtle">Not routed</span>'],
     ['Branch', shift?.branch || branches.length ? `<span class="mono">${escape(shift?.branch || branches.join(', '))}</span>` : null],
     ['Attempts', `${escape(item.attempts ?? '—')} agent · ${escape(item.infraFailures ?? '—')} infrastructure`],
@@ -1671,6 +1678,8 @@ function statusHeadline(detail, reason, plan) {
   const forge = waitsForForge(detail);
   if (forge) return `Waiting for ${forge}`;
   const waiting = waitingRuns(detail);
+  const behind = waiting.length ? roleWaitOf(item) : null;
+  if (behind) return `Waiting for the ${behind.role}${waiting[0].round ? ` · Round ${waiting[0].round}` : ''}`;
   if (waiting.length) return `Waiting for a worker · ${waiting[0].role || 'Agent'}${waiting[0].round ? ` in Round ${waiting[0].round}` : ''}`;
   if (betweenRuns(detail)) return 'Between Runs';
   return state.heading || state.label;

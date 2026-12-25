@@ -765,7 +765,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  reports: { type: array, items: { type: object } }
+                  reports: { type: array, items: { type: object }, description: 'With `route`, the page a report is about, and `screenshot`, whether Unfold still holds its marked-up picture.' }
                   updates: { type: integer }
                   desk:
                     type: object
@@ -904,12 +904,14 @@ paths:
                       expected: { type: string }
                       page:
                         type: object
-                        description: 'Where the person was, and what their first mark points at.'
+                        description: 'Where the person was, and what their marks point at.'
+                        required: [marked]
                         properties:
                           route: { type: string }
                           link: { type: string }
                           workItemId: { type: integer }
-                          pointedAt: { type: string }
+                          marked: { type: array, maxItems: 20, items: { type: string }, description: 'One line for each mark. With two or more, a line starts with the number the mark has in the screenshot.' }
+                          pointedAt: { type: string, deprecated: true, description: 'Retired name of marked, in one line. Read marked instead.' }
                       screenshot: { type: [string, 'null'], description: 'The PNG with the marks drawn on it, in base64.' }
                       console: { type: array, items: { type: object } }
                       requests: { type: array, items: { type: object } }
@@ -1134,6 +1136,63 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
+  /api/insight/uptake:
+    get:
+      tags: [Workbench]
+      operationId: getUptake
+      summary: 'Whether people use Help, the practice round and their notices'
+      description: 'Counts without names, from the product events of RFC-0001. A notice counts once per person whatever the number of channels, and as opened once per person, Work Item and UTC day. Counts of notices, per moment, and of people are given only from `smallestGroup` people on. Only administrators; viewers send no events, so they are in no count. With product events off every count is 0.'
+      x-unfold-role: admin
+      parameters:
+        - { name: window, in: query, schema: { type: string, enum: [24h, 7d, 30d], default: 7d } }
+      responses:
+        '200':
+          description: '`{window, since, smallestGroup, notices, help, practice}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [window, since, smallestGroup, notices, help, practice]
+                properties:
+                  window: { type: string, enum: [24h, 7d, 30d] }
+                  since: { type: string, format: date-time }
+                  smallestGroup: { type: integer }
+                  notices:
+                    type: object
+                    required: [state]
+                    properties:
+                      state: { type: string, enum: [none, few, counted], description: '`few` when notices reached fewer than `smallestGroup` people; then nothing else is given.' }
+                      sent: { type: integer }
+                      opened: { type: integer }
+                      moments:
+                        type: array
+                        items:
+                          type: object
+                          required: [trigger, label, sent, opened]
+                          properties:
+                            trigger: { type: string }
+                            label: { type: string }
+                            sent: { type: integer }
+                            opened: { type: integer }
+                  help:
+                    type: object
+                    required: [opened, people, unanswered, asked]
+                    properties:
+                      opened: { type: integer }
+                      people: { type: [integer, 'null'] }
+                      unanswered: { type: integer, description: 'Searches that found no answer. What was typed is never sent.' }
+                      asked:
+                        type: array
+                        items: { type: object, required: [guide, count], properties: { guide: { type: string }, count: { type: integer } } }
+                  practice:
+                    type: object
+                    required: [started, finished]
+                    properties:
+                      started: { type: integer }
+                      finished: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/insight/events:
     post:
       tags: [Workbench]
@@ -4927,6 +4986,7 @@ paths:
         - { name: state, in: query, required: false, schema: { type: string } }
         - { name: outcome, in: query, required: false, schema: { type: string } }
         - $ref: '#/components/parameters/BeforeCursor'
+        - $ref: '#/components/parameters/UntilTime'
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
@@ -4950,6 +5010,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/TeamQuery'
         - $ref: '#/components/parameters/BeforeCursor'
+        - $ref: '#/components/parameters/UntilTime'
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
@@ -10451,6 +10512,12 @@ components:
       in: query
       required: false
       schema: { type: integer, minimum: 0 }
+    UntilTime:
+      name: until
+      in: query
+      required: false
+      description: 'Starts the list at the newest entry that began by this time, instead of at the newest one. Not together with `before`.'
+      schema: { type: string, format: date-time }
     BeforeCursor:
       name: before
       in: query
@@ -10522,7 +10589,7 @@ components:
         mine: { type: boolean }
         happened: { type: string }
         expected: { type: string }
-        page: { type: object, properties: { route: { type: string }, workItemId: { type: integer }, pointedAt: { type: string } } }
+        page: { type: object, properties: { route: { type: string }, workItemId: { type: integer }, marked: { type: array, items: { type: string } }, pointedAt: { type: string, deprecated: true, description: 'Retired name of marked, in one line. Read marked instead.' } } }
         screenshot: { type: boolean }
         stage: { type: string }
         words: { type: string, description: 'Where the report stands, as people read it.' }

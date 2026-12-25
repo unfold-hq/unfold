@@ -8,6 +8,7 @@ import { routingWarning } from './core/reasons.js';
 import { inShort } from './core/in-short.js';
 import { buildHash } from './core/route.js';
 import { sinceLabel } from './now.js';
+import { uptakeMarkup } from './uptake.js';
 import { eventInRange, eventMoment, reachesStart, runInRange, runSpan } from './controls/range-filter.js';
 
 /** The Insights time windows as `[id, label]`. */
@@ -355,17 +356,34 @@ export function deliveriesCsvLink(view, windowId, demo, { escape }) {
   return `<a class="button secondary sm" id="insights-deliveries-csv" href="/api/ploeg/deliveries?window=${escape(encodeURIComponent(windowId))}&amp;format=csv" download>Download CSV</a>`;
 }
 
+/** How many calendar months back the FOCUS cost downloads reach, this month included. */
+const costMonthsBack = 13;
+
+/** The UTC calendar months the FOCUS cost downloads offer, newest first: `{ id: 'YYYY-MM', label }`. This month says it is not over. */
+export function costMonths(now = Date.now()) {
+  const today = new Date(now);
+  const name = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return Array.from({ length: costMonthsBack }, (_, back) => {
+    const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - back, 1));
+    return { id: start.toISOString().slice(0, 7), label: back ? name.format(start) : `${name.format(start)}, so far` };
+  });
+}
+
 /**
- * The FinOps FOCUS 1.4 cost downloads for this calendar month, as CSV for a spreadsheet and as Parquet for a data tool,
- * beside the Deliveries CSV, for operators and administrators (`helpers.costExport`). The demo exports nothing and says so.
+ * The FinOps FOCUS 1.4 cost downloads for one calendar month, as CSV for a spreadsheet and as Parquet for a data tool,
+ * beside the Deliveries CSV, for operators and administrators (`helpers.costExport`). `view.costMonth` is the chosen
+ * month; without one it is this month. The demo exports nothing and says so.
  */
-export function focusCostLink(view, demo, { escape, costExport }) {
+export function focusCostLink(view, demo, { escape, costExport }, now = Date.now()) {
   if (!costExport) return '';
   if (demo || view.deliveries?.demo) return `<span class="meta" id="insights-focus-demo">${escape('Demo · no cost to export')}</span>`;
   if (!view.deliveries) return '';
-  const what = 'This month’s settled model cost per Run as FinOps FOCUS 1.4, in US$';
-  const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" href="/api/ploeg/cost-export?format=${format}" download aria-label="${escape(`Download this month’s FOCUS cost as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
-  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><span class="meta" id="insights-focus-label">Cost this month (FOCUS)</span>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
+  const months = costMonths(now);
+  const chosen = months.find(({ id }) => id === view.costMonth) ?? months[0];
+  const what = `Settled model cost per Run in ${chosen.label} as FinOps FOCUS 1.4, in US$`;
+  const link = (format, label, use) => `<a class="button secondary sm" id="insights-focus-${format}" href="/api/ploeg/cost-export?month=${chosen.id}&amp;format=${format}" download aria-label="${escape(`Download the FOCUS cost of ${chosen.label} as ${label}`)}" title="${escape(`${what}, ${use}`)}">${escape(label)}</a>`;
+  const options = months.map(({ id, label }) => `<option value="${id}"${id === chosen.id ? ' selected' : ''}>${escape(label)}</option>`).join('');
+  return `<span class="insights-focus" role="group" aria-labelledby="insights-focus-label"><label class="meta" id="insights-focus-label" for="insights-focus-month">Cost per month (FOCUS)</label><select id="insights-focus-month">${options}</select>${link('csv', 'CSV', 'for a spreadsheet')}${link('parquet', 'Parquet', 'for a data tool such as DuckDB, BigQuery or a FinOps tool')}</span>`;
 }
 
 function teamTable({ caption, columns, rows }, { escape }) {
@@ -414,6 +432,11 @@ export function onboardingSection(clocks, helpers, now = Date.now()) {
     clocks.task.afterReadiness ? tile({ label: 'First task pull request', value: span(clocks.task.afterReadiness.p50), detail: spread(clocks.task.afterReadiness, 'After a readiness pull request a person merged'), glyph: 'tasks' }, helpers) : '',
   ].join('') || (clocks.agent ? ui.stat({ label: 'First task pull request', value: 'Not yet', text: true, detail: 'The page of a project says what the next step is', href: '#projects', icon: 'tasks' }, helpers) : '');
   return insightsSection('insights-onboarding', 'Onboarding', 'From the first sign-in to a pull request', `<div class="stat-row insights-stats insights-stats-outcomes insights-stats-onboarding">${agent}${task}</div>`, helpers);
+}
+
+function usedSection(uptake, windowName, helpers) {
+  const body = uptakeMarkup(uptake);
+  return body ? insightsSection('insights-uptake', 'Help and notices', `Last ${windowName} · counts without names`, body, helpers) : '';
 }
 
 const shortHeading = ['In short', 'What the work brought and what it waits for'];
@@ -482,7 +505,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
   const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${data.demo ? '' : insightsSection('insights-short', ...shortHeading, inShort({ economics: view.economics, workItems: items, windowName }), helpers, switcher)}${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, data.demo ? switcher : '')}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers, now)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}${data.demo ? '' : usedSection(view.uptake, windowName, helpers)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {
@@ -520,9 +543,9 @@ export function activityMarkup(view, teams, helpers, now = Date.now(), user = nu
   const older = covered ? `<span class="meta">Older events fall outside this time range.</span>` : view.nextCursor ? `<button type="button" class="button secondary" id="ploeg-feed-older" data-action="ploeg-feed-older"${busy ? ' disabled aria-busy="true"' : ''}>${busy ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">${view.rangeFilling ? 'Reaching the start of the range' : 'Load older'}</span></button>` : '<span class="meta">This is where the history starts.</span>';
   const footer = `<footer class="activity-footer">${older}${loaded}</footer>`;
   let body;
-  if (!view.events.length) body = empty({ glyph: 'activity', title: 'No activity yet', body: '<p>Events appear here as Ploeg queues, runs and reviews work for your Teams.</p>' }, helpers);
-  else if (!shown.length && view.range && !view.kind) body = empty({ glyph: 'clock', title: 'No events in this time range', body: `<p>${view.nextCursor ? 'None of the events loaded so far. Load older events to look further back.' : 'Zoom out or choose another time range.'}</p>`, actions: `<button type="button" class="button secondary sm" data-action="activity-range-zoom-out">${zoomOutLabel(icon)}</button>` }, helpers);
-  else if (!shown.length) body = empty({ glyph: 'filter', title: `No ${groupNouns[view.kind] || 'matching'} events loaded`, body: `<p>${view.nextCursor ? 'Load older events, or show every kind.' : 'Show every kind to see the rest of the history.'}</p>`, actions: `<a class="button secondary sm" href="#activity${view.team ? `?team=${escape(encodeURIComponent(view.team))}` : ''}">${icon('x')}<span class="button-label">Show all kinds</span></a>` }, helpers);
+  if (!view.events.length && !view.until) body = empty({ glyph: 'activity', title: 'No activity yet', body: '<p>Events appear here as Ploeg queues, runs and reviews work for your Teams.</p>' }, helpers);
+  else if (!shown.length && view.range && !view.kind) body = empty({ glyph: 'clock', title: 'No events in this time range', body: `<p>${view.nextCursor && !covered ? 'None of the events loaded so far. Load older events to look further back.' : 'Zoom out or choose another time range.'}</p>`, actions: `<button type="button" class="button secondary sm" data-action="activity-range-zoom-out">${zoomOutLabel(icon)}</button>` }, helpers);
+  else if (!shown.length) body = empty({ glyph: 'filter', title: `No ${groupNouns[view.kind] || 'matching'} events loaded`, body: `<p>${view.nextCursor && !covered ? 'Load older events, or show every kind.' : 'Show every kind to see the rest of the history.'}</p>`, actions: `<a class="button secondary sm" href="#activity${view.team ? `?team=${escape(encodeURIComponent(view.team))}` : ''}">${icon('x')}<span class="button-label">Show all kinds</span></a>` }, helpers);
   else body = eventDays(shown, now).map(day => `<section class="activity-day" aria-labelledby="activity-day-${day.key}"><header class="activity-day-header"><h2 class="activity-day-title" id="activity-day-${day.key}">${escape(day.label)}</h2><span class="meta">${plural(day.events.length, 'event')}</span></header><ol class="timeline activity-events">${day.events.map(entry => eventItem(entry, helpers, now, user)).join('')}</ol></section>`).join('');
   return page('activity', demoNote(view.demo), toolbar, view.error ? staleNotice(view, helpers) : '', `<div class="card flush activity-feed" id="activity-feed" tabindex="-1" aria-label="Ploeg events, newest first">${pill}${body}${footer}</div>`);
 }
@@ -553,16 +576,18 @@ function runNotes(run, escape, { grouped = false } = {}) {
 const firstLower = text => text ? text[0].toLowerCase() + text.slice(1) : '';
 const sentences = text => String(text || '').split(/(?<=\.)\s+/).filter(Boolean);
 
+const rerun = (runs, index) => runs.slice(0, index).some(later => later.role === runs[index].role && !runFailure(later)?.infra);
+
 function infraNote(runs) {
+  const failed = runs.map((run, index) => ({ failure: runFailure(run), again: rerun(runs, index) })).filter(({ failure }) => failure?.infra);
+  if (!failed.length) return '';
+  const open = failed.filter(({ again }) => !again);
   const kinds = new Map();
-  for (const run of runs) {
-    const failure = runFailure(run);
-    if (failure?.infra) kinds.set(failure.label, { failure, runs: (kinds.get(failure.label)?.runs ?? 0) + 1 });
-  }
-  if (!kinds.size) return '';
+  for (const { failure } of open.length ? open : failed) kinds.set(failure.label, { failure, runs: (kinds.get(failure.label)?.runs ?? 0) + 1 });
+  const named = [...kinds.values()].map(({ failure, runs: total }) => `${firstLower(failure.label)} (${plural(total, 'Run')})`).join(', ');
+  if (!open.length) return `Not the agent’s fault: ${named}. Ploeg ran it again.`;
   const steps = [...new Set([...kinds.values()].flatMap(({ failure }) => sentences(failure.action)))].join(' ');
-  if (kinds.size === 1) return `Not the agent’s fault. ${steps}`;
-  return `Not the agent’s fault: ${[...kinds.values()].map(({ failure, runs: total }) => `${firstLower(failure.label)} (${plural(total, 'Run')})`).join(', ')}. ${steps}`;
+  return kinds.size === 1 ? `Not the agent’s fault. ${steps}` : `Not the agent’s fault: ${named}. ${steps}`;
 }
 
 function runRole(run) {
@@ -752,12 +777,14 @@ export function runsMarkup(view, teams, helpers, now = Date.now()) {
   const stale = view.error ? staleNotice(view, helpers) : '';
   const sinceLine = filter.since ? sinceNotice(filter, helpers, now) : '';
   const listed = sinceRuns(view.runs, filter.since).filter(run => !view.range || runInRange(run, view.range, now));
+  const covered = view.range && view.nextBefore && !view.rangeFilling && reachesStart(view.runs, run => runSpan(run, now).start, view.range, true);
   if (!listed.length) {
-    const ranged = Boolean(view.range && view.runs.length);
+    const ranged = Boolean(view.range && (view.runs.length || view.until));
+    const deeper = Boolean(view.nextBefore) && !covered;
     const title = filter.since ? `No Run finished ${sinceLabel(filter.since, now).replace(/^Since/, 'since')}` : ranged ? `No Runs${filtered ? ' match these filters' : ''} in this time range` : filtered ? 'No Runs match these filters' : 'No Runs yet';
-    const body = filter.since || ranged ? (view.nextBefore ? 'None of the Runs loaded so far. Load older Runs to look further back.' : filter.since ? 'Show every finished Run to look further back.' : 'Zoom out or choose another time range.') : filtered ? 'Choose another Team, state or outcome.' : 'Runs appear here once a Team’s worker picks up a Work Item.';
-    const more = (filter.since || ranged) && view.nextBefore ? olderButton(view, helpers) : '';
-    const zoom = ranged && !view.nextBefore ? `<button type="button" class="button secondary sm" data-action="runs-range-zoom-out">${zoomOutLabel(icon)}</button>` : '';
+    const body = filter.since || ranged ? (deeper ? 'None of the Runs loaded so far. Load older Runs to look further back.' : filter.since ? 'Show every finished Run to look further back.' : 'Zoom out or choose another time range.') : filtered ? 'Choose another Team, state or outcome.' : 'Runs appear here once a Team’s worker picks up a Work Item.';
+    const more = (filter.since || ranged) && deeper ? olderButton(view, helpers) : '';
+    const zoom = ranged && !deeper ? `<button type="button" class="button secondary sm" data-action="runs-range-zoom-out">${zoomOutLabel(icon)}</button>` : '';
     return page('runs', demoNote(view.demo), toolbar, sinceLine, stale, `<div class="card">${empty({ glyph: ranged ? 'clock' : 'runs', title, body: `<p>${escape(body)}</p>`, actions: `${more}${zoom}${filtered ? linkButton('Clear filters', '#runs', helpers, 'x') : ''}` }, helpers)}</div>`);
   }
   const stopped = view.stopped instanceof Set ? view.stopped : new Set();
@@ -773,7 +800,6 @@ export function runsMarkup(view, teams, helpers, now = Date.now()) {
   const table = `<div class="table-wrap runs-table"${view.demo ? ' data-demo' : ''}><table class="table"><caption class="sr-only">Runs, running first, then finished Runs by Work Item, newest first</caption>${runHead(view.demo)}${activeBody}${doneBodies}</table></div>`;
   const cardGroup = (label, total) => grouped ? `<li class="runs-cards-group">${escape(label)} <span class="count">${count(total)}</span></li>` : '';
   const cards = `<ul class="runs-cards" aria-label="Runs, running first, then finished Runs by Work Item">${cardGroup('Running and waiting', active.length)}${active.map(run => runCard(run, view.demo, helpers, now)).join('')}${cardGroup('Finished', done.length)}${works.map(group => groupCards(group, view, helpers, now, unfolded)).join('')}</ul>`;
-  const covered = view.range && view.nextBefore && !view.rangeFilling && reachesStart(view.runs, run => runSpan(run, now).start, view.range, true);
   const older = covered ? '<span class="meta">Older Runs fall outside this time range.</span>' : view.nextBefore ? olderButton(view, helpers) : '<span class="meta">No older Runs.</span>';
   const loaded = filter.since || view.range ? `${plural(listed.length, 'Run')} of ${count(view.runs.length)} loaded${view.range && !filter.since ? ' in this time range' : ''}` : `${plural(view.runs.length, 'Run')} loaded`;
   return page('runs', demoNote(view.demo), toolbar, sinceLine, stale, `<div class="card flush runs-list">${table}${cards}<footer class="runs-footer">${older}<span class="meta">${loaded}</span></footer></div>`);

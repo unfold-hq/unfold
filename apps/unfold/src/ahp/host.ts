@@ -43,6 +43,7 @@ import { accountDisabled } from '../identity/accounts.ts';
 import { agentHostOriginAllowed, renewedExpiry, reportUnlistedOrigin, upgradeToken } from './upgrade-auth.ts';
 import { catalogueMessage, publicError } from '../error-catalogue.ts';
 import { unfoldMeta } from '../unfold-keys.ts';
+import { requestUrl } from '../request-url.ts';
 
 export { repositoriesDirectory, repositoryFolderNames } from './session-config.ts';
 export { MalformedVersion, negotiateProtocolVersion, protocolBaselines, protocolVersion, supportedVersions } from './versions.ts';
@@ -560,7 +561,7 @@ export class AgentHost {
   }
 
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): boolean {
-    const url = new URL(req.url ?? '/', 'http://localhost');
+    const url = requestUrl(req);
     if (!['/', '/ahp'].includes(url.pathname)) return false;
     if (!isWebSocketUpgrade(req)) { rejectUpgrade(socket, 400, 'Bad Request'); return true; }
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;

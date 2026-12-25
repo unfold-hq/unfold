@@ -137,23 +137,24 @@ function positioned(element) {
  * so one walk from the body carries the scroll offset still to undo (the window's, then each scrolled container's)
  * down to the first elements that can take it. Fixed elements keep their place. A sticky element is moved from where
  * it would sit unstuck to where it is now, measured by switching it to `position: static` for one synchronous layout.
- * A container that holds a fixed or sticky element is entered rather than moved as a whole.
+ * A container that holds a fixed element is entered rather than moved as a whole, because a moved container would take
+ * the fixed element along. One that holds a sticky element is moved like any other, with its background and its edges.
  * @returns {{ offsets: [number, number][], marked: HTMLElement[] }}
  */
 export function scrollShifts(document, exclude) {
   const window = document.defaultView;
   const skipped = element => element === exclude || element.tagName === 'DIALOG' || element.tagName === 'SCRIPT' || element.tagName === 'STYLE';
   const all = [...document.body.querySelectorAll('*')].filter(element => !skipped(element) && !exclude?.contains(element));
-  const holdsPinned = new Set();
-  const holdsScrolled = new Set();
+  const holdsFixed = new Set();
+  const holdsShifted = new Set();
   for (const element of all) {
     const position = positioned(element);
-    const pinned = position === 'fixed' || position === 'sticky';
-    const scrolled = element.scrollTop || element.scrollLeft;
-    if (!pinned && !scrolled) continue;
+    const fixed = position === 'fixed';
+    const shifted = position === 'sticky' || element.scrollTop || element.scrollLeft;
+    if (!fixed && !shifted) continue;
     for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-      if (pinned) holdsPinned.add(parent);
-      if (scrolled) holdsScrolled.add(parent);
+      if (fixed) holdsFixed.add(parent);
+      if (shifted) holdsShifted.add(parent);
     }
   }
   const offsets = [];
@@ -177,9 +178,9 @@ export function scrollShifts(document, exclude) {
         walk(child, child.scrollLeft, child.scrollTop);
         continue;
       }
-      if (holdsPinned.has(child)) { walk(child, pendingX + child.scrollLeft, pendingY + child.scrollTop); continue; }
+      if (holdsFixed.has(child)) { walk(child, pendingX + child.scrollLeft, pendingY + child.scrollTop); continue; }
       mark(child, pendingX, pendingY);
-      if (child.scrollTop || child.scrollLeft || holdsScrolled.has(child)) walk(child, child.scrollLeft, child.scrollTop);
+      if (child.scrollTop || child.scrollLeft || holdsShifted.has(child)) walk(child, child.scrollLeft, child.scrollTop);
     }
   };
   walk(document.body, window.scrollX, window.scrollY);
@@ -217,28 +218,152 @@ export const svgPaintProperties = Object.freeze([
  * @returns {() => void}
  */
 export function inlineSvgPaint(root, computed = element => getComputedStyle(element)) {
-  const previous = [];
+  const inline = inlineOverrides();
   for (const element of root.querySelectorAll('svg *')) {
-    const style = element.style;
-    if (!style) continue;
+    if (!element.style) continue;
     const from = computed(element);
-    for (const name of svgPaintProperties) {
-      const value = from.getPropertyValue(name);
-      if (!value || style.getPropertyValue(name) === value) continue;
+    for (const name of svgPaintProperties) inline.set(element.style, name, from.getPropertyValue(name));
+  }
+  return inline.restore;
+}
+
+/** Inline styles that hold for the moment of the copy, and one function that puts back what was there. */
+function inlineOverrides() {
+  const previous = [];
+  return {
+    set(style, name, value) {
+      if (!value || style.getPropertyValue(name) === value) return;
       previous.push([style, name, style.getPropertyValue(name), style.getPropertyPriority(name)]);
       style.setProperty(name, value, 'important');
-    }
-  }
-  return () => {
-    for (const [style, name, value, priority] of previous.reverse()) {
-      if (value) style.setProperty(name, value, priority);
-      else style.removeProperty(name);
-    }
+    },
+    restore() {
+      for (const [style, name, value, priority] of previous.reverse()) {
+        if (value) style.setProperty(name, value, priority);
+        else style.removeProperty(name);
+      }
+    },
   };
 }
 
 /**
- * Takes the screenshot:the visible part of the page rasterised by html-to-image from Unfold's own origin, with every
+ * Holds every wrapping flex row that now stands on one line to one line, for the moment of the copy. html-to-image
+ * writes sizes rounded to a thousandth of a pixel. A row that fits exactly then no longer fits, and its last button
+ * drops to a second line that is not on the page, in a picture somebody may send to show how things wrap. Returns the
+ * function that puts every inline style back as it was.
+ * @param {ParentNode} root
+ * @param {(element: Element) => { display: string, flexWrap: string, flexDirection: string }} [computed]
+ * @returns {() => void}
+ */
+export function holdSingleLines(root, computed = element => getComputedStyle(element)) {
+  const rows = [...root.querySelectorAll('*')].filter(element => {
+    if (element.children.length < 2) return false;
+    const { display, flexWrap, flexDirection } = computed(element);
+    if (!display.endsWith('flex') || flexWrap === 'nowrap' || flexDirection.startsWith('column')) return false;
+    const boxes = [...element.children].map(child => child.getBoundingClientRect()).filter(box => box.width > 0 && box.height > 0);
+    return boxes.length > 1 && Math.max(...boxes.map(box => box.top)) < Math.min(...boxes.map(box => box.bottom));
+  });
+  const inline = inlineOverrides();
+  for (const row of rows) inline.set(row.style, 'flex-wrap', 'nowrap');
+  return inline.restore;
+}
+
+const sizedByStyle = new Set(['block', 'flow-root', 'list-item', 'flex', 'grid', 'inline-block', 'inline-flex', 'inline-grid', 'table-cell']);
+
+/**
+ * What the copy can do without, so the page stands still for as short as possible: an element that is not rendered is
+ * left out, and one that is out of sight, with everything in it, is copied empty. It keeps its place, because the copy
+ * gives every box the size it has now. An inline element gets its size from its text, so its text stays.
+ * @param {HTMLElement} root
+ * @param {{ width: number, height: number }} viewport
+ * @param {(element: Element) => string} [display]
+ * @returns {(node: Node) => boolean} Whether the copy needs this node.
+ */
+export function neededInCopy(root, { width, height }, display = element => getComputedStyle(element).display) {
+  const inSight = new Set([root]);
+  const elements = [...root.querySelectorAll('*')];
+  for (const element of elements) {
+    const box = element.getBoundingClientRect();
+    if (box.width <= 0 && box.height <= 0 || box.right < 0 || box.bottom < 0 || box.left > width || box.top > height) continue;
+    for (let seen = element; seen && !inSight.has(seen); seen = seen.parentElement) inSight.add(seen);
+    if (element.tagName === 'SELECT') for (const option of element.querySelectorAll('*')) inSight.add(option);
+  }
+  const absent = new Set();
+  const empty = new Set();
+  for (const element of elements) {
+    if (inSight.has(element) || absent.has(element.parentElement) || empty.has(element.parentElement)) continue;
+    const shown = display(element);
+    if (shown === 'none') absent.add(element);
+    else if (sizedByStyle.has(shown)) empty.add(element);
+  }
+  return node => !absent.has(node) && !empty.has(node.parentNode);
+}
+
+const irrelevantInCopy = /^(?:--|animation|transition|scroll-|overscroll-)/;
+const alwaysCopied = ['display', 'width', 'height', 'filter', 'translate'];
+const copiedProperties = [];
+
+/**
+ * html-to-image rounds the value of `font-size` down to keep text from wrapping, so text on the copy was narrower than
+ * on the page and wrapped at other words. It looks for that exact name, and a browser takes the name in any case.
+ */
+const exactFontSize = 'Font-Size';
+/** Room for the rounding of widths to a thousandth of a pixel, so a line that fits exactly does not wrap in the copy. */
+const roomForRounding = '*{text-indent:-0.02px}';
+
+function addDeclared(rules, names) {
+  for (const rule of rules) {
+    if (rule.style && !(rule instanceof CSSFontFaceRule)) for (const name of rule.style) names.add(name);
+    if (rule.styleSheet) addDeclared(rule.styleSheet.cssRules, names);
+    if (rule.cssRules) addDeclared(rule.cssRules, names);
+  }
+}
+
+/**
+ * The CSS properties this page declares anywhere. A browser has some 700, and html-to-image reads and writes each of
+ * them for each element, which held a page with many rows still for seconds. One that nothing declares has its default
+ * in the copy as well. `background-attachment` stays out on purpose: with every background longhand present,
+ * html-to-image writes them back as one shorthand, and Chrome then loses `no-repeat` for all but the first layer.
+ * html-to-image keeps the first list it gets, so every call fills the same array.
+ * @returns {string[]}
+ */
+export function propertiesToCopy() {
+  const names = new Set(alwaysCopied);
+  for (const sheet of document.styleSheets) {
+    try { addDeclared(sheet.cssRules, names); } catch {}
+  }
+  for (const element of document.querySelectorAll('[style]')) for (const name of element.style) names.add(name);
+  names.delete('background-attachment');
+  copiedProperties.splice(0, Infinity, ...[...names].filter(name => !irrelevantInCopy.test(name)).map(name => name === 'font-size' ? exactFontSize : name));
+  return copiedProperties;
+}
+
+/**
+ * Draws the copy more than once. WebKit starts to decode what is inside an SVG when it first draws it, so the first
+ * drawing of a page with pictures shows empty frames in Safari.
+ * @param {string} svg
+ * @param {{ width: number, height: number, background: string, hasPictures: boolean }} options
+ * @returns {Promise<HTMLCanvasElement>}
+ */
+async function drawCopy(svg, { width, height, background, hasPictures }) {
+  const image = new Image();
+  image.src = svg;
+  await image.decode();
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  const canvas = document.createElement('canvas');
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const context = canvas.getContext('2d');
+  context.fillStyle = background;
+  for (const pause of hasPictures ? [0, 0, 100] : [0]) {
+    await new Promise(done => setTimeout(done, pause));
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  }
+  return canvas;
+}
+
+/**
+ * Takes the screenshot: the visible part of the page rasterised by html-to-image from Unfold's own origin, with every
  * `[data-private]` region blurred in the copy, and `exclude` (the report dialog) left out. Other open dialogs stay in,
  * because the problem may be in one. Scrolled content is shifted back for the moment of the copy (see scrollShifts). The blur rule lives in a
  * constructed stylesheet for the moment of the copy only, which the CSP allows. Its rules switch transitions off: with
@@ -247,12 +372,15 @@ export function inlineSvgPaint(root, computed = element => getComputedStyle(elem
  * @returns {Promise<HTMLCanvasElement>}
  */
 export async function captureScreen({ exclude = null } = {}) {
-  const { toCanvas } = await import('../vendor/html-to-image/index.js');
+  const { toSvg } = await import('../vendor/html-to-image/index.js');
   const fontEmbedCSS = await embeddedFonts();
   const root = document.documentElement;
   const scrollX = window.scrollX;
   const scrollY = window.scrollY;
   root.style.setProperty('overflow-anchor', 'none');
+  const width = root.clientWidth;
+  const height = root.clientHeight;
+  const needed = neededInCopy(document.body, { width, height });
   let shifts;
   try { shifts = scrollShifts(document, exclude); } finally {
     root.style.removeProperty('overflow-anchor');
@@ -260,19 +388,18 @@ export async function captureScreen({ exclude = null } = {}) {
   }
   const sheet = new CSSStyleSheet();
   sheet.replaceSync([`[data-private]{filter:blur(${privateBlurPx}px) !important;transition:none !important}`, ...shifts.offsets.map(([x, y], index) => `[data-report-shift="${index}"]{translate:${-x}px ${-y}px !important;transition:none !important}`)].join('\n'));
-  const width = document.documentElement.clientWidth;
-  const height = document.documentElement.clientHeight;
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  const restoreSvgPaint = inlineSvgPaint(document.body);
+  const restore = [inlineSvgPaint(document.body), holdSingleLines(document.body)];
+  let svg;
   try {
-    return await toCanvas(document.body, {
-      fontEmbedCSS, pixelRatio: Math.min(2, window.devicePixelRatio || 1), width, height, canvasWidth: width, canvasHeight: height, cacheBust: false,
-      backgroundColor: getComputedStyle(document.body).backgroundColor,
-      filter: node => node !== exclude && !(node instanceof Element && node.hasAttribute?.('data-report-skip')),
+    svg = await toSvg(document.body, {
+      fontEmbedCSS: `${fontEmbedCSS}${roomForRounding}`, includeStyleProperties: propertiesToCopy(), width, height, cacheBust: false,
+      filter: node => node !== exclude && needed(node) && !(node instanceof Element && node.hasAttribute?.('data-report-skip')),
     });
   } finally {
-    restoreSvgPaint();
+    for (const putBack of restore.reverse()) putBack();
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter(entry => entry !== sheet);
     for (const element of shifts.marked) delete element.dataset.reportShift;
   }
+  return await drawCopy(svg, { width, height, background: getComputedStyle(document.body).backgroundColor, hasPictures: [...document.images].some(needed) });
 }

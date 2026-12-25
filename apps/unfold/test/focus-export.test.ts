@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { parquetMetadata, parquetReadObjects } from 'hyparquet';
 import type { FactsPullRequest, FactsRun, WorkItemFacts } from '../src/cards/facts.ts';
-import { focusColumnTypes, focusCsv, focusDecimal, focusExport, focusExportColumns, focusExportQuery, focusFile, focusJsonl, focusParquet, focusParquetScale, focusTime, FocusQueryError, type FocusExportQuery, type FocusRow } from '../src/focus-export.ts';
+import { focusColumnTypes, focusCsv, focusDecimal, focusExport, focusExportColumns, focusExportQuery, focusFile, focusJsonl, focusParquet, focusParquetScale, focusTime, FocusQueryError, readFocusExport, type FocusExportQuery, type FocusRow } from '../src/focus-export.ts';
 import { hashPassword } from '../src/auth.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import type { Ownership } from '../src/tenancy.ts';
@@ -277,6 +277,23 @@ test('each settled Run is one FOCUS row on the day it finished, owned by its Cli
   assert.equal(JSON.parse(focusJsonl(rows).split('\n')[0]!).BilledCost, 1.25, 'JSONL carries decimals as numbers');
   const parquet = await assertParquetMatchesCsv(rows);
   assert.equal(parquet.rows[3]!.BilledCost, '0.000000123', 'a tiny cost keeps its exact digits in Parquet');
+});
+
+test('an earlier month is exported whole, however much work came after it', async () => {
+  const august = (id: string) => item(id, [run(`${id}0`, { startedAt: iso(Date.UTC(2026, 7, 3, 9)), finishedAt: iso(Date.UTC(2026, 7, 3, 10)) })]);
+  const later = Array.from({ length: 1500 }, (_, index) => item(String(5000 - index), [run(`${5000 - index}0`)]));
+  const listed = [...later, august('41'), august('40')];
+  let pages = 0;
+  const source = { factsPage: async ({ before, limit = 25 }: { before?: string; limit?: number }) => {
+    pages++;
+    const from = Number(before ?? 0);
+    return { facts: listed.slice(from, from + limit), nextBefore: from + limit < listed.length ? String(from + limit) : null };
+  } };
+  const query = focusExportQuery(new URLSearchParams({ month: '2026-08' }), now);
+  const { rows, counts } = await readFocusExport(source, query, { teams: ['bronze'], owner, now });
+  assert.deepEqual(rows.map(row => row.ResourceId), ['unfold:run:400', 'unfold:run:410']);
+  assert.equal(counts.truncated, false);
+  assert.equal(pages, 61);
 });
 
 test('a Work Item row adds its Runs of one day, and Tenant and Client filters keep only their rows', async () => {

@@ -5,7 +5,7 @@ import type { ProjectDesk, SentFiles, StartProject } from './client-projects.ts'
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import { LinkedSessionError } from './linked-sessions.ts';
 import { admissionTargets, startInput } from './linked-handoff.ts';
-import { registeredRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
+import { connectedRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegAdmitted, type PloegClient, type PloegTeam } from './ploeg.ts';
 import { startAgents, type StartAgents } from './start-agents.ts';
 import { permissionConfirmation, type StartPermission, type StartPermissions } from './start-permissions.ts';
@@ -48,8 +48,8 @@ export class StartWork {
   /** The Teams the person may use, the ready repositories they reach and the projects they can start from, for an AI client each with what it may start there without asking. */
   async options(user: User): Promise<StartOptions> {
     this.refuseViewer(user);
-    const [teams, connections] = await Promise.all([this.ploeg.teams(user), this.ploeg.connections(user)]);
-    const reached = [...connections.repositories, ...await registeredRepositories(user, connections.repositories, this.registered)].filter(repository => this.tenants.reachesWorkItem(user, repository));
+    const [teams, { connections, registered }] = await Promise.all([this.ploeg.teams(user), connectedRepositories(user, this.ploeg.connections(user), this.registered)]);
+    const reached = [...connections.repositories, ...registered].filter(repository => this.tenants.reachesWorkItem(user, repository));
     const { targets } = admissionTargets(reached, '');
     const ready = targets.map(target => ({ key: target.key, repository: reached.find(entry => entry.key === target.key)! }));
     const message = !teams.length ? 'You have no Team to start work with. An administrator gives you one.'

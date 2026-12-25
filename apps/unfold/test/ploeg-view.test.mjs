@@ -112,7 +112,7 @@ test('All teams merges one overview per Team in id order, keeps each Team’s cu
   const merged = mergeOverviews([{ team: 'delivery', data: delivery }, { team: 'research', data: research }]);
   assert.equal(merged.available, true);
   assert.equal(merged.allTeams, true);
-  assert.deepEqual(merged.lanes.needs_human.items.map(item => item.id), ['101', '108', '109', '110', '111', '112']);
+  assert.deepEqual(merged.lanes.needs_human.items.map(item => item.id), ['109', '101', '108', '110', '111', '112'], 'the urgent one leads, the rest keeps its order');
   assert.deepEqual(merged.lanes.needs_human.cursors, { delivery: 'c-delivery' });
   assert.equal(merged.lanes.needs_human.partial, true);
   assert.equal(merged.lanes.queued.partial, false);
@@ -136,7 +136,7 @@ test('All teams merges one overview per Team in id order, keeps each Team’s cu
   assert.doesNotMatch(unavailable, /work-toolbar/, 'no toolbar Refresh beside the card that has its own Try again');
 });
 
-test('Open and Closed list newest first across Teams and pages, the other lanes oldest first', () => {
+test('Open and Closed list newest first across Teams and pages, the other lanes urgent and then oldest first', () => {
   const delivery = overview('delivery', ploegDemo.items.filter(item => item.team === 'delivery'));
   const research = overview('research', ploegDemo.items.filter(item => item.team === 'research'));
   const merged = mergeOverviews([{ team: 'delivery', data: delivery }, { team: 'research', data: research }]);
@@ -144,7 +144,9 @@ test('Open and Closed list newest first across Teams and pages, the other lanes 
   const descending = list => list.every((id, index) => index === 0 || id < list[index - 1]);
   assert(descending(ids(merged.lanes.open)) && merged.lanes.open.items.length > 1, 'Open is newest first');
   assert(descending(ids(merged.lanes.closed)) && merged.lanes.closed.items.length > 1, 'Closed is newest first');
-  assert(ids(merged.lanes.needs_human).every((id, index, all) => index === 0 || id > all[index - 1]), 'Needs you keeps the longest waiting first');
+  const [urgent, ...others] = ids(merged.lanes.needs_human);
+  assert.equal(urgent, 109n, 'Needs you starts with the one marked urgent');
+  assert(others.every((id, index, all) => index === 0 || id > all[index - 1]), 'then keeps the longest waiting first');
   const older = appendPage(merged.lanes.open, 'delivery', { items: [{ id: '1', state: 'queued', team: 'delivery', title: 'Oldest' }], nextCursor: null }, 'open');
   assert.equal(older.items.at(-1).id, '1', 'a further page of an Open lane lands at the bottom');
   assert.match(laneBackLabel('closed'), /^Closed Work Items$/);
@@ -180,7 +182,7 @@ test('a live refresh keeps the pages Load more added and their deeper cursors', 
   extended.lanes.needs_human = appendPage(extended.lanes.needs_human, 'delivery', { items: [{ id: '999', state: 'needs_human', title: 'From page two' }], nextCursor: 'c2' });
   const fresh = teamOverview(overview('delivery', ploegDemo.items.filter(item => item.team === 'delivery' && item.id !== '101'), 'c1'));
   const merged = refreshOverview(extended, fresh);
-  assert.deepEqual(merged.lanes.needs_human.items.map(item => item.id), ['108', '109', '112', '999'], 'page one is fresh (101 left the lane) and the Load more item stays');
+  assert.deepEqual(merged.lanes.needs_human.items.map(item => item.id), ['109', '108', '112', '999'], 'page one is fresh (101 left the lane) and the Load more item stays');
   assert.deepEqual(merged.lanes.needs_human.cursors, { delivery: 'c2' }, 'the next page continues after the deeper page');
   assert.equal(merged.lanes.queued, fresh.lanes.queued, 'lanes that never loaded more take the fresh page as it is');
   const exhausted = structuredClone(first);
@@ -404,7 +406,7 @@ test('a needs-you item explains why with Ploeg’s own words, the evidence Runs 
   assert.equal((html.match(/Reviewer still wants changes/g) || []).length, 2, 'once in the status headline and once in the decision box');
   assert.match(html, /“the reviewer kept asking for changes and the fix-round cap was reached; a person is asked to take over”/);
   assert.match(html, /data-action="work-run" data-id="44"/);
-  assert.match(html, /Read the findings\. Finish the branch by hand, or sharpen the ticket\.<\/p><div class="work-step-actions"><a class="button primary" href="https:\/\/forge\.example\.invalid\/example\/order-service\/pulls\/7"[^>]*data-link-out="pr">[^]*Open pull request #7[^]*<button type="button" class="button ghost work-jump" data-action="work-run" data-id="44">Read the reviewer’s findings/, 'the step says which button to press: the pull request first, then the findings');
+  assert.match(html, /Read the findings\. Finish the branch by hand, or tell the next attempt what must change, in the ticket or when you press Try again\.<\/p><div class="work-step-actions"><a class="button primary" href="https:\/\/forge\.example\.invalid\/example\/order-service\/pulls\/7"[^>]*data-link-out="pr">[^]*Open pull request #7[^]*<button type="button" class="button ghost work-jump" data-action="work-run" data-id="44">Read the reviewer’s findings/, 'the step says which button to press: the pull request first, then the findings');
   assert.match(html, /Then assign the task to the Team again in Vikunja\./);
   assert.doesNotMatch(html, /proposed Ploeg work/, 'the page never advertises the roadmap');
   assert.match(html, /<div class="work-sticky-actions" role="group" aria-label="Next step"><a class="button primary"[^>]*>[^]*Open pull request #7/, 'phones carry the same primary action');

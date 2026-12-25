@@ -1,4 +1,4 @@
-/** Report a problem: open it from the top bar, the palette and !, see private text blurred, point at a control, draw round it with the marker, mark it up, keep a draft, file with Ctrl Enter in the demo, mark up a picture of another app, hand a marked-up screenshot to Start work, and photograph a scrolled page where it is scrolled to, with and without reduced motion. */
+/** Report a problem: open it from the top bar, the palette and !, see private text blurred, point at a control, draw round it with the marker, mark it up, keep a draft, file with Ctrl Enter in the demo, mark up a picture of another app, hand a marked-up screenshot to Start work, photograph a scrolled page where it is scrolled to, with and without reduced motion, and compare the screenshot with the screen pixel by pixel. */
 export async function run({ page, app, assert, screenshot }) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
   await page.goto(`${base}/#now`);
@@ -92,11 +92,21 @@ export async function run({ page, app, assert, screenshot }) {
   await dialog.getByText('4 marks.', { exact: false }).waitFor();
   await undo.click();
   await dialog.getByText('3 marks.', { exact: false }).waitFor();
+  const numbered = dialog.locator('.report-numbered li');
+  assert.deepEqual((await numbered.allTextContents()).map(line => line.slice(0, 3)), ['1. ', '2. ', '3. '], 'each mark that points at something has a number');
+  assert.equal(await numbered.first().textContent(), '1. button “Report a problem”');
+  assert.match(await numbered.nth(1).textContent(), /^2\. next to list item “Now \d+” and list item “Projects”$/, 'a name is made of what is on screen, without the words for a screen reader');
+  await dialog.getByRole('button', { name: 'Write a line for each number' }).click();
+  assert.equal(await page.locator('#report-happened').inputValue(), '1. \n2. \n3. ');
+  await page.keyboard.type('This flag is hard to find.');
+  assert.equal(await page.locator('#report-happened').inputValue(), '1. This flag is hard to find.\n2. \n3. ', 'the person goes on behind the first number');
+  await screenshot('report-numbered');
+  await page.locator('#report-happened').fill('1. \n2. \n3. ');
 
   await dialog.getByRole('button', { name: 'File report' }).click();
   await page.locator('#report-happened[aria-invalid="true"]').waitFor();
   await page.locator('#report-happened').fill('The waiting count did not match the rows. It said 9.');
-  const pageTitle = await page.evaluate(() => document.getElementById('page-title')?.textContent?.trim());
+  const pageTitle = await page.evaluate(() => `Work Item ${/^#work\/(\d+)/.exec(location.hash)[1]}`);
   await dialog.getByText(`${pageTitle}: The waiting count did not match the rows.`).waitFor();
   await dialog.getByRole('button', { name: 'Add what you expected instead' }).click();
   await page.locator('#report-expected').fill('The count matches the rows.');
@@ -126,7 +136,7 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(stored.title, `${pageTitle}: The waiting count did not match the rows.`);
   const body = JSON.parse(stored.body);
   assert.deepEqual({ kind: body.kind, impact: body.impact, expected: body.expected }, { kind: 'broken', impact: 'slows', expected: 'The count matches the rows.' }, 'the kind, impact and expectation came back with the draft');
-  assert.equal(body.context.element, undefined, 'the reopened report starts without the earlier marks');
+  assert.equal(body.context.marks, undefined, 'the reopened report starts without the earlier marks');
   const files = app.store.db.prepare('SELECT name FROM report_files WHERE report_id=(SELECT id FROM reports ORDER BY created_at DESC LIMIT 1)').all().map(row => row.name);
   assert(files.includes('screenshot.png'), 'the screenshot was attached');
 
@@ -221,4 +231,43 @@ export async function run({ page, app, assert, screenshot }) {
     await dialog.waitFor({ state: 'hidden' });
   }
   await page.emulateMedia({ reducedMotion: null });
+
+  for (const [route, title, bottom] of [['runs', 'Runs', false], ['insights', 'Insights', true]]) {
+    await page.evaluate(next => { location.hash = next; }, route);
+    await page.getByRole('heading', { name: title, level: 1 }).waitFor();
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(500);
+    await page.evaluate(end => scrollTo(0, end ? document.documentElement.scrollHeight : 0), bottom);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(200);
+    const seen = (await page.screenshot()).toString('base64');
+    await page.keyboard.press('!');
+    await canvas.waitFor({ timeout: 15000 });
+    await screenshot(`report-copy-of-${route}`);
+    const share = await page.evaluate(async png => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const shot = document.querySelector('#report-dialog canvas');
+      const pixels = source => {
+        const drawn = document.createElement('canvas');
+        drawn.width = image.width;
+        drawn.height = image.height;
+        drawn.getContext('2d').drawImage(source, 0, 0, image.width, image.height);
+        return drawn.getContext('2d').getImageData(0, 0, image.width, image.height).data;
+      };
+      const [copy, page] = [pixels(shot), pixels(image)];
+      const leftOut = [...document.querySelectorAll('[data-private], [data-report-skip]')].map(element => element.getBoundingClientRect()).filter(box => box.width);
+      let different = 0;
+      for (let at = 0; at < page.length; at += 4) {
+        if (Math.abs(copy[at] - page[at]) + Math.abs(copy[at + 1] - page[at + 1]) + Math.abs(copy[at + 2] - page[at + 2]) <= 90) continue;
+        const [x, y] = [at / 4 % image.width, Math.floor(at / 4 / image.width)];
+        if (!leftOut.some(box => x > box.left - 40 && x < box.right + 40 && y > box.top - 40 && y < box.bottom + 40)) different++;
+      }
+      return 100 * different / (page.length / 4);
+    }, seen);
+    assert(share < 0.4, `the screenshot of ${title} is what is on screen, down to where lines wrap: ${share.toFixed(2)} % of it differs`);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+  }
 }

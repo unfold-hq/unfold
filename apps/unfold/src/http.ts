@@ -11,7 +11,7 @@ import { GitlabConnections } from './gitlab-connections.ts';
 import { ClaudeRoutines } from './claude-routines.ts';
 import { clickUpRoute, isClickUpRoute } from './clickup-onboarding-http.ts';
 import { HeldTasks } from './held-tasks.ts';
-import { HttpPloegConnectionApi, registeredRepositories } from './ploeg-connection-api.ts';
+import { connectedRepositories, HttpPloegConnectionApi } from './ploeg-connection-api.ts';
 import { ReadinessPrepare } from './readiness-prepare.ts';
 import { Auth, signedInUser, editorCredentialDays, editorLabel, localLoginEnabled, localLoginOff, type EditorRequestView } from './auth.ts';
 import type { Engine } from './engine.ts';
@@ -43,7 +43,7 @@ import { rarityShown } from './cards/settings.ts';
 import { PloegClient, PloegContractIncompatible, PloegError, contextInput, contextUploadLimit, demoNoteRefusal, type PloegContextItem, type PloegDecision, type PloegEvent, type PloegState } from './ploeg.ts';
 import type { PloegCompatibilityMonitor } from './ploeg-compatibility.ts';
 import { DeliveryService } from './delivery.ts';
-import { isEconomicsWindow, readDeliveryEconomics } from './delivery-economics.ts';
+import { isEconomicsWindow, readDeliveryEconomics, type EconomicsWindow } from './delivery-economics.ts';
 import { deliveriesCsv, readDeliveryLedger } from './delivery-ledger.ts';
 import { FocusQueryError, focusExportQuery, focusFile, readFocusExport } from './focus-export.ts';
 import { TaskHandoff } from './task-handoff.ts';
@@ -58,6 +58,7 @@ import { publicError } from './error-catalogue.ts';
 import { AssetError, assetLimits, maxImageSide, maxUploadBytes } from './card-assets.ts';
 import { CardArtError, CardArtGenerator, maxArtAttempts } from './card-art.ts';
 import { StoreUpkeep } from './store-upkeep.ts';
+import { readUptake } from './uptake.ts';
 import { InsightService, maxEventPayloadBytes, parseInsightEvents } from './insight.ts';
 import { type ReportContext, ReportService } from './reports.ts';
 import { reportWorkReader } from './report-desk.ts';
@@ -131,6 +132,7 @@ import { JobQueue } from './jobs/queue.ts';
 import { JobWorker } from './jobs/worker.ts';
 import { jobsRoute } from './jobs/route.ts';
 import { loadChangelog, type Changelog } from './changelog.ts';
+import { requestUrl } from './request-url.ts';
 
 export const applicationVersion = (() => { try { return String(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version); } catch { return 'unknown'; } })();
 let applicationChangelog: Changelog | null = null;
@@ -461,6 +463,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     if (config.productEvents === false) return;
     try { insight.ingest([{ name, at: new Date().toISOString(), session: '', screen: 'work', ...(/^\d{1,15}$/.test(workItemId) ? { workItemId: Number(workItemId) } : {}), props }], user); } catch { return; }
   };
+  const noticeArrived = (user: User, trigger: string) => {
+    if (user.role === 'viewer') return;
+    try { insight.ingest([{ name: 'notice.sent', at: new Date().toISOString(), session: '', screen: '', props: { trigger } }], user); } catch { return; }
+  };
   const judgeEnabled = (user: User, team: string) => flags.getBooleanValue('cards.health.judge', false, { ...flagContext(user), team });
   const pinnedExpectations = (team: string) => config.judgement?.teams[team]?.expectations ?? null;
   const runHealth = new RunHealthService(store, ploeg, { demo: askDemo, judge: runJudge, judgeEnabled, record: recordWork, expectations: pinnedExpectations });
@@ -477,9 +483,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   });
   const courseAlertsEnabled = (team: string) => flags.getBooleanValue('runs.course-alerts', false, { targetingKey: `team:${team}`, tenantId: defaultTenant, mode: config.mode, team });
   const courseAlerts = new CourseAlerts(store, ploeg, runCourses, { demo: askDemo, enabled: courseAlertsEnabled, told: since => notifications.store.toldOffCourse(since), record: recordWork, secrets });
+  const economicsOf = async (user: User, window: EconomicsWindow, fresh = false) => readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh });
+  const weekOf = async (user: User) => {
+    const [economics, { totals }] = await Promise.all([economicsOf(user, '7d'), ploeg.summary(user, '7d')]);
+    return { merged: economics.merged, more: economics.truncated, pace: economics.pace, awaitingReview: totals.workItems.awaitingReview, needsHuman: totals.workItems.needsHuman };
+  };
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), workItemFacts: id => ploeg.workItemFacts(id), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm) }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
     singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
@@ -603,7 +614,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     for (const [name, value] of Object.entries(responseHeaders)) res.setHeader(name, value);
     try {
-      const url = new URL(req.url || '/', 'http://localhost');
+      const url = requestUrl(req);
       const path = url.pathname;
       const method = req.method || 'GET';
       if (path === '/healthz' || path === '/readyz') {
@@ -767,6 +778,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const answer = await reportRoute(reports, { method, path, query: url.searchParams, user, req, body: () => body(req), filed });
           if (answer && 'png' in answer) return sendPicture(res, answer.png);
           if (answer) return json(res, answer.status, answer.body);
+        }
+        if (method === 'GET' && path === '/api/insight/uptake') {
+          if (user.role !== 'admin') fault(403, 'forbidden', 'Only administrators read how Help and notices are used.');
+          const window = url.searchParams.get('window') ?? '7d';
+          if (!isEconomicsWindow(window)) return fault(400, 'uptake_window', 'Use window=24h, window=7d or window=30d.');
+          return json(res, 200, readUptake(store, window, Date.now()));
         }
         if (method === 'POST' && path === '/api/insight/events') {
           if (config.productEvents === false) { res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end(); }
@@ -1499,7 +1516,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               const window = url.searchParams.get('window') ?? '7d';
               if (!isEconomicsWindow(window)) fault(400, 'ploeg_filter', 'Choose a window of 24h, 7d or 30d.');
               if (ploeg.isDemo) return json(res, 200, { demo: true, window });
-              return json(res, 200, sanitize(await readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh })));
+              return json(res, 200, sanitize(await economicsOf(user, window, fresh)));
             }
             if (path === '/api/ploeg/course-alerts') {
               const window = url.searchParams.get('window') ?? '7d';
@@ -1533,8 +1550,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               res.writeHead(200, { 'Content-Type': file.contentType, 'Content-Disposition': `attachment; filename="${file.filename}"`, 'Cache-Control': 'no-store', ...file.headers });
               res.end(file.body); return;
             }
-            if (path === '/api/ploeg/runs') return json(res, 200, sanitize(await ploeg.runs(user, { team: optional('team'), state: optional('state'), outcome: optional('outcome'), before: optional('before') }, fresh)));
-            if (path === '/api/ploeg/events') return json(res, 200, sanitize(withNamedEvents(await ploeg.events(user, { team: optional('team'), before: optional('before') }, fresh))));
+            if (path === '/api/ploeg/runs') return json(res, 200, sanitize(await ploeg.runs(user, { team: optional('team'), state: optional('state'), outcome: optional('outcome'), before: optional('before'), until: optional('until') }, fresh)));
+            if (path === '/api/ploeg/events') return json(res, 200, sanitize(withNamedEvents(await ploeg.events(user, { team: optional('team'), before: optional('before'), until: optional('until') }, fresh))));
             if (path === '/api/ploeg/proposed') return json(res, 200, sanitize(await ploeg.proposed(user, fresh)));
             if (path === '/api/ploeg/now') {
               const now = await ploeg.now(user, fresh);
@@ -1542,8 +1559,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               return json(res, 200, sanitize({ ...now, waiting: now.waiting.filter(row => !corrected.has(row.id)), ...await courseAlerts.now(user, now.running) }));
             }
             if (path === '/api/ploeg/connections') {
-              const connections = await ploeg.connections(user, fresh);
-              return json(res, 200, sanitize({ ...connections, registered: await registeredRepositories(user, connections.repositories, targets) }));
+              const { connections, registered } = await connectedRepositories(user, ploeg.connections(user, fresh), targets);
+              return json(res, 200, sanitize({ ...connections, registered }));
             }
             if (path === '/api/ploeg/work-items') return json(res, 200, sanitize(await ploeg.items(user, text(url.searchParams.get('team'), 'Team', 100), url.searchParams.get('state') ?? 'all', url.searchParams.get('cursor') ?? '0', fresh)));
             const card = /^\/api\/ploeg\/work-items\/([^/]+)\/card$/.exec(path);
@@ -1718,7 +1735,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         }
         return fault(404, 'not_found', 'The API has no such address. The API reference at /api/openapi.yaml lists the addresses it has.');
       }
-      const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/now.js': 'now.js', '/handoff.js': 'handoff.js', '/start.js': 'start.js', '/ploeg.js': 'ploeg.js', '/ploeg-activity.js': 'ploeg-activity.js', '/take-on.js': 'take-on.js', '/help.js': 'help.js', '/practice.js': 'practice.js', '/run-transcript.js': 'run-transcript.js', '/run-log-view.js': 'run-log-view.js', '/console-view.js': 'console-view.js', '/blackboard-view.js': 'blackboard-view.js', '/delivery.js': 'delivery.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/teams.js': 'teams.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
+      const assets: Record<string, string> = { '/': 'index.html', '/app.js': 'app.js', '/shell.js': 'shell.js', '/now.js': 'now.js', '/uptake.js': 'uptake.js', '/handoff.js': 'handoff.js', '/start.js': 'start.js', '/ploeg.js': 'ploeg.js', '/ploeg-activity.js': 'ploeg-activity.js', '/take-on.js': 'take-on.js', '/help.js': 'help.js', '/practice.js': 'practice.js', '/run-transcript.js': 'run-transcript.js', '/run-log-view.js': 'run-log-view.js', '/console-view.js': 'console-view.js', '/blackboard-view.js': 'blackboard-view.js', '/delivery.js': 'delivery.js', '/agents-window.js': 'agents-window.js', '/connections.js': 'connections.js', '/teams.js': 'teams.js', '/styles.css': 'styles.css', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/favicon-16x16.png': 'favicon-16x16.png', '/favicon-32x32.png': 'favicon-32x32.png', '/favicon-dark-32x32.png': 'favicon-dark-32x32.png','/apple-touch-icon.png': 'apple-touch-icon.png', '/android-chrome-192x192.png': 'android-chrome-192x192.png', '/android-chrome-512x512.png': 'android-chrome-512x512.png', '/site.webmanifest': 'site.webmanifest', '/og-image.png': 'og-image.png', '/fonts/archivo-latin-wght-wdth110.woff2': 'fonts/archivo-latin-wght-wdth110.woff2', '/fonts/archivo-latin-ext-wght-wdth110.woff2': 'fonts/archivo-latin-ext-wght-wdth110.woff2', '/fonts/OFL.txt': 'fonts/OFL.txt', '/action-log.js': 'action-log.js', '/sw.js': 'sw.js' };
       const file = assets[path] ?? (browserModule.test(path) ? path.slice(1) : undefined);
       if (method !== 'GET' || !file) return fault(404, 'not_found', 'Unfold has no page at this address. Open Unfold from its start page.');
       await staticFiles.serve(req, res, file, Boolean(assets[path]));
@@ -1727,7 +1744,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       const { status, code, message } = publicError(error, error instanceof TaskError || error instanceof PloegError || error instanceof CardArtError || error instanceof AssetError || error instanceof ThemeError);
       if (status >= 500 && !(error instanceof PloegContractIncompatible)) {
         console.error(JSON.stringify({ level: 'error', event: 'http.failed', message: String(error.message).slice(0, 200).replace(/sk-[\w-]+/g, '[redacted]') }));
-        const route = `${req.method || 'GET'} ${routeShape(new URL(req.url || '/', 'http://localhost').pathname)}`;
+        const route = `${req.method || 'GET'} ${routeShape(requestUrl(req).pathname)}`;
         errors.capture(error, { level: 'error', tags: { feature: 'http', route, http_status: status, code: String(error.code || code) }, fingerprint: ['http', route, String(error.code || code)] });
       }
       if (error instanceof TaskError && error.retryAfter) res.setHeader('Retry-After', String(error.retryAfter));
@@ -1737,7 +1754,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const server = createServer((req, res) => {
     audit.watch(req, res, auth, () => parsedBodies.get(req));
     const method = req.method || 'GET';
-    const requested = new URL(req.url || '/', 'http://localhost');
+    const requested = requestUrl(req);
     const path = requested.pathname;
     if (!isAction(method, path)) { void handle(req, res); return; }
     const scope = auth.scope(req);
