@@ -31,7 +31,7 @@ export function undoStart(detail) {
   const reference = change.forge === 'gitlab' ? `This reverts merge request !${change.number}.` : `Reverts #${change.number}.`;
   const brief = `Why it has to go: 
 
-Take the change of pull request #${change.number} (“${name}”, merged into ${into} on ${change.mergedOn}) out of ${into} again. Revert its merge commit and keep everything that was merged after it. When later work needs a part of it, keep that part and name it in your report.
+Take the change of pull request #${change.number} (“${name}”, merged into ${into} on ${change.mergedOn}) out of ${into} again. Do it with \`git revert\` (with \`-m 1\` when it is a merge commit), not by bringing back older files, so that everything merged after it stays. When later work needs a part of it, keep that part and name it in your report.
 
 Start the title of the new pull request with “Revert”, and write “${reference}” in its description.
 
