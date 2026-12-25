@@ -4,7 +4,8 @@ import { createServer } from 'node:http';
 import { test } from 'node:test';
 import type { FactsPage, FactsPullRequest, FactsRun, WorkItemFacts } from '../src/cards/facts.ts';
 import type { FactsQuery } from '../src/cards/service.ts';
-import { deliveryEconomics, economicsWindows, isEconomicsWindow, minimumMergedSample, readDeliveryEconomics } from '../src/delivery-economics.ts';
+import { deliveryEconomics, economicsWindows, freshReadingMs, isEconomicsWindow, minimumMergedSample, readDeliveryEconomics, sharedReadingMs } from '../src/delivery-economics.ts';
+import { readDeliveryLedger } from '../src/delivery-ledger.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { application, login, request } from './api-support.ts';
 
@@ -132,6 +133,36 @@ test('the facts are read page by page within the window, kept to the caller’s 
   assert.equal(cut.scanned, 2);
   const runsCut = measure([item('1', { extra: { truncated: { shifts: false, runs: true, pullRequests: false, statusTransitions: false, gateTransitions: false } } })]);
   assert.deepEqual([runsCut.truncated, runsCut.runsTruncated], [true, 1]);
+});
+
+test('the figures of one Insights window share one reading, each caller sees only its own Teams, and Refresh reads again', async () => {
+  let reads = 0;
+  const source = { factsPage: async (): Promise<FactsPage> => { reads++; return { facts: [item('1'), item('2', { team: 'silver' })], nextBefore: null }; } };
+  const [economics, ledger, other] = await Promise.all([
+    readDeliveryEconomics(source, { window: '7d', teams: ['bronze'], now: until }),
+    readDeliveryLedger(source, { window: '7d', teams: ['bronze', 'silver'], now: until }),
+    readDeliveryEconomics(source, { window: '7d', teams: [], now: until }),
+  ]);
+  assert.equal(reads, 1, 'Insights asks for its figures side by side');
+  assert.deepEqual([economics.merged, ledger.scanned, other.merged], [1, 2, 0]);
+  const figures = (now: number, fresh = false) => readDeliveryEconomics(source, { window: '7d', teams: ['bronze'], now, fresh });
+  await figures(until + freshReadingMs - 1, true);
+  assert.equal(reads, 1, 'the figures of one Refresh share a reading too');
+  await figures(until + freshReadingMs, true);
+  assert.equal(reads, 2, 'a later Refresh reads Ploeg again');
+  await figures(until + freshReadingMs + sharedReadingMs - 1);
+  assert.equal(reads, 2);
+  await figures(until + freshReadingMs + sharedReadingMs);
+  assert.equal(reads, 3);
+  await readDeliveryEconomics(source, { window: '24h', teams: ['bronze'], now: until + freshReadingMs + sharedReadingMs });
+  assert.equal(reads, 4, 'another window is another reading');
+});
+
+test('a reading that failed is not kept', async () => {
+  let reads = 0;
+  const source = { factsPage: async (): Promise<FactsPage> => { if (++reads === 1) throw new Error('Ploeg is down'); return { facts: [item('1')], nextBefore: null }; } };
+  await assert.rejects(readDeliveryEconomics(source, { window: '7d', teams: ['bronze'], now: until }), /Ploeg is down/);
+  assert.equal((await readDeliveryEconomics(source, { window: '7d', teams: ['bronze'], now: until })).merged, 1);
 });
 
 test('only the Insights windows are accepted', () => {

@@ -1,4 +1,4 @@
-import { economicsPageBound, economicsWindows, readWindowFacts, type EconomicsWindow, type FactsReach, type FactsSource } from '../delivery-economics.ts';
+import { economicsPageBound, economicsWindows, readInsightsFacts, type EconomicsWindow, type FactsReach, type FactsSource } from '../delivery-economics.ts';
 import { alertRule } from '../../public/core/course-alert.js';
 import type { CorrectionStore } from '../corrections/store.ts';
 import type { CourseAlert, CourseAlertStore } from './alert-store.ts';
@@ -48,6 +48,6 @@ export async function readCourseAlertSummary({ alerts: raised, corrections }: { 
   const alerts = raised.since(span.since).filter(alert => teams.includes(alert.team));
   const corrected = corrections.since(span.since).filter(correction => teams.includes(correction.team));
   if (!alerts.length && !corrected.length) return { ...span, ...summarizeCourseAlerts([], [], new Map()), truncated: false };
-  const { facts, truncated } = await readWindowFacts(source, { since, teams, reaches, fresh, maxPages });
+  const { facts, truncated } = await readInsightsFacts(source, { window, teams, reaches, now, fresh, maxPages });
   return { ...span, ...summarizeCourseAlerts(alerts, corrected, new Map(facts.map(({ workItem }) => [workItem.id, workItem.title]))), truncated };
 }

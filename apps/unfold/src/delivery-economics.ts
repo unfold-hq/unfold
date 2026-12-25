@@ -132,6 +132,8 @@ export function deliveryEconomics(facts: WorkItemFacts[], { window, since, until
   };
 }
 
+const everyone: FactsReach = () => true;
+
 /** The facts a window reading found, and whether a page bound stopped it. */
 export type WindowFacts = { facts: WorkItemFacts[]; truncated: boolean };
 
@@ -139,17 +141,51 @@ export type WindowFacts = { facts: WorkItemFacts[]; truncated: boolean };
  * Reads the facts of every Work Item with activity since `since`, page by page up to `maxPages`, and keeps the Teams in
  * `teams` and the Work Items `reaches` accepts; the rest never reach a figure. `truncated` says the bound stopped it.
  */
-export async function readWindowFacts(source: FactsSource, { since, teams, reaches = () => true, fresh = false, maxPages = economicsPageBound }: { since: number; teams: readonly string[]; reaches?: FactsReach; fresh?: boolean; maxPages?: number }): Promise<WindowFacts> {
+export async function readWindowFacts(source: FactsSource, { since, teams, reaches = everyone, fresh = false, maxPages = economicsPageBound }: { since: number; teams: readonly string[]; reaches?: FactsReach; fresh?: boolean; maxPages?: number }): Promise<WindowFacts> {
   const allowed = new Set(teams);
+  return await walkFacts(source, { since, fresh, maxPages, keep: entry => allowed.has(entry.workItem.team) && reaches(entry) });
+}
+
+async function walkFacts(source: FactsSource, { since, fresh, maxPages, keep }: { since: number; fresh: boolean; maxPages: number; keep: FactsReach }): Promise<WindowFacts> {
   const facts: WorkItemFacts[] = [];
   let before: string | undefined;
   for (let page = 0; page < maxPages; page++) {
     const result = await source.factsPage({ since: new Date(since).toISOString(), limit: 25, ...(before ? { before } : {}) }, fresh);
-    facts.push(...result.facts.filter(entry => allowed.has(entry.workItem.team) && reaches(entry)));
+    facts.push(...result.facts.filter(keep));
     if (!result.nextBefore) return { facts, truncated: false };
     before = result.nextBefore;
   }
   return { facts, truncated: true };
+}
+
+/** How long the figures of one Insights window share one reading of Ploeg's facts, in milliseconds. */
+export const sharedReadingMs = 60_000;
+/** How long after its start a reading still counts as fresh: Insights asks for three figures with one Refresh. */
+export const freshReadingMs = 5_000;
+type SharedReading = { startedAt: number; reading: Promise<WindowFacts> };
+const sharedReadings = new WeakMap<FactsSource, Map<string, SharedReading>>();
+
+/**
+ * `readWindowFacts` for an Insights window, read once for all its figures: Insights asks for cost per merged Work Item,
+ * Deliveries and what went wrong side by side, and each walks the same pages. A reading younger than `sharedReadingMs`
+ * is used again, or one younger than `freshReadingMs` when the caller asks for `fresh`. The Teams and `reaches` are
+ * applied for each caller, after the reading. A reading that failed is not kept.
+ */
+export async function readInsightsFacts(source: FactsSource, { window, teams, reaches = everyone, now, fresh = false, maxPages = economicsPageBound }: { window: EconomicsWindow; teams: readonly string[]; reaches?: FactsReach; now: number; fresh?: boolean; maxPages?: number }): Promise<WindowFacts> {
+  let readings = sharedReadings.get(source);
+  if (!readings) sharedReadings.set(source, readings = new Map());
+  const key = `${window} ${maxPages}`;
+  let shared = readings.get(key);
+  const age = shared ? now - shared.startedAt : Infinity;
+  if (!shared || age < 0 || age >= (fresh ? freshReadingMs : sharedReadingMs)) {
+    const entry: SharedReading = { startedAt: now, reading: walkFacts(source, { since: now - economicsWindows[window], fresh, maxPages, keep: everyone }) };
+    const forget = () => { if (readings.get(key) === entry) readings.delete(key); };
+    entry.reading.then(() => setTimeout(forget, sharedReadingMs).unref(), forget);
+    readings.set(key, shared = entry);
+  }
+  const { facts, truncated } = await shared.reading;
+  const allowed = new Set(teams);
+  return { facts: facts.filter(entry => allowed.has(entry.workItem.team) && reaches(entry)), truncated };
 }
 
 /**
@@ -159,6 +195,6 @@ export async function readWindowFacts(source: FactsSource, { since, teams, reach
  */
 export async function readDeliveryEconomics(source: FactsSource, { window, teams, reaches, now = Date.now(), fresh = false, maxPages = economicsPageBound }: { window: EconomicsWindow; teams: readonly string[]; reaches?: FactsReach; now?: number; fresh?: boolean; maxPages?: number }): Promise<DeliveryEconomics> {
   const since = now - economicsWindows[window];
-  const { facts, truncated } = await readWindowFacts(source, { since, teams, reaches, fresh, maxPages });
+  const { facts, truncated } = await readInsightsFacts(source, { window, teams, reaches, now, fresh, maxPages });
   return deliveryEconomics(facts, { window, since, until: now, truncated });
 }
