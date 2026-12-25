@@ -85,7 +85,8 @@ function workSection({ project, work, started, workError }) {
   const note = workError ? `<p class="meta">${escape(workError)}</p>` : older > 0 && work.length ? `<p class="meta">${escape(plural(older, 'more Work Item belongs', 'more Work Items belong'))} to this project: older work, or work of Teams you are not in.</p>` : '';
   const empty = started ? '' : '<p class="meta">Nothing yet.</p>';
   const hidden = started && !work.length && !workError ? '<p class="meta">The work of this project is done by Teams you are not in.</p>' : '';
-  return section({ id: 'project-work', title: 'Work', count: started || undefined, body: `${work.length ? `<ul class="project-work">${work.map(entry => workRow(entry, namesRepository)).join('')}</ul>` : ''}${empty}${hidden}${note}` });
+  const tell = work.length ? button({ label: 'Write an update', icon: 'file', size: 'sm', action: 'project-update' }) : '';
+  return section({ id: 'project-work', title: 'Work', count: started || undefined, actions: tell, body: `${work.length ? `<ul class="project-work">${work.map(entry => workRow(entry, namesRepository)).join('')}</ul>` : ''}${empty}${hidden}${note}` });
 }
 
 function removal(links) {

@@ -154,3 +154,16 @@ test('a refused Ploeg credential is named as such, and is not reported as a Ploe
   assert.equal(ploegProbeFailure(new PloegError(503, 'ploeg_unavailable', 'gone')), 'down');
   assert.equal(ploegProbeFailure(new Error('other')), 'down');
 });
+
+test('a broken connection makes the workbench degraded and is named, and a connection read that fails says nothing', async () => {
+  const gitlab = { kind: 'gitlab', name: 'GitLab', role: 'code' as const, accounts: [], href: '#settings/connections/gitlab' };
+  const withConnections = (read: () => Promise<typeof gitlab[]>, ploeg: PloegProbe = 'ok') => new StatusBoard(live, new Store(':memory:'), () => [], { gateway: async () => true, ploeg: async () => ploeg, brokenConnections: read }).report(admin, now);
+  const broken = await withConnections(async () => [gitlab]);
+  assert.equal(broken.overall, 'degraded');
+  assert.deepEqual(broken.brokenConnections, [gitlab]);
+  const working = await withConnections(async () => []);
+  assert.equal(working.overall, 'operational');
+  assert.equal('brokenConnections' in working, false);
+  assert.equal('brokenConnections' in await withConnections(async () => { throw new Error('unread'); }), false);
+  assert.equal('brokenConnections' in await withConnections(async () => [gitlab], 'down'), false);
+});
