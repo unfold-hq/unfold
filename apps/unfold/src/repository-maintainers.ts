@@ -18,7 +18,9 @@ type Options = { links: Reads | undefined; forges: MaintainedForge[]; now?: () =
 type Kept = { until: number; answer: Promise<unknown> };
 
 const keptMs = 15_000;
+const silenceKeptMs = 5_000;
 const keptAnswers = 2_000;
+const silent = (error: unknown) => error instanceof LinkError && error.code === 'link_unreachable';
 const originOf = (url: string) => new URL(url).origin;
 const holding = (user: User, urls: string[]): User => ({ ...user, maintains: new Set(urls.map(repositoryKey)) });
 
@@ -27,7 +29,8 @@ const holding = (user: User, urls: string[]): User => ({ ...user, maintains: new
  * on the {@link User} that one request carries, where the check who may connect a repository reads it. A forge is asked
  * only when an administrator connected it from the screen and Ploeg registers repositories for this person, so an
  * installation that keeps `targetRegistration.requireClaims` to administrators keeps all of it with them. An answer is
- * kept for a quarter of a minute, so opening a page does not ask the same thing for every repository it shows.
+ * kept for a quarter of a minute, so opening a page does not ask the same thing for every repository it shows. That a
+ * forge did not answer is kept for a few seconds, so one page waits for it once and not once for every part it shows.
  */
 export class RepositoryMaintainers {
   private readonly links: Reads | undefined;
@@ -46,7 +49,7 @@ export class RepositoryMaintainers {
     try { return at((await this.maintained(user, forge, link)).length ? 'linked' : 'nothing'); }
     catch (error) {
       if (!(error instanceof LinkError)) throw error;
-      return at(error.code === 'link_unreachable' ? 'unread' : 'relink', error.message);
+      return at(silent(error) ? 'unread' : 'relink', error.message);
     }
   }
 
@@ -103,7 +106,12 @@ export class RepositoryMaintainers {
     const answer = read();
     if (this.kept.size >= keptAnswers) this.kept.clear();
     this.kept.set(key, { until: this.now() + keptMs, answer });
-    answer.catch(() => this.kept.delete(key));
+    answer.catch(error => { if (this.kept.get(key)?.answer === answer) this.keepFailure(key, answer, error); });
     return answer;
+  }
+
+  private keepFailure(key: string, answer: Promise<unknown>, error: unknown): void {
+    if (silent(error)) this.kept.set(key, { until: this.now() + silenceKeptMs, answer });
+    else this.kept.delete(key);
   }
 }

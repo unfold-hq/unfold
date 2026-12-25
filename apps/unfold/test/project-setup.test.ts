@@ -114,6 +114,14 @@ test('a project says why agents lost its repository, and when its account must b
   assert.deepEqual(await standing('something_new'), ['acme/website', 'not_ready', '']);
 });
 
+test('a forge that says nothing about a repository does not make it unfit for agents', async t => {
+  const { world, admin } = await workbench(t);
+  const made = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
+  world.silent.add('acme/website');
+  const { name, forge, state, reason } = (await admin('GET', `/api/client-projects/${made.body.project.id}/links`)).body.repositories[0];
+  assert.deepEqual([name, forge, state, reason], ['acme/website', 'gitlab', 'unread', '']);
+});
+
 test('a refused repository leaves no project behind', async t => {
   const { world, admin } = await workbench(t);
   world.refuseTargets = true;

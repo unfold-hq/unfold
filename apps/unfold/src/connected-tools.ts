@@ -4,8 +4,8 @@ import { findTaskProvider } from './task-providers/index.ts';
 
 /** `code` for a forge agents open pull requests on, `tasks` for a tracker people hand work over in. */
 export type ToolRole = 'code' | 'tasks';
-/** `works`, `waiting` for someone at the tool to approve it, `broken` until a person repairs it, `absent`, or `unknown` when Ploeg did not say, as for a tool only the installation's configuration connects. */
-export type ToolState = 'works' | 'waiting' | 'broken' | 'unknown' | 'absent';
+/** `works`, `waiting` for someone at the tool to approve it, `broken` until a person repairs it, `silent` while it says nothing about any repository there, `absent`, or `unknown` when Ploeg did not say, as for a tool only the installation's configuration connects. */
+export type ToolState = 'works' | 'waiting' | 'broken' | 'silent' | 'unknown' | 'absent';
 /** An account of a tool as Ploeg reports it: the name people know it by and the state of its connection. */
 export type ToolAccount = { account: string; state: string };
 /** A forge or tracker with a screen to connect it: whether this installation lets people do that (`offered`), its state, the repositories or Lists it reaches, in `lost` the accounts that need a repair while another account works, and in `stopped` the repositories or Lists reached through an account that needs one. */
@@ -34,15 +34,18 @@ export const asksRepair = (state: string): boolean => needsRepair.has(state);
 const adapterOf = (role: ToolRole, kind: string) => role === 'code' ? findDeliveryPublisher(kind) : findTaskProvider(kind);
 const nameOf = (role: ToolRole, kind: string) => adapterOf(role, kind)?.label ?? `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
 
-function configuredTools(connections: Pick<PloegConnections, 'repositories' | 'boards'> | null): Map<string, { role: ToolRole; kind: string; reaches: string[] }> {
-  const tools = new Map<string, { role: ToolRole; kind: string; reaches: string[] }>();
-  const add = (role: ToolRole, kind: string, reaches: string) => {
+type ConfiguredTool = { role: ToolRole; kind: string; reaches: string[]; silent: boolean };
+
+function configuredTools(connections: Pick<PloegConnections, 'repositories' | 'boards'> | null): Map<string, ConfiguredTool> {
+  const tools = new Map<string, ConfiguredTool>();
+  const add = (role: ToolRole, kind: string, reaches: string, silent = false) => {
     const key = `${role}:${kind}`;
-    const tool = tools.get(key) ?? { role, kind, reaches: [] };
+    const tool = tools.get(key) ?? { role, kind, reaches: [], silent: true };
     tool.reaches.push(reaches);
+    tool.silent &&= silent;
     tools.set(key, tool);
   };
-  for (const repository of connections?.repositories ?? []) add('code', repository.forge, `${repository.owner}/${repository.repo}`);
+  for (const repository of connections?.repositories ?? []) add('code', repository.forge, `${repository.owner}/${repository.repo}`, repository.readiness === 'unknown');
   for (const board of connections?.boards ?? []) add('tasks', board.tracker, board.name);
   return tools;
 }
@@ -50,16 +53,17 @@ function configuredTools(connections: Pick<PloegConnections, 'repositories' | 'b
 /**
  * Every forge and tracker of this installation in one list: those people can connect from the screen, connected or
  * not, joined with those the installation's configuration connects. One the installation does not offer shows only
- * while an account of it is still connected.
+ * while an account of it is still connected. A forge that says nothing about any of its repositories does not count as
+ * working, whatever its connection says.
  */
 export function connectedTools(screen: ScreenTool[], connections: Pick<PloegConnections, 'repositories' | 'boards'> | null): ConnectedTool[] {
   const configured = configuredTools(connections);
   const shown = screen.filter(tool => tool.offered || tool.state !== 'absent').map(({ offered: _offered, ...tool }) => {
     const held = configured.get(`${tool.role}:${tool.kind}`);
-    const state = tool.state === 'absent' && held ? 'unknown' : tool.state;
+    const state = tool.state === 'absent' && held ? 'unknown' : tool.state === 'works' && held?.silent ? 'silent' : tool.state;
     return { ...tool, state, name: nameOf(tool.role, tool.kind), href: adapterOf(tool.role, tool.kind)?.connectPage ?? null, configured: Boolean(held), reaches: [...new Set([...held?.reaches ?? [], ...tool.reaches])] };
   });
   const known = new Set(shown.map(tool => `${tool.role}:${tool.kind}`));
-  const others = [...configured].filter(([key]) => !known.has(key)).map(([, tool]) => ({ ...tool, name: nameOf(tool.role, tool.kind), href: null, state: 'unknown' as const, configured: true, lost: [], stopped: [] }));
+  const others = [...configured].filter(([key]) => !known.has(key)).map(([, { silent: _silent, ...tool }]) => ({ ...tool, name: nameOf(tool.role, tool.kind), href: null, state: 'unknown' as const, configured: true, lost: [], stopped: [] }));
   return [...shown, ...others];
 }

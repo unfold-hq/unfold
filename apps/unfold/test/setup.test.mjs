@@ -71,6 +71,11 @@ test('a connection that breaks during setup comes first, and a colleague reads n
   assert.doesNotMatch(front(setupMarkup({ ...unread, manage: false })), /Not checked/);
 });
 
+test('a forge that does not answer says so instead of that it works', () => {
+  const html = front(setupMarkup(page(finished, { tools: [tool('GitLab', 'code', { state: 'silent', reaches: ['acme/shop'] }), clickup] })));
+  assert.match(html, /GitLab[\s\S]*Does not answer[\s\S]*ClickUp[\s\S]*Works/);
+});
+
 test('one broken account of two is named, and the page says that the rest goes on', () => {
   const html = front(setupMarkup(page(finished, { tools: [tool('GitLab', 'code', { state: 'broken', lost: ['unfold-old'], reaches: ['acme/shop', 'acme/docs'] }), clickup] })));
   assert.match(html, /To fix[\s\S]*Unfold can no longer reach GitLab as unfold-old\. The repositories of that account wait until you repair the connection\. Your other repositories go on\.[\s\S]*Repair GitLab[\s\S]*Partly works/);

@@ -12,6 +12,7 @@ const repositoryLooks = {
   review: { tone: 'attention', label: 'Waits for review' },
   stopped: { tone: 'danger', label: 'Stopped' },
   not_ready: { tone: 'danger', label: 'Not ready' },
+  unread: { tone: 'neutral', label: 'Not checked' },
   disconnected: { tone: 'danger', label: 'Disconnected' },
   unknown: { tone: 'neutral', label: 'Unknown' },
 };
@@ -96,6 +97,7 @@ const repositorySteps = {
   review: entry => ({ title: 'Review and merge the guide', text: `The pull request adds the guide for agents to ${entry.name}. After you merge it, agents can start.`, actions: `${button({ label: 'Open the pull request', variant: 'primary', href: entry.pullRequestUrl, external: true })}${checkAgain}` }),
   stopped: entry => ({ title: 'The agent that writes the guide needs you', text: `It stopped before ${entry.name} was ready.`, actions: follow(entry.workItemId, 'See what it needs') }),
   not_ready: entry => ({ title: `Agents cannot work in ${entry.name}`, text: entry.reason || 'Ploeg does not say why.', actions: checkAgain }),
+  unread: entry => ({ title: `${nameOf(entry.forge)} does not answer`, text: `Unfold cannot see right now whether agents can work in ${entry.name}. Nothing changed in your project. This page looks again by itself.`, actions: checkAgain }),
   disconnected: (entry, { manage }) => ({ title: `Agents can no longer get into ${entry.name}`, text: `The account they use there stopped working. ${manage ? 'Connect it again' : `Ask ${administrator()} to connect it again`}; work that waits then goes on by itself.`, actions: `${manage ? button({ label: 'Open Connections', variant: 'primary', href: '#settings/connections' }) : ''}${checkAgain}` }),
   unknown: entry => ({ title: `Unfold cannot find ${entry.name}`, text: entry.reason, actions: checkAgain }),
 };

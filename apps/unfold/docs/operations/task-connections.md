@@ -510,7 +510,7 @@ An administrator adds any repository and List. Somebody else adds the repositori
 - which projects they maintain, for the list to choose from: `GET /projects?min_access_level=40`, at most the 2,000 newest;
 - their role on one project, when they add it or change what it is connected to: `GET /projects/{path}/members/all/{id}`, which counts a role they have through a group. Access level 40 or higher and an `active` membership is a Maintainer.
 
-An answer counts for fifteen seconds. A token GitLab refuses answers 409 `link_rejected`, one that may not read projects 409 `link_scope`, and a GitLab that does not answer 503 `link_unreachable`; the step is then refused and nothing changes.
+An answer counts for fifteen seconds. A token GitLab refuses answers 409 `link_rejected`, one that may not read projects 409 `link_scope`, and a GitLab that does not answer 503 `link_unreachable`; the step is then refused and nothing changes. Unfold waits at most five seconds for each answer and asks GitLab and Ploeg side by side. That GitLab did not answer counts for five seconds, so one page waits for it once.
 
 This is open only when all of these hold. Otherwise adding stays with administrators, and nobody is asked to link an account:
 

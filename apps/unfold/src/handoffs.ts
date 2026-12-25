@@ -10,10 +10,11 @@ export type HandOffOrigin = { kind: 'task'; sourceId: string; sourceName: string
 /**
  * One hand-off the person made, through any channel, newest first: when, through which channel, to which Team, and
  * the Work Item it became with its state, pull request link and spend. `workItem` is null until Ploeg lists one,
- * and `note` then says why there is none. `prepared` is the start an AI client put ready and the person pressed, with
- * the channel of that client, for as long as Unfold keeps it.
+ * and `note` then says why there is none. `unread` marks a hand-off Ploeg gave no answer about, so nobody knows whether
+ * it was picked up. `prepared` is the start an AI client put ready and the person pressed, with the channel of that
+ * client, for as long as Unfold keeps it.
  */
-export type HandOff = { id: number; at: string; channel: string; prepared: { id: string; channel: string } | null; team: string | null; origin: HandOffOrigin; workItem: PloegNowItem | null; note: string };
+export type HandOff = { id: number; at: string; channel: string; prepared: { id: string; channel: string } | null; team: string | null; origin: HandOffOrigin; workItem: PloegNowItem | null; note: string; unread?: true };
 
 /** The hand-offs a person made, as `GET /api/handoffs` answers them. */
 export type HandOffList = { handoffs: HandOff[]; demo: boolean; fetchedAt: string };
@@ -90,7 +91,7 @@ async function resolve(sources: HandOffSources, user: User, record: ActionRecord
       return { ...base, team: detail.item.team, origin, workItem: row, note: '' };
     } catch (error) {
       if (error instanceof PloegError && (error.status === 404 || error.status === 403)) return undefined;
-      return { ...base, team: recordedTeam, origin, workItem: null, note: unreadable };
+      return { ...base, team: recordedTeam, origin, workItem: null, note: unreadable, unread: true };
     }
   }
   const split = record.target!.id.indexOf(':');
@@ -107,7 +108,7 @@ async function resolve(sources: HandOffSources, user: User, record: ActionRecord
     if (!item) return { ...base, team: recordedTeam, origin, workItem: null, note: notListed };
     return { ...base, team: item.team, origin, workItem: await withPullRequest(sources, user, item, fresh), note: '' };
   } catch {
-    return { ...base, team: recordedTeam, origin, workItem: null, note: unreadable };
+    return { ...base, team: recordedTeam, origin, workItem: null, note: unreadable, unread: true };
   }
 }
 

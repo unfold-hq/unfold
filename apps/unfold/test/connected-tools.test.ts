@@ -46,6 +46,15 @@ test('a forge that is also the tracker is two tools, and one connected twice nam
   assert.equal(connectedTools(screen(), null).length, 3, 'the tools to connect show even when Ploeg did not answer');
 });
 
+test('a forge that says nothing about any of its repositories does not count as working, one that answers for a single one does', () => {
+  const repositories = (...readiness: string[]) => ({ repositories: readiness.map((state, index) => ({ forge: 'gitlab', owner: 'acme', repo: `shop-${index}`, readiness: state })), boards: [] }) as unknown as Pick<PloegConnections, 'repositories' | 'boards'>;
+  const stateOf = (state: ScreenTool['state'], connections: Pick<PloegConnections, 'repositories' | 'boards'>) => connectedTools(screen([{}, { state }]), connections).find(tool => tool.kind === 'gitlab')?.state;
+  assert.equal(stateOf('works', repositories('unknown', 'unknown')), 'silent');
+  assert.equal(stateOf('works', repositories('unknown', 'ready')), 'works');
+  assert.equal(stateOf('works', repositories()), 'works', 'nothing was asked of it yet');
+  assert.equal(stateOf('broken', repositories('unknown')), 'broken', 'what a person can repair comes first');
+});
+
 test('a tool this installation does not offer is left out, until an account of it is connected or the installation configures it', () => {
   const kinds = (tools: ReturnType<typeof connectedTools>) => tools.map(tool => [tool.kind, tool.state, tool.href]);
   const gitlabOnly = [{ offered: false }, {}, {}];

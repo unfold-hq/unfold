@@ -77,6 +77,7 @@ test('a hand-off Ploeg has not listed, or cannot read, says so instead of invent
   const { handoffs } = await listHandOffs(sources([waiting, unreadable], { failing: new Set(['21']) }), ryan);
   assert.deepEqual(handoffs.map(entry => [entry.origin.kind === 'task' ? entry.origin.taskId : '', entry.workItem, entry.team]), [['21', null, 'bronze'], ['20', null, 'bronze']]);
   assert.match(handoffs[0].note, /could not be read/);
+  assert.deepEqual(handoffs.map(entry => entry.unread ?? false), [true, false]);
   assert.match(handoffs[1].note, /not listed/);
 });
 

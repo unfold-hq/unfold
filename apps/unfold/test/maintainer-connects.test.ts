@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { LinkError } from '../src/links.ts';
+import { RepositoryMaintainers } from '../src/repository-maintainers.ts';
 import { connects } from '../src/tenant-scope.ts';
 import type { User } from '../src/types.ts';
 import { website, workbench } from './project-setup-support.ts';
+import { testTimeout } from './timeframes.ts';
 
 const gitlabOf = (options: any) => options.forges.find((tool: any) => tool.kind === 'gitlab');
 const granted = '/api/onboarding/gitlab/connections/gitlab-acme/repositories';
@@ -134,14 +137,46 @@ test('a link GitLab no longer accepts, or that may not read projects, asks to li
   gitlab.answers = 'no scope';
   assert.equal((await you()).state, 'relink');
   assert.match((await you()).text, /read_api/);
+  gitlab.answers = 'normally';
+  const { token } = gitlab.people.op;
+  gitlab.people.op.token = 'revoked';
+  assert.equal((await you()).state, 'relink');
+  Object.assign(gitlab.people.op, { token });
   gitlab.answers = 'nothing';
   assert.equal((await you()).state, 'unread');
   const refused = await op('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
   assert.deepEqual([refused.status, refused.body.error.code], [503, 'link_unreachable']);
-  gitlab.answers = 'normally';
-  gitlab.people.op.token = 'revoked';
-  assert.equal((await you()).state, 'relink');
   assert.equal((await op('GET', '/api/client-projects/options')).status, 200);
+});
+
+for (const [page, pathOf] of [['New project', () => '/api/client-projects/options'], ['a project', (id: string) => `/api/client-projects/${id}/links`]] as const) {
+  test(`${page} asks GitLab and Ploeg at the same time, so a person waits for the slowest and not for both`, { timeout: testTimeout(20_000) }, async t => {
+    const { world, gitlab, admin, op, opOnGitlab } = await workbench(t);
+    const made = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
+    await opOnGitlab({ 'acme/website': 40 });
+    let ploegAsked!: () => void;
+    let gitlabAsked!: () => void;
+    const both = Promise.all([new Promise<void>(resolve => { ploegAsked = resolve; }), new Promise<void>(resolve => { gitlabAsked = resolve; })]).then(() => {});
+    world.beforeConnections = () => { ploegAsked(); return both; };
+    gitlab.beforeAnswer = () => { gitlabAsked(); return both; };
+    const { status, body } = await op('GET', pathOf(made.body.project.id));
+    assert.deepEqual([status, body.unread ?? false, body.repositories.map((repository: { name: string }) => repository.name)], [200, false, ['acme/website']]);
+  });
+}
+
+test('a forge that does not answer is waited for once per page, and asked again a few seconds later', async () => {
+  let now = 0;
+  let asked = 0;
+  let away = true;
+  const read = async () => { asked += 1; if (away) throw new LinkError(503, 'link_unreachable', 'GitLab did not answer.'); return ['https://gitlab.com/acme/website']; };
+  const forge = { origin: 'https://gitlab.com', usable: () => 1, usableConnections: async () => [], registersFor: async () => true, granted: async () => ({ repositories: [] }) };
+  const maintainers = new RepositoryMaintainers({ links: { maintainerLink: () => ({ provider: 'gitlab', oauth: false, linked: true, linkedAt: 'x' }) as never, maintained: read, maintains: async () => true }, forges: [forge], now: () => now });
+  const dana = { id: 'dana', name: 'dana', role: 'operator' } as User;
+  const state = async () => (await maintainers.standing(dana, forge))?.state;
+  assert.deepEqual([await state(), await state(), asked], ['unread', 'unread', 1]);
+  away = false;
+  now = 6_000;
+  assert.deepEqual([await state(), asked], ['linked', 2]);
 });
 
 test('a linked person who maintains nothing is offered no connection to read', async t => {

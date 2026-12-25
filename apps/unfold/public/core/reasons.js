@@ -45,9 +45,9 @@ const copy = {
     fix: 'Open the Work Item to see whether the writer changed nothing or the reviewer still wants changes.',
   },
   nothing_changed: {
-    chip: 'The writer changed nothing',
-    sentence: 'The writer ended without changing anything, so there is no pull request to review.',
-    fix: 'Read why the writer changed nothing. If the change is already there, close the task; otherwise say in the task what must change and where.',
+    chip: 'An answer, no change',
+    sentence: 'The agent changed nothing and wrote its answer instead, so there is no pull request to review.',
+    fix: 'Read the answer. If it settles the task, close the task; otherwise say in the task what is missing.',
   },
   fix_round_cap_reached: {
     chip: 'Reviewer still wants changes',
