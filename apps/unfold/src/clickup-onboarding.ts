@@ -3,7 +3,7 @@ import { PloegError, PloegOperatorRefusal, type PloegConnectionRepository, type 
 import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText, type Availability, type ChecklistAction, type ChecklistLine, type OptInRefusal, type ShownRefusal, type StepId } from './onboarding.ts';
 import { findDeliveryPublisher } from './delivery-publishers/index.ts';
-import { lostAccounts, toolState, type ScreenTool } from './connected-tools.ts';
+import { asksRepair, lostAccounts, toolState, type ScreenTool } from './connected-tools.ts';
 import type { HandOverList } from './first-task.ts';
 import { matchListStatuses, type ListStatuses } from './list-statuses.ts';
 import { findTaskProvider, type ServiceAccountGuide } from './task-providers/index.ts';
@@ -127,10 +127,11 @@ export class ClickUpOnboarding {
   /** ClickUp as a tool people connect from the screen: how its connections fare in Ploeg now, and the Lists bound through them. */
   async tool(user: User): Promise<ScreenTool> {
     const held = this.held();
-    const ids = new Set(held.map(connection => connection.id));
     const read = held.length ? await this.options.api.trackerConnections(user).catch(() => null) : null;
-    const live = held.map(connection => ({ account: connection.account || connection.ploeg.connection, state: read ? read.find(entry => entry.id === connection.ploeg.connection)?.state ?? 'removed' : 'unknown' }));
-    return { kind: provider, role: 'tasks', state: toolState(live.map(entry => entry.state)), reaches: this.connections.sources().filter(source => ids.has(source.connection)).map(source => source.name), lost: lostAccounts(live) };
+    const live = held.map(connection => ({ id: connection.id, account: connection.account || connection.ploeg.connection, state: read ? read.find(entry => entry.id === connection.ploeg.connection)?.state ?? 'removed' : 'unknown' }));
+    const states = new Map(live.map(entry => [entry.id, entry.state]));
+    const sources = this.connections.sources().filter(source => states.has(source.connection));
+    return { kind: provider, role: 'tasks', state: toolState(live.map(entry => entry.state)), reaches: sources.map(source => source.name), lost: lostAccounts(live), stopped: sources.filter(source => asksRepair(states.get(source.connection)!)).map(source => source.name) };
   }
 
   /** The checklist lines of Connect ClickUp and Add your Lists, from what Unfold holds, for a Ploeg that serves the steps. */

@@ -27,6 +27,7 @@ When the identity provider deactivates or deletes a person, Unfold turns their a
 | Delegated credential (`vlm_…`, MCP over HTTP and the Agents-window chat) | 5 minutes, in memory | Dropped |
 | Kept sign-in tokens (access and refresh token for [person proof](live.md)) | Until the refresh token stops | Deleted, so no new Ploeg person token can be minted |
 | Editor sign-in approved but not yet collected | 10 minutes | Dropped |
+| [Notices](notifications.md) on a phone, in a browser, in Slack or in Teams | Until the person turns them off | None are sent, also none that wait; the choices stay for when the account is on again. The buttons in Slack stop working |
 
 A turned-off account cannot sign in again: the single sign-on callback answers `/?login_error=account_disabled`, MCP over HTTP refuses its access token, and an Agents-window token that survived a restart is refused at its next use. The account turns back on only through the channel that turned it off: SCIM `active: true` undoes a SCIM deactivation or deletion, RISC `account-enabled` undoes a Shared Signals disable, and `user:on` undoes an administrator's `user:off` ([account commands](live.md#local-sign-in)).
 

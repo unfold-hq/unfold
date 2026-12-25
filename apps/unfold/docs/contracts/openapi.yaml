@@ -534,17 +534,7 @@ paths:
                   overall: { type: string, enum: [operational, degraded, down] }
                   checks: { type: array, items: { type: object } }
                   tickets: { type: object }
-                  brokenConnections:
-                    type: array
-                    items:
-                      type: object
-                      required: [kind, name, role, accounts, href]
-                      properties:
-                        kind: { type: string }
-                        name: { type: string }
-                        role: { type: string, enum: [code, tasks] }
-                        accounts: { type: array, items: { type: string } }
-                        href: { type: [string, 'null'] }
+                  brokenConnections: { type: array, items: { $ref: '#/components/schemas/BrokenConnection' } }
                   waiting: { type: array, items: { type: object } }
                   failures: { type: object }
                   notes: { type: array, items: { $ref: '#/components/schemas/StatusNote' } }
@@ -6189,7 +6179,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{item, shifts, runs, checkpoints, events, truncated, demo, fetchedAt}`'
+          description: '`{item, shifts, runs, checkpoints, events, truncated, demo, fetchedAt}`, with `brokenConnection` while a lost connection holds the Work Item back.'
           content:
             application/json:
               schema:
@@ -6221,6 +6211,7 @@ paths:
                       by: { type: string }
                       name: { type: string }
                   demo: { type: boolean }
+                  brokenConnection: { $ref: '#/components/schemas/BrokenConnection' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -10872,6 +10863,16 @@ components:
         actor: { type: string }
         runId: { type: string }
         data: { type: object }
+    BrokenConnection:
+      type: object
+      description: 'A forge or tracker that stopped working until a person connects it again.'
+      required: [kind, name, role, accounts, href]
+      properties:
+        kind: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [code, tasks] }
+        accounts: { type: array, items: { type: string }, description: 'The accounts that lost access while the rest of the tool works.' }
+        href: { type: [string, 'null'], description: 'The page that repairs it, null for a reader who may not.' }
     WorkItem:
       type: object
       properties:

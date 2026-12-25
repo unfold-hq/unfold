@@ -3,6 +3,7 @@ import type { User } from '../types.ts';
 import type { PloegEvent } from '../ploeg.ts';
 import type { WorkItemFacts } from '../cards/facts.ts';
 import type { TaskTarget } from '../tasks.ts';
+import { accountDisabled } from '../identity/accounts.ts';
 import { ploegEventType } from '../outbound/catalogue.ts';
 import { ChannelRegistry, NtfyChannel, WebPushChannel, type NotificationChannel, type SendOutcome, type Transport } from './channels.ts';
 import { SlackChannel, type SlackPermissions } from './slack.ts';
@@ -181,8 +182,9 @@ export class Notifications {
     return usable;
   }
 
+  /** The person as the workbench knows them now, or undefined once their account is off: nobody hears about work they may no longer see. */
   private userOf(userId: string): User | undefined {
-    const stored = this.store.store.getUser(userId);
+    const stored = accountDisabled(this.store.store.db, userId) ? undefined : this.store.store.getUser(userId);
     return stored ? { id: stored.id, name: stored.name, role: stored.role, ...(stored.memberships ? { memberships: stored.memberships } : {}) } : undefined;
   }
 
@@ -547,10 +549,8 @@ export class Notifications {
     const channel = this.registry.get(entry.channel);
     const target = this.store.target(entry.targetId);
     if (!channel || !target || (entry.message.trigger !== 'test' && !preferences.channels.includes(entry.channel)) || !wants(preferences, entry.message)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'not_chosen' }); return { done: true }; }
-    if (channel.flag) {
-      const user = this.userOf(entry.userId);
-      if (!user || !(await this.usable(user)).has(channel.id)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'channel_off' }); return { done: true }; }
-    }
+    const user = this.userOf(entry.userId);
+    if (!user || (channel.flag && !(await this.usable(user)).has(channel.id))) { this.store.settle(entry.id, 'dropped', iso, { lastError: user ? 'channel_off' : 'account_off' }); return { done: true }; }
     if (entry.message.trigger !== 'test') {
       const until = quietUntil(preferences.quietHours, at);
       if (until !== null) { this.store.settle(entry.id, 'pending', iso, { nextAt: new Date(until).toISOString() }); return { later: until }; }

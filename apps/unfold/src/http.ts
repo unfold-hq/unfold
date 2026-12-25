@@ -31,7 +31,7 @@ import { isLinkProvider, type Links } from './links.ts';
 import type { Oidc, OidcIdentity } from './oidc.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ConnectionWatch } from './broken-connections.ts';
+import { ConnectionWatch, holdingBack, type BrokenConnection } from './broken-connections.ts';
 import { StatusBoard, gatewayProbe, ploegProbeFailure } from './status.ts';
 import { personProof, type PersonProofStatus } from './person-proof.ts';
 import { PloegAttribution } from './ploeg-attribution.ts';
@@ -371,7 +371,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       catch (error) { return ploegProbeFailure(error); }
     },
     tickets: user => ploeg.ticketStarts(user),
-    brokenConnections: async user => (await connectionWatch.read(user)).broken.map(entry => onboarding.manages(user) ? entry : { ...entry, href: null }),
+    brokenConnections: async user => (await connectionWatch.read(user)).broken.map(entry => repairableBy(user, entry)),
     ...(cards ? { cards: () => importStatusLine(cards.status().import) } : {}),
     ...(ploegCompatibility ? { contract: () => ploegCompatibility.status } : {}),
   });
@@ -441,6 +441,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const screenTools = (user: User) => Promise.all([github.tool(user), gitlab.tool(user), clickup.tool(user)]);
   onboarding.useTools(screenTools);
   const connectionWatch = new ConnectionWatch(screenTools);
+  const repairableBy = (user: User, broken: BrokenConnection): BrokenConnection => onboarding.manages(user) ? broken : { ...broken, href: null };
   onboarding.useStepLines((manage, context) => ({ ...clickup.lines(manage), ...gitlab.lines(github.lines(manage, context), manage), 'connect-claude': claudeRoutines.line(context.user) }));
   const lifecycle = new IdentityLifecycle({ config, store, auth, agentHost, proof, enabled: (flag, tenant = defaultTenant) => flags.getBooleanValue(flag, false, { targetingKey: `tenant:${tenant}`, tenantId: tenant, mode: config.mode }) });
   if (oidc) oidc.provisioned = person => lifecycle.tenantProvisioned(person);
@@ -1539,7 +1540,11 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               return json(res, 200, sanitize({ ...listed, context: listed.context.map(namedContext) }));
             }
             const match = /^\/api\/ploeg\/work-items\/([^/]+)$/.exec(path);
-            if (match) return json(res, 200, sanitize({ ...withNamedEvents(await ploeg.detail(user, match[1], fresh)), correction: corrections.of(match[1]) }));
+            if (match) {
+              const detail = withNamedEvents(await ploeg.detail(user, match[1], fresh));
+              const broken = ploeg.isDemo ? null : await connectionWatch.read(user).then(health => holdingBack(health, detail.item), () => null);
+              return json(res, 200, sanitize({ ...detail, correction: corrections.of(match[1]), ...(broken ? { brokenConnection: repairableBy(user, broken) } : {}) }));
+            }
             fault(404, 'not_found', 'Ploeg operator view not found.');
           } catch (error) { if (error instanceof PloegError) return json(res, error.status, { error: { code: error.code, message: error.message } }); throw error; }
         }
