@@ -123,6 +123,16 @@ With a single channel for everybody, only Now and Status can tell that it is dow
 * A notice that waited for a minute or more, for quiet hours or for a retry, is checked once more before it goes out. When the Work Item no longer waits for that (its pull request was merged, its question answered) or the tool prompt was answered, the agent is back on course or done, or the report was answered or its reporter already read the news, Unfold drops the notice, and the page shows **Handled before it was sent**. Of several notices about one Work Item only the newest is sent. When Ploeg does not answer, Unfold sends the notice.
 * When more than two notices of one night still wait, the person gets one message instead: how many of each, then the first five, those that stopped agents on top. It opens **Now**, which lists them all.
 
+### When a person is away
+
+Under **When you are away** on **Settings › Notifications** a person gives their first day back. The card shows once they chose a channel.
+
+* **Nothing is sent until then.** No notice is made for them, and one that waited for the end of their quiet hours is dropped as **You were away**. The test notice still comes. Their choices stay as they are.
+* **The card says who hears meanwhile**, before they go: the colleagues who are told when work of each of their Teams waits, and the moments that then reach nobody. Where nobody is told, it says so and advises to ask a colleague. A colleague who is away as well does not count, here and on [the page of a project](#who-hears-that-the-work-of-a-project-waits). A viewer does not see names, because a viewer can be a client.
+* **One notice on the first morning back**, from eight, on every channel they chose and whatever moments they ticked: how many pieces of work wait, the five that wait longest with for how long and for what, and how many answers their own reports got. The reminder about late work leaves that day out. When Ploeg cannot be read, Unfold tries again until the day is over.
+* **Back early?** Now says until when they are away, with **I am back**. That sends nothing: Now shows what waits.
+* Unfold keeps the day and the time zone of the browser that set it (`away` in the person's preferences) and forgets both when the time is over.
+
 ### What interrupts
 
 Three moments mean agents stopped until somebody acts: a Work Item needs you, a question or tool permission waits for you, and the platform needs an administrator. A fourth means an agent spends its time on the wrong thing: it goes off course. A fifth means a colleague stopped: somebody is stuck and reported it. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off, work that waits longer than a day, the past week in short, the news that the platform works again, every other notice about a report and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.

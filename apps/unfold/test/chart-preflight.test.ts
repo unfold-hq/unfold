@@ -8,7 +8,7 @@ import { ploegEgress } from '../src/preflight-fences.ts';
 import { standInPorts } from '../src/preflight-stand-in.ts';
 import { minimalLive, minimalLiveValues, setValues } from './chart-support.ts';
 
-type Manifest = { kind: string; metadata: { name: string; namespace?: string; labels?: Record<string, string>; annotations?: Record<string, string> }; rules?: { resources: string[]; verbs: string[]; resourceNames?: string[] }[]; spec: Record<string, any> };
+type Manifest = { kind: string; metadata: { name: string; namespace?: string; labels?: Record<string, string>; annotations?: Record<string, string> }; rules?: { apiGroups: string[]; resources: string[]; verbs: string[]; resourceNames?: string[] }[]; spec: Record<string, any> };
 
 const chart = fileURLToPath(new URL('../ops/helm/unfold', import.meta.url));
 const live = ['-f', `${chart}/values.live.example.yaml`];
@@ -37,6 +37,23 @@ test('the check may list classes and nodes and read the named namespaces, nothin
   assert.deepEqual(rules.map(({ resources, verbs, resourceNames }) => [...resources, ...verbs, ...(resourceNames ?? [])]), [
     ['ingressclasses', 'list'], ['storageclasses', 'list'], ['runtimeclasses', 'list'], ['nodes', 'list'], ['namespaces', 'get', 'unfold-workspaces', 'unfold-verifier'],
   ]);
+});
+
+test('without rights on the whole cluster the check renders nothing outside its namespaces', { skip }, () => {
+  const { manifests, passed } = preflight([...complete, '--set', 'preflight.clusterRights=false', '--set', 'createWorkspaceNamespace=false']);
+  assert.deepEqual(manifests.filter(({ kind }) => kind.startsWith('Cluster')), []);
+  assert.deepEqual(manifests.filter(({ kind, rules }) => kind === 'Role' && rules?.some(({ resources }) => resources.includes('secrets'))).map(({ metadata }) => metadata.namespace), [...new Set(passed.secrets.map(({ namespace }) => namespace))].sort());
+  assert.equal(passed.clusterRights, false);
+  const installed = helm([...complete, '--set', 'ploeg.security.workerAdmission.enabled=true']);
+  assert.equal(documents(installed.stdout).find(({ kind }) => kind === 'ValidatingAdmissionPolicy')?.metadata.name, passed.ploeg.admissionPolicy);
+  assert.equal(preflight([...complete, '--set', 'ploeg.security.workerAdmission.enabled=false']).passed.ploeg.admissionPolicy, '');
+  assert.deepEqual(['P1', 'unsupported'].map(profile => preflight(['--set', 'mode=live', '--set', `ploeg.supportProfile=${profile}`]).passed.ploeg.admissionPolicy), ['ploeg-unfold-agent-security', '']);
+});
+
+test('the workbench gets rights on sandboxes only when agents run in them', { skip }, () => {
+  const groups = (...args: string[]) => documents(helm([...complete, ...args]).stdout).flatMap(({ kind, rules }) => kind === 'Role' ? (rules ?? []).flatMap(({ apiGroups }) => apiGroups) : []);
+  assert.equal(groups().some(group => group.endsWith('agents.x-k8s.io')), false);
+  assert.equal(groups('--set', 'workspaceProvisioner=sandbox').filter(group => group.endsWith('agents.x-k8s.io')).length, 2);
 });
 
 test('the check works before the values are complete, which the installation refuses', { skip }, () => {
@@ -72,6 +89,7 @@ test('the pod gets the values a person set at the paths the check reads, and no 
       { value: 'ploeg.security.workerAdmission.runtimeClassNames[1]', name: 'gvisor' },
     ],
     nodeArchitectures: [{ value: 'ploeg.nodeSelector', architecture: '' }, { value: 'ploeg.executor.nodeSelector', architecture: 'amd64' }],
+    admissionPolicy: 'ploeg-unfold-agent-security',
     monitoring: { serviceMonitor: true, prometheusRule: false },
   });
   assert.doesNotMatch(JSON.stringify(passed), /not-for-the-check/);

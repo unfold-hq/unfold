@@ -38,13 +38,15 @@ export const workItemStates = table({
   withdrawn: ['Withdrawn', 'neutral', 'circle-slash', { description: 'A person took the mandate back.' }],
   done: ['Done', 'success', 'check-circle', { description: 'Finished: merged, no change needed, follow-up created, or a rejected proposal.' }],
   rejected: ['Rejected', 'neutral', 'circle-slash', { description: 'A person rejected the proposal, so it never ran. Ploeg keeps it as Done.', derived: true }],
+  reverted: ['Reverted', 'neutral', 'undo', { description: 'The pull request was merged and later taken out again. Ploeg keeps it as Done.', derived: true }],
 });
 
 /**
  * The state key a Work Item is shown with: its Ploeg state, except that a Done proposal a person rejected reads
  * `rejected` (neutral), never a green Done, because it never ran. Rejection shows as the latest
  * `work_item.rejected` event when `events` are known, or, in a list without events, as a Done Ploeg proposal that
- * never opened a Shift or used an attempt. The data keeps the state `done`.
+ * never opened a Shift or used an attempt. Merged work that a later pull request took out reads `reverted`, when
+ * `events` are known. The data keeps the state `done`.
  * @param {{ state?: string, provider?: string, latestShift?: object|null, attempts?: number }} item
  * @param {{ action: string, id?: string }[]} [events]
  * @returns {string}
@@ -52,8 +54,8 @@ export const workItemStates = table({
 export function displayState(item, events) {
   if (item?.state !== 'done') return item?.state ?? '';
   if (Array.isArray(events) && events.length) {
-    const newest = [...events].sort((a, b) => { try { const x = BigInt(a.id), y = BigInt(b.id); return x < y ? 1 : x > y ? -1 : 0; } catch { return 0; } }).find(entry => /^work_item\.(done|rejected|approved)$/.test(entry.action));
-    if (newest) return newest.action === 'work_item.rejected' ? 'rejected' : 'done';
+    const newest = [...events].sort((a, b) => { try { const x = BigInt(a.id), y = BigInt(b.id); return x < y ? 1 : x > y ? -1 : 0; } catch { return 0; } }).find(entry => /^(work_item\.(done|rejected|approved)|pull_request\.reverted)$/.test(entry.action));
+    if (newest) return { 'work_item.rejected': 'rejected', 'pull_request.reverted': 'reverted' }[newest.action] ?? 'done';
   }
   return item.provider === 'ploeg' && !item.latestShift && !(item.attempts > 0) ? 'rejected' : 'done';
 }
@@ -574,6 +576,7 @@ export function auditEvent(entry) {
     case 'follow_up.created': return event('Follow-up created from the forge', 'neutral', 'plus', said);
     case 'follow_up.skipped': return event('Follow-up skipped', 'neutral', 'minus', said);
     case 'review.commented': return event('A person commented on the pull request', 'neutral', 'user', 'A comment alone starts no work. The next agent that writes reads it.');
+    case 'review.comment_taken_back': return event('A comment on the pull request was taken back', 'neutral', 'minus', 'It was deleted or its thread was resolved, so no agent gets it.');
     case 'review.changes_requested': return event('Changes requested on the pull request', 'attention', 'alert', said);
     case 'review.rework_capped': return event('Request for changes kept for later: this Work Item reached its rework cap', 'attention', 'alert', said);
     case 'review.rework_refused': return event('Request for changes ignored: the reviewer may not send work back', 'neutral', 'x', said);

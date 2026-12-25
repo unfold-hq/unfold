@@ -79,6 +79,11 @@ export class NotifyStore {
       .filter(row => row.preferences.channels.length > 0 && (row.preferences.triggers.length > 0 || followsHandedOff(row.preferences) || followsReports(row.preferences)));
   }
 
+  /** The people who said they are away, with those whose first day back has come. */
+  away(): { userId: string; preferences: Preferences }[] {
+    return (this.db.prepare("SELECT user_id, body FROM notify_preferences WHERE json_extract(body,'$.away') IS NOT NULL ORDER BY user_id").all() as { user_id: string; body: string }[]).map(row => ({ userId: row.user_id, preferences: JSON.parse(row.body) as Preferences }));
+  }
+
   /** What a handed-off Work Item last notified about: `needs_you` or `review`, until a Run finishes or it moves on. */
   handedTransition(workItemId: string): string | undefined {
     return (this.db.prepare('SELECT kind FROM notify_handed_transitions WHERE work_item_id=?').get(workItemId) as { kind: string } | undefined)?.kind;

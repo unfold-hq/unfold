@@ -594,6 +594,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `notify_preferences` | 400 | The preferences are not in the expected form. | Send channels, triggers and quietHours. |
 | `notify_channel` | 400 | The channel is not configured here. | Choose a channel the message lists. |
 | `notify_trigger` | 400 | The trigger is not one Unfold offers. | Choose triggers from the listed ones. |
+| `notify_away` | 400 | The first day back is no day after today, or more than a year ahead. | Choose the first day you are back. |
 | `notify_quiet_hours` | 400 | Quiet hours are not two times of day. | Give them as HH:MM to HH:MM. |
 | `notify_time_zone` | 400 | The time zone is not one Unfold knows. | Choose a time zone such as Europe/Amsterdam. |
 | `notify_handed_off` | 400 | The choice for work you handed off is not true or false. | Send handedOff as true or false. |

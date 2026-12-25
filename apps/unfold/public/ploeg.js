@@ -1052,6 +1052,11 @@ function statusBox(detail, model) {
     const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape('A person rejected this proposal, so it never ran and spent nothing. Ploeg keeps it as Done.')}</p>${rejected?.detail?.reason ? quote(rejected.detail.reason, rejected.at, 'The reason given') : ''}</div>`;
     return ui.card({ id: 'work-decision', region: true, title: 'Rejected', icon: 'circle-slash', level: 3, body });
   }
+  if (displayState(item, detail.events) === 'reverted') {
+    const again = heldByTracker(item) ? `take the task off the Team in ${trackerName(item.provider) || 'its tracker'} and assign it again. The agents hear that it was reverted and read the reason on the pull request that did it` : 'start it as new work and say why it was reverted';
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape('The pull request was merged, and a later pull request took the change out again.')}</p></div>${whatYouCanDo(`<p>${escape(`Nothing, if it should stay out. To have it done differently, ${again}.`)}</p>`)}`;
+    return ui.card({ id: 'work-decision', region: true, title: 'Reverted', icon: 'undo', level: 3, body });
+  }
   if (item.state === 'done') {
     const done = detail.events.find(entry => entry.action === 'work_item.done');
     const sentence = done?.detail?.reason === 'pull request merged' ? 'The pull request was merged.' : shift?.closeReason ? `${closeReasonLabel(shift.closeReason)}.` : 'Ploeg finished this Work Item.';
