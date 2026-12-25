@@ -12,8 +12,6 @@ export type CourseAlert = {
   id: string; runId: string; workItemId: string; team: string; role: string; round: number; problem: string; reason: string;
   since: string; raisedAt: string; times: number; endedAt: string | null; endedBy: AlertEnd | null; verdict: AlertVerdict | null; verdictAt: string | null;
 };
-/** How often one problem called a person since a moment, and what people said about it. */
-export type AlertCount = { problem: string; raised: number; right: number; fine: number };
 
 type Row = Record<string, string | number | null>;
 const text = (value: string | number | null) => value === null ? null : String(value);
@@ -59,9 +57,6 @@ export class CourseAlertStore {
     this.db.prepare("UPDATE course_alerts SET verdict=?, verdict_by=?, verdict_at=?, ended_by=CASE WHEN ended_at IS NULL THEN 'person' ELSE ended_by END, ended_at=COALESCE(ended_at,?) WHERE id=?").run(verdict, by, at, at, id);
   }
 
-  /** How often each problem called a person since `since`, and what people said about it. */
-  counts(since: string): AlertCount[] {
-    return (this.db.prepare("SELECT problem, COUNT(*) AS raised, SUM(verdict IS 'right') AS right_count, SUM(verdict IS 'fine') AS fine_count FROM course_alerts WHERE raised_at>=? GROUP BY problem ORDER BY raised DESC, problem").all(since) as Row[])
-      .map(row => ({ problem: String(row.problem), raised: Number(row.raised), right: Number(row.right_count), fine: Number(row.fine_count) }));
-  }
+  /** Every alert raised since `since`, the latest first. */
+  since(since: string): CourseAlert[] { return (this.db.prepare('SELECT * FROM course_alerts WHERE raised_at>=? ORDER BY raised_at DESC, rowid DESC').all(since) as Row[]).map(alertOf); }
 }

@@ -45,6 +45,9 @@ export class CorrectionStore {
   /** Every correction still under way, oldest first. */
   open(): Correction[] { return (this.db.prepare('SELECT * FROM run_corrections WHERE settled_at IS NULL ORDER BY rowid').all() as Row[]).map(correctionOf); }
 
+  /** Every correction asked for since `since`, oldest first. */
+  since(since: string): Correction[] { return (this.db.prepare('SELECT * FROM run_corrections WHERE requested_at>=? ORDER BY rowid').all(since) as Row[]).map(correctionOf); }
+
   /** The newest correction of a Work Item. */
   latest(workItemId: string): Correction | undefined {
     const row = this.db.prepare('SELECT * FROM run_corrections WHERE work_item_id=? ORDER BY rowid DESC LIMIT 1').get(workItemId) as Row | undefined;
