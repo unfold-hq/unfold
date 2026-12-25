@@ -17,7 +17,7 @@
   margin-block-end: var(--space-4);
 }
 
-.now-begin + .now-push-offer {
+.now + .now-push-offer {
   margin-block: var(--space-4) 0;
 }
 

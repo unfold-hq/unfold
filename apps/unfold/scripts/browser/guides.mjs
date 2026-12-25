@@ -195,6 +195,7 @@ export async function run({ page, app, assert, screenshot }) {
     await page.evaluate(address => {
       const saved = JSON.parse(localStorage.getItem('unfold.prefs') || '{}');
       delete saved.lastVisit;
+      delete saved.practised;
       localStorage.setItem('unfold.prefs', JSON.stringify(saved));
       localStorage.removeItem('unfold.help');
       sessionStorage.clear();

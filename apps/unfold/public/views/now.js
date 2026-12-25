@@ -239,11 +239,12 @@ function renderNow() {
     : fleet && view.data
     ? fleetBoard(fleetModel({ now: view.data, summary: view.summary.data, linked: view.linked?.sessions, permissions: view.linked?.permissions, at: Date.now() }))
     : loop ? loopContent(yours)
-    : nowMarkup(view, { yours, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+    : nowMarkup(view, { yours, practised: prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
   const subtitle = begins ? 'What waits on you shows up here once agents work.' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
   const offered = pushOfferMarkup(offerKind(), { busy: offer.busy, administrator: state.bootstrap?.user?.role === 'admin' });
-  renderHtml(shell(`${begins ? '' : offered}${state.brokenConnections.length ? `<div class="now-broken-connections">${brokenConnectionsMarkup(state.brokenConnections)}</div>` : ''}${content}${begins ? offered : ''}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${begins ? '' : startWorkButton()}` }));
+  const offersLast = begins || Boolean(yours || view.data?.waiting?.length || view.data?.refused?.length);
+  renderHtml(shell(`${offersLast ? '' : offered}${state.brokenConnections.length ? `<div class="now-broken-connections">${brokenConnectionsMarkup(state.brokenConnections)}</div>` : ''}${content}${offersLast ? offered : ''}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${begins ? '' : startWorkButton()}` }));
   restoreFocus(keep);
 }
 
