@@ -73,6 +73,11 @@
   line-height: var(--leading-md);
 }
 
+.insights-short p.insights-short-week {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
 .insights-short .skeleton {
   height: var(--space-4);
   max-width: 60ch;
