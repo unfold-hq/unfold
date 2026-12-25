@@ -5,10 +5,10 @@ import type { PloegDetail } from '../src/ploeg.ts';
 import { updateLanguage, updateSheet, updateText } from '../public/core/project-update.js';
 
 const now = '2026-12-25T12:00:00.000Z';
-type Told = { state: string; title?: string; mergedAt?: string; updatedAt?: string; runs?: object[]; questions?: object[]; premiseCheck?: object };
-const work = (id: string, { state, title = `Task ${id}`, mergedAt, updatedAt = now, runs = [], questions = [], premiseCheck }: Told) => ({
-  item: { id, title, state, updatedAt, team: 'bronze', target: { owner: 'acme', repo: 'shop' }, pullRequest: mergedAt ? { url: 'https://forge.example.org/1', mergedAt } : null, premiseCheck },
-  runs: runs.map((run, at) => ({ id: String(at + 1), writes: true, solution: '', stuckReason: '', outcome: null, ...run })), questions,
+type Told = { state: string; title?: string; mergedAt?: string; number?: number; revertedBy?: { number: number; mergedAt: string | null }; updatedAt?: string; runs?: object[]; questions?: object[]; premiseCheck?: object };
+const work = (id: string, { state, title = `Task ${id}`, mergedAt, number, revertedBy, updatedAt = now, runs = [], questions = [], premiseCheck }: Told) => ({
+  item: { id, title, state, updatedAt, team: 'bronze', target: { owner: 'acme', repo: 'shop' }, pullRequest: mergedAt ? { url: 'https://forge.example.org/1', mergedAt, number } : null, premiseCheck },
+  runs: runs.map((run, at) => ({ id: String(at + 1), writes: true, solution: '', stuckReason: '', outcome: null, ...run })), questions, revertedBy,
 }) as unknown as PloegDetail;
 const update = (...details: PloegDetail[]) => projectUpdate('Bakery', details, { days: 7, now });
 
@@ -28,6 +28,19 @@ test('an update tells what was done in the period and what waits now, without de
   assert.deepEqual(told.working, [{ id: '6', title: 'Task 6', note: '' }]);
   assert.equal(told.since, '2026-12-18T12:00:00.000Z');
   assert.doesNotMatch(JSON.stringify(told), /src\/school|forge\.example|acme|bronze/);
+});
+
+test('a change that was taken out again is told once, with what the work that took it out reported', () => {
+  const discount = (mergedAt: string, undoneAt: string | null) => work('1', { state: 'done', title: 'A discount', mergedAt, number: 4, revertedBy: { number: 6, mergedAt: undoneAt }, runs: [{ solution: 'Regulars get 15%.' }] });
+  const undo = work('2', { state: 'done', title: 'Undo: A discount', mergedAt: '2026-12-24T10:00:00Z', number: 6, runs: [{ solution: 'The discount is gone. Everything after it stays.' }] });
+  const other = work('3', { state: 'done', title: 'New prices', mergedAt: '2026-12-23T10:00:00Z', number: 5 });
+  const told = update(discount('2026-12-22T10:00:00Z', '2026-12-24T10:00:00Z'), undo, other);
+  assert.deepEqual(told.undone, [{ id: '1', title: 'A discount', note: 'The discount is gone. Everything after it stays.' }]);
+  assert.deepEqual(told.done.map(entry => entry.title), ['New prices'], 'neither the discount nor its undoing is something the client got');
+  assert.match(updateText(told, 'nl'), /Klaar\n- New prices\n\nWeer teruggedraaid\n- A discount\n  The discount is gone/);
+  assert.deepEqual(update(discount('2026-11-01T10:00:00Z', '2026-12-24T10:00:00Z'), undo).undone.length, 1, 'the client heard of it in an earlier period');
+  assert.deepEqual(update(discount('2026-11-01T10:00:00Z', '2026-11-02T10:00:00Z')).undone, [], 'what came and went before the period is no news');
+  assert.deepEqual(update(discount('2026-12-22T10:00:00Z', null)).undone, [{ id: '1', title: 'A discount', note: '' }], 'a person took it out on the forge');
 });
 
 test('work that a machine stopped says so without its technical reason, and a question before the start counts as a question', () => {

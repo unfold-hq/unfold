@@ -221,7 +221,7 @@ test('Insights shows tiles and per-Team tables for the window and for right now,
   assert.doesNotMatch(noTeams, /class="stat"|Teams your account|insights-window/);
 });
 
-test('Insights leads with the merge rate over all time, then cost per merged Work Item and the clean-merge rate for the window', () => {
+test('Insights leads with the merge rate, then cost per merged Work Item and the clean-merge rate for the window', () => {
   assert.equal(insightsWindow, '7d', 'Insights opens on 7 days, where a quiet day still shows what landed');
   assert.equal(state.ploegSummary.window, insightsWindow, 'a first visit starts on the default window');
   const tileOf = (html, label) => html.match(new RegExp(`<(?:a|div) class="stat"[^>]*><span class="stat-label"><i data-icon="[a-z-]+"></i>${label}</span>[\\s\\S]*?</(?:a|div)>`))?.[0] || '';
@@ -232,15 +232,14 @@ test('Insights leads with the merge rate over all time, then cost per merged Wor
   const html = live(teams, { economics: economics() });
   assert.match(html, /<h2 class="section-title" id="insights-short-title">In short<\/h2>[\s\S]*data-action="ploeg-window"[\s\S]*<h2 class="section-title" id="insights-outcomes-title">Outcomes<\/h2>[\s\S]*<h2 class="section-title" id="insights-runs-title">/, 'a few sentences lead and carry the window switch, and the outcomes follow');
   assert.match(html, /Merge rate<\/span>[\s\S]*Cost per merged Work Item<\/span>[\s\S]*Clean-merge rate<\/span>/, 'the clean-merge rate sits beside the cost');
-  assert.match(tileOf(html, 'Merge rate'), /^<a class="stat" href="#work\?lane=closed">[\s\S]*<strong class="stat-value">44%<\/strong><span class="stat-detail">18 Done of 41 closed · all time<\/span>/);
+  assert.match(tileOf(html, 'Merge rate'), /^<a class="stat" href="#work\?lane=closed">[\s\S]*<strong class="stat-value">96%<\/strong><span class="stat-detail">24 of 25 pull requests merged<\/span>/, 'the 23 tickets that were withdrawn before an agent made anything do not count');
   assert.match(tileOf(html, 'Cost per merged Work Item'), /<strong class="stat-value">US\$\s1,25<\/strong><span class="stat-detail">24 merged · US\$\s30,00 settled<\/span>/);
   assert.match(tileOf(html, 'Clean-merge rate'), /<strong class="stat-value">60%<\/strong><span class="stat-detail">15 clean of 25 merged or closed<\/span>/);
   assert.match(html, /<th scope="col" class="num">Merge rate<\/th>/);
   assert.match(html, /<th scope="col" class="num">Cost per merged<\/th>/);
-  assert.match(html, /<th scope="row">bronze<\/th>(?:<td[^>]*>[^]*?<\/td>){5}<td class="num">US\$\s1,25<\/td>/, 'bronze’s Run row carries its cost per merged Work Item');
+  assert.match(html, /<th scope="row">bronze<\/th>(?:<td[^>]*>[^]*?<\/td>){5}<td class="num">96%<\/td><td class="num">US\$\s1,25<\/td>/, 'bronze’s Run row carries its cost per merged Work Item');
   assert.match(html, /<th scope="row">silver<\/th>(?:<td[^>]*>[^]*?<\/td>){5}<td class="num"><span class="subtle">—<\/span><\/td>/, 'a Team with nothing merged shows a dash, never US$ 0,00');
-  assert.match(html, /<th scope="row">bronze<\/th>(?:<td[^>]*>[^]*?<\/td>){8}<td class="num">44%<\/td>/, 'bronze’s Work Item row ends in its merge rate');
-  assert.match(html, /<dt>Merge rate · all time<\/dt><dd>44%<\/dd>/, 'phone cards carry the merge rate');
+  assert.match(html, /<dt>Merge rate<\/dt><dd>96%<\/dd>/, 'phone cards carry the merge rate');
   assert.match(html, /<dt>Cost per merged<\/dt><dd>US\$\s1,25<\/dd>/);
   assert.doesNotMatch(html, /insights-open-spend/, 'nothing is listed apart when every Run settled');
 
@@ -252,21 +251,18 @@ test('Insights leads with the merge rate over all time, then cost per merged Wor
   assert.match(small, /<details class="meta insights-open-spend"><summary>2 Runs of merged Work Items left out of the cost<\/summary><ul><li><a href="#work\/7">Work Item 7<\/a> · Run 70 · not settled · US\$\s0,20 so far<\/li><li><a href="#work\/8">Work Item 8<\/a> · Run 80 · cost not reported<\/li><\/ul><\/details>/);
 
   const none = live([team('silver', 0, 0)], { economics: economics({ merged: 0, settledUsd: 0, costPerMergedUsd: null, sampleTooSmall: true, cleanMerge: { clean: 0, merged: 0, closed: 0, rate: null }, teams: [] }) });
-  assert.match(tileOf(none, 'Merge rate'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">No Work Item is Done or Withdrawn yet<\/span>/);
+  assert.match(tileOf(none, 'Merge rate'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">No pull request merged or closed in the last 7 days<\/span>/);
   assert.match(tileOf(none, 'Cost per merged Work Item'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">No Work Item merged in the last 7 days<\/span>/);
   assert.match(tileOf(none, 'Clean-merge rate'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">No pull request merged or closed in the last 7 days<\/span>/);
   assert.match(tileOf(live(teams), 'Cost per merged Work Item'), /data-quiet>—<\/strong><span class="stat-detail">Loading…<\/span>/);
   assert.match(tileOf(live(teams, { economicsError: { code: 'ploeg_unsupported', message: '' } }), 'Cost per merged Work Item'), /<span class="stat-detail">Not reported by this Ploeg<\/span>/);
   assert.match(tileOf(live(teams, { economicsError: { code: 'ploeg_unavailable', message: '' } }), 'Clean-merge rate'), /<span class="stat-detail">Could not be loaded<\/span>/);
-  const allDone = live([team('bronze', 3, 0)]);
-  assert.match(tileOf(allDone, 'Merge rate'), /<strong class="stat-value">100%<\/strong><span class="stat-detail">3 Done of 3 closed · all time<\/span>/);
-  const missing = overviewMarkup({ window: '7d', data: { ...summary('7d'), totals: { ...summary('7d').totals, workItems: { ...summary('7d').totals.workItems, done: null } } }, loading: false, error: null }, helpers, now);
-  assert.match(tileOf(missing, 'Merge rate'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">Done and Withdrawn not reported<\/span>/);
+  assert.match(tileOf(live(teams), 'Merge rate'), /data-quiet>—<\/strong><span class="stat-detail">Loading…<\/span>/);
 
   const demo = overviewMarkup({ window: '7d', data: summary('7d', true), loading: false, error: null, economics: { demo: true, window: '7d' } }, helpers, now);
   assert.match(tileOf(demo, 'Cost per merged Work Item'), /<strong class="stat-value is-text">No model calls<\/strong><span class="stat-detail">Demo<\/span>/);
   assert.match(tileOf(demo, 'Clean-merge rate'), /<strong class="stat-value" data-quiet>—<\/strong><span class="stat-detail">Demo · nothing merged<\/span>/);
-  assert.match(tileOf(demo, 'Merge rate'), /<strong class="stat-value">95%<\/strong><span class="stat-detail">21 Done of 22 closed · all time<\/span>/);
+  assert.match(tileOf(demo, 'Merge rate'), /<strong class="stat-value">95%<\/strong><span class="stat-detail">21 of 22 pull requests merged<\/span>/);
   assert.doesNotMatch(demo, /US\$|insights-open-spend|Sample too small/, 'the demo invents no spend and no sample');
 });
 

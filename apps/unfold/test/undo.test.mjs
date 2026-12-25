@@ -33,7 +33,7 @@ test('the new work goes to the same Team and repository, and asks for the words 
   assert.deepEqual(rest, { title: 'Undo: A discount for regulars', team: 'delivery', repository: 'example/webshop', baseBranch: 'main' });
   assert.match(brief, /^Why it has to go: \n/);
   assert.match(brief, /pull request #4 \(“A discount for regulars”, merged into main on 2026-12-24\) out of main again/);
-  assert.match(brief, /keep everything that was merged after it/);
+  assert.match(brief, /`git revert` \(with `-m 1` when it is a merge commit\), not by bringing back older files, so that everything merged after it stays/);
   assert.match(brief, /title of the new pull request with “Revert”, and write “This reverts merge request !4\.” in its description/);
   assert.match(brief, /\n\nDone when:\n- main does again/);
   assert.match(undoStart(merged({ target: { forge: 'github', owner: 'example', repo: 'webshop', baseBranch: 'main' } })).brief, /write “Reverts #4\.” in its description/);

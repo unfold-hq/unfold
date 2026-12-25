@@ -73,7 +73,8 @@ export async function run({ page, app, assert, screenshot }) {
   assert.match(digest, /Runs? finished/, 'the digest does not sum up what changed while away');
   assert.equal(Date.parse(await page.locator('.now-digest-title time').first().getAttribute('datetime')), Date.parse(since), 'the digest start is not a time element');
   assert(await page.locator('[data-now-row][data-unread]').count() > 0, 'rows that changed while away carry no unread dot');
-  assert.equal(await page.locator('[data-now-row][data-unread] .sr-only').first().innerText(), 'New since your last visit.', 'an unread dot has no text alternative');
+  const unread = page.locator('[data-now-row][data-unread]');
+  assert.equal(await unread.filter({ has: page.locator('.sr-only', { hasText: 'New since your last visit.' }) }).count(), await unread.count(), 'an unread dot has no text alternative');
   await screenshot('now-mobile');
   await page.locator('#now-digest-recent').click();
   assert(await page.evaluate(() => document.activeElement?.matches('.now-recent [data-now-row][data-unread]')), 'a finished-Runs count does not focus the first Run that finished while away');

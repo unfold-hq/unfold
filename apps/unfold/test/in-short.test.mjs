@@ -13,6 +13,13 @@ test('Insights says in sentences what was merged, what it cost, who it waited fo
   assert.match(inShort({ economics: economics(), workItems: { awaitingReview: 0, needsHuman: 0 }, windowName: '7 days' }), /<a href="#settings\/notifications">Get this every Monday morning<\/a>/);
 });
 
+test('it says how much of what was merged was undone later', () => {
+  assert.match(said({ undone: 1 }), /failed attempts included\. 1 of them was undone later\./);
+  assert.match(said({ undone: 2 }), /2 of them were undone later\./);
+  assert.match(said({ merged: 1, undone: 1 }), /1 piece of work was merged.* It was undone later\./);
+  assert.doesNotMatch(said({ undone: 0 }), /undone/);
+});
+
 test('it never claims more than was measured', () => {
   assert.match(said({ unknown: { runs: 1 } }), /for at least US\$ 0,54/);
   assert.match(said({ merged: 0, pace: { workItems: 0, agentSeconds: null, personSeconds: null } }), /Nothing was merged in the last 7 days\. Right now/);

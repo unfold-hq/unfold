@@ -114,7 +114,7 @@ A Ploeg without these routes shows "This Ploeg version has no activity data yet"
 
 ## Tell your client or colleagues
 
-Open the project under **Projects** and choose **Write an update**. Unfold gathers what was done in the last 7, 14 or 30 days, and what waits for an answer, stands still, is being checked or is in progress now. Each item has the ticket's title and the first part of the agent's own explanation. Prices, code and links stay out.
+Open the project under **Projects** and choose **Write an update**. Unfold gathers what was done in the last 7, 14 or 30 days, and what waits for an answer, stands still, is being checked or is in progress now. Each item has the ticket's title and the first part of the agent's own explanation. A change that was taken out again stands apart, so you don't tell a client that they have it. Prices, code and links stay out.
 
 Read the text, change what your reader does not need and choose **Copy**. Unfold sends nothing itself. It covers the newest 60 Work Items of the project and says so when there is more, or when some belong to a Team you are not in.
 
