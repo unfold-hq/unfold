@@ -5004,7 +5004,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: 'The file, with `X-Unfold-Focus-Version`, `X-Unfold-Truncated`, `X-Unfold-Unsettled-Runs`, `X-Unfold-Unreported-Runs` and `X-Unfold-Unowned-Work-Items`.'
+          description: 'The file, with `X-Unfold-Focus-Version`, `X-Unfold-Billed-Cost`, `X-Unfold-Settled-Runs`, `X-Unfold-Free-Runs`, `X-Unfold-Truncated`, `X-Unfold-Unsettled-Runs`, `X-Unfold-Unreported-Runs` and `X-Unfold-Unowned-Work-Items`.'
           content:
             text/csv:
               schema: { type: string }
@@ -7473,6 +7473,7 @@ paths:
                               workItemId: { type: string }
                               title: { type: string }
                               number: { type: integer }
+                              says: { type: string }
                         runId: { type: [string, 'null'] }
                         role: { type: string }
                         round: { type: [integer, 'null'] }

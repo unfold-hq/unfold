@@ -5,14 +5,16 @@ export type RunRemark = { runId: string; role: string; round: number; problem: s
 /** One thing to look at before the rest of the diff. `asked` is false when the task does not mention it, and null when that says nothing. */
 export type LookPoint = { kind: string; title: string; detail: string; asked: boolean | null; paths: string[]; files: number; changes: NamedChange[]; runId: string | null; role: string; round: number | null; at: string | null };
 /** Another Work Item's change, as a point names it. */
-export type NamedChange = { workItemId: string; title: string; number: number };
+export type NamedChange = { workItemId: string; title: string; number: number; /** What its writer says it changed, on one line; agent text. */ says?: string };
 /** A change that went into the same branch after the agents finished the one under review, with the files it touched. */
 export type LaterMerge = NamedChange & { files: ChangedFile[] };
+/** Another change that waits for a review and touches some of the same files. */
+export type ChangeBeside = { change: NamedChange; same: string[] };
 
 /** The questions about paths a repository answers in its own way (`cards.rules.repositories`). `marked` are the paths it calls sensitive itself. */
 export type PathRules = { test(path: string): boolean; doc(path: string): boolean; marked(path: string): boolean };
 export type LookFirstInput = {
-  task: string; files: ChangedFile[] | null; lines: number | null; ci: string; remarks: RunRemark[]; rules: PathRules; later?: LaterMerge[];
+  task: string; files: ChangedFile[] | null; lines: number | null; ci: string; remarks: RunRemark[]; rules: PathRules; later?: LaterMerge[]; beside?: ChangeBeside[];
 };
 
 type Place = { kind: string; title: string; detail: string; about?: string; paths: readonly RegExp[]; words: RegExp; always: boolean };
@@ -89,17 +91,19 @@ const placeOf = (path: string) => places.find(place => sits(place, path));
 /** Whether a path says that its file is about money. */
 export const aboutMoney = (path: string): boolean => sits(places.find(place => place.kind === 'money')!, path);
 
+/** The changed files that hold code, by the repository's own rules for tests and documents. */
+export const codePaths = (files: readonly ChangedFile[], rules: PathRules): string[] => files.map(file => file.path).filter(path => !rules.test(path) && !rules.doc(path));
+
 /**
  * The changes that went in after the agents finished and that touch the same code: the same file, or the same kind of
  * place where a mistake costs money, data or access. A forge calls such a change free of conflicts, and nobody read the
  * two together. Any other later change says nothing, because in a busy repository there always is one.
  */
 function laterPoint(later: LaterMerge[], files: ChangedFile[], rules: PathRules): LookPoint[] {
-  const code = (changed: ChangedFile[]) => changed.map(file => file.path).filter(path => !rules.test(path) && !rules.doc(path));
-  const mine = code(files);
+  const mine = codePaths(files, rules);
   const about = new Set(mine.map(path => placeOf(path)?.about).filter(name => name !== undefined));
   const related = later.map(({ files: theirs, ...change }) => {
-    const paths = code(theirs);
+    const paths = codePaths(theirs, rules);
     return { change, same: paths.filter(path => mine.includes(path)), places: [...about].filter(name => paths.some(path => placeOf(path)?.about === name)) };
   }).filter(({ same, places: shared }) => same.length || shared.length);
   if (!related.length) return [];
@@ -110,6 +114,16 @@ function laterPoint(later: LaterMerge[], files: ChangedFile[], rules: PathRules)
   return [point('later_merges', `${plural(related.length, 'other change', 'other changes')} went in after the agents finished this one`,
     `${one ? 'It also changes' : 'They also change'} ${touched}. The agents did not see ${one ? 'it' : 'them'}: check that ${one ? 'both' : 'they all'} fit together, or send this back and name ${one ? 'it' : 'them'}.`,
     { ...withPaths(same), changes: related.map(entry => entry.change) })];
+}
+
+/** The changes that wait for a review next to this one and touch the same code files: whoever merges one of them decides about the others too. */
+function besidePoint(beside: ChangeBeside[]): LookPoint[] {
+  if (!beside.length) return [];
+  const same = [...new Set(beside.flatMap(entry => entry.same))];
+  const one = beside.length === 1;
+  return [point('same_files', `${plural(beside.length, 'other change waits', 'other changes wait')} for review in the same ${same.length === 1 ? 'file' : 'files'}`,
+    `Merge one, and the ${one ? 'other' : 'others'} may conflict with it or no longer be needed. Decide which goes in first.`,
+    { ...withPaths(same), changes: beside.map(entry => entry.change) })];
 }
 
 function placePoints(task: string, files: ChangedFile[], rules: PathRules): LookPoint[] {
@@ -132,7 +146,7 @@ function placePoints(task: string, files: ChangedFile[], rules: PathRules): Look
  * checked: which files the pull request touches, what the task says, what the agents did on the way and what went in
  * after them. Files it does not know (`files` null) are never guessed.
  */
-export function lookFirst({ task, files, lines, ci, remarks: runs, rules, later = [] }: LookFirstInput): LookPoint[] {
+export function lookFirst({ task, files, lines, ci, remarks: runs, rules, later = [], beside = [] }: LookFirstInput): LookPoint[] {
   const known = files ?? [];
   const gone = known.filter(file => file.status === 'deleted' && rules.test(file.path)).map(file => file.path);
   const found = placePoints(task, known, rules);
@@ -150,6 +164,7 @@ export function lookFirst({ task, files, lines, ci, remarks: runs, rules, later 
     ...(gone.length ? [point('tests_removed', `Removes ${plural(gone.length, 'test file', 'test files')}`, `Check that what ${gone.length === 1 ? 'it' : 'they'} covered is still tested.`, withPaths(gone))] : []),
     ...said.filter(entry => entry.kind !== 'tripwire'),
     ...laterPoint(later, known, rules),
+    ...besidePoint(beside),
     ...(bent ? [point('bent_test', 'A test failed and the agent changed the test, not the code', `${bent.reason ? `${bent.reason}. ` : ''}Check that it still asks for the right thing.`, { ...whereSeen(bent), ...withPaths(bentTests) })] : []),
     ...found.filter(entry => entry.asked === false),
     ...(testing ? [testing.problem === 'failing_ship' ? point('tests_failed', 'The agent pushed while its last test run had failed', 'CI did not report a result either. Its account may say why.', whereSeen(testing)) : point('untested', 'The agent pushed without running a test', 'CI did not report a result either.', whereSeen(testing))] : []),

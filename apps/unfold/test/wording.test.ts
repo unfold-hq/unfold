@@ -5,7 +5,7 @@ import type { PloegDetail } from '../src/ploeg.ts';
 import type { WorkItemFacts } from '../src/cards/facts.ts';
 import { LinkError } from '../src/links.ts';
 import type { ChangedDiff } from '../src/link-providers/index.ts';
-import { pathRules } from '../src/review/service.ts';
+import { pathRules } from '../src/review/path-rules.ts';
 import { WordingService, mostChanges } from '../src/review/wording-service.ts';
 import { amountsIn, daysIn, likeness, quotedIn, wordingOf } from '../src/review/wording.ts';
 import { textSource } from '../src/review/readable-text.ts';

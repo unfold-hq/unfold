@@ -105,6 +105,19 @@ test('a broken connection shows its repair first and pauses its repositories', (
   assert.match(show('gitlab', { ...broken, manage: false }), /Ask an administrator to connect GitLab again/);
 });
 
+test('repairing an account somebody made by hand offers no way that would act as another account', () => {
+  const broken = { connections: [connection({ state: 'invalid', invalidReason: 'credential_refused', method: 'token' })], accounts: [account()], repositories: [added('r1', 'acme/web/shop')] };
+  for (const way of ['', 'gitlab_service_account']) {
+    const form = show('gitlab', broken, { replacing: 'c1', way });
+    assert.match(form, /data-way="token"/);
+    assert.ok(!buttons(form).includes('Let Unfold make the account'), 'an Owner’s token would be used up for nothing');
+    assert.match(form, /must still be Maintainer of the repositories below[\s\S]*choose <strong>Connect another group<\/strong>/);
+    assert.ok(buttons(form).includes('Connect another group'));
+  }
+  const made = show('gitlab', { ...broken, connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })] }, { replacing: 'c1' });
+  assert.match(made, /makes a new token for <strong>acme<\/strong>/);
+});
+
 test('while the only connection is broken, another group or organisation can still be connected, and no form is open that would repair the wrong one', () => {
   const broken = { connections: [connection({ state: 'invalid', invalidReason: 'credential_refused' })], accounts: [account({ group: 'acme/web' })] };
   assert.doesNotMatch(show('gitlab', broken), /data-form/);

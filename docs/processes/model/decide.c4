@@ -24,7 +24,7 @@ model {
         description '''
           One page shows where to look first, the texts, amounts and days that change next to the ones in the ticket, findings and answers, checks, cost and the account of the writer.
 
-          It also names related changes that went in after the agents finished, and shows the marked-up screenshot the ticket started from.
+          It also names related changes that went in later or wait too, and shows the marked-up screenshot the ticket started from.
         '''
         metadata {
           certainty 'implemented'

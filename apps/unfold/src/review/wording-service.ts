@@ -7,7 +7,7 @@ import { findDeliveryPublisher } from '../delivery-publisher.ts';
 import { LinkError, type Links } from '../links.ts';
 import { wordsSince, type PersonNote } from '../person-notes.ts';
 import type { ChangedDiff } from '../link-providers/index.ts';
-import { pathRules } from './service.ts';
+import { pathRulesOf } from './path-rules.ts';
 import { wordingOf, type WordChange } from './wording.ts';
 
 /** A change of words or an amount, with the address of its file in the pull request's changes. */
@@ -67,7 +67,7 @@ export class WordingService {
   }
 
   private worded(files: ChangedDiff[], task: string, pullRequest: FactsPullRequest | null): Pick<WorkWording, 'changes' | 'hidden' | 'files' | 'unread' | 'otherLines'> {
-    const rules = pathRules(pullRequest ? this.options.repositories?.[`${pullRequest.owner}/${pullRequest.repo}`.toLowerCase()] : undefined);
+    const rules = pathRulesOf(pullRequest, this.options.repositories);
     const { changes, files: read, unread, otherLines } = wordingOf(files, task, rules);
     const address = (path: string) => pullRequest && (findDeliveryPublisher(pullRequest.forge)?.changedFileUrl(pullRequest.url, path) ?? null);
     return { changes: changes.slice(0, mostChanges).map(change => ({ ...change, url: address(change.path) })), hidden: Math.max(0, changes.length - mostChanges), files: read, unread: unread.length, otherLines };

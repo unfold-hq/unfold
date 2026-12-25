@@ -3,15 +3,17 @@ import { test } from 'node:test';
 import type { User } from '../src/types.ts';
 import type { PloegDetail } from '../src/ploeg.ts';
 import type { WorkItemFacts } from '../src/cards/facts.ts';
-import { lookFirst, type ChangedFile, type LaterMerge, type RunRemark } from '../src/review/look-first.ts';
-import { LookFirstService, pathRules, runRemarks, type AlertedCourse } from '../src/review/service.ts';
+import { lookFirst, type ChangeBeside, type ChangedFile, type LaterMerge, type RunRemark } from '../src/review/look-first.ts';
+import { pathRules } from '../src/review/path-rules.ts';
+import type { WaitingChange } from '../src/review/same-files.ts';
+import { LookFirstService, runRemarks, type AlertedCourse, type LookFirstSource } from '../src/review/service.ts';
 import { findDeliveryPublisher } from '../src/delivery-publisher.ts';
 import { laterChanges, laterChangesNote, lookFirstPart } from '../public/core/look-first.js';
 import { application, request } from './api-support.ts';
 
 const modified = (...paths: string[]): ChangedFile[] => paths.map(path => ({ path, status: 'modified' }));
 const remark = (problem: string, extra: Partial<RunRemark> = {}): RunRemark => ({ runId: '7', role: 'implementer', round: 1, problem, at: '2026-12-20T09:00:00Z', ...extra });
-const look = (files: ChangedFile[] | null, { task = 'Make the date readable', lines = 20, ci = 'success', remarks = [] as RunRemark[], rules = pathRules(undefined), later = [] as LaterMerge[] } = {}) => lookFirst({ task, files, lines, ci, remarks, rules, later });
+const look = (files: ChangedFile[] | null, { task = 'Make the date readable', lines = 20, ci = 'success', remarks = [] as RunRemark[], rules = pathRules(undefined), later = [] as LaterMerge[], beside = [] as ChangeBeside[] } = {}) => lookFirst({ task, files, lines, ci, remarks, rules, later, beside });
 const kinds = (points: { kind: string }[]) => points.map(point => point.kind);
 const tested = 'test/date.test.ts';
 
@@ -162,6 +164,31 @@ test('only what merged into the same branch after the last writer finished is a 
   const { points } = await reader.read(ann, '42');
   assert.deepEqual(asked, [['bronze', '2026-12-20T09:00:00Z']]);
   assert.deepEqual(points[0].changes, [{ workItemId: '47', title: 'Work 47', number: 7 }, { workItemId: '43', title: 'Work 43', number: 6 }], 'the newest first');
+});
+
+test('changes that wait next to this one in the same file are named after what already went in, with the words of their writer', () => {
+  const change = (workItemId: string) => ({ workItemId, title: `Update express ${workItemId}`, number: Number(workItemId), says: 'express goes to 4.20.0.' });
+  const later = [{ workItemId: '9', title: 'Update marked', number: 9, files: modified('package.json') }];
+  const points = look(modified('package.json', 'package-lock.json'), { task: 'Update a package', later, beside: [{ change: change('7'), same: ['package.json', 'package-lock.json'] }, { change: change('8'), same: ['package.json'] }] });
+  assert.deepEqual(kinds(points).slice(0, 2), ['later_merges', 'same_files']);
+  assert.deepEqual([points[1].title, points[1].detail, points[1].paths, points[1].changes], ['2 other changes wait for review in the same files', 'Merge one, and the others may conflict with it or no longer be needed. Decide which goes in first.', ['package.json', 'package-lock.json'], [change('7'), change('8')]]);
+  const [one] = look(modified('src/date.ts', tested), { beside: [{ change: change('7'), same: ['src/date.ts'] }] });
+  assert.deepEqual([one.title, one.detail], ['1 other change waits for review in the same file', 'Merge one, and the other may conflict with it or no longer be needed. Decide which goes in first.']);
+  const html = lookFirstPart({ data: { points: [{ ...one, paths: [], changes: [{ ...one.changes[0], says: '<b>4.20.0</b>' }] }], files: 1, truncated: false }, error: null }, { id: '42', canSendBack: true });
+  assert.match(html, /data-tone="attention"[^]*href="#work\/7"[^]*pull request #7[^]*“&lt;b&gt;4\.20\.0&lt;\/b&gt;”/);
+  assert.doesNotMatch(html, /work-send-back-later/, 'the agents have nothing to repair before one of them goes in');
+});
+
+test('the changes next to this one are read for the person who looks, and cost only their point when that fails', async () => {
+  const detail = async () => ({ item: { id: '42', team: 'bronze', title: 'Update a package', description: '' }, runs: [], demo: false }) as unknown as PloegDetail;
+  const open = (number: number, path: string) => pullRequest({ number, changedPaths: { headSha: 'abc', capturedAt: '2026-12-20T09:00:00Z', truncated: false, paths: modified(path) } });
+  const lines: string[] = [];
+  const read = async (waitingBeside: LookFirstSource['waitingBeside']) => (await new LookFirstService({ detail, workItemFacts: async () => ({ pullRequests: [open(5, 'package.json')] }) as unknown as WorkItemFacts, factsSince: async () => [], course: async () => ({ runs: [] }) as unknown as AlertedCourse, waitingBeside }, { demo: false, log: line => lines.push(line) }).read(ann, '42')).points;
+  const waiting = (number: number, path: string) => ({ workItemId: String(number), title: `Work ${number}`, number, pullRequest: open(number, path) }) as unknown as WaitingChange;
+  const [point] = await read(async user => { assert.equal(user, ann); return [waiting(5, 'package.json'), waiting(6, 'package.json'), waiting(7, 'src/cart.ts')]; });
+  assert.deepEqual([point.kind, point.changes], ['same_files', [{ workItemId: '6', title: 'Work 6', number: 6 }]], 'another file, or the same pull request under another Work Item, is no other change');
+  assert.deepEqual(kinds(await read(async () => { throw new Error('Ploeg did not answer'); })).filter(kind => kind === 'same_files'), []);
+  assert.equal(JSON.parse(lines[0]).event, 'look_first.same_files_unread');
 });
 
 test('later changes that cannot be read cost their point, never the answer', async () => {
