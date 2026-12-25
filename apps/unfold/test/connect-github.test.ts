@@ -107,6 +107,13 @@ function everyRow(db: { prepare(sql: string): { all(...args: unknown[]): unknown
   return JSON.stringify(Object.fromEntries(tables.map(table => [table, db.prepare(`SELECT * FROM "${table.replace(/"/g, '""')}"`).all()])));
 }
 
+test('Connect GitHub says that Ploeg wants proof of the person before anyone makes an App for nothing', async t => {
+  const { api, cookie } = await live(t);
+  const { refused } = (await request(api.url, '/api/onboarding/github', { cookie })).body;
+  assert.equal(refused.code, 'person_token_required');
+  assert.match(refused.install, /auth\.oidc[\s\S]*ploeg\.personTokens/);
+});
+
 test('an Admin creates the App, installs it and registers a repository; Ploeg gets every code and Unfold keeps none', async t => {
   const output = captureOutput(t);
   const { api, ploeg, cookie } = await live(t);

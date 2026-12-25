@@ -113,9 +113,12 @@ function closingSteps(detail, shift, card, stages) {
   const merged = moment(play?.mergedAt) ?? (item.state === 'done' ? moment(item.updatedAt) : null);
   const review = { id: 'review', kind: 'review', label: 'Your review', status: status.review === 'done' ? 'done' : status.review, note: '', startedAt: status.review === 'ahead' ? null : handedOver, endedAt: status.review === 'done' ? merged : null };
   if (current === 'deliver') return [review, { id: 'merged', kind: 'merged', label: 'Merged', status: 'done', note: '', startedAt: null, endedAt: merged }];
-  if (status.deliver === 'done') return [review, { id: 'merged', kind: 'merged', label: 'Merged', status: 'done', note: card?.release?.environment ? `Live in ${card.release.environment}` : '', startedAt: null, endedAt: merged }];
+  if (status.deliver === 'done') return [review, { id: 'merged', kind: 'merged', label: 'Merged', status: 'done', note: deployedTo(card?.release), startedAt: null, endedAt: merged }];
   return [review, ahead('merged', 'Merged')];
 }
+
+/** Where a deploy put the change, or nothing: Ploeg counts a merge as the release while no pipeline reports deploys. */
+const deployedTo = release => release?.environment && release.source !== 'merge' ? `Live in ${release.environment}` : '';
 
 const measured = (step, now) => ({ ...step, seconds: step.startedAt === null ? null : secondsBetween(step.startedAt, step.endedAt ?? (['current', 'stopped'].includes(step.status) ? now : null)) });
 

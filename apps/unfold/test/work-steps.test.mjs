@@ -101,11 +101,13 @@ test('a long pause is a step of its own, and a long attempt folds its oldest ste
 });
 
 test('merged work ends on the merge with where it is live, and work without a change ends on Done', () => {
-  const card = { plays: [{ state: 'merged', mergedAt: at(400) }], release: { environment: 'production' } };
+  const card = { plays: [{ state: 'merged', mergedAt: at(400) }], release: { environment: 'production', source: 'deploy' } };
   const events = [{ action: 'work_item.queued', at: at(0) }, { action: 'work_item.awaiting_review', at: at(100) }];
   const merged = workSteps(detail('done', [run(1, 'builder', 1, 100)], { shifts: [shift({ closedAt: at(100) })], events }), card, now(900));
   assert.deepEqual(brief(merged), ['Waiting:done:1', 'Builder:done:99', 'Your review:done:300', 'Merged:done']);
   assert.equal(merged.steps.at(-1).note, 'Live in production');
+  const undeployed = workSteps(detail('done', [run(1, 'builder', 1, 100)], { shifts: [shift({ closedAt: at(100) })], events }), { ...card, release: { environment: 'production', source: 'merge' } }, now(900));
+  assert.equal(undeployed.steps.at(-1).note, '', 'a merge says nothing about production while no pipeline reports deploys');
   const nothing = workSteps(detail('done', [run(1, 'builder', 1, 100)], { shifts: [shift({ closedAt: at(100) })] }), null, now(900));
   assert.deepEqual(brief(nothing), ['Waiting:done:1', 'Builder:done:99', 'Done:done']);
   assert.equal(nothing.steps.at(-1).note, 'No change to deliver');
