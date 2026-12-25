@@ -169,6 +169,17 @@ test('what waits on you lists the most recently updated Work Item first, proposa
   assert(html.indexOf('id="now-row-w-c"') < html.indexOf('id="now-row-w-a"'), 'the newer Work Item comes first');
 });
 
+test('what somebody marked urgent in the tracker comes first and says so', () => {
+  const rows = [
+    { id: 'new', provider: 'clickup', priority: 3, state: 'awaiting_review', createdAt: '2026-09-01T08:00:00Z', updatedAt: '2026-09-20T08:00:00Z' },
+    { id: 'urgent', provider: 'clickup', priority: 4, state: 'awaiting_review', createdAt: '2026-09-01T08:00:00Z', updatedAt: '2026-09-10T08:00:00Z' },
+  ];
+  assert.deepEqual(byWaitingSince(rows).map(entry => entry.id), ['urgent', 'new']);
+  const html = nowMarkup(view({ data: { ...nowData(), waiting: rows.map(entry => ({ ...entry, title: `Item ${entry.id}` })) } }), options, nowAt);
+  assert(html.indexOf('id="now-row-w-urgent"') < html.indexOf('id="now-row-w-new"'), 'a newer Work Item does not push it down');
+  assert.equal([...html.matchAll(/<span class="chip" data-tone="severe" title="Priority set in [^"]+"><span>Urgent<\/span><\/span>/g)].length, 1, 'high is not urgent');
+});
+
 test('every moment is a time element, and a running Run shows its elapsed time as a duration', () => {
   const html = nowMarkup(view(), options, nowAt);
   assert.match(html, /<time class="num" datetime="PT30M" data-elapsed-since="\d+" title="Started [\d-]+ [\d:]+">30 min 00 s<\/time>/);

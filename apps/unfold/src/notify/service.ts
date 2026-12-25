@@ -63,6 +63,8 @@ export type NotificationsOptions = {
   handedOffBy?: (workItem: { id: string; team: string; provider: string; externalId: string }, before: string) => string[];
   /** The title of the first thing to look at in a Work Item's pull request, for a person who may read it; undefined when nothing stands out. */
   lookFirst?: (user: User, workItemId: string) => Promise<string | undefined>;
+  /** The priority a Work Item's task has in its tracker, as Ploeg ranks it (higher is more urgent), read as a person who may read it. */
+  priority?: (user: User, workItemId: string) => Promise<number>;
   /** Whether a person may read a Work Item of `team` with `target`: its Team in their scope and its owner within their reach. */
   canRead: (user: User, team: string, target: TaskTarget | null) => boolean;
   /** Whether a person reads no Team at all, so no Work Item can reach them. */
@@ -253,6 +255,12 @@ export class Notifications {
     return found;
   }
 
+  private async ranked(item: NoticeWorkItem, recipients: readonly Recipient[]): Promise<NoticeWorkItem> {
+    if (!recipients.length || !this.options.priority) return item;
+    const priority = await this.options.priority(recipients[0].user, item.id).catch(error => { this.log('notify.priority_failed', { workItem: item.id, message: String(error?.message ?? error).slice(0, 200) }); return 0; });
+    return { ...item, priority };
+  }
+
   private async hint(recipients: readonly Recipient[], workItemId: string): Promise<string | undefined> {
     if (!recipients.length || !this.options.lookFirst) return undefined;
     return this.options.lookFirst(recipients[0].user, workItemId).catch(error => { this.log('notify.look_first_failed', { workItem: workItemId, message: String(error?.message ?? error).slice(0, 200) }); return undefined; });
@@ -293,11 +301,11 @@ export class Notifications {
       if (!repeat) this.store.setHandedTransition(event.workItemId, kind, event.id, this.now());
       const handers = await this.handers(event, facts, readers);
       for (const recipient of handers) covered.add(recipient.user.id);
-      if (!repeat) queued += this.queue(handers, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, withLookFirst(handedOffMessage(trigger, item, this.options.baseUrl), review ? await this.hint(handers, event.workItemId) : undefined));
+      if (!repeat) queued += this.queue(handers, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, withLookFirst(handedOffMessage(trigger, await this.ranked(item, handers), this.options.baseUrl), review ? await this.hint(handers, event.workItemId) : undefined));
     }
     if (!wanted.has(trigger)) return queued;
     const others = (await this.recipients(trigger, readers)).filter(recipient => !covered.has(recipient.user.id));
-    return queued + this.queue(others, `${trigger}:ploeg-${event.id}`, withLookFirst(workItemMessage(trigger, item, this.options.baseUrl), review ? await this.hint(others, event.workItemId) : undefined));
+    return queued + this.queue(others, `${trigger}:ploeg-${event.id}`, withLookFirst(workItemMessage(trigger, await this.ranked(item, others), this.options.baseUrl), review ? await this.hint(others, event.workItemId) : undefined));
   }
 
   /**
