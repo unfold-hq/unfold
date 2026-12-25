@@ -81,7 +81,7 @@ export function startedNotice({ id, team, failed = [], late = [] }) {
 function whereMarkup(options, chosen, team, project) {
   const teams = options.teams.map(team => `<option value="${escape(team.id)}"${team.id === chosen.team ? ' selected' : ''}>${escape(team.id)}</option>`).join('');
   const none = chosen.target ? '' : '<option value="" selected disabled>Choose a repository</option>';
-  const hint = chosen.target ? '' : '<p class="field-hint" id="start-work-target-hint">You marked a page of Unfold itself. Choose the repository that holds its code.</p>';
+  const hint = chosen.target ? '' : '<p class="field-hint" id="start-work-target-hint">You marked a page of Unfold itself. Choose the repository that holds its code.</p><p class="field-error" data-error-for="start-work-target" hidden></p>';
   const targets = offeredTargets(options, project).map(target => `<option value="${escape(target.key)}"${target.key === chosen.target ? ' selected' : ''}>${escape(target.repository)}</option>`).join('');
   return `<div class="linked-start-where"><div class="field"><label class="field-label" for="start-work-team">Team</label><select id="start-work-team" name="team" required aria-describedby="start-work-team-facts">${teams}</select></div><div class="field"><label class="field-label" for="start-work-target">Repository</label><select id="start-work-target" name="target" required${hint && ' aria-describedby="start-work-target-hint"'}>${none}${targets}</select>${hint}</div></div><p class="field-hint" id="start-work-team-facts">${escape(`${team.roles.length ? `${team.id}: ${team.roles.join(', ')}. ` : ''}${spendCapLine(team.spendCap, { demo: options.demo })}.`)}</p>`;
 }
@@ -113,6 +113,11 @@ function terms(files, project) {
   return `<dl class="sheet-terms">${rows.map(([term, value]) => `<dt>${escape(term)}</dt><dd>${escape(value)}</dd>`).join('')}</dl>`;
 }
 
+/** Whether the person still has to say in which repository the work starts: only a page of Unfold itself asks, and only when there is one to choose. */
+export function asksRepository(options, draft, remembered = {}) {
+  return Boolean(options && draft.ofUnfold && !chosenWhere(options, draft, remembered).target && offeredTargets(options, chosenProject(options, draft)).length);
+}
+
 /** The part of the form that depends on the Teams, the repositories and the draft: where it runs, what the agents get and what happens next. */
 export function startWorkFacts({ options, error = '', draft, remembered = {} }) {
   if (error) return callout({ tone: 'danger', title: 'Could not ask Ploeg', body: `<p>${escape(error)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'start-work-retry' }) });
@@ -122,7 +127,7 @@ export function startWorkFacts({ options, error = '', draft, remembered = {} }) 
   const chosen = chosenWhere(options, draft, remembered);
   const team = options.teams.find(entry => entry.id === chosen.team);
   const target = options.targets.find(entry => entry.key === chosen.target);
-  const asks = !target && draft.ofUnfold && offeredTargets(options, project).length > 0;
+  const asks = asksRepository(options, draft, remembered);
   if (!team || (!target && !asks)) return callout({ tone: 'neutral', title: 'Nothing to start work in', body: `<p>${escape(options.message)} <a href="#projects/new">Make a project</a></p>` });
   const where = `<div class="field">${whereMarkup(options, chosen, team, project)}</div>${agentMarkup(team, chosenAgent(team, draft))}`;
   if (asks) return where;
@@ -138,10 +143,13 @@ export function startWorkProject({ options, draft }) {
   return `<div class="field"><label class="field-label" for="start-work-project-choice">Project</label><select id="start-work-project-choice" name="project" aria-describedby="start-work-project-hint"${options ? '' : ' disabled'}>${choices.map(([id, name]) => `<option value="${escape(id)}"${id === chosen ? ' selected' : ''}>${escape(name)}</option>`).join('')}</select><p class="field-hint" id="start-work-project-hint">${hint}</p></div>`;
 }
 
-/** The files added to the draft, each with a button that takes it out again. */
+/** Whether a file is a picture the sheet can show, so the person sees which one goes along. */
+export const isPicture = file => /^image\/(png|jpeg|webp|gif)$/.test(file.type ?? '');
+
+/** The files added to the draft, each with a button that takes it out again. A picture has a canvas that names its place in the list, for the view to draw. */
 export function startWorkFiles(files) {
   if (!files.length) return '';
-  return `<ul class="start-work-files">${files.map((file, index) => `<li>${icon('file')}<span class="start-work-file-name">${escape(file.name)}</span><span class="meta">${escape(contextSize(file.size))}</span>${iconButton({ icon: 'x', label: `Remove ${file.name}`, size: 'xs', action: 'start-work-file-remove', data: { index: String(index) } })}</li>`).join('')}</ul>`;
+  return `<ul class="start-work-files">${files.map((file, index) => `<li>${isPicture(file) ? `<div class="start-work-picture"><canvas role="img" aria-label="${escape(file.name)}" data-picture="${index}" hidden></canvas></div>` : ''}${icon('file')}<span class="start-work-file-name">${escape(file.name)}</span><span class="meta">${escape(contextSize(file.size))}</span>${iconButton({ icon: 'x', label: `Remove ${file.name}`, size: 'xs', action: 'start-work-file-remove', data: { index: String(index) } })}</li>`).join('')}</ul>`;
 }
 
 /** The live check under the text: its length and whether it says when the work is done. */

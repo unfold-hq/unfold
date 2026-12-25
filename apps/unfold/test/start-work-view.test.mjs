@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenAgent, chosenWhere, lateFiles, requestFor, startBody, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
+import { asksRepository, chosenAgent, chosenWhere, lateFiles, requestFor, startBody, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
 import { startRequestId } from '../public/core/start-request.js';
 import { actionPhrase } from '../public/controls/action-phrases.js';
 
@@ -37,6 +37,8 @@ test('work on a page of Unfold itself goes to the repository with its code, or a
   assert.doesNotMatch(html, /with its own AGENTS\.md/, 'nothing is promised about a repository nobody chose');
 
   assert.equal(chosenWhere(options, { ...about, target: 'webshop' }).target, 'webshop');
+  assert(asksRepository(options, about));
+  assert(!asksRepository(options, { ...about, target: 'webshop' }) && !asksRepository(options, {}) && !asksRepository({ ...options, targets: [] }, about), 'only while there is a repository to choose');
   assert.equal(chosenWhere(options, about, { target: 'webshop' }).target, 'webshop', 'the one used last for a page of Unfold');
   const own = { ...options, targets: [...options.targets, { key: 'manifold', repository: 'example/manifold', baseBranch: 'main' }, { key: 'app', repository: 'Example/Unfold', baseBranch: 'main' }] };
   assert.equal(chosenWhere(own, about).target, 'app');
@@ -102,6 +104,8 @@ test('the demo says that nothing starts, and text a person wrote never becomes m
   assert.match(html, /nothing starts and nothing is spent/);
   assert.doesNotMatch(html, /<img|<b>/);
   assert.doesNotMatch(startWorkFiles([{ name: '<img src=x>.md', size: 1 }]), /<img/);
+  const shown = startWorkFiles([{ name: 'notes.md', size: 1, type: 'text/markdown' }, { name: 'marked-up-screenshot.png', size: 1, type: 'image/png' }, { name: 'logo.svg', size: 1, type: 'image/svg+xml' }]);
+  assert.deepEqual([...shown.matchAll(/<canvas [^>]*aria-label="([^"]+)" data-picture="(\d)"/g)].map(match => match.slice(1)), [['marked-up-screenshot.png', '1']], 'only a picture is shown, at its own place in the list');
 });
 
 test('a file that reached Ploeg after the first Run started is named, and so is one that was refused', () => {

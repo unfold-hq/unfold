@@ -2,13 +2,14 @@ import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
 import { $, notify } from '../core/dom.js';
 import { button } from '../core/ui.js';
-import { chosenAgent, chosenProject, chosenWhere, lateFiles, requestFor, startBody, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
+import { asksRepository, chosenAgent, chosenProject, chosenWhere, lateFiles, requestFor, startBody, startWorkCheck, startWorkFacts, startWorkFailure, startWorkFiles, startWorkMarkup, startWorkProject, startedNotice, titleFrom } from '../core/start-work.js';
 import { startRequestId } from '../core/start-request.js';
 import { contextErrors } from '../ploeg.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { fieldError } from './dialogs.js';
 
 const whereKey = () => view.draft.ofUnfold ? 'unfold.startWork.unfold' : 'unfold.startWork';
+const pictureWidth = 960;
 const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: '', files: [], request: null, started: null, prepared: null });
 const view = { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: 0, sending: false };
 onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: view.opened + 1 }));
@@ -50,7 +51,7 @@ function renderSubmit() {
   const submit = $('#start-work-submit');
   if (!submit) return;
   const chosen = chosenWhere(view.options, view.draft, remembered());
-  submit.disabled = view.sending || !chosen.team || !chosen.target;
+  submit.disabled = view.sending || !chosen.team || !(chosen.target || asksRepository(view.options, view.draft, remembered()));
   submit.querySelector('.button-label').textContent = view.sending ? 'Starting…' : 'Start work';
 }
 
@@ -77,6 +78,7 @@ function openStartWork(element) {
   if (project && !chosenProject(view.options, view.draft)) view.options = null;
   const dialog = openPloegDialog(startWorkMarkup(model()));
   dialog.classList.add('sheet-dialog');
+  void drawPictures();
   if (!view.draft.prepared) dialog.querySelector('#start-work-brief')?.focus();
   void loadOptions();
 }
@@ -152,8 +154,24 @@ function addDoneWhen() {
   writeBrief(brief);
 }
 
+/** Draws the pictures among the files. An image element would need a `blob:` address, which the content security policy of Unfold refuses. */
+async function drawPictures() {
+  const { files } = view.draft;
+  await Promise.all([...document.querySelectorAll('#start-work-files canvas[data-picture]')].map(async canvas => {
+    try {
+      const picture = await createImageBitmap(files[Number(canvas.dataset.picture)]);
+      const ratio = Math.min(1, pictureWidth / picture.width);
+      Object.assign(canvas, { width: Math.round(picture.width * ratio), height: Math.round(picture.height * ratio) });
+      canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height);
+      picture.close();
+      canvas.hidden = false;
+    } catch { canvas.remove(); }
+  }));
+}
+
 function renderFiles() {
   $('#start-work-files').innerHTML = startWorkFiles(view.draft.files);
+  void drawPictures();
   renderFacts();
 }
 
@@ -210,6 +228,7 @@ async function start(form) {
     fieldError(form, 'start-work-title', body.title || !body.brief ? '' : 'Give the work a title.'),
   ].find(control => control?.getAttribute('aria-invalid') === 'true');
   if (invalid) { invalid.focus(); return; }
+  if (body.team && asksRepository(view.options, draft, remembered())) { fieldError(form, 'start-work-target', 'Choose a repository first.')?.focus(); return; }
   if (!body.team || !body.target) return;
   draft.request = requestFor(draft.request, body, () => startRequestId(body.title, crypto.randomUUID()));
   $('#start-work-failure').innerHTML = '';
