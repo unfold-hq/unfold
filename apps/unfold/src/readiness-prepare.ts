@@ -23,7 +23,7 @@ export type ReadinessLines = { prepare: ChecklistLine; review: ChecklistLine | n
 type PreparePloeg = Pick<PloegClient, 'connections' | 'routing' | 'admitPrepare' | 'decide' | 'detail'> & { readonly isDemo: boolean };
 type Gate = Pick<Onboarding, 'manages' | 'admit' | 'pullRequestOpened'>;
 type StateStore = { getSecret<T>(id: string): T | undefined; setSecret(id: string, value: unknown): void };
-type Options = { store: StateStore; ploeg: PreparePloeg; onboarding: Gate; targets?: (user: User) => Promise<PloegWorkTarget[]>; now?: () => Date };
+type Options = { store: StateStore; ploeg: PreparePloeg; onboarding: Gate; targets?: (user: User) => Promise<PloegWorkTarget[]>; maxBudgetUsd?: number; now?: () => Date };
 
 const stateId = (tenant: string) => `readiness-prepare:${tenant}`;
 const keyPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
@@ -31,15 +31,6 @@ const dollars = (usd: number) => `USD ${usd.toFixed(2)}`;
 const named = (repository: PloegConnectionRepository) => `${repository.owner}/${repository.repo}`;
 const running = new Set(['ingested', 'queued', 'leased', 'proposed']);
 const level3 = 'required checks on the base branch';
-
-/**
- * The cap that bounds a readiness Run, as far as Unfold can read it: the Team's spend cap from Ploeg's Teams read.
- * Ploeg lowers the Run's pool further to the Team's prepare cap and the Team plan's pool (Ploeg ADR-0194 section 5),
- * which its reads do not report. Null when the Team has no cap Unfold can read. Never an estimate.
- */
-export function readableCap(team: PloegTeam | undefined): number | null {
-  return team?.spendCap ? team.spendCap.usd : null;
-}
 
 /**
  * The readiness pull request of onboarding stage 7 and 8 (ADR-0059, OpenSpec change `self-serve-onboarding`, slice
@@ -52,11 +43,22 @@ export class ReadinessPrepare {
   private readonly ploeg: PreparePloeg;
   private readonly onboarding: Gate;
   private readonly targets: (user: User) => Promise<PloegWorkTarget[]>;
+  private readonly maxBudgetUsd: number;
   private readonly now: () => Date;
   private readonly locks = new Map<string, Promise<unknown>>();
 
   constructor(options: Options) {
-    this.store = options.store; this.ploeg = options.ploeg; this.onboarding = options.onboarding; this.targets = options.targets ?? (async () => []); this.now = options.now ?? (() => new Date());
+    this.store = options.store; this.ploeg = options.ploeg; this.onboarding = options.onboarding; this.targets = options.targets ?? (async () => []); this.maxBudgetUsd = options.maxBudgetUsd ?? Infinity; this.now = options.now ?? (() => new Date());
+  }
+
+  /**
+   * The cap that bounds a readiness Run, as far as Unfold can read it: the lowest of the Team's spend cap, its prepare
+   * cap, both from Ploeg's Teams read, and the most this installation lets one task cost. Ploeg lowers the Run's pool
+   * further to the Team plan's pool (Ploeg ADR-0194 section 5), which its reads do not report. Null when the Team has
+   * no spend cap Unfold can read. Never an estimate.
+   */
+  cap(team: PloegTeam | undefined): number | null {
+    return team?.spendCap ? Math.min(team.spendCap.usd, team.prepareCapUsd ?? Infinity, this.maxBudgetUsd) : null;
   }
 
   /** The readiness Work Items Unfold remembers, by Work Target key. */
@@ -88,7 +90,7 @@ export class ReadinessPrepare {
       if (!repository) throw new PloegError(404, 'ploeg_not_found', 'Ploeg reports no registered repository with that key.');
       if (repository.readiness === 'ready') throw new PloegError(409, 'target_already_ready', `${named(repository)} is ready already: its base branch has an AGENTS.md, so there is nothing to prepare.`);
       if (repository.prepareAvailable !== true) throw new PloegError(409, 'prepare_unavailable', `Ploeg does not offer a readiness pull request for ${named(repository)}${repository.reason ? `: ${repository.reason}` : '.'}`);
-      const cap = readableCap((await this.ploeg.routing(user, true)).all.find(entry => entry.id === team));
+      const cap = this.cap((await this.ploeg.routing(user, true)).all.find(entry => entry.id === team));
       if (cap === null) throw new PloegError(409, 'spend_cap_unconfirmed', `Ploeg reports no spend cap for Team ${team} that Unfold can show, so it starts no readiness work.`);
       if (cap !== usd) throw new PloegError(409, 'spend_cap_changed', `The cap that bounds the readiness Run is ${dollars(cap)} now, not the ${dollars(usd)} you confirmed. Read it again and confirm it.`);
       const replay = held?.state === 'admitting' && held.team === team && held.budgetUsd === usd;
@@ -188,8 +190,8 @@ export class ReadinessPrepare {
         continue;
       }
       const before = record?.state === 'cancelled' ? ' The last readiness Work Item was cancelled and its pull request closed.' : record?.state === 'ended' ? ' The last readiness Work Item ended without a merged pull request.' : '';
-      const bound = 'Ploeg also holds it to the Team’s prepare cap (USD 2.00 unless the installation set another) and the Team plan’s pool, which it does not report. Unfold shows no estimate.';
-      const offers = confirmed.map(entry => ({ team: entry.team, cap: readableCap(teams.get(entry.team)) })).filter((entry): entry is { team: string; cap: number } => entry.cap !== null);
+      const bound = 'Ploeg also holds it to the Team plan’s pool, which it does not report. Unfold shows no estimate.';
+      const offers = confirmed.map(entry => ({ team: entry.team, cap: this.cap(teams.get(entry.team)) })).filter((entry): entry is { team: string; cap: number } => entry.cap !== null);
       const text = offers.length
         ? `Only AGENTS.md is missing. Ploeg can run one Run that opens a pull request adding it and changing nothing else, capped at ${offers.map(entry => `${dollars(entry.cap)} on Team ${entry.team}`).join(' or ')}. ${bound}${before}`
         : `Only AGENTS.md is missing, and Ploeg can open a pull request that adds it. Confirm a Team’s spend cap on the Budget line first; the Run is capped by it.${before}`;
