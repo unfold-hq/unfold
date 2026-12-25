@@ -27,7 +27,7 @@ import { flightPath } from './live/flight-path.js';
 import { foldStrip } from './live/fold-strip.js';
 import { answers } from './live/answers.js';
 import { nowLine } from './live/layouts.js';
-import { accountParts } from './core/writer-account.js';
+import { accountParts, writerAccount } from './core/writer-account.js';
 import { runAccount } from './core/withdrawal.js';
 import { workView } from './live/work-view.js';
 import { workPage } from './live/pages.js';
@@ -1068,20 +1068,6 @@ function statusBox(detail, model) {
     return ui.card({ id: 'work-decision', region: true, title: 'Waiting for your approval', icon: 'proposed', level: 3, body });
   }
   return '';
-}
-
-/**
- * The writer's account of the Work Item's change: the problem and solution of the newest writing Run that reported
- * either, from the latest Shift when one there did. `earlierShift` marks an account carried over from an older Shift.
- * Null when no writer reported one.
- */
-export function writerAccount(detail) {
-  const text = value => String(value ?? '').trim();
-  const reported = (detail.runs || []).filter(run => run.writes && (text(run.problem) || text(run.solution))).sort(newestFirst);
-  const shift = latestShift(detail);
-  const run = reported.find(entry => shift && entry.shiftId === shift.id) || reported[0];
-  if (!run) return null;
-  return { runId: run.id, role: run.role || '', round: run.round || 0, at: run.finishedAt || run.startedAt || '', problem: text(run.problem), solution: text(run.solution), earlierShift: Boolean(shift && run.shiftId !== shift.id) };
 }
 
 function accountMarkup(detail) {

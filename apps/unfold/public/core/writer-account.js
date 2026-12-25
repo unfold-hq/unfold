@@ -8,3 +8,36 @@ export function accountParts(text) {
   if (!heading) return { plain: value.trim(), developers: '' };
   return { plain: value.slice(0, heading.index).trim(), developers: value.slice(heading.index + heading[0].length).trim() };
 }
+
+const newestFirst = (a, b) => BigInt(a.id) < BigInt(b.id) ? 1 : -1;
+
+/**
+ * The writer's account of the Work Item's change: the problem and solution of the newest writing Run that reported
+ * either, from the latest Shift when one there did. `earlierShift` marks an account carried over from an older Shift.
+ * Null when no writer reported one.
+ */
+export function writerAccount(detail) {
+  const text = value => String(value ?? '').trim();
+  const reported = (detail.runs || []).filter(run => run.writes && (text(run.problem) || text(run.solution))).sort(newestFirst);
+  const shift = detail.shifts?.[0] || detail.item?.latestShift || null;
+  const run = reported.find(entry => shift && entry.shiftId === shift.id) || reported[0];
+  if (!run) return null;
+  return { runId: run.id, role: run.role || '', round: run.round || 0, at: run.finishedAt || run.startedAt || '', problem: text(run.problem), solution: text(run.solution), earlierShift: Boolean(shift && run.shiftId !== shift.id) };
+}
+
+const changeLimit = 300;
+
+/**
+ * What the writer says it changed, on one line and without Markdown, for a row in a list: the part of its solution that
+ * is meant for a product owner. Empty when no writer of the latest Shift reported one.
+ */
+export function changeLine(detail) {
+  const account = writerAccount(detail);
+  if (!account || account.earlierShift) return '';
+  const line = accountParts(account.solution).plain
+    .replace(/^ {0,3}(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+/gm, '')
+    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+    .replace(/(\*\*|`+)(?=\S)(.+?)\1/g, '$2')
+    .replace(/\s+/g, ' ').trim();
+  return line.length > changeLimit ? `${line.slice(0, changeLimit - 1).trimEnd()}…` : line;
+}
