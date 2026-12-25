@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { api } from './api.js';
 import { waitingGroup } from './reasons.js';
+import { onePerPullRequest } from './pull-request-rows.js';
 
 /** How old a refusal is before Now folds it away into "older refusals", which do not count as needing you. */
 export const olderRefusalAfter = 7 * 24 * 60 * 60 * 1000;
@@ -41,7 +42,8 @@ function holds(snoozes, entry, kind, now) {
 /**
  * Sorts a Now response for one person: Unstick rows they snoozed or dismissed, still unchanged and not yet due, leave
  * `waiting` and `refused` for `snoozed`; refusals older than `olderRefusalAfter` leave `refused` for `older`. `data`
- * holds what is left, so every count made from it leaves both out. A missing or failed list stays as it is.
+ * holds what is left, so every count made from it leaves both out. Work Items on one pull request become one row first
+ * (`onePerPullRequest`). A missing or failed list stays as it is.
  * @param {object|null} data A `GET /api/ploeg/now` response.
  * @param {{ key: string, fingerprint: string, kind: string, untilAt: string|null }[]|null|undefined} snoozes
  * @param {number} [now]
@@ -53,8 +55,8 @@ export function sortOut(data, snoozes, now = Date.now()) {
   const snoozed = [];
   const older = [];
   const next = { ...data };
-  if (!data.errors?.waiting && Array.isArray(data.waiting) && byKey.size) {
-    next.waiting = data.waiting.filter(entry => {
+  if (!data.errors?.waiting && Array.isArray(data.waiting)) {
+    next.waiting = onePerPullRequest(data.waiting).filter(entry => {
       const snooze = waitingGroup(entry) === 'needs' ? holds(byKey, entry, 'work', now) : null;
       if (snooze) snoozed.push({ entry, kind: 'work', snooze });
       return !snooze;

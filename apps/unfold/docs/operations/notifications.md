@@ -196,7 +196,7 @@ A notice that a pull request is ready or that an agent has a question is sent on
 > Pick-up on Sunday: 1 day for an answer or a decision
 > and 1 more
 
-It comes at most once a day and not at the weekend, uses the [normal level](#what-interrupts), and stops when somebody acts. The days are counted from the Work Item's last change. One piece of work opens its own page, several open Now. It is among the moments ticked for a person who has not chosen any yet; whoever saved a choice before it existed ticks it under **Settings › Notifications**.
+It comes at most once a day and not at the weekend, uses the [normal level](#what-interrupts), and stops when somebody acts. The days are counted from the Work Item's last change. A pull request that agents repaired or rebased is one piece of work, as on Now. One piece of work opens its own page, several open Now. It is among the moments ticked for a person who has not chosen any yet; whoever saved a choice before it existed ticks it under **Settings › Notifications**.
 
 ### The week in short
 
