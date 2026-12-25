@@ -3,6 +3,7 @@ import { openTaskLabel, taskIdText, trackerOf } from '../core/trackers.js';
 import { closeReasonLabel } from '../core/states.js';
 import { liveSentence } from './parts.js';
 import { collisionSentence, collisions, collisionsOf, runningRunsOf } from '../core/collisions.js';
+import { takesNotes } from '../core/blackboard.js';
 import { linkedWaitReason } from '../core/linked-waiting.js';
 import { attachSession, attachmentWords, workTracks } from '../core/session-tracks.js';
 
@@ -210,8 +211,9 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     tracks: { model: workTracks({ detail, sessions: linked?.sessions ?? [], stream, now: live.now }), detail: { shifts: detail.shifts ?? [], runs: detail.runs ?? [] }, sessions: linked?.sessions ?? [] },
     allowance: asks?.allowance ?? null,
     canSteer: Boolean(session) && !closed && canOperate,
+    canNote: !session && canOperate && takesNotes(detail.item),
     canAddContext: !closed && canOperate,
-    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : session ? '' : `Steering reaches Work Items started in Unfold. This one came ${from.kind === 'tracker' ? 'from a tracker task' : 'from other work'}; add context instead, and the next Run reads it.`,
+    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : session ? '' : 'No agent works on this now. Leave a note once it runs again, or say what is missing in the box at the top.',
     canAsk: Boolean(asks) && !asks.error,
     closed,
   };

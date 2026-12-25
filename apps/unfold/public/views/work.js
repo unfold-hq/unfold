@@ -1,7 +1,7 @@
 import { workMarkup, ploegReview, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
-import { $, renderHtml, notify, announce, safeUrl, download } from '../core/dom.js';
+import { $, renderHtml, clearTyped, notify, announce, safeUrl, download } from '../core/dom.js';
 import { buildHash } from '../core/route.js';
 import { live } from '../core/live.js';
 import { itemPace, moves, restingPace, spendPace } from '../core/pace.js';
@@ -18,8 +18,8 @@ import { enabled, exposed, flagValues, track } from '../core/flags.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
 import { actionsCsv, actionsJson, workActionRows } from '../action-log.js';
 import { linkedChangedEvent } from './linked-sessions.js';
-import { answerDialogMarkup, answerField, noteDialogMarkup, noteLimit, resumeDialogMarkup } from '../blackboard-view.js';
-import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions, writeError } from '../core/blackboard.js';
+import { answerDialogMarkup, answerField, noteDialogMarkup, resumeDialogMarkup } from '../blackboard-view.js';
+import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions, writeError, noteLimit } from '../core/blackboard.js';
 import { detailReason, retryable } from '../core/reasons.js';
 import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../start.js';
 import { attachSession, sessionParts } from './session.js';
@@ -166,7 +166,7 @@ function renderWork() {
   const current = model();
   const logScroll = new Map([...document.querySelectorAll('#app [data-run-log]')].map(element => [element.dataset.runLog, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   const transcriptScroll = new Map([...document.querySelectorAll('#app [data-run-transcript]')].map(element => [element.dataset.runTranscript, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
-  renderHtml(shell(workMarkup(current), shellOptions(current)));
+  renderHtml(shell(workMarkup(current), shellOptions(current)), { keepTyped: true });
   if (current.detail && current.flags['work.unified'] === true) exposed('work.unified', { screen: 'work', workItemId: current.detail.item.id });
   else if (current.detail) exposed('work.live-view', { screen: 'work', workItemId: current.detail.item.id });
   for (const element of document.querySelectorAll('#app details[id]')) if (open.has(element.id)) element.open = open.get(element.id);
@@ -501,7 +501,7 @@ async function submitSteer(data, form) {
   field?.removeAttribute('aria-invalid');
   try {
     await api(`/api/sessions/${encodeURIComponent(session)}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
-    form.reset();
+    clearTyped(form);
     notify('Sent. The agent working now reads it mid-task if its agent tool supports that; otherwise the next Run picks it up.');
   } catch (error) {
     notify(error.message || 'Unfold could not send the message.', true);
@@ -524,7 +524,7 @@ async function submitAsk(data, form) {
   }
   if (!id || id !== work.detailId || work.askBusy) return;
   form.closest('dialog')?.close();
-  await postAsk(id, question, askModel);
+  await postAsk(id, question, askModel, form);
 }
 
 function askAgain(button) {
@@ -538,13 +538,14 @@ function askModelAnyway(button) {
   void postAsk(work.detailId, ask.question, true);
 }
 
-async function postAsk(id, question, askModel) {
+async function postAsk(id, question, askModel, form = null) {
   work.askBusy = true;
   work.askDraft = question;
   renderWork();
   try {
     const ask = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/asks`, { method: 'POST', body: JSON.stringify(askModel ? { question, askModel: true } : { question }) });
     work.askDraft = '';
+    clearTyped(form);
     announce(ask.status === 'answered' ? (ask.source === 'record' ? 'Answered from the record, with no model call.' : 'Answered.') : ask.failure || 'No answer.');
   } catch (failure) {
     notify(failure.message, true);
@@ -1307,11 +1308,12 @@ function fieldError(form, name, message) {
   return Boolean(message);
 }
 
-async function sendWrite(id, path, body, settled, refused = message => message) {
+async function sendWrite(id, path, body, settled, { refused = message => message, sent = () => {} } = {}) {
   work.writeBusy = true;
   renderWork();
   try {
     const result = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/${path}`, { method: 'POST', body: JSON.stringify(body) });
+    sent();
     notify(settled(result));
   } catch (error) {
     notify(refused(error.message), true);
@@ -1356,7 +1358,7 @@ async function submitAnswer(data, form, event) {
     }
   }
   work.writeBusy = false;
-  await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', ...(resume ? { resume: true } : {}) }, continued, message => `Your answer is stored, but the work did not continue. ${message}`);
+  await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', ...(resume ? { resume: true } : {}) }, continued, { refused: message => `Your answer is stored, but the work did not continue. ${message}` });
 }
 
 function resumeDialog(detail, extra = {}) {
@@ -1473,7 +1475,7 @@ async function submitNote(data, form) {
   if (!id || !detail || id !== detail.item.id || work.writeBusy) return;
   form.closest('dialog')?.close();
   const open = (detail.shifts || []).find(shift => !shift.closedAt);
-  await sendWrite(id, 'notes', { commandId: crypto.randomUUID(), text: String(data.text).trim(), ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, result => result.demo ? result.message || 'This is the demo: the note was not stored.' : 'Saved. The next Run of this Work Item reads your note.');
+  await sendWrite(id, 'notes', { commandId: crypto.randomUUID(), text: String(data.text).trim(), ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, result => result.demo ? result.message || 'This is the demo: the note was not stored.' : 'Saved. The next Run of this Work Item reads your note.', { sent: () => clearTyped(form) });
 }
 
 function openTakeControl() {

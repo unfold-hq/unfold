@@ -7,11 +7,25 @@ export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => (
 /** Returns the URL when it is http(s) without embedded credentials, otherwise null. */
 export function safeUrl(value) { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; } }
 
+const typedFields = () => [...document.querySelectorAll('#app form textarea[id]')].filter(field => field.value !== field.defaultValue).map(field => [field.id, field.value]);
+
+/** Empties the text a person typed in `form` once it was sent, also in the copy of the form a render drew meanwhile. */
+export function clearTyped(form) {
+  for (const field of form?.querySelectorAll('textarea[id]') ?? []) {
+    field.value = '';
+    const drawn = document.getElementById(field.id);
+    if (drawn) drawn.value = '';
+  }
+}
+
 /**
  * Replaces #app with `markup`, keeping focus, text selection and each evidence panel's scroll position. After a
- * route change (`state.focusHeading`) it moves focus to the page heading `#page-title` and announces its text.
+ * route change (`state.focusHeading`) it moves focus to the page heading `#page-title` and announces its text. With
+ * `keepTyped` it also keeps what a person typed in a form's text area and did not send, for a page that redraws while
+ * an agent works; `clearTyped` empties it.
  */
-export function renderHtml(markup) {
+export function renderHtml(markup, { keepTyped = false } = {}) {
+  const typed = keepTyped ? typedFields() : [];
   const active = document.activeElement;
   const focusId = active?.id;
   const selection = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
@@ -20,6 +34,7 @@ export function renderHtml(markup) {
     state.evidenceScroll[oldPanel.dataset.tab] = { top: oldPanel.scrollTop, atBottom: oldPanel.scrollHeight - oldPanel.scrollTop - oldPanel.clientHeight < 90 };
   }
   $('#app').innerHTML = markup;
+  for (const [id, value] of typed) { const field = document.getElementById(id); if (field) field.value = value; }
   if (focusId) {
     const replacement = document.getElementById(focusId);
     replacement?.focus({ preventScroll: true });
