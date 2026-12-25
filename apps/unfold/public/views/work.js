@@ -30,6 +30,9 @@ import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js'
 import { answerAlerts } from '../core/off-course.js';
 import { tracksRangeEvent } from '../core/time-cursor.js';
 import { laterChanges, laterChangesNote } from '../core/look-first.js';
+import { linkOwnAccount } from '../core/own-account.js';
+import { unlikeTheTask, unlikeTheTaskNote } from '../core/wording.js';
+import { returnedToProject } from '../core/project-draft.js';
 
 const lanes = ploegLanes.map(lane => lane.id);
 const itemPath = /^work\/([1-9][0-9]{0,19})$/;
@@ -42,9 +45,9 @@ const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
 const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
-const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
+onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: null, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, wording: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -125,6 +128,7 @@ function model() {
     runHealth: work.health?.id === work.detailId ? work.health.runs : null,
     course: work.course?.id === work.detailId ? work.course : null,
     lookFirst: work.lookFirst?.id === work.detailId ? work.lookFirst : null,
+    wording: work.wording?.id === work.detailId ? work.wording : null,
     tripwire: work.tripwire?.id === work.detailId ? work.tripwire : null,
     landingHistory: work.landing && work.landing.team === state.ploegDetail?.item?.team ? work.landing.runs : null,
     actions: work.actions?.id === work.detailId ? work.actions.data : null,
@@ -181,6 +185,7 @@ function renderWork() {
   loadUnreadHealth();
   loadUnreadCourse();
   loadUnreadLookFirst();
+  loadUnreadWording();
   loadUnreadTripwire();
   loadLandingHistory();
   const list = $('.work-list-pane .work-list');
@@ -997,6 +1002,26 @@ async function loadUnreadLookFirst() {
   if (work.lookFirst === entry && visible()) renderWork();
 }
 
+const wordingRetryMs = 60_000;
+
+async function loadUnreadWording() {
+  const id = work.detailId;
+  if (!visible() || !id || String(state.ploegDetail?.item?.id) !== String(id) || !awaitsReviewer(state.ploegDetail)) return;
+  const stamp = lookFirstStamp();
+  const known = work.wording?.id === id ? work.wording : null;
+  const due = known !== null && (known.error || known.data?.state === 'unread') && Date.now() - known.at > wordingRetryMs;
+  if (known?.stamp === stamp && !due) return;
+  const entry = work.wording = { id, stamp, at: Date.now(), data: known?.data ?? null, error: null };
+  try { entry.data = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/wording`); returnedToProject(); }
+  catch (error) { entry.error = { message: error.message, code: error.code || '' }; }
+  if (work.wording === entry && visible()) renderWork();
+}
+
+function linkForWording(control) {
+  work.wording = null;
+  return linkOwnAccount({ provider: control.dataset.provider, oauth: Boolean(control.dataset.oauth) });
+}
+
 async function pollCourse() {
   if (!visible() || !work.detailId || !drawsCourse() || (!runningRuns().length && !work.course?.error)) return false;
   return loadCourse();
@@ -1468,6 +1493,11 @@ function openSendBackLater(control) {
   if (changes.length) openSendBack(control, laterChangesNote(changes));
 }
 
+function openSendBackUnlike(control) {
+  const changes = unlikeTheTask(work.wording?.id === work.detailId ? work.wording : null);
+  if (changes.length) openSendBack(control, unlikeTheTaskNote(changes));
+}
+
 function submitSendBack(data, form) {
   const detail = currentDetail();
   if (detail && data.id === detail.item.id && !String(data.note || '').trim()) {
@@ -1807,7 +1837,7 @@ export default {
     'work-ask-open': () => openAsk(),
     'work-answer-open': () => openAnswer(),
     'work-resume': control => openResume(control),
-    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater,
+    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater, 'work-send-back-unlike': openSendBackUnlike, 'work-own-account': linkForWording,
     'work-note-open': () => openNote(),
     'work-correct-open': () => openCorrect(),
     'work-take-control': () => openTakeControl(),

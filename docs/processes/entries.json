@@ -152,6 +152,7 @@
       {"entries": "GET /api/ploeg/work-items/{workItemId}/card", "step": "learn.look-back.run-card"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/value-stream", "step": "learn.look-back.run-card"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/look-first", "step": "decide.judge.evidence"},
+      {"entries": "GET /api/ploeg/work-items/{workItemId}/wording", "step": "decide.judge.evidence"},
       {"entries": "GET /api/ploeg/work-items*", "step": "decide.judge.open-now"},
       {"entries": "GET /api/ploeg/economics", "step": "money.see-costs.economics"},
       {"entries": "GET /api/ploeg/course-alerts", "step": "learn.look-back.insights"},

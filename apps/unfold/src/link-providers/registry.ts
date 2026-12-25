@@ -17,6 +17,14 @@ export type MaintainerReads = {
   has(context: LinkContext, record: LinkRecord, save: (record: LinkRecord) => void, path: string): Promise<boolean>;
 };
 
+/** One file of a pull request with the unified diff the provider gives of it, null when the provider left it out. */
+export type ChangedDiff = { path: string; diff: string | null };
+/** What a linked account shows of a pull request: the files it changes, unless the provider itself calls a file generated. */
+export type ChangeReads = {
+  /** The files that pull request `number` of the repository at `path` changes, or undefined when the account may not see it. `complete` is false when it has more files than are read. */
+  files(context: LinkContext, record: LinkRecord, save: (record: LinkRecord) => void, path: string, number: number): Promise<{ files: ChangedDiff[]; complete: boolean } | undefined>;
+};
+
 /** One provider a person links their own account on. Code outside an adapter never names a provider. */
 export interface LinkProviderAdapter {
   /** The name in `/api/links/{name}` and in the store. */
@@ -46,6 +54,8 @@ export interface LinkProviderAdapter {
   tokenPage?(config: AppConfig): string;
   /** Absent when the provider cannot tell Unfold who maintains a repository. */
   readonly maintainer?: MaintainerReads;
+  /** Absent when Unfold does not read pull requests at the provider with a linked account. */
+  readonly changes?: ChangeReads;
 }
 
 const adapters = new Map<string, LinkProviderAdapter>();
