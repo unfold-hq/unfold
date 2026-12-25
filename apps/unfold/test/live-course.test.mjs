@@ -45,6 +45,18 @@ test('after the landing the flight stays: the average over all Runs, the lowest 
   assert.match(text, /A decider reads everything the agent writes against the task\.$/);
 });
 
+test('work with more attempts names the attempt of each problem, because every attempt starts again at Run 1', () => {
+  const landed = model('strayedAndLanded');
+  assert.match(words(coursePanel(landed)), / gone Run 1 · Builder · /);
+  const again = { ...landed, attempts: [landed.attempts[0], { ...landed.attempts[0], n: 2 }], runs: landed.runs.map(run => ({ ...run, attempt: 2 })) };
+  assert.match(words(coursePanel(again)), / gone Attempt 2, Run 1 · Builder · /);
+});
+
+test('a narrow panel explains the percentages, because its flight is a list without a height', () => {
+  const panel = coursePanel(model('strayedAndLanded'));
+  assert.match(panel, /<span class="lv-course-as-flight">The height of the plane is its course[^<]*<\/span><span class="lv-course-as-list">The percentage on a Run is how low its course went: none when nothing was wrong, 0\u00a0% when a check called it off track\.<\/span>/);
+});
+
 test('once the Run is over, a problem shows what the agent wrote, as text', () => {
   const wrote = 'I will restyle the <b>login</b> page as well.';
   const panel = coursePanel(model('strayedAndLanded', input => ({ ...input, course: { ...input.course, runs: input.course.runs.map(run => ({ ...run, alerts: [{ problem: 'off_brief', wrote }] })) } })));
