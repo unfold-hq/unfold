@@ -1033,8 +1033,7 @@
           "value": "run.reselected",
           "ploegTerm": "Run",
           "label": "Waiting work moved to the agent and model its Team uses now",
-          "mcp": "not exposed",
-          "acceptedAhead": "Ploeg writes it from the first release with ploeg-hq/ploeg#633."
+          "mcp": "not exposed"
         },
         {
           "value": "shift.closed",
