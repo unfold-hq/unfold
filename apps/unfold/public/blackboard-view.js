@@ -25,7 +25,7 @@ export function questionMarkup(question, { canAnswer = false, demo = false, othe
   const lead = question.beforeStart === 'too_big' ? 'Ploeg suggests a split' : question.typed ? `${asker(question)} asks you${question.round ? ` in Round ${question.round}` : ''}` : `What ${asker(question).toLowerCase()} needs from you${question.round ? ` in Round ${question.round}` : ''}`;
   const answer = canAnswer ? ui.button({ label: others.length ? 'Answer all' : 'Answer', icon: 'send', variant: 'primary', action: 'work-answer-open' }) : '';
   const viewer = canAnswer ? '' : `<p class="meta">${escape(`Only a member who may restart work can answer here.${commentsIn ? ` You can still answer in a comment in ${commentsIn}.` : ''}`)}</p>`;
-  const continues = resume ? `Ploeg records your answer under your name, then can resume Round ${resume.fromRound} on the same branch: this Round up to ${money(resume.roundCapUsd)}, in total up to ${money(resume.poolUsd)}. Unfold asks you first.` : question.beforeStart ? 'Ploeg records your answer under your name and then starts the work. That spends from the Team’s budget, and Unfold asks you first.' : 'Ploeg records your answer under your name, then restarts the Work Item so its Runs read it. Restarting spends from the Team’s budget, and Unfold asks you first.';
+  const continues = `${resume ? `The work goes on where it stopped, for at most ${money(resume.poolUsd)}.` : question.beforeStart ? 'The work then starts, from the Team’s budget.' : 'The agents then start again, from the Team’s budget.'} Nothing happens before you send your answer.`;
   const reach = canAnswer ? `<p class="meta">${escape(demo ? 'In the demo nothing is stored, nothing restarts and nothing is spent.' : continues)}</p>` : '';
   const more = others.length ? `<p class="overline">${escape(`${others.length === 1 ? 'One more question' : `${others.length} more questions`} from the same Round`)}</p>${others.map((other, index) => `<blockquote class="work-quote work-question-text"><p data-private>${escape(`Question ${index + 2}: “${other.text}”`)}</p><footer class="meta">${escape(`${asker(other)}${other.round ? ` · Round ${other.round}` : ''}`)}</footer></blockquote>`).join('')}` : '';
   const show = question.runId ? jump(question.runId, 'Show this Run') : '';
@@ -58,7 +58,7 @@ export function answerField(question) {
 /**
  * The Answer dialog: every question the Work Item waits on, each with its own answer field, and what sending does and
  * costs in Ploeg's own numbers. When Ploeg offers to resume the Round that asked and these answers are all it waits
- * for, resuming is the main action, worded from `resume` ("this Round: up to …, in total up to …"), and starting over
+ * for, resuming is the main action, with the most it costs from `resume`, and starting over
  * is the secondary one with its own cost line. Without an offer (an older ploegd, or a question without an id) the
  * only action starts the Work Item over.
  */
@@ -71,24 +71,23 @@ export function answerDialogMarkup(detail, questions, { demo = false, budget = '
     const quote = `<blockquote class="work-quote"><p data-private>${escape(`${several ? `Question ${index + 1}: ` : ''}“${question.text}”`)}</p><footer class="meta">${escape(`${asker(question)}${question.round ? ` · Round ${question.round}` : ''}`)}</footer></blockquote>`;
     return `${quote}<div class="field"><label class="field-label" for="${id}">${escape(several ? `Your answer to question ${index + 1}` : 'Your answer')}</label><textarea id="${id}" name="${escape(answerField(question))}" rows="4" maxlength="${answerLimit}" required aria-describedby="work-answer-hint"></textarea><p class="field-error" data-error-for="${escape(answerField(question))}" hidden></p></div>`;
   }).join('');
-  const hint = `<p class="field-hint" id="work-answer-hint">${escape(`Say what the agent should do, as you would to a colleague. At most ${answerLimit} characters${several ? ' each. Ploeg resumes only once every question has an answer' : ''}.`)}</p>`;
+  const hint = `<p class="field-hint" id="work-answer-hint">${escape(`Say what the agent should do, as you would to a colleague. At most ${answerLimit} characters${several ? ' each. The work goes on once every question has an answer' : ''}. It is stored under your name.`)}</p>`;
   const ids = list.map(question => question.id).filter(Boolean);
   const canResume = Boolean(resume) && ids.length === list.length && resume.readyAfter(ids);
   const restartCost = `It spends from the Team’s budget${budget ? `, up to ${budget} like the last attempt` : ''}.`;
-  const stored = ids.length ? 'Ploeg stores your answer with the question and records you as its author.' : 'Ploeg records you as the author.';
   let effect;
   let actions;
   if (demo) {
     effect = ui.callout({ tone: 'neutral', title: 'Not available in the demo', body: `<p>${escape('Nothing runs here, so nothing is stored or restarted. In a live workbench this sends your answer to Ploeg and continues the Work Item.')}</p>` });
     actions = ui.button({ label: 'Answer (demo)', variant: 'primary', type: 'submit', disabled: true });
   } else if (canResume) {
-    effect = ui.callout({ tone: 'attention', title: `Resume Round ${resume.fromRound}`, body: `<p>${escape(`${stored} Ploeg then reopens Round ${resume.fromRound} on the same branch and keeps the Rounds before it. This Round: up to ${money(resume.roundCapUsd)}, in total up to ${money(resume.poolUsd)}.`)}</p><p class="meta">${escape(`Or start over: a new attempt from the start of the plan. ${restartCost}`)}</p>` });
-    actions = `${ui.button({ label: 'Answer and start over', type: 'submit', value: 'restart' })}${ui.button({ label: `Answer and resume Round ${resume.fromRound}`, variant: 'primary', type: 'submit', value: 'resume' })}`;
+    effect = ui.callout({ tone: 'neutral', title: 'The work goes on where it stopped', body: `<p>${escape(`The agents read your answer and continue on the same branch. That costs at most ${money(resume.poolUsd)}, of which ${money(resume.roundCapUsd)} in this Round.`)}</p><p class="meta">${escape(`Starting over begins again with the first agent instead. ${restartCost}`)}</p>` });
+    actions = `${ui.button({ label: 'Answer and start over', type: 'submit', value: 'restart' })}${ui.button({ label: 'Send answer', variant: 'primary', type: 'submit', value: 'resume' })}`;
   } else if (starts) {
-    effect = ui.callout({ tone: 'attention', title: 'This starts the work', body: `<p>${escape('Every agent reads the question and your answer. Starting spends from the Team’s budget. Ploeg records you as the author.')}</p>` });
+    effect = ui.callout({ tone: 'attention', title: 'This starts the work', body: `<p>${escape('Every agent reads the question and your answer. Starting spends from the Team’s budget.')}</p>` });
     actions = ui.button({ label: 'Answer and start', variant: 'primary', type: 'submit', value: 'restart' });
   } else {
-    effect = ui.callout({ tone: 'attention', title: 'This restarts the Work Item', body: `<p>${escape(`${ids.length ? 'Ploeg stores your answer with the question, then' : 'Ploeg'} opens a new attempt whose Runs read the question and your answer. Ploeg says which Round it starts from. ${restartCost} Ploeg records you as the author.`)}</p>` });
+    effect = ui.callout({ tone: 'attention', title: 'The agents start again', body: `<p>${escape(`They read the question and your answer. ${restartCost}`)}</p>` });
     actions = ui.button({ label: 'Answer and restart', variant: 'primary', type: 'submit', value: 'restart' });
   }
   return `<form data-form="work-answer" data-id="${escape(detail.item.id)}" class="work-answer-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape(several ? `Answer the agent’s ${list.length} questions` : starts ? 'Answer Ploeg' : 'Answer the agent')}</h2>${ui.iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body">${fields}${hint}${effect}</div><footer class="dialog-footer">${ui.button({ label: 'Cancel', action: 'close-dialog' })}${actions}</footer></form>`;
