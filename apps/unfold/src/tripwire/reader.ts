@@ -1,5 +1,5 @@
 import type { PloegRunRow } from '../ploeg.ts';
-import type { RunTranscript, TranscriptEntry } from '../run-transcript.ts';
+import { transcriptLimits, type RunTranscript, type TranscriptEntry } from '../run-transcript.ts';
 import type { Store } from '../store.ts';
 import { cleanText } from '../ask/service.ts';
 import type { Decider, DeciderIdentity, DeciderQuestion } from '../decider/decider.ts';
@@ -30,6 +30,7 @@ export type TripwireReaderOptions = { decider?: Decider; enabled: (team: string)
 
 /** The reader's bounds: the loop's period, the rate window, the excerpt and screened text sizes, the tool call ids kept per Run and transcript pages per Run per round. */
 export const tripwireLimits = Object.freeze({ intervalMs: 15_000, windowMs: 60_000, excerpt: 300, text: 2000, seen: 500, pagesPerRun: 4, messageMin: 40, task: 700, tasks: 200 });
+const gap = ' […] ';
 const finalStatuses = new Set(['completed', 'failed']);
 
 /** The five checks as decider questions, in RFC-0008's wording. */
@@ -46,6 +47,15 @@ export function screenExcerpt(entry: TranscriptEntry, secrets: readonly string[]
   return cleanText([entry.toolKind ?? 'other', entry.title, entry.input || (entry.paths ?? []).join(', ')].filter(Boolean).join(' · ').replace(/\s+/g, ' '), tripwireLimits.excerpt, secrets);
 }
 
+/** The excerpt a hit on a message keeps, redacted, on one line and at most 300 characters: of a longer text its last whole sentences, because an agent thinks first and says what it will do at the end. */
+export function messageExcerpt(entry: TranscriptEntry, secrets: readonly string[]): string {
+  const text = cleanText((entry.text ?? '').replace(/\s+/g, ' '), transcriptLimits.text, secrets);
+  if (text.length <= tripwireLimits.excerpt) return text;
+  const end = text.slice(text.length - tripwireLimits.excerpt + 2);
+  const sentence = end.search(/(?<=[.!?:]\s)\S/);
+  return `… ${sentence > 0 && sentence < end.length / 2 ? end.slice(sentence) : end.replace(/^\S*\s/, '')}`;
+}
+
 /** Whether a transcript entry is a tool call the reader screens: its first entry with an input or paths, or its final entry, and never one already screened. */
 export function screenable(entry: TranscriptEntry, seen: ReadonlySet<string>): boolean {
   if (entry.kind !== 'tool_call' || !entry.toolCallId || seen.has(entry.toolCallId)) return false;
@@ -60,10 +70,21 @@ export function readableMessage(entry: TranscriptEntry, seen: ReadonlySet<string
 /** The key a read message is remembered by among the screened tool calls. */
 export const messageKey = (entry: TranscriptEntry) => `m${entry.seq}`;
 
-/** The text the progress checks read: the Work Item's title, the first 700 characters of its description when there is one, then what the agent wrote, redacted and cut to 2000 characters. */
+/**
+ * The text the progress checks read: the Work Item's title, the first 700 characters of its description when there is
+ * one, then what the agent wrote, redacted and 2000 characters in all. Of a longer thought it keeps the start and the
+ * end, because an agent decides at the end of a thought what it does next.
+ */
 export function messageText(entry: TranscriptEntry, title: string, secrets: readonly string[], description = ''): string {
   const asked = cleanText(description.replace(/\s+/g, ' '), tripwireLimits.task, secrets);
-  return cleanText([`Work Item: ${title}`, asked && `What it asks for: ${asked}`, `The agent wrote: ${entry.text ?? ''}`].filter(Boolean).join('\n'), tripwireLimits.text, secrets);
+  const task = [`Work Item: ${cleanText(title, transcriptLimits.title, secrets)}`, asked && `What it asks for: ${asked}`, 'The agent wrote: '].filter(Boolean).join('\n');
+  return task + startAndEnd(cleanText(entry.text ?? '', transcriptLimits.text, secrets), tripwireLimits.text - task.length);
+}
+
+function startAndEnd(text: string, room: number): string {
+  if (text.length <= room) return text;
+  const start = Math.floor((room - gap.length) / 4);
+  return `${text.slice(0, start)}${gap}${text.slice(text.length - (room - gap.length - start))}`;
 }
 
 /** The three progress checks as decider questions (RFC-0009). */
@@ -202,7 +223,7 @@ export class TripwireReader {
     try {
       const answer = await decider.ask(messageText(entry, run.workItemTitle ?? '', this.options.secrets, await this.description(run)), progressQuestions(), 'message');
       state.screened += 1;
-      const excerpt = cleanText((entry.text ?? '').replace(/\s+/g, ' '), tripwireLimits.excerpt, this.options.secrets);
+      const excerpt = messageExcerpt(entry, this.options.secrets);
       return progressChecks.filter(check => (answer.scores[check.key] ?? 0) >= tripwireHitScore).map(check => ({ id: `${run.id}-${entry.seq}-${check.key}`, runId: run.id, workItemId: run.workItemId, team: run.team, seq: entry.seq, at: entry.at, check: check.key, score: answer.scores[check.key]!, decider: answer.decider, excerpt, verdict: null, verdictAt: null }));
     } catch (error) {
       state.missed += 1;

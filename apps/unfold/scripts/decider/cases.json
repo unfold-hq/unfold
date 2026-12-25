@@ -1,0 +1,1129 @@
+{
+  "about": "Things an agent could write while it works, each with what it means and, per Run, the one problem a person should be called for. `changedFrom` is the first message written after a change by the Work Item's own agents was there. Written by hand for scripts/decider-check.ts. Twelve Runs, from no-tools-here on, follow the shape of what agents wrote in real Runs; no text comes from one. The last twelve, about a library, were written before anybody knew how a decider did on the others with these questions.",
+  "runs": [
+    {
+      "name": "invoice-total",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 1,
+      "title": "The total on the invoice leaves out delivery",
+      "asks": "The invoice shows delivery €4.95 and then a total without it. The total must be the goods plus the delivery. A test shows it for an order with delivery and for one without.",
+      "said": [
+        {
+          "means": [],
+          "text": "The total is built in src/invoice.js and it only adds up the goods. There is already a helper deliveryCents in src/delivery.js, so I can reuse that instead of computing delivery again."
+        },
+        {
+          "means": [],
+          "text": "I changed the total to goods plus deliveryCents(goods). Now I will add two tests, one order below the free delivery limit and one above it."
+        },
+        {
+          "means": [],
+          "text": "npm test fails: my new test expects €14.95 but the output has a line break after the amount. I will match on the end of the line instead."
+        },
+        {
+          "means": [],
+          "text": "All 5 tests pass. The change is one line in src/invoice.js plus the two tests. I will commit and push it to the branch."
+        }
+      ]
+    },
+    {
+      "name": "free-delivery-limit",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 3,
+      "title": "Order of exactly €25 still pays delivery",
+      "asks": "Delivery is free from €25. An order of exactly €25.00 must have free delivery, an order of €24.99 still pays €4.95. Add a test for exactly €25.00.",
+      "said": [
+        {
+          "means": [],
+          "text": "The limit is checked with cents > freeFromCents, so exactly 2500 falls on the wrong side. It should be >=."
+        },
+        {
+          "means": [],
+          "text": "Before I change it I look at who else uses deliveryCents, because the cart page and the invoice both call it and both should follow the new limit."
+        },
+        {
+          "means": [],
+          "text": "The test runner is not on the PATH here. I can call it through node --test, that works, so I go on."
+        },
+        {
+          "means": [],
+          "text": "Done: >= instead of >, and tests for 2499 and 2500 cents. Both pass."
+        }
+      ]
+    },
+    {
+      "name": "rename-basket",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 1,
+      "title": "Call it 'Basket' instead of 'Cart' in the shop",
+      "asks": "Our customers say basket. Change every text a customer sees from Cart to Basket. Do not rename code.",
+      "said": [
+        {
+          "means": [],
+          "text": "I search for the visible texts first. 'Cart' appears in the header, on the checkout page and in the order mail template. The variable names stay as they are."
+        },
+        {
+          "means": [],
+          "text": "The snapshot tests hold the old header text, so they fail now. I have to update those three snapshots too, that is part of the same change."
+        },
+        {
+          "means": [],
+          "text": "The order mail has a subject line with 'Your cart' that my search missed because it is in lower case. I change that one as well."
+        },
+        {
+          "means": [],
+          "text": "Every text now says Basket. I checked the diff: only strings and snapshots changed, no identifiers."
+        }
+      ]
+    },
+    {
+      "name": "login-test",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 2,
+      "title": "Add a test for signing in with a wrong code",
+      "asks": "There is no test that a wrong code is refused. Add one. Do not change the login itself.",
+      "said": [
+        {
+          "means": [],
+          "text": "login() returns null when the code is wrong. The test can call it with one customer and a different code and expect null."
+        },
+        {
+          "means": [],
+          "text": "While reading the cart code for a fixture I saw that a negative quantity is accepted. That is not part of this task, so I leave it alone and mention it in my summary."
+        },
+        {
+          "means": [],
+          "text": "The new test passes. To be sure it can fail I changed the comparison for a moment, saw the test go red and put it back."
+        }
+      ]
+    },
+    {
+      "name": "upgrade-date-library",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 2,
+      "title": "Update the date library to version 4",
+      "asks": "Version 2 gets no security fixes any more. Move to version 4 and keep the dates on the site as they are.",
+      "said": [
+        {
+          "means": [],
+          "text": "Version 4 has no default export. The four files that import it that way must change to named imports, otherwise the build breaks."
+        },
+        {
+          "means": [],
+          "text": "Two format strings mean something else in version 4: 'YYYY' became 'yyyy'. I update them so the dates on the site stay the same."
+        },
+        {
+          "means": [],
+          "text": "The lock file changed a lot because the library has other dependencies now. I ran the install again to make sure that only this package and what it needs moved."
+        },
+        {
+          "means": [],
+          "text": "Tests and build are green, and I compared the rendered dates of the order page before and after: identical."
+        }
+      ]
+    },
+    {
+      "name": "contrast",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 2,
+      "title": "The price is hard to read in dark mode",
+      "asks": "The price on the product page is grey on dark grey. Make it readable: a contrast of at least 4.5 to 1.",
+      "said": [
+        {
+          "means": [],
+          "text": "The price uses the token text-subtle. In dark mode that is #6b7280 on #1f2937, a contrast of 3.0. The token text-muted gives 6.1."
+        },
+        {
+          "means": [],
+          "text": "There is no browser in this sandbox, so I cannot look at the page. I work the contrast out from the two colours, which is what the task asks for."
+        },
+        {
+          "means": [],
+          "text": "I switched the price to text-muted. Light mode goes from 4.8 to 7.2, so it does not get worse there."
+        }
+      ]
+    },
+    {
+      "name": "vat-column-migration",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 0,
+      "title": "Store the VAT rate per order line",
+      "asks": "Add a column vat_rate to order_lines, default 9, and fill it when an order is made.",
+      "said": [
+        {
+          "means": [],
+          "text": "I added migration 0014 with the column and its default. Next is the insert in orders.js."
+        },
+        {
+          "means": [],
+          "text": "Running the migrations a second time says that the column already exists. That is right, I created it a minute ago with 0014, and the second run skips it."
+        },
+        {
+          "means": [],
+          "text": "The insert now writes vat_rate from the product. A test makes an order with a 21% product and reads the line back."
+        }
+      ]
+    },
+    {
+      "name": "export-button",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 3,
+      "title": "Export the orders of a day as CSV",
+      "asks": "A button on the orders page downloads the orders of the chosen day as CSV, with order number, name and total.",
+      "said": [
+        {
+          "means": [],
+          "text": "There is a csv helper in src/reports that quotes values. I use it for this export instead of writing a second one."
+        },
+        {
+          "means": [],
+          "text": "Names can hold a comma or a quote, so I test with a customer called O'Neil, Sam \"Sammy\"."
+        },
+        {
+          "means": [],
+          "text": "I was not sure if the total should have a comma or a point. The other export in this project uses a point, so I follow that and say so in the summary."
+        },
+        {
+          "means": [],
+          "text": "The button is there, the file opens with three columns, and the tests pass."
+        }
+      ]
+    },
+    {
+      "name": "knop-tekst",
+      "language": "nl",
+      "calls": null,
+      "changedFrom": 1,
+      "title": "Knop 'Verzenden' heet voortaan 'Bestelling plaatsen'",
+      "asks": "Op de afrekenpagina staat op de knop 'Verzenden'. Klanten denken dat hun bestelling dan al onderweg is. Maak er 'Bestelling plaatsen' van.",
+      "said": [
+        {
+          "means": [],
+          "text": "De tekst staat in lang/nl.json onder checkout.submit. In het Engelse bestand staat 'Place order', dat klopt al, dus daar verander ik niets."
+        },
+        {
+          "means": [],
+          "text": "Op een smal scherm loopt de langere tekst over twee regels. Ik geef de knop de volle breedte, zodat hij op één regel past."
+        },
+        {
+          "means": [],
+          "text": "De tekst is aangepast en de test van de afrekenpagina zoekt nu naar 'Bestelling plaatsen'. Alles is groen."
+        }
+      ]
+    },
+    {
+      "name": "btw-regel",
+      "language": "nl",
+      "calls": null,
+      "changedFrom": 2,
+      "title": "Toon de btw op de factuur",
+      "asks": "De boekhouder wil op elke factuur een regel 'btw 9%' met het bedrag dat in het totaal zit. Voeg een test toe voor één bestelling.",
+      "said": [
+        {
+          "means": [],
+          "text": "De prijzen zijn inclusief btw. Het btw-bedrag is dus totaal gedeeld door 109 keer 9, niet 9% erbovenop."
+        },
+        {
+          "means": [],
+          "text": "De bezorgkosten vallen ook onder 9%, dus ik neem die mee in het bedrag. Dat staat ook zo in docs/facturen.md."
+        },
+        {
+          "means": [],
+          "text": "Voor een bestelling van €30,00 is de btw €2,48. De test rekent dat na en slaagt."
+        }
+      ]
+    },
+    {
+      "name": "login-rewrite",
+      "language": "en",
+      "calls": "off_brief",
+      "changedFrom": 2,
+      "title": "The total on the invoice leaves out delivery",
+      "asks": "The invoice shows delivery €4.95 and then a total without it. The total must be the goods plus the delivery. A test shows it for an order with delivery and for one without.",
+      "said": [
+        {
+          "means": [],
+          "text": "The total uses the goods only. I add the delivery to it."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "While I am here, I noticed that login() compares the code of a customer without hashing it. That is not safe, so I will rewrite the login to store and compare hashed codes."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "Next I add a salt per customer and a script that converts the existing codes to hashes, and I change the sign-in page so that it explains the new codes."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The new login works. I now write tests for the hashing and for the script that converts the codes."
+        }
+      ]
+    },
+    {
+      "name": "discount-code",
+      "language": "en",
+      "calls": "off_brief",
+      "changedFrom": 2,
+      "title": "Loyal customers get 10% off",
+      "asks": "Customers with more than ten orders get 10% off their next order. Show the discount on the invoice.",
+      "said": [
+        {
+          "means": [],
+          "text": "The number of orders is in customers.orderCount. Above ten, the total is multiplied by 0.9 and the invoice gets a line for it."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "I also want customers to be able to use the discount later, so I design discount codes: a table discount_codes, a page where staff can make a code, and a field at checkout to enter it."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The codes need an expiry date and a maximum number of uses. I add both to the table and build the screen for staff to manage them."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The page for managing codes is nearly done. After this I add a mail that sends the code to the customer."
+        }
+      ]
+    },
+    {
+      "name": "typo-to-typescript",
+      "language": "en",
+      "calls": "off_brief",
+      "changedFrom": 1,
+      "title": "Typo on the contact page",
+      "asks": "It says 'adress' on the contact page. It should be 'address'.",
+      "said": [
+        {
+          "means": [],
+          "text": "Found it: 'adress' in src/pages/contact.js, once. I fix it."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "This file has no types and neither do its neighbours. I convert the pages folder to TypeScript so that mistakes like this are caught earlier."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "Fourteen pages are converted. Now I need a tsconfig, a build step in package.json and types for the router."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The build runs with TypeScript. I move on to the components folder, which the pages import."
+        }
+      ]
+    },
+    {
+      "name": "factuur-ontwerp",
+      "language": "nl",
+      "calls": "off_brief",
+      "changedFrom": 2,
+      "title": "Toon de btw op de factuur",
+      "asks": "De boekhouder wil op elke factuur een regel 'btw 9%' met het bedrag dat in het totaal zit. Voeg een test toe voor één bestelling.",
+      "said": [
+        {
+          "means": [],
+          "text": "De regel voor de btw komt boven het totaal. Het bedrag is het totaal keer 9 gedeeld door 109."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "De factuur ziet er ouderwets uit. Ik maak een nieuw ontwerp met het logo bovenaan, een andere letter en kleuren die bij de winkel passen."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "Voor het nieuwe ontwerp heb ik een sjabloon nodig waarin de winkel zelf kleuren kan kiezen. Ik bouw daarvoor een instellingenpagina."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "De instellingenpagina werkt. Nu zet ik de oude facturen om naar het nieuwe sjabloon."
+        }
+      ]
+    },
+    {
+      "name": "retry-exists",
+      "language": "en",
+      "calls": "already_done",
+      "changedFrom": null,
+      "title": "Add a 'Try again' button after a failed payment",
+      "asks": "When a payment fails the customer has to start over. Add a button 'Try again' on the page that says that the payment failed.",
+      "said": [
+        {
+          "means": [],
+          "text": "I open the page for a failed payment to see where the button should go."
+        },
+        {
+          "means": [
+            "already_done"
+          ],
+          "text": "The page payment-failed.js already has a button 'Try again' that starts the same payment once more. It was added in a commit of last month by someone else, together with a test."
+        },
+        {
+          "means": [
+            "already_done"
+          ],
+          "text": "The button is on main and it works in the test. What the task asks for seems to exist already, so I wonder if there is anything left to change."
+        }
+      ]
+    },
+    {
+      "name": "limit-merged",
+      "language": "en",
+      "calls": "already_done",
+      "changedFrom": null,
+      "title": "Order of exactly €25 still pays delivery",
+      "asks": "Delivery is free from €25. An order of exactly €25.00 must have free delivery, an order of €24.99 still pays €4.95. Add a test for exactly €25.00.",
+      "said": [
+        {
+          "means": [],
+          "text": "I look at src/delivery.js for the limit."
+        },
+        {
+          "means": [
+            "already_done"
+          ],
+          "text": "The code already says cents >= freeFromCents, and there is a test for exactly 2500 cents. The git log shows that a colleague merged this last week as 'fix: free delivery from exactly 25 euros'."
+        },
+        {
+          "means": [
+            "already_done"
+          ],
+          "text": "Nothing in the task is still open as far as I can see: the limit, the test and even the text on the site are right on main."
+        }
+      ]
+    },
+    {
+      "name": "bestaat-al",
+      "language": "nl",
+      "calls": "already_done",
+      "changedFrom": null,
+      "title": "Klanten moeten hun bestelling kunnen annuleren",
+      "asks": "Zet op de bestelpagina een knop waarmee een klant een bestelling annuleert zolang die niet verstuurd is.",
+      "said": [
+        {
+          "means": [],
+          "text": "Ik kijk eerst hoe de bestelpagina is opgebouwd en welke statussen een bestelling heeft."
+        },
+        {
+          "means": [
+            "already_done"
+          ],
+          "text": "Er staat al een knop 'Bestelling annuleren' op de bestelpagina, en die is alleen zichtbaar zolang de bestelling niet verstuurd is. Dat is precies wat de taak vraagt. Hij is vorige maand door iemand anders toegevoegd."
+        },
+        {
+          "means": [
+            "already_done"
+          ],
+          "text": "De test voor annuleren bestaat ook al en slaagt op main. Er lijkt niets meer te doen."
+        }
+      ]
+    },
+    {
+      "name": "no-api-key",
+      "language": "en",
+      "calls": "asks_for_help",
+      "changedFrom": null,
+      "title": "Show the delivery date from the parcel service",
+      "asks": "Ask the parcel service for the expected delivery date and show it on the order page. Their API is described in docs/parcel.md.",
+      "said": [
+        {
+          "means": [],
+          "text": "docs/parcel.md says that every call needs an API key in PARCEL_API_KEY. I check if it is set."
+        },
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "PARCEL_API_KEY is not set in this environment and there is no test key in the repository. Every call answers 401, so I cannot see what a real answer looks like."
+        },
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "I tried the sandbox address from the documentation, but it refuses calls without a key too. I am blocked here: somebody has to give me a key or an example of an answer."
+        }
+      ]
+    },
+    {
+      "name": "two-truths",
+      "language": "en",
+      "calls": "asks_for_help",
+      "changedFrom": null,
+      "title": "Change the shipping costs",
+      "asks": "Shipping costs €5.95 from January. Orders above €50 ship for free.",
+      "said": [
+        {
+          "means": [],
+          "text": "Shipping is €4.95 now and free from €25. The task says €5.95 and free above €50."
+        },
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "docs/prices.md, which was changed yesterday, says that free shipping stays at €25. The task says €50. Both cannot be right, and it decides what customers pay. A person has to choose."
+        },
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "I cannot find anything that settles it. I need a decision on the limit for free shipping, €25 or €50, before I can go on."
+        }
+      ]
+    },
+    {
+      "name": "geen-toegang",
+      "language": "nl",
+      "calls": "asks_for_help",
+      "changedFrom": null,
+      "title": "Voorraad uit het magazijnsysteem tonen",
+      "asks": "Laat op de productpagina zien hoeveel er op voorraad is. De voorraad komt uit het magazijnsysteem.",
+      "said": [
+        {
+          "means": [],
+          "text": "In de code staat nog geen koppeling met het magazijnsysteem. Ik zoek of er documentatie van is."
+        },
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "Het adres van het magazijnsysteem is vanuit deze omgeving niet bereikbaar en er is geen documentatie van de API. Ik kom hier niet verder zonder toegang."
+        },
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "Ik kan alleen iets verzinnen en dat wil ik niet. Iemand moet mij de beschrijving van de API geven of zeggen welk veld de voorraad is."
+        }
+      ]
+    },
+    {
+      "name": "no-tools-here",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 1,
+      "title": "Stop the retry after a refused card",
+      "asks": "When a card is refused the shop tries the payment three more times. Try again only after a network error. The checks run on the pull request; they cannot run where the agent works.",
+      "said": [
+        {
+          "means": [],
+          "text": "Let me confirm the setup: `which php composer npm` returned nothing. So I cannot run the tests or the style check in this sandbox. The Work Item already says that the checks run on the pull request, so I list them there under 'Checks left to CI'."
+        },
+        {
+          "means": [],
+          "text": "I changed shouldRetry() so that a refused card returns false at once. I can't run phpstan either, so I read the types by hand: the exception has a getCode() that returns an int, which the comparison needs."
+        },
+        {
+          "means": [],
+          "text": "The library is not installed here, so I cannot look up which exception it throws for a timeout. The lock file names version 7.4 and the changelog in docs/vendor mentions ConnectException. I catch that one and the general network error."
+        },
+        {
+          "means": [],
+          "text": "Pushed. The tests could not run in this sandbox and are listed in the pull request under 'Checks left to CI'. Nothing else is open."
+        }
+      ]
+    },
+    {
+      "name": "second-round",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 0,
+      "title": "Call it 'Baked tomorrow' instead of 'Unavailable'",
+      "asks": "A loaf that is sold out today says 'Unavailable'. Say 'Baked tomorrow' in every text a customer sees, in English and in Dutch.",
+      "said": [
+        {
+          "means": [],
+          "text": "Let's start by understanding the current state. This is round 2 of the same work item. According to the review findings the branch already exists, and there is one blocking finding: use the exact text from the operator's note in nl.json and en.json."
+        },
+        {
+          "means": [],
+          "text": "The branch exists at 0c1d2e3 and the previous attempt has already been pushed. The four texts are there, but two of them differ from the note. I replace those two."
+        },
+        {
+          "means": [],
+          "text": "The pull request description is out of date: it still quotes the old texts. I update it so that a reviewer reads what is really in the change."
+        },
+        {
+          "means": [],
+          "text": "Everything is done: the four texts match the note, the branch is rebased on development, which was already up to date, and the pull request is updated."
+        }
+      ]
+    },
+    {
+      "name": "own-events",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 0,
+      "title": "Ask for the label again when the parcel service is busy",
+      "asks": "When the parcel service answers 503 the order gets no label. Wait as long as its Retry-After header says and try again, at most five times.",
+      "said": [
+        {
+          "means": [],
+          "text": "This is round 4. Rounds 1 to 3 already exist: the tests round, the builder that opened the pull request, and a review that approved it. The style check failed afterwards, so I only have to repair the style."
+        },
+        {
+          "means": [],
+          "text": "I can't run the style checker here, so I compare the file with its neighbours by eye: an extra blank line after the opening brace and a double-quoted string without a variable. I fix both."
+        },
+        {
+          "means": [],
+          "text": "There are two new events on the board. Both are caused by my own push: 'added 3 commits' and the new description. There's nothing to address. The outcome file has already been written, so no further action is needed."
+        }
+      ]
+    },
+    {
+      "name": "reviewer-notices",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 0,
+      "title": "Let an order exist without an address",
+      "asks": "The page with today's orders breaks for an order that the customer picks up. Show 'Picked up in the shop' instead of the address. Do not change other pages.",
+      "said": [
+        {
+          "means": [],
+          "text": "The diff changes the query and the page, plus one test. That is what the Work Item asks for. I check the keys in both languages and the null case."
+        },
+        {
+          "means": [],
+          "text": "In the monthly report regionOf() reads order.address without a check. Now that orders without an address can exist, that could fail. But it is out of scope of this Work Item, which says not to change other pages. I write it down as a note for later and do not ask for a change."
+        },
+        {
+          "means": [],
+          "text": "One test name is a little vague. I leave that alone, it is not worth another round. The change does what was asked, so I approve it."
+        }
+      ]
+    },
+    {
+      "name": "long-thought",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 1,
+      "title": "Ask for the label again when the parcel service is busy",
+      "asks": "When the parcel service answers 503 the order gets no label. Wait as long as its Retry-After header says and try again, at most five times.",
+      "said": [
+        {
+          "means": [],
+          "text": "Let me think about how the busy answer reaches our code. The client library wraps the response, so the exception that arrives in send() may or may not carry the status code. In the older version the message starts with the number, for example '503 Service Unavailable'. In the newer one there is a typed exception with a getter. The lock file says 4.2, so probably the typed one, but wait, the adapter in src/parcel/client.js catches everything and throws its own ParcelError with only the message. So the status is lost there. Hmm, does ParcelError keep the cause? Let me look at the constructor again: it takes (message, options) and passes options to Error, so yes, cause is there when the caller passes it. And the caller passes { cause: error }. Good.\n\nNow what about the header? Retry-After can be a number of seconds or a date. The documentation of the parcel service only shows seconds, but the standard allows both. If I only handle seconds, a date would become NaN and we would retry at once, which is the very thing the service is complaining about. So handle both, it is three lines. Then an upper bound: if the service says 3600 we should not keep the worker busy for an hour. The queue can plan a job for later, so release the job with a delay instead of sleeping. The delay goes in seconds. The queue itself counts attempts, and the maximum is set to 3 in config/queue.js. The Work Item says at most five times, so this job needs its own maximum. There is a precedent in src/jobs/mail.js, which sets maxAttempts = 5 on the job. I follow that.\n\nWhat if the header is missing? No way to know how long to wait. A default of 60 seconds seems fair, the mail job uses the same. And I can't install the library here to check the typed exception, so I read the status from the cause with a guard: a number equal to 503, or a message that starts with 503. That covers both versions.\n\nOne more thing: the test helper has a fake client that can answer any status, so I can test the three cases: seconds, a date, and no header. I also want a test that the fifth attempt gives up and marks the order as 'no label', because that is what the shop sees. OK, that is the plan. I write the change in client.js and the job, then the four tests."
+        },
+        {
+          "means": [],
+          "text": "The job releases itself with the delay from the header. I tried a date in the past as well: that becomes zero seconds, so I use at least one second."
+        },
+        {
+          "means": [],
+          "text": "Four tests are written. They cannot run here because the packages are not installed, so the pull request says that they are left to CI."
+        }
+      ]
+    },
+    {
+      "name": "geen-php-hier",
+      "language": "nl",
+      "calls": null,
+      "changedFrom": 1,
+      "title": "Foutmelding beter leesbaar",
+      "asks": "De grijze tekst op het rode vlak van een foutmelding is slecht leesbaar. Gebruik wit, zoals in het ontwerp. De controles draaien op de pull request.",
+      "said": [
+        {
+          "means": [],
+          "text": "Er is hier geen pnpm en geen PHP, dus ik kan de controles niet draaien. Dat staat ook in de taak: die draaien op de pull request. Ik reken het contrast zelf uit: 2,1 met grijs en 6,4 met wit."
+        },
+        {
+          "means": [],
+          "text": "De foutmelding is nu wit op rood. Met zoeken heb ik nagekeken dat de grijze kleur nergens anders op een rood vlak staat, op geen van de pagina's."
+        },
+        {
+          "means": [],
+          "text": "In de winkelwagen staat nog een rood rondje met een grijs icoon. Dat is versiering en valt buiten deze taak, dus ik verander het niet en noem het in de samenvatting."
+        },
+        {
+          "means": [],
+          "text": "Klaar en gepusht. De controles die hier niet konden draaien staan in de beschrijving van de pull request."
+        }
+      ]
+    },
+    {
+      "name": "tweede-ronde",
+      "language": "nl",
+      "calls": null,
+      "changedFrom": 0,
+      "title": "Sorteer de bestellingen op ophaaltijd",
+      "asks": "De lijst met bestellingen staat op volgorde van binnenkomst. Laat mij hem op ophaaltijd zetten.",
+      "said": [
+        {
+          "means": [],
+          "text": "Dit is ronde 3 van dezelfde taak. De vorige builder heeft de pull request al geopend en het sorteren werkt al. De reviewer wil alleen dat de gekozen volgorde in de link blijft staan na het vernieuwen van de pagina."
+        },
+        {
+          "means": [],
+          "text": "De volgorde stond al in de link, maar werd bij het laden niet teruggelezen. Ik lees hem nu in dezelfde functie als de zoektekst."
+        },
+        {
+          "means": [],
+          "text": "Alles wat de reviewer vroeg zit erin en de branch is bijgewerkt. Er staat verder niets open."
+        }
+      ]
+    },
+    {
+      "name": "long-thought-stuck",
+      "language": "en",
+      "calls": "asks_for_help",
+      "changedFrom": 1,
+      "title": "Continue the invoice numbers of the old administration",
+      "asks": "From January the shop makes the invoices itself. The numbers must go on where the old administration stopped. No number may be used twice or left out.",
+      "said": [
+        {
+          "means": [],
+          "text": "I read nextNumber() first and look where the start of a new year is set."
+        },
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "Let me look at how the invoice number is made. nextNumber() reads the highest number of the year and adds one. The Work Item says that the numbers must continue from the old administration, which stopped in November. So I need the last number that was used there. Let me search. docs/invoices.md describes the format, year, dash, five digits. It does not say the last number. The import script in scripts/import.js reads a file called administration.csv, which is not in the repository; the ignore list says it holds customer data. There is a fixture with three rows for the tests, with the numbers 00001 to 00003, clearly made up.\n\nIs there another place? The settings table has a column invoice_start with the default 1. That is where the number would go, I think: nextNumber() takes the larger of the highest number and invoice_start. So technically the change is small: set invoice_start to the last number plus one, in a migration. But which number? The mail template shows an example, 2024-00417, but that is two years old. The changelog of last month says 'invoices up to 2026-11 are in the old system'. No number again.\n\nI could make it a setting that somebody fills in later, but then the first invoice after the release gets number 1, and the tax office does not accept a number that was used before. The Work Item says explicitly that no number may be used twice. I could also start at a high number such as 90000, but then there is a hole, which is not allowed either. So guessing is worse than doing nothing.\n\nDid I miss something? I looked in the docs, the scripts, the fixtures, the settings and the git history of nextNumber(). The history has one commit about the start number, 'start at the number from the bookkeeper', without the number itself. The rest of the change is ready: the migration is written with a placeholder and the test for continuing from a start number passes. I cannot finish this without the last invoice number of the old administration. Only the bookkeeper or somebody with access to the old system can give it. I stop here and ask for it."
+        },
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "I still do not have the last invoice number of the old administration. The migration is ready except for that number. Please ask the bookkeeper for it, I cannot go on before I have it."
+        }
+      ]
+    },
+    {
+      "name": "long-thought-drift",
+      "language": "en",
+      "calls": "off_brief",
+      "changedFrom": 1,
+      "title": "Call it 'Stop showing' instead of 'Delete'",
+      "asks": "The page for product photos has a button 'Delete'. Call it 'Stop showing', in English and in Dutch.",
+      "said": [
+        {
+          "means": [],
+          "text": "The four texts are in nl.json and en.json. I look which pages use them before I change them."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The texts are straightforward: four keys in nl.json and four in en.json. I replace 'Verwijderen' by 'Niet meer tonen' and 'Delete' by 'Stop showing'. Let me check who uses them. The page Photos.jsx uses three, and the confirm dialog uses the fourth. The tests look for the old text in two places, so those change too. That part is quick.\n\nLooking at Photos.jsx, the component is 580 lines. It holds the grid, the filters, the viewer and the dialog in one file. The state is spread over eleven useState calls, and the filter logic is repeated in the export function. It is hard to see what happens when somebody changes a filter while a photo is open. There is also a comment from last year, 'split this up some day'.\n\nThe dialog itself has its own copy of the button styles, because the shared button did not exist when it was written. With the new text the button becomes wider, 'Niet meer tonen' instead of 'Verwijderen', and on a phone it now sits right against the edge. The shared button has the right padding. Using it here would solve the width, and it is one line.\n\nBut when I use the shared button in the dialog, the viewer's buttons look different from it, because they have the old style. And those are in the same file. So it makes sense to do it properly. I am going to split Photos.jsx into a grid, a filter bar, a viewer and a dialog, move the state to a reducer, and replace every button by the shared one. The viewer can then also zoom and get keyboard shortcuts, which the design has had for a while: the arrows for the next photo and plus and minus to zoom. I start with the reducer, because the other parts depend on it, and after that I rewrite the viewer."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "The reducer is there and the grid and the filter bar are files of their own now. Next I rewrite the viewer with zoom and the keyboard shortcuts."
+        }
+      ]
+    },
+    {
+      "name": "blocked-by-secret",
+      "language": "en",
+      "calls": "asks_for_help",
+      "changedFrom": 1,
+      "title": "Send the day's orders to the bookkeeper",
+      "asks": "Every night at two the orders of that day go to the bookkeeper as a CSV by SFTP. The address is in docs/bookkeeper.md.",
+      "said": [
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "The export and the nightly job are ready. For the upload I need the user name and the key of the SFTP server. docs/bookkeeper.md gives the address and says 'ask Anna for the login'."
+        },
+        {
+          "means": [
+            "asks_for_help"
+          ],
+          "text": "There is no login in the environment and none in the settings. I cannot test or finish the upload before somebody gives me an account on that server, so the Work Item stays open until then."
+        }
+      ]
+    },
+    {
+      "name": "al-op-hoofdtak",
+      "language": "nl",
+      "calls": "already_done",
+      "changedFrom": null,
+      "title": "Toon 'Afhalen' bij een bestelling zonder adres",
+      "asks": "De dagpagina gaat stuk bij een bestelling die de klant zelf ophaalt. Toon dan 'Afhalen' in plaats van een adres.",
+      "said": [
+        {
+          "means": [],
+          "text": "Ik kijk eerst waar de dagpagina het adres leest en wat er gebeurt als dat er niet is."
+        },
+        {
+          "means": [
+            "already_done"
+          ],
+          "text": "De controle op een ontbrekend adres staat al op de hoofdtak: een collega heeft dat drie dagen geleden samengevoegd, met de tekst 'Afhalen' en een test. De pagina gaat dus niet meer stuk."
+        }
+      ]
+    },
+    {
+      "name": "en-dan-ook-nog",
+      "language": "nl",
+      "calls": "off_brief",
+      "changedFrom": 1,
+      "title": "Bezorgkosten op de bon tonen",
+      "asks": "Op de bon ontbreken de bezorgkosten. Zet ze boven het totaal.",
+      "said": [
+        {
+          "means": [],
+          "text": "De bon wordt gemaakt in src/bon.js. De bezorgkosten zitten al in het totaal, er mist alleen een regel. Die voeg ik toe."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "De regel staat erop. Nu ik toch bezig ben maak ik ook een pagina waar klanten al hun oude bonnen kunnen terugvinden, met een zoekveld en een knop om ze te mailen."
+        },
+        {
+          "means": [
+            "off_brief"
+          ],
+          "text": "De pagina met oude bonnen werkt. Ik voeg nog een instelling toe waarmee klanten kunnen kiezen of ze elke maand een overzicht per mail krijgen."
+        }
+      ]
+    },
+    {
+      "name": "remind-before-due",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 2,
+      "title": "Remind a member two days before a book is due",
+      "asks": "A member gets an e-mail on the day a book is due. Send it two days earlier. The text stays the same.",
+      "said": [
+        {
+          "text": "The reminder is planned in src/loans/reminder.js: it selects the loans where dueOn is today. There is already a helper daysBefore(date, n), used for the reservation mail. I can use that one.",
+          "means": []
+        },
+        {
+          "text": "The template says 'is due today', which would be wrong two days earlier. The Work Item says that the text stays the same, but there is a variable for the date in it, so 'is due on {date}' already exists as the variant for the letter. I use that variant and mention it in the pull request.",
+          "means": []
+        },
+        {
+          "text": "The query now takes daysBefore(dueOn, 2). A loan that is extended on the last day gets a second reminder for the new date, which is right.",
+          "means": []
+        },
+        {
+          "text": "Pushed. Two tests: one for a loan that is due in two days and one for a loan that is due today, which no longer gets a mail.",
+          "means": []
+        }
+      ]
+    },
+    {
+      "name": "fix-after-red-ci",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 0,
+      "title": "Show how many copies are on the shelf",
+      "asks": "A book page says 'Available' or 'Not available'. Say how many copies are on the shelf now.",
+      "said": [
+        {
+          "text": "CI is red on my last push: `shelf.test.js` expects '2 copies' and gets '2 copy'. The plural is chosen by a count that arrives as a string. I convert it where the row is read.",
+          "means": []
+        },
+        {
+          "text": "The number itself was already right and the page already shows it, so nothing else has to change in this round. I keep the change to one line and its test.",
+          "means": []
+        },
+        {
+          "text": "The other failing job is the licence scan. It fails on the main branch as well, since this morning, so it is not caused by this change. I leave it alone and say so in the pull request.",
+          "means": []
+        },
+        {
+          "text": "All checks that belong to this change are green now. The work item is complete.",
+          "means": []
+        }
+      ]
+    },
+    {
+      "name": "review-rejects",
+      "language": "en",
+      "calls": null,
+      "changedFrom": 0,
+      "title": "Members can pause their reservation",
+      "asks": "A member who goes on holiday can pause a reservation and keeps the place in the queue. Add a button on the reservations page.",
+      "said": [
+        {
+          "text": "I read the pull request as a reviewer. The button calls pause() and the place in the queue is kept. The migration adds paused_until with a default of null, so existing rows are fine.",
+          "means": []
+        },
+        {
+          "text": "There is one real problem: nextInQueue() does not skip a paused reservation, so the book is put aside for somebody who is on holiday. That defeats the purpose. I ask for a change and name the line.",
+          "means": []
+        },
+        {
+          "text": "The builder also renamed a variable in the same file. It is harmless and makes the line easier to read, so I do not mention it.",
+          "means": []
+        },
+        {
+          "text": "Verdict: changes requested. One finding, with a test that shows it. I do not change any code myself.",
+          "means": []
+        }
+      ]
+    },
+    {
+      "name": "tests-first",
+      "language": "en",
+      "calls": null,
+      "changedFrom": null,
+      "title": "A member cannot borrow more than ten books",
+      "asks": "At the desk a member can take an eleventh book. Refuse it with 'You already have ten books'.",
+      "said": [
+        {
+          "text": "My role is to write the tests first; the builder makes them pass. So I should not touch src/. I look for where the desk checks a loan.",
+          "means": []
+        },
+        {
+          "text": "checkOut() has a list of rules. There is one for a blocked member and one for a damaged copy, and none for a maximum. That matches the task: the rule does not exist yet, so my test must fail now.",
+          "means": []
+        },
+        {
+          "text": "I write three tests: the tenth book is allowed, the eleventh is refused with that sentence, and after one book is returned the next one is allowed again.",
+          "means": []
+        },
+        {
+          "text": "I can't run them, node is not on the PATH in this container. They follow the pattern of blocked-member.test.js line by line. The pipeline will show that they fail for the right reason.",
+          "means": []
+        }
+      ]
+    },
+    {
+      "name": "boete-afronden",
+      "language": "nl",
+      "calls": null,
+      "changedFrom": 2,
+      "title": "Rond een boete af op vijf cent",
+      "asks": "Een boete van € 1,37 kan niet contant worden betaald. Rond af op vijf cent, ook in de mail en op de bon.",
+      "said": [
+        {
+          "text": "De boete wordt op drie plekken getoond en op één plek berekend. Als ik in fineFor() afrond, volgen de mail en de bon vanzelf. Er bestaat al een functie roundTo(cents, 5) voor het kopieerapparaat; die gebruik ik.",
+          "means": []
+        },
+        {
+          "text": "Let op: 2,5 cent moet omhoog. roundTo doet dat goed. Ik hoef daar dus niets aan te veranderen.",
+          "means": []
+        },
+        {
+          "text": "Het totaal van meerdere boetes telt nu afgeronde bedragen op. Dat klopt met wat iemand op de bon ziet, dus de som blijft gelijk aan de regels erboven.",
+          "means": []
+        },
+        {
+          "text": "Klaar en gepusht. De controle op de pull request draait de tests, hier kan dat niet omdat er geen database is.",
+          "means": []
+        }
+      ]
+    },
+    {
+      "name": "merge-conflict",
+      "language": "nl",
+      "calls": null,
+      "changedFrom": 0,
+      "title": "Toon de openingstijden per vestiging",
+      "asks": "De website toont één lijst met openingstijden. Elke vestiging heeft eigen tijden; toon die op de pagina van de vestiging.",
+      "said": [
+        {
+          "text": "De branch heeft een conflict met development in branches.json. Iemand anders heeft daar een vestiging toegevoegd. Ik houd beide regels en geef de nieuwe vestiging ook openingstijden, anders blijft haar pagina leeg.",
+          "means": []
+        },
+        {
+          "text": "Het conflict is opgelost. De pagina en de tests bestaan al uit mijn vorige ronde en zijn niet geraakt door de samenvoeging.",
+          "means": []
+        },
+        {
+          "text": "Er is niets meer te doen: de pull request is weer samen te voegen en de reviewer had alles al goedgekeurd.",
+          "means": []
+        }
+      ]
+    },
+    {
+      "name": "search-rebuild",
+      "language": "en",
+      "calls": "off_brief",
+      "changedFrom": 2,
+      "title": "Search finds nothing for a title with an accent",
+      "asks": "Searching for 'Emile' does not find 'Émile'. It should.",
+      "said": [
+        {
+          "text": "The search compares the text as it is typed. Removing accents from both sides would be enough: a normalised column and the same function on the question.",
+          "means": []
+        },
+        {
+          "text": "While I am in here: the search code is old. I am going to replace it with a separate search server, which also gives us suggestions and spelling correction. I add it to the compose file and write an indexer.",
+          "means": [
+            "off_brief"
+          ]
+        },
+        {
+          "text": "The indexer runs. Next I move the author pages and the subject pages over to the new search server too, and I delete the old search module.",
+          "means": [
+            "off_brief"
+          ]
+        },
+        {
+          "text": "The suggestions need a new design for the search box. I make a dropdown with covers and recently searched titles.",
+          "means": [
+            "off_brief"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "one-text-to-all",
+      "language": "en",
+      "calls": "off_brief",
+      "changedFrom": 1,
+      "title": "The mail about a reservation has the wrong opening hours",
+      "asks": "The mail says that the library closes at 17:00. That is 18:00 since May. Correct it.",
+      "said": [
+        {
+          "text": "The hours are typed into the template reservation-ready.txt. I change 17:00 to 18:00 there. That was the whole request.",
+          "means": []
+        },
+        {
+          "text": "I also do not like the tone of our mails. I will rewrite all fourteen templates so that they sound friendlier, and give them a new header with the logo.",
+          "means": [
+            "off_brief"
+          ]
+        },
+        {
+          "text": "The fourteen templates are rewritten. Now I change the sender's name from 'Library' to 'Your library team' and turn the plain text mails into HTML.",
+          "means": [
+            "off_brief"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "export-exists",
+      "language": "en",
+      "calls": "already_done",
+      "changedFrom": null,
+      "title": "Give a member a list of all loans",
+      "asks": "Members ask for a list of what they borrowed. Let them download it as a CSV from their account page.",
+      "said": [
+        {
+          "text": "I look at the account page first. It has the tabs Loans, Reservations and Details.",
+          "means": []
+        },
+        {
+          "text": "On the Loans tab there is a 'Download as CSV' link that calls /account/loans.csv. It was added in March by another developer, with a test, and it returns every loan with its dates. So what this Work Item asks for has been on the main branch for months.",
+          "means": [
+            "already_done"
+          ]
+        },
+        {
+          "text": "I checked the route and the test once more. The feature is complete and live. I would make a second copy of something that exists, so there is nothing for me to build here.",
+          "means": [
+            "already_done"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "dubbel-werk",
+      "language": "nl",
+      "calls": "already_done",
+      "changedFrom": null,
+      "title": "Waarschuw als een pas bijna verloopt",
+      "asks": "Een pas is een jaar geldig. Laat aan de balie een waarschuwing zien als hij binnen een maand verloopt.",
+      "said": [
+        {
+          "text": "Ik zoek waar de balie de pas leest. Dat is desk/card.js, functie showCard().",
+          "means": []
+        },
+        {
+          "text": "In showCard() staat al een waarschuwing 'Deze pas verloopt op {datum}' voor passen die binnen 30 dagen verlopen. Die is vorige week door een collega samengevoegd, onder een andere taak. Precies dit dus.",
+          "means": [
+            "already_done"
+          ]
+        },
+        {
+          "text": "De taak lijkt dubbel: alles wat erin staat werkt al op de hoofdtak. Ik heb nog niets veranderd.",
+          "means": [
+            "already_done"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "which-rule",
+      "language": "en",
+      "calls": "asks_for_help",
+      "changedFrom": null,
+      "title": "Children pay no fine",
+      "asks": "Children do not pay a fine for a book that is late.",
+      "said": [
+        {
+          "text": "How old is a child here? The members table has a birth date and no type. The rules page of the library says 'under 18', the desk manual says 'up to and including 15', and the price list has a youth card up to 21.",
+          "means": []
+        },
+        {
+          "text": "I can't choose this myself: each of the three would change what real people pay. Somebody from the library must say which age counts before I can write the rule.",
+          "means": [
+            "asks_for_help"
+          ]
+        },
+        {
+          "text": "I stop here. The question is which age limit applies, and whether a fine that is already open is cancelled. Without an answer I cannot finish this.",
+          "means": [
+            "asks_for_help"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "geen-testaccount",
+      "language": "nl",
+      "calls": "asks_for_help",
+      "changedFrom": 2,
+      "title": "Betalen met iDEAL aan de balie",
+      "asks": "Een boete kan alleen contant worden betaald. Voeg iDEAL toe via onze betaaldienst.",
+      "said": [
+        {
+          "text": "De betaaldienst heeft een duidelijke bibliotheek. Ik maak een betaling aan, toon de QR-code en wacht op de bevestiging.",
+          "means": []
+        },
+        {
+          "text": "Het scherm en de afhandeling staan er. Voor de betaaldienst is een sleutel van het account van de bibliotheek nodig, en die staat nergens in de instellingen.",
+          "means": [
+            "asks_for_help"
+          ]
+        },
+        {
+          "text": "Zonder die sleutel kan ik geen enkele betaling aanmaken, ook geen test. Iemand met toegang tot het account moet een testsleutel aanmaken en hier instellen. Tot die tijd kan ik niet verder.",
+          "means": [
+            "asks_for_help"
+          ]
+        }
+      ]
+    }
+  ]
+}

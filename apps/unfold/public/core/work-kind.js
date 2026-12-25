@@ -27,19 +27,39 @@ const words = Object.freeze([
   ['tests', /\b(tests?|test job|coverage|ci job|pipeline)\b/i],
 ]);
 
+const deliveries = new Set(['pr_opened', 'pr_updated']);
+
+/**
+ * Whether an earlier Run of the Work Item delivered a change before this one started.
+ * @param {{ id?: string, startedAt?: string|null } | null} run
+ * @param {ReadonlyArray<{ id: string, outcome?: string|null, finishedAt?: string|null }>} runs
+ */
+export function deliveredBefore(run, runs) {
+  const started = Date.parse(run?.startedAt ?? '');
+  return runs.some(each => String(each.id) !== String(run?.id) && deliveries.has(each.outcome) && Date.parse(each.finishedAt ?? '') <= started);
+}
+
+function repairRule(run, runs) {
+  if (runs) return deliveredBefore(run, runs) ? 'an earlier Run delivered a change' : '';
+  return Number(run.round) > 1 ? `Round ${run.round} of a writing Role` : '';
+}
+
 /**
  * The Work Kind of one Run (RFC-0009) and where it came from, by rules alone: a reading Role is a Review, a writing Run
- * after the first Round is a Repair, a conventional prefix on the title (`docs:`, `fix(scope):`) names its kind, and
- * otherwise the first keyword family in the title does. Without a match a writing Run is a Feature by default; the
- * source says so, so a person sees it was not recognised.
+ * after an earlier Run delivered a change is a Repair, a conventional prefix on the title (`docs:`, `fix(scope):`)
+ * names its kind, and otherwise the first keyword family in the title does. Without a match a writing Run is a Feature
+ * by default; the source says so, so a person sees it was not recognised. Without the other Runs every writing Run after
+ * the first Round is a Repair, which is wrong for a Team that starts with another Role than the one that builds.
  * @param {{ title?: string, description?: string }} item The Work Item.
  * @param {{ writes?: boolean, round?: number, role?: string } | null} run The Run.
+ * @param {ReadonlyArray<{ id: string, outcome?: string|null, finishedAt?: string|null }> | null} [runs] Every Run of the Work Item, when known.
  * @returns {{ kind: string, family: string, label: string, source: 'role'|'round'|'prefix'|'title'|'default', rule: string }} `runWork` adds `decider` for a guess.
  */
-export function workKindOf(item, run) {
+export function workKindOf(item, run, runs = null) {
   const result = (key, source, rule) => { const meta = workKindMeta(key); return { kind: meta.key, family: meta.family, label: meta.label, source, rule }; };
   if (run && run.writes === false) return result('review', 'role', `a reading Role (${run.role || 'reader'})`);
-  if (run && run.writes !== false && Number(run.round) > 1) return result('repair', 'round', `Round ${run.round} of a writing Role`);
+  const repairs = run ? repairRule(run, runs) : '';
+  if (repairs) return result('repair', 'round', repairs);
   const title = String(item?.title ?? '').trim();
   const prefix = /^([a-z]+)(\([^)]*\))?!?:\s/i.exec(title);
   if (prefix && prefixes[prefix[1].toLowerCase()]) {

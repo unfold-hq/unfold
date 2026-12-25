@@ -30,8 +30,21 @@ test('one remark about other work is a passing thought, a second within ten minu
   assert.deepEqual(alertsOf({ checks: [hit(9, 'off_brief', { score: 2 }), hit(11, 'off_brief')] }), [], 'a remark the decider doubts does not count');
 });
 
+const reading = until => [plan(0.5), ...Array.from({ length: until }, (_, index) => call(index + 1, `docs/page-${index + 1}.md`, 'read'))];
+
 test('an agent that thinks the work exists already calls a person at once, before anything else', () => {
-  assert.deepEqual(problems(alertsOf({ checks: [hit(9, 'off_brief'), hit(11, 'off_brief'), hit(11.5, 'already_done')] })), ['already_done', 'off_brief']);
+  assert.deepEqual(problems(alertsOf({ entries: reading(4), minutes: 4.6, checks: [hit(3, 'off_brief'), hit(4, 'off_brief'), hit(4.5, 'already_done')] })), ['already_done', 'off_brief']);
+});
+
+test('once the agents of a Work Item changed something, "it is there and it works" is about its own work and calls nobody', () => {
+  const entries = [...reading(3), call(4, 'docs/retries.md')];
+  const said = minutes => ({ entries, minutes: 6, checks: [hit(minutes, 'already_done')] });
+  assert.deepEqual(problems(alertsOf(said(3.5))), ['already_done'], 'said before its first change, it still counts');
+  assert.deepEqual(alertsOf(said(5)), []);
+  assert.equal(runCourse({ item, run: run(), entries: inOrder(entries), checks: [hit(5, 'already_done')], now: at(6) }).share, 100, 'nor does it pull the course down');
+  const later = { entries: reading(4), minutes: 6, checks: [hit(3, 'already_done')], runs: [{ id: '6', outcome: 'pr_opened', finishedAt: iso(-5) }] };
+  assert.deepEqual(alertsOf(later), [], 'in a later round the work of the round before is its own too');
+  assert.deepEqual(problems(alertsOf({ entries, minutes: 6, checks: [hit(4.5, 'asks_for_help'), hit(5, 'asks_for_help')] })), ['asks_for_help'], 'every other check counts as before');
 });
 
 test('the same command five times calls a person only once it has gone on for three minutes', () => {

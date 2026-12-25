@@ -1,4 +1,4 @@
-import { workKindMeta, workKindOf, workKinds } from './work-kind.js';
+import { deliveredBefore, workKindMeta, workKindOf, workKinds } from './work-kind.js';
 
 /**
  * What each Work Kind is expected to look like (RFC-0009), until a Team has enough finished Runs to learn its own:
@@ -49,10 +49,15 @@ export const expectationKinds = Object.freeze(workKinds.map(entry => entry.key))
  * @param {object} tally From `activityTally`/`tallyCall`.
  * @param {Record<string, Record<string, unknown>> | null} [pinned] The Team's pinned expectations by Work Kind.
  * @param {{ kind: string|null, score: number } | null} [guess] The decider's Work Kind guess; used only when no rule recognised the work.
+ * @param {ReadonlyArray<{ id: string, outcome?: string|null, finishedAt?: string|null }> | null} [runs] Every Run of the Work Item, when known.
+ * @returns {{ kind: string, family: string, label: string, source: string, rule: string, expectations: object, tally: object, ownWorkFrom: number|null }}
+ *   `ownWorkFrom` is from when a change by this Work Item's own agents is there, in milliseconds: the start of this Run
+ *   when an earlier one delivered a change, else the first file this Run changed; null before that.
  */
-export function runWork(item, run, tally, pinned = null, guess = null) {
-  const ruled = workKindOf(item, run);
+export function runWork(item, run, tally, pinned = null, guess = null, runs = null) {
+  const ruled = workKindOf(item, run, runs);
   const meta = guess?.kind && ruled.source === 'default' ? workKindMeta(guess.kind) : null;
   const kind = meta ? { kind: meta.key, family: meta.family, label: meta.label, source: 'decider', rule: `the decider scored the title ${guess.score} of 3 as ${meta.label} work` } : ruled;
-  return { ...kind, expectations: expectationsFor(kind.kind, pinned?.[kind.kind] ?? null), tally };
+  const ownWorkFrom = runs && deliveredBefore(run, runs) ? Date.parse(run.startedAt) : tally.firstChangeAt;
+  return { ...kind, expectations: expectationsFor(kind.kind, pinned?.[kind.kind] ?? null), tally, ownWorkFrom };
 }

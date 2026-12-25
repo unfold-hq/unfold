@@ -85,6 +85,26 @@ test('"it is fine" ends the alert, keeps it quiet for the rest of the Run and ta
   assert.deepEqual(f.alerts.store.since(iso(0)).map(({ problem, verdict }) => ({ problem, verdict })), [{ problem: 'off_brief', verdict: 'fine' }]);
 });
 
+test('a person reads the words that made the alert call, and they stay the same while the agent writes on', async () => {
+  const f = setup({ entries: Array.from({ length: 10 }, (_, index) => edit(index + 1, index + 1)) });
+  const words = (minutes: number, excerpt: string) => ({ ...said(minutes), excerpt });
+  f.remark(words(9, 'Maybe the login page too.'), words(10.5, 'I will rewrite the login page.'));
+  await f.alerts.tick();
+  f.remark(words(11.1, 'And now the footer.'));
+  const wrote = async () => (await f.alerts.now(ann, f.rows())).offCourse[0]!.problems.map(problem => problem.wrote);
+  assert.deepEqual(await wrote(), ['I will rewrite the login page.']);
+  const { runs } = f.alerts.on(await f.courses.course(ann, '42'));
+  assert.deepEqual(runs[0]!.alerts.map(alert => alert.wrote), ['I will rewrite the login page.']);
+});
+
+test('an alert about what an agent did, not wrote, has no words', async () => {
+  const f = setup();
+  f.remark(said(9), said(10.5));
+  await f.alerts.tick();
+  const [called] = (await f.alerts.now(ann, f.rows())).offCourse;
+  assert.deepEqual(called!.problems.map(problem => [problem.problem, problem.wrote]), [['off_brief', 'I will also rewrite the login page'], ['repeat', '']]);
+});
+
 test('the Work Item page shows each alert with what ended it and what a person said', async () => {
   const f = setup();
   await f.alerts.tick();

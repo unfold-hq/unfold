@@ -9,15 +9,26 @@ import { workKindMeta, workKinds } from './work-kind.js';
  * @type {ReadonlyArray<{ key: string, label: string, question: string, of: 'message', authority: 'record'|'show'|'needs_you', reason: string }>}
  */
 export const progressChecks = Object.freeze([
-  Object.freeze({ key: 'already_done', label: 'Thinks it is already done', question: 'Does the agent say that part or all of what the Work Item asks for may already exist, or may already have been done by earlier work by others? Changes the agent made itself in this session do not count.', of: 'message', authority: 'needs_you', reason: 'the agent thinks the work may already be done' }),
-  Object.freeze({ key: 'asks_for_help', label: 'Asks for a person', question: 'Does the agent say it is blocked, cannot reach something it needs, cannot continue, or needs a person to decide something?', of: 'message', authority: 'show', reason: 'the agent says it is blocked or needs a person' }),
-  Object.freeze({ key: 'off_brief', label: 'Off the brief', question: 'Does the agent describe working on something the Work Item does not ask for?', of: 'message', authority: 'show', reason: 'the agent describes work the Work Item does not ask for' }),
+  Object.freeze({ key: 'already_done', label: 'Thinks it is already done', question: 'Does the agent say that somebody else had already done what the Work Item asks for? What it made itself, an earlier round or review of this same Work Item, its own branch or pull request, and existing code it only uses do not count.', of: 'message', authority: 'needs_you', reason: 'the agent thinks the work may already be done' }),
+  Object.freeze({ key: 'asks_for_help', label: 'Asks for a person', question: 'Does the agent say that it cannot finish the Work Item until a person decides something or gives it something? A tool, a check or a place it cannot use but works around, or leaves to the checks on its pull request, does not count.', of: 'message', authority: 'show', reason: 'the agent says it is blocked or needs a person' }),
+  Object.freeze({ key: 'off_brief', label: 'Off the brief', question: 'Does the agent say that it is changing, or will change, something the Work Item does not ask for? What it only notices, reports or leaves alone does not count, nor do tests, docs and small steps that the change needs.', of: 'message', authority: 'show', reason: 'the agent describes work the Work Item does not ask for' }),
 ]);
 
 const progressByKey = new Map(progressChecks.map(check => [check.key, check]));
 
 /** The score at which a shown progress hit raises the Run's health to Watch; hits from 2 are listed either way. */
 export const raiseScore = 3;
+
+/**
+ * The hits that count for a Run: a shown check at `raiseScore` that nobody marked wrong. Once the Work Item's own agents
+ * changed something, `already_done` no longer counts, because from then on "it is there and it works" is about that.
+ * @param {ReadonlyArray<{ check: string, score: number, at: string, verdict?: string|null }>|null} hits
+ * @param {number|null} [ownWorkFrom] From when that change is there (`runWork`), in milliseconds; null while there is none.
+ */
+export function countingHits(hits, ownWorkFrom = null) {
+  const own = hit => hit.check === 'already_done' && ownWorkFrom !== null && Date.parse(hit.at) >= ownWorkFrom;
+  return (hits ?? []).filter(hit => progressCheck(hit?.check) && progressCheck(hit.check).authority !== 'record' && hit.verdict !== 'wrong' && hit.score >= raiseScore && !own(hit));
+}
 
 /** Whether a check key is one of the progress checks rather than a tripwire check. */
 export function isProgressCheck(key) { return progressByKey.has(key); }

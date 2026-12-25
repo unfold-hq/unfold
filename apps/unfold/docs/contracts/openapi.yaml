@@ -7271,6 +7271,7 @@ paths:
                         trend: { type: string }
                         average: { type: [integer, 'null'] }
                         judgedSeconds: { type: integer }
+                        ownWorkFrom: { type: [string, 'null'] }
                         lowest: { type: [object, 'null'] }
                         lanes: { type: array, items: { type: object } }
                         points: { type: array, items: { type: object } }

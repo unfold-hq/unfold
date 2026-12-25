@@ -1881,6 +1881,25 @@ button.stream-bar:hover {
   margin: 0 0 var(--space-3);
 }
 
+.work-off-course > .callout {
+  flex-wrap: wrap;
+}
+
+.work-off-course .callout-content {
+  flex-basis: calc(100% - var(--icon-md) - var(--space-2-5));
+}
+
+.work-off-course .callout-icon ~ .callout-actions {
+  margin-inline-start: calc(var(--icon-md) + var(--space-2-5));
+}
+
+.callout-body > .work-off-course-wrote {
+  max-inline-size: 75ch;
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--border-width-strong) solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+
 .work-run-notice {
   display: flex;
   align-items: center;

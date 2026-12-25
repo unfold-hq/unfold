@@ -26,6 +26,15 @@ test('one row stands for one Run, and names its other problems', () => {
   assert.match(card, /Also: runs the same command again and again\./);
 });
 
+test('what the agent wrote stands with the alert it caused, on Now and at the top of the Work Item, and a measured one has no words', () => {
+  const read = { ...done, wrote: 'The <b>limit</b> is already there.' };
+  const quote = /It wrote: “The &lt;b&gt;limit&lt;\/b&gt; is already there\.”/;
+  assert.match(offCourseCard({ offCourse: [run({ problems: [read] })] }, { now }), quote);
+  assert.match(offCourseBox([{ runId: '7', alerts: [{ ...read, endedAt: null }] }], { workItemId: '42', now }), quote);
+  assert.doesNotMatch(offCourseCard({ offCourse: [run()] }, { now }), /It wrote/);
+  assert.doesNotMatch(offCourseCard({ offCourse: [run({ problems: [{ ...repeat, wrote: '' }] })] }, { now }), /It wrote/);
+});
+
 test('an answered alert leaves at once, and another problem of the same Run still shows', async () => {
   const sent = [];
   await answerAlerts(async (path, options) => { sent.push([path, options.method, JSON.parse(options.body)]); }, { workItemId: '42', runId: '7', problems: ['repeat'] });

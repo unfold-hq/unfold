@@ -118,12 +118,12 @@ const lanesOf = current => courseLanes.map(({ key, label }) => {
  */
 export function withMoments(course, convert) {
   const moved = (value, ...names) => ({ ...value, ...Object.fromEntries(names.filter(name => value[name] !== null).map(name => [name, convert(value[name])])) });
-  return { ...course, points: course.points.map(point => moved(point, 'at')), lowest: course.lowest && moved(course.lowest, 'at'), problems: course.problems.map(problem => moved(problem, 'from', 'to', 'peakAt')) };
+  return { ...moved(course, 'ownWorkFrom'), points: course.points.map(point => moved(point, 'at')), lowest: course.lowest && moved(course.lowest, 'at'), problems: course.problems.map(problem => moved(problem, 'from', 'to', 'peakAt')) };
 }
 
 /** A Run without a course: it never started, its transcript cannot be read, or its agent reports no steps. */
 export function noCourse(reason = '', running = false) {
-  return { running, share: null, health: 'unknown', trend: 'steady', average: null, judgedSeconds: 0, lowest: null, lanes: lanesOf(null), points: [], problems: [], checks: { judged: 0, fine: 0, missing: [] }, reason };
+  return { running, share: null, health: 'unknown', trend: 'steady', average: null, judgedSeconds: 0, ownWorkFrom: null, lowest: null, lanes: lanesOf(null), points: [], problems: [], checks: { judged: 0, fine: 0, missing: [] }, reason };
 }
 
 /**
@@ -134,12 +134,13 @@ export function noCourse(reason = '', running = false) {
  * the health is Not judged yet or nothing could be judged. The lane Moving forward is null while no signal of progress
  * could be judged. What a Run spent is known only for now, so Budget counts in the last
  * reading alone. The decider's hits and the AI judge's verdicts count from their own moment on.
- * @param {{ item: object, run: object, entries?: object[], now: number, transcriptState?: string, tripwires?: object[], checks?: object[], judgements?: object[], expectations?: object|null, kind?: object|null }} input
+ * `ownWorkFrom` is from when a change by this Work Item's own agents is there (`runWork`).
+ * @param {{ item: object, run: object, entries?: object[], now: number, transcriptState?: string, tripwires?: object[], checks?: object[], judgements?: object[], expectations?: object|null, kind?: object|null, runs?: object[] }} input
  *   `entries` is the whole transcript in seq order (any `transcriptState` but `loaded` has no course), `tripwires` its guard.js hits, `checks` the decider's hits on this
- *   Run, `judgements` its judge verdicts, `expectations` the Team's pinned ones and `kind` the decider's Work Kind guess.
- * @returns {{ running: boolean, share: number|null, health: string, trend: 'worse'|'easing'|'steady', average: number|null, judgedSeconds: number, lowest: { share: number, at: number, label: string, reason: string }|null, lanes: { key: string, label: string, share: number|null }[], points: { at: number, share: number|null, problem: string|null }[], problems: object[], checks: { judged: number, fine: number, missing: string[] }, reason: string }}
+ *   Run, `judgements` its judge verdicts, `expectations` the Team's pinned ones, `kind` the decider's Work Kind guess and `runs` every Run of the Work Item.
+ * @returns {{ running: boolean, share: number|null, health: string, trend: 'worse'|'easing'|'steady', average: number|null, judgedSeconds: number, ownWorkFrom: number|null, lowest: { share: number, at: number, label: string, reason: string }|null, lanes: { key: string, label: string, share: number|null }[], points: { at: number, share: number|null, problem: string|null }[], problems: object[], checks: { judged: number, fine: number, missing: string[] }, reason: string }}
  */
-export function runCourse({ item, run, entries = [], now, transcriptState = 'loaded', tripwires = [], checks = [], judgements = [], expectations = null, kind = null }) {
+export function runCourse({ item, run, entries = [], now, transcriptState = 'loaded', tripwires = [], checks = [], judgements = [], expectations = null, kind = null, runs = null }) {
   const start = time(run?.startedAt);
   if (start === null) return noCourse('It has not started');
   const running = run.state === 'running';
@@ -154,14 +155,17 @@ export function runCourse({ item, run, entries = [], now, transcriptState = 'loa
   const tail = transcriptTail();
   let read = 0;
   let last = null;
+  let ownWorkFrom = null;
   const readings = readingTimes({ start, end, entries: timed, limits, events: [...hits, ...scored, ...verdicts].map(each => each.at) }).map(at => {
     while (read < timed.length && (timed[read].at <= at || at === end)) { tailAdd(tail, timed[read].entry); read += 1; }
+    const work = runWork(item, run, tail.tally, expectations, kind, runs);
+    ownWorkFrom = work.ownWorkFrom;
     last = runHealth({
       run: { ...run, state: 'running', ...(at === end && running ? {} : { usage: null }) },
       entries: tailEntries(tail), now: at,
       tripwires: hits.filter(hit => hit.at <= at),
       checks: scored.filter(each => each.at <= at).map(each => each.hit),
-      work: runWork(item, run, tail.tally, expectations, kind),
+      work,
     });
     return reading(at, last, verdicts.findLast(verdict => verdict.at <= at) ?? null);
   });
@@ -175,6 +179,7 @@ export function runCourse({ item, run, entries = [], now, transcriptState = 'loa
   return {
     running, share: current.share, health: current.health, trend: current.share === null || before === null ? 'steady' : moved(100 - current.share, 100 - before),
     ...averageOf(readings),
+    ownWorkFrom,
     lowest: low && low.share < 100 ? { share: low.share, at: low.at, label: labelOf(low.problems[0].key), reason: low.problems[0].said } : null,
     lanes: lanesOf(current),
     points: readings.map(each => ({ at: each.at, share: each.share, problem: each.problems[0]?.key ?? null })),

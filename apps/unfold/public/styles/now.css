@@ -544,6 +544,10 @@
   color: var(--text);
 }
 
+.now-why.now-wrote {
+  max-inline-size: 75ch;
+}
+
 .now-why.now-question > svg.icon {
   width: var(--icon-sm);
   height: var(--icon-sm);

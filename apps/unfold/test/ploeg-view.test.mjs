@@ -5,6 +5,7 @@ import { activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSu
 import { accountParts } from '../public/core/writer-account.js';
 import { detailReason } from '../public/core/reasons.js';
 import { grafanaTeam, runExplorer } from '../public/core/observability.js';
+import { noCourse } from '../public/core/run-course.js';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 const space = '\u00a0';
@@ -955,6 +956,24 @@ test('Cancel shows only when Ploeg would stop something', () => {
   assert.doesNotMatch(detailMarkup(stoppedItem, unified()), /work-cancel/, 'the unified page offers no no-op Cancel on a stopped item either');
   assert.match(detailMarkup(open, unified()), /data-action="work-cancel" data-id="50"/);
   assert.doesNotMatch(detailMarkup(open, unified({ canCancel: false })), /work-cancel/, 'viewers get no Cancel button on the unified page');
+});
+
+test('an agent that goes off course stands above the task, with what fits its problem and the ways to act once', () => {
+  const working = detail();
+  Object.assign(working.item, { state: 'leased', latestShift: { ...working.shifts[0], closedAt: null } });
+  working.shifts[0].closedAt = null;
+  Object.assign(working.runs[1], { state: 'running', outcome: '', finishedAt: null, harness: 'acp' });
+  const page = (problem, extra = {}) => detailMarkup(working, model({ detailId: '50', userRole: 'operator', flags: { 'work.unified': true }, course: { data: { runs: [{ runId: '13', ...noCourse('', true), alerts: problem ? [{ problem, title: 'Thinks the work is already done', ask: 'Check it.', reason: '', wrote: 'It is on main already.', since: at, endedAt: null }] : [] }] } }, ...extra }));
+  const called = page('already_done');
+  assert.ok(called.indexOf('The agent thinks the work is already done') < called.indexOf('The task'));
+  assert.match(called, /It wrote: “It is on main already\.”/);
+  const box = markup => markup.slice(markup.indexOf('work-off-course'), markup.indexOf('The task'));
+  assert.match(box(called), /data-action="work-cancel"/, 'work that is done already is cancelled');
+  assert.doesNotMatch(box(page('repeat')), /data-action="work-cancel"/);
+  assert.doesNotMatch(box(page('already_done', { canCancel: false })), /data-action="work-cancel"/);
+  const controls = markup => markup.match(/data-action="work-take-control"/g)?.length ?? 0;
+  assert.deepEqual([controls(page(null)), controls(called)], [1, 1], 'Take control stands in the box or in its own panel, never in both');
+  assert.match(page('already_done', { takeOverResult: { error: 'Ploeg is away.' } }), /Ploeg is away\./, 'a refused Take control still says why');
 });
 
 test('work no tracker holds can be cancelled while it waits on a person', () => {
