@@ -68,6 +68,7 @@ export function liveSentence(model) {
   const cause = pending.find(run => run.cause)?.cause ?? '';
   if (!model.running && queued.length) {
     const pr = model.stage === 'pr' && model.pullRequest ? `Pull request${model.pullRequest.number ? ` #${model.pullRequest.number}` : ''} is open. ` : '';
+    if (model.behind) return { head: `Waiting for the ${model.behind.role}.`, sub: `${pr}${model.behind.sentence}`, tone: 'neutral' };
     return { head: 'Waiting for a worker.', sub: `${cause ? `${cause} ` : pr}${queued.join(' and ')} ${queued.length === 1 ? 'is' : 'are'} queued; Ploeg starts ${queued.length === 1 ? 'it' : 'them'} when a machine is free.`, tone: 'neutral' };
   }
   if (!model.running) return { head: 'Between Runs.', sub: 'Ploeg starts the next Run when a worker is free.', tone: 'neutral' };

@@ -1,5 +1,6 @@
 import { blockedSentence } from '../core/blockers.js';
 import { budgetSentence } from '../core/budget-wait.js';
+import { roleWaitOf, roleWaitSentence } from '../core/role-wait.js';
 import { waitsForForge } from '../core/connection-words.js';
 import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
@@ -337,6 +338,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     state: item.state,
     blocked: blockedSentence(item),
     unfunded: running ? '' : budgetSentence(item),
+    behind: running || !roleWaitOf(item) ? null : { role: roleWaitOf(item).role, sentence: roleWaitSentence(item) },
     waitsForForge: waitsForForge(detail),
     repo: item.target ? `${item.target.owner}/${item.target.repo}` : null,
     base: item.target?.baseBranch ?? null,

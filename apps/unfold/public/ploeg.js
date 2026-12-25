@@ -46,6 +46,7 @@ import { takeControlOffer, takeOverMarkup } from './core/take-over.js';
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
 import { lookFirstFiles, lookFirstPart } from './core/look-first.js';
 import { answeredAlerts, offCourseBox, strayingRuns } from './core/off-course.js';
+import { busyWith, roleWaitOf } from './core/role-wait.js';
 import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './core/slow-start.js';
 import { blockersOf } from './core/blockers.js';
 import { budgetAdvice, budgetSentence } from './core/budget-wait.js';
@@ -960,6 +961,8 @@ function blockerList(blockers) {
   return rows ? `<ul class="work-evidence-list">${rows}</ul>` : '';
 }
 
+const workItemLink = run => `<a href="#work/${escape(run.workItemId)}">${escape(run.title || `Work Item ${run.workItemId}`)}</a>`;
+
 function unfundedSentence(detail) {
   return blockersOf(detail.item).length || detail.runs.some(run => run.state === 'running') ? '' : budgetSentence(detail.item);
 }
@@ -999,12 +1002,13 @@ function statusBox(detail, model) {
     const alarming = Boolean(slow) || starts.count >= repeatedFailures;
     const settled = !waiting && !between && !alarming;
     const straying = strayingRuns(model.course?.data?.runs, answeredAlerts).length > 0;
+    const behind = waiting ? roleWaitOf(item) : null;
     const state = waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : between ? 'No Run works on this right now. Ploeg opens the next one by itself.' : `${workingAgents(detail)}${settled && !straying ? ' Nothing is needed from you now.' : ''}`;
     const lease = item.lease?.renewedAt ? `<p class="meta">The worker last checked in ${ui.timeAgo(item.lease.renewedAt)}.</p>` : '';
     const steps = [slow || (alarming ? '' : 'Nothing is needed now.'), 'This page refreshes itself while live updates are on.', model.canCancel ? 'Cancel the Work Item to stop its Runs.' : ''].filter(Boolean);
     const advice = settled ? '' : whatYouCanDo(`<p>${escape(steps.join(' '))}</p>`);
-    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${escape(state)}</p>${starts.note ? `<p>${escape(starts.note)}</p>` : ''}${lease}</div>${advice}${noteAction(item, { canWrite: Boolean(model.canWrite), correct: correctButton(detail, viewerOf(model), { size: 'md', busy: Boolean(model.writeBusy) }) })}`;
-    return ui.card({ id: 'work-decision', region: true, title: waiting ? 'Waiting for a worker' : between ? 'Between Runs' : 'Running now', icon: waiting || between ? 'clock' : 'activity', tone: alarming ? 'attention' : waiting || between ? '' : 'live', level: 3, body });
+    const body = `<div class="work-decision-part"><p class="work-decision-sentence">${behind ? `The Team’s ${escape(behind.role)} works on ${busyWith(behind, workItemLink)} first. Ploeg starts this by itself after that.` : escape(state)}</p>${starts.note ? `<p>${escape(starts.note)}</p>` : ''}${lease}</div>${advice}${noteAction(item, { canWrite: Boolean(model.canWrite), correct: correctButton(detail, viewerOf(model), { size: 'md', busy: Boolean(model.writeBusy) }) })}`;
+    return ui.card({ id: 'work-decision', region: true, title: behind ? `Waiting for the ${behind.role}` : waiting ? 'Waiting for a worker' : between ? 'Between Runs' : 'Running now', icon: waiting || between ? 'clock' : 'activity', tone: alarming ? 'attention' : waiting || between ? '' : 'live', level: 3, body });
   }
   if (item.state === 'queued' || item.state === 'ingested') {
     const blockers = blockersOf(item);
@@ -1652,6 +1656,8 @@ function statusHeadline(detail, reason, plan) {
   const forge = waitsForForge(detail);
   if (forge) return `Waiting for ${forge}`;
   const waiting = waitingRuns(detail);
+  const behind = waiting.length ? roleWaitOf(item) : null;
+  if (behind) return `Waiting for the ${behind.role}${waiting[0].round ? ` · Round ${waiting[0].round}` : ''}`;
   if (waiting.length) return `Waiting for a worker · ${waiting[0].role || 'Agent'}${waiting[0].round ? ` in Round ${waiting[0].round}` : ''}`;
   if (betweenRuns(detail)) return 'Between Runs';
   return state.heading || state.label;
