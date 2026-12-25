@@ -260,6 +260,7 @@
       {"entries": "not-started", "step": "start.intake.refuse"},
       {"entries": "stop", "step": "steer.stop.cancel"},
       {"entries": "report", "step": "upkeep.report.report-problem"},
+      {"entries": "reports", "step": "upkeep.report.answer-report"},
       {"entries": "live-code", "step": "decide.judge.evidence"},
       {"entries": "costs", "step": "money.see-costs.economics"},
       {"entries": "notify", "step": "follow.notice.choose-channel"},
