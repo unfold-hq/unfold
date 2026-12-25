@@ -53,7 +53,7 @@ test('the running Run’s health comes from runHealth over its raw entries, in t
   const running = model('running');
   assert.deepEqual([running.health.health, running.health.label, running.health.deciding], ['watch', 'Watch', 'first_change'], 'without limits the clock cannot judge it, but 17 minutes without a change is long for Tests work');
   assert.deepEqual(running.health.signals.filter(signal => !signal.judged).map(signal => signal.key).sort(), ['pace', 'quiet', 'time']);
-  assert.equal(running.health.reason, 'No file changed after 17 min; Tests work usually changes one by 15 min (default)');
+  assert.equal(running.health.reason, 'No file changed after 17 min; Tests work usually changes one by 15 min');
   assert.deepEqual([running.work.kind, running.work.source], ['tests', 'prefix']);
   assert.deepEqual([model('firstTry').health.health, model('firstTry').health.label, model('firstTry').health.glyph], ['on_track', 'On track', 'check']);
   assert.equal(model('stalled').health.health, 'watch', 'seven quiet minutes of a ten-minute idle stop');

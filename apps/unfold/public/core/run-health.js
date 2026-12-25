@@ -193,7 +193,7 @@ function tripwireSignal(entries, state, tripwires, allowedHosts, now) {
   return { ...signal('tripwire', tripwireHealth[worst.severity], `Tripwire${ago}: ${what}`), said: capital(what) };
 }
 
-const pinnedWord = (work, setting) => work.expectations.pinned?.includes(setting) ? 'set for this Team' : 'default';
+const pinnedWord = (work, setting) => work.expectations.pinned?.includes(setting) ? ' (set for this Team)' : '';
 
 const filesNamed = paths => { const names = [...new Set(paths.map(path => path.split('/').at(-1)))]; return names.length > 1 ? `${names[0]} and ${names.length - 1} more` : names[0]; };
 
@@ -223,8 +223,8 @@ function expectationSignals(work, now) {
     const waited = since(tally.firstAt);
     const word = pinnedWord(work, 'firstChangeMinutes');
     if (tally.firstChangeAt !== null) out.push(signal('first_change', 'on_track', `first change after ${minutes((tally.firstChangeAt - tally.firstAt) / 1000)} min`));
-    else if (waited >= 2 * limit) out.push(signal('first_change', 'off_track', `No file changed after ${minutes(waited)} min; ${label} work usually changes one by ${minutes(limit)} min (${word})`));
-    else if (waited >= limit) out.push(signal('first_change', 'watch', `No file changed after ${minutes(waited)} min; ${label} work usually changes one by ${minutes(limit)} min (${word})`, between(waited, limit, 2 * limit)));
+    else if (waited >= 2 * limit) out.push(signal('first_change', 'off_track', `No file changed after ${minutes(waited)} min; ${label} work usually changes one by ${minutes(limit)} min${word}`));
+    else if (waited >= limit) out.push(signal('first_change', 'watch', `No file changed after ${minutes(waited)} min; ${label} work usually changes one by ${minutes(limit)} min${word}`, between(waited, limit, 2 * limit)));
     else out.push(signal('first_change', 'on_track', `no change yet, expected by ${minutes(limit)} min`));
   }
   if (expect.readMinutes && tally.readingSince !== null) {
@@ -232,11 +232,11 @@ function expectationSignals(work, now) {
     const read = since(tally.readingSince);
     const word = pinnedWord(work, 'readMinutes');
     const missing = expect.changes ? 'without changing, testing or shipping' : 'without a verdict';
-    const said = `Reading for ${minutes(read)} min ${missing}; ${label} work usually moves on within ${minutes(limit)} min (${word})`;
+    const said = `Reading for ${minutes(read)} min ${missing}; ${label} work usually moves on within ${minutes(limit)} min${word}`;
     out.push(read >= 2 * limit ? signal('overstay', 'off_track', said) : read >= limit ? signal('overstay', 'watch', said, between(read, limit, 2 * limit)) : signal('overstay', 'on_track', `reading for ${minutes(read)} min`));
   } else if (expect.readMinutes) out.push(signal('overstay', 'on_track', `${activityWord(tally.last)} now`));
   if (expect.cycles) {
-    const said = `${tally.cycles} change-and-test rounds; ${label} work usually needs at most ${expect.cycles} (${pinnedWord(work, 'cycles')})`;
+    const said = `${tally.cycles} change-and-test rounds; ${label} work usually needs at most ${expect.cycles}${pinnedWord(work, 'cycles')}`;
     out.push(tally.cycles >= 2 * expect.cycles ? signal('churn', 'off_track', said) : tally.cycles > expect.cycles ? signal('churn', 'watch', said, between(tally.cycles, expect.cycles, 2 * expect.cycles)) : signal('churn', 'on_track', `${tally.cycles} change-and-test ${tally.cycles === 1 ? 'round' : 'rounds'}`));
   }
   return out;

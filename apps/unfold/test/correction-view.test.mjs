@@ -45,6 +45,10 @@ test('the page says how far a correction got until the attempt after it', () => 
   const sent = correction({ state: 'sent', settledAt: '2026-12-20T09:13:00.000Z', round: 1 });
   const passed = detail(sent, { shifts: [detail().shifts[0], next] });
   assert.match(correctionMarkup(passed, { viewer: me }), /You corrected the agent at .+ A fresh one went on at .+ from the same branch/);
+  assert.match(correctionMarkup(passed, { viewer: me }), /from the same branch, with:<\/p><blockquote/);
+  const shownWithTheTask = correctionMarkup({ ...passed, personNotes: [{ at: asked, by: 'ann', name: 'Ann', text: sent.note }] }, { viewer: me });
+  assert.match(shownWithTheTask, /from the same branch\. The words stand with the task\./);
+  assert.doesNotMatch(shownWithTheTask, /<blockquote/, 'the same words do not stand on the page twice');
   assert.equal(correctionMarkup(detail(sent, { shifts: [...passed.shifts, { ...next, id: 's3' }] }), { viewer: me }), '', 'a later attempt has its own story');
 });
 

@@ -127,6 +127,14 @@ test('a judgement is an Ask: admitted with a fixed question, the first configure
   assert.equal(view.judgeState, 'idle');
 });
 
+test('the judge holds the agent to what a person asked for later too', async () => {
+  const t = setup();
+  t.work.value.personNotes = async () => [{ at: started, by: 'ann', text: 'Leave the browser tests alone' }];
+  await t.service.health(operator, '190', '305');
+  await t.service.settled('305');
+  assert.match(t.net.requests[0].messages[1].content, /Acceptance: the CI job finishes in under 60 minutes\.\nWhat a person asked for since[^\n]*: Leave the browser tests alone\n<\/work_item>/);
+});
+
 test('a model Ploeg does not offer is never called: the Ask is finished unused and no paid model stands in', async () => {
   const t = setup({ models: ['claude-sonnet', 'gpt-5'] });
   await t.service.health(operator, '190', '305');
@@ -383,7 +391,7 @@ test('the server tallies every call\'s Activity once, past the tail it keeps, an
   const { service, clock, state } = setup({ entries: calls, flag: false, now: '2026-10-17T09:05:00Z' });
   const first = await service.health(operator, '190', '305');
   assert.deepEqual([first.work?.kind, first.work?.source, first.health, first.deciding], ['tests', 'prefix', 'off_track', 'first_change'], 'thirty minutes of reading is twice the 15 minutes Tests work gets to change a file');
-  assert.match(first.reason, /^No file changed after 30 min; Tests work usually changes one by 15 min \(default\)$/);
+  assert.match(first.reason, /^No file changed after 30 min; Tests work usually changes one by 15 min$/);
   state.entries = [...calls, entry(200, '09:05:30', { kind: 'tool_call', toolCallId: 'e1', toolKind: 'edit', title: 'Edit engine.ts', paths: ['/w/src/engine.ts'], status: 'completed' })];
   clock.now = Date.parse('2026-10-17T09:06:00Z');
   const second = await service.health(operator, '190', '305');

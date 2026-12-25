@@ -3,6 +3,7 @@ import type { PloegDetail, PloegRun } from '../ploeg.ts';
 import { PloegError } from '../ploeg.ts';
 import type { RunTranscript, TranscriptEntry } from '../run-transcript.ts';
 import type { Store } from '../store.ts';
+import { askedSince, taskNow, type PersonNote } from '../person-notes.ts';
 import { combineHealth, latestPlan, runHealth } from '../../public/core/run-health.js';
 import { guardSignals, transcriptCalls } from '../../public/core/guard.js';
 import { tailAdd, tailEntries, transcriptTail } from '../../public/core/transcript-tail.js';
@@ -16,6 +17,8 @@ import { judgeLimits, type JudgeState, type RunJudge, type RunJudgement } from '
 export interface RunHealthWorkItems {
   detail(user: User, id: string, fresh?: boolean): Promise<PloegDetail>;
   runTranscript(user: User, id: string, runId: string, after?: string, fresh?: boolean): Promise<RunTranscript>;
+  /** What people said after the task was written, so the judge holds the agent to that too. */
+  personNotes?(detail: PloegDetail): Promise<PersonNote[]>;
 }
 
 /** One signal's verdict, as `runHealth` computes it, with how far off course it is in percent; the Checks signal names the decider's check, and Checks and Tripwire also say what they saw without its age. */
@@ -174,7 +177,9 @@ export class RunHealthService {
     const started = run.startedAt ? Date.parse(run.startedAt) : NaN;
     const minutes = (at: number | null) => at === null || !Number.isFinite(started) ? null : Math.max(0, Math.round((at - started) / 60_000));
     const progress = { elapsedMinutes: minutes(now), limitMinutes: run.limits?.promptSeconds ? Math.round(run.limits.promptSeconds / 60) : null, calls: { ...tail.tally.calls }, firstChangeMinutes: minutes(tail.tally.firstChangeAt), cycles: tail.tally.cycles };
-    tail.judging = judge.judge({ user, workItemId: detail.item.id, runId: run.id, title: detail.item.title, description: detail.item.description, plan, progress, entries: tail.entries, signals: result })
+    const window = tail.entries;
+    tail.judging = this.taskText(detail)
+      .then(description => judge.judge({ user, workItemId: detail.item.id, runId: run.id, title: detail.item.title, description, plan, progress, entries: window, signals: result }))
       .then(outcome => {
         if (!outcome.admitted) tail.attempts = Math.max(0, (tail.attempts ?? 1) - 1);
         if (outcome.judgement) this.store.saveRunJudgement(outcome.judgement);
@@ -182,6 +187,10 @@ export class RunHealthService {
       })
       .finally(() => { tail.judging = null; });
     return 'judging';
+  }
+
+  private async taskText(detail: PloegDetail): Promise<string> {
+    return taskNow(detail.item.description, askedSince(await this.workItems.personNotes?.(detail) ?? [], detail.questions), judgeLimits.description);
   }
 
   /** Resolves once the judgement running for `runId`, if any, has finished. */

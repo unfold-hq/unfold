@@ -10,6 +10,7 @@ import type { CourseAlertView } from '../run-health/alerts.ts';
 import type { WorkCourse } from '../run-health/course.ts';
 import { problemFloor } from '../../public/core/run-course.js';
 import { watchLevel } from '../../public/core/run-health.js';
+import { askedSince, taskNow, type PersonNote } from '../person-notes.ts';
 import { deliveries } from '../../public/core/work-kind.js';
 import { lookFirst, type ChangedFile, type LaterMerge, type LookPoint, type PathRules, type RunRemark } from './look-first.ts';
 
@@ -21,6 +22,7 @@ export type WorkLookFirst = { workItemId: string; points: LinkedPoint[]; files: 
 export type AlertedCourse = Omit<WorkCourse, 'runs'> & { runs: (WorkCourse['runs'][number] & { alerts?: CourseAlertView[] })[] };
 export type LookFirstSource = {
   detail(user: User, id: string): Promise<PloegDetail>;
+  personNotes?(detail: PloegDetail): Promise<PersonNote[]>;
   workItemFacts(id: string, fresh?: boolean): Promise<WorkItemFacts>;
   course(user: User, id: string): Promise<AlertedCourse>;
   /** The delivery facts of a Team's Work Items with news since that moment, the newest first. */
@@ -53,15 +55,20 @@ function readBeforeTheRepair(runs: PloegDetail['runs'], pullRequest: FactsPullRe
 
 /** What a later writing Run settles: how the change was tested before it says nothing about the change as it is now. */
 const aboutTheLastPush = new Set(['failing_ship', 'order']);
+/** What a person settles who saw it, said what they want instead and got a change back. */
+const settledByWords = new Set(['bent_test', 'off_brief', 'judge']);
 
 /**
  * What the Runs did that a reviewer should know, oldest first, without what a person already said is fine and without
- * what no longer holds: tests that failed before a later push that passed, or before a later Run that wrote.
+ * what no longer holds: tests that failed before a later push that passed, or before a later Run that wrote, and what
+ * happened before a person's last words (`askedAt`) once a Run that started with those words delivered a change.
  */
-export function runRemarks(detail: Pick<PloegDetail, 'runs'>, course: Pick<AlertedCourse, 'runs'> | null): RunRemark[] {
+export function runRemarks(detail: Pick<PloegDetail, 'runs'>, course: Pick<AlertedCourse, 'runs'> | null, askedAt: string | null = null): RunRemark[] {
   const runs = new Map(detail.runs.map(run => [run.id, run]));
   const lastWriter = newestWriter(detail.runs);
-  const holds = (problem: { key: string; open: boolean }, runId: string) => !aboutTheLastPush.has(problem.key) || ((!lastWriter || runId === lastWriter.id) && (problem.open || problem.key === 'order'));
+  const answered = askedAt !== null && lastWriter !== null && deliveries.has(lastWriter.outcome ?? '') && Date.parse(lastWriter.startedAt!) > Date.parse(askedAt);
+  const settled = (problem: { key: string; peakAt: string }) => answered && settledByWords.has(problem.key) && Date.parse(problem.peakAt) < Date.parse(askedAt);
+  const holds = (problem: { key: string; open: boolean; peakAt: string }, runId: string) => !settled(problem) && (!aboutTheLastPush.has(problem.key) || ((!lastWriter || runId === lastWriter.id) && (problem.open || problem.key === 'order')));
   return (course?.runs ?? []).flatMap(flown => {
     const run = runs.get(flown.runId);
     const fine = new Set((flown.alerts ?? []).filter(alert => alert.verdict === 'fine').map(alert => alert.problem));
@@ -100,7 +107,9 @@ export class LookFirstService {
   async read(user: User, workItemId: string): Promise<WorkLookFirst> {
     const detail = await this.source.detail(user, workItemId);
     const demo = this.options.demo || detail.demo === true;
-    const task = `${detail.item.title}\n${detail.item.description ?? ''}`;
+    const notes = await this.source.personNotes?.(detail) ?? [];
+    const since = askedSince(notes, detail.questions);
+    const task = `${detail.item.title}\n${taskNow(detail.item.description ?? '', since)}`;
     if (demo) return { workItemId, points: linked(lookFirst({ task, files: [...sampleFiles], lines: 60, ci: 'success', remarks: [], rules: pathRules(undefined) }), null), files: sampleFiles.length, truncated: false, headSha: '', capturedAt: null, demo };
     const [facts, course] = await Promise.all([this.source.workItemFacts(workItemId), this.source.course(user, workItemId).catch(error => { this.missed('course', workItemId, error); return null; })]);
     const pullRequest = commentPullRequest(facts.pullRequests);
@@ -110,7 +119,7 @@ export class LookFirstService {
     const later = await this.later(detail, pullRequest);
     const rules = pathRules(pullRequest ? this.options.repositories?.[`${pullRequest.owner}/${pullRequest.repo}`.toLowerCase()] : undefined);
     return {
-      workItemId, points: linked(lookFirst({ task, files, lines, ci: old ? '' : pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course), rules, later }), pullRequest),
+      workItemId, points: linked(lookFirst({ task, files, lines, ci: old ? '' : pullRequest?.commitStatus?.state ?? '', remarks: runRemarks(detail, course, notes[0]?.at ?? null), rules, later }), pullRequest),
       files: files?.length ?? null, truncated: files !== null && pullRequest!.changedPaths!.truncated, headSha: pullRequest?.headSha ?? '', capturedAt: files ? pullRequest!.changedPaths!.capturedAt : null, demo,
     };
   }

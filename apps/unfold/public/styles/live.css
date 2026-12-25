@@ -645,6 +645,13 @@
 .lv-course-more[open] > summary { margin-bottom: var(--space-2); }
 .lv-course-more > summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-muted); }
 
+.lv-course-as-list { display: none; }
+
+@container lv-course (max-width: 34rem) {
+  .lv-course-as-flight { display: none; }
+  .lv-course-as-list { display: inline; }
+}
+
 @container lv-course (max-width: 40rem) {
   .lv-course-top { grid-template-columns: minmax(0, 1fr); }
   .lv-course-problem { grid-template-columns: 1.25rem minmax(0, 1fr); }

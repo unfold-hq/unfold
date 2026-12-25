@@ -54,20 +54,24 @@ function whyOf(problem) {
   return wrote ? `The agent wrote: <q data-private>${escape(wrote)}</q>` : escape(sentence(problem.reason));
 }
 
-function problemRow(problem, runs) {
+function runOf({ run }, runs, attempts) {
+  if (runs < 2) return '';
+  return `${attempts > 1 ? `Attempt ${run.attempt}, ` : ''}Run ${run.n} · ${run.role} · `;
+}
+
+function problemRow(problem, runs, attempts) {
   const { trend, open } = problem;
   const meta = healthMeta(problem.health);
   const off = open ? `${percent(problem.level)} off ${problem.run.state === 'running' ? 'now' : 'at the end'}${problem.peak > problem.level ? `, ${percent(problem.peak)} at worst` : ''}` : `${percent(problem.peak)} off at worst`;
-  const run = runs > 1 ? `Run ${problem.run.n} · ${problem.run.role} · ` : '';
   const times = problem.times > 1 ? `, ${problem.times} times` : '';
-  return `<li class="${cx('lv-course-problem', open ? 'is-open' : 'is-gone', `lv-tone-${open ? meta.tone : 'neutral'}`)}"><span class="lv-course-problem-mark" aria-hidden="true">${icon(open ? meta.glyph : 'check')}</span><span class="lv-course-problem-text"><strong class="lv-course-problem-name">${escape(problem.label)}</strong><span class="lv-course-problem-why">${whyOf(problem)}</span></span><span class="lv-course-problem-figures"><span class="lv-course-problem-head"><span class="lv-course-problem-off">${off}</span><span class="lv-course-problem-trend">${icon(trendGlyphs[trend])}${escape(trendWords[trend])}</span></span><span class="lv-course-problem-when">${escape(`${run}${whenOf(problem)}${times}`)}</span></span></li>`;
+  return `<li class="${cx('lv-course-problem', open ? 'is-open' : 'is-gone', `lv-tone-${open ? meta.tone : 'neutral'}`)}"><span class="lv-course-problem-mark" aria-hidden="true">${icon(open ? meta.glyph : 'check')}</span><span class="lv-course-problem-text"><strong class="lv-course-problem-name">${escape(problem.label)}</strong><span class="lv-course-problem-why">${whyOf(problem)}</span></span><span class="lv-course-problem-figures"><span class="lv-course-problem-head"><span class="lv-course-problem-off">${off}</span><span class="lv-course-problem-trend">${icon(trendGlyphs[trend])}${escape(trendWords[trend])}</span></span><span class="lv-course-problem-when">${escape(`${runOf(problem, runs, attempts)}${whenOf(problem)}${times}`)}</span></span></li>`;
 }
 
-function problemList(problems, runs) {
+function problemList(problems, runs, attempts) {
   if (!problems.length) return '';
   const shown = problems.slice(0, shownProblems);
   const rest = problems.slice(shownProblems);
-  return `<div class="lv-course-problems"><h3 class="lv-overline">Problems on the way</h3><ol class="lv-course-problem-list">${shown.map(problem => problemRow(problem, runs)).join('')}</ol>${rest.length ? `<details class="lv-course-more"><summary>${rest.length} more</summary><ol class="lv-course-problem-list">${rest.map(problem => problemRow(problem, runs)).join('')}</ol></details>` : ''}</div>`;
+  return `<div class="lv-course-problems"><h3 class="lv-overline">Problems on the way</h3><ol class="lv-course-problem-list">${shown.map(problem => problemRow(problem, runs, attempts)).join('')}</ol>${rest.length ? `<details class="lv-course-more"><summary>${rest.length} more</summary><ol class="lv-course-problem-list">${rest.map(problem => problemRow(problem, runs, attempts)).join('')}</ol></details>` : ''}</div>`;
 }
 
 /**
@@ -95,6 +99,9 @@ function currentHead(run) {
   };
 }
 
+const heightMeans = 'The height of the plane is its course: at the top nothing is wrong, at the red dotted line a check calls it off track.';
+const shareMeans = `The percentage on a Run is how low its course went: none when nothing was wrong, ${percent(0)} when a check called it off track.`;
+
 const onlyTheTask = 'This is about keeping to the task. Whether the change is right is for the review.';
 
 function landedHead(runs, overall, { toReview }) {
@@ -116,7 +123,8 @@ function landedHead(runs, overall, { toReview }) {
  * on the way with its share off course, its reason, its time and which way it moves. Once nothing runs it stays, as
  * the average over every Run with the lowest moment and the problems of all Runs, the worst first; while a pull request
  * is open it adds that the course says nothing about whether the change is right. The last line says
- * what the plane's height means and who reads the work against the task.
+ * what the plane's height means, or in a narrow container, where the flight is a list, what the percentage on a Run
+ * means, and who reads the work against the task.
  * @param {object} model A `liveModel` result with a `course`.
  * @param {{ id?: string }} [options]
  * @returns {string} '' without a course or before the first Run started.
@@ -129,6 +137,6 @@ export function coursePanel(model, { id = `lv-course-${model.id}` } = {}) {
   const mine = (current ? [current] : flown).flatMap(run => run.course.problems.map(problem => ({ ...problem, run })));
   const problems = current ? mine : mine.sort((a, b) => b.peak - a.peak || b.peakAt - a.peakAt);
   const missing = current ? current.course.checks.missing : [];
-  const foot = ['The height of the plane is its course: at the top nothing is wrong, at the red dotted line a check calls it off track.', watchers(model.course), missing.length ? `Not judged: ${missing.join('; ')}.` : ''].filter(Boolean).join(' ');
-  return `<section class="${cx('lv-course', `lv-tone-${head.tone}`)}" aria-labelledby="${escape(id)}"><div class="lv-course-top"><div class="lv-course-now"><h2 class="lv-overline" id="${escape(id)}">Course</h2><p class="lv-course-figure">${head.share === null ? '' : `<span class="lv-course-share">${percent(head.share)}</span> `}<span class="lv-course-word">${escape(head.word)}</span></p><p class="lv-course-note">${escape(head.note)}</p></div>${current ? `<ul class="lv-course-lanes">${current.course.lanes.map(laneRow).join('')}</ul>` : ''}</div>${problemList(problems, current ? 1 : flown.length)}<p class="lv-course-foot">${escape(foot)}</p></section>`;
+  const foot = [watchers(model.course), missing.length ? `Not judged: ${missing.join('; ')}.` : ''].filter(Boolean).join(' ');
+  return `<section class="${cx('lv-course', `lv-tone-${head.tone}`)}" aria-labelledby="${escape(id)}"><div class="lv-course-top"><div class="lv-course-now"><h2 class="lv-overline" id="${escape(id)}">Course</h2><p class="lv-course-figure">${head.share === null ? '' : `<span class="lv-course-share">${percent(head.share)}</span> `}<span class="lv-course-word">${escape(head.word)}</span></p><p class="lv-course-note">${escape(head.note)}</p></div>${current ? `<ul class="lv-course-lanes">${current.course.lanes.map(laneRow).join('')}</ul>` : ''}</div>${problemList(problems, current ? 1 : flown.length, model.attempts.length)}<p class="lv-course-foot"><span class="lv-course-as-flight">${heightMeans}</span><span class="lv-course-as-list">${shareMeans}</span> ${escape(foot)}</p></section>`;
 }

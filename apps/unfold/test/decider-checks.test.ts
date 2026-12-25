@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChatDecider, deciderPrompt, type Decider, type DeciderAnswer, type DeciderQuestion, type DeciderSubject } from '../src/decider/decider.ts';
-import { TripwireReader, messageExcerpt, messageText, readableMessage, type FollowedRun, type TripwireSource } from '../src/tripwire/reader.ts';
+import { TripwireReader, messageExcerpt, messageText, readableMessage, tripwireLimits, type FollowedRun, type TripwireSource } from '../src/tripwire/reader.ts';
 import type { RunTranscript, TranscriptEntry } from '../src/run-transcript.ts';
 import { Store } from '../src/store.ts';
 import { kindFromScores, kindQuestions, progressChecks } from '../public/core/checks.js';
@@ -36,8 +36,9 @@ function setup({ runs, entries, calls = false, messages = true, reply }: { runs:
     },
   };
   const decider = new Scripted(reply);
-  const reader = new TripwireReader(store, source, { decider, enabled: async () => calls, progress: async () => messages, demo: false, requestsPerMinute: 20, secrets: ['sk-secret'], now: () => new Date(at(30)) });
-  return { store, reader, decider, source };
+  const clock = { now: Date.parse(at(30)) };
+  const reader = new TripwireReader(store, source, { decider, enabled: async () => calls, progress: async () => messages, demo: false, requestsPerMinute: 20, secrets: ['sk-secret'], now: () => new Date(clock.now) });
+  return { store, reader, decider, source, clock };
 }
 
 const run381: FollowedRun = { id: '381', workItemId: '242', team: 'bronze', workItemTitle: 'unfold: carry the session failure detail to Ploeg and the work item page', role: 'builder', round: 1, writes: true };
@@ -98,6 +99,24 @@ test('a progress check compares with the task as its tracker words it, read once
   failing.source.followTask = async () => { throw new Error('Ploeg is away'); };
   await failing.reader.tick();
   assert.match(failing.decider.asked[0]!.text, /^Work Item: docs: x\nThe agent wrote: /);
+});
+
+test('a progress check reads what a person asked for since, and reads the task again after a minute because a person can ask for more', async () => {
+  const entries = { '381': [thought(1, 'I leave the empty line out of the invoice now, as the person asked.')] };
+  const { reader, decider, source, clock } = setup({ runs: [{ ...run381, workItemTitle: 'docs: show the VAT' }], entries, reply: () => ({}) });
+  const since: string[] = ['Leave the empty line out'];
+  source.followTask = async () => ({ title: 'docs: show the VAT', description: 'd'.repeat(900), since: [...since] });
+  await reader.tick();
+  assert.match(decider.asked[0]!.text, /^Work Item: docs: show the VAT\nWhat it asks for: d+\nWhat a person asked for since[^\n]*: Leave the empty line out\nThe agent wrote: I leave the empty line out/);
+  since.unshift('Use a real article name');
+  entries['381'].push(thought(2, 'Next I give the article in the test a name a customer would know.'));
+  await reader.tick();
+  assert.doesNotMatch(decider.asked[1]!.text, /real article name/);
+  clock.now += tripwireLimits.taskMs;
+  entries['381'].push(thought(3, 'The test uses the name of a real article now, and it passes again.'));
+  await reader.tick();
+  assert.match(decider.asked[2]!.text, /too: Use a real article name \/ Leave the empty line out\n/);
+  assert.ok(decider.asked[2]!.text.length <= tripwireLimits.text + tripwireLimits.since);
 });
 
 test('the chat decider names its subject in the instructions', async () => {

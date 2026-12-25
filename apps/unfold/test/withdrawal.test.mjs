@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runAccount, withdrawalWords } from '../public/core/withdrawal.js';
+import { runAccount, unpushedReason, withdrawalWords } from '../public/core/withdrawal.js';
 
 const event = (at, shiftId, reason, who = {}) => ({ at, action: 'work_item.withdrawn', actor: 'operator:unfold:u-1', detail: { shiftId, reason }, ...who });
 const run = (shiftId, reason, extra = {}) => ({ id: '9', shiftId, state: 'finished', outcome: null, startedAt: '2026-12-25T04:29:59Z', summary: `cancelled: work item withdrawn (${reason})`, ...extra });
@@ -32,4 +32,16 @@ test('every other account stays as it was written', () => {
   assert.equal(runAccount(run('5', '', { outcome: 'pr_opened', summary: 'cancelled the subscription mail (twice)' })), 'cancelled the subscription mail (twice)');
   assert.equal(runAccount(run('5', '', { summary: 'cancelled: the review was not needed' })), 'cancelled: the review was not needed');
   assert.equal(runAccount({ state: 'running' }), '');
+});
+
+test('a Run a person stopped says who stopped it and where its work is, never what git printed', () => {
+  const took = { at: '2026-12-25T06:23:05Z', action: 'operator.work_item.taken_over', actor: 'operator:unfold:u-1', actorName: 'Robin', detail: { shiftId: '7', round: 2 } };
+  const stopped = summary => run('7', '', { outcome: 'yielded', summary });
+  const refused = stopped('A person took over the Run; its work in progress could not be put on agent/T-1: git push to agent/T-1 was refused: To https://forge.example/o/r.git\n ! [rejected] 24bfd09 -> agent/T-1 (non-fast-forward)\nhint: Updates were rejected');
+  assert.equal(runAccount(refused, [took]), 'Robin stopped this agent. What it had not pushed yet could not be put on the branch.');
+  assert.match(unpushedReason(refused), /^git push to agent\/T-1 was refused: [\s\S]*hint: Updates were rejected$/, 'whoever looks into it still gets the reason');
+  const saved = stopped('A person took over the Run; its work in progress is on agent/T-1 at 8c229caf4bcd');
+  assert.deepEqual([runAccount(saved, [took]), unpushedReason(saved)], ['Robin stopped this agent. What it had made is on the branch.', '']);
+  assert.equal(runAccount(stopped('A person took over the Run before it changed anything'), [took]), 'Robin stopped this agent before it changed anything.');
+  assert.equal(runAccount(saved, [{ ...took, detail: { shiftId: '5' } }]), 'A person stopped this agent. What it had made is on the branch.', 'somebody who took over another attempt did not stop this one');
 });

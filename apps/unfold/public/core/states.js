@@ -85,7 +85,7 @@ export const runOutcomes = table({
   follow_up_created: ['Created follow-up work', 'neutral', 'plus', { short: 'Follow-up created' }],
   issue_updated: ['Updated the tracker item', 'neutral', 'tag', { short: 'Tracker updated' }],
   stuck: ['Stuck', 'attention', 'alert', { short: 'Stuck' }],
-  yielded: ['Stopped for a person', 'attention', 'pause-circle', { short: 'Taken over' }],
+  yielded: ['Stopped by a person', 'attention', 'pause-circle', { short: 'Taken over' }],
   failed: ['Failed', 'danger', 'x-circle', { short: 'Failed' }],
 });
 

@@ -132,6 +132,14 @@ test('the open pull request is read with the rules of its repository', async () 
   assert.match(points[0].paths[0].url ?? '', /^https:\/\/github\.com\/example\/shop\/pull\/5\/files#diff-[0-9a-f]{64}$/);
 });
 
+test('a place a person asked for later counts as asked for', async () => {
+  const facts = async () => ({ pullRequests: [pullRequest({ changedPaths: { headSha: 'abc', capturedAt: '2026-12-20T09:00:00Z', truncated: false, paths: [...modified('db/migrations/0042_dates.sql', tested)] } })] }) as unknown as WorkItemFacts;
+  const detail = async () => ({ item: { id: '42', team: 'bronze', title: 'Make the date readable', description: '' }, runs: [{ id: '7', role: 'implementer', round: 1 }], demo: false }) as unknown as PloegDetail;
+  const read = async (text: string) => (await new LookFirstService({ detail, workItemFacts: facts, factsSince: async () => [], course: async () => ({ runs: [] }) as unknown as AlertedCourse, personNotes: async () => [{ at: '2026-12-20T09:11:00.000Z', by: 'ann', text }] }, { demo: false }).read(ann, '42')).points.map(point => [point.kind, point.asked]);
+  assert.deepEqual(await read('Make it shorter'), [['database', false]]);
+  assert.deepEqual(await read('Give the date its own column in the database'), [['database', true]]);
+});
+
 test('every file a point names leads to its place in the changes, as each forge builds that address', () => {
   const path = 'apps/unfold/changes/health-fits-real-runs.md';
   const diffLink = ({ forge, url }: { forge: string; url: string }, file: string) => findDeliveryPublisher(forge)!.changedFileUrl(url, file);
@@ -237,6 +245,18 @@ test('how the last push was tested is about the newest Run that wrote, and a fad
   assert.deepEqual(told(flown('9', ['order', 45, false])), [['9', 'order']], 'a push fades from its first second');
   assert.deepEqual(told(flown('9', ['order', 25, false])), [], 'a commit alone is not a push');
   assert.deepEqual(told(flown('7', ['bent_test', 21, false])), [['7', 'bent_test']], 'the test it changed is still in the change');
+});
+
+test('what a person saw and asked to be different is settled once an agent delivered it', () => {
+  const problem = (key: string) => ({ key, peak: 100, peakAt: '2026-12-20T09:10:00Z', reason: key });
+  const course = { runs: [{ runId: '7', problems: ['bent_test', 'off_brief', 'judge', 'tripwire', 'out_of_role'].map(problem), alerts: [] }] } as unknown as AlertedCourse;
+  const told = (outcome: string | null, startedAt: string, askedAt: string | null) => runRemarks({ runs: [{ id: '7', role: 'builder', round: 1, writes: true, startedAt: '2026-12-20T09:00:00Z' }, { id: '9', role: 'builder', round: 2, writes: true, startedAt, outcome }] } as unknown as PloegDetail, course, askedAt).map(found => found.problem);
+  const all = ['bent_test', 'off_brief', 'judge', 'tripwire', 'out_of_role'];
+  assert.deepEqual(told('pr_updated', '2026-12-20T10:00:00Z', '2026-12-20T09:50:00Z'), ['tripwire', 'out_of_role'], 'what an agent should never do stays');
+  assert.deepEqual(told('pr_updated', '2026-12-20T10:00:00Z', null), all, 'agents that repair by themselves settle nothing for a person');
+  assert.deepEqual(told('stuck', '2026-12-20T10:00:00Z', '2026-12-20T09:50:00Z'), all, 'nothing came back yet');
+  assert.deepEqual(told('pr_updated', '2026-12-20T09:40:00Z', '2026-12-20T09:50:00Z'), all, 'it was already working when the person spoke');
+  assert.deepEqual(told('pr_updated', '2026-12-20T10:00:00Z', '2026-12-20T09:05:00Z'), all, 'the person spoke before it happened');
 });
 
 test('the demo answers from sample files and refuses another method', async t => {

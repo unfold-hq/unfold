@@ -155,6 +155,16 @@
     {
       "contract": "operator-api",
       "method": "GET",
+      "path": "/api/v1/operator/runs/{id}/briefing",
+      "response": "briefingResponse",
+      "reads": [
+        {"pointer": "/recorded", "types": ["boolean"], "required": true},
+        {"pointer": "/catchUps", "types": ["array"], "required": true}
+      ]
+    },
+    {
+      "contract": "operator-api",
+      "method": "GET",
       "path": "/api/v1/operator/events",
       "response": "eventsResponse",
       "reads": [

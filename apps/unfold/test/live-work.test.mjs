@@ -32,6 +32,16 @@ test('a brief in Dutch and a brief with bold headings list their acceptance cond
   assert.deepEqual(briefOf('We are done when it ships.\n- a list').conditions, [], 'a sentence is no heading');
 });
 
+test('a brief someone typed without a heading still lists what makes it done', () => {
+  const sentence = 'Customers need the VAT as a line of its own.\n\nDone when the invoice has a line "VAT 9%" with the right amount.';
+  assert.deepEqual(briefOf(sentence), { text: 'Customers need the VAT as a line of its own.', conditions: ['The invoice has a line "VAT 9%" with the right amount.'] });
+  assert.equal(briefOf('First.\n\n\n\nSecond.').text, 'First.\n\n\n\nSecond.', 'a brief without such a line is kept as it was written');
+  assert.deepEqual(briefOf('Klaar als: de klant het bedrag ziet.').conditions, ['De klant het bedrag ziet.']);
+  assert.deepEqual(briefOf('The export is slow.\n\nDone when:\n- it takes a second\n- the file is the same\n\nAsk Sam for the file.'), { text: 'The export is slow.\n\nAsk Sam for the file.', conditions: ['it takes a second', 'the file is the same'] }, 'the list ends where the text goes on');
+  assert.deepEqual(briefOf('Acceptance criteria:\n\n1. it ships\n2. it is tested\n   on staging').conditions, ['it ships', 'it is tested']);
+  assert.deepEqual(briefOf('Verification needs a colleague: ask Sam.').conditions, [], 'a line that goes on after its colon is no heading');
+});
+
 test('work someone started in Unfold says so instead of showing the identifier of its request', () => {
   const view = taskOf({ id: 14, provider: 'manual', externalId: 'unfold:unfold-start-f3ab78f5-2e54-4a8a-8b9e-d66839a65e68', url: '' });
   const html = workPage(view);
@@ -76,6 +86,11 @@ test('a long task folds to its first lines behind a button, a short one shows wh
   assert.match(open, /aria-expanded="true"[\s\S]*Show less/);
   assert.doesNotMatch(taskCard(taskOf({ descriptionMarkdown: 'Short.' })), /data-action="work-brief"/);
   assert.match(taskCard(taskOf({ descriptionMarkdown: '', description: '' })), /The task has no description/);
+  const note = text => ({ at: '2026-12-20T09:12:00Z', by: 'ann', name: 'Ann', text });
+  const input = workInputOf('running', { origin: 'tracker' });
+  const later = taskCard(workView({ ...input, detail: { ...input.detail, personNotes: [note('Leave the line out')] } }), { viewer: { id: 'ann' } });
+  assert.match(later, /Added later[\s\S]*Leave the line out[\s\S]*You · /, 'what a person asked for later stands with the task');
+  assert.match(taskCard(workView({ ...input, detail: { ...input.detail, personNotes: ['c', 'b', 'a'].map(note) } })), /aria-controls="[^"]*-text [^"]*-asked"/);
   assert.doesNotMatch(taskCard(taskOf({ url: 'javascript:alert(1)' })), /javascript:/);
 });
 
@@ -236,4 +251,18 @@ test('a Role whose last Run got stuck reads as asking for a person, never as not
   assert.match(stuck, /<li class="lv-role-seat is-stuck is-writer">[^]*<span class="lv-role-state">Asked for a person<\/span><\/li>/);
   assert.doesNotMatch(stuck, /answering/i, 'a stuck Run stopped and asked; it did not stop answering');
   assert.match(roleRoster({ id: '190', roles: [seat('machine')] }), /<span class="lv-role-state">Lost to a machine<\/span>/, 'an infrastructure fault keeps its own words');
+});
+
+test('a Run a person stopped is not said to have landed', () => {
+  const input = scenarios.running.input();
+  const stopped = input.detail.runs.find(run => run.state === 'running');
+  const runs = input.detail.runs.map(run => run === stopped ? { ...run, state: 'finished', outcome: 'yielded', finishedAt: new Date(input.now).toISOString(), summary: 'A person took over the Run before it changed anything' } : run);
+  const detail = { ...input.detail, runs };
+  const view = workView({ ...workInputOf('running'), detail, live: liveModel({ ...input, detail }) });
+  assert.equal(view.entries.find(entry => entry.kind === 'run' && String(entry.id) === String(stopped.id)).ending, 'taken');
+  const html = timeline(view);
+  assert.match(html, /Stopped by a person/);
+  assert.match(html, /stopped this agent before it changed anything\./);
+  assert.doesNotMatch(html, />Landed</);
+  assert.ok(flightLegs(view.live).some(leg => leg.kind === 'attempt' && leg.hops.some(hop => hop.end === 'taken')), 'the flight shows the same ending');
 });

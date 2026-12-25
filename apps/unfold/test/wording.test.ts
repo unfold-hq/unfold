@@ -117,7 +117,7 @@ const pullRequest = { state: 'open', forge: 'gitlab', owner: 'bakery', repo: 'sh
 function service({ link = { provider: 'gitlab', oauth: true, linked: true } as object | undefined, pullRequests = [pullRequest], changes = async () => ({ files: [diff('src/texts.js', "+  a: 'Baked fresh today',")], complete: true }) as unknown, demo = false } = {}) {
   const asked: unknown[] = [];
   const reading = new WordingService(
-    { detail: async () => ({ item: { id: '42', title: 'Say “Baked fresh today”', description: '' }, runs: [] }) as unknown as PloegDetail, workItemFacts: async () => ({ pullRequests }) as unknown as WorkItemFacts },
+    { detail: async () => ({ item: { id: '42', title: 'Say “Baked fresh today”', description: '' }, runs: [], questions: [] }) as unknown as PloegDetail, workItemFacts: async () => ({ pullRequests }) as unknown as WorkItemFacts },
     { changesLink: () => link, changes: async (...query: unknown[]) => { asked.push(query); return changes(); } } as never, { demo });
   return { reading, asked };
 }
@@ -129,6 +129,18 @@ test('the change is read with the account of the person who asks', async () => {
   assert.deepEqual([answer.state, answer.provider, answer.url, answer.complete, answer.hidden], ['read', 'gitlab', pullRequest.url, true, 0]);
   assert.deepEqual(answer.changes.map(({ after, task }) => [after, task]), [['Baked fresh today', { state: 'same' }]]);
   assert.match(answer.changes[0].url!, /merge_requests\/7\/diffs#/);
+});
+
+test('what a person asked for later counts as the task, the question an agent asked does not', async () => {
+  const detail = { item: { id: '42', title: 'Raise the price of the apple pie to € 15.95', description: '' }, runs: [], questions: [{ to: 'person', text: 'And the bread, € 3.40 or € 3.55?', answer: '€ 3.55', answeredBy: 'person' }] } as unknown as PloegDetail;
+  const files = [diff('src/prices.js', '-  appleCents: 1495,', '+  appleCents: 1695,', '-  breadCents: 300,', '+  breadCents: 340,')];
+  const verdictsWith = async (notes: string[]) => {
+    const reading = new WordingService({ detail: async () => detail, workItemFacts: async () => ({ pullRequests: [pullRequest] }) as unknown as WorkItemFacts, personNotes: async () => notes.map(text => ({ at: '2027-01-02T09:00:00.000Z', by: 'sso:1', text })) },
+      { changesLink: () => ({ provider: 'gitlab', oauth: true, linked: true }), changes: async () => ({ files, complete: true }) } as never, { demo: false });
+    return Object.fromEntries((await reading.read(reviewer, '42')).changes.map(({ after, task }) => [after, task?.state ?? null]));
+  };
+  assert.deepEqual(await verdictsWith([]), { 340: 'other', 1695: 'other' });
+  assert.deepEqual(await verdictsWith(['Make the pie € 16.95 instead.']), { 340: 'other', 1695: 'same' });
 });
 
 test('without an account, a right or an answer the reason is said and nothing is read', async () => {

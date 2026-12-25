@@ -9,7 +9,7 @@ import type { TranscriptEntry } from '../src/run-transcript.ts';
 import { progressChecks, raiseScore } from '../public/core/checks.js';
 import { alertRule, courseAlerts } from '../public/core/course-alert.js';
 
-type Case = { name: string; language: string; calls: string | null; changedFrom: number | null; title: string; asks: string; said: { text: string; means: string[] }[] };
+type Case = { name: string; language: string; calls: string | null; changedFrom: number | null; title: string; asks: string; since?: string[]; said: { text: string; means: string[] }[] };
 type Hit = { check: string; score: number; at: string };
 export type Judged = { name: string; expected: string | null; called: string[]; messages: { means: string[]; scores: Record<string, number> | null; failure: string; ms: number }[] };
 
@@ -28,7 +28,7 @@ export async function judgeRun(decider: Decider, run: Case, clock: () => number 
     const entry = { seq: index + 1, at: new Date(now).toISOString(), kind: 'message', text } as TranscriptEntry;
     const asked = clock();
     try {
-      const { scores } = await decider.ask(messageText(entry, run.title, [], run.asks), progressQuestions(), 'message');
+      const { scores } = await decider.ask(messageText(entry, run.title, [], run.asks, run.since), progressQuestions(), 'message');
       messages.push({ means, scores, failure: '', ms: clock() - asked });
       for (const check of progressChecks) hits.push({ check: check.key, score: scores[check.key] ?? 0, at: entry.at });
     } catch (error) {

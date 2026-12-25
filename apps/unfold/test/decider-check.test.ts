@@ -4,12 +4,13 @@ import { DeciderError, type Decider } from '../src/decider/decider.ts';
 import { progressChecks } from '../public/core/checks.js';
 import { alertRule } from '../public/core/course-alert.js';
 import { deciderCases, judgeRun, paced, summary } from '../scripts/decider-check.ts';
+import { askedSinceWords } from '../src/person-notes.ts';
 
 const cases = deciderCases();
 const wrong = cases.filter(run => run.calls).length;
 const fine = cases.length - wrong;
 const identity = { name: 'test', model: 'test' };
-const meaningOf = (text: string) => cases.flatMap(run => run.said).find(said => text.endsWith(said.text.slice(-200)))?.means ?? [];
+const meaningOf = (text: string) => cases.filter(run => Boolean(run.since) === text.includes(askedSinceWords)).flatMap(run => run.said).find(said => text.endsWith(said.text.slice(-200)))?.means ?? [];
 const scoring = (score: (key: string, text: string) => number): Decider => ({ identity, ask: async text => ({ decider: identity, scores: Object.fromEntries(progressChecks.map(({ key }) => [key, score(key, text)])) }) });
 const over = async (decider: Decider) => summary(await Promise.all(cases.map(run => judgeRun(decider, run))));
 
