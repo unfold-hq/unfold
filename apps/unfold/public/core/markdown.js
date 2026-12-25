@@ -86,7 +86,8 @@ function tableStart(line, next) {
 function tableHtml({ header, alignments }, rows) {
   const cell = (tag, text, index) => `<${tag}${alignments[index] ? ` class="md-align-${alignments[index]}"` : ''}${tag === 'th' ? ' scope="col"' : ''}>${inline(text)}</${tag}>`;
   const body = rows.map(row => `<tr>${alignments.map((_, index) => cell('td', row[index] ?? '', index)).join('')}</tr>`).join('');
-  return `<div class="md-table"><table><thead><tr>${header.map((text, index) => cell('th', text, index)).join('')}</tr></thead>${body ? `<tbody>${body}</tbody>` : ''}</table></div>`;
+  const head = header.some(text => text) ? `<thead><tr>${header.map((text, index) => cell('th', text, index)).join('')}</tr></thead>` : '';
+  return `<div class="md-table"><table>${head}${body ? `<tbody>${body}</tbody>` : ''}</table></div>`;
 }
 
 function blocks(lines, depth, outline) {
