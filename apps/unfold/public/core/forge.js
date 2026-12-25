@@ -140,8 +140,13 @@ function repositoriesCard(view) {
   return `<section class="card settings-card" aria-labelledby="forge-repositories-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="forge-repositories-title">Repositories</h2></div></header><ul class="connect-lists">${data.repositories.map(entry => repositoryRow(view, entry)).join('')}</ul></section>`;
 }
 
+function addressRefused(view) {
+  return callout({ tone: 'attention', title: `Repositories of this ${forges[view.kind].name} cannot be added here`, body: `<p>${escape(view.data.addressRefused)}</p><p>The person who installed Unfold can add its repositories in the configuration instead.</p>` });
+}
+
 function whatNext(view) {
   const { data } = view;
+  if (data.manage && data.addressRefused) return addressRefused(view);
   if (!data.manage || data.repositories.length || !connectionsOf(data).some(works)) return '';
   if (data.served.register === null) return callout({ tone: 'attention', title: 'Unfold could not check whether repositories can be added', body: '<p>Try again in a minute.</p>', actions: checkAgain });
   if (data.served.register === false) return callout({ tone: 'neutral', title: 'Repositories cannot be added from this screen yet', body: '<p>This installation runs a version that cannot do it. The person who installed Unfold can add them in its configuration.</p>' });
@@ -204,8 +209,8 @@ export function forgeMarkup(view) {
   const stop = blocked(view);
   if (stop) return stop;
   const connections = connectionsOf(data);
-  if (!connections.length) return `${aftermath(view)}${card('forge-connect-title', forge.connectTitle, forge.form(view))}`;
+  if (!connections.length) return `${aftermath(view)}${data.addressRefused ? addressRefused(view) : card('forge-connect-title', forge.connectTitle, forge.form(view))}`;
   const another = view.another ? `${card('forge-connect-title', forge.another, forge.form(view))}<div class="connect-actions">${button({ label: 'Cancel', action: 'forge-another' })}</div>` : '';
-  const more = !view.another && data.connections.length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
+  const more = !view.another && !data.addressRefused && data.connections.length ? `<div class="connect-account">${button({ id: 'forge-another', label: forge.another, icon: 'plus', size: 'sm', variant: 'ghost', action: 'forge-another' })}</div>` : '';
   return `${aftermath(view)}${connections.map(connection => brokenConnection(view, connection)).join('')}${whatNext(view)}${repositoriesCard(view)}${another}${connections.map(connection => accountLine(view, connection)).join('')}${more}`;
 }

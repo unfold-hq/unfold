@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { PloegError, PloegOperatorRefusal, type PloegConnections } from './ploeg.ts';
 import { compareReleases, optInRefusals, shownRefusal, type ChecklistLine, type OptInRefusal, type PloegSteps, type ShownRefusal, type StepId } from './onboarding.ts';
 import { lostAccounts, toolState, type ScreenTool } from './connected-tools.ts';
+import { forgeAddressRefusal } from './forge-address.ts';
 import type { PloegRegistration, PublicRepository } from './stored-repositories.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
 import type { User } from './types.ts';
@@ -212,6 +213,17 @@ export class ForgeConnections {
 
   constructor(options: ForgeOptions, forge: Forge) { this.options = options; this.forge = forge; this.now = options.now ?? (() => new Date()); }
 
+  /** Why Unfold can add no repository of this forge, by its address alone; null when it can. */
+  protected get addressRefused(): string | null {
+    const refusal = forgeAddressRefusal(this.forge.origin);
+    return refusal && `Unfold adds repositories only from a ${this.forge.name} ${refusal.needs}. ${refusal.found}.`;
+  }
+
+  /** Refuses, before anything is sent, what could only end in a repository Unfold cannot add. */
+  protected admitAddress(): void {
+    if (this.addressRefused) throw new PloegError(409, 'forge_address_refused', `${this.addressRefused} The person who installed Unfold can add its repositories in the configuration instead.`);
+  }
+
   protected refuse(user: User, step: StepId, error: unknown, words: Record<string, string>, fallback: { status: number; code: string }): never {
     if (!(error instanceof PloegOperatorRefusal)) throw error;
     if (optIn.has(error.code)) {
@@ -287,6 +299,7 @@ export class ForgeConnections {
   async granted(user: User, connection: string): Promise<{ connection: string; repositories: GrantedRepository[] }> {
     if (!this.options.steps.manages(user)) throw new PloegError(403, 'forbidden', 'Only an administrator connects accounts and adds repositories and Lists.');
     if (!connectionId.test(connection)) throw new PloegError(400, 'invalid_input', `Name a ${this.forge.name} connection Ploeg holds.`);
+    this.admitAddress();
     let listed: Record<string, unknown>[];
     try { listed = await this.pages(user, `forge-connections/${encodeURIComponent(connection)}/repositories`, 'repositories', 1000); }
     catch (error) { return this.refuse(user, this.forge.register, error, this.forge.targetWords, { status: 422, code: 'target_refused' }); }
@@ -312,6 +325,7 @@ export class ForgeConnections {
     const branch = data.branch === undefined || data.branch === '' ? undefined : typeof data.branch === 'string' && branchPattern.test(data.branch) ? data.branch : null;
     if (!connection || !repository || branch === null) throw new PloegError(400, 'invalid_input', `Send {connection, repository: "${this.forge.repositoryHint}", key}, and branch only to name a base branch other than the default.`);
     if (!keyPattern.test(key)) throw new PloegError(400, 'invalid_input', 'Name the repository’s key yourself, in lower case: letters, digits and . _ : - only, such as acme-shop. Tasks pick it with the label repo/<key>.');
+    this.admitAddress();
     if (!dryRun && !await this.options.stored()) throw new PloegError(404, 'repositories_off', 'Adding repositories from the screen is off: turn on the repositories.stored flag.');
     await this.options.steps.admit(user, this.forge.register);
     this.options.repositories.admitRegistration(user, `${this.forge.origin}/${repository}`);

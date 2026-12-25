@@ -218,7 +218,7 @@
           "maxLength": 2048,
           "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$",
           "x-expected": "an https:// address without a path, such as https://gitlab.com",
-          "description": "Address of the GitLab that can be connected."
+          "description": "Address of the GitLab that can be connected: on the standard HTTPS port and a public host name, because Unfold adds repositories from no other."
         },
         "clickup": { "type": "boolean", "default": false, "description": "Whether ClickUp can be connected as the tracker." },
         "forgejo": { "not": {}, "description": "Unfold cannot connect Forgejo on the screen yet. Configure it in your own Helm values, under ploeg.executor.forgejo." }
