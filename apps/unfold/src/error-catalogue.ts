@@ -415,6 +415,7 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['start_permission_outside', [409], 'The start is for another repository or Team than the person allowed without asking.', 'Start it with a confirmation, or allow it on the project\'s page.'],
     ['start_permission_used_up', [409], 'AI clients started as many jobs today as the person allows in that project without asking.', 'Call the tool again to be asked to confirm, or wait until 00:00 UTC.'],
     ['start_permission_not_found', [404], 'The permission was ended, or it ran out.', 'Reload the project.'],
+    ['prepared_start_not_found', [404], 'The start an AI client prepared was put away, or it waited longer than a week.', 'Ask the AI client for the work again.'],
     ['project_file_empty', [400], 'The file holds nothing.', 'Choose a file with content.'],
     ['project_file_too_large', [413], 'The file is larger than one project file may be.', 'Shorten it, or keep it in the repository and name its path in the brief.'],
     ['project_files_full', [409, 413], 'The project holds as many files, or as much together, as Unfold keeps on one project.', 'Remove a file from the project first.'],

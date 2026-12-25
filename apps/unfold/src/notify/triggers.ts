@@ -38,7 +38,7 @@ export function isTrigger(value: unknown): value is TriggerId { return typeof va
  * may offer an action on, a report that waits for an administrator, all of those that wait too long, or news about the
  * person's own report.
  */
-export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: string } | { kind: 'report'; id: string } | { kind: 'late-reports' } | { kind: 'own-report'; id: string; news: string };
+export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: string } | { kind: 'report'; id: string } | { kind: 'late-reports' } | { kind: 'own-report'; id: string; news: string } | { kind: 'prepared-start'; id: string };
 /**
  * What a channel sends: a headline, one line of body, where a click goes, a tag that collapses repeats of the same
  * notice, and optionally what it is about, for a channel that offers an action on it. `route` is the workbench hash

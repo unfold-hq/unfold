@@ -30,7 +30,7 @@ const id = '[^/]+';
 export const recordedRoutes = Object.freeze([
   '/api/bootstrap', '/api/health', '/api/changelog', '/api/status', '/api/links', '/api/models', '/api/auth/methods', '/api/me/card-identity',
   '/api/binder', '/api/packs', '/api/packs/odds', `/api/packs/${id}`, '/api/season', `/api/cards/${id}/seen`,
-  '/api/client-projects', '/api/client-projects/options', '/api/client-projects/unfinished', `/api/client-projects/${id}`, `/api/client-projects/${id}/links`, '/api/ploeg/start-options', '/api/now/snoozes',
+  '/api/client-projects', '/api/client-projects/options', '/api/client-projects/unfinished', `/api/client-projects/${id}`, `/api/client-projects/${id}/links`, '/api/ploeg/start-options', '/api/prepared-starts', '/api/now/snoozes',
   '/api/card-themes', `/api/card-themes/${id}`, `/api/card-themes/${id}/versions`, `/api/card-themes/${id}/versions/${id}`,
   '/api/task-sources', `/api/task-sources/${id}/tasks`, `/api/task-sources/${id}/tasks/${id}`,
   '/api/ploeg', '/api/ploeg/teams', '/api/ploeg/summary', '/api/ploeg/economics', '/api/ploeg/course-alerts', '/api/ploeg/deliveries', '/api/ploeg/runs', '/api/ploeg/events', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks',

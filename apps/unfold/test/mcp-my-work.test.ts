@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { HandOff } from '../src/handoffs.ts';
 import { createMcpServer } from '../src/mcp.ts';
+import type { ShownPreparedStart } from '../src/prepared-starts.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 
 type Json = Record<string, any>;
@@ -11,11 +12,16 @@ const item = (id: string, state: string, fields: Json = {}) => ({ ...ploegDemo.i
 const started = (id: string, state: string, project: typeof checkout | null = checkout, fields: Json = {}): HandOff => ({ id: Number(id), at: `2026-12-25T10:00:${id.slice(-2)}Z`, channel: 'mcp:Claude 1.0', team: 'delivery', origin: { kind: 'started', project }, workItem: item(id, state, fields), note: '' });
 const waiting: HandOff = { id: 1, at: '2026-12-25T09:00:00Z', channel: 'browser', team: 'delivery', origin: { kind: 'task', sourceId: 'board', sourceName: 'Board', taskId: '17' }, workItem: null, note: 'Ploeg has not listed a Work Item for this hand-off yet.' };
 
-function served(handoffs: HandOff[], demo = false) {
+const prepared = (id: string, project: typeof checkout | null = checkout): ShownPreparedStart => ({ id, title: 'Round half up', brief: 'Make totals round half up.', project, target: 'order-service', repository: 'example/order-service', team: 'delivery', agent: null, channel: 'mcp:claude-code 2.1.296', preparedAt: '2026-12-25T10:04:00Z', workItemId: '' });
+
+function served(handoffs: HandOff[], demo = false, starts: ShownPreparedStart[] | null = []) {
   const asked: string[] = [];
   const fetcher = (async (input: string | URL) => {
-    asked.push(String(input).slice(base.length));
-    return new Response(JSON.stringify({ handoffs, demo, fetchedAt: '2026-12-25T10:05:00Z' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const path = String(input).slice(base.length);
+    const send = (status: number, body: object) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    if (path === '/api/prepared-starts') return starts ? send(200, { starts }) : send(404, { error: { code: 'not_found', message: 'No such address.' } });
+    asked.push(path);
+    return send(200, { handoffs, demo, fetchedAt: '2026-12-25T10:05:00Z' });
   }) as typeof fetch;
   const server = createMcpServer({ url: base, fetch: fetcher, principal: 'op-1', role: 'viewer' });
   const myWork = async (args: Json = {}) => (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'unfold_my_work', arguments: args } }) as Json).result.structuredContent as Json;
@@ -27,11 +33,11 @@ test('one call says how everything a person handed over is going, what needs the
   const answer = await myWork();
   assert.deepEqual(asked, ['/api/handoffs?limit=20']);
   assert.deepEqual(answer.work.map((entry: Json) => [entry.standing, entry.workItem?.id ?? null, entry.app, entry.project, entry.task]), [
-    ['needs_you', '109', 'Claude 1.0', checkout, null],
-    ['ready_for_review', '110', 'Claude 1.0', checkout, null],
-    ['in_progress', '112', 'Claude 1.0', checkout, null],
+    ['needs_you', '109', 'Claude', checkout, null],
+    ['ready_for_review', '110', 'Claude', checkout, null],
+    ['in_progress', '112', 'Claude', checkout, null],
     ['not_picked_up', null, 'the browser', null, 'board/17'],
-    ['finished', '111', 'Claude 1.0', checkout, null],
+    ['finished', '111', 'Claude', checkout, null],
   ]);
   assert.match(answer.summary, /^5 handed over: 1 needs you, 1 has a pull request ready for review, 1 is queued or being worked on, 1 is not picked up yet, 1 is finished\. Work Item 109: \S/);
   assert.doesNotMatch(answer.summary, /Work 109/, 'a title is text of someone else, so it stays out of the summary');
@@ -56,4 +62,14 @@ test('the revision stays the same until something changed, and the demo says it 
   assert.notEqual((await served([started('112', 'awaiting_review')]).myWork()).revision, first.revision);
   assert.match((await served([started('112', 'active')], true).myWork()).summary, /illustrative demo/);
   assert.equal((await served([]).myWork()).summary, 'You handed nothing over yet.');
+});
+
+test('what an AI client prepared is listed with the link where the person starts it, also for a project alone', async () => {
+  const starts = [prepared('ps-00000000000a'), prepared('ps-00000000000b', null)];
+  const links = starts.map(start => `${base}/#start/${start.id}`);
+  const all = await served([], false, starts).myWork();
+  assert.equal(all.summary, `You handed nothing over yet. 2 starts wait for the person to press Start work: ${links.join(' ')}`);
+  assert.deepEqual(all.waitsForYes[0], { link: links[0], preparedAt: '2026-12-25T10:04:00Z', app: 'Claude Code', team: 'delivery', repository: 'example/order-service', project: checkout, untrusted: { title: 'Round half up' } });
+  assert.equal((await served([], false, starts).myWork({ project: 'Checkout' })).summary, `You handed nothing over in Checkout yet. One start waits for the person to press Start work: ${links[0]}`);
+  assert.deepEqual((await served([started('112', 'active')], false, null).myWork()).waitsForYes, [], 'an Unfold from before prepared starts still answers');
 });

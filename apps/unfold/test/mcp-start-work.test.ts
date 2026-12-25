@@ -77,21 +77,24 @@ test('a started-work task id opens only for the person it was made for, and neve
   assert.equal(openStartedId(ring, 7, 'op-1'), undefined);
 });
 
-function served(options: StartOptions, refuse?: { status: number; code: string; message: string }) {
+function served(options: StartOptions, refuse?: { status: number; code: string; message: string }, { elicits = true, started = '' } = {}) {
+  const left: Json[] = [];
   const posted: { body: Json; confirmation: string | undefined }[] = [];
   const send = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
   const fetcher = (async (input: string | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input));
     if (pathname === '/api/ploeg/start-options') return send(200, options);
+    if (pathname === '/api/prepared-starts') { left.push(JSON.parse(String(init!.body))); return send(201, { start: { id: 'ps-00000000000a', workItemId: started } }); }
+    if (pathname === '/api/bootstrap') return send(200, { mode: 'live', user: { role: 'operator' } });
     if (pathname !== '/api/ploeg/work-items' || init?.method !== 'POST') return send(404, { error: { code: 'not_found', message: 'No such thing.' } });
     if (refuse) return send(refuse.status, { error: { code: refuse.code, message: refuse.message } });
     posted.push({ body: JSON.parse(String(init.body)), confirmation: (init.headers as Record<string, string>)['x-unfold-confirmation'] });
     return send(201, { workItem: { id: '109', team: 'delivery', state: 'queued', shiftId: null, budgetUsd: 3, poolUsd: null, created: true, replayed: false }, projectFiles: { stored: [], failed: [{ name: 'terms.md', message: 'Ploeg did not store the file.' }] } });
   }) as typeof fetch;
   const server = createMcpServer({ url: base, fetch: fetcher, principal: 'op-1', role: 'operator' });
-  const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'Claude', version: '1.0' }, 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } };
+  const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'Claude', version: '1.0' }, 'io.modelcontextprotocol/clientCapabilities': elicits ? { elicitation: { form: {} } } : {} };
   const call = async (name: string, args: Json, extra: Json = {}) => (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, _meta, ...extra } }))!.result as Json;
-  return { posted, call };
+  return { posted, left, call };
 }
 
 const accept = (requestState: string) => ({ inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } }, requestState });
@@ -165,4 +168,26 @@ test('unfold_projects lists where work can start, or says why it cannot', async 
   assert.deepEqual([listed.repositories, listed.projects.map((entry: Json) => entry.name)], [['example/order-service', 'example/checkout'], ['Checkout', 'Shop']]);
   const message = 'Ploeg has no ready repository to start work in. Connections shows what each one still needs.';
   assert.equal((await served(offered({ message, targets: [], projects: [] })).call('unfold_projects', {})).structuredContent.summary, message);
+});
+
+test('where nobody can confirm, the start waits in Unfold for the person and the client gets its link', async () => {
+  const { posted, left, call } = served(choosing(), undefined, { elicits: false });
+  const { structuredContent: answer, isError } = await call('unfold_start_work', { ...work, agent: 'Claude Code' });
+  assert.equal(isError, undefined, 'the client did nothing wrong');
+  assert.equal(answer.summary, `Nothing started yet. "Round half up" is ready in Unfold and waits for the person: ${base}/#start/ps-00000000000a Give them this link. They see what starts and what it may cost, and press Start work; unfold_my_work then shows it. To let AI clients start work in Checkout without this step, choose Start without asking on ${base}/#projects/cp-00000000000a`);
+  assert.deepEqual([answer.done, answer.link, answer.result.preparedStartId, answer.result.workItemId], [false, `${base}/#start/ps-00000000000a`, 'ps-00000000000a', null]);
+  assert.deepEqual(left, [{ title: work.title, brief: work.brief, team: 'delivery', target: 'order-service', agent: 'claude-code', project: 'cp-00000000000a' }]);
+  assert.equal(posted.length, 0);
+  const again = (await served(offered(), undefined, { elicits: false, started: '109' }).call('unfold_start_work', work)).structuredContent;
+  assert.deepEqual([again.done, again.link, again.summary], [true, `${base}/#work/109`, '"Round half up" was already started today from the same words: Work Item 109. Unfold does not call back here: see how it is going with unfold_my_work.']);
+  assert.match((await served(offered(), undefined, { elicits: false }).call('unfold_start_work', { ...work, project: 'Payments' })).content[0].text, /^There is no project Payments/, 'what cannot start is not left for the person');
+});
+
+test('a question that closed without an answer leaves the start ready, and a no leaves nothing', async () => {
+  const { posted, left, call } = served(offered());
+  const answered = async (action: string) => call('unfold_start_work', work, { inputResponses: { confirm_action: { action } }, requestState: (await call('unfold_start_work', work)).requestState });
+  assert.equal((await answered('decline')).structuredContent.summary, 'Not done: you did not confirm. Nothing was changed.');
+  assert.equal(left.length, 0);
+  assert.match((await answered('cancel')).structuredContent.summary, /^Nothing started yet\. "Round half up" is ready in Unfold/);
+  assert.deepEqual([left.length, posted.length], [1, 0]);
 });
