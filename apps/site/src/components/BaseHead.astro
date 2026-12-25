@@ -3,22 +3,31 @@ import brandCss from '../styles/brand.css?raw';
 import { SITE_INDEXABLE, SITE_NAME, SITE_URL } from '../config/site.ts';
 import { OG_LOCALES, LOCALES, type Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
-import { absoluteUrl, alternatesFor, routePath, type RouteKey } from '../i18n/routes.ts';
+import { absoluteUrl, alternatesFor, routePath, type PageKey } from '../i18n/routes.ts';
 import { brandFontUrls, brandToken } from '../lib/brand.ts';
-import { softwareSchema } from '../lib/jsonld.ts';
+import { articleSchema, softwareSchema, type ArticleFacts } from '../lib/jsonld.ts';
 import { SHARE_IMAGE_SIZE, shareImagePath } from '../lib/share-image.ts';
 import { LOCALE_TAGS } from '../i18n/config.ts';
 
 interface Props {
   locale: Locale;
-  routeKey: RouteKey;
+  routeKey: PageKey;
   title: string;
   description: string;
   noindex?: boolean;
   errorPage?: boolean;
+  article?: ArticleFacts;
 }
 
-const { locale, routeKey, title, description, noindex = false, errorPage = false } = Astro.props;
+const {
+  locale,
+  routeKey,
+  title,
+  description,
+  noindex = false,
+  errorPage = false,
+  article,
+} = Astro.props;
 
 const canonical = absoluteUrl(routePath(routeKey, locale), SITE_URL);
 const fullTitle = title.startsWith(SITE_NAME) ? title : `${title} | ${SITE_NAME}`;
@@ -31,7 +40,9 @@ const jsonLd = errorPage
   ? null
   : JSON.stringify({
       '@context': 'https://schema.org',
-      '@graph': softwareSchema(description, LOCALE_TAGS[locale]),
+      '@graph': article
+        ? [articleSchema(article, description, LOCALE_TAGS[locale], canonical)]
+        : softwareSchema(description, LOCALE_TAGS[locale]),
     });
 ---
 
@@ -47,7 +58,9 @@ const jsonLd = errorPage
 ))}
 {(noindex || !SITE_INDEXABLE) && <meta name="robots" content="noindex, nofollow" />}
 
-<meta property="og:type" content="website" />
+<meta property="og:type" content={article ? 'article' : 'website'} />
+{article && <meta property="article:published_time" content={article.published} />}
+{article && <meta property="article:modified_time" content={article.updated} />}
 <meta property="og:title" content={fullTitle} />
 <meta property="og:description" content={description} />
 {!errorPage && <meta property="og:url" content={canonical} />}

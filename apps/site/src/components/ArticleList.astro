@@ -1,0 +1,66 @@
+---
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { articleKey, routePath } from '../i18n/routes.ts';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { articlesIn, isoDay, longDate, slugOf } from '../lib/articles.ts';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { meta, articles: t } = dictionary(locale);
+const articles = await articlesIn(locale);
+---
+
+<BaseLayout
+  locale={locale}
+  routeKey="articles"
+  title={meta.articlesTitle}
+  description={meta.articlesDescription}
+>
+  <section class="section" aria-labelledby="articles-title">
+    <div class="container">
+      <h1 id="articles-title">{t.title}</h1>
+      <p class="lede">{t.intro}</p>
+      <ul class="article-list" role="list">
+        {articles.map((article) => <li>
+          <time datetime={isoDay(article.data.published)}>
+            {longDate(article.data.published, locale)}
+          </time>
+          <h2>
+            <a href={routePath(articleKey(slugOf(article)), locale)}>{article.data.title}</a>
+          </h2>
+          <p>{article.data.description}</p>
+        </li>)}
+      </ul>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .lede {
+    margin-top: var(--space-4);
+  }
+  .article-list {
+    list-style: none;
+    padding: 0;
+    margin-top: var(--space-7);
+    border-top: 1px solid var(--border-strong);
+  }
+  .article-list li {
+    max-width: none;
+    padding: var(--space-5) 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .article-list time {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .article-list h2 {
+    margin: var(--space-2) 0;
+    font-size: var(--text-xl);
+    max-width: 40ch;
+  }
+</style>

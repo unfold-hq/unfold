@@ -126,6 +126,9 @@ export const en = {
     integrationsTitle: 'Integrations, and how to add your own',
     integrationsDescription:
       'What Unfold connects to today, the open standards it speaks, the adapters planned next, and how a new tracker, forge or billing tool plugs in as an adapter.',
+    articlesTitle: 'Articles for teams that maintain software',
+    articlesDescription:
+      'Practical articles about upgrades, security fixes and work with AI agents, with commands we ran ourselves and links to the sources.',
     agenciesTitle: 'Unfold for agencies',
     agenciesDescription:
       'Hand client work to AI agents within a budget set first, see the cost per client, and send one billing line per accepted Work Item. Self-hosted today; hosted for agencies is planned.',
@@ -441,6 +444,16 @@ export const en = {
     fontLicense: 'Archivo font licence',
     privacy: 'Privacy',
     origin: 'Made in the Netherlands.',
+  },
+  articles: {
+    kicker: 'All articles',
+    title: 'Articles',
+    intro:
+      'For teams that maintain software for others. We run every command ourselves and link to our sources.',
+    updated: 'updated on',
+    ctaTitle: 'We also make Unfold',
+    ctaText:
+      'With Unfold, AI agents turn a ticket into a pull request and you review it. It is experimental, and it doesn’t do PHP upgrades yet. Leave your email address and we write when there is something for you to try.',
   },
   notFound: {
     title: 'This page does not exist',

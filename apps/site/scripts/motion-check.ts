@@ -39,6 +39,8 @@ const PATHS = [
     '/for/teams',
     '/for/developers',
     '/for/platform',
+    '/articles',
+    '/articles/php-8-2-end-of-support',
   ].flatMap((path) => [path, `/nl${path}`]),
 ];
 const targets = [
