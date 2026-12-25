@@ -30,6 +30,17 @@ test('what needs the person comes first, then pull requests ready for review, ea
   assert.deepEqual(rows.map(handedStanding), ['finished', 'waiting', 'review', 'needs', 'needs', 'running']);
 });
 
+test('work the person started shows its project and the app it was started from', () => {
+  const started = handOff(9, '2026-10-30T10:00:00Z', item('9', 'leased'), { channel: 'mcp:Claude 1.0', origin: { kind: 'started', project: { id: 'cp-00000000000a', name: 'Checkout <b>' } } });
+  const card = handedOffCard({ handoffs: [started], demo: false }, { now: nowAt });
+  assert.match(card, /<span>From Claude 1\.0<\/span><span>Checkout &lt;b&gt;<\/span><span>bronze<\/span>/);
+  assert.match(card, /<span class="now-when-label">Started <\/span>/);
+  const unread = { ...started, workItem: null, note: 'Ploeg could not be read just now.' };
+  assert.match(handedOffCard({ handoffs: [unread], demo: false }, { now: nowAt }), /href="#projects\/cp-00000000000a"[\s\S]*Work you started in Checkout &lt;b&gt;/);
+  const loose = { ...unread, origin: { kind: 'started', project: null } };
+  assert.match(handedOffCard({ handoffs: [loose], demo: false }, { now: nowAt }), /href="#now"[\s\S]*Work you started in Unfold/);
+});
+
 test('the card is empty until the person handed something off', () => {
   assert.equal(handedOffCard(null), '');
   assert.equal(handedOffCard({ handoffs: [], demo: false }), '');

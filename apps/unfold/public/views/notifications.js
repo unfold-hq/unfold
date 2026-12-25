@@ -11,9 +11,10 @@ const view = { data: null, error: null, busy: '' };
 onForget(() => Object.assign(view, { data: null, error: null, busy: '' }));
 
 const path = '/api/me/notifications';
-const stateWords = { pending: ['Waiting', 'attention'], delivered: ['Sent', 'success'], dead: ['Gave up', 'danger'], dropped: ['Dropped', 'neutral'] };
+const stateWords = { pending: ['Waiting', 'attention'], delivered: ['Sent', 'success'], dead: ['Gave up', 'danger'], dropped: ['Not sent', 'neutral'] };
+const reasonWords = { moved_on: 'Handled before it was sent', not_chosen: 'You turned it off', channel_off: 'This channel was off for you', too_old: 'Waited more than 24 hours' };
 const channelHelp = {
-  ntfy: 'Install the ntfy app, add the server below and subscribe to your topic. Anyone who knows the topic can read it, so keep it to yourself; get a new one if it leaked.',
+  ntfy: 'Install the ntfy app on your phone and open this page there. On Android, Open in the ntfy app subscribes you. On iPhone, add the server and the topic below in the app. Anyone who knows the topic can read it, so keep it to yourself; get a new one if it leaked.',
   'web-push': 'Notices arrive in this browser even when Unfold is closed. On iPhone and iPad, add Unfold to the Home Screen first.',
   slack: 'Notices arrive as direct messages from the Unfold app. Give the email address of your Slack account; Slack then asks you there to confirm the link.',
   teams: 'In Teams, open Workflows, create one from the template "Send webhook alerts to a chat" or "… to a channel", copy its webhook URL and paste it here. Everyone who can read that chat or channel sees your notices.',
@@ -31,6 +32,14 @@ export function applicationServerKey(publicKey) {
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
 
+/** The link that opens the ntfy Android app on a topic and subscribes it there, or null for an address that is no http(s) topic. */
+export function ntfyAppLink(subscribeUrl) {
+  let topic;
+  try { topic = new URL(subscribeUrl); } catch { return null; }
+  if (!['http:', 'https:'].includes(topic.protocol)) return null;
+  return `ntfy://${topic.host}${topic.pathname}?display=Unfold${topic.protocol === 'http:' ? '&secure=false' : ''}`;
+}
+
 /** The preferences body a submitted Notifications form stands for. */
 export function preferencesFrom(data, channelIds, triggerIds) {
   const quiet = data.quiet === 'on' && data.quietStart && data.quietEnd;
@@ -44,10 +53,15 @@ export function preferencesFrom(data, channelIds, triggerIds) {
 
 const check = (name, label, checked, hint = '', disabled = false) => `<label class="flag-check"><input type="checkbox" name="${escape(name)}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${escape(label)}${hint ? ` <span class="meta">${escape(hint)}</span>` : ''}</span></label>`;
 
+const ntfyActions = channel => {
+  const app = ntfyAppLink(channel.subscribeUrl);
+  return `<div class="flag-actions">${app ? `<a class="button secondary sm" href="${escape(app)}">Open in the ntfy app</a>` : ''}${button({ label: 'Open in the browser', size: 'sm', href: channel.subscribeUrl, external: true })}${button({ label: 'Copy topic', icon: 'copy', size: 'sm', action: 'notify-ntfy-copy', data: { topic: channel.topic } })}${button({ label: 'Get a new topic', size: 'sm', variant: 'ghost', action: 'notify-ntfy-topic' })}</div>`;
+};
+
 function channelBlock(channel) {
   if (!channel.available) return `<p class="meta">${escape(channel.label)}: not configured on this server.</p>`;
   if (channel.id === 'ntfy') {
-    const rows = channel.topic ? `<p class="meta">Server <span class="mono">${escape(channel.server)}</span> · topic <span class="mono">${escape(channel.topic)}</span></p>${button({ label: 'Get a new topic', size: 'sm', variant: 'ghost', action: 'notify-ntfy-topic' })}` : '<p class="meta">Turn ntfy on and save to get your topic.</p>';
+    const rows = channel.topic ? `<p class="meta">Server <span class="mono">${escape(channel.server)}</span> · topic <span class="mono">${escape(channel.topic)}</span></p>${ntfyActions(channel)}` : '<p class="meta">Turn ntfy on and save to get your topic.</p>';
     return `<div class="settings-row"><div class="settings-row-text"><p class="settings-row-label">ntfy</p><p class="settings-row-hint">${escape(channelHelp.ntfy)}</p>${rows}</div></div>`;
   }
   if (channel.id === 'web-push') {
@@ -77,23 +91,29 @@ function form(data) {
   const moments = proposedTriggers(chosen);
   const zone = chosen.quietHours?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const channels = data.channels.map(channel => check(`channel.${channel.id}`, channel.label, chosen.channels.includes(channel.id), channel.available ? '' : 'not configured', !channel.available)).join('');
-  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id))).join('') + check('handedOff', 'Notify me about work I handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready. This covers hand-offs from Unfold, your editor and Claude or ChatGPT, not a task you assign in the tracker itself: the moments above tell you about those');
+  const triggers = data.triggers.map(trigger => check(`trigger.${trigger.id}`, trigger.label, moments.includes(trigger.id))).join('') + check('handedOff', 'Notify me about work I started or handed off', chosen.handedOff !== false, 'when it starts needing you or its pull request is ready. This covers work from Unfold, your editor and Claude or ChatGPT, also what they start for you, not a task you assign in the tracker itself: the moments above tell you about those');
   const quiet = chosen.quietHours;
   return `<form data-form="notify-preferences" class="settings-rows">
 <fieldset><legend class="settings-row-label">Send to</legend>${channels}</fieldset>
-<fieldset><legend class="settings-row-label">Tell me when</legend>${triggers}</fieldset>
-<fieldset><legend class="settings-row-label">Quiet hours</legend>${check('quiet', 'Hold notices during quiet hours and send them when they end', Boolean(quiet))}
+<fieldset><legend class="settings-row-label">Tell me when</legend><p class="meta">For all work of your Teams. Everyone in a Team who ticks a moment is told.</p>${triggers}</fieldset>
+<fieldset><legend class="settings-row-label">Quiet hours</legend>${check('quiet', 'Hold notices during quiet hours, then send what still waits', Boolean(quiet))}
 <div class="flag-rule-grid"><div class="field"><label class="field-label" for="notify-quiet-start">From</label><input id="notify-quiet-start" name="quietStart" type="time" value="${escape(quiet?.start ?? '22:00')}"></div><div class="field"><label class="field-label" for="notify-quiet-end">Until</label><input id="notify-quiet-end" name="quietEnd" type="time" value="${escape(quiet?.end ?? '07:00')}"></div><div class="field"><label class="field-label" for="notify-zone">Time zone</label><input id="notify-zone" name="timeZone" type="text" autocomplete="off" value="${escape(zone)}"></div></div></fieldset>
-<p class="meta">A notice names the Work Item's number and title and links to it. It never carries a price, spend, note or question text.</p>
+<p class="meta">A notice names the Work Item's number, title and Team and links to it. It never carries a price, spend, note or question text.</p>
 <div class="flag-actions">${button({ type: 'submit', label: 'Save', variant: 'primary', size: 'sm' })}${button({ label: 'Send a test notice', size: 'sm', action: 'notify-test' })}${button({ label: 'Turn everything off', size: 'sm', variant: 'danger-ghost', action: 'notify-forget' })}</div>
 </form>`;
 }
 
-function recent(data) {
-  if (!data.recent.length) return emptyState({ icon: 'bell', title: 'Nothing sent yet', body: 'Notices you were sent show here, with whether they arrived.', compact: true });
-  return table({ caption: 'Recent notices', compact: true, columns: ['When', 'Notice', 'Channel', 'State'], rows: data.recent.map(entry => {
+const reason = code => reasonWords[code] ? `<span class="meta">${escape(reasonWords[code])}</span>` : `<span class="meta mono">${escape(code)}</span>`;
+const noticeCell = entry => `${escape(entry.title)}${entry.body ? `<br>${entry.route ? `<a class="meta" href="#${escape(entry.route)}">${escape(entry.body)}</a>` : `<span class="meta">${escape(entry.body)}</span>`}` : ''}`;
+
+/** The person's last notices: which Work Item each was about, and whether it arrived, still waits or was not sent. */
+export function recentNotices(notices) {
+  if (!notices.length) return emptyState({ icon: 'bell', title: 'Nothing sent yet', body: 'Notices you were sent show here, with whether they arrived.', compact: true });
+  const columns = [{ key: 'when', label: 'When' }, { key: 'notice', label: 'Notice' }, { key: 'channel', label: 'Channel' }, { key: 'state', label: 'State' }];
+  return table({ caption: 'Recent notices', compact: true, columns, rows: notices.map(entry => {
     const [label, tone] = stateWords[entry.state] ?? [entry.state, 'neutral'];
-    return [timeAt(entry.createdAt), escape(entry.title), escape(entry.channel), `${badge({ label, tone, size: 'sm' })}${entry.lastError ? ` <span class="meta mono">${escape(entry.lastError)}</span>` : ''}`];
+    const due = entry.state === 'pending' && entry.nextAt ? ` <span class="meta">until ${timeAt(entry.nextAt)}</span>` : '';
+    return { when: timeAt(entry.createdAt), notice: noticeCell(entry), channel: escape(entry.channel), state: `${badge({ label, tone, size: 'sm' })}${due}${entry.lastError ? ` ${reason(entry.lastError)}` : ''}` };
   }) });
 }
 
@@ -105,9 +125,10 @@ function render() {
   else if (!data.enabled) content = `<section class="card settings-card">${emptyState({ icon: 'bell', title: 'Notifications are off for you', body: 'An administrator turned them off with the notifications.push flag. Ask them to turn it on for you.', compact: true })}</section>`;
   else {
     const demo = data.demo ? callout({ tone: 'neutral', title: 'This is the demo', body: '<p>The demo saves your choices but sends no notifications.</p>' }) : '';
-    content = `${demo}<section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off unless you turn that off.</p></div></header><div class="card-body">${form(data)}</div></section>
+    const noTeam = data.readsNoTeam ? callout({ tone: 'attention', title: 'You are in no Team yet, so you get no notices about work', body: '<p>Notices about work go to the people in its Team. Ask an administrator to add you to one. What you choose here is kept and starts working then.</p>' }) : '';
+    content = `${demo}${noTeam}<section class="card settings-card" aria-labelledby="notify-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-title">What tells you</h2><p class="card-subtitle">Nothing is sent until you choose a channel. Then the moments you tick below tell you, and so does work you handed off unless you turn that off.</p></div></header><div class="card-body">${form(data)}</div></section>
 <section class="card settings-card" aria-labelledby="notify-channels"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-channels">Channels</h2></div></header><div class="card-body settings-rows">${data.channels.map(channelBlock).join('')}</div></section>
-<section class="card settings-card" aria-labelledby="notify-recent"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-recent">Recent</h2></div></header><div class="card-body">${recent(data)}</div></section>`;
+<section class="card settings-card" aria-labelledby="notify-recent"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="notify-recent">Recent</h2></div></header><div class="card-body">${recentNotices(data.recent)}</div></section>`;
   }
   renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Notifications', subtitle: 'Be told when something waits for you, without Unfold open.' }));
 }
@@ -163,6 +184,7 @@ export default {
   actions: {
     'notify-push-subscribe': subscribe,
     'notify-push-remove': removeSubscription,
+    'notify-ntfy-copy': async button => { try { await navigator.clipboard.writeText(button.dataset.topic); notify('Topic copied'); } catch { notify('Could not copy the topic. Select it and copy it by hand.', true); } },
     'notify-ntfy-topic': async () => { show(await api(`${path}/channels/ntfy/topic`, { method: 'POST', body: '{}' })); notify('Subscribe to the new topic in the ntfy app.'); },
     'notify-test': async () => { const answer = await api(`${path}/test`, { method: 'POST', body: '{}' }); notify(answer.demo ? 'The demo sends no notifications.' : answer.queued ? 'A test notice is on its way.' : 'No channel to send to: choose one and save first.'); await load(); },
     'notify-slack-unlink': async () => { show(await api(`${path}/channels/slack/link`, { method: 'DELETE' })); notify('Slack is unlinked.'); },

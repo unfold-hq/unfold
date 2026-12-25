@@ -6,7 +6,7 @@ import type { Session, Event, PermissionRequest, User } from './types.ts';
 import type { Ask } from './ask/types.ts';
 import type { RunJudgement } from './run-health/judge.ts';
 import type { DeciderKindGuess, TripwireHit, TripwireRunState, TripwireVerdict } from './tripwire/reader.ts';
-import type { ActionRecord, ActionTarget } from './action-records.ts';
+import { type ActionRecord, type ActionTarget, startWorkAction } from './action-records.ts';
 import type { IssueState } from './tasks.ts';
 import type { FlagOverride } from './flags.ts';
 import type { RolloutSpec, Segment } from './flag-rollouts.ts';
@@ -330,14 +330,14 @@ export class Store {
 
   /**
    * Action records newest first, optionally of one person, about one target, with one outcome or through one channel,
-   * older than `before` (an id), at most `limit`. `handOffs` keeps only POSTs and DELETEs on a route ending in
-   * `/handoff` about a task or a Work Item: hand-offs and take-backs.
+   * older than `before` (an id), at most `limit`. `handOffs` keeps only POSTs and DELETEs about a task or a Work Item
+   * on a route ending in `/handoff`, hand-offs and take-backs, and the starts of work in Unfold itself.
    */
   actionRecords(filter: { userId?: string; target?: ActionTarget; outcome?: ActionRecord['outcome']; channel?: string; before?: number; handOffs?: boolean; limit: number }): ActionRecord[] {
     const where: string[] = [];
     const values: (string | number)[] = [];
     if (filter.userId) { where.push('user_id=?'); values.push(filter.userId); }
-    if (filter.handOffs) where.push("method IN ('POST','DELETE') AND target_kind IN ('task','work-item') AND action LIKE '%/handoff'");
+    if (filter.handOffs) { where.push("method IN ('POST','DELETE') AND target_kind IN ('task','work-item') AND (action LIKE '%/handoff' OR action=?)"); values.push(startWorkAction); }
     if (filter.target) { where.push('target_kind=? AND target_id=?'); values.push(filter.target.kind, filter.target.id); }
     if (filter.outcome) { where.push('outcome=?'); values.push(filter.outcome); }
     if (filter.channel) { where.push('channel=?'); values.push(filter.channel); }

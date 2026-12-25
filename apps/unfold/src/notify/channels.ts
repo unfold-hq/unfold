@@ -5,7 +5,7 @@ import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import type { NotifyStore, Target } from './store.ts';
 import type { NtfySettings, WebPushSettings } from './settings.ts';
-import { sameOriginLink, type NotificationMessage } from './triggers.ts';
+import { interrupts, sameOriginLink, type NotificationMessage } from './triggers.ts';
 import { encryptPayload, validPublicKey, vapidAuthorization, vapidSigningKey, fromBase64Url, type VapidKeys } from './web-push.ts';
 import { refuse } from './preferences.ts';
 
@@ -118,7 +118,7 @@ export function outcomeOf(result: HttpResult, goneStatuses: readonly number[] = 
   return { kind: 'failed', reason: `http_${result.status}` };
 }
 
-const priorities: Record<string, number> = { needs_you: 4, question: 4, off_course: 4, review: 4, sign_off: 3, budget: 4, test: 3 };
+const ntfyPriority = { high: 4, usual: 3 };
 
 /**
  * ntfy: each person gets one topic on the configured server, named by Unfold with 128 random bits so nobody can guess
@@ -143,7 +143,7 @@ export class NtfyChannel implements NotificationChannel {
   async send(message: NotificationMessage, target: Target): Promise<SendOutcome> {
     if (!this.settings) return { kind: 'failed', reason: 'not_configured' };
     const token = this.token();
-    const body = { topic: String(target.address.topic), title: message.title, message: message.body, tags: ['bell'], priority: priorities[message.trigger] ?? 3, ...(message.url ? { click: message.url } : {}), ...(message.task?.url ? { actions: [{ action: 'view', label: message.task.label, url: message.task.url }] } : {}) };
+    const body = { topic: String(target.address.topic), title: message.title, message: message.body, tags: ['bell'], priority: interrupts.has(message.trigger) ? ntfyPriority.high : ntfyPriority.usual, ...(message.url ? { click: message.url } : {}), ...(message.task?.url ? { actions: [{ action: 'view', label: message.task.label, url: message.task.url }] } : {}) };
     const result = await this.transport(new URL(`${this.settings.server}/`), { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, Buffer.from(JSON.stringify(body)), false);
     return outcomeOf(result);
   }
@@ -211,7 +211,7 @@ export class WebPushChannel implements NotificationChannel {
     const payload = encryptPayload(Buffer.from(JSON.stringify({ title: message.title, body: message.body, url: sameOriginLink(message), tag: message.tag })), { p256dh: String(target.address.p256dh), auth: String(target.address.auth) });
     const headers = {
       authorization: vapidAuthorization(endpoint, this.settings.subject, keys, Math.floor(this.clock() / 1000)),
-      'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: message.trigger === 'sign_off' || message.trigger === 'test' ? 'normal' : 'high',
+      'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: interrupts.has(message.trigger) ? 'high' : 'normal',
     };
     return outcomeOf(await this.transport(new URL(endpoint), headers, payload, true), [404, 410]);
   }

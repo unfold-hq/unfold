@@ -22,7 +22,7 @@ model {
 
       own-hand-offs = step 'See your own hand-offs' {
         description '''
-          Work handed over from the browser, the editor or Claude Code is in one list. PhpStorm and Zed can show it too.
+          Work started or handed over from the browser, the editor or an AI app is in one list. PhpStorm and Zed can show it too, and an AI app reads it in one call.
         '''
         metadata {
           certainty 'observed'
@@ -76,7 +76,7 @@ model {
     question = part 'Ask how something works or stands' {
 
       look-up = step 'Look up how to do something' {
-        description 'Under "How do I…", Unfold goes to the page of each step and rings what to press.'
+        description 'Help answers beside the page, with the work of the person in the answer, and points at what to press.'
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/public/core/guides.js#guideGroups'

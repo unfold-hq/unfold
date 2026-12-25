@@ -11,7 +11,7 @@ import { NtfyChannel, WebPushChannel, ChannelRegistry, parseSubscription, public
 import { NotifyStore } from '../src/notify/store.ts';
 import { notificationSettings } from '../src/notify/settings.ts';
 import { parsePreferences, quietUntil } from '../src/notify/preferences.ts';
-import { handedOffMessage, permissionMessage, sameOriginLink, testMessage, workItemMessage } from '../src/notify/triggers.ts';
+import { handedOffMessage, permissionMessage, sameOriginLink, summaryMessage, testMessage, workItemMessage } from '../src/notify/triggers.ts';
 import { decryptPayload, fromBase64Url, generateVapidKeys, toBase64Url, verifyVapidToken } from '../src/notify/web-push.ts';
 import { reaches } from '../src/tenant-scope.ts';
 
@@ -34,7 +34,7 @@ const env = { UNFOLD_VAPID_PUBLIC_KEY: vapid.publicKey, UNFOLD_VAPID_PRIVATE_KEY
 const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org/', tokenEnv: 'UNFOLD_NTFY_TOKEN' }, webPush: { subject: 'mailto:ops@example.org', publicKeyEnv: 'UNFOLD_VAPID_PUBLIC_KEY', privateKeyEnv: 'UNFOLD_VAPID_PRIVATE_KEY' } });
 
 type Fixture = { store: Store; notify: Notifications; sent: Sent[]; events: PloegEvent[]; facts: Record<string, any>; clock: { now: number }; user: (id: string, extra?: Partial<User>) => User };
-function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean } = {}): Fixture {
+function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean; readsNoTeam?: (user: User) => boolean } = {}): Fixture {
   const store = new Store(':memory:');
   const { sent, transport } = recording(options.answer);
   const events: PloegEvent[] = [];
@@ -49,6 +49,7 @@ function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answ
   const notify = new Notifications(store, {
     settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg,
     enabled: async user => options.flag ? options.flag(user) : true,
+    readsNoTeam: options.readsNoTeam,
     canRead: options.readable ?? ((user, team) => user.role === 'admin' || team === 'bronze'),
     channels: [new NtfyChannel(notifyStore, settings.ntfy, transport, env), new WebPushChannel(notifyStore, settings.webPush, transport, env, () => clock.now)],
   });
@@ -225,6 +226,115 @@ test('quiet hours hold a notice until they end, in the person\'s time zone', asy
   assert.equal(f.sent.length, 1);
 });
 
+const night = { start: '22:00', end: '07:00', timeZone: 'UTC' };
+const notice = (entry: Sent) => JSON.parse(entry.body.toString()) as { title: string; message: string; priority: number; click: string };
+async function overnight(f: Fixture, happened: { id: string; action: string; state: string }[]) {
+  const ann = f.user('ann');
+  await optIn(f, ann, ['ntfy'], ['needs_you', 'question', 'review'], night);
+  await f.notify.tick();
+  f.clock.now = Date.parse('2026-10-30T23:00:00Z');
+  happened.forEach(({ id, action, state }, at) => { f.facts[id] = { ...facts(`Task ${id}`), workItem: { title: `Task ${id}`, team: 'bronze', target: null, state } }; f.events.push({ ...event(String(at + 1), action, id), at: '2026-10-30T23:00:00Z' }); });
+  await f.notify.tick();
+  assert.equal(f.sent.length, 0, 'nothing goes out during quiet hours');
+  return ann;
+}
+
+test('after quiet hours a notice about work that moved on in the meantime is dropped, not sent', async () => {
+  const f = fixture();
+  await overnight(f, [{ id: '7', action: 'work_item.awaiting_review', state: 'awaiting_review' }, { id: '8', action: 'work_item.needs_human', state: 'needs_human' }]);
+  f.facts['7'].workItem.state = 'done';
+  f.clock.now = Date.parse('2026-10-31T07:00:00Z');
+  await f.notify.dispatch();
+  assert.deepEqual(f.sent.map(entry => notice(entry).message), ['#8 Task 8 · Team bronze']);
+  assert.deepEqual(f.notify.store.recent('ann', 5).map(entry => [entry.message.workItemId, entry.state, entry.lastError]), [['8', 'delivered', ''], ['7', 'dropped', 'moved_on']]);
+});
+
+test('a notice whose Work Item cannot be read any more is still sent', async () => {
+  const f = fixture();
+  await overnight(f, [{ id: '7', action: 'work_item.awaiting_review', state: 'awaiting_review' }]);
+  delete f.facts['7'];
+  f.clock.now = Date.parse('2026-10-31T07:00:00Z');
+  await f.notify.dispatch();
+  assert.equal(f.sent.length, 1);
+});
+
+test('only the newest notice of the night about one Work Item is sent', async () => {
+  const f = fixture();
+  await overnight(f, [{ id: '7', action: 'work_item.needs_human', state: 'needs_human' }, { id: '7', action: 'work_item.awaiting_review', state: 'awaiting_review' }, { id: '7', action: 'work_item.needs_human', state: 'needs_human' }]);
+  f.clock.now = Date.parse('2026-10-31T07:00:00Z');
+  await f.notify.dispatch();
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.notify.store.recent('ann', 5).filter(entry => entry.lastError === 'moved_on').length, 2);
+});
+
+test('several notices of one night become one summary that names what stopped agents first and opens Now', async () => {
+  const f = fixture();
+  await overnight(f, [...['1', '2', '3', '4', '5'].map(id => ({ id, action: 'work_item.awaiting_review', state: 'awaiting_review' })), { id: '6', action: 'work_item.needs_human', state: 'needs_human' }, { id: '9', action: 'work_item.awaiting_review', state: 'done' }]);
+  f.clock.now = Date.parse('2026-10-31T07:00:00Z');
+  await f.notify.dispatch();
+  assert.equal(f.sent.length, 1);
+  const summary = notice(f.sent[0]);
+  assert.equal(summary.title, '6 notices from your quiet hours');
+  assert.deepEqual(summary.message.split('\n'), ['1 needs you · 5 pull requests to review', '#6 Task 6 · Team bronze', '#1 Task 1 · Team bronze', '#2 Task 2 · Team bronze', '#3 Task 3 · Team bronze', '#4 Task 4 · Team bronze', 'and 1 more']);
+  assert.equal(summary.click, 'https://unfold.example.org/#now');
+  assert.equal(summary.priority, 4);
+  assert.equal(f.notify.store.recent('ann', 10).filter(entry => entry.state === 'delivered').length, 6);
+  assert.equal(await f.notify.dispatch(), 0, 'nothing is left to send');
+});
+
+test('changing quiet hours counts for the notices they already hold', async () => {
+  const f = fixture();
+  const ann = await overnight(f, ['1', '2', '3'].map(id => ({ id, action: 'work_item.awaiting_review', state: 'awaiting_review' })));
+  f.clock.now = Date.parse('2026-10-31T05:30:00Z');
+  await optIn(f, ann, ['ntfy'], ['review'], { ...night, end: '06:00' });
+  await f.notify.dispatch();
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.notify.store.recent('ann', 1)[0].nextAt, '2026-10-31T06:00:00.000Z', 'the page shows the new time');
+  await optIn(f, ann, ['ntfy'], ['review']);
+  await f.notify.dispatch();
+  assert.deepEqual(f.sent.map(entry => notice(entry).title), ['3 notices from your quiet hours'], 'turning quiet hours off sends what they held');
+});
+
+test('a summary that cannot be sent keeps every notice for the next attempt', async () => {
+  let status = 503;
+  const f = fixture({ answer: () => ({ status }) });
+  await overnight(f, ['1', '2', '3'].map(id => ({ id, action: 'work_item.awaiting_review', state: 'awaiting_review' })));
+  f.clock.now = Date.parse('2026-10-31T07:00:00Z');
+  await f.notify.dispatch();
+  assert.equal(f.notify.store.recent('ann', 5).filter(entry => entry.state === 'pending').length, 3);
+  status = 200;
+  const failed = f.sent.length;
+  f.clock.now += 60_000;
+  await f.notify.dispatch();
+  assert.equal(f.sent.length, failed + 1);
+  assert.equal(f.notify.store.recent('ann', 5).filter(entry => entry.state === 'delivered').length, 3);
+});
+
+test('only work that stopped until somebody answers interrupts a person', async () => {
+  const f = fixture();
+  const ann = f.user('ann');
+  await optIn(f, ann, ['ntfy'], ['needs_you', 'question', 'review']);
+  await f.notify.tick();
+  f.facts['7'] = facts('Ready');
+  f.facts['8'] = facts('Stuck');
+  f.events.push(event('1', 'work_item.awaiting_review', '7'), event('2', 'work_item.needs_human', '8'));
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => [notice(entry).message.split(' ')[0], notice(entry).priority]), [['#7', 3], ['#8', 4]]);
+});
+
+test('a summary without anything that stopped agents does not interrupt', () => {
+  const review = (id: string) => workItemMessage('review', { id, title: `Task ${id}` });
+  assert.equal(summaryMessage([review('1'), review('2'), review('3')]).trigger, 'review');
+  assert.equal(summaryMessage([review('1'), review('2'), workItemMessage('question', { id: '3', title: 'x' })]).trigger, 'needs_you');
+});
+
+test('the page learns that a person reads no Team, so no Work Item can tell them anything', async () => {
+  const f = fixture({ readsNoTeam: user => user.id === 'vera' });
+  const viewOf = async (user: User) => (await f.notify.route(user, 'GET', '/api/me/notifications', body({}))).body as { readsNoTeam: boolean };
+  assert.equal((await viewOf(f.user('vera'))).readsNoTeam, true);
+  assert.equal((await viewOf(f.user('ann'))).readsNoTeam, false);
+});
+
 test('a failed send is retried on the schedule and given up after the last attempt', async () => {
   let status = 503;
   const f = fixture({ answer: () => ({ status }) });
@@ -273,7 +383,7 @@ test('Web Push sends an RFC 8291 message with a VAPID header, and a 410 deletes 
   assert.equal(key, vapid.publicKey);
   assert.equal(verifyVapidToken(token, vapid.publicKey)?.aud, 'https://push.example.net');
   const notice = JSON.parse(decryptPayload(sent.body, device.ecdh.getPrivateKey(), device.auth).toString());
-  assert.deepEqual(notice, { title: 'A pull request is ready for review', body: '#9 Ship it', url: '/#work/9', tag: 'review-9' }, 'the service worker opens the route on its own origin');
+  assert.deepEqual(notice, { title: 'A pull request is ready for review', body: '#9 Ship it · Team bronze', url: '/#work/9', tag: 'review-9' }, 'the service worker opens the route on its own origin');
   status = 410;
   f.events.push(event('2', 'work_item.awaiting_review', '9'));
   await f.notify.tick();

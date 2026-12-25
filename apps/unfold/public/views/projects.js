@@ -11,7 +11,7 @@ import { endStartPermission, openStartPermission, readStartPermission, saveStart
 import { confirmAction, fieldError } from './dialogs.js';
 
 const linksPace = 20000;
-const empty = () => ({ id: '', tenants: null, detail: null, links: null, error: '', repositories: null, teams: null, uploading: false, busy: '', busySince: 0, editing: null, drafts: new Map(), read: 0 });
+const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, error: '', repositories: null, teams: null, uploading: false, busy: '', busySince: 0, editing: null, drafts: new Map(), read: 0 });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -41,6 +41,12 @@ async function loadList() {
   if (read === view.read && visible('')) renderProjects();
 }
 
+async function loadNotices(id) {
+  if (view.notices || !view.detail?.permissions?.some(permission => permission.mine)) return;
+  view.notices = await api('/api/me/notifications').catch(() => null);
+  if (view.notices && visible(id)) renderProjects();
+}
+
 async function loadDetail(id) {
   const read = ++view.read;
   view.error = '';
@@ -48,6 +54,7 @@ async function loadDetail(id) {
   try { const detail = await api(address(id)); if (read === view.read) view.detail = detail; }
   catch (error) { if (error.status !== 401 && read === view.read) Object.assign(view, { detail: null, error: error.message }); }
   if (read === view.read && visible(id)) renderProjects();
+  void loadNotices(id);
   const found = await links;
   if (read !== view.read || !found) return;
   view.links = found;
@@ -67,6 +74,7 @@ async function refreshDetail() {
 async function enterProjects({ id = '' } = {}) {
   disconnect(); state.session = null; state.view = 'projects';
   if (id !== view.id) Object.assign(view, { id, detail: null, links: null, error: '', busy: '' });
+  view.notices = null;
   renderProjects();
   if (!id) void loadRepositories();
   await (id ? loadDetail(id) : loadList());
@@ -211,6 +219,7 @@ function showPermissions(id, permissions) {
   if (!visible(id) || !view.detail) return;
   view.detail = { ...view.detail, permissions };
   renderProjects();
+  void loadNotices(id);
 }
 
 const editPermission = () => { const { project, permissions } = view.detail; return openStartPermission(project, permissions, left => showPermissions(project.id, left)); };
