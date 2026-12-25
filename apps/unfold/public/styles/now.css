@@ -556,6 +556,25 @@
   -webkit-line-clamp: none;
 }
 
+.now-why.now-same-files {
+  display: flex;
+  gap: var(--space-1);
+  max-inline-size: 75ch;
+  -webkit-line-clamp: none;
+}
+
+.now-why.now-same-files > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-why.now-same-files > svg.icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-block-start: 0.15em;
+}
+
 .now-why.now-wrote {
   max-inline-size: 75ch;
 }

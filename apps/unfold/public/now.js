@@ -239,10 +239,20 @@ function questionLine(entry) {
   return `<span class="now-why now-question" title="${escape(`${who} ${question.beforeStart === 'too_big' ? 'suggests' : question.typed ? 'asks' : 'needs'}: “${question.text}”`)}">${icon('help-circle')}<span data-private>${escape(`“${shown}”`)}</span></span>`;
 }
 
+const agentWords = (text, title) => text ? `<span class="now-why now-change" title="${title}"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${text}”`)}</span></span>` : '';
+
+function sameFilesRow({ sameFiles = [] }) {
+  if (!sameFiles.length) return '';
+  const others = sameFiles.length - 1;
+  const title = `Merge one, and the ${others ? 'others' : 'other'} may conflict with it or no longer be needed. Same files: ${sameFiles.map(change => `“${change.title}” (pull request #${change.number})`).join(', ')}.`;
+  return `<span class="now-why now-same-files" title="${escape(title)}">${icon('branch')}<span>Changes the same file as <span data-private>${escape(`“${sameFiles[0].title}”`)}</span>${others ? ` and ${format.plural(others, 'other')}` : ''}</span></span>`;
+}
+
 function changeRow(entry) {
+  if (entry.closeReason === 'nothing_changed') return agentWords(entry.change, escape('The agent’s own answer: nobody checked it.'));
   if (waitingGroup(entry) !== 'review') return '';
   const title = escape('The agent’s own account of its change: check it against the pull request.');
-  const change = entry.change ? `<span class="now-why now-change" title="${title}"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${entry.change}”`)}</span></span>` : '';
+  const change = agentWords(entry.change, title) + sameFilesRow(entry);
   return entry.notDone ? `${change}<span class="now-why now-change now-not-done" title="${title}">${icon('alert')}<span><strong>Not done:</strong> <span data-private>${escape(entry.notDone)}</span></span></span>` : change;
 }
 
@@ -256,6 +266,7 @@ function disagreementChip(entry) {
 function whyLine(entry, reason, warning, grouped) {
   const question = questionLine(entry) || changeRow(entry);
   if (question) return question;
+  if (entry.stopped) return `<span class="now-why now-why-fix" title="${escape([entry.stopped, reason?.action].filter(Boolean).join(' '))}">${escape(entry.stopped)}</span>`;
   if (grouped) return '';
   let text = '';
   let full = '';

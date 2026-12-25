@@ -689,3 +689,22 @@ test('an In flight row names its models short, with the full gateway names in th
   const html = nowMarkup(view({ data }), options, nowAt);
   assert.match(html, /<span title="fireworks_ai\/accounts\/fireworks\/models\/glm-5p3-flash, fireworks-glm-5p3-flash, anthropic\/claude-haiku-5-5">glm-5p3-flash, claude-haiku-5-5<\/span>/);
 });
+
+test('a row says which waiting changes touch the same file, why the agents stopped, and the answer when they changed nothing', () => {
+  const data = nowData();
+  const same = (...ids) => ids.map(id => ({ workItemId: id, title: `Update <express> ${id}`, number: Number(id) }));
+  const review = { ...data.waiting[0], change: 'express goes to 4.20.0.', sameFiles: same('7', '8') };
+  const parked = (id, closeReason, extra) => ({ ...data.waiting[2], id, question: undefined, closeReason, latestShift: shift(closeReason), ...extra });
+  const html = rows => nowMarkup(view({ data: { ...data, waiting: rows, recent: [] } }), options, nowAt);
+  const page = html([review]);
+  assert.match(page, /“express goes to 4\.20\.0\.”[^]*Changes the same file as <span data-private>“Update &lt;express&gt; 7”<\/span> and 1 other</);
+  assert.match(page, /title="Merge one, and the others may conflict with it or no longer be needed\. Same files: “Update &lt;express&gt; 7” \(pull request #7\), “Update &lt;express&gt; 8” \(pull request #8\)\."/);
+  const row = page.slice(page.indexOf('now-row-w-105'));
+  assert.doesNotMatch(row.slice(0, row.indexOf('</a>')), /<a /, 'the row itself is the link, so nothing inside it is one');
+  assert.match(html([{ ...review, sameFiles: same('7') }]), /“Update &lt;express&gt; 7”<\/span><\/span>/);
+  assert.doesNotMatch(html([{ ...review, sameFiles: undefined }]), /Changes the same file/);
+  assert.match(html([parked('21', 'nothing_changed', { change: 'The shop does not use lodash.' })]), /The agent says: <\/span><span data-private>“The shop does not use lodash\.”/);
+  const stopped = html([parked('22', 'run stuck: builder round 2', { stopped: 'The builder opened a pull request in Round 2 without a change in it.' })]);
+  assert.match(stopped, /now-why-fix"[^>]*>The builder opened a pull request in Round 2 without a change in it\.</);
+  assert.doesNotMatch(stopped, />Read the stuck reason on that Run/);
+});
