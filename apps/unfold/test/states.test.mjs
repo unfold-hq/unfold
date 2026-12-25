@@ -108,7 +108,7 @@ test('Work Item state glyphs match the state badge, so a list glyph and its badg
 });
 
 test('verdicts have a short form for a reviewer’s own cell that still never says human', () => {
-  assert.deepEqual(Object.values(verdicts).map(meta => meta.short), ['Agent approved', 'Agent asked for changes', 'Inconclusive', 'No verdict']);
+  assert.deepEqual(Object.values(verdicts).map(meta => meta.short), ['Agent approved', 'Agent asked for changes', 'Inconclusive', 'No verdict', 'Task is clear', 'Points for the builder']);
   assert(Object.values(verdicts).every(meta => !/human/i.test(meta.short)));
 });
 

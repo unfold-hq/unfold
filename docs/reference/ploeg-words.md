@@ -95,6 +95,8 @@ MCP: passes the Ploeg value through as `verdict` in unfold_get_work, `""` for no
 | `approve` | Agent review: approve (short: Agent approved) | same |  |
 | `request_changes` | Agent review: changes requested (short: Agent asked for changes) | same |  |
 | `inconclusive` | Agent review: inconclusive (short: Inconclusive) | not exposed | Unfold only: Unfold's own session reviewers can report it; Ploeg's schema has no such verdict. |
+| `task_approve` | Read the task before anything was built: nothing in the way (short: Task is clear) | approve | Unfold only: Unfold derives it for `approve` from a Run that read the task before anything was built; Ploeg keeps the verdict. |
+| `task_request_changes` | Read the task before anything was built: points for the builder (short: Points for the builder) | request_changes | Unfold only: Unfold derives it for `request_changes` from a Run that read the task before anything was built; Ploeg keeps the verdict. |
 
 ## Run failure reason
 

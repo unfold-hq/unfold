@@ -3,7 +3,8 @@ import { plural } from './format.js';
 import { blockersOf } from './blockers.js';
 import { budgetWaitOf } from './budget-wait.js';
 import { waitsForForge } from './connection-words.js';
-import { displayState, runFailure, outcomeOf, verdict as verdictMeta, workItemState } from './states.js';
+import { readBeforeBuild, verdictOf } from './early-read.js';
+import { displayState, runFailure, outcomeOf, workItemState } from './states.js';
 
 const longPause = 60;
 const workingStepsShown = 6;
@@ -39,23 +40,23 @@ function groupByJob(runs) {
   return groups;
 }
 
-function ending(run) {
+function ending(run, detail) {
   if (run.state === 'stopped') return { status: 'failed', note: 'Stopped' };
   const failure = runFailure(run);
   if (failure) return { status: 'failed', note: failure.label };
   if (!run.writes && run.verdict) {
-    const meta = verdictMeta(run.verdict);
-    return { status: run.verdict === 'approve' ? 'done' : 'attention', note: meta.short || meta.label };
+    const meta = verdictOf(run, detail);
+    return { status: run.verdict === 'approve' || readBeforeBuild(run, detail) ? 'done' : 'attention', note: meta.short || meta.label };
   }
   if (run.outcome === 'stuck' || run.askedPerson) return { status: 'attention', note: outcomeOf(run).short || outcomeOf(run).label };
   if (!run.writes && run.findings === '') return { status: 'attention', note: 'No report' };
   return { status: 'done', note: '' };
 }
 
-function agentStep(group) {
+function agentStep(group, detail) {
   const run = group.at(-1);
   const base = { id: `run-${run.id}`, kind: 'agent', label: capital(run.role || 'agent'), runId: String(run.id), tries: group.length, startedAt: moment(group[0].startedAt) };
-  if (run.state === 'finished' || run.state === 'stopped') return { ...base, ...ending(run), endedAt: moment(run.finishedAt) };
+  if (run.state === 'finished' || run.state === 'stopped') return { ...base, ...ending(run, detail), endedAt: moment(run.finishedAt) };
   if (run.state === 'running') return { ...base, status: 'current', note: '', endedAt: null };
   return { ...base, status: 'current', note: 'Waiting for a worker', endedAt: null };
 }
@@ -93,7 +94,7 @@ function workingSteps(detail, shift) {
   const waits = waitsToStart(item.state) || item.state === 'leased';
   const waiting = { id: 'waiting', kind: 'wait', label: 'Waiting', status: firstStart === null ? waits ? 'current' : 'done' : 'done', note: firstStart === null && waits ? waitsFor(detail, 'For a worker') : '', startedAt: asked, endedAt: firstStart };
   if (firstStart === null) return waits ? [waiting] : [];
-  const steps = withPauses(groupByJob(runs).map(agentStep));
+  const steps = withPauses(groupByJob(runs).map(group => agentStep(group, detail)));
   if (waits && runs.every(run => run.state === 'finished' || run.state === 'stopped')) steps.push({ id: 'next', kind: 'wait', label: 'Waiting', status: 'current', note: waitsFor(detail, 'For the next agent'), startedAt: steps.at(-1).endedAt, endedAt: null });
   return foldEarlier([waiting, ...steps]);
 }
