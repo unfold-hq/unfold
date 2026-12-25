@@ -40,7 +40,7 @@ export type PloegBindResult = { binding: PloegBinding | null; created: boolean; 
 export type PloegBindInput = { connection: string; scope: { id: string }; default: string; allow: string[]; label?: string; statuses?: Record<string, string> };
 
 /** A Work Target as Ploeg's targets read reports it (Ploeg ADR-0193): from the configuration, or registered at runtime, which Ploeg's connections read leaves out. */
-export type PloegWorkTarget = { key: string; source: 'runtime' | 'static'; state: string; forge: string; repository: string; branch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; prepareAvailable: boolean };
+export type PloegWorkTarget = { key: string; source: 'runtime' | 'static'; state: string; invalidReason?: string | null; forge: string; repository: string; branch: string; readiness: 'ready' | 'not_ready' | 'unknown'; reason: string; prepareAvailable: boolean };
 
 /** The active Work Targets registered at runtime, as the repositories Ploeg's connections read would report, without the ones it did report. */
 export function runtimeRepositories(targets: PloegWorkTarget[], reported: PloegConnectionRepository[]): PloegConnectionRepository[] {
@@ -200,7 +200,7 @@ export function workTarget(value: unknown): PloegWorkTarget {
   const data = object(value);
   const readiness = data.readiness && typeof data.readiness === 'object' ? data.readiness as Record<string, unknown> : {};
   return {
-    key: optional(data.key, 128) ?? '', source: oneOf(data.source, ['runtime', 'static'] as const, 'runtime'), state: optional(data.state, 64) ?? '', forge: optional(data.forge, 128) ?? '',
+    key: optional(data.key, 128) ?? '', source: oneOf(data.source, ['runtime', 'static'] as const, 'runtime'), state: optional(data.state, 64) ?? '', invalidReason: optional(data.invalidReason, 64), forge: optional(data.forge, 128) ?? '',
     repository: optional(data.repository, 300) ?? '', branch: optional(data.branch, 255) ?? '',
     readiness: oneOf(readiness.state, ['ready', 'not_ready'] as const, 'unknown'), reason: optional(readiness.reason, 2000) ?? '', prepareAvailable: readiness.prepareAvailable === true,
   };

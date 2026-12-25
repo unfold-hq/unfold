@@ -14,7 +14,7 @@ import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
 import type { ConnectionHealth } from '../broken-connections.ts';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
-import { brokenConnectionMessage, handedOffMessage, offCourseMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { brokenConnectionMessage, handedOffMessage, offCourseMessage, permissionMessage, summaryMessage, testMessage, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
 export { NotifyError };
 
@@ -58,6 +58,8 @@ export type NotificationsOptions = {
    * work they handed off.
    */
   handedOffBy?: (workItem: { id: string; team: string; provider: string; externalId: string }, before: string) => string[];
+  /** The title of the first thing to look at in a Work Item's pull request, for a person who may read it; undefined when nothing stands out. */
+  lookFirst?: (user: User, workItemId: string) => Promise<string | undefined>;
   /** Whether a person may read a Work Item of `team` with `target`: its Team in their scope and its owner within their reach. */
   canRead: (user: User, team: string, target: TaskTarget | null) => boolean;
   /** Whether a person reads no Team at all, so no Work Item can reach them. */
@@ -241,6 +243,11 @@ export class Notifications {
     return found;
   }
 
+  private async hint(recipients: readonly Recipient[], workItemId: string): Promise<string | undefined> {
+    if (!recipients.length || !this.options.lookFirst) return undefined;
+    return this.options.lookFirst(recipients[0].user, workItemId).catch(error => { this.log('notify.look_first_failed', { workItem: workItemId, message: String(error?.message ?? error).slice(0, 200) }); return undefined; });
+  }
+
   private async fromPloeg(event: PloegEvent, cache: Map<string, WorkItemFacts | undefined>): Promise<number> {
     const subscribers = this.store.subscribers();
     const wanted = new Set(subscribers.flatMap(entry => entry.preferences.triggers));
@@ -270,11 +277,11 @@ export class Notifications {
       if (!repeat) this.store.setHandedTransition(event.workItemId, kind, event.id, this.now());
       const handers = await this.handers(event, facts, readers);
       for (const recipient of handers) covered.add(recipient.user.id);
-      if (!repeat) queued += this.queue(handers, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, handedOffMessage(trigger, item, this.options.baseUrl));
+      if (!repeat) queued += this.queue(handers, `handed:${event.workItemId}:${kind}:ploeg-${event.id}`, withLookFirst(handedOffMessage(trigger, item, this.options.baseUrl), review ? await this.hint(handers, event.workItemId) : undefined));
     }
     if (!wanted.has(trigger)) return queued;
     const others = (await this.recipients(trigger, readers)).filter(recipient => !covered.has(recipient.user.id));
-    return queued + this.queue(others, `${trigger}:ploeg-${event.id}`, workItemMessage(trigger, item, this.options.baseUrl));
+    return queued + this.queue(others, `${trigger}:ploeg-${event.id}`, withLookFirst(workItemMessage(trigger, item, this.options.baseUrl), review ? await this.hint(others, event.workItemId) : undefined));
   }
 
   /**

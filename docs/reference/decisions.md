@@ -361,6 +361,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0079](../../apps/unfold/docs/adrs/0079-the-chart-refuses-a-value-it-does-not-have.md) | The chart refuses a value it does not have | 2026-12-24 | unknown | — |
 | Unfold | [0080](../../apps/unfold/docs/adrs/0080-the-plane-flies-as-high-as-a-run-is-on-course-and-the-flight-stays.md) | The plane flies as high as a Run is on course, and the flight stays | 2026-12-25 | unknown | — |
 | Unfold | [0081](../../apps/unfold/docs/adrs/0081-a-running-agent-that-goes-off-course-calls-a-person.md) | A running agent that goes off course calls a person | 2026-12-25 | unknown | — |
+| Unfold | [0082](../../apps/unfold/docs/adrs/0082-a-reviewer-is-told-where-to-look-first.md) | A reviewer is told where to look first | 2026-12-25 | unknown | — |
 
 ## Other statuses
 
