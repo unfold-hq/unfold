@@ -7,6 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { parse, parseAllDocuments } from 'yaml';
+import { backupSettings } from '../src/backup/settings.ts';
 import { schemaProblems, supportedKeywords } from '../src/config-schema.ts';
 import { InstallationError, installationSchema, readInstallation } from '../src/installation.ts';
 import { installationSecrets, installationValues } from '../src/installation-values.ts';
@@ -43,7 +44,8 @@ const oneIssuer: [string, string][] = [
   ['    issuer: https://auth.example.com/application/o/ploeg-for-unfold/\n', ''],
 ];
 const threeTeams: [string, string][] = [['agents:\n', 'moreTeams:\n  - name: marketing\n    taskBudgetUsd: 8\n    dailyCapUsd: 30\n  - name: support\nagents:\n']];
-const installations = { 'GitHub and ClickUp': [], GitLab: gitlab, 'no sandbox and no Ingress': unsandboxedWithoutIngress, 'OpenBao and a database elsewhere': openbaoAndDatabase, 'a provider with one issuer': oneIssuer, 'three Teams': threeTeams };
+const backedUp: [string, string][] = [['connect:\n', 'backup:\n  bucket: https://s3.example.com/acme-backups/\n  region: eu-central-1\nconnect:\n']];
+const installations = { 'GitHub and ClickUp': [], GitLab: gitlab, 'no sandbox and no Ingress': unsandboxedWithoutIngress, 'OpenBao and a database elsewhere': openbaoAndDatabase, 'a provider with one issuer': oneIssuer, 'three Teams': threeTeams, 'a backup bucket': backedUp };
 
 test('the example is a valid settings file, and what it leaves out has a default', () => {
   const settings = readInstallation(example);
@@ -185,6 +187,17 @@ test('the command names every Secret with its keys, the namespace, the route and
   assert.match(stderr, /tokens for ploeg-for-unfold: .*live at most 5 minutes/);
   assert.doesNotMatch(stderr, /node's own kernel/);
   assert.match(run(changed(...unsandboxedWithoutIngress)).stderr, /Agent code will run on the node's own kernel\./);
+});
+
+test('a bucket turns backups on, asks for its key pair, and without one the command says what is lost', () => {
+  const { config } = installationValues(readInstallation(changed(...backedUp))) as { config: { backup: unknown } };
+  const { bucket } = backupSettings(config.backup, { UNFOLD_BACKUP_ACCESS_KEY_ID: 'id', UNFOLD_BACKUP_SECRET_ACCESS_KEY: 'secret', UNFOLD_STORE_KEY: 'a'.repeat(64) })!;
+  assert.deepEqual(bucket, { url: 'https://s3.example.com/acme-backups', region: 'eu-central-1', prefix: 'unfold-backup', accessKeyId: 'id', secretAccessKey: 'secret' });
+  const { stderr } = run(changed(...backedUp));
+  assert.match(stderr, /UNFOLD_BACKUP_SECRET_ACCESS_KEY: the secret of a key that may list, read, write and delete under unfold-backup\/ in the backup bucket\n/);
+  assert.doesNotMatch(stderr, /will make no backups/);
+  assert.match(run(example).stderr, /\nUnfold will make no backups of its own database\. Name a bucket under backup, /);
+  assert.deepEqual(problemsOf(changed(['connect:\n', 'backup:\n  bucket: s3.example.com\n  secretAccessKey: x\nconnect:\n'])).length, 2);
 });
 
 test('every Team gets workers, a cap, a token and the same rights as the first', () => {

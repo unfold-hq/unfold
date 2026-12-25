@@ -1242,6 +1242,15 @@ form.settings-rows {
   margin: var(--space-4) 0 var(--space-2);
 }
 
+.admin-backups {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.admin-backups code {
+  overflow-wrap: anywhere;
+}
+
 .admin-audit-form,
 .admin-result:not(:empty) {
   margin-bottom: var(--space-3);

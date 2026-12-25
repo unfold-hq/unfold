@@ -114,6 +114,12 @@ test('credentials the configuration names come from the Secret that holds them',
   assert.equal(passed.passwordSignIn, false);
 });
 
+test('a backup bucket needs its key pair in the Secret with the credentials', { skip }, () => {
+  const keys = (...extra: string[]) => preflight([...complete, ...extra]).passed.secrets.filter(({ value }) => value === 'config.backup.url').map(({ name, key }) => `${name}/${key}`);
+  assert.deepEqual(keys(), []);
+  assert.deepEqual(keys('--set', 'config.backup.url=https://s3.example.com/acme-backups').sort(), ['unfold-credentials/UNFOLD_BACKUP_ACCESS_KEY_ID', 'unfold-credentials/UNFOLD_BACKUP_SECRET_ACCESS_KEY']);
+});
+
 test('the check calls the addresses the values name with the credentials that belong to them', { skip }, () => {
   const { reach } = preflight([...complete, '--set', 'config.auth.oidc.issuer=https://idp.example/o/unfold/', '--set', 'ploeg.operator.personTokens.issuer=https://idp.example/o/ploeg/', '--set', 'ploeg.executor.forgejo.publicUrl=https://forge.example', '--set-json', 'ploeg.executor.workerAuth.additionalLLMPolicies=[{"team":"delivery","role":"operator","budgetUsd":5,"models":["openai/review"],"ttl":"4h"}]']).passed;
   const here = (name: string, key: string) => ({ namespace: 'unfold', name, key });

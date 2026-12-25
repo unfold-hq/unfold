@@ -699,6 +699,12 @@ paths:
                   gateway: { type: string }
                   workspaceBackend: { type: string }
                   workspaceBackends: { type: array, items: { type: string } }
+                  backup:
+                    type: object
+                    description: 'How the backups of Unfold''s own database stand, for administrators in live mode: `off` without a bucket, `none` before the first, `failed` when the last try did, `late` when administrators are told.'
+                    properties:
+                      state: { enum: ['off', none, made, failed, late] }
+                      last: { type: [string, 'null'], format: date-time }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/mcp-servers:
@@ -9873,6 +9879,44 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/admin/backups:
+    get:
+      tags: [Administration]
+      operationId: readBackups
+      summary: 'The backups of Unfold''s own database: how they stand, and the ones in the bucket'
+      description: |
+        `configured` is false for an installation without a backup bucket. `late` is true when administrators are told that
+        there is no recent backup. `points` lists the backups in the bucket, newest first, or is null with `pointsError`
+        when the bucket does not answer. `restored` is the last restore on this data volume.
+      x-unfold-role: admin
+      responses:
+        '200':
+          description: 'The report.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupReport' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Administration]
+      operationId: makeBackup
+      summary: 'Make a backup now'
+      description: 'Answers once the backup is in the bucket. 409 `backup_off` without a backup bucket, 502 `backup_failed` with the reason when it was not made.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: 'The report with the new backup.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupReport' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
   /api/admin/jobs:
     get:
       tags: [Administration]
@@ -10788,6 +10832,31 @@ components:
               receiptId: { type: string }
               policySha256: { type: string }
   schemas:
+    BackupReport:
+      type: object
+      required: [configured, restored]
+      properties:
+        configured: { type: boolean }
+        where: { type: string, description: 'The bucket and prefix, without a scheme.' }
+        everyHours: { type: integer }
+        keepDays: { type: integer }
+        running: { type: boolean }
+        late: { type: boolean }
+        last:
+          type: [object, 'null']
+          properties: { name: { type: string }, at: { type: string }, bytes: { type: integer }, databaseBytes: { type: integer }, ms: { type: integer } }
+        failed:
+          type: [object, 'null']
+          properties: { at: { type: string }, reason: { type: string } }
+        deletesRefused: { type: boolean }
+        points:
+          type: [array, 'null']
+          items: { type: object, properties: { name: { type: string }, at: { type: string }, version: { type: string }, reason: { type: string, enum: [scheduled, upgrade, asked] }, bytes: { type: integer } } }
+        pointsError: { type: string }
+        restore: { type: [string, 'null'], description: 'The backup the settings name to go back to.' }
+        restored:
+          type: [object, 'null']
+          properties: { name: { type: string }, at: { type: string }, restoredAt: { type: string }, because: { type: string, enum: [empty_volume, asked] } }
     DeskReport:
       type: object
       description: 'One report no tracker holds, as an administrator reads it.'

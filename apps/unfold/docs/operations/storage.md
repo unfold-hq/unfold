@@ -2,13 +2,13 @@
 type: reference
 audience: [owner, operator, contributor]
 owner: unfold
-last_verified: 2026-12-24
-verified_by: "Rotation and the lost key run on a kind cluster on 2026-12-24. The store key section written with the implementation on branch feat/no-shared-sandbox-credentials (src/store.ts, test/store-key.test.ts). Written with the implementation on branch feat/sqlite-hygiene: src/store.ts constructor, optimize and quickCheck, src/store-upkeep.ts and the upkeep hook in src/insight.ts; test/store-upkeep.test.ts passed. Durability trade-off from the 2026-10-20 research on single-replica restarts (section 3); the owner accepted it."
+last_verified: 2026-12-25
+verified_by: "Backups run on 2026-12-25 on a kind cluster against Garage 2.4.1: a deleted volume with 46,685 rows back in 7 seconds, a named backup, a copy before an upgrade, and a bucket that went away, with the notices on ntfy. Rotation and the lost key run on a kind cluster on 2026-12-24. The store key section written with the implementation on branch feat/no-shared-sandbox-credentials (src/store.ts, test/store-key.test.ts). Written with the implementation on branch feat/sqlite-hygiene: src/store.ts constructor, optimize and quickCheck, src/store-upkeep.ts and the upkeep hook in src/insight.ts; test/store-upkeep.test.ts passed. Durability trade-off from the 2026-10-20 research on single-replica restarts (section 3); the owner accepted it."
 ---
 
 # Storage
 
-Unfold keeps its state in one SQLite database, `unfold.sqlite`, with one writer process ([ADR 0002](../adrs/0002-native-node-and-single-writer-storage.md)). This page says how that database is tuned and checked, and what to do when a check fails. Backups are described under [Kubernetes](live.md#kubernetes).
+Unfold keeps its state in one SQLite database, `unfold.sqlite`, with one writer process ([ADR 0002](../adrs/0002-native-node-and-single-writer-storage.md)). This page says how that database is tuned and checked, and what to do when a check fails. [Backups](#backups) says how a lost or damaged database comes back.
 
 ## Durability: `synchronous=NORMAL`
 
@@ -94,9 +94,67 @@ What has to be done again:
 - **An administrator** enters the tokens of the connections made on the screen again, and the secrets of webhooks.
 - **Sessions** that were working, or whose change was not delivered yet, cannot go on. Duplicate them.
 
+## Backups
+
+Give Unfold a bucket and it backs its own database up while it keeps working. Without one it makes no backups, and a lost volume takes every account, connection, project, note and record of who did what with it. The agents' work is safe either way: that is in Ploeg, your forge and your tracker.
+
+Unfold does this itself because nothing else can do it well from the outside. A snapshot of the volume can catch the database halfway a write, the image has no shell to copy a file with, and a job beside Unfold cannot mount a volume that only one pod may hold.
+
+```yaml
+config:
+  backup:
+    url: https://s3.eu-central-1.amazonaws.com/acme-backups
+    region: eu-central-1
+    prefix: unfold/production
+credentialsSecret: unfold-credentials   # holds UNFOLD_BACKUP_ACCESS_KEY_ID and UNFOLD_BACKUP_SECRET_ACCESS_KEY
+storeKey:
+  existingSecret: unfold-store-key
+```
+
+- **The bucket.** Any S3-compatible one works. Keep it outside the cluster, so it is still there when the cluster is not. The key pair has to list, read, write and delete under the prefix. Without the right to delete, backups still work and the bucket's own lifecycle rule has to remove old ones, which also keeps them safe from somebody who takes over Unfold.
+- **The prefix.** Give each installation its own. Two that share one would restore each other's backups.
+- **The store key.** Unfold encrypts each backup with a key it derives from [`UNFOLD_STORE_KEY`](#the-store-key), so whoever reads the bucket reads nothing. A key in a file on the volume would be lost with the volume, so Unfold refuses to start with a bucket and no `UNFOLD_STORE_KEY`. Keep the key in your vault: without it no backup opens.
+- **How often.** Every 6 hours, or what `backup.everyHours` says. All backups of the last two days stay, then the newest of each day and every one made before an upgrade, for 30 days or what `backup.keepDays` says. The newest three always stay.
+
+Before a backup leaves, Unfold turns the copy into one file and runs [`quick_check`](#integrity-check-pragma-quick_check) on it. It needs free space on the volume for twice the database, and says so when there is too little.
+
+**Settings › Administration › Backups** shows the newest backup, the ones in the bucket and a button to make one now. Nobody has to look there: when the newest backup is 6 hours later than planned, administrators who ask for [notices about the platform](notifications.md#when-the-platform-needs-an-administrator) get one with the reason. In the logs, `backup.made` and `backup.failed` say the same, and `backup.prune_failed` or `backup.delete_refused` that old ones stay.
+
+A backup holds the database. It does not hold the changes of Unfold's own sessions that wait for a review (`candidates/` in the data directory), and it holds people who were [removed](personal-data.md) after it was made.
+
+### Coming back after the volume is lost
+
+Start Unfold with the same settings and the same store key on an empty volume. It takes the newest backup, checks it and starts with it. Administrators get a notice that says how old it was: what people did in Unfold after it is gone. Ploeg went on in the meantime, so Unfold shows its work again within minutes.
+
+Try this once before people rely on Unfold. With Helm, the last command makes the new volume, and seconds later Unfold runs again:
+
+```sh
+kubectl -n unfold scale deployment/unfold --replicas=0
+kubectl -n unfold delete pvc unfold-data
+helm upgrade unfold oci://ghcr.io/unfold-hq/charts/unfold --version <version> -n unfold -f values.yaml
+```
+
+When the bucket does not answer, Unfold does not start on an empty volume. An empty Unfold would look like lost data, and would never go back to a backup by itself any more. This also means that a new installation with a wrong bucket or key says so at its first start.
+
+### Going back to a backup
+
+For a mistake, a damaged database or an upgrade that an older version cannot undo:
+
+1. Take the name of the backup from **Settings › Administration › Backups**, or from the bucket when Unfold does not start. A name says when it was made, by which version and why, such as `20261225T031500Z_0.4.0-rc.252_upgrade`.
+2. Set `config.backup.restore` to that name and upgrade the release. Unfold goes back once, however often it starts with the setting there, and keeps the database it replaced as `unfold.sqlite.before-restore` in the data directory for `backup.keepDays`.
+3. Take the setting out. Until then the Administration page asks for it, because on an empty volume a named backup goes before the newest one. Without it, Unfold may go back to the same backup a second time later.
+
+Records of the [audit trail](audit-siem.md) that came after the backup are gone too. With [signed copies in a bucket](audit-siem.md#sign-the-chain-head-and-copy-it-off-the-box), administrators hear up to which record, and the check of the trail keeps saying so until a newer copy goes past that record. The system you send the trail to may still have them.
+
+A backup that is damaged or was made under another store key replaces nothing: Unfold does not start, and the log says why.
+
+### Before an upgrade
+
+When a new version starts for the first time, Unfold copies the database aside before that version opens it, and sends the copy to the bucket once it runs. So the state from right before the upgrade is always there. When that copy cannot be made, the log says `backup.copy_before_upgrade_failed` and the upgrade goes on.
+
 ## When the check fails
 
 1. Stop the workbench, so nothing writes to the damaged file.
 2. Copy `unfold.sqlite` and `unfold.sqlite-wal` aside for analysis, with `unfold.sqlite.key` if the workbench still keeps its [key](#the-store-key) in a file.
-3. Restore the last backup taken before the first failing check, with the key it was written under, and start the workbench.
+3. [Go back](#going-back-to-a-backup) to the last backup made before the first failing check. A copy you made yourself goes in place of `unfold.sqlite`, with the key it was written under.
 4. Run the check against the restored copy before relying on it: `sqlite3 unfold.sqlite 'PRAGMA quick_check'` prints `ok` for an intact database.

@@ -17,7 +17,7 @@ import { connectedRepositories, HttpPloegConnectionApi } from './ploeg-connectio
 import { ReadinessPrepare } from './readiness-prepare.ts';
 import { Auth, signedInUser, editorCredentialDays, editorLabel, localLoginEnabled, localLoginOff, type EditorRequestView } from './auth.ts';
 import type { Engine } from './engine.ts';
-import { publicSession, type Store } from './store.ts';
+import { publicSession, storeKeyFromEnvironment, type Store } from './store.ts';
 import { setupProject, setupProviders, setupScopes, testHeldSource, testSource } from './task-setup.ts';
 import { TrackerConnections } from './tracker-connections.ts';
 import { getTask, isHeld, listTasks, presentTask, publicTaskSource, sourceLinkProvider, TaskError, trackerName, withLinkedToken } from './tasks.ts';
@@ -119,6 +119,8 @@ import { billingExporters } from './billing-exporters.ts';
 import type { AddressInfo } from 'node:net';
 import { SnoozeError, maxNowSnoozes, parseSnooze, snoozeKey, snoozeRetentionDays } from './now-snoozes.ts';
 import { AuditTrail } from './audit/service.ts';
+import { backupsRoute } from './backup/route.ts';
+import { Backups } from './backup/service.ts';
 import { TenantExports, isTenantExportRoute, tenantExportRoute } from './tenant-export-jobs.ts';
 import { AccountAdministration } from './identity/administration.ts';
 import { administratorsToAsk } from './identity/administrators.ts';
@@ -427,6 +429,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const themes = new CardThemes(store, config);
   const cardArt = new CardArtGenerator(config);
   const upkeep = new StoreUpkeep(store, errors);
+  const backups = new Backups({ store, settings: config.backup, dataDir: config.dataDir, version: applicationVersion, storeKey: storeKeyFromEnvironment() });
   const insight = new InsightService(store, config, applicationVersion, undefined, { upkeep: () => upkeep.run() });
   const onboarding = new Onboarding({ store, ploeg, config, insight, targets, provesPeople: Boolean(proof), stored: { repositories: () => trackerConnections.repositories.repositories().map(repository => ({ id: repository.id, name: repository.name, url: repository.url, state: trackerConnections.repositories.state(repository) })), sources: () => trackerConnections.sources().length } });
   const clickup = new ClickUpOnboarding({
@@ -529,7 +532,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const waitingOf = async (user: User) => (await ploeg.waitingOnPeople(user)).map(({ id, title, state, updatedAt }) => ({ id, title, state: state as WaitingWork['state'], since: updatedAt }));
   const lookFirst = new LookFirstService({ detail: (user, id) => ploeg.detail(user, id), workItemFacts: id => ploeg.workItemFacts(id), course: async (user, id) => courseAlerts.on(await runCourses.course(user, id)) }, { demo: askDemo, repositories: config.cards?.rules?.repositories });
   const tripwireHits = new TripwireService(store, ploeg, { demo: askDemo, connected: tripwireConnected, decider: decider?.identity ?? null, enabled: async team => await tripwireEnabled(team) || await progressEnabled(team), record: recordWork });
-  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
+  const notifications = new Notifications(store, { jobs, settings: config.notifications, demo: config.mode === 'demo', enabled: user => flags.getBooleanValue('notifications.push', false, flagContext(user)), flagOn: (user, flag) => flags.getBooleanValue(flag, false, flagContext(user)), permissions, platform: async user => readPlatform(await status.report(user), connectedTools(await screenTools(user), null), { gateway: Boolean(config.litellm), audit: audit.changesFor(user), notices: notifications.standing(), backup: backups.news() }), canRead: (user, team, target) => ploeg.allows(user, team) && tenants.reachesWorkItem(user, target), lookFirst: async (user, id) => (await lookFirst.read(user, id)).points[0]?.title, priority: async (user, id) => (await ploeg.detail(user, id)).item.priority, ...(config.productEvents === false ? {} : { arrived: noticeArrived }), ...(config.ploeg && !ploeg.isDemo ? { week: weekOf, waiting: waitingOf } : {}), handedOffBy: (item, before) => handedOffBy(store, item, (config.taskSources ?? []).filter(source => source.provider === item.provider).map(source => source.id), before), reports, preparedStarts, ...(config.ploeg && !ploeg.isDemo ? { ploeg, projects: projectSetup, readsNoTeam: (user: User) => ploeg.readsNoTeam(user) } : {}), baseUrl: config.baseUrl });
   const people = new People({
     store, accounts: identityAccounts(store.db), administration: new AccountAdministration(store, { revocation: lifecycle.revocation }), enforced: tenants.enforced,
     singleSignOn: Boolean(config.auth.oidc), sessionHours: config.auth.sessionHours,
@@ -886,6 +889,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           fault(405, 'method', `This address does not take ${method}. The API reference at /api/openapi.yaml lists the methods it takes.`);
         }
         if (path === '/api/admin/jobs') { const answer = jobsRoute(jobs.queue, user, method, url.searchParams); return json(res, answer.status, answer.body); }
+        if (path === '/api/admin/backups') { const answer = await backupsRoute(backups, user, method); return json(res, answer.status, sanitize(answer.body)); }
         if (path === '/api/admin/audit' || path === '/api/admin/audit/verify') return await audit.serve(res, { method, path, query: url.searchParams, user });
         if (path === '/api/admin/webhooks' || path.startsWith('/api/admin/webhooks/')) {
           try { const answer = await outbound.route(user, method, path, () => body(req)); return json(res, answer.status, sanitize(answer.body)); }
@@ -1044,7 +1048,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         const statusNote = path.match(/^\/api\/status\/notes\/([0-9a-f-]{36})\/resolve$/);
         if (method === 'POST' && statusNote) return json(res, 200, sanitize(status.resolveNote(user, statusNote[1])));
         if (method === 'GET' && path === '/api/changelog') return json(res, 200, { version: applicationVersion, ...changelog() });
-        if (method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok', mode: config.mode, version: applicationVersion, releasedAt: applicationReleasedAt, startedAt: applicationStartedAt, runtimes: runtimeKinds, litellm: Boolean(config.litellm), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined, workspaceBackend: config.mode === 'demo' ? 'demo' : config.runtime.backend, workspaceBackends: placements(config).map(item => item.id) });
+        if (method === 'GET' && path === '/api/health') return json(res, 200, { status: 'ok', mode: config.mode, version: applicationVersion, releasedAt: applicationReleasedAt, startedAt: applicationStartedAt, runtimes: runtimeKinds, litellm: Boolean(config.litellm), gateway: config.litellm ? new URL(config.litellm.baseUrl).host : undefined, workspaceBackend: config.mode === 'demo' ? 'demo' : config.runtime.backend, workspaceBackends: placements(config).map(item => item.id), ...(user.role === 'admin' && config.mode === 'live' ? { backup: backups.standing() } : {}) });
         if (method === 'GET' && path === '/api/mcp-servers') return json(res, 200, { servers: config.mcpServers?.ploeg ? [{ id: 'ploeg', label: 'Ploeg', type: 'http', url: config.mcpServers.ploeg.url, oauth: { clientId: config.mcpServers.ploeg.clientId } }] : [] });
         const agentHostToken = path.match(/^\/api\/agent-host\/tokens\/([0-9a-f]{64})$/);
         const agentsWindowLink = path.match(/^\/api\/agent-host\/(sessions|work-items)\/([^/]{1,100})\/link$/);
@@ -1839,5 +1843,5 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, cards, tripwire, courseAlerts, corrections, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
+  return { server, cards, backups, tripwire, courseAlerts, corrections, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
 }

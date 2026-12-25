@@ -298,6 +298,25 @@
           "description": "Namespace PostgreSQL runs in, when that is not the one you install into."
         }
       }
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bucket"],
+      "description": "Where Unfold backs up its own database every six hours: the accounts, connections, projects, notes and who did what. Without it, a lost volume takes those along. Ploeg's PostgreSQL needs a backup of its own.",
+      "properties": {
+        "bucket": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https?://[^\\s?#]+$",
+          "x-expected": "an https:// address, such as https://s3.eu-central-1.amazonaws.com/acme-backups",
+          "description": "Address of an S3-compatible bucket outside the cluster, with the bucket's name in it. Its key pair goes in the Secret unfold-credentials."
+        },
+        "region": { "type": "string", "pattern": "^[a-z0-9-]{1,40}$", "x-expected": "a region name, such as eu-central-1 or auto", "default": "us-east-1", "description": "Region of the bucket; auto for Cloudflare R2." },
+        "prefix": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "x-expected": "a path, such as unfold/production", "default": "unfold-backup", "description": "Path in the bucket. Give each installation its own, or one would come back from another's backup." },
+        "accessKeyId": { "not": {}, "description": "This file never holds a secret; the bucket's key pair goes in the Secret unfold-credentials under UNFOLD_BACKUP_ACCESS_KEY_ID and UNFOLD_BACKUP_SECRET_ACCESS_KEY." },
+        "secretAccessKey": { "not": {}, "description": "This file never holds a secret; the bucket's key pair goes in the Secret unfold-credentials under UNFOLD_BACKUP_ACCESS_KEY_ID and UNFOLD_BACKUP_SECRET_ACCESS_KEY." }
+      }
     }
   }
 }

@@ -1,10 +1,28 @@
 import { createHash, createHmac } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream } from 'node:stream/web';
 
 /**
  * An S3-compatible bucket: `url` is the bucket's own URL, path style (`https://s3.example.com/bucket`) or virtual-hosted
  * (`https://bucket.s3.example.com`). `lockDays`, when set, asks S3 Object Lock to keep each object in compliance mode.
  */
 export type ObjectStoreSettings = { url: string; region: string; prefix: string; accessKeyId: string; secretAccessKey: string; lockDays?: number };
+
+/** One object in a listing. */
+export type StoredObject = { key: string; bytes: number };
+
+const answerMs = 15_000;
+const transferMs = 30 * 60_000;
+const errorCode = (text: string) => { const code = /<Code>([^<]{1,100})<\/Code>/.exec(text)?.[1]; return code ? ` ${code}` : ''; };
+
+/** Why a bucket gave no answer at all, by the code of the failed connection. */
+function noAnswer(host: string, error: unknown): string {
+  const { name, code, cause } = error as { name?: string; code?: string; cause?: { code?: string } };
+  const reason = cause?.code ?? (name === 'TimeoutError' ? 'timeout' : code ?? name);
+  return /CERT|SIGNATURE/.test(String(reason)) ? `Unfold does not trust the certificate of the bucket at ${host} (${reason})` : `the bucket at ${host} does not answer (${reason})`;
+}
 
 const emptyHash = createHash('sha256').update('').digest('hex');
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
@@ -56,10 +74,15 @@ export class ObjectStore {
     return base;
   }
 
+  private async ask(url: URL, init: RequestInit): Promise<Response> {
+    try { return await this.fetcher(url, init); }
+    catch (error) { throw new Error(noAnswer(url.host, error), { cause: error }); }
+  }
+
   private async send(method: string, url: URL, body?: string, extra: Record<string, string> = {}): Promise<Response> {
     const at = this.now();
     const headers = signS3Request({ method, url, headers: extra, ...(body !== undefined ? { payloadHash: sha256(body) } : {}), region: this.settings.region, accessKeyId: this.settings.accessKeyId, secretAccessKey: this.settings.secretAccessKey, at });
-    return this.fetcher(url, { method, headers, ...(body !== undefined ? { body } : {}), signal: AbortSignal.timeout(15_000) });
+    return this.ask(url, { method, headers, ...(body !== undefined ? { body } : {}), signal: AbortSignal.timeout(answerMs) });
   }
 
   /** Writes one object; with `lockDays`, it is retained in compliance mode until that many days after `at`. */
@@ -71,13 +94,42 @@ export class ObjectStore {
     }
     const response = await this.send('PUT', this.objectUrl(key), body, extra);
     const text = await response.text();
-    const code = /<Code>([^<]{1,100})<\/Code>/.exec(text)?.[1];
-    if (!response.ok) throw new Error(`the bucket answered PUT with HTTP ${response.status}${code ? ` ${code}` : ''}`);
+    if (!response.ok) throw new Error(`the bucket answered PUT with HTTP ${response.status}${errorCode(text)}`);
+  }
+
+  /** Writes the file at `path` as one object without holding it in memory; the bucket checks it against `sha256`. */
+  async putFile(key: string, path: string, file: { bytes: number; sha256: string }): Promise<void> {
+    const url = this.objectUrl(key);
+    const headers = signS3Request({ method: 'PUT', url, headers: { 'content-type': 'application/octet-stream' }, payloadHash: file.sha256, region: this.settings.region, accessKeyId: this.settings.accessKeyId, secretAccessKey: this.settings.secretAccessKey, at: this.now() });
+    const response = await this.ask(url, { method: 'PUT', headers: { ...headers, 'content-length': String(file.bytes) }, body: Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>, duplex: 'half', signal: AbortSignal.timeout(transferMs) } as RequestInit);
+    const text = await response.text();
+    if (!response.ok) throw new Error(`the bucket answered PUT with HTTP ${response.status}${errorCode(text)}`);
+  }
+
+  /** Writes one object's bytes to the file at `path` without holding them in memory. */
+  async getFile(key: string, path: string): Promise<void> {
+    const url = this.objectUrl(key);
+    const headers = signS3Request({ method: 'GET', url, region: this.settings.region, accessKeyId: this.settings.accessKeyId, secretAccessKey: this.settings.secretAccessKey, at: this.now() });
+    const response = await this.ask(url, { headers, signal: AbortSignal.timeout(transferMs) });
+    if (!response.ok || !response.body) throw new Error(`the bucket answered GET with HTTP ${response.status}${errorCode(await response.text())}`);
+    await pipeline(Readable.fromWeb(response.body as ReadableStream<Uint8Array>), createWriteStream(path, { mode: 0o600 }));
+  }
+
+  /** Deletes one object; one that is already gone is no failure. */
+  async remove(key: string): Promise<void> {
+    const response = await this.send('DELETE', this.objectUrl(key));
+    const text = await response.text();
+    if (!response.ok && response.status !== 404) throw new Error(`the bucket answered DELETE with HTTP ${response.status}${errorCode(text)}`);
   }
 
   /** Every key under `prefix`, in the bucket's (lexicographic) order. */
   async list(prefix: string): Promise<string[]> {
-    const keys: string[] = [];
+    return (await this.objects(prefix)).map(object => object.key);
+  }
+
+  /** Every object under `prefix` with its size, in the bucket's (lexicographic) order. */
+  async objects(prefix: string): Promise<StoredObject[]> {
+    const objects: StoredObject[] = [];
     let token: string | undefined;
     do {
       const url = new URL(this.settings.url);
@@ -88,11 +140,11 @@ export class ObjectStore {
       if (token) url.searchParams.set('continuation-token', token);
       const response = await this.send('GET', url);
       const text = await response.text();
-      if (!response.ok) throw new Error(`the bucket answered a listing with HTTP ${response.status}`);
-      for (const match of text.matchAll(/<Key>([^<]*)<\/Key>/g)) keys.push(xmlText(match[1]));
+      if (!response.ok) throw new Error(`the bucket answered a listing with HTTP ${response.status}${errorCode(text)}`);
+      for (const [, entry] of text.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) objects.push({ key: xmlText(/<Key>([^<]*)<\/Key>/.exec(entry!)?.[1] ?? ''), bytes: Number(/<Size>(\d+)<\/Size>/.exec(entry!)?.[1] ?? 0) });
       token = /<IsTruncated>true<\/IsTruncated>/.test(text) ? xmlText(/<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(text)?.[1] ?? '') || undefined : undefined;
     } while (token);
-    return keys;
+    return objects;
   }
 
   /** One object's body, or undefined when it does not exist. */

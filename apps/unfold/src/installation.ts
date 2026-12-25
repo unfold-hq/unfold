@@ -23,6 +23,7 @@ export type Installation = {
   connect: { github: boolean; gitlab?: string; clickup: boolean };
   connectionStore: { kubernetesNamespace?: string; openbao?: { address: string; role: string; authMount: string; kvMount: string; pathPrefix: string } };
   database: { secret: string; namespace?: string };
+  backup?: { bucket: string; region: string; prefix: string };
 };
 
 /** One thing wrong in the settings file: its line, the setting as a dotted path and what is wrong, in words. */

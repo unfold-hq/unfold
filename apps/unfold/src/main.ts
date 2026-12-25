@@ -2,6 +2,7 @@ import { defaultWorkspaceRetentionDays } from './runtime/retention.ts';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store, adoptRenamedDatabase, storeKeysFromEnvironment } from './store.ts';
+import { copyBeforeUpgrade, restoreAtStart } from './backup/restore.ts';
 import { Engine } from './engine.ts';
 import { DemoRuntime } from './runtime/demo.ts';
 import { seedDemoProject } from './demo-project.ts';
@@ -49,7 +50,7 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
   const engine = new Engine(store, config, runtimes, broker, links, ploegCompatibility);
   const recoveredSessions = engine.recover();
   const agentHost = new AgentHost(config, store, engine, ploegCompatibility);
-  const { server, cards, tripwire, courseAlerts, corrections, closeStreams, stopInsight, reports } = buildServer(config, store, engine, [...runtimes.keys()], relay, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
+  const { server, cards, backups, tripwire, courseAlerts, corrections, closeStreams, stopInsight, reports } = buildServer(config, store, engine, [...runtimes.keys()], relay, agentHost, links, new Oidc(config), errors, ploegCompatibility, connections);
   server.on('upgrade', (req, socket, head) => { if (!agentHost.handleUpgrade(req, socket, head)) socket.destroy(); });
   let closed = false;
   const cardTimers: NodeJS.Timeout[] = [];
@@ -72,6 +73,7 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
     stopInsight();
     ploegCompatibility?.stop();
     await engine.shutdown();
+    await backups.stop();
     relay.close();
     if (server.listening) await new Promise<void>((done) => {
       const sweep = setInterval(() => server.closeIdleConnections(), 50);
@@ -81,7 +83,7 @@ export async function createApplication(config: AppConfig, options: { runtimes?:
     store.close();
     await errors.flush();
   }
-  return { server, store, engine, connections, agentHost, reports, errors, tripwire, courseAlerts, corrections, ploegCompatibility, close, startCardSweeps, startVolumeRetention, recoveredSessions };
+  return { server, store, engine, connections, agentHost, backups, reports, errors, tripwire, courseAlerts, corrections, ploegCompatibility, close, startCardSweeps, startVolumeRetention, recoveredSessions };
 }
 
 export const shutdownDeadlineMs = 10_000;
@@ -103,9 +105,17 @@ async function stopProcess(close: () => Promise<void>) {
   process.exit(outcome === 'closed' ? 0 : 1);
 }
 
+/** Copies the database aside before a new version opens it, then puts back a lost one or the backup the settings name. */
+async function prepareDatabase(config: AppConfig) {
+  const { key, previousKey } = storeKeysFromEnvironment();
+  await copyBeforeUpgrade(config, applicationVersion);
+  await restoreAtStart(config, [key, previousKey].filter(known => known !== undefined));
+}
+
 async function main() {
   const config = loadConfig();
   requirePloegExecution(config);
+  await prepareDatabase(config);
   const app = await createApplication(config);
   if (config.mode === 'live' && localLoginEnabled(config) && !app.store.getUserByName(config.auth.bootstrapName)) {
     await app.close();
@@ -113,6 +123,7 @@ async function main() {
   }
   app.startCardSweeps();
   app.startVolumeRetention();
+  app.backups.start();
   app.tripwire.start();
   app.courseAlerts.start();
   app.corrections.start();

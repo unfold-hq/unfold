@@ -44,7 +44,7 @@ A backup from before still holds everything. After you restore one, remove the p
 | Your forge and your task tracker | What the person wrote there, and comments Unfold and Ploeg placed that may name them | Follow the tool's own way to remove a person |
 | Logs, metrics and traces | Account ids, and names in a few messages | They go when your log store's retention ends |
 | Your log collector or bucket, when [the audit leaves Unfold](audit-siem.md) | The audit records | Set the retention there |
-| Backups | A copy of everything on the day they were made | They go when your backup retention ends |
+| Backups | A copy of everything on the day they were made | [Unfold's own](storage.md#backups) go after 30 days, or what `backup.keepDays` says; others when your backup retention ends |
 
 ## What goes by itself
 

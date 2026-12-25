@@ -3,7 +3,7 @@ type: how-to
 audience: [owner, operator]
 owner: unfold
 last_verified: 2026-12-25
-verified_by: "Every answer was tried on 2026-12-25 on a kind cluster with single sign-on (Keycloak), GitLab CE 19.7, LiteLLM 1.105.2 and a year of generated work: the period export, a tampered audit record, a person's copy and removal, a model that did not answer with a fallback configured, and a Developer project token that tried to merge, to push to the default branch and to read another project. The answers about disks, backups and pod isolation were read from the pages they link, not tried again."
+verified_by: "Every answer was tried on 2026-12-25 on a kind cluster with single sign-on (Keycloak), GitLab CE 19.7, LiteLLM 1.105.2 and a year of generated work: the period export, a tampered audit record, a person's copy and removal, a model that did not answer with a fallback configured, and a Developer project token that tried to merge, to push to the default branch and to read another project. The answers about disks and pod isolation were read from the pages they link, not tried again."
 ---
 
 # Answer a security review
@@ -46,8 +46,8 @@ Open the screens as an administrator. "Who may see it" for each screen is in the
 | --- | --- | --- |
 | What do you keep about a person, and can you remove it? | An administrator downloads everything Unfold holds about somebody, and removes the person once their account is off. The audit trail keeps its records until its retention ends | **Settings › People › Somebody asks what you keep about them**. [Personal data](../../apps/unfold/docs/operations/personal-data.md) |
 | How long do you keep our data? | Unfold's audit trail 400 days by default. Ploeg keeps its Runs, with the agents' transcripts, for as long as its database exists | [Ploeg's data retention](../../apps/ploeg/docs/ops/data-retention.md), with the settings that leave transcripts out |
-| Is it encrypted? | Unfold encrypts the tokens people link. Disks, traffic and backups are your cluster's job | [Protect data at rest and in transit](protect-data-at-rest-and-in-transit.md) |
-| Can you restore it? | From your own backups | [Back up](self-host-the-whole-stack.md#10-back-up). Restore one before you say yes |
+| Is it encrypted? | Unfold encrypts the tokens people link and its own backups. Disks, traffic and the backups of Ploeg's database are your cluster's job | [Protect data at rest and in transit](protect-data-at-rest-and-in-transit.md) |
+| Can you restore it? | Unfold backs its own database up to your bucket every 6 hours and comes back from it by itself. Ploeg's database is yours to back up | **Settings › Administration › Backups** lists the backups. [Back up](self-host-the-whole-stack.md#10-back-up). Restore both before you say yes |
 | Can we take it with us? | An administrator exports everything Unfold holds for a Tenant as JSON Lines | [Leaving Unfold](../../apps/unfold/docs/operations/leaving-unfold.md) |
 
 ## The software itself

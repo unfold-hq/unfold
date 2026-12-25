@@ -9,7 +9,7 @@ export type ResidencyWindow = { id: '24h' | '7d'; since: string; requests: numbe
 /** One request outside the policy. `session`, `run` and `workItemId` are present only when the reader may open that session. */
 export type ResidencyBreach = { at: string; model: string; provider: string | null; region: string | null; reason: string; session?: { id: string; title: string }; run?: { id: string; roleName: string }; workItemId?: string };
 /** Where one part of the system runs, as far as its configuration says; `region` is null whenever nothing Unfold reads names one. */
-export type ResidencyPlace = { id: 'unfold' | 'ploeg' | 'workspaces'; title: string; where: string; region: string | null; detail?: string };
+export type ResidencyPlace = { id: 'unfold' | 'ploeg' | 'workspaces' | 'backups'; title: string; where: string; region: string | null; detail?: string };
 /** The "Where your data goes" line on the Status page (Unfold docs, Status design record). */
 export type Residency = {
   state: ResidencyState;
@@ -74,6 +74,7 @@ export function residencyPlaces(config: AppConfig, admin: boolean): ResidencyPla
     : backend === 'local' ? 'Working directories on the machine that runs Unfold'
     : admin && config.runtime.endpoint ? `An external runtime at ${host(config.runtime.endpoint)}` : 'An external runtime';
   places.push({ id: 'workspaces', title: 'Agent workspaces', where, region: null, ...(backend === 'demo' ? {} : { detail: unknown }) });
+  if (config.backup) places.push({ id: 'backups', title: 'Backups of Unfold', where: admin ? `The bucket at ${host(config.backup.bucket.url)}` : 'A bucket', region: ['auto', 'us-east-1'].includes(config.backup.bucket.region) ? null : config.backup.bucket.region, detail: `Encrypted with Unfold’s own key before they leave, and kept for ${config.backup.keepDays} days.` });
   return places;
 }
 

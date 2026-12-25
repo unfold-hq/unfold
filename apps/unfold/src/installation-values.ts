@@ -13,6 +13,7 @@ const ploegService = 'ploeg';
 const ploegPort = 8080;
 const consumer = 'unfold';
 const exchangeSecretEnv = 'UNFOLD_EXCHANGE_CLIENT_SECRET';
+const backupKeyEnvs = ['UNFOLD_BACKUP_ACCESS_KEY_ID', 'UNFOLD_BACKUP_SECRET_ACCESS_KEY'];
 const operatorTokenEnv = 'PLOEG_OPERATOR_UNFOLD_TOKEN';
 const operatorTokenSecret = { name: 'ploeg-operator-unfold', key: 'token' };
 /**
@@ -54,7 +55,7 @@ export const oneClientSignsInAndExchanges = ({ signIn }: Installation): boolean 
 
 /** The Helm values of the Unfold chart, Ploeg's under `ploeg`, for one fresh installation. */
 export function installationValues(settings: Installation): Record<string, unknown> {
-  const { signIn, models, team, agents, connect, connectionStore, database, ingress } = settings;
+  const { signIn, models, team, agents, connect, connectionStore, database, ingress, backup } = settings;
   const teams = teamsOf(settings);
   const teamNames = teams.map(({ name }) => name);
   const largestTaskBudgetUsd = Math.max(...teams.map(({ taskBudgetUsd }) => taskBudgetUsd));
@@ -105,6 +106,7 @@ export function installationValues(settings: Installation): Record<string, unkno
       },
       execution: { team: team.name },
       ...(connect.gitlab ? { links: { gitlab: { baseUrl: origin(connect.gitlab), scopes: readsWhoMaintains } } } : {}),
+      ...(backup ? { backup: { url: withoutSlash(backup.bucket), region: backup.region, prefix: backup.prefix } } : {}),
     },
     ploeg: {
       env: { PLOEG_PUBLIC_WEBHOOK_BASE: origin(settings.webhookUrl), PLOEG_REPORT_WORK_ITEM_URL: `${url}/#work/{id}` },
@@ -177,7 +179,7 @@ export function installationValues(settings: Installation): Record<string, unkno
 
 /** Every Secret those values name, in the namespace of the release. */
 export function installationSecrets(settings: Installation): InstallationSecret[] {
-  const { database, ingress, signIn } = settings;
+  const { database, ingress, signIn, backup } = settings;
   const teams = teamsOf(settings);
   return [
     { name: database.secret, keys: [{ key: 'uri', holds: 'the connection URI of Ploeg\'s PostgreSQL database' }] },
@@ -189,7 +191,10 @@ export function installationSecrets(settings: Installation): InstallationSecret[
     ] },
     { name: operatorTokenSecret.name, keys: [{ key: operatorTokenSecret.key, holds: 'a random token of at least 32 characters' }] },
     { name: 'unfold-store-key', keys: [{ key: 'key', holds: '32 random bytes as base64 or hex' }] },
-    { name: 'unfold-credentials', keys: [{ key: exchangeSecretEnv, holds: `the client secret of ${signIn.tokenExchange.clientId} at your identity provider` }] },
+    { name: 'unfold-credentials', keys: [
+      { key: exchangeSecretEnv, holds: `the client secret of ${signIn.tokenExchange.clientId} at your identity provider` },
+      ...(backup ? backupKeyEnvs.map((key, part) => ({ key, holds: `${['the id', 'the secret'][part]} of a key that may list, read, write and delete under ${backup.prefix}/ in the backup bucket` })) : []),
+    ] },
     ...(ingress ? [{ name: ingress.tlsSecret, keys: [{ key: 'tls.crt', holds: `the certificate for ${new URL(settings.url).hostname}` }, { key: 'tls.key', holds: 'its private key' }] }] : []),
   ];
 }

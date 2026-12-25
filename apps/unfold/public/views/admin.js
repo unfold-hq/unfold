@@ -1,15 +1,15 @@
 import { state, onForget, disconnect } from '../core/state.js';
 import { api } from '../core/api.js';
 import { escape, renderHtml, notify, announce } from '../core/dom.js';
-import { count, plural } from '../core/format.js';
+import { count, dateTime, plural, relativeWords } from '../core/format.js';
 import { icon } from '../core/icons.js';
-import { badge, button, callout, emptyState, skeleton, table, timeAt } from '../core/ui.js';
+import { badge, button, callout, disclosure, emptyState, skeleton, table, timeAt } from '../core/ui.js';
 import { failureCallout, failureOf } from '../core/failure.js';
 import { enabled } from '../core/flags.js';
 import { shell } from '../shell.js';
 import { confirmAction } from './dialogs.js';
 
-const fresh = () => ({ jobs: null, jobsError: null, audit: null, auditError: null, auditBusy: false, exports: null, exportsError: null, exportBusy: false, polling: 0 });
+const fresh = () => ({ jobs: null, jobsError: null, audit: null, auditError: null, auditBusy: false, exports: null, exportsError: null, exportBusy: false, backups: null, backupsError: null, backupBusy: false, backupFailed: null, polling: 0 });
 const view = fresh();
 onForget(() => Object.assign(view, fresh()));
 
@@ -81,6 +81,58 @@ export function auditVerdict(result) {
   return result.ok
     ? { tone: 'success', title: 'The audit trail is intact', lines }
     : { tone: 'danger', title: 'The audit trail does not check out', lines: [...lines, 'Keep the database file as it is and compare it with your backups and the copy your SIEM received.'] };
+}
+
+const backupReasons = { scheduled: 'On schedule', upgrade: 'Before an upgrade', asked: 'Asked for' };
+const backupsShown = 6;
+const guide = page => `https://github.com/unfold-hq/unfold/blob/development/apps/unfold/docs/operations/${page}`;
+
+/**
+ * How Unfold's own backups stand, in words: `tone` and `title` for the badge and `lines`, each a plain sentence.
+ * @param {{ configured: boolean, where?: string, everyHours?: number, keepDays?: number, late?: boolean, last?: { at: string, bytes: number } | null, failed?: { at: string, reason: string } | null, deletesRefused?: boolean }} report
+ * @param {number} [now]
+ */
+export function backupVerdict(report, now = Date.now()) {
+  if (!report.configured) return { tone: 'attention', title: 'Unfold makes no backups', lines: ['If its data volume is lost, so is everything people did in Unfold: accounts, connections, projects, notes and who did what. The agents’ work is safe in Ploeg, your forge and your tracker.', 'Give Unfold a bucket, or make sure your platform copies its volume.'] };
+  const { last, failed } = report;
+  const every = report.everyHours === 1 ? 'hour' : `${report.everyHours} hours`;
+  const lines = [
+    last ? `Unfold made the newest one ${relativeWords(last.at, now)}: ${sizeText(last.bytes)}, checked before it left.` : 'The first one is made within minutes after Unfold starts.',
+    `Unfold makes one every ${every}, encrypts it with its own key and sends it to ${report.where}. All of the last two days stay, then one a day for ${plural(report.keepDays, 'day')}.`,
+    ...(failed ? [`The last try, ${relativeWords(failed.at, now)}, failed: ${failed.reason}. Unfold tries again every half hour.`] : []),
+    ...(report.deletesRefused ? ['The bucket does not let Unfold delete old backups, so let the bucket’s own lifecycle rule do that.'] : []),
+  ];
+  return report.late ? { tone: 'danger', title: 'No recent backup', lines } : failed ? { tone: 'attention', title: 'The last try failed', lines } : last ? { tone: 'success', title: 'Backed up', lines } : { tone: 'neutral', title: 'Not made yet', lines };
+}
+
+/** What to say about the backup Unfold last came back from, and about a setting that still names one; '' when there is neither. */
+export function restoredText({ restored, restore }) {
+  const why = restored?.because === 'asked' ? 'because the settings asked for it' : 'because its data volume was empty';
+  return [
+    ...(restored ? [`On ${dateTime(restored.restoredAt)} Unfold went back to the backup of ${dateTime(restored.at)}, ${why}.`] : []),
+    ...(restore ? ['The settings still name a backup to go back to. Take backup.restore out: if the volume is ever lost, Unfold would go back to that one instead of the newest.'] : []),
+  ].join(' ');
+}
+
+function backupsBody() {
+  if (view.backupsError && !view.backups) return failureCallout({ title: 'Could not read the backups', failure: view.backupsError, action: 'admin-backups-refresh' });
+  if (!view.backups) return skeleton({ rows: 3, variant: 'table' });
+  const report = view.backups;
+  const verdict = backupVerdict(report);
+  const said = `<div>${badge({ tone: verdict.tone, label: verdict.title, size: 'sm' })}</div>${verdict.lines.map(line => `<p>${escape(line)}</p>`).join('')}`;
+  const stacked = body => `<div class="admin-backups">${body}</div>`;
+  const failed = view.backupFailed ? failureCallout({ title: 'The backup was not made', failure: view.backupFailed }) : '';
+  const came = restoredText(report);
+  const restored = came ? callout({ tone: report.restore ? 'attention' : 'neutral', title: report.restored ? 'Unfold came back from a backup' : 'The settings name a backup', body: `<p>${escape(came)}</p>` }) : '';
+  if (!report.configured) return stacked(`${restored}${said}<p><a href="${guide('storage.md#backups')}" target="_blank" rel="noreferrer">Set up backups</a></p>`);
+  const row = point => ({ when: `${timeAt(point.at)}<br><code class="meta">${escape(point.name)}</code>`, why: escape(backupReasons[point.reason] ?? point.reason), version: `<span class="num">${escape(point.version)}</span>`, size: `<span class="num">${escape(sizeText(point.bytes))}</span>` });
+  const columns = [{ key: 'when', label: 'Made, with its name' }, { key: 'why', label: 'Why' }, { key: 'version', label: 'By Unfold' }, { key: 'size', label: 'Size', numeric: true }];
+  const points = report.points ?? [];
+  const older = points.slice(backupsShown);
+  const list = report.points === null ? callout({ tone: 'attention', title: 'The bucket does not say which backups it has', body: `<p>${escape(report.pointsError)}</p>` })
+    : `${table({ caption: 'Backups', compact: true, columns, rows: points.slice(0, backupsShown).map(row), empty: 'No backup yet.' })}${older.length ? disclosure({ summary: plural(older.length, 'older backup'), body: table({ caption: 'Older backups', compact: true, columns, rows: older.map(row) }) }) : ''}`;
+  const back = disclosure({ summary: 'Go back to a backup', body: `<ol><li>Take its name from the list.</li><li>Set <code>backup.restore</code> to that name in the installation’s settings and let Unfold start again.</li><li>Take the setting out again once Unfold is back.</li></ol><p>What people did in Unfold after that backup is gone then. The database from before stays on the volume. An empty volume needs none of this: Unfold comes back from the newest backup by itself. <a href="${guide('storage.md#going-back-to-a-backup')}" target="_blank" rel="noreferrer">More about going back</a></p>` });
+  return stacked(`${restored}${said}${failed}${list}${back}`);
 }
 
 function card(id, title, subtitle, body, actions = '') {
@@ -169,9 +221,9 @@ function exportBody() {
 
 function render() {
   const content = isAdmin()
-    ? `${card('admin-jobs', 'Background work', 'What Unfold is sending in the background, and what failed.', jobsBody(), button({ label: 'Refresh', icon: 'refresh', size: 'sm', action: 'admin-jobs-refresh' }))}${card('admin-audit', 'Audit trail check', 'Whether any audit record was changed, removed or added out of order since it was written. Unfold checks this every day too and sends a notice when it fails.', auditBody())}${card('admin-export', 'Export all data', 'Everything Unfold holds for one Tenant, to move to another workbench or keep as an archive.', exportBody())}`
-    : callout({ tone: 'neutral', title: 'Administrators only', body: '<p>An administrator of this workbench reads its background work, checks its audit trail and exports its data here.</p>' });
-  renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Administration', subtitle: 'Background work, the audit trail check and a full data export.' }));
+    ? `${card('admin-backups', 'Backups', 'Copies of Unfold’s own database, to come back from after a lost disk or a mistake.', backupsBody(), view.backups?.configured ? button({ label: 'Back up now', icon: 'download', size: 'sm', action: 'admin-backup-now', busy: view.backupBusy }) : '')}${card('admin-jobs', 'Background work', 'What Unfold is sending in the background, and what failed.', jobsBody(), button({ label: 'Refresh', icon: 'refresh', size: 'sm', action: 'admin-jobs-refresh' }))}${card('admin-audit', 'Audit trail check', 'Whether any audit record was changed, removed or added out of order since it was written. Unfold checks this every day too and sends a notice when it fails.', auditBody())}${card('admin-export', 'Export all data', 'Everything Unfold holds for one Tenant, to move to another workbench or keep as an archive.', exportBody())}`
+    : callout({ tone: 'neutral', title: 'Administrators only', body: '<p>An administrator of this workbench reads its backups and background work, checks its audit trail and exports its data here.</p>' });
+  renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Administration', subtitle: 'Backups, background work, the audit trail check and a full data export.' }));
 }
 
 const showing = () => state.view === 'admin' && Boolean(state.bootstrap);
@@ -179,6 +231,20 @@ const showing = () => state.view === 'admin' && Boolean(state.bootstrap);
 async function loadJobs() {
   try { view.jobs = await api('/api/admin/jobs'); view.jobsError = null; }
   catch (error) { if (error.status !== 401) view.jobsError = failureOf(error); }
+}
+
+async function loadBackups() {
+  try { view.backups = await api('/api/admin/backups'); view.backupsError = null; }
+  catch (error) { if (error.status !== 401) view.backupsError = failureOf(error); }
+}
+
+async function backUpNow() {
+  view.backupBusy = true; view.backupFailed = null;
+  render();
+  try { view.backups = await api('/api/admin/backups', { method: 'POST' }); notify('Unfold is backed up.'); }
+  catch (error) { view.backupFailed = failureOf(error); await loadBackups(); }
+  finally { view.backupBusy = false; }
+  if (showing()) render();
 }
 
 async function loadExports() {
@@ -202,10 +268,10 @@ function poll() {
 
 async function enter() {
   disconnect(); state.session = null; state.view = 'admin';
-  view.audit = null; view.auditError = null;
+  view.audit = null; view.auditError = null; view.backupFailed = null;
   render();
   if (!isAdmin()) return;
-  await Promise.all([loadJobs(), loadExports()]);
+  await Promise.all([loadJobs(), loadExports(), loadBackups()]);
   if (!showing()) return;
   render();
   if (view.exports?.some(job => job.state === 'running')) poll();
@@ -254,6 +320,8 @@ export default {
   enter,
   render,
   actions: {
+    'admin-backup-now': backUpNow,
+    'admin-backups-refresh': async () => { view.backupsError = null; await loadBackups(); if (showing()) render(); },
     'admin-jobs-refresh': async () => { view.jobsError = null; await loadJobs(); if (showing()) { render(); announce('Background work refreshed.'); } },
     'admin-exports-refresh': async () => { view.exportsError = null; view.exports = null; render(); await loadExports(); if (showing()) render(); },
     'admin-export-delete': deleteExport,

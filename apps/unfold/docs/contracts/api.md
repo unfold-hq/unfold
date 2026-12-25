@@ -1093,6 +1093,8 @@ Unfold keeps its background work in one durable job queue in its database ([Back
 
 | Method and path | Response |
 | --- | --- |
+| `GET /api/admin/backups` | How the backups of Unfold's own database stand: `{configured, where, everyHours, keepDays, running, late, last, failed, deletesRefused, points, pointsError, restore, restored}`. `points` is each backup in the bucket, newest first, as `{name, at, version, reason, bytes}`, or null when the bucket does not answer. Without a bucket only `{configured: false, restored}` ([Backups](../operations/storage.md#backups)) |
+| `POST /api/admin/backups` | Makes a backup and answers the same report once it is in the bucket. 409 `backup_off` without a bucket, 502 `backup_failed` with the reason |
 | `GET /api/admin/jobs?kind=&limit=` | `{kinds, troubled}`: `kinds` is each job kind's `{kind, pending, running, done, dead, oldestDueAt}`; `troubled` lists dead jobs and waiting jobs that failed at least once, newest change first, at most `limit` (1 to 200, default 50), each `{id, kind, state, guarantee, attempts, maxAttempts, runAt, leaseUntil, lastError, createdAt, updatedAt, finishedAt}`. A job's key and payload are never shown. 400 `job_kind` for a malformed `kind` |
 
 ## Outbound webhooks

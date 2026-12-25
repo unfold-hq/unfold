@@ -34,20 +34,20 @@ export function auditSettings(raw?: unknown, env: NodeJS.ProcessEnv = process.en
   return { retentionDays, otlp: { url: String(url), headers }, ...extra };
 }
 
-const objectOf = (raw: unknown, name: string): Record<string, unknown> => {
+export const objectOf = (raw: unknown, name: string): Record<string, unknown> => {
   if (raw === undefined) return {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${name} must be an object`);
   return raw as Record<string, unknown>;
 };
 
-const httpUrl = (value: string, name: string): string => {
+export const httpUrl = (value: string, name: string): string => {
   let parsed: URL;
   try { parsed = new URL(value); } catch { throw new Error(`${name} must be an absolute URL`); }
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error(`${name} must be an HTTP(S) URL without credentials, query or fragment`);
   return value;
 };
 
-const pathPart = (value: unknown, fallback: string, name: string): string => {
+export const pathPart = (value: unknown, fallback: string, name: string): string => {
   const text = value === undefined || value === '' ? fallback : String(value);
   if (!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(text)) throw new Error(`${name} must be a path of letters, digits, '.', '_' and '-' separated by '/'`);
   return text;

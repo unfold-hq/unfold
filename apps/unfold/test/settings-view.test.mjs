@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { failureCallout, failureOf } from '../public/core/failure.js';
 import { settingsNavMarkup } from '../public/shell.js';
-import { auditVerdict, jobKindName, sizeText } from '../public/views/admin.js';
+import { auditVerdict, backupVerdict, jobKindName, restoredText, sizeText } from '../public/views/admin.js';
+import { backupsCheck } from '../public/views/system.js';
 
 test('a failed read keeps its message and its catalogued code, and its notice offers Try again', () => {
   assert.deepEqual(failureOf(Object.assign(new Error('Notifications are not switched on for you.'), { status: 404, code: 'notifications_off' })), { message: 'Notifications are not switched on for you.', code: 'notifications_off' });
@@ -44,6 +45,32 @@ test('a page that opens from another page keeps that section marked', () => {
   const current = view => settingsNavMarkup(view, { admin: true, intake: false }).match(/aria-current="true">([^<]+)</)?.[1];
   assert.deepEqual(['connect-clickup', 'connect-forge', 'task-setup'].map(current), Array(3).fill('Connections'));
   assert.deepEqual(['card-identity', 'designer'].map(current), Array(2).fill('You'));
+});
+
+test('Environment does not say everything is in place while nothing keeps a copy of Unfold', () => {
+  assert.equal(backupsCheck(undefined), null, 'whoever is no administrator is told nothing');
+  const last = new Date(Date.now() - 3 * 3_600_000).toISOString();
+  assert.deepEqual(['off', 'none', 'made', 'failed', 'late'].map(state => backupsCheck({ state, last }).status), ['setup', 'info', 'ok', 'setup', 'failing']);
+  assert.match(backupsCheck({ state: 'off', last: null }).next, /<code>backup\.url<\/code>/);
+  assert.equal(backupsCheck({ state: 'made', last }).detail, 'The newest one was made 3 hours ago.');
+});
+
+test('the backups read in words, from none at all to one that is late', () => {
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  const report = { configured: true, where: 's3.example.org/acme/unfold', everyHours: 6, keepDays: 30, late: false, last: { at: '2026-12-25T09:00:00Z', bytes: 5_100_000 }, failed: null, deletesRefused: false };
+  const none = backupVerdict({ configured: false });
+  assert.deepEqual([none.tone, none.title], ['attention', 'Unfold makes no backups']);
+  assert.match(none.lines[0], /If its data volume is lost, so is everything people did/);
+  assert.deepEqual(backupVerdict(report, now), { tone: 'success', title: 'Backed up', lines: ['Unfold made the newest one 3 hours ago: 5,1 MB, checked before it left.', 'Unfold makes one every 6 hours, encrypts it with its own key and sends it to s3.example.org/acme/unfold. All of the last two days stay, then one a day for 30 days.'] });
+  const failed = { at: '2026-12-25T11:40:00Z', reason: 'the bucket answered PUT with HTTP 403 AccessDenied' };
+  assert.deepEqual([backupVerdict({ ...report, failed }, now).tone, backupVerdict({ ...report, failed }, now).lines[2]], ['attention', 'The last try, 20 minutes ago, failed: the bucket answered PUT with HTTP 403 AccessDenied. Unfold tries again every half hour.']);
+  assert.deepEqual([backupVerdict({ ...report, failed, late: true }, now).tone, backupVerdict({ ...report, failed, late: true }, now).title], ['danger', 'No recent backup']);
+  assert.equal(backupVerdict({ ...report, last: null }, now).title, 'Not made yet');
+  assert.match(backupVerdict({ ...report, deletesRefused: true }, now).lines.at(-1), /lifecycle rule/);
+  assert.equal(restoredText({ restored: null, restore: null }), '');
+  const restored = { name: 'a', at: '2026-12-25T06:00:00Z', restoredAt: '2026-12-25T11:00:00Z', because: 'asked' };
+  assert.match(restoredText({ restored, restore: null }), /went back to the backup of .*, because the settings asked for it\.$/);
+  assert.match(restoredText({ restored, restore: 'a' }), /Take backup\.restore out/);
 });
 
 test('the audit trail check reads in words, with the break and the checkpoint problems named', () => {
