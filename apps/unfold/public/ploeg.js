@@ -3,6 +3,7 @@ import { commentsAnswerQuestions, openTaskLabel, taskChip, taskIdText, trackerNa
 import { linkedSessionsMarkup } from './core/linked-sessions.js';
 import { linkedWorkMarkup } from './core/linked-handoff.js';
 import { icon } from './core/icons.js';
+import { askedPicture } from './core/asked-picture.js';
 import { markdown } from './core/markdown.js';
 import { count as formatCount, money, moneyHtml, plural, duration, dateTime, decimal, time as clockTime } from './core/format.js';
 import { elapsedTag } from './core/elapsed.js';
@@ -753,13 +754,14 @@ export function decisionPlan(detail, model, reason) {
   if (prKind) { const html = control(prKind); if (html) main.actions.push(html); }
   if ((reason.code === 'fix_round_cap_reached' || reason.variant === 'changes_unresolved') && reader) main.actions.push(runJump(reader, 'Read the reviewer’s findings').replace('button ghost xs', 'button ghost'));
   if (reason.code === 'unknown') main.actions.push('<button type="button" class="button ghost" data-action="work-section" data-id="work-activity">Read its history</button>');
-  if (question || primary?.kind === 'resume') main.actions.unshift(primary.html);
-  entries.push(main);
+  if (primary?.kind === 'resume') main.actions.unshift(primary.html);
+  const answersAbove = Boolean(question) && reason.code === 'person_question';
+  if (!answersAbove) entries.push(main);
   const retry = model.canWrite && !question && (retryable(reason) || answered.length > 0) ? ui.button({ label: 'Try again', icon: 'refresh', variant: primary || reason.caution ? 'secondary' : 'primary', action: 'work-retry', data: { id: item.id } }) : '';
   if (retry && !primary) primary = { kind: 'retry', html: retry };
   const trackerHtml = control('tracker');
   if (trackerHtml) requeue.actions.push(trackerHtml);
-  if (question) requeue.text = commentsAnswerQuestions(item.provider) ? escape(`Or answer in a comment in ${trackerOr(item.provider)} and assign the task to the Team again there.`) : '';
+  if (question) requeue.text = commentsAnswerQuestions(item.provider) ? escape(`${answersAbove ? 'You can also' : 'Or'} answer in a comment in ${trackerOr(item.provider)} and assign the task to the Team again there.`) : '';
   if (retry && answered.length) requeue.text = escape(`${resume?.ready ? 'Or start over from Round 1.' : 'Press Try again.'}${!heldByTracker(item) ? '' : ` Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`}`);
   else if (retry) requeue.text = escape(!heldByTracker(item) ? 'Then press Try again.' : `Then press Try again. Assigning the task to the Team again in ${trackerOr(item.provider)} also starts it again.`);
   entries.push(requeue);
@@ -821,7 +823,7 @@ function needsYouBox(detail, model, reason, plan) {
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
   if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason)).join('')}</ul>`);
   if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
-  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? lookFirstPart(model.lookFirst, { id: item.id }) : ''}${whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
+  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? lookFirstPart(model.lookFirst, { id: item.id }) : ''}${plan.entries.length ? whatYouCanDo(steps(plan.entries)) : ''}${sendBackPart(detail, model)}`;
   return ui.card({ id: 'work-decision', region: true, title: 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
 }
 
@@ -1077,7 +1079,7 @@ function briefMarkup(detail, model) {
   const toggle = long ? `<button type="button" class="button ghost sm work-brief-toggle" data-action="work-brief" aria-expanded="${open ? 'true' : 'false'}" aria-controls="work-brief-text">${icon(open ? 'chevron-up' : 'chevron-down')}<span class="button-label">${open ? 'Show less' : 'Show the whole task'}</span></button>` : '';
   const task = safeUrl(item.url);
   const source = task ? `<a class="button ghost sm" href="${escape(task)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker"><span class="button-label">${escape(openTaskLabel(item.provider))}</span>${icon('external', 'button-external')}${newTab}</a>` : '';
-  return ui.card({ id: 'work-brief', title: 'The task', level: 3, actions: source, body: `<div data-private class="prose work-brief-text" id="work-brief-text"${long && !open ? ' data-clamped' : ''}>${markdown(text, { baseLevel: 4 })}</div>${toggle}` });
+  return ui.card({ id: 'work-brief', title: 'The task', level: 3, actions: source, body: `<div data-private class="prose work-brief-text" id="work-brief-text"${long && !open ? ' data-clamped' : ''}>${markdown(text, { baseLevel: 4 })}</div>${toggle}${askedPicture(item.id, model.context?.items)}` });
 }
 
 /**

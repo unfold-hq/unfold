@@ -5,19 +5,21 @@ import Header from '../components/Header.astro';
 import { PRE_PAINT_THEME_SCRIPT } from '../config/theme.ts';
 import { LOCALE_TAGS, type Locale } from '../i18n/config.ts';
 import { dictionary } from '../i18n/index.ts';
-import type { RouteKey } from '../i18n/routes.ts';
+import type { PageKey } from '../i18n/routes.ts';
+import type { ArticleFacts } from '../lib/jsonld.ts';
 import '../styles/global.css';
 
 interface Props {
   locale: Locale;
-  routeKey: RouteKey;
+  routeKey: PageKey;
   title: string;
   description: string;
   noindex?: boolean;
   errorPage?: boolean;
+  article?: ArticleFacts;
 }
 
-const { locale, routeKey, title, description, noindex, errorPage } = Astro.props;
+const { locale, routeKey, title, description, noindex, errorPage, article } = Astro.props;
 const t = dictionary(locale);
 ---
 
@@ -31,6 +33,7 @@ const t = dictionary(locale);
       description={description}
       noindex={noindex}
       errorPage={errorPage}
+      article={article}
     />
     <script is:inline set:html={PRE_PAINT_THEME_SCRIPT} />
   </head>

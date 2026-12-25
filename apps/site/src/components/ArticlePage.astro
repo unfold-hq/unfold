@@ -1,0 +1,115 @@
+---
+import { render } from 'astro:content';
+import type { Locale } from '../i18n/config.ts';
+import { dictionary } from '../i18n/index.ts';
+import { articleKey, routePath } from '../i18n/routes.ts';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { isoDay, longDate, slugOf, type Article } from '../lib/articles.ts';
+import SignupForm from './SignupForm.astro';
+
+interface Props {
+  locale: Locale;
+  article: Article;
+}
+
+const { locale, article } = Astro.props;
+const t = dictionary(locale).articles;
+const { title, description, published, updated } = article.data;
+const { Content } = await render(article);
+---
+
+<BaseLayout
+  locale={locale}
+  routeKey={articleKey(slugOf(article))}
+  title={title}
+  description={description}
+  article={{ headline: title, published: isoDay(published), updated: isoDay(updated ?? published) }}
+>
+  <article class="section article">
+    <div class="container">
+      <p class="eyebrow"><a href={routePath('articles', locale)}>{t.kicker}</a></p>
+      <h1>{title}</h1>
+      <p class="article-date">
+        <time datetime={isoDay(published)}>{longDate(published, locale)}</time>
+        {updated && <span>
+          · {t.updated} <time datetime={isoDay(updated)}>{longDate(updated, locale)}</time>
+        </span>}
+      </p>
+      <div class="article-body">
+        <Content />
+      </div>
+    </div>
+  </article>
+  <SignupForm locale={locale} interest="agency" title={t.ctaTitle} lead={t.ctaText} />
+</BaseLayout>
+
+<style>
+  .article h1 {
+    font-size: clamp(2.1rem, 1.4rem + 3vw, 3.75rem);
+    letter-spacing: -0.045em;
+    max-width: 20ch;
+    margin-top: 1.3rem;
+  }
+  .article .eyebrow a {
+    color: inherit;
+  }
+  .article-date {
+    margin-top: var(--space-4);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .article-body {
+    margin-top: var(--space-7);
+    max-width: 46rem;
+  }
+  .article-body :global(:is(p, ul, ol, pre, table)) {
+    margin-top: var(--space-4);
+  }
+  .article-body :global(> :first-child) {
+    margin-top: 0;
+  }
+  .article-body :global(h2) {
+    margin-top: var(--space-7);
+  }
+  .article-body :global(h3) {
+    margin-top: var(--space-6);
+  }
+  .article-body :global(li + li) {
+    margin-top: var(--space-3);
+  }
+  .article-body :global(code) {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+  .article-body :global(:not(pre) > code) {
+    padding: 0.1em 0.3em;
+    border-radius: var(--radius-sm);
+    background: var(--bg-band);
+  }
+  .article-body :global(pre) {
+    padding: var(--space-4);
+    border-left: 3px solid var(--accent-decor);
+    background: var(--bg-raised);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .article-body :global(table) {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .article-body :global(:is(th, td)) {
+    padding: 0.65rem 1rem 0.65rem 0;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: break-word;
+  }
+  .article-body :global(thead th) {
+    border-bottom: 2px solid var(--fg);
+    font-weight: var(--weight-semibold);
+  }
+</style>

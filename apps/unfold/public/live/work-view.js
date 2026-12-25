@@ -214,7 +214,7 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     id: live.id,
     title: live.title,
     origin: from,
-    task: { url, openLabel: openTaskLabel(detail.item.provider) },
+    task: { url, openLabel: openTaskLabel(detail.item.provider), files: context?.items ?? [] },
     session: session ? { id: session.id, status: session.status } : null,
     sentence,
     brief: { text: brief.text, conditions: conditionsOf(brief, proofs), proofsReported: proofs.length > 0 },

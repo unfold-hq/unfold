@@ -1016,6 +1016,11 @@ export class Store {
     return (this.db.prepare('SELECT report_id, work FROM report_desk WHERE work IS NOT NULL AND outcome IS NULL ORDER BY rowid LIMIT ?').all(limit) as { report_id: string; work: string }[]).map(row => ({ id: row.report_id, work: JSON.parse(row.work) as StoredReportWork }));
   }
 
+  /** The reports that became one Work Item. */
+  reportsOfWork(workItemId: string): string[] {
+    return (this.db.prepare("SELECT report_id FROM report_desk WHERE json_extract(work,'$.id')=? ORDER BY rowid").all(workItemId) as { report_id: string }[]).map(row => row.report_id);
+  }
+
   /** Whether a report still has its screenshot. */
   hasReportFile(id: string, name: string): boolean {
     return Boolean(this.db.prepare('SELECT 1 FROM report_files WHERE report_id=? AND name=?').get(id, name));

@@ -78,6 +78,8 @@ The Ploeg words table gains `question_for_person` (close reason, chip "Question 
 
 The blackboard brief of 2026-10-18, Ploeg ADRs 0120 to 0123 and ploeg-hq/ploeg#180 are the other half of this decision. The browser modules are `public/core/blackboard.js` (readers) and `public/blackboard-view.js` (markup); the client's readers are `blackboardDetail` and `resumeOffer` in `src/ploeg.ts`.
 
+2026-12-25: the main action in the browser dialog reads **Send answer** instead of **Answer and resume Round N**, and its cost line reads "at most US$ <poolUsd>, of which US$ <roundCapUsd> in this Round". A walk of a first task by a member without administrator rights showed that "resume Round 2" says nothing to somebody who only wants to answer a colleague. What it does and both numbers stay the same.
+
 ### Choices to re-check
 
 1. Resuming is the main action and starting over the secondary one. Should starting over be offered at all once Ploeg can resume?
