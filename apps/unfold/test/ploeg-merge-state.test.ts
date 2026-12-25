@@ -38,13 +38,15 @@ async function ploegWith(t: TestContext, pullRequests: Record<string, unknown>) 
   return { client, paths };
 }
 
-test('the Now projection carries a Work Item’s pull request merge state from the list, with no detail read for it', async t => {
+const detailReads = (paths: string[]) => paths.filter(path => /\/work-items\/105(\?|$)/.test(path)).length;
+
+test('the Now projection carries a Work Item’s pull request merge state from the list, not from its detail', async t => {
   const { client, paths } = await ploegWith(t, { 105: conflicted });
   const now = await client.now(admin);
   const row = now.waiting.find(entry => entry.id === '105');
   assert.deepEqual(row?.pullRequest, { url: conflicted.url, number: 5, mergeState: 'conflicted', baseBranch: 'main', headSha: 'abc123', checkedAt: '2026-10-03T09:00:00Z' });
   assert.equal(row?.pullRequestUrl, conflicted.url, 'the pull request link comes from the list too');
-  assert(!paths.some(path => /\/work-items\/105(\?|$)/.test(path)), `no detail read for item 105: ${paths.join(' ')}`);
+  assert.equal(detailReads(paths), 1, `only the writer’s account comes from the detail, once: ${paths.join(' ')}`);
 });
 
 test('a draft pull request is passed on as one, and a ready one says nothing about it', async t => {
@@ -54,7 +56,7 @@ test('a draft pull request is passed on as one, and a ready one says nothing abo
   assert(!('draft' in ((await ready.now(admin)).waiting.find(entry => entry.id === '105')?.pullRequest ?? {})));
 });
 
-test('the Now projection carries the CI on a review row’s pull request head from its delivery facts, one read per row and no detail read', async t => {
+test('the Now projection carries the CI on a review row’s pull request head from its delivery facts, one read per row', async t => {
   const { client, paths } = await ploegWith(t, { 105: conflicted });
   const facts: string[] = [];
   const pull = (commitStatus: unknown, headSha = 'abc123') => ({ number: 5, url: conflicted.url, state: 'open', headSha, commitStatus });
@@ -69,7 +71,6 @@ test('the Now projection carries the CI on a review row’s pull request head fr
   assert.deepEqual(red?.ci, { state: 'failure', checks: [{ context: 'e2e / flux-local', state: 'failure' }] });
   assert.equal(red?.pullRequestUrl, conflicted.url);
   assert.deepEqual(facts, ['105'], 'one facts read for the review row');
-  assert(!paths.some(path => /\/work-items\/105(\?|$)/.test(path)), `no detail read for item 105: ${paths.join(' ')}`);
   served = [pull(cancelled, 'def456')];
   assert.equal((await client.now(admin)).waiting.find(entry => entry.id === '105')?.ci, null, 'CI captured on an older head is not the head’s CI');
   served = [pull(null)];
@@ -78,6 +79,7 @@ test('the Now projection carries the CI on a review row’s pull request head fr
   const unread = (await client.now(admin)).waiting.find(entry => entry.id === '105');
   assert.equal(unread?.ci, null, 'unreadable facts never invent a blocker');
   assert.equal(unread?.pullRequestUrl, conflicted.url);
+  assert.equal(detailReads(paths), 1, `only the writer’s account comes from the detail, once: ${paths.join(' ')}`);
 });
 
 test('the parsed pull request tells a Ploeg that reported no merge state apart from one that has not checked yet', async t => {

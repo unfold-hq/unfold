@@ -7450,6 +7450,14 @@ paths:
                               path: { type: string }
                               url: { type: [string, 'null'] }
                         files: { type: integer }
+                        changes:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              workItemId: { type: string }
+                              title: { type: string }
+                              number: { type: integer }
                         runId: { type: [string, 'null'] }
                         role: { type: string }
                         round: { type: [integer, 'null'] }

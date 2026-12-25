@@ -544,6 +544,18 @@
   color: var(--text);
 }
 
+.now-why.now-change {
+  -webkit-line-clamp: 2;
+  max-inline-size: 75ch;
+  color: var(--text);
+}
+
+.now-why.now-not-done {
+  display: flex;
+  gap: var(--space-1);
+  -webkit-line-clamp: none;
+}
+
 .now-why.now-wrote {
   max-inline-size: 75ch;
 }

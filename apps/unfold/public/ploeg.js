@@ -27,7 +27,7 @@ import { flightPath } from './live/flight-path.js';
 import { foldStrip } from './live/fold-strip.js';
 import { answers } from './live/answers.js';
 import { nowLine } from './live/layouts.js';
-import { accountParts } from './core/writer-account.js';
+import { accountParts, writerAccount } from './core/writer-account.js';
 import { runAccount } from './core/withdrawal.js';
 import { workView } from './live/work-view.js';
 import { workPage } from './live/pages.js';
@@ -851,7 +851,7 @@ function needsYouBox(detail, model, reason, plan) {
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
   if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason)).join('')}</ul>`);
   if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
-  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? lookFirstPart(model.lookFirst, { id: item.id }) : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
+  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model) }) : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
   return ui.card({ id: 'work-decision', region: true, title: 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
 }
 
@@ -954,7 +954,7 @@ function reviewBox(detail, model, plan) {
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
   const actions = plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '';
-  const body = `${lookFirstPart(model.lookFirst, { id: item.id })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
+  const body = `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model) })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
   const blocked = hold?.code === 'ci_failed';
   return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
 }
@@ -1073,20 +1073,6 @@ function statusBox(detail, model) {
     return ui.card({ id: 'work-decision', region: true, title: 'Waiting for your approval', icon: 'proposed', level: 3, body });
   }
   return '';
-}
-
-/**
- * The writer's account of the Work Item's change: the problem and solution of the newest writing Run that reported
- * either, from the latest Shift when one there did. `earlierShift` marks an account carried over from an older Shift.
- * Null when no writer reported one.
- */
-export function writerAccount(detail) {
-  const text = value => String(value ?? '').trim();
-  const reported = (detail.runs || []).filter(run => run.writes && (text(run.problem) || text(run.solution))).sort(newestFirst);
-  const shift = latestShift(detail);
-  const run = reported.find(entry => shift && entry.shiftId === shift.id) || reported[0];
-  if (!run) return null;
-  return { runId: run.id, role: run.role || '', round: run.round || 0, at: run.finishedAt || run.startedAt || '', problem: text(run.problem), solution: text(run.solution), earlierShift: Boolean(shift && run.shiftId !== shift.id) };
 }
 
 function accountMarkup(detail) {

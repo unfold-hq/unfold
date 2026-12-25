@@ -289,6 +289,15 @@ test('the answer and note dialogs say what they do and cost, from what Ploeg rep
   for (const state of ['queued', 'leased', 'active']) assert.match(noteAction({ state }, { canWrite: true }), /data-action="work-note-open"/);
 });
 
+test('a row ready for review says in the agent’s own words what changed, and only there', () => {
+  const row = { id: '112', team: 'research', state: 'awaiting_review', title: 'Kortingscode', url: '', createdAt: at, updatedAt: at, provider: 'demo', externalId: 'DEMO-12', target: null, closeReason: null, latestShift: null, spentUsd: null, pullRequestUrl: 'https://forge.example.com/demo/checkout/pulls/12', change: 'NEW <b>15</b> percent off.' };
+  const markup = waiting => nowMarkup({ data: { demo: false, teams: ['research'], fetchedAt: at, errors: {}, waiting, active: [], running: [], recent: [], runningTruncated: false, recentTruncated: false, truncatedStates: [] }, error: null, since: at, summary: { data: null, error: null } }, { grafanaUrl: '', singleKeys: true });
+  assert.match(markup([row]), /<span class="now-why now-change" title="The agent’s own account of its change: check it against the pull request\."><span class="sr-only">The agent says: <\/span><span data-private>“NEW &lt;b&gt;15&lt;\/b&gt; percent off\.”<\/span>/);
+  assert.doesNotMatch(markup([{ ...row, change: '' }]), /now-change/);
+  assert.match(markup([{ ...row, notDone: 'an <i>invoice</i> number.' }]), /now-not-done[^]*<strong>Not done:<\/strong> <span data-private>an &lt;i&gt;invoice&lt;\/i&gt; number\.</, 'what is missing has a line of its own, so it is never clipped off the end');
+  assert.doesNotMatch(markup([{ ...row, state: 'needs_human' }]), /now-change/);
+});
+
 test('Now shows the question a row waits on with an Answer link, and a Reviewers disagree chip', () => {
   const row = { id: '111', team: 'research', state: 'needs_human', title: 'Size the market', url: '', createdAt: at, updatedAt: at, provider: 'demo', externalId: 'DEMO-11', target: null, closeReason: 'question_for_person', latestShift: { round: 2, closeReason: 'question_for_person', budgetUsd: 3, spentUsd: 0, reservedUsd: 0, closedAt: at }, spentUsd: 0, pullRequestUrl: '', question: { id: 'q28-1', text: 'Are 2023 figures acceptable?', typed: true, role: 'builder', round: 2, runId: '28' }, disagreement: { round: 4, acting: 'request_changes', shadow: 'approve' } };
   const data = { demo: false, teams: ['research'], fetchedAt: at, errors: {}, waiting: [row], active: [], running: [], recent: [], runningTruncated: false, recentTruncated: false, truncatedStates: [] };
