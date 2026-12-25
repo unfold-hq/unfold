@@ -1,7 +1,7 @@
-import { workMarkup, ploegReview, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
+import { workMarkup, ploegReview, awaitsReviewer, canSendBack, askDialogMarkup, contextDialogMarkup, contextErrors, ploegLanes, activePloegLane, mergeOverviews, teamOverview, appendPage, refreshOverview, reviewFacts, cancelDialogMarkup, checkoutDialogMarkup, workItemRef, workRefreshButton, laneBackLabel } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { api, unauthorized, uploadRefusal } from '../core/api.js';
-import { $, renderHtml, notify, announce, safeUrl, download } from '../core/dom.js';
+import { $, renderHtml, clearTyped, notify, announce, safeUrl, download } from '../core/dom.js';
 import { buildHash, keepInAddress } from '../core/route.js';
 import { live } from '../core/live.js';
 import { itemPace, moves, restingPace, spendPace } from '../core/pace.js';
@@ -18,8 +18,8 @@ import { enabled, exposed, flagValues, track } from '../core/flags.js';
 import { agentsWindowAvailable, openAgentsWindow } from '../agents-window.js';
 import { actionsCsv, actionsJson, workActionRows } from '../action-log.js';
 import { linkedChangedEvent } from './linked-sessions.js';
-import { answerDialogMarkup, answerField, noteDialogMarkup, noteLimit, resumeDialogMarkup } from '../blackboard-view.js';
-import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions, writeError } from '../core/blackboard.js';
+import { answerDialogMarkup, answerField, noteDialogMarkup, resumeDialogMarkup } from '../blackboard-view.js';
+import { answerLimit, answerNote, answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions, writeError, noteLimit } from '../core/blackboard.js';
 import { detailReason, retryable } from '../core/reasons.js';
 import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../start.js';
 import { attachSession, sessionParts } from './session.js';
@@ -40,9 +40,9 @@ const transcriptInterval = 4000;
 const healthInterval = 30_000;
 const transcriptPages = 10;
 const transcriptPanel = /^work-run-transcript-([1-9][0-9]{0,19})$/;
-const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: false, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
+const work = { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: 0, detailRequest: 0, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: false, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, registered: false, reviewFacts: new Map(), reviewPending: new Set(), stickyObserver: null, savedTeam: false, pickLane: null, card: null, cardRequest: 0, stream: null, streamRequest: 0, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: 0, traceBusy: false, traceResult: null, context: null, contextRequest: 0, contextBusy: false, contextResult: null, asks: null, askRequest: 0, linked: null, linkedRequest: 0, actions: null, actionsRequest: 0, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: 0, routineBusy: false, routineFire: null };
 
-onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: false, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
+onForget(() => Object.assign(work, { writeBusy: false, team: '', teams: [], loadedTeam: null, listRequest: work.listRequest + 1, detailRequest: work.detailRequest + 1, detailId: null, partsAt: 0, cardAt: 0, pendingRun: null, pendingAnswer: false, runNotice: '', loadingMore: false, refreshing: false, cancelBusy: false, cancelResult: null, briefOpen: new Set(), sessionsLoaded: false, listScroll: 0, reviewFacts: new Map(), reviewPending: new Set(), pickLane: null, card: null, cardRequest: work.cardRequest + 1, stream: null, streamRequest: work.streamRequest + 1, streamZoom: 'all', tracksRange: null, trace: null, traceRequest: work.traceRequest + 1, traceBusy: false, traceResult: null, context: null, contextRequest: work.contextRequest + 1, contextBusy: false, contextResult: null, asks: null, askRequest: work.askRequest + 1, linked: null, linkedRequest: work.linkedRequest + 1, askBusy: false, askDraft: '', logs: null, transcripts: null, health: null, tab: null, intent: null, attaching: null, sessionFailed: null, tripwire: null, course: null, lookFirst: null, landing: null, takeOverBusy: false, takeOverResult: null, routines: undefined, routinesRequest: work.routinesRequest + 1, routineBusy: false, routineFire: null }));
 
 const laneOfState = { needs_human: 'needs_human', stale: 'stale', awaiting_review: 'awaiting_review', leased: 'leased', queued: 'queued', done: 'closed', withdrawn: 'closed' };
 const laneFor = item => laneOfState[item?.state] || 'open';
@@ -121,6 +121,7 @@ function model() {
     runTranscripts: work.transcripts?.id === work.detailId ? work.transcripts.runs : null,
     runHealth: work.health?.id === work.detailId ? work.health.runs : null,
     course: work.course?.id === work.detailId ? work.course : null,
+    lookFirst: work.lookFirst?.id === work.detailId ? work.lookFirst : null,
     tripwire: work.tripwire?.id === work.detailId ? work.tripwire : null,
     landingHistory: work.landing && work.landing.team === state.ploegDetail?.item?.team ? work.landing.runs : null,
     actions: work.actions?.id === work.detailId ? work.actions.data : null,
@@ -167,7 +168,7 @@ function renderWork() {
   const current = model();
   const logScroll = new Map([...document.querySelectorAll('#app [data-run-log]')].map(element => [element.dataset.runLog, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
   const transcriptScroll = new Map([...document.querySelectorAll('#app [data-run-transcript]')].map(element => [element.dataset.runTranscript, { top: element.scrollTop, pinned: element.scrollHeight - element.scrollTop - element.clientHeight < 24 }]));
-  renderHtml(shell(workMarkup(current), shellOptions(current)));
+  renderHtml(shell(workMarkup(current), shellOptions(current)), { keepTyped: true });
   if (current.detail && current.flags['work.unified'] === true) exposed('work.unified', { screen: 'work', workItemId: current.detail.item.id });
   else if (current.detail) exposed('work.live-view', { screen: 'work', workItemId: current.detail.item.id });
   for (const element of document.querySelectorAll('#app details[id]')) if (open.has(element.id)) element.open = open.get(element.id);
@@ -176,6 +177,7 @@ function renderWork() {
   loadUnreadTranscripts();
   loadUnreadHealth();
   loadUnreadCourse();
+  loadUnreadLookFirst();
   loadUnreadTripwire();
   loadLandingHistory();
   const list = $('.work-list-pane .work-list');
@@ -502,7 +504,7 @@ async function submitSteer(data, form) {
   field?.removeAttribute('aria-invalid');
   try {
     await api(`/api/sessions/${encodeURIComponent(session)}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
-    form.reset();
+    clearTyped(form);
     notify('Sent. The agent working now reads it mid-task if its agent tool supports that; otherwise the next Run picks it up.');
   } catch (error) {
     notify(error.message || 'Unfold could not send the message.', true);
@@ -525,7 +527,7 @@ async function submitAsk(data, form) {
   }
   if (!id || id !== work.detailId || work.askBusy) return;
   form.closest('dialog')?.close();
-  await postAsk(id, question, askModel);
+  await postAsk(id, question, askModel, form);
 }
 
 function askAgain(button) {
@@ -539,13 +541,14 @@ function askModelAnyway(button) {
   void postAsk(work.detailId, ask.question, true);
 }
 
-async function postAsk(id, question, askModel) {
+async function postAsk(id, question, askModel, form = null) {
   work.askBusy = true;
   work.askDraft = question;
   renderWork();
   try {
     const ask = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/asks`, { method: 'POST', body: JSON.stringify(askModel ? { question, askModel: true } : { question }) });
     work.askDraft = '';
+    clearTyped(form);
     announce(ask.status === 'answered' ? (ask.source === 'record' ? 'Answered from the record, with no model call.' : 'Answered.') : ask.failure || 'No answer.');
   } catch (failure) {
     notify(failure.message, true);
@@ -973,6 +976,22 @@ function loadUnreadCourse() {
   if (work.course?.id !== work.detailId || work.course.stamp !== null && work.course.stamp !== courseStamp()) void loadCourse();
 }
 
+const filesRetryMs = 60_000;
+const lookFirstStamp = () => { const { item, runs } = state.ploegDetail; return `${item.state} ${item.updatedAt} ${runs.filter(run => run.state === 'finished').length}`; };
+
+async function loadUnreadLookFirst() {
+  const id = work.detailId;
+  if (!visible() || !id || String(state.ploegDetail?.item?.id) !== String(id) || !awaitsReviewer(state.ploegDetail)) return;
+  const stamp = lookFirstStamp();
+  const known = work.lookFirst?.id === id ? work.lookFirst : null;
+  const filesDue = known?.data?.files === null && Date.now() - known.at > filesRetryMs;
+  if (known?.stamp === stamp && !filesDue) return;
+  const entry = work.lookFirst = { id, stamp, at: Date.now(), data: known?.data ?? null, error: null };
+  try { entry.data = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/look-first`); }
+  catch (error) { entry.error = { message: error.message, code: error.code || '' }; }
+  if (work.lookFirst === entry && visible()) renderWork();
+}
+
 async function pollCourse() {
   if (!visible() || !work.detailId || !drawsCourse() || (!runningRuns().length && !work.course?.error)) return false;
   return loadCourse();
@@ -1322,11 +1341,12 @@ function fieldError(form, name, message) {
   return Boolean(message);
 }
 
-async function sendWrite(id, path, body, settled, refused = message => message) {
+async function sendWrite(id, path, body, settled, { refused = message => message, sent = () => {} } = {}) {
   work.writeBusy = true;
   renderWork();
   try {
     const result = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/${path}`, { method: 'POST', body: JSON.stringify(body) });
+    sent();
     notify(settled(result));
   } catch (error) {
     notify(refused(error.message), true);
@@ -1371,7 +1391,7 @@ async function submitAnswer(data, form, event) {
     }
   }
   work.writeBusy = false;
-  await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', ...(resume ? { resume: true } : {}) }, continued, message => `Your answer is stored, but the work did not continue. ${message}`);
+  await sendWrite(id, 'requeue', { commandId, expectedState: 'needs_human', ...(resume ? { resume: true } : {}) }, continued, { refused: message => `Your answer is stored, but the work did not continue. ${message}` });
 }
 
 function resumeDialog(detail, extra = {}) {
@@ -1488,7 +1508,7 @@ async function submitNote(data, form) {
   if (!id || !detail || id !== detail.item.id || work.writeBusy) return;
   form.closest('dialog')?.close();
   const open = (detail.shifts || []).find(shift => !shift.closedAt);
-  await sendWrite(id, 'notes', { commandId: crypto.randomUUID(), text: String(data.text).trim(), ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, result => result.demo ? result.message || 'This is the demo: the note was not stored.' : 'Saved. The next Run of this Work Item reads your note.');
+  await sendWrite(id, 'notes', { commandId: crypto.randomUUID(), text: String(data.text).trim(), ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, result => result.demo ? result.message || 'This is the demo: the note was not stored.' : 'Saved. The next Run of this Work Item reads your note.', { sent: () => clearTyped(form) });
 }
 
 function openTakeControl() {

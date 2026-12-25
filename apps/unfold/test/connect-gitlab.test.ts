@@ -367,6 +367,17 @@ test('a token pasted to repair a connection names that connection from the first
   assert.equal((await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token: serviceToken, connection: '../x' } })).status, 400);
 });
 
+test('a connection made before GitLab got its present address is repaired like any other', async t => {
+  const { api, cookie } = await live(t, { alreadyHeld: true });
+  const paste = () => request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token: serviceToken, connection: 'gitlab-acme' } });
+  assert.equal((await paste()).status, 201);
+  api.app.store.db.prepare("UPDATE integration_accounts SET base_url='https://gitlab.old.example.com' WHERE role='forge'").run();
+  const repaired = await paste();
+  assert.equal(repaired.status, 201, repaired.text);
+  const accounts = api.app.store.db.prepare("SELECT account_id, base_url FROM integration_accounts WHERE role='forge'").all().map(row => ({ ...row }));
+  assert.deepEqual(accounts, [{ account_id: 'gitlab-acme', base_url: 'https://gitlab.com' }]);
+});
+
 test('one broken GitLab account of two is named on Connections and in New project, where the other one still offers repositories', async t => {
   const { api, cookie } = await live(t, { states: { 'gitlab-acme': 'invalid' } });
   for (const token of [serviceToken, otherToken]) assert.equal((await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token } })).status, 201);

@@ -472,7 +472,7 @@ export class ForgeConnections {
     const id = existing?.id ?? `ia-${randomBytes(6).toString('hex')}`;
     const group = data.group ?? existing?.group;
     const body = { id, tenant: defaultTenant, role: 'forge', provider: this.forge.kind, baseUrl: this.forge.origin, ploegConnection: connection.id, account: connection.account, ...(group ? { group } : {}), state: connection.state, createdAt: existing?.createdAt ?? at, createdBy: existing?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
-    this.options.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,account_id,created_at,body) VALUES(?,?,'forge',?,?,?,?,?) ON CONFLICT(tenant,provider,base_url,account_id) DO UPDATE SET body=excluded.body").run(id, defaultTenant, body.provider, this.forge.origin, connection.id, body.createdAt, JSON.stringify(body));
+    this.options.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,account_id,created_at,body) VALUES(?,?,'forge',?,?,?,?,?) ON CONFLICT(tenant,provider,base_url,account_id) DO UPDATE SET body=excluded.body ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url, body=excluded.body").run(id, defaultTenant, body.provider, this.forge.origin, connection.id, body.createdAt, JSON.stringify(body));
     this.options.steps.optedIn(this.forge.connect);
     this.options.audit(user, { action: existing ? 'update' : 'create', type: 'Integration Account', uid: id, name: `${this.forge.name} connection ${connection.id}${connection.account ? ` (${connection.account})` : ''}`, data: { role: 'forge', provider: body.provider, ploegConnection: connection.id, state: connection.state, ...data } });
     return id;

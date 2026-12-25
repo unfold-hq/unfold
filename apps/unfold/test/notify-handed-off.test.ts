@@ -18,7 +18,7 @@ const sources = ['board', 'other-board'];
 
 type Sent = { to: string; notice: Record<string, unknown> };
 
-function fixture(options: { readable?: (user: User, team: string) => boolean } = {}) {
+function fixture(options: { readable?: (user: User, team: string) => boolean; lookFirst?: (user: User, workItemId: string) => Promise<string | undefined> } = {}) {
   const store = new Store(':memory:');
   const sent: Sent[] = [];
   const transport: Transport = async (_url, _headers, body) => { const notice = JSON.parse(body.toString()); sent.push({ to: String(notice.topic), notice }); return { status: 200 }; };
@@ -36,6 +36,7 @@ function fixture(options: { readable?: (user: User, team: string) => boolean } =
     enabled: async () => true,
     canRead: (user, team) => options.readable ? options.readable(user, team) : team === 'bronze',
     handedOffBy: (item, before) => handedOffBy(store, item, sources, before),
+    ...(options.lookFirst ? { lookFirst: options.lookFirst } : {}),
     channels: [new NtfyChannel(notifyStore, settings.ntfy, transport, env)],
   });
   const user = (id: string) => { const entry = { id, name: id, role: 'operator' as const }; store.addUser({ ...entry, passwordHash: 'unused' }); return entry; };
@@ -119,6 +120,39 @@ test('a handed-off Work Item notifies its person once per transition, with only 
   await f.notify.tick();
   assert.equal(f.sent.length, 3, 'needing the person again after a Run is a new transition');
   assert.equal(f.sent[2].notice.title, 'Work you handed off needs you');
+});
+
+test('the review notice opens with where to look first, for whoever handed it off and for the reviewers, and no other notice asks', async () => {
+  const asked: string[] = [];
+  const f = fixture({ lookFirst: async (user, id) => { asked.push(`${user.id} ${id}`); return 'Removes 1 test file'; } });
+  const ann = f.user('ann');
+  const bob = f.user('bob');
+  f.record(ann, {});
+  await optIn(f, ann);
+  await optIn(f, bob, ['needs_you', 'review']);
+  await f.notify.tick();
+  f.facts['7'] = facts('Fix login');
+  f.events.push(event('1', 'work_item.needs_human'), event('2', 'work_item.awaiting_review'));
+  await f.notify.tick();
+  const messages = (id: string) => f.sent.filter(entry => entry.to === f.topic(id)).map(entry => String(entry.notice.message));
+  assert.deepEqual(messages('ann'), ['#7 Fix login · Vikunja DEMO-7', 'Look first: Removes 1 test file · #7 Fix login · Vikunja DEMO-7']);
+  assert.deepEqual(messages('bob'), ['#7 Fix login · Team bronze · Vikunja DEMO-7', 'Look first: Removes 1 test file · #7 Fix login · Team bronze · Vikunja DEMO-7']);
+  assert.deepEqual(asked, ['ann 7', 'bob 7']);
+});
+
+test('a review notice goes out as before when nothing stands out or the look fails', async t => {
+  t.mock.method(console, 'error', () => {});
+  for (const lookFirst of [async () => undefined, async () => { throw new Error('Ploeg did not answer'); }]) {
+    const f = fixture({ lookFirst });
+    const ann = f.user('ann');
+    f.record(ann, {});
+    await optIn(f, ann);
+    await f.notify.tick();
+    f.facts['7'] = facts('Fix login');
+    f.events.push(event('1', 'work_item.awaiting_review'));
+    await f.notify.tick();
+    assert.deepEqual(f.sent.map(entry => entry.notice.message), ['#7 Fix login · Vikunja DEMO-7']);
+  }
 });
 
 test('a replayed event and the general trigger never send a second notice to the person who handed it off', async () => {

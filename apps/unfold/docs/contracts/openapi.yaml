@@ -520,7 +520,7 @@ paths:
       tags: [Workbench]
       operationId: getStatus
       summary: 'The Status page'
-      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `ploegContract`, `personProof` and `residency` when they apply. `detail` and other administrator-only fields are left out for other roles.'
+      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `ploegContract`, `personProof`, `residency` and, for an administrator, `alerts` when they apply. `detail` and other administrator-only fields are left out for other roles.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -551,6 +551,14 @@ paths:
                   ploegContract: { type: object }
                   personProof: { type: object }
                   residency: { type: object }
+                  alerts:
+                    type: object
+                    description: 'Administrators only: how many administrators are told when agents stop starting or a connection breaks, whether the reader is one, and whether any channel is available.'
+                    required: [told, you, possible]
+                    properties:
+                      told: { type: integer, minimum: 0 }
+                      you: { type: boolean }
+                      possible: { type: boolean }
               example:
                 generatedAt: '2026-10-30T09:00:00.000Z'
                 overall: degraded
@@ -7043,6 +7051,54 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/look-first:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    get:
+      tags: [Ploeg]
+      operationId: getWorkItemLookFirst
+      summary: 'Where a reviewer should look first in the open pull request'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{workItemId, points, files, truncated, headSha, capturedAt, demo}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workItemId: { type: string }
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind: { type: string }
+                        title: { type: string }
+                        detail: { type: string }
+                        asked: { type: [boolean, 'null'] }
+                        paths:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              path: { type: string }
+                              url: { type: [string, 'null'] }
+                        files: { type: integer }
+                        runId: { type: [string, 'null'] }
+                        role: { type: string }
+                        round: { type: [integer, 'null'] }
+                        at: { type: [string, 'null'] }
+                  files: { type: [integer, 'null'] }
+                  truncated: { type: boolean }
+                  headSha: { type: string }
+                  capturedAt: { type: [string, 'null'] }
+                  demo: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/course:
     parameters:
       - $ref: '#/components/parameters/WorkItemId'
@@ -11160,10 +11216,10 @@ components:
             properties:
               enabled: { type: boolean }
               demo: { type: boolean }
-              triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string } } } }
+              triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string }, administrators: { type: boolean, const: true } } } }
               readsNoTeam: { type: boolean, description: 'True for a person in no Team, whom no Work Item can tell anything.' }
               preferences: { type: object, properties: { channels: { type: array, items: { type: string } }, triggers: { type: array, items: { type: string } }, quietHours: {}, handedOff: { type: boolean, const: false } } }
-              channels: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, available: { type: boolean } } } }
+              channels: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, available: { type: boolean }, missing: { type: string } } } }
               recent: { type: array, items: { type: object } }
               result: {}
     BillingLine:

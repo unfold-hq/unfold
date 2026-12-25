@@ -1468,17 +1468,21 @@
               }
             },
             "webPush": {
-              "type": "object",
+              "type": ["object", "boolean"],
               "additionalProperties": false,
-              "description": "Browser notifications through Web Push.",
+              "description": "Browser notifications through Web Push. Left out, Unfold offers them once baseUrl is an https address, with a key pair it makes itself and keeps in its store; false turns them off.",
               "properties": {
                 "subject": {
                   "type": "string",
                   "pattern": "^(mailto:[^\\s@]+@[^\\s@]+|https://\\S+)$",
                   "description": "VAPID contact, mailto: or https: (RFC 8292)."
                 },
-                "publicKeyEnv": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$", "description": "Environment variable holding the VAPID public key." },
-                "privateKeyEnv": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$", "description": "Environment variable holding the VAPID private key." }
+                "publicKeyEnv": {
+                  "type": "string",
+                  "pattern": "^[A-Z_][A-Z0-9_]{0,127}$",
+                  "description": "Environment variable holding your own VAPID public key, with privateKeyEnv. Left out, Unfold makes a pair."
+                },
+                "privateKeyEnv": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$", "description": "Environment variable holding your own VAPID private key." }
               }
             },
             "slack": {

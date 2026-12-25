@@ -3,6 +3,7 @@ import { openTaskLabel, taskIdText, trackerOf } from '../core/trackers.js';
 import { closeReasonLabel } from '../core/states.js';
 import { liveSentence } from './parts.js';
 import { collisionSentence, collisions, collisionsOf, runningRunsOf } from '../core/collisions.js';
+import { detailQuestions, takesNotes } from '../core/blackboard.js';
 import { linkedWaitReason } from '../core/linked-waiting.js';
 import { attachSession, attachmentWords, workTracks } from '../core/session-tracks.js';
 
@@ -61,7 +62,7 @@ function conditionsOf(brief, proofs) {
 
 function runEntry(run) {
   const ending = run.state === 'running' ? 'live' : run.machine ? 'machine' : run.status === 'failed' || run.status === 'stuck' ? 'failed' : run.status === 'cancelled' ? 'cancelled' : run.status === 'pending' ? 'pending' : 'done';
-  return { kind: 'run', move: null, stepless: run.stepless === true, at: run.startedAt, end: run.finishedAt, id: run.id, n: run.n, attempt: run.attempt, role: run.role, writes: run.writes, ending, seconds: run.seconds, costUsd: run.costUsd, tokensIn: run.tokensIn, failure: run.failure?.label ?? '', verdict: run.verdict, said: run.said ?? '' };
+  return { kind: 'run', move: null, stepless: run.stepless === true, at: run.startedAt, end: run.finishedAt, id: run.id, n: run.n, attempt: run.attempt, role: run.role, writes: run.writes, ending, seconds: run.seconds, costUsd: run.costUsd, tokensIn: run.tokensIn, failure: run.failure?.label ?? '', verdict: run.verdict, said: run.said ?? '', cause: run.cause ?? '' };
 }
 
 function burstsOf(entries) {
@@ -75,7 +76,23 @@ function burstsOf(entries) {
   return out;
 }
 
-function entriesOf(live, { detail, brief, asks, context, linked, messages, origin: from }) {
+function answersOf(detail) {
+  const given = (detail.events ?? []).filter(event => event.action === 'question.answered').sort((a, b) => (toMs(a.at) ?? 0) - (toMs(b.at) ?? 0));
+  const answered = detailQuestions(detail).filter(question => question.to === 'person' && question.answer);
+  const paired = given.length === answered.length;
+  return given.map((event, index) => ({ kind: 'reply', at: toMs(event.at), who: event.actorName || 'Someone', role: paired ? answered[index].role : '', question: paired ? answered[index].text : '', text: paired ? answered[index].answer : '' }));
+}
+
+function readerAfter(live, at) {
+  const run = live.runs.find(each => each.startedAt !== null && at !== null && each.startedAt >= at) ?? null;
+  return run ? { role: run.role, n: run.n, attempt: run.attempt, at: run.startedAt } : null;
+}
+
+function notesOf(live, detail) {
+  return (detail.events ?? []).filter(event => event.action === 'operator.note.added').map(event => ({ kind: 'note', at: toMs(event.at), who: event.actorName || 'Someone', readBy: readerAfter(live, toMs(event.at)) }));
+}
+
+function entriesOf(live, { detail, brief, asks, context, linked, messages, origin: from, session }) {
   const list = [];
   const created = toMs(detail.item.createdAt);
   list.push({ kind: 'brief', at: created, who: from.by || (from.kind === 'unfold' ? 'Someone' : 'The tracker'), text: brief.text, conditions: brief.conditions.length });
@@ -88,9 +105,9 @@ function entriesOf(live, { detail, brief, asks, context, linked, messages, origi
   for (const message of messages) {
     const at = toMs(message.at);
     const flying = live.runs.find(run => run.startedAt !== null && at !== null && run.startedAt <= at && (run.finishedAt === null || run.finishedAt > at)) ?? null;
-    const reader = live.runs.find(run => run.startedAt !== null && at !== null && run.startedAt >= at) ?? null;
-    list.push({ kind: 'steer', at, who: message.by || 'You', text: message.text, flying: flying ? { role: flying.role, n: flying.n, attempt: flying.attempt } : null, readBy: reader ? { role: reader.role, n: reader.n, attempt: reader.attempt, at: reader.startedAt } : null });
+    list.push({ kind: 'steer', at, who: message.by || 'You', text: message.text, flying: flying ? { role: flying.role, n: flying.n, attempt: flying.attempt } : null, readBy: readerAfter(live, at) });
   }
+  list.push(...answersOf(detail), ...session ? [] : notesOf(live, detail));
   for (const session of linked?.sessions ?? []) list.push({ kind: 'linked', at: toMs(session.lastSeenAt ?? session.startedAt), who: session.ownerName || 'Someone', harness: harnesses[session.harness] ?? String(session.harness ?? 'Agent'), branch: session.branch || '', commits: Array.isArray(session.commits) ? session.commits.length : Number(session.commits) || 0, state: session.state || '', place: attachmentWords(attachSession(session, detail, live.now)) });
   const ordered = burstsOf(list.filter(entry => entry.at !== null).sort((a, b) => a.at - b.at));
   const firstRun = live.runs.find(run => run.startedAt !== null)?.startedAt ?? null;
@@ -201,7 +218,7 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     session: session ? { id: session.id, status: session.status } : null,
     sentence,
     brief: { text: brief.text, conditions: conditionsOf(brief, proofs), proofsReported: proofs.length > 0 },
-    entries: entriesOf(live, { detail, brief, asks, context, linked, messages, origin: from }),
+    entries: entriesOf(live, { detail, brief, asks, context, linked, messages, origin: from, session }),
     decisions: decisionsOf(live, { detail, session, linked, sentence }),
     roles: rolesOf(live),
     lease: leaseOf(live),
@@ -210,8 +227,9 @@ export function workView({ live, detail, asks = null, context = null, linked = n
     tracks: { model: workTracks({ detail, sessions: linked?.sessions ?? [], stream, now: live.now }), detail: { shifts: detail.shifts ?? [], runs: detail.runs ?? [] }, sessions: linked?.sessions ?? [] },
     allowance: asks?.allowance ?? null,
     canSteer: Boolean(session) && !closed && canOperate,
+    canNote: !session && canOperate && takesNotes(detail.item),
     canAddContext: !closed && canOperate,
-    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : session ? '' : `Steering reaches Work Items started in Unfold. This one came ${from.kind === 'tracker' ? 'from a tracker task' : 'from other work'}; add context instead, and the next Run reads it.`,
+    steerReason: closed ? 'This Work Item is closed.' : !canOperate ? 'Your role reads this Work Item; a developer steers it.' : session ? '' : 'No agent works on this now. Leave a note once it runs again, or say what is missing in the box at the top.',
     canAsk: Boolean(asks) && !asks.error,
     closed,
   };
