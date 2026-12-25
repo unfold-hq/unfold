@@ -14,6 +14,7 @@ import { grafanaTeam } from './core/observability.js';
 import { badge, button, callout, count, disclosure, emptyState, iconButton, kbd, listRow, meter, skeleton, stat, demoNote, ploegUnconfigured } from './core/ui.js';
 import { sortOut, snoozeKey } from './core/snoozes.js';
 import { answeredAlerts, bearingFact, offCourseRuns } from './core/off-course.js';
+import { urgentChip, urgentFirst } from './core/urgency.js';
 
 /** How long the Now page must be out of sight before the digest starts a new "since" period. */
 export const awayAfter = 30 * 60 * 1000;
@@ -180,9 +181,9 @@ export function byFinish(runs) {
   return (runs || []).map((run, index) => ({ run, index, at: moment(run.finishedAt) })).sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity) || a.index - b.index).map(entry => entry.run);
 }
 
-/** Waiting Work Items newest first by the moment they started waiting: created for a proposal, last updated otherwise; Work Items without that time keep their order at the end. */
+/** Waiting Work Items, urgent ones first, then newest first by the moment they started waiting: created for a proposal, last updated otherwise; Work Items without that time keep their order at the end. */
 export function byWaitingSince(entries) {
-  return (entries || []).map((entry, index) => ({ entry, index, at: moment(entry.state === 'proposed' ? entry.createdAt : entry.updatedAt) })).sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity) || a.index - b.index).map(item => item.entry);
+  return (entries || []).map((entry, index) => ({ entry, index, at: moment(entry.state === 'proposed' ? entry.createdAt : entry.updatedAt) })).sort((a, b) => urgentFirst(a.entry, b.entry) || (b.at ?? -Infinity) - (a.at ?? -Infinity) || a.index - b.index).map(item => item.entry);
 }
 
 function repository(target) {
@@ -259,6 +260,8 @@ function whyLine(entry, reason, warning, grouped) {
 
 function waitingMeta(entry, context, { reason, warning, grouped }) {
   const chips = [];
+  const urgent = urgentChip(entry);
+  if (urgent) chips.push(chipMarkup(urgent));
   if (reason && !grouped) chips.push(chipMarkup({ label: reason.chip, tone: reason.tone, title: `${reason.sentence} ${reason.action}` }));
   const merge = entry.state === 'awaiting_review' ? mergeStateView(entry) : null;
   const blocked = { conflicted: 'Merge conflict', draft: 'Draft' }[merge?.key];

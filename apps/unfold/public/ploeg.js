@@ -53,6 +53,7 @@ import { budgetAdvice, budgetSentence } from './core/budget-wait.js';
 import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 import { heldWorkMarkup } from './core/broken-connection.js';
 import { waitsForForge } from './core/connection-words.js';
+import { priorityWord, urgentChip, urgentFirst } from './core/urgency.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -67,7 +68,7 @@ export const ploegLanes = Object.freeze([
 
 const laneIds = ploegLanes.map(lane => lane.id);
 const newestFirstLane = lane => Boolean(ploegLanes.find(entry => entry.id === lane)?.newestFirst);
-const laneOrder = lane => newestFirstLane(lane) ? newestFirst : byId;
+const laneOrder = lane => newestFirstLane(lane) ? newestFirst : (a, b) => urgentFirst(a, b) || byId(a, b);
 const spansStates = lane => lane === 'open' || lane === 'closed';
 const laneEmpty = {
   awaiting_review: ['pull-request', 'No pull requests wait for your review', 'When the agents finish a Work Item, its pull request shows up here.', 'neutral'],
@@ -452,6 +453,8 @@ function rowMeta(item, context) {
   const reason = listReason(item, { demo });
   const warning = routingWarning(item);
   const chips = [];
+  const urgent = lane === 'closed' ? null : urgentChip(item);
+  if (urgent) chips.push(ui.chip(urgent));
   if (spansStates(lane)) chips.push(`<span class="work-row-state"${reason ? ` title="${escape(`${reason.chip}: ${reason.sentence}`)}"` : ''}>${ui.stateBadge(workItemState(displayState(item)), reason ? { reason: reason.chip, reasonTone: reason.tone } : {})}</span>`);
   else if (reason && !grouped) chips.push(ui.chip({ label: reason.chip, tone: reason.tone, title: `${reason.sentence} ${reason.fix}` }));
   const hint = laneHint(item, context);
@@ -1442,7 +1445,7 @@ function technicalMarkup(detail, model) {
     ['Tracker', `${escape(trackerName(item.provider) || item.provider || '—')} · <span class="mono">${escape(item.externalId || '—')}</span>`],
     ['Revision', item.revision ? `<span class="mono">${escape(item.revision)}</span>` : null],
     ['Team', escape(item.team)],
-    ['Priority', amount(item.priority) ? `${escape(item.priority)} <span class="subtle">(set in the tracker)</span>` : null],
+    ['Priority', priorityWord(item) ? `${escape(priorityWord(item))} <span class="subtle">(set in ${escape(trackerOr(item.provider))})</span>` : null],
     ['Repository', item.target ? `${escape(item.target.forge)} · ${escape(repoName(item.target))} → ${escape(item.target.baseBranch)}` : item.provider === 'manual' ? 'Registered in a Unfold session' : '<span class="subtle">Not routed</span>'],
     ['Branch', shift?.branch || branches.length ? `<span class="mono">${escape(shift?.branch || branches.join(', '))}</span>` : null],
     ['Attempts', `${escape(item.attempts ?? '—')} agent · ${escape(item.infraFailures ?? '—')} infrastructure`],
