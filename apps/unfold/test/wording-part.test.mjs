@@ -40,9 +40,12 @@ test('what differs from the task says what the task has, and can go back to the 
   assert.equal(unlikeTheTaskNote(unlike), [
     'This is not what the task says:',
     '- The task says “Fresh for <you>.”, and the change has “Fresh for you all.” (src/texts.js).',
-    '- The change has apple-pie 15,59 (src/texts.js), and the task names € 15,95.',
+    '- The change has 15,59 (apple-pie, in src/texts.js), and the task names € 15,95.',
     'Make it what the task says, or explain why it has to be different.',
   ].join('\n'));
+  const long = unlikeTheTaskNote(Array.from({ length: 13 }, () => change({ after: 'x '.repeat(400), task: { state: 'other', says: 'y '.repeat(400) } })));
+  assert.match(long, /- And 3 more differences, listed on the page of this Work Item\./);
+  assert.ok(long.length < 4096, 'the note fits what Ploeg takes');
 });
 
 test('the first changes show, the rest is behind a fold, and what is not listed is said', () => {

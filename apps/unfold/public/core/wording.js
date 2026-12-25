@@ -75,12 +75,17 @@ function row(change) {
 /** The changes that differ from what the task says, or an empty list. */
 export const unlikeTheTask = entry => (entry?.data?.changes ?? []).filter(differs);
 
+const namedInNote = 10;
+const short = text => text.length > 160 ? `${text.slice(0, 159).trimEnd()}…` : text;
+
 /** What a person sends back with when words or amounts differ from the task: each with what the task says, for the agents to read. */
 export function unlikeTheTaskNote(changes) {
-  const lines = changes.map(change => {
-    const has = valueOf(change, change.after);
-    return change.kind === 'text' ? `- The task says “${change.task.says}”, and the change has “${has}” (${change.path}).` : `- The change has ${[subject(change), has].filter(Boolean).join(' ')} (${change.path}), and the task names ${change.task.says}.`;
+  const lines = changes.slice(0, namedInNote).map(change => {
+    const [has, says] = [valueOf(change, change.after), change.task.says].map(short);
+    if (change.kind === 'text') return `- The task says “${says}”, and the change has “${has}” (${change.path}).`;
+    return `- The change has ${has} (${[subject(change), change.path].filter(Boolean).join(', in ')}), and the task names ${says}.`;
   });
+  if (changes.length > namedInNote) lines.push(`- And ${plural(changes.length - namedInNote, 'more difference')}, listed on the page of this Work Item.`);
   return `This is not what the task says:\n${lines.join('\n')}\nMake it what the task says, or explain why it has to be different.`;
 }
 
