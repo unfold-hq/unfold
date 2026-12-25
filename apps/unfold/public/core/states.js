@@ -574,6 +574,7 @@ export function auditEvent(entry) {
     case 'follow_up.created': return event('Follow-up created from the forge', 'neutral', 'plus', said);
     case 'follow_up.skipped': return event('Follow-up skipped', 'neutral', 'minus', said);
     case 'review.commented': return event('A person commented on the pull request', 'neutral', 'user', 'A comment alone starts no work. The next agent that writes reads it.');
+    case 'review.comment_taken_back': return event('A comment on the pull request was taken back', 'neutral', 'minus', 'It was deleted or its thread was resolved, so no agent gets it.');
     case 'review.changes_requested': return event('Changes requested on the pull request', 'attention', 'alert', said);
     case 'review.rework_capped': return event('Request for changes kept for later: this Work Item reached its rework cap', 'attention', 'alert', said);
     case 'review.rework_refused': return event('Request for changes ignored: the reviewer may not send work back', 'neutral', 'x', said);
