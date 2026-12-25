@@ -64,6 +64,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | System | [0066](../adr/adr-0066-a-stable-unfold-release-is-a-candidate-that-ran-for-days-promoted-by-a-workflow.md) | A stable Unfold release is a candidate that ran for days, promoted by a workflow | 2026-12-24 | — |
 | System | [0067](../adr/adr-0067-unfold-warns-in-a-stable-release-before-something-people-build-on-disappears.md) | Unfold warns in a stable release before something people build on disappears | 2026-12-24 | — |
 | System | [0068](../adr/adr-0068-unfolds-credentials-belong-to-the-project-and-its-cloudflare-account-moves-once-to-an-organisation.md) | Unfold's credentials belong to the project, and its Cloudflare account moves once, to an organisation | 2026-12-24 | — |
+| System | [0071](../adr/adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md) | Whoever maintains a repository connects it to a project | 2026-12-25 | — |
 | Ploeg | [0001](../../apps/ploeg/docs/adrs/0001-adrs-are-the-decision-ledger.md) | ADRs in docs/adrs/ are the single decision ledger | 2026-07-29 | — |
 | Ploeg | [0002](../../apps/ploeg/docs/adrs/0002-go-as-the-implementation-language.md) | Go is the implementation language | 2026-07-29 | — |
 | Ploeg | [0003](../../apps/ploeg/docs/adrs/0003-apache-2-0-license.md) | Ploeg ships under Apache-2.0 | 2026-07-29 | — |

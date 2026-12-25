@@ -84,3 +84,4 @@ Use MADR 4.0 for new system decisions. Application decisions remain in their exi
 | [ADR-0068](adr-0068-unfolds-credentials-belong-to-the-project-and-its-cloudflare-account-moves-once-to-an-organisation.md) | Unfold's credentials belong to the project, and its Cloudflare account moves once, to an organisation | accepted | 2026-12-24 |
 | [ADR-0069](adr-0069-a-project-is-the-one-thing-a-person-makes-to-set-unfold-up.md) | A project is the one thing a person makes to set Unfold up | proposed | 2026-12-24 |
 | [ADR-0070](adr-0070-a-person-lets-the-ai-clients-they-connected-start-work-in-one-project-within-limits-they-set.md) | A person lets the AI clients they connected start work in one project, within limits they set | proposed | 2026-12-25 |
+| [ADR-0071](adr-0071-whoever-maintains-a-repository-connects-it-to-a-project.md) | Whoever maintains a repository connects it to a project | accepted | 2026-12-25 |
