@@ -131,8 +131,8 @@ test('a broken connection opens the page that repairs it, and a tool that was ta
   view.platform = { tools: [tool('gitlab', 'broken', { lost: ['acme'] }), tool('clickup', 'broken')] };
   await pass(5);
   assert.deepEqual(notices.splice(0).map(({ title, message, click }) => ({ title, message, click })), [
-    { title: 'GitLab is no longer connected', message: 'Ploeg lost its access through acme. Its other accounts still work. Reconnect it on its page.', click: 'https://unfold.example.org/#settings/gitlab' },
-    { title: 'ClickUp is no longer connected', message: 'Ploeg lost its access, so it takes in no new tasks from there. Reconnect it on its page.', click: 'https://unfold.example.org/#settings/clickup' },
+    { title: 'Unfold can no longer reach GitLab for acme', message: 'Agents cannot start work there or offer changes for review until it is connected again. Reconnect it on its page.', click: 'https://unfold.example.org/#settings/gitlab' },
+    { title: 'Unfold can no longer read ClickUp', message: 'Agents do not pick up new tasks from there until it is connected again. Reconnect it on its page.', click: 'https://unfold.example.org/#settings/clickup' },
   ]);
   view.platform = { tools: [tool('gitlab', 'works'), tool('clickup', 'absent')] };
   await pass(5);
@@ -176,8 +176,8 @@ test('what still stands after quiet hours comes as its own notice with its own p
   await pass(62);
   assert.deepEqual(notices.map(({ title, click }) => ({ title, click })), [
     { title: 'The model gateway does not answer', click: 'https://unfold.example.org/#status' },
-    { title: 'GitLab is no longer connected', click: 'https://unfold.example.org/#settings/gitlab' },
-    { title: 'ClickUp is no longer connected', click: 'https://unfold.example.org/#settings/clickup' },
+    { title: 'Unfold can no longer reach GitLab', click: 'https://unfold.example.org/#settings/gitlab' },
+    { title: 'Unfold can no longer read ClickUp', click: 'https://unfold.example.org/#settings/clickup' },
   ]);
 });
 

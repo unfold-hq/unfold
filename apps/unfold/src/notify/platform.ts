@@ -1,3 +1,4 @@
+import { brokenConnectionWords } from '../../public/core/connection-words.js';
 import type { ConnectedTool } from '../connected-tools.ts';
 import { plainRedactedText } from '../redaction.ts';
 import type { StatusReport } from '../status.ts';
@@ -51,9 +52,8 @@ function teamProblem(entry: TeamStarts): PlatformProblem | null {
 
 function toolProblem(tool: ConnectedTool): PlatformProblem | null {
   if (tool.state !== 'broken') return null;
-  const effect = tool.role === 'code' ? 'agents cannot push there or open pull requests' : 'it takes in no new tasks from there';
-  const body = tool.lost.length ? `Ploeg lost its access through ${named(tool.lost)}. Its other accounts still work.` : `Ploeg lost its access, so ${effect}.`;
-  return { id: `tool:${tool.kind}`, title: `${tool.name} is no longer connected`, body: line(`${body} Reconnect it on its page.`), route: (tool.href ?? '#settings/connections').slice(1), again: `${tool.name} is connected again` };
+  const { title, consequence } = brokenConnectionWords({ name: tool.name, role: tool.role, accounts: tool.lost });
+  return { id: `tool:${tool.kind}`, title, body: line(`${consequence} Reconnect it on its page.`), route: (tool.href ?? '#settings/connections').slice(1), again: `${tool.name} is connected again` };
 }
 
 /**

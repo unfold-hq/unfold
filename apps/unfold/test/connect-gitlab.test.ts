@@ -388,6 +388,18 @@ test('one broken GitLab account of two is named on Connections and in New projec
   assert.deepEqual([setup.lost, setup.accounts?.map(entry => entry.account)], [['unfold-bot'], ['unfold-other']]);
 });
 
+test('a GitLab connection that broke is on Status with its repair for an administrator, and without it for others', async t => {
+  const states: Record<string, string> = {};
+  const { api, cookie } = await live(t, { states });
+  assert.equal((await request(api.url, '/api/onboarding/gitlab/connections', { method: 'POST', cookie, body: { method: 'token', token: serviceToken } })).status, 201);
+  states['gitlab-acme'] = 'invalid';
+  api.app.store.addUser({ id: 'u-dev', name: 'dev', role: 'operator', passwordHash: hashPassword('test-dev-password-314159') });
+  const other = await login(api.url, 'dev', 'test-dev-password-314159');
+  const status = async (session: string) => (await request(api.url, '/api/status', { cookie: session })).body.brokenConnections;
+  assert.deepEqual(await status(cookie), [{ kind: 'gitlab', name: 'GitLab', role: 'code', accounts: [], href: '#settings/connections/gitlab' }]);
+  assert.equal((await status(other.cookie))[0].href, null);
+});
+
 test('a GitLab project refused for its webhook or the account’s role is shown with the fix', async t => {
   for (const [code, words] of [['webhook_base_missing', /PLOEG_PUBLIC_WEBHOOK_BASE/], ['webhook_failed', /refused the project webhook/], ['grant_insufficient', /needs the Maintainer role/]] as const) {
     const { api, cookie } = await live(t, { refuseTarget: code });

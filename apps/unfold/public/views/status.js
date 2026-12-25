@@ -7,6 +7,7 @@ import { badge, button, callout, disclosure, dl, emptyState, table, timeAgo } fr
 import { shell } from '../shell.js';
 import { live } from '../core/live.js';
 import { parseHash } from '../core/route.js';
+import { brokenConnectionsMarkup } from '../core/broken-connection.js';
 import { applyStatusReport } from '../core/status-signal.js';
 import { workspacePhaseLabel, workspacePhaseProblem } from '../core/states.js';
 
@@ -258,7 +259,7 @@ function renderStatus() {
   if (!state.bootstrap) return;
   let content;
   if (!report) content = failure ? callout({ tone: 'danger', title: 'Could not read the status', body: `<p>${escape(failure)}</p>`, actions: button({ label: 'Try again', icon: 'refresh', size: 'sm', action: 'status-refresh' }) }) : `<div class="status-page" aria-busy="true"><section class="status-answer status-loading"><p class="status-question">Can a new session start?</p><p class="status-verdict status-checking">Checking…</p><ol class="status-line" aria-hidden="true">${steps.map((step, index) => `<li class="status-step" data-state="unreached"><span class="status-knot">${index + 1}</span><div class="status-step-text"><p class="status-step-name">${escape(step.name)}</p><span class="status-bone"></span></div></li>`).join('')}</ol></section></div>`;
-  else content = `<div class="status-page">${answerMarkup()}${proofMarkup(report)}${alertsMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
+  else content = `<div class="status-page">${answerMarkup()}${brokenConnectionsMarkup(report.brokenConnections)}${proofMarkup(report)}${alertsMarkup(report)}${ticketsMarkup(report)}<div class="status-lists">${waitingMarkup(report)}${failuresMarkup()}</div>${residencyMarkup(report)}${noteToolsMarkup()}</div>`;
   renderHtml(shell(content, { title: 'Status', subtitle: 'Whether new work can start right now, and what got in the way recently.' }));
 }
 
