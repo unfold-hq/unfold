@@ -24,9 +24,10 @@ export type ActionTarget = { kind: 'work-item' | 'session' | 'task' | 'person' |
 /**
  * The channel and confirmation of the request being served, which the Ploeg client forwards as `X-Ploeg-Via` and
  * `X-Ploeg-Confirmation`, the credential kind that authenticated it, for a browser session the hash of its login,
- * whose kept sign-in tokens prove the person to Ploeg, and for a delegated credential the proof it carries.
+ * whose kept sign-in tokens prove the person to Ploeg, for a delegated credential the proof it carries, and what the
+ * action made when its path cannot name it.
  */
-export type ActionContext = { via: string; confirmation: string | null; scope?: 'browser' | 'editor' | 'mcp'; signIn?: string; proof?: DelegatedProof };
+export type ActionContext = { via: string; confirmation: string | null; scope?: 'browser' | 'editor' | 'mcp'; signIn?: string; proof?: DelegatedProof; target?: ActionTarget };
 
 /** Holds the {@link ActionContext} of the request being served. */
 export const actionContext = new AsyncLocalStorage<ActionContext>();
@@ -35,6 +36,15 @@ export const actionContext = new AsyncLocalStorage<ActionContext>();
 export function confirmedEarlier(confirmation: string): void {
   const context = actionContext.getStore();
   if (context) context.confirmation = confirmation;
+}
+
+/** The action that starts work, whose Work Item Ploeg names only in its answer. */
+export const startWorkAction = 'POST /api/ploeg/work-items';
+
+/** Names the Work Item the request being served started as the target of its Action Record. */
+export function startedWorkItem(id: string): void {
+  const context = actionContext.getStore();
+  if (context) context.target = { kind: 'work-item', id };
 }
 
 const untracked = [/^\/api\/login$/, /^\/api\/auth\//, /^\/api\/insight\//, /^\/api\/ofrep\//, /^\/api\/linked-sessions\/events$/, /^\/api\/linked-sessions\/[^/]+\/traces$/, /^\/api\/linked-sessions\/[^/]+\/inbox$/, /^\/api\/linked-sessions\/[^/]+\/conversation(?:\/.*)?$/, /^\/api\/linked-sessions\/conversation\/wants$/, /^\/api\/linked-sessions\/[^/]+\/permissions$/, /^\/api\/linked-sessions\/[^/]+\/permissions\/[^/]+\/(?:collect|withdraw)$/, /^\/api\/linked-sessions\/[^/]+\/handoff\/confirmations$/];

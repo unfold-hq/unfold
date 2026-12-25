@@ -18,6 +18,11 @@ export const triggers: readonly TriggerSpec[] = [
   { id: 'budget', label: 'A Work Item crossed a budget threshold', detectedFrom: 'the latest Shift\'s spent and held share of its budget after each Run\'s outcome' },
 ];
 
+/** The Work Item states in which a notice of a trigger is still true. A trigger that is not here tells what happened, which stays true. */
+export const waitingStates: Readonly<Partial<Record<TriggerId | 'test', readonly string[]>>> = { needs_you: ['needs_human', 'stale'], question: ['needs_human', 'stale'], review: ['awaiting_review'] };
+/** The triggers that interrupt a person: agents have stopped until somebody answers. The others can wait until the person looks. */
+export const interrupts: ReadonlySet<TriggerId | 'test'> = new Set(['needs_you', 'question']);
+
 /** Whether `value` names a trigger. */
 export function isTrigger(value: unknown): value is TriggerId { return typeof value === 'string' && (triggerIds as readonly string[]).includes(value); }
 
@@ -29,14 +34,15 @@ export type NoticeSubject = { kind: 'permission'; sessionId: string; requestId: 
  * route without its `#` that shows the decision the notice is about; `url` is that route under the configured base URL,
  * or null without one. A notice queued before `route` existed has none. `about` is `handed_off` when the notice goes
  * to the person who handed the Work Item off, under their "work I handed off" choice instead of the trigger.
+ * `workItemId` names the Work Item whose state the notice is about, for a notice that is only true while it waits.
  */
-export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off'; task?: NoticeTask };
+export type NotificationMessage = { trigger: TriggerId | 'test'; title: string; body: string; url: string | null; route?: string; tag: string; subject?: NoticeSubject; about?: 'handed_off'; task?: NoticeTask; workItemId?: string };
 
 /** The tracker task a Work Item came from, as a notice carries it: how to name it (`ClickUp #86c0abc12`), the label of its link (`Open in ClickUp`) and its web address. */
 export type NoticeTask = { mention: string; label: string; url: string | null };
 
 /** The Work Item facts a notice may carry. */
-export type NoticeWorkItem = { id: string; title: string; provider?: string; externalId?: string; url?: string };
+export type NoticeWorkItem = { id: string; title: string; team?: string; provider?: string; externalId?: string; url?: string };
 
 const headlines: Record<Exclude<TriggerId, 'budget'>, string> = {
   needs_you: 'A Work Item needs you',
@@ -69,7 +75,8 @@ export function sameOriginLink(message: Pick<NotificationMessage, 'url' | 'route
 }
 
 /**
- * The notice for a trigger about one Work Item: a fixed headline, the Work Item's number and title, a link to its page
+ * The notice for a trigger about one Work Item: a fixed headline, the Work Item's number, title and Team, because every
+ * reader of the Team who chose the moment gets it, a link to its page
  * and, for work a tracker holds, the task's name and link. A budget notice names the share used, never an amount.
  * Nothing else from the Work Item is carried.
  */
@@ -77,8 +84,8 @@ export function workItemMessage(trigger: TriggerId, workItem: NoticeWorkItem, ba
   const title = trigger === 'budget' ? `A Work Item used ${Math.round((share ?? 1) * 100)} % of its budget` : headlines[trigger];
   const name = noticeTitle(workItem.title);
   const task = noticeTask(workItem);
-  const body = `${name ? `#${workItem.id} ${name}` : `Work Item #${workItem.id}`}${task ? ` · ${task.mention}` : ''}`;
-  return { trigger, title, body, ...routed(baseUrl, workItemRoute(workItem.id)), tag: `${trigger}-${workItem.id}`, ...(task ? { task } : {}) };
+  const body = [name ? `#${workItem.id} ${name}` : `Work Item #${workItem.id}`, ...(workItem.team ? [`Team ${noticeTitle(workItem.team)}`] : []), ...(task ? [task.mention] : [])].join(' · ');
+  return { trigger, title, body, ...routed(baseUrl, workItemRoute(workItem.id)), tag: `${trigger}-${workItem.id}`, ...(task ? { task } : {}), ...(waitingStates[trigger] ? { workItemId: workItem.id } : {}) };
 }
 
 /** The tracker task of a Work Item a tracker holds, or undefined for work no tracker the registry knows holds. Only an http(s) address without credentials is kept. */
@@ -104,7 +111,7 @@ const handedHeadlines: Record<'needs_you' | 'question' | 'review', string> = {
  * a fixed headline, the Work Item's number and clipped title, and a link to its page, where its question is answered.
  */
 export function handedOffMessage(trigger: 'needs_you' | 'question' | 'review', workItem: NoticeWorkItem, baseUrl?: string): NotificationMessage {
-  return { ...workItemMessage(trigger, workItem, baseUrl), title: handedHeadlines[trigger], about: 'handed_off' };
+  return { ...workItemMessage(trigger, { ...workItem, team: undefined }, baseUrl), title: handedHeadlines[trigger], about: 'handed_off' };
 }
 
 /** The notice for a tool-permission request in the person's own agent session. It never carries the tool or its arguments. */
@@ -118,4 +125,23 @@ export function permissionMessage(sessionId: string, baseUrl?: string, requestId
 /** The test notice a person sends themselves from the Notifications page. */
 export function testMessage(baseUrl?: string): NotificationMessage {
   return { trigger: 'test', title: 'Unfold notifications work', body: 'This is the test notice you asked for.', ...routed(baseUrl, 'settings/notifications'), tag: 'test' };
+}
+
+const counted = (n: number, one: string, many: string) => n ? [`${n} ${n === 1 ? one : many}`] : [];
+/** The most notices a summary names; the rest are only counted. */
+export const maxSummarised = 5;
+
+/**
+ * One notice in place of several that waited for the end of a person's quiet hours: how many of each, then the notices
+ * themselves, those that stopped agents first. It opens Now, which lists them all.
+ */
+export function summaryMessage(messages: readonly NotificationMessage[], baseUrl?: string): NotificationMessage {
+  const ordered = [...messages].sort((a, b) => Number(interrupts.has(b.trigger)) - Number(interrupts.has(a.trigger)));
+  const of = (...triggers: string[]) => messages.filter(message => triggers.includes(message.trigger)).length;
+  const counts = [...counted(of('question'), 'question', 'questions'), ...counted(of('needs_you'), 'needs you', 'need you'), ...counted(of('review'), 'pull request to review', 'pull requests to review'), ...counted(of('sign_off', 'budget'), 'other notice', 'other notices')].join(' · ');
+  const more = ordered.length - maxSummarised;
+  return {
+    trigger: ordered.some(message => interrupts.has(message.trigger)) ? 'needs_you' : 'review', title: `${messages.length} notices from your quiet hours`,
+    body: [counts, ...ordered.slice(0, maxSummarised).map(message => message.body), ...(more > 0 ? [`and ${more} more`] : [])].join('\n'), ...routed(baseUrl, 'now'), tag: 'summary',
+  };
 }

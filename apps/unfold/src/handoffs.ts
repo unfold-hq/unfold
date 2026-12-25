@@ -1,10 +1,10 @@
-import type { ActionRecord } from './action-records.ts';
+import { type ActionRecord, startWorkAction } from './action-records.ts';
 import { nowItem, PloegError, pullRequestUrl, type PloegClient, type PloegItem, type PloegNowItem } from './ploeg.ts';
 import type { TenantScope } from './tenant-scope.ts';
 import type { User } from './types.ts';
 
-/** Where a hand-off came from: a tracker task handed to a Team, or a Linked Session handed to Ploeg to finish. */
-export type HandOffOrigin = { kind: 'task'; sourceId: string; sourceName: string; taskId: string } | { kind: 'session' };
+/** Where a hand-off came from: a tracker task handed to a Team, a Linked Session handed to Ploeg to finish, or work started in Unfold, with its project or null. */
+export type HandOffOrigin = { kind: 'task'; sourceId: string; sourceName: string; taskId: string } | { kind: 'session' } | { kind: 'started'; project: { id: string; name: string } | null };
 
 /**
  * One hand-off the person made, through any channel, newest first: when, through which channel, to which Team, and
@@ -16,12 +16,13 @@ export type HandOff = { id: number; at: string; channel: string; team: string | 
 /** The hand-offs a person made, as `GET /api/handoffs` answers them. */
 export type HandOffList = { handoffs: HandOff[]; demo: boolean; fetchedAt: string };
 
-/** What the read needs: the person's own hand-off Action Records, Ploeg as that person, the Tenant scope, and whether Ploeg is the demo. */
+/** What the read needs: the person's own hand-off Action Records, Ploeg as that person, the Tenant scope, the projects they may read, and whether Ploeg is the demo. */
 export type HandOffSources = {
   records(userId: string, limit: number): ActionRecord[];
   ploeg: Pick<PloegClient, 'detail' | 'trackerItems'>;
   demo: boolean;
   tenants: Pick<TenantScope, 'source'>;
+  projects: { held(user: User, id: string): { id: string; name: string } };
 };
 
 /** The most hand-offs one read lists. */
@@ -29,9 +30,9 @@ export const handOffLimit = 50;
 const notListed = 'Ploeg has not listed a Work Item for this hand-off yet.';
 const unreadable = 'Ploeg could not be read just now.';
 
-/** Whether an Action Record is a hand-off or a take-back: a successful POST or DELETE on a hand-off route about a task or a Work Item. */
+/** Whether an Action Record is a hand-off or a take-back: a successful POST or DELETE on a hand-off route about a task or a Work Item, or a start of work, which hands Ploeg a Work Item of its own. */
 export function isHandOffRecord(record: Pick<ActionRecord, 'action' | 'method' | 'outcome' | 'target'>): boolean {
-  return record.outcome === 'done' && (record.method === 'POST' || record.method === 'DELETE') && record.action.endsWith('/handoff') && (record.target?.kind === 'task' || record.target?.kind === 'work-item');
+  return record.outcome === 'done' && (record.method === 'POST' || record.method === 'DELETE') && (record.action.endsWith('/handoff') || record.action === startWorkAction) && (record.target?.kind === 'task' || record.target?.kind === 'work-item');
 }
 
 /** The newest record per target, leaving out targets whose newest record is a take-back, at most `limit`. */
@@ -58,18 +59,29 @@ async function withPullRequest(sources: HandOffSources, user: User, item: PloegI
   return row;
 }
 
+function originOf(sources: HandOffSources, user: User, record: ActionRecord): HandOffOrigin {
+  if (record.action !== startWorkAction) return { kind: 'session' };
+  const id = record.inputs?.project;
+  if (typeof id !== 'string' || !id) return { kind: 'started', project: null };
+  try {
+    const { name } = sources.projects.held(user, id);
+    return { kind: 'started', project: { id, name } };
+  } catch { return { kind: 'started', project: null }; }
+}
+
 async function resolve(sources: HandOffSources, user: User, record: ActionRecord, fresh: boolean): Promise<HandOff | undefined> {
   const recordedTeam = typeof record.inputs?.team === 'string' ? record.inputs.team : null;
   const base = { id: record.id, at: record.at, channel: record.channel };
   if (record.target!.kind === 'work-item') {
+    const origin = originOf(sources, user, record);
     try {
       const detail = await sources.ploeg.detail(user, record.target!.id, fresh);
       const row = nowItem(detail.item);
       row.pullRequestUrl = detail.item.pullRequest?.url || pullRequestUrl(detail);
-      return { ...base, team: detail.item.team, origin: { kind: 'session' }, workItem: row, note: '' };
+      return { ...base, team: detail.item.team, origin, workItem: row, note: '' };
     } catch (error) {
       if (error instanceof PloegError && (error.status === 404 || error.status === 403)) return undefined;
-      return { ...base, team: recordedTeam, origin: { kind: 'session' }, workItem: null, note: unreadable };
+      return { ...base, team: recordedTeam, origin, workItem: null, note: unreadable };
     }
   }
   const split = record.target!.id.indexOf(':');
