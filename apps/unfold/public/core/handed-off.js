@@ -72,7 +72,7 @@ function rowMarkup(row, { now, demo }) {
   const pr = safeUrl(item?.pullRequestUrl || item?.pullRequest?.url || '');
   const spend = spendOf(item, demo);
   const facts = [
-    `<span>From ${escape(channelLabel(row.channel))}</span>`,
+    `<span>From ${escape(channelLabel(row.prepared?.channel || row.channel))}</span>`,
     row.origin?.project ? `<span>${escape(row.origin.project.name)}</span>` : '',
     row.team ? `<span>${escape(row.team)}</span>` : '',
     spend ? `<span>${spend}</span>` : '',

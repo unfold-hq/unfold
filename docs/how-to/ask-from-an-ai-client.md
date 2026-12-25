@@ -41,9 +41,9 @@ The steps below run `unfold` over stdio from a checkout. When your Unfold serves
 | Tool | Answers |
 | --- | --- |
 | `unfold_now` | Everything waiting for you, each with its reason, fix and Unfold link; running Runs; tracker tasks Ploeg refused to route; your own agent sessions that wait for you; your Teams |
-| `unfold_my_work` | Everything you handed to agents from any app: work you started, tasks you handed to a Team and sessions you handed to Ploeg, with where each stands, why it waits, its pull request and its spend, what needs you first. Pass `project` for the work started in one project. Work that waits for you to start it stands first. `revision` changes only when the answer does |
+| `unfold_my_work` | Everything you handed to agents from any app: work you started, tasks you handed to a Team and sessions you handed to Ploeg, with where each stands, why it waits, its pull request and its spend, what needs you first. It names what you handed over last. Pass `project` for the work started in one project. Work that waits for you to start it stands first. `revision` changes only when the answer does |
 | `unfold_find_work` | One Team's Work Items, by state, paged |
-| `unfold_get_work` | Why one Work Item waits, Ploeg's own words, the Run that explains it, budget and spend per Shift, its Runs |
+| `unfold_get_work` | Why one Work Item waits, Ploeg's own words, the Run that explains it, budget and spend per Shift, its Runs. It takes the Work Item id, an Unfold link to it, or the link you started prepared work from |
 | `unfold_sessions` | Your workbench sessions |
 | `unfold_linked_sessions` | Agent sessions people run outside Unfold that report to it, for one Work Item or your own: state, owner, Work Items, commits with AI-written lines, and the command that resumes them ([Link your Claude Code sessions](link-claude-code-sessions.md)) |
 | `unfold_link_session` | Links your own agent session to a Work Item, or unlinks it with `unlink: true`. Changes nothing in Ploeg and spends nothing |

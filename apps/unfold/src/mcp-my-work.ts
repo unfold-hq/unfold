@@ -26,11 +26,11 @@ export const myWorkEntry = (workItem: Json): Json => ({
   type: 'object',
   properties: {
     standing: { type: 'string', enum: Object.values(names), description: 'needs_you waits for the person; not_picked_up has no Work Item yet, and note says why' },
-    handedOverAt: { type: 'string' }, app: { type: 'string', description: 'The app the person used' }, team: { type: ['string', 'null'] },
+    handedOverAt: { type: 'string' }, app: { type: 'string', description: 'The app that asked for it' }, startLink: { type: ['string', 'null'], description: 'The link the person started it from, when an AI client prepared it' }, team: { type: ['string', 'null'] },
     project: { type: ['object', 'null'], properties: { id: { type: 'string' }, name: { type: 'string' } } }, task: { type: ['string', 'null'], description: 'The tracker task it came from, as source/task' },
     note: { type: 'string' }, workItem: { ...workItem, type: ['object', 'null'] },
   },
-  required: ['standing', 'handedOverAt', 'app', 'team', 'project', 'task', 'note', 'workItem'],
+  required: ['standing', 'handedOverAt', 'app', 'startLink', 'team', 'project', 'task', 'note', 'workItem'],
   additionalProperties: false,
 });
 
@@ -52,6 +52,8 @@ function counts(rows: Json[]): string {
   }).join(', ');
 }
 
+const startLink = (base: string, id: string): string => `${base}/#start/${id}`;
+
 const isProject = (project: { id: string; name: string } | null, asked: string) => project !== null && (project.id === asked || project.name.toLowerCase() === asked.toLowerCase());
 
 const startedIn = ({ origin }: HandOff, project: string): boolean => origin.kind === 'started' && isProject(origin.project, project);
@@ -71,15 +73,16 @@ export function myWork(list: HandOffList, { project, limit, prepared, base }: { 
   const asked = (project ? list.handoffs.filter(handoff => startedIn(handoff, project)) : list.handoffs).slice(0, limit);
   const [first] = asked;
   const where = project ? ` in ${first?.origin.kind === 'started' && first.origin.project ? first.origin.project.name : project}` : '';
-  const work = orderHanded(asked).map(({ at, channel, team, origin, workItem, note, ...rest }) => ({
-    standing: names[handedStanding({ workItem, ...rest })], handedOverAt: at, app: channelLabel(channel), team,
+  const work = orderHanded(asked).map(({ at, channel, prepared: start, team, origin, workItem, note, ...rest }) => ({
+    standing: names[handedStanding({ workItem, ...rest })], handedOverAt: at, app: channelLabel(start?.channel ?? channel), startLink: start ? startLink(base, start.id) : null, team,
     project: origin.kind === 'started' ? origin.project : null, task: origin.kind === 'task' ? `${origin.sourceId}/${origin.taskId}` : null,
     note, workItem: workItem ? row(workItem) : null,
   }));
   const needing = work.filter(entry => entry.standing === names.needs).map(entry => `Work Item ${entry.workItem!.id}: ${entry.workItem!.reason?.sentence ?? 'it stopped.'}`);
+  const latest = asked.length > 1 && first?.workItem && handedStanding(first) !== 'needs' ? ` The last one handed over, Work Item ${first.workItem.id}, ${counted[handedStanding(first)][0]}.` : '';
   const newest = work.length === limit ? 'The newest ' : '';
-  const waitsForYes = prepared.filter(start => !project || isProject(start.project, project)).map(start => ({ link: `${base}/#start/${start.id}`, preparedAt: start.preparedAt, app: channelLabel(start.channel), team: start.team, repository: start.repository, project: start.project, untrusted: { title: start.title } }));
+  const waitsForYes = prepared.filter(start => !project || isProject(start.project, project)).map(start => ({ link: startLink(base, start.id), preparedAt: start.preparedAt, app: channelLabel(start.channel), team: start.team, repository: start.repository, project: start.project, untrusted: { title: start.title } }));
   const asks = waitsForYes.length ? ` ${waitsForYes.length === 1 ? 'One start waits' : `${waitsForYes.length} starts wait`} for the person to press Start work: ${waitsForYes.map(start => start.link).join(' ')}` : '';
-  const said = work.length ? `${newest}${work.length} handed over${where}: ${counts(work)}.${needing.length ? ` ${needing.join(' ')}` : ''}` : `You handed nothing over${where} yet.`;
+  const said = work.length ? `${newest}${work.length} handed over${where}: ${counts(work)}.${latest}${needing.length ? ` ${needing.join(' ')}` : ''}` : `You handed nothing over${where} yet.`;
   return { summary: list.demo ? `${said}${asks} This is the illustrative demo: nothing ran and nothing was spent.` : `${said}${asks}`, demo: list.demo, work, waitsForYes };
 }

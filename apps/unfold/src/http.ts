@@ -1255,7 +1255,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (path === '/api/handoffs') {
           if (method !== 'GET') fault(405, 'method', 'List your hand-offs with GET.');
           const limit = Number(url.searchParams.get('limit') ?? '') || 20;
-          const sources = { records: (userId: string, count: number) => store.actionRecords({ userId, outcome: 'done', handOffs: true, limit: count }), ploeg, tenants, projects: projectDesk, demo: config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true) };
+          const sources = { records: (userId: string, count: number) => store.actionRecords({ userId, outcome: 'done', handOffs: true, limit: count }), ploeg, tenants, projects: projectDesk, prepared: (userId: string, id: string) => preparedStarts.held(userId, id), demo: config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true) };
           return json(res, 200, sanitize(await listHandOffs(sources, user, limit, url.searchParams.get('refresh') === '1')));
         }
         if (path === '/api/actions/filters') {

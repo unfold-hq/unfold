@@ -45,6 +45,7 @@ export const delegatedRoutes: ReadonlyArray<readonly [string, RegExp]> = [
   ['POST', /^\/api\/ploeg\/work-items$/],
   ['GET', /^\/api\/prepared-starts$/],
   ['POST', /^\/api\/prepared-starts$/],
+  ['GET', /^\/api\/prepared-starts\/ps-[0-9a-f]{12}$/],
   ['GET', /^\/api\/sessions$/],
   ['GET', /^\/api\/linked-sessions$/],
   ['GET', /^\/api\/linked-sessions\/digest$/],

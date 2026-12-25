@@ -156,6 +156,15 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     return options.token ? text.split(options.token).join('[redacted]') : text;
   }
 
+  /** The Work Item a start link became, or undefined when `value` is no start link. A start nobody pressed yet is refused with its link. */
+  async function startedFrom(value: unknown): Promise<string | undefined> {
+    const start = String(value ?? '').trim().match(/(?:^|#start\/)(ps-[0-9a-f]{12})$/)?.[1];
+    if (!start) return undefined;
+    const { workItemId: started } = (await get(`/api/prepared-starts/${start}`)).start;
+    if (!started) throw new UnfoldAnswer(409, 'not_started', `Nothing started yet: the person has not pressed Start work on ${base}/#start/${start}.`);
+    return String(started);
+  }
+
   function row(item: Json, demo: boolean): Json {
     const reason = reasons.listReason(item, { demo });
     const next = reason ? pick(reason) : item.state === 'awaiting_review' ? { code: 'awaiting_review', chip: 'Review the pull request', sentence: 'A pull request waits for a person to review it.', fix: 'Review and merge or request changes in the forge.', action: 'Review and merge or request changes in the forge.' }
@@ -261,11 +270,11 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     },
     {
       name: 'unfold_get_work', title: 'Why a Work Item waits',
-      description: 'One Work Item as its Unfold page shows it: the reason it waits and the fix, Ploeg\'s own words, the Run that explains it, its Shifts\' budget and spend, its Runs and its pull request. id is the Work Item id, as in an Unfold link ending #work/184.',
-      inputSchema: object({ id: string('Work Item id, or an Unfold link to it') }, ['id']),
+      description: 'One Work Item as its Unfold page shows it: the reason it waits and the fix, Ploeg\'s own words, the Run that explains it, its Shifts\' budget and spend, its Runs and its pull request. id is the Work Item id, as in an Unfold link ending #work/184, or the link ending #start/ps-… that unfold_start_work gave you, once the person pressed Start work.',
+      inputSchema: object({ id: string('Work Item id, an Unfold link to it, or the start link the person got') }, ['id']),
       outputSchema: object({ summary: { type: 'string' }, item: workRow, reason: { type: ['object', 'null'] }, ploegSaid: { type: ['string', 'null'] }, routingWarning: { type: ['object', 'null'], description: 'Why Ploeg may not route this Work Item as it stands, with the fix; null when nothing is wrong' }, shifts: { type: 'array', items: { type: 'object' } }, runs: { type: 'array', items: { type: 'object' } }, questions: { type: 'array', items: { type: 'object' }, description: 'Questions the Runs asked, oldest first; the text is under untrusted.questions' }, resume: { type: ['object', 'null'], description: 'What resuming the Round that asked would do, in USD, when Ploeg offers it' }, untrusted: { type: 'object' }, updatedAt: { type: ['string', 'null'], description: 'When Ploeg last changed the Work Item' }, revision: { type: 'string', description: 'Changes whenever this answer would change' } }, ['summary', 'item', 'reason', 'ploegSaid', 'routingWarning', 'shifts', 'runs', 'untrusted']),
       async run(args) {
-        const id = workItemId(args.id);
+        const id = await startedFrom(args.id) ?? workItemId(args.id);
         const detail = await get(`/api/ploeg/work-items/${id}`);
         const demo = Boolean(detail.demo);
         const reason = reasons.detailReason(detail);
@@ -474,7 +483,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       async run() {
         const options = await get('/api/ploeg/start-options');
         const projects = listedProjects(options);
-        const summary = options.message || `${projects.length} projects to start work in${projects.length ? `: ${projects.map(project => project.name).join(', ')}` : ''}. ${options.targets.length} ready repositories, ${options.teams.length} Teams.`;
+        const summary = options.message || `${amount(projects.length, 'project')} to start work in${projects.length ? `: ${projects.map(project => project.name).join(', ')}` : ''}. ${amount(options.targets.length, 'ready repository', 'ready repositories')}, ${amount(options.teams.length, 'Team')}.`;
         return { summary, demo: Boolean(options.demo), projects, repositories: options.targets.map((target: Json) => String(target.repository)), teams: options.teams };
       },
     },
@@ -1213,6 +1222,8 @@ function linkedRow(session: Json): Json {
     pullRequests: (session.pullRequests ?? []).map(String), untrusted: { title: clip(session.title, 300), displayTitle: clip(session.displayTitle, 300), branch: clip(session.branch, 200), repository: clip(session.repository, 300) },
   };
 }
+
+const amount = (count: number, one: string, more = `${one}s`): string => `${count} ${count === 1 ? one : more}`;
 
 function workItemId(value: unknown): string {
   const ref = String(value ?? '').trim();
