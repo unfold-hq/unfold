@@ -6,7 +6,7 @@ import { button, disclosure, timeAt } from './ui.js';
 /** The most points shown at once: a reviewer reads three things, not ten. */
 export const shownPoints = 3;
 const grave = new Set(['empty', 'tripwire', 'tests_removed', 'secrets', 'off_brief', 'judge']);
-const notable = point => point.asked === false || point.kind === 'later_merges';
+const notable = point => point.asked === false || point.kind === 'later_merges' || point.kind === 'same_files';
 
 function where(point) {
   if (!point.runId) return '';
@@ -25,7 +25,7 @@ const shownChanges = 3;
 function changesMarkup(changes = []) {
   if (!changes.length) return '';
   const rest = changes.length - shownChanges;
-  return `<ul class="work-look-changes">${changes.slice(0, shownChanges).map(({ workItemId, title, number }) => `<li><a href="#work/${encodeURIComponent(workItemId)}" data-private>${escape(title)}</a> <span class="meta">pull request #${escape(number)}</span></li>`).join('')}</ul>${rest > 0 ? `<p class="meta">and ${plural(rest, 'more change')}</p>` : ''}`;
+  return `<ul class="work-look-changes">${changes.slice(0, shownChanges).map(({ workItemId, title, number, says }) => `<li><a href="#work/${encodeURIComponent(workItemId)}" data-private>${escape(title)}</a> <span class="meta">pull request #${escape(number)}</span>${says ? `<p class="meta"><span class="sr-only">The agent says: </span><span data-private>${escape(`“${says}”`)}</span></p>` : ''}</li>`).join('')}</ul>${rest > 0 ? `<p class="meta">and ${plural(rest, 'more change')}</p>` : ''}`;
 }
 
 /** The later changes the answer names, or an empty list. */

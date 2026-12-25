@@ -13,7 +13,7 @@ import { descriptionMarkdown } from './rich-text.ts';
 import { cardKpis, playKpis } from './card-kpis.ts';
 import { sourceTaskUrl, type TaskSourceConfig } from './tasks.ts';
 import { TenantScope } from './tenant-scope.ts';
-import { FactsError, parseFactsPage, parseFactsResponse, type FactsPage, type WorkItemFacts } from './cards/facts.ts';
+import { FactsError, parseFactsPage, parseFactsResponse, type FactsPage, type FactsPullRequest, type WorkItemFacts } from './cards/facts.ts';
 import { CrackError } from './cards/cracks.ts';
 import { valueStream, type ValueStream } from './value-stream.ts';
 import type { CardService, CommentRequest, CommentResult, FactsQuery } from './cards/service.ts';
@@ -27,6 +27,9 @@ import { slowStartSeconds, workerWait } from '../public/core/slow-start.js';
 import { changeLines } from '../public/core/writer-account.js';
 import { budgetAdvice, budgetSentence, needsHigherCap } from '../public/core/budget-wait.js';
 import { onePerPullRequest } from '../public/core/pull-request-rows.js';
+import { pathRulesOf } from './review/path-rules.ts';
+import { changesBeside, type WaitingChange } from './review/same-files.ts';
+import type { NamedChange } from './review/look-first.ts';
 import { teamSpendCap, type TeamSpendCap } from './hand-off-spend.ts';
 import type { RunCardFlow, RunCardPipeline, RunCardShape, PloegPlayCITiming, PloegPlayShape, PloegPlayTimeline } from './card-kpis.ts';
 
@@ -118,7 +121,7 @@ export type PloegNowShift = Pick<PloegShift, 'round' | 'branch' | 'closeReason' 
 /** The combined CI status Ploeg last captured on a pull request's head commit, and each check's state. */
 export type PloegNowCI = { state: string; checks: { context: string; state: string }[] };
 /** A waiting or active Work Item on Now. `ci` is the CI on its pull request's head, read for the first awaiting_review rows only; absent when not read, null when the forge reported none. */
-export type PloegNowItem = Pick<PloegItem, 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest' | 'premiseCheck'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; roleWait?: PloegRoleWait; budgetWait?: BudgetWait; queuePlace?: QueuePlace; /** The writer's own account of the change on one line, on the rows whose review Now reads; agent text. */ change?: string; /** What the writer says is missing, on the same rows; agent text. */ notDone?: string } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
+export type PloegNowItem = Pick<PloegItem, 'id' | 'team' | 'state' | 'title' | 'url' | 'createdAt' | 'updatedAt' | 'provider' | 'externalId' | 'priority' | 'attempts' | 'infraFailures' | 'target' | 'pullRequest' | 'premiseCheck'> & { closeReason: string | null; latestShift: PloegNowShift | null; spentUsd: number | null; pullRequestUrl: string; pullRequestState?: 'open' | 'merged' | 'closed' | null; ci?: PloegNowCI | null; question?: PloegNowQuestion; disagreement?: PloegNowDisagreement; waitingFor?: PloegBlocker[]; roleWait?: PloegRoleWait; budgetWait?: BudgetWait; queuePlace?: QueuePlace; /** The writer's own account of the change on one line, on the rows whose review Now reads, and its answer on a row it changed nothing for; agent text. */ change?: string; /** What the writer says is missing, on the same rows; agent text. */ notDone?: string; /** The other rows whose open pull request changes one of the same code files. */ sameFiles?: NamedChange[]; /** Why the agents stopped, in one sentence, where the detail says more than the close reason of the row does. */ stopped?: string } & Partial<Pick<PloegProposedItem, 'sourceWorkItemId' | 'sourceTitle' | 'createdKind' | 'ready'>>;
 /** The question a needs_human row on Now waits on: a typed question to a person, or the stuck reason standing in for one. Read from the detail of the first needs_human rows only. */
 export type PloegNowQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string; beforeStart?: 'ask' | 'too_big' };
 /** The latest Round of a waiting row where a shadow reviewer's verdict differs from the acting reviewers', from the Runs Now already lists (no detail read), so an older disagreement is not shown. Run rows carry no Shift, so Rounds of different Shifts count as one. */
@@ -153,7 +156,7 @@ type Blackboard = {
   disagreementSummary(runs: unknown, reported?: unknown): PloegNowDisagreement | null;
 };
 const blackboard = await import(new URL('../public/core/blackboard.js', import.meta.url).href) as Blackboard;
-const reasonsModule = await import(new URL('../public/core/reasons.js', import.meta.url).href) as { detailReason(detail: unknown): unknown };
+const reasonsModule = await import(new URL('../public/core/reasons.js', import.meta.url).href) as { detailReason(detail: unknown): { sentence: string; variant: string | null } | null };
 export type PloegDecision = 'approve' | 'reject' | 'cancel';
 export type PloegDecisionResult = { workItemId: string; team: string; state: string; demo: boolean };
 /** When a person attached a context file: before the Work Item's first Shift, or while a Shift was open (steering). */
@@ -648,7 +651,7 @@ function demoReviewPlay(row: PloegNowItem): { url: string; ci: PloegNowCI | null
   const state = play?.state === 'open' || play?.state === 'merged' || play?.state === 'closed' ? play.state : null;
   return { url: play?.url ?? '', state, ci: play?.ci ? { state: play.ci.state, checks: play.ci.checks.map(check => ({ ...check })) } : null };
 }
-type ReviewPlay = { url: string; ci: PloegNowCI | null; state?: 'open' | 'merged' | 'closed' | null };
+type ReviewPlay = { url: string; ci: PloegNowCI | null; state?: 'open' | 'merged' | 'closed' | null; pull?: FactsPullRequest };
 /**
  * Which facts Now reads about a waiting Work Item's pull request: `ci` for one ready for review, `approved` (its state and
  * CI) for one Ploeg handed back because the agent reviewers approved it, and null for every other Work Item.
@@ -668,6 +671,7 @@ export function nowItem(entry: PloegItem & Partial<Pick<PloegProposedItem, 'sour
   const provenance = { ...(entry.sourceWorkItemId ? { sourceWorkItemId: entry.sourceWorkItemId } : {}), ...(entry.sourceTitle ? { sourceTitle: entry.sourceTitle } : {}), ...(entry.createdKind ? { createdKind: entry.createdKind } : {}), ...(entry.ready !== undefined ? { ready: entry.ready } : {}) };
   return { id: entry.id, team: entry.team, state: entry.state, title: entry.title, url: entry.url, createdAt: entry.createdAt, updatedAt: entry.updatedAt, provider: entry.provider, externalId: entry.externalId, priority: entry.priority, attempts: entry.attempts, infraFailures: entry.infraFailures, target: entry.target ? { ...entry.target } : null, closeReason: shift?.closeReason || null, latestShift: shift ? { round: shift.round, branch: shift.branch, closeReason: shift.closeReason, budgetUsd: shift.budgetUsd, spentUsd: shift.spentUsd, reservedUsd: shift.reservedUsd, closedAt: shift.closedAt } : null, spentUsd: shift?.spentUsd ?? null, pullRequestUrl: '', ...(entry.pullRequest === undefined ? {} : { pullRequest: entry.pullRequest ? { ...entry.pullRequest } : null }), ...(entry.waitingFor?.length ? { waitingFor: entry.waitingFor } : {}), ...(entry.premiseCheck ? { premiseCheck: { ...entry.premiseCheck } } : {}), ...provenance };
 }
+const waitingChange = ({ id, title }: Pick<PloegNowItem, 'id' | 'title'>, pullRequest: FactsPullRequest): WaitingChange => ({ workItemId: id, title, number: pullRequest.number, pullRequest });
 const placeOf = (row: { queuePlace?: QueuePlace }) => row.queuePlace?.place ?? Number.MAX_SAFE_INTEGER;
 const lineOrder = (a: { queuePlace?: QueuePlace }, b: { queuePlace?: QueuePlace }) => placeOf(a) - placeOf(b);
 function presented<T extends PloegItem>(entry: T): T & { descriptionMarkdown: string } { return { ...entry, descriptionMarkdown: descriptionMarkdown(entry.provider, entry.description, entry.url || undefined) }; }
@@ -1408,6 +1412,7 @@ export class PloegClient {
   private readonly changes = new Map<string, { updatedAt: string; lines: { change: string; notDone: string } }>();
   private readonly tenancy: TenantScope;
   private readonly targets = new Map<string, PloegItem['target']>();
+  private readonly pathSettings: Parameters<typeof pathRulesOf>[1];
   private readonly demoDecisions = new Map<string, PloegDecision>();
   private cardService: CardService | undefined;
   private proof: PersonProof | undefined;
@@ -1458,7 +1463,7 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,18}$/.test(id) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(key)) throw new PloegError(400, 'comment_invalid', 'Name a Work Item and a comment key.');
     return this.port.putPullRequestComment(id, key, body);
   }
-  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), Boolean(this.config)); const setting = config.cards?.rules?.rarity; this.rarityShown = async () => setting === true; }
+  constructor(config: AppConfig, contract?: PloegContractGate) { this.contract = contract; this.config = config.ploeg; this.pathSettings = config.cards?.rules?.repositories; this.taskSources = config.taskSources ?? []; this.tenancy = new TenantScope(config); this.observability = config.observability; this.demo = config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true); this.port = this.demo ? new DemoPloegPort() : new HttpPloegPort((path, fresh, options) => this.request(path, fresh, options), Boolean(this.config)); const setting = config.cards?.rules?.rarity; this.rarityShown = async () => setting === true; }
   private allowed(user: User, team: string): boolean { return (!this.config?.teams || this.config.teams.includes(team)) && (user.role === 'admin' || teamsGiven(this.config, user).includes(team)); }
   /**
    * Sends each operator change made for a person with that person's token when one can be had (RFC-0011, Unfold ADR
@@ -2151,16 +2156,41 @@ export class PloegClient {
     const newestFirst = rows.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const readyForReview = newestFirst.filter(row => reviewRead(row) === 'ci');
     for (const row of readyForReview) row.pullRequestUrl = row.pullRequest?.url ?? '';
+    const opened = new Map<string, FactsPullRequest>();
     await Promise.all(readyForReview.slice(0, reviewRowsRead).map(async row => {
       const play = await this.reviewPlay(row, fresh);
       applyReview(row, play);
+      if (play.pull) opened.set(row.id, play.pull);
       row.pullRequestUrl = row.pullRequest?.url || play.url || await this.reviewUrl(user, row.id, fresh);
     }));
     await Promise.all(newestFirst.filter(row => row.state === 'needs_human').slice(0, questionRowsRead).map(row => this.waitingQuestion(user, row, fresh)));
     await Promise.all(newestFirst.filter(row => reviewRead(row) === 'approved').slice(0, reviewRowsRead).map(row => this.reviewFacts(row, fresh)));
     await Promise.all(newestFirst.filter(row => reviewRead(row) !== null).slice(0, reviewRowsRead).map(async row => { Object.assign(row, await this.changeOf(user, row)); }));
+    await Promise.all(newestFirst.filter(row => row.closeReason === 'nothing_changed').slice(0, questionRowsRead).map(async row => { row.change = (await this.changeOf(user, row)).change; }));
+    this.nameSameFiles(readyForReview, opened);
     const truncated: PloegNowTruncatedState[] = [...states.filter(state => reads.some(read => read.state === state && read.truncated)), ...(proposed.truncated ? ['proposed' as const] : [])];
     return { rows: rows.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.createdAt.localeCompare(b.createdAt) || (BigInt(a.id) < BigInt(b.id) ? -1 : 1)), truncated };
+  }
+  private nameSameFiles(rows: PloegNowItem[], opened: ReadonlyMap<string, FactsPullRequest>): void {
+    const waiting = rows.flatMap(row => { const pullRequest = opened.get(row.id); return pullRequest ? [waitingChange(row, pullRequest)] : []; });
+    for (const row of rows) {
+      const pullRequest = opened.get(row.id);
+      if (!pullRequest) continue;
+      const beside = changesBeside(pullRequest, waiting, pathRulesOf(pullRequest, this.pathSettings));
+      if (beside.length) row.sameFiles = beside.map(({ change: { workItemId, title, number } }) => ({ workItemId, title, number }));
+    }
+  }
+  /** The other Work Items of the same Team and repository that wait for a review, with their open pull request and what their writer says it changed; the latest changed first, as many as Now reads. */
+  async waitingBeside(user: User, { item }: Pick<PloegDetail, 'item'>): Promise<WaitingChange[]> {
+    if (this.demo || !item.target || !(await this.factsSupported())) return [];
+    const repository = (target: PloegItem['target']) => target ? `${target.forge}:${target.owner}/${target.repo}`.toLowerCase() : '';
+    const { items } = await this.stateItems(user, item.team, 'awaiting_review', false);
+    const rows = items.map(nowItem).filter(row => row.id !== item.id && repository(row.target) === repository(item.target)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, reviewRowsRead);
+    const read = await Promise.all(rows.map(async row => {
+      const [{ pull }, { change }] = await Promise.all([this.reviewPlay(row, false), this.changeOf(user, row)]);
+      return pull ? [{ ...waitingChange(row, pull), ...(change && { says: change }) }] : [];
+    }));
+    return read.flat();
   }
   /** Every Work Item of the person's Teams that waits for a person: for a review, for an answer or a decision, or because agents kept failing. A pull request that agents repaired or rebased counts once, as on Now (`onePerPullRequest`). */
   async waitingOnPeople(user: User): Promise<PloegPresentedItem[]> {
@@ -2200,7 +2230,7 @@ export class PloegClient {
     if (!pull) return { url: '', ci: null };
     const status = pull.commitStatus;
     const current = status && (!pull.headSha || !status.headSha || status.headSha === pull.headSha);
-    return { url: pull.url, state: pull.state, ci: current ? { state: status.state, checks: status.checks.map(check => ({ context: check.context, state: check.state })) } : null };
+    return { url: pull.url, state: pull.state, pull, ci: current ? { state: status.state, checks: status.checks.map(check => ({ context: check.context, state: check.state })) } : null };
   }
   private async changeOf(user: User, row: PloegNowItem): Promise<{ change: string; notDone: string }> {
     const known = this.changes.get(row.id);
@@ -2215,7 +2245,9 @@ export class PloegClient {
   private async waitingQuestion(user: User, row: PloegNowItem, fresh: boolean): Promise<void> {
     let found: PloegDetail;
     try { found = await this.detail(user, row.id, fresh); } catch { return; }
-    const question = blackboard.waitingQuestion(found, reasonsModule.detailReason(found));
+    const reason = reasonsModule.detailReason(found);
+    const question = blackboard.waitingQuestion(found, reason);
+    if (!question && reason?.variant) row.stopped = reason.sentence;
     if (question) row.question = { id: question.id, text: question.text.length > questionTextLimit ? `${question.text.slice(0, questionTextLimit - 1)}…` : question.text, typed: question.typed, role: question.role, round: question.round, runId: question.runId, ...(question.beforeStart ? { beforeStart: question.beforeStart } : {}) };
     const disagreement = found.reviewDisagreements ? blackboard.disagreementSummary(found.runs, found.reviewDisagreements) : null;
     if (disagreement) row.disagreement = disagreement;

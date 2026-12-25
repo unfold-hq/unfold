@@ -1106,8 +1106,9 @@ function accountMarkup(detail) {
   if (account.at) source.push(ui.timeAgo(account.at));
   const number = ploegReview(detail).pullRequestNumber;
   const answered = latestShift(detail)?.closeReason === 'nothing_changed' && !account.earlierShift;
-  const lost = ['left_behind', 'push_refused'].includes(undeliveredWork((detail.runs || []).find(run => String(run.id) === String(account.runId)))?.kind);
-  const caveat = answered ? 'The agent’s own answer: nobody checked it.' : lost ? `This was never handed in: it is not in ${number ? `pull request #${number}` : 'a pull request'}.` : `The agent’s own account: verify it against ${number ? `pull request #${number}` : 'the pull request'}.`;
+  const undelivered = undeliveredWork((detail.runs || []).find(run => String(run.id) === String(account.runId)))?.kind;
+  const lost = ['left_behind', 'push_refused'].includes(undelivered);
+  const caveat = answered ? 'The agent’s own answer: nobody checked it.' : undelivered === 'empty_pull_request' ? `This is not in ${number ? `pull request #${number}` : 'the pull request'}: it holds no change.` : lost ? `This was never handed in: it is not in ${number ? `pull request #${number}` : 'a pull request'}.` : `The agent’s own account: verify it against ${number ? `pull request #${number}` : 'the pull request'}.`;
   const foot = `<footer class="work-account-foot"><p class="work-account-source"><span class="work-account-source-label">Written by</span>${source.join('')}</p><p class="work-account-caveat">${escape(caveat)}</p>${runJump({ id: account.runId })}</footer>`;
   return `<section class="work-account" id="work-account" aria-labelledby="work-account-title"><h3 class="sr-only" id="work-account-title">${answered ? 'What was asked and the answer' : 'Problem and solution'}</h3><div class="work-account-grid">${side('problem', '01', answered ? 'Asked' : 'Problem', account.problem)}<span class="work-account-arrow" aria-hidden="true">${icon('arrow')}</span>${side('solution', '02', answered ? 'Answer' : 'Solution', account.solution)}</div>${foot}</section>`;
 }

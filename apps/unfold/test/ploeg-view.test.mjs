@@ -763,6 +763,8 @@ test('the writer’s problem and solution sit under the title, from the newest w
   const lost = structuredClone(current);
   lost.runs[1].summary = 'the writer changed the checkout but delivered none of it';
   assert.match(detailMarkup(lost, model({ detailId: '50' })), /work-account-caveat">This was never handed in: it is not in pull request #9\.</);
+  lost.runs[1].summary = 'the writer opened a pull request without a change';
+  assert.match(detailMarkup(lost, model({ detailId: '50' })), /work-account-caveat">This is not in pull request #9: it holds no change\.</);
 
   current.runs[1].problem = '';
   current.runs[1].solution = '';
