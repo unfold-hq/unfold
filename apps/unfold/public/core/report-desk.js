@@ -80,7 +80,7 @@ function saidMarkup(heading, text) {
 }
 
 function factsMarkup(report, now) {
-  const place = report.page.route ? `<a href="${escape(report.page.route)}">${escape(placeName(report.page.route))}</a>` : '';
+  const place = report.page.route ? `<a href="${escape(report.page.route)}">${escape(placeName(report.page.route))}</a>` : report.screenshot ? 'Another app, see the picture' : '';
   const facts = [
     ['Reported by', `${escape(report.mine ? 'You' : report.reporter)}, ${timeHtml(report.createdAt, { now })}`],
     ['Page', place],
