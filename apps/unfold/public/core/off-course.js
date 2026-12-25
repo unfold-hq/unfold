@@ -66,17 +66,18 @@ export function strayingRuns(runs, answered = null) {
 
 /**
  * The box at the top of a Work Item whose running agent went off course: what is wrong, for how long and the measured
- * fact, what to do, and the ways to do it. `actions` are the page's own buttons, such as a note to the agent.
+ * fact, what to do, and the ways to do it. `correct` is the page's button that corrects the agent, when
+ * the person can, and `actions` its other ones, such as a note.
  * @param {{ runId: string, alerts?: object[] }[]} runs The runs of a course answer.
- * @param {{ workItemId: string, now?: number, answered?: Set<string>|null, busy?: boolean, actions?: string[] }} options
+ * @param {{ workItemId: string, now?: number, answered?: Set<string>|null, busy?: boolean, correct?: string, actions?: string[] }} options
  * @returns {string}
  */
-export function offCourseBox(runs, { workItemId, now = Date.now(), answered = null, busy = false, actions = [] }) {
+export function offCourseBox(runs, { workItemId, now = Date.now(), answered = null, busy = false, correct = '', actions = [] }) {
   return strayingRuns(runs, answered).map(({ runId, problems: [first, ...rest] }) => {
     const also = rest.length ? `<p>Also: ${escape(rest.map(alert => alert.title.toLowerCase()).join('; '))}.</p>` : '';
     const fine = button({ label: 'It is fine', icon: 'check', variant: 'ghost', size: 'sm', action: 'work-course-fine', disabled: busy, data: { id: workItemId, run: runId } });
     const look = button({ label: 'See what it does', icon: 'eye', size: 'sm', action: 'work-run', data: { id: runId } });
-    return `<section class="work-off-course" aria-label="Going off course">${callout({ tone: 'danger', icon: 'alert', title: `The agent ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}`, body: `<p>For ${lasting(first, now)} now. ${escape([sentence(first.reason), first.ask].filter(Boolean).join(' '))}</p>${also}`, actions: [look, ...actions, fine] })}</section>`;
+    return `<section class="work-off-course" aria-label="Going off course">${callout({ tone: 'danger', icon: 'alert', title: `The agent ${first.title.charAt(0).toLowerCase()}${first.title.slice(1)}`, body: `<p>For ${lasting(first, now)} now. ${escape([sentence(first.reason), first.ask].filter(Boolean).join(' '))}</p>${also}`, actions: [correct, look, ...actions, fine].filter(Boolean) })}</section>`;
   }).join('');
 }
 

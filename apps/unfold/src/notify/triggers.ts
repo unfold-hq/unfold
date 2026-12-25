@@ -137,6 +137,11 @@ export function withLookFirst(message: NotificationMessage, title: string | unde
   return title ? { ...message, body: `Look first: ${title} · ${message.body}` } : message;
 }
 
+/** The notice to whoever corrected a running agent that their words did not reach it, so the work waits for them after all. */
+export function correctionFailedMessage(workItem: NoticeWorkItem, baseUrl?: string): NotificationMessage {
+  return { ...workItemMessage('needs_you', { ...workItem, team: undefined }, baseUrl), title: 'Your correction did not reach the agent', workItemId: undefined };
+}
+
 /** The notice for a tool-permission request in the person's own agent session. It never carries the tool or its arguments. */
 export function permissionMessage(sessionId: string, baseUrl?: string, requestId?: string): NotificationMessage {
   return {

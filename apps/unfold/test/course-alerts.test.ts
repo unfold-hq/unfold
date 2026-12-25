@@ -128,3 +128,11 @@ test('the demo shows how an agent that goes off course calls a person, from samp
   assert.equal((await request(api.url, path, { method: 'POST', body: { verdict: 'no' } })).status, 400);
   assert.equal((await request(api.url, path)).status, 405);
 });
+
+test('a correction says the alert was right, which ends it', async () => {
+  const f = setup();
+  await f.alerts.tick();
+  assert.deepEqual([f.alerts.standsOn('7'), f.alerts.standsOn('8')], [true, false]);
+  await f.alerts.answer(ann, '42', '7', 'right');
+  assert.equal(f.alerts.standsOn('7'), false);
+});

@@ -1826,6 +1826,25 @@ button.stream-bar:hover {
   gap: var(--space-1);
 }
 
+.work-correction {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.work-correction > .meta {
+  margin: 0;
+}
+
+.work-correction-note {
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--border-strong);
+  max-inline-size: 70ch;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .work-off-course {
   margin: 0 0 var(--space-3);
 }

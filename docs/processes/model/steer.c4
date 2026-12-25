@@ -76,6 +76,48 @@ model {
       }
     }
 
+    correct = part 'Correct the agent while it runs' {
+
+      say = step 'Say what it should do instead' {
+        description 'One sentence, also from a phone. The page can be closed after it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/corrections/service.ts#correct'
+          test 'unfold:apps/unfold/test/corrections.test.ts#"a correction stops the agent, waits for it, and hands the work back with the words, with nobody watching"'
+        }
+      }
+
+      stop = step 'Stop with the work kept' {
+        description '''
+          The agent finishes the step it is on. The worker pushes what it made.
+
+          **Watch out:** Not every agent can stop halfway. For those, only a note is possible.
+        '''
+        metadata {
+          certainty 'implemented'
+          source 'ploeg:pkg/store/take_over.go#RecordYield'
+        }
+      }
+
+      go-on = step 'Go on with those words' {
+        description 'A fresh agent starts on the same branch and reads the words next to the task.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/corrections/service.ts#advance'
+          test 'unfold:apps/unfold/test/corrections.test.ts#"a restart of Unfold loses no correction, also when it stopped before Ploeg was asked"'
+        }
+      }
+
+      tell = step 'Say when it did not arrive' {
+        description 'The person who typed it hears why, and finds the words ready to send again.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/notify/service.ts#collectFailedCorrections'
+          test 'unfold:apps/unfold/test/off-course-notices.test.ts#"whoever corrected an agent hears it once when the words did not arrive, and nobody else does"'
+        }
+      }
+    }
+
     take-over = part 'Take over and hand back' {
 
       take-control = step 'Take control' {
@@ -168,6 +210,13 @@ model {
   steer.add.file -[uses]-> product.unfold
   product.worker -[does]-> steer.add.unpack
   steer.add.unpack -[uses]-> product.ploeg
+  developer -[does]-> steer.correct.say
+  steer.correct.say -[uses]-> product.unfold
+  product.worker -[does]-> steer.correct.stop
+  steer.correct.stop -[uses]-> product.ploeg
+  product.unfold -[does]-> steer.correct.go-on
+  steer.correct.go-on -[uses]-> product.ploeg
+  product.unfold -[does]-> steer.correct.tell
   developer -[does]-> steer.take-over.take-control
   steer.take-over.take-control -[uses]-> product.unfold
   product.worker -[does]-> steer.take-over.yield
@@ -215,6 +264,23 @@ views {
     }
     product.worker -> product.ploeg 'Check and unpack it' {
       notes '[[steer.add.unpack]]'
+    }
+  }
+
+  dynamic view steer_correct {
+    title 'Correct the agent while it runs'
+    variant sequence
+    developer -> product.unfold 'Say what it should do instead' {
+      notes '[[steer.correct.say]]'
+    }
+    product.worker -> product.ploeg 'Stop with the work kept' {
+      notes '[[steer.correct.stop]]'
+    }
+    product.unfold -> product.ploeg 'Go on with those words' {
+      notes '[[steer.correct.go-on]]'
+    }
+    product.unfold -> developer 'Say when it did not arrive' {
+      notes '[[steer.correct.tell]]'
     }
   }
 

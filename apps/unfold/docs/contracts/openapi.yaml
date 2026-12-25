@@ -6208,6 +6208,18 @@ paths:
                       runs: { type: boolean }
                       checkpoints: { type: boolean }
                       events: { type: boolean }
+                  correction:
+                    type: [object, 'null']
+                    properties:
+                      note: { type: string }
+                      state: { type: string, enum: [asking, stopping, sent, failed] }
+                      reason: { type: string }
+                      requestedAt: { type: string }
+                      settledAt: { type: [string, 'null'] }
+                      round: { type: [integer, 'null'] }
+                      runId: { type: string }
+                      by: { type: string }
+                      name: { type: string }
                   demo: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -7325,6 +7337,49 @@ paths:
           content:
             application/json:
               schema: { type: object, properties: { takeOver: { type: object } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '501': { $ref: '#/components/responses/NotImplemented' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/correction:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    post:
+      tags: [Ploeg]
+      operationId: correctRunningAgent
+      summary: 'Stop the running agent at its next safe point and go on with what a person says'
+      description: 'Refused with the codes of a take-over. 400 `correction_note` without a usable note, 409 `correction_pending` while a correction is on its way. How far it got is `correction` on the Work Item detail.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, minLength: 1, maxLength: 3800 }
+                runId: { type: string }
+      responses:
+        '202':
+          description: '`{correction, demo}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  correction: { type: [object, 'null'] }
+                  demo: { type: boolean }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }

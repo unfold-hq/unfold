@@ -25,6 +25,7 @@ import { retryMarkup, retryNotice, sendBackMarkup, sendBackNotice } from '../sta
 import { attachSession, sessionParts } from './session.js';
 import { startWorkButton } from './start-work.js';
 import { announcesTripwire, tripwireCheckLabel } from '../core/tripwire.js';
+import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
 import { answerAlerts } from '../core/off-course.js';
 import { tracksRangeEvent } from '../core/time-cursor.js';
@@ -114,6 +115,7 @@ function model() {
     contextResult: work.contextResult?.id === work.detailId ? work.contextResult : null,
     canAddContext: canAddContext(),
     canWrite: canAddContext(),
+    writeBusy: work.writeBusy,
     asks: work.asks?.id === work.detailId ? work.asks.data : null,
     askBusy: work.askBusy,
     askDraft: work.askDraft,
@@ -1511,6 +1513,36 @@ async function submitNote(data, form) {
   await sendWrite(id, 'notes', { commandId: crypto.randomUUID(), text: String(data.text).trim(), ...(open?.id ? { expectedShiftId: String(open.id) } : {}) }, result => result.demo ? result.message || 'This is the demo: the note was not stored.' : 'Saved. The next Run of this Work Item reads your note.', { sent: () => clearTyped(form) });
 }
 
+function openCorrect() {
+  const detail = currentDetail();
+  if (!detail || work.writeBusy || !canAddContext()) return;
+  const dialog = openPloegDialog(correctDialogMarkup(detail));
+  dialog.querySelector('[name="note"]')?.focus();
+  dialog.addEventListener('close', () => { if (!work.writeBusy) $('[data-action="work-correct-open"]')?.focus(); }, { once: true });
+}
+
+async function submitCorrect(data, form) {
+  const id = form.dataset.id;
+  if (fieldError(form, 'note', correctionProblem(data.note)) || !id || work.writeBusy) return;
+  const send = form.querySelector('[type="submit"]');
+  work.writeBusy = true;
+  send.disabled = true;
+  try {
+    const result = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/correction`, { method: 'POST', body: JSON.stringify({ note: String(data.note).trim() }) });
+    form.closest('dialog')?.close();
+    notify(result.demo ? 'This is the demo: no agent runs, so nothing stopped.' : 'Sent. The agent stops at its next safe point and a fresh one goes on with your words.');
+  } catch (error) {
+    fieldError(form, 'note', error.message);
+  } finally {
+    work.writeBusy = false;
+    send.disabled = false;
+    if (visible() && work.detailId === id && !form.closest('dialog')?.open) {
+      await loadDetail(id, { fresh: true, quiet: true }).catch(() => {});
+      renderWork();
+    }
+  }
+}
+
 function openTakeControl() {
   const detail = currentDetail();
   const user = state.bootstrap?.user;
@@ -1769,6 +1801,7 @@ export default {
     'work-resume': control => openResume(control),
     'work-retry': openRetry, 'work-send-back': openSendBack,
     'work-note-open': () => openNote(),
+    'work-correct-open': () => openCorrect(),
     'work-take-control': () => openTakeControl(),
     'work-fire-routine': fireRoutine,
     'work-ask-model': askModelAnyway,
@@ -1781,7 +1814,7 @@ export default {
     'trace-dispute': openCrackStep('dispute'),
     'trace-resolve': openCrackStep('resolve'),
   },
-  forms: { 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
+  forms: { 'trace-step': submitTraceStep, 'work-context': submitContext, 'work-ask': submitAsk, 'work-steer': submitSteer, 'work-answer': submitAnswer, 'work-resume': submitResume, 'work-retry': submitRetry, 'work-send-back': submitSendBack, 'work-note': submitNote, 'work-correct': submitCorrect, 'work-take-control': submitTakeControl, 'work-hand-back': submitHandBack },
   inputs: { '[data-run-log-search]': searchRunLog },
   changes: {
     '#ploeg-team': changeTeam,
