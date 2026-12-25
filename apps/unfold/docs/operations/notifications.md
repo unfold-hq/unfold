@@ -31,7 +31,7 @@ A notice carries a fixed headline, the Work Item's number and its title with sec
 
 ## Work a person handed off
 
-This follows hand-offs Unfold records. A task assigned to an agent in the tracker itself is not one of them, so its notices come from the moments a person ticked under **Tell me when**.
+This follows hand-offs Unfold records, and work a person started in Unfold or let an AI client start for them. A task assigned to an agent in the tracker itself is not one of them, so its notices come from the moments a person ticked under **Tell me when**.
 
 Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037](../../../../docs/adr/adr-0037-people-act-on-work-through-either-mcp-server-and-every-action-names-its-person-channel-and-confirmation.md)): a tracker task handed to the Work Item's Team from a task connection of its tracker, or a Linked Session's Work Item handed to Ploeg, from the browser, an editor credential or `unfold-mcp`. A later take-back cancels a person's hand-off. A hand-off made in the tracker itself names no Unfold person, so nobody gets these notices for it.
 

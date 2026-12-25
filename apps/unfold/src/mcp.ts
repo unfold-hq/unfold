@@ -7,6 +7,7 @@ import { strictBase64url } from './mcp-auth.ts';
 import { appOnlyTool, cardRevision, cardRevisionDefinition, mcpAppResources, mcpAppToolMeta, mcpAppsExtension, readMcpAppResource, supportsMcpApps, withRevision } from './mcp-apps.ts';
 import { mcpSkillsExtension, readSkillResource, skillCatalogue, skillEntry, skillResourceList } from './mcp-skills.ts';
 import { mcpTasksExtension, openStartedId, openTaskId, sealStartedId, sealTaskId, supportsTasks, taskCacheMs, taskPollIntervalMs, type HandOffRef, type McpTasks, type StartedRef } from './mcp-tasks.ts';
+import { myWork, myWorkEntry, myWorkLimit } from './mcp-my-work.ts';
 import { coveringPermission, listedProjects, startChoice, startExtras, type StartChoice } from './mcp-start-work.ts';
 import { handOffSpend, startSpend, teamSpendCap } from './hand-off-spend.ts';
 import type { McpEventsHandler } from './mcp-events.ts';
@@ -177,6 +178,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
   }
 
   const settle = (id: string, demo: boolean, said: string, result: Json): Json => ({ summary: demo ? `${said} This is the illustrative demo: nothing real changed.` : said, done: true, demo, link: link(id), result });
+  const checkedLater = (handed: Json): Json => ({ ...handed, summary: `${handed.summary} Unfold does not call back here: see how it is going with unfold_my_work.` });
   const plain = (state: unknown) => String(state ?? '').replaceAll('_', ' ');
   const quoted = (item: Json) => `Work Item ${item.id} "${clip(item.title, 120)}"`;
   const demoSays = (demo: boolean) => demo ? 'Illustrative demo: nothing real changes. ' : '';
@@ -218,6 +220,18 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         const inGroup = (group: string) => groups.filter(entry => entry === group).length;
         const summary = `${inGroup('needs')} need a decision, ${inGroup('review')} await review, ${inGroup('proposed')} proposed; ${running.length} Runs running; ${refused.length} tasks refused${yourSessions.length ? `; ${yourSessions.length} of your own agent sessions wait for you` : ''}.${demo ? ' This is the illustrative demo: nothing ran and nothing was spent.' : ''}`;
         return { summary, demo, teams: (now.teams ?? []).map(String), waiting, running, refused, yourSessions, truncated: now.truncatedStates ?? [], errors: now.errors ?? {} };
+      },
+    },
+    {
+      name: 'unfold_my_work', title: 'What I handed over',
+      description: 'Everything this person handed to agents, from any app: work started with unfold_start_work or in Unfold, tasks handed to a Team and sessions handed to Ploeg, with where each stands, why it waits, its pull request and its spend, what needs the person first. One call says how all of it is going, so use it to follow work you started, such as at each check-in of a Claude project, instead of unfold_get_work per Work Item. Unfold does not call back by itself; the same revision as last time means nothing changed.',
+      inputSchema: object({ project: string('Only work started in this project, by its id or name as unfold_projects lists it; leave out for everything'), limit: { type: 'integer', minimum: 1, maximum: myWorkLimit, description: 'How many, newest first; 20 when left out' } }),
+      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, work: { type: 'array', items: myWorkEntry(workRow) }, revision: { type: 'string', description: 'Changes whenever this answer would change' } }, ['summary', 'demo', 'work', 'revision']),
+      async run(args) {
+        const limit = Number.isInteger(args.limit) ? Math.min(myWorkLimit, Math.max(1, Number(args.limit))) : 20;
+        const project = typeof args.project === 'string' ? args.project.trim() : '';
+        const list = await get(`/api/handoffs?limit=${project ? myWorkLimit : limit}`);
+        return withRevision(myWork(list, { project, limit }, item => row(item, Boolean(list.demo))));
       },
     },
     {
@@ -489,7 +503,8 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
               return { summary: `Handed task ${source}/${task} to Team ${team}.${warnings.length ? ` ${warnings.join(' ')}` : ''}${demo ? ' This is the illustrative demo: nothing real changed.' : ''}`, done: true, demo, link: page, result: { assignedTeams: result.assignedTeams ?? [], warnings } };
             } };
           });
-          if (handed instanceof InputRequired || handed.done !== true || !await followsTasks(call)) return handed;
+          if (handed instanceof InputRequired || handed.done !== true) return handed;
+          if (!await followsTasks(call)) return checkedLater(handed);
           const ref: HandOffRef = { source, task, team, baseline, handedAt: Math.floor(clock() / 1000) };
           const tenant = options.tasks!.tenantOf(source);
           const taskId = tenant === undefined ? undefined : sealTaskId(options.tasks!.keys(), ref, principal, tenant);
@@ -533,7 +548,8 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
             const message = `${demoSays(demo)}Start "${title}" in ${target.repository} with Team ${team.id}${project ? `, for the project ${project.name}` : ''}? Ploeg queues it and the Team's agents work on it. ${startSpend(team.id, teamSpendCap(team.spendCap), project?.budgetUsd ?? null, demo)}${startExtras(project)} Brief: ${clip(brief, 1000)}`;
             return { message, perform: (confirmation, nonce) => admit(choice, demo, { requestId: `unfold-mcp-${nonce}` }, confirmation) };
           }, instead);
-          if (started instanceof InputRequired || started.done !== true || !call.modern || !await followsTasks(call)) return started;
+          if (started instanceof InputRequired || started.done !== true) return started;
+          if (!call.modern || !await followsTasks(call)) return checkedLater(started);
           const ref: StartedRef = { workItemId: started.result.workItemId, startedAt: Math.floor(clock() / 1000) };
           const at = new Date(ref.startedAt * 1000).toISOString();
           return new TaskCreated({ taskId: sealStartedId(options.tasks!.keys(), ref, principal), status: 'working', statusMessage: `${started.summary} Follow it in Unfold: ${started.link}`, createdAt: at, lastUpdatedAt: at, ttlMs: null, pollIntervalMs: taskPollIntervalMs });

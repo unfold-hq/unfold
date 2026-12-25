@@ -101,7 +101,7 @@ test('a hand-off becomes a task only for a 2026-07-28 request that declares the 
   const undeclared = harness();
   const synchronous = await handOff(undeclared.as(), false);
   assert.equal(synchronous.resultType, 'complete', 'a request without the extension never gets a task');
-  assert.equal(synchronous.structuredContent.summary, 'Handed task board/1505 to Team silver.');
+  assert.equal(synchronous.structuredContent.summary, 'Handed task board/1505 to Team silver. Unfold does not call back here: see how it is going with unfold_my_work.');
   assert.equal((await rpc(undeclared.as(), 'tasks/get', { taskId: 'x' }, false)).error.code, -32021, 'tasks/* from a client that did not declare the extension');
 
   const legacy = harness().as();
@@ -331,7 +331,7 @@ test('a 2025-11-25 client that declares core tasks gets the tasks capability and
   assert.ok(((await offClient.call('tools/list')).result.tools as Json[]).every(tool => tool.execution === undefined));
   const synchronous = (await handOffAsTask(offClient)).result;
   assert.equal(synchronous.task, undefined, 'flag off: the same answer as today');
-  assert.equal(synchronous.structuredContent.summary, 'Handed task board/1505 to Team silver.');
+  assert.equal(synchronous.structuredContent.summary, 'Handed task board/1505 to Team silver. Unfold does not call back here: see how it is going with unfold_my_work.');
   for (const method of ['tasks/get', 'tasks/result', 'tasks/cancel', 'tasks/list']) assert.equal((await offClient.call(method, { taskId: 'x' })).error.code, -32601, `${method} with the flag off`);
 
   const undeclared = harness();

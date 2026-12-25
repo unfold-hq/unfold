@@ -22,7 +22,7 @@ model {
 
       own-hand-offs = step 'See your own hand-offs' {
         description '''
-          Work handed over from the browser, the editor or Claude Code is in one list. PhpStorm and Zed can show it too.
+          Work started or handed over from the browser, the editor or an AI app is in one list. PhpStorm and Zed can show it too, and an AI app reads it in one call.
         '''
         metadata {
           certainty 'observed'
