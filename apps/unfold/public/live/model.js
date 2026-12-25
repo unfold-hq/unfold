@@ -3,6 +3,7 @@ import { budgetSentence } from '../core/budget-wait.js';
 import { othersFirst, placeReason, placeWord } from '../core/queue-line.js';
 import { roleWaitOf, roleWaitSentence } from '../core/role-wait.js';
 import { waitsForForge } from '../core/connection-words.js';
+import { readBeforeBuild } from '../core/early-read.js';
 import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
 import { cancelledRun, runFailure as failureOf } from '../core/states.js';
@@ -272,7 +273,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
         costUsd: cost, costStatus: run.costStatus ?? 'unknown', tokensIn: isAmount(run.usage?.inputTokens) ? run.usage.inputTokens : null, tokensOut: isAmount(run.usage?.outputTokens) ? run.usage.outputTokens : null,
         agent: runAgent(run),
         stepless: run.state === 'running' && !reportsSteps(run, !transcriptRunId || String(run.id) === String(transcriptRunId) ? entries : []),
-        authorizedUsd: isAmount(run.authorizedUsd) ? run.authorizedUsd : null, outcome: run.outcome, verdict: run.verdict || null,
+        authorizedUsd: isAmount(run.authorizedUsd) ? run.authorizedUsd : null, outcome: run.outcome, verdict: readBeforeBuild(run, detail) ? null : run.verdict || null,
         said: String(run.solution || runAccount(run, detail.events) || '').split(/\n\s*\n/)[0].trim(),
         course: courses.get(String(run.id)) ?? null,
         cause: causes.get(String(run.id))?.text ?? '',

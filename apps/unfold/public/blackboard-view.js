@@ -158,7 +158,7 @@ export function disagreementsMarkup(detail) {
   return ui.card({ id: 'work-disagreements', region: true, title: onlyShadow ? 'Only the shadow reviewer has a verdict' : 'Reviewers disagree', icon: 'eye', tone: 'attention', level: 3, body });
 }
 
-const letGo = entry => entry.answer?.status === 'disagree' && entry.approvedRound !== null;
+const letGo = entry => (entry.unanswered || entry.answer?.status === 'disagree') && entry.approvedRound !== null;
 
 function findingLine(entry) {
   const tone = letGo(entry) ? 'neutral' : entry.answer ? entry.answer.meta.tone : entry.unanswered ? 'danger' : 'neutral';
@@ -166,7 +166,7 @@ function findingLine(entry) {
   const status = entry.answer ? `${entry.answer.meta.label}${entry.answer.role ? ` · ${entry.answer.role}${entry.answer.round ? `, Round ${entry.answer.round}` : ''}` : ''}` : entry.unanswered ? 'Not answered' : entry.shadow ? 'Recorded only' : 'Waiting for the writer';
   const facts = [entry.severity?.label, entry.place, `${entry.role || 'reviewer'}${entry.lastRaisedRound ? `, Round ${entry.lastRaisedRound}` : ''}`].filter(Boolean).join(' · ');
   const reason = entry.answer?.reason ? `<p data-private>${escape(entry.answer.reason)}</p>` : '';
-  const settled = letGo(entry) ? `<p class="meta">${escape(`The reviewer approved after this answer, in Round ${entry.approvedRound}.`)}</p>` : '';
+  const settled = letGo(entry) ? `<p class="meta">${escape(entry.answer ? `The reviewer approved after this answer, in Round ${entry.approvedRound}.` : `The reviewer approved in Round ${entry.approvedRound} without raising it again.`)}</p>` : '';
   return `<li class="work-check" data-tone="${tone}"><span class="work-check-icon" aria-hidden="true">${icon(glyph)}</span><div class="work-check-main"><p class="work-check-title" data-private>${escape(clip(entry.title, 300))}</p><p class="meta">${escape(`${status} · ${facts}`)}</p>${reason}${settled}</div></li>`;
 }
 
@@ -180,9 +180,9 @@ export function findingsMarkup(detail) {
   const all = workItemFindings(detail);
   if (!all.length) return '';
   const acting = all.filter(entry => !entry.shadow);
-  const order = entry => entry.unanswered ? 0 : !entry.answer ? 1 : entry.answer.status === 'disagree' ? 2 : 3;
+  const order = entry => letGo(entry) ? 2 : entry.unanswered ? 0 : !entry.answer ? 1 : entry.answer.status === 'disagree' ? 2 : 3;
   const sorted = [...acting].sort((a, b) => order(a) - order(b));
-  const missing = acting.filter(entry => entry.unanswered).length;
+  const missing = acting.filter(entry => entry.unanswered && !letGo(entry)).length;
   const lead = missing ? `<p>${escape(`${missing} ${missing === 1 ? 'finding was' : 'findings were'} not answered by the writer that came after it.`)}</p>` : '';
   const isFixed = entry => !entry.unanswered && entry.answer?.status === 'fixed';
   const open = sorted.filter(entry => !isFixed(entry));

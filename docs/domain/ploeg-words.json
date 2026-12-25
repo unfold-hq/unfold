@@ -273,6 +273,20 @@
           "short": "Inconclusive",
           "mcp": "not exposed",
           "unfoldOnly": "Unfold's own session reviewers can report it; Ploeg's schema has no such verdict."
+        },
+        {
+          "value": "task_approve",
+          "label": "Read the task before anything was built: nothing in the way",
+          "short": "Task is clear",
+          "mcp": "approve",
+          "unfoldOnly": "Unfold derives it for `approve` from a Run that read the task before anything was built; Ploeg keeps the verdict."
+        },
+        {
+          "value": "task_request_changes",
+          "label": "Read the task before anything was built: points for the builder",
+          "short": "Points for the builder",
+          "mcp": "request_changes",
+          "unfoldOnly": "Unfold derives it for `request_changes` from a Run that read the task before anything was built; Ploeg keeps the verdict."
         }
       ]
     },

@@ -2,6 +2,7 @@ import * as ui from './core/ui.js';
 import { elapsedTag } from './core/elapsed.js';
 import { runAgent } from './core/agents.js';
 import { count, date as calendarDate, dateTime, dayKey, dayLabel, duration as span, modelName, money, percent, plural, timeHtml, tokens as tokenText, tokenUnit } from './core/format.js';
+import { withTaskVerdicts } from './core/early-read.js';
 import { auditActor, auditEvent, outcomeOf, runFailure, runOutcome, runState, tileDetail, unreportedOutcome, verdict as verdictMeta } from './core/states.js';
 import { markdown } from './core/markdown.js';
 import { routingWarning } from './core/reasons.js';
@@ -779,7 +780,7 @@ export function runsMarkup(view, teams, helpers, now = Date.now()) {
   const filtered = Boolean(filter.team || filter.state || filter.outcome);
   const stale = view.error ? staleNotice(view, helpers) : '';
   const sinceLine = filter.since ? sinceNotice(filter, helpers, now) : '';
-  const listed = sinceRuns(view.runs, filter.since).filter(run => !view.range || runInRange(run, view.range, now));
+  const listed = sinceRuns(withTaskVerdicts(view.runs), filter.since).filter(run => !view.range || runInRange(run, view.range, now));
   const covered = view.range && view.nextBefore && !view.rangeFilling && reachesStart(view.runs, run => runSpan(run, now).start, view.range, true);
   if (!listed.length) {
     const ranged = Boolean(view.range && (view.runs.length || view.until));

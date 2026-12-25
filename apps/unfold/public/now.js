@@ -11,6 +11,7 @@ import { blockerNames } from './core/blockers.js';
 import { budgetSentence } from './core/budget-wait.js';
 import { placeReason, placeWord } from './core/queue-line.js';
 import { roleWaitOf, roleWaitSentence } from './core/role-wait.js';
+import { withTaskVerdicts } from './core/early-read.js';
 import { heldByTracker, trackerReference } from './core/terms.js';
 import { grafanaTeam } from './core/observability.js';
 import { badge, button, callout, count, disclosure, emptyState, iconButton, kbd, listRow, meter, skeleton, stat, demoNote, ploegUnconfigured } from './core/ui.js';
@@ -214,7 +215,7 @@ function shiftSpend(entry, demo) {
 }
 
 function latestVerdict(entry, runs) {
-  const run = byFinish(runs).find(candidate => candidate.workItemId === entry.id && !candidate.shadow && candidate.verdict && candidate.verdict !== 'none');
+  const run = byFinish(withTaskVerdicts(runs)).find(candidate => candidate.workItemId === entry.id && !candidate.shadow && candidate.verdict && candidate.verdict !== 'none' && !candidate.verdict.startsWith('task_'));
   const said = run?.verdict || entry.pullRequest?.agentVerdict;
   return said ? verdictMeta(said) : null;
 }
@@ -755,7 +756,7 @@ function sinceRunsRow(data, runs, context) {
 
 function recentCard(view, visible, held, context) {
   const error = view.data.errors?.recent;
-  const runs = byFinish(visible.recent).slice(0, recentLimit);
+  const runs = byFinish(withTaskVerdicts(visible.recent)).slice(0, recentLimit);
   const pill = held.recent ? showNew('recent', `${format.count(held.recent)} new`) : '';
   const allNew = runs.length > 0 && runs.every(run => after(run.finishedAt, context.since));
   const local = { ...context, dots: !allNew };
@@ -1042,7 +1043,7 @@ function failures(runs) {
 function loopRecent(view, visible, held, context, hide) {
   const error = view.data.errors?.recent;
   const groupsById = new Map();
-  for (const run of byFinish(visible.recent)) {
+  for (const run of byFinish(withTaskVerdicts(visible.recent))) {
     const key = String(run.workItemId);
     if (hide.has(key)) continue;
     const known = groupsById.get(key);

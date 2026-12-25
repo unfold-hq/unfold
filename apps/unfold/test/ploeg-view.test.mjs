@@ -994,7 +994,7 @@ test('a Round cell explains itself by its failures, not by the Run that never st
   live.runs = runs;
   const html = detailMarkup(live, model({ detailId: '50' }));
   assert.equal(html.match(/class="stream-bar" data-tone="[a-z]+"[^>]*data-action="work-run"/g).length, 4, 'the value stream draws the four Runs that started and leaves out the one that never did');
-  assert.match(html, /<span class="work-fact" title="Round 2 of the latest attempt\. Attempt: [^"]+ Round: [^"]+">5 agent runs in 2 attempts<\/span>/, 'the header says how much agent work it took in plain words, with the glossary terms on hover');
+  assert.match(html, /<span class="work-fact" title="Round 2 of the latest attempt\. Attempt: [^"]+ Round: [^"]+">4 agent runs in 2 attempts<\/span>/, 'the header says how much agent work it took in plain words, with the glossary terms on hover');
   assert.doesNotMatch(html, /<span class="work-fact">Round \d/, 'the header does not lead with the Round jargon');
   const row = html.slice(html.indexOf('id="work-run-5"'));
   assert.doesNotMatch(row.slice(0, row.indexOf('</summary>')), /Not reported/, 'a Run that never started has no cost to report');
@@ -1293,4 +1293,12 @@ test('Try again is the quieter button whenever its confirmation adds a caution, 
   const faulted = detailReason(gateway);
   assert.equal(faulted.caution, 'Not the Work Item’s fault. Trying again is likely to fail the same way until the model gateway is healthy, so check Status first.', 'failed Runs that all failed on infrastructure name the part that has to be healthy');
   assert.match(decisionPlan(gateway, model({ detailId: '113', canWrite: true }), faulted).primary, /class="button secondary" data-action="work-retry" data-id="113"/);
+});
+
+test('an agent that still waits for a worker does not count as agent work', () => {
+  const shown = detail();
+  const text = runs => /\d+ agent runs?(?: in \d+ attempts?)?/.exec(detailMarkup({ ...shown, runs, item: { ...shown.item, state: 'leased' } }, model({ detailId: '50' })))?.[0] ?? '';
+  const [reviewer, builder] = shown.runs;
+  assert.equal(text([reviewer, builder]), '2 agent runs in 2 attempts');
+  assert.equal(text([{ ...reviewer, state: 'pending', startedAt: null, finishedAt: null, outcome: '', verdict: '' }, builder]), '1 agent run in 2 attempts');
 });

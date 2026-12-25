@@ -91,13 +91,16 @@ export const runOutcomes = table({
 
 /**
  * Agent review verdicts. An agent verdict is never a human review. `none` is a reading Run without an opinion.
- * `short` is the label inside a reviewer's own cell or row, where the Role already says it is an agent.
+ * `short` is the label inside a reviewer's own cell or row, where the Role already says it is an agent. The `task_`
+ * verdicts are about the task itself, from a Run that read it before anything was built.
  */
 export const verdicts = table({
   approve: ['Agent review: approve', 'success', 'check-circle', { short: 'Agent approved' }],
   request_changes: ['Agent review: changes requested', 'attention', 'alert', { short: 'Agent asked for changes' }],
   inconclusive: ['Agent review: inconclusive', 'neutral', 'circle', { short: 'Inconclusive' }],
   none: ['No agent verdict', 'neutral', 'circle', { short: 'No verdict' }],
+  task_approve: ['Read the task before anything was built: nothing in the way', 'neutral', 'check-circle', { short: 'Task is clear' }],
+  task_request_changes: ['Read the task before anything was built: points for the builder', 'neutral', 'check-circle', { short: 'Points for the builder' }],
 });
 
 /**

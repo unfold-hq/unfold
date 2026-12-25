@@ -365,3 +365,16 @@ test('the git output of a failed clone is never the question a Work Item waits o
   assert.equal(waitingQuestion(stuck, reason), null);
   assert.equal(waitingQuestion(stuck, { ...reason, variant: null })?.typed, false, 'only the clone variant drops the stand-in question');
 });
+
+test('a point nobody answered is settled once a later review of the change approved without raising it again', () => {
+  const raised = { id: 'f1-1', shiftId: '1', runId: '1', role: 'tests', round: 1, lastRaisedRound: 1, shadow: false, severity: 'blocking', title: 'Which day is the last one?', answer: null, unanswered: true };
+  const step = (round, writes, verdict = '') => ({ id: String(round), shiftId: '1', role: writes ? 'builder' : 'reviewer', round, writes, state: 'finished', verdict });
+  const card = (runs, finding = raised) => findingsMarkup({ item: { id: '7' }, findings: [finding], runs });
+  const settled = card([step(1, false, 'request_changes'), step(2, true), step(3, false, 'approve')]);
+  assert.match(settled, /data-tone="neutral"[^]*Not answered · Blocking[^]*The reviewer approved in Round 3 without raising it again\./);
+  assert.doesNotMatch(settled, /not answered by the writer that came after it|data-tone="attention"/);
+  for (const runs of [[step(1, false, 'request_changes'), step(2, true)], [step(1, false, 'request_changes'), step(2, true), step(3, false, 'request_changes')], [step(1, false, 'request_changes'), step(2, false, 'approve')]]) {
+    assert.match(card(runs), /1 finding was not answered by the writer that came after it\./, 'without an approval of a change it stays open');
+  }
+  assert.match(card([step(2, true), step(3, false, 'approve')], { ...raised, lastRaisedRound: 3 }), /1 finding was not answered/, 'raised again in the Round that approved');
+});

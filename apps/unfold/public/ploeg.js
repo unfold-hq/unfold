@@ -34,6 +34,7 @@ import { workPage } from './live/pages.js';
 import { containmentPanel, needsContainment } from './live/containment.js';
 import { progressTitle, reconcileDetail, sessionProgress } from './core/progress.js';
 import { askedForChanges, askedForChangesFate, askedForChangesTitle } from './core/session-outcome.js';
+import { readBeforeBuild, verdictOf } from './core/early-read.js';
 import { effortText, heldByTracker, termTitle, trackerReference } from './core/terms.js';
 import { runTranscriptMarkup } from './run-transcript.js';
 import { workActionsMarkup } from './action-log.js';
@@ -210,7 +211,8 @@ function prLink(detail) {
  * The review projection of a Work Item detail: the pull request, the branch, the latest Shift's Runs by Round,
  * the reviewer findings, the latest agent verdict, the Shift's spend and time, and instruction files named in the
  * findings (a text match, not a diff check). `lastReader` is the id and outcome of the latest reviewing Run. A shadow
- * reviewer's Run (Ploeg ADR-0096) never gives the verdict, the findings or the last reader, because it never acts.
+ * reviewer's Run (Ploeg ADR-0096) never gives the verdict, the findings or the last reader, because it never acts. A Run
+ * that read the task before anything was built never gives the verdict or the last reader, because it saw no change.
  */
 export function ploegReview(detail) {
   const shift = latestShift(detail);
@@ -219,7 +221,7 @@ export function ploegReview(detail) {
   const checkpoint = detail.checkpoints.find(entry => entry.prUrl);
   const findings = runs.filter(run => !run.writes && !run.shadow && run.findings.trim()).map(run => ({ runId: run.id, role: run.role, round: run.round, verdict: run.verdict, text: run.findings }));
   const flagged = instructionFiles.filter(([, pattern]) => findings.some(finding => pattern.test(finding.text))).map(([name]) => name);
-  const lastReader = runs.filter(run => !run.writes && !run.shadow && run.state === 'finished').at(-1) || null;
+  const lastReader = runs.filter(run => !run.writes && !run.shadow && run.state === 'finished' && !readBeforeBuild(run, detail)).at(-1) || null;
   const pullRequestUrl = prLink(detail);
   return {
     pullRequestUrl,
@@ -331,11 +333,11 @@ export function neverStarted(run) {
   return run.state === 'finished' && !run.startedAt;
 }
 
-/** What a Run reported, as one state meta: the verdict of a reading Run, otherwise its outcome, otherwise its state. `label` is the short form and `title` the full one. */
-export function runResult(run) {
+/** What a Run of `detail` reported, as one state meta: the verdict of a reading Run, otherwise its outcome, otherwise its state. `label` is the short form and `title` the full one. */
+export function runResult(run, detail = null) {
   if (run.state === 'stopped') return runState('stopped');
   if (run.state !== 'finished') return run.state === 'running' ? runState('running') : { ...runState('pending'), label: 'Waiting for a worker' };
-  if (!run.writes && run.verdict) { const meta = verdictMeta(run.verdict); return { ...meta, label: meta.short, title: meta.label }; }
+  if (!run.writes && run.verdict) { const meta = verdictOf(run, detail); return { ...meta, label: meta.short, title: meta.label }; }
   if (run.outcome) { const meta = outcomeOf(run); return { ...meta, label: meta.short || meta.label, title: meta.label }; }
   if (run.failureReason) return { ...runFailure(run), tone: 'danger' };
   return unreportedOutcome(run);
@@ -644,7 +646,7 @@ function headerMarkup(detail, model, reason) {
   const facts = [];
   if (item.target) facts.push(`<span class="work-fact">${icon('branch')}<span>${escape(repoName(item.target))}${item.target.baseBranch ? ` <span class="subtle">→ ${escape(item.target.baseBranch)}</span>` : ''}</span></span>`);
   if (pr) facts.push(`<span class="work-fact"><a class="work-inline-link" href="${escape(pr)}" target="_blank" rel="noopener noreferrer" data-link-out="pr">${icon('pull-request')}${escape(linkLabel(pr))}${icon('external')}${newTab}</a></span>`);
-  const effort = shift ? effortText({ runs: detail.runs.length, attempts: detail.shifts?.length || 1 }) : '';
+  const effort = shift ? effortText({ runs: detail.runs.filter(run => run.startedAt).length, attempts: detail.shifts?.length || 1 }) : '';
   if (effort) facts.push(`<span class="work-fact" title="${escape(`Round ${shift.round} of the latest attempt. ${termTitle('shift', 'round')}`)}">${escape(effort)}</span>`);
   if (item.updatedAt) facts.push(`<span class="work-fact">Updated ${ui.timeAgo(item.updatedAt)}</span>`);
   const close = `<button type="button" class="button ghost icon-only sm work-close" data-action="ploeg-close" aria-label="Close Work Item details" title="Close">${icon('x')}</button>`;
@@ -695,8 +697,8 @@ function evidenceBody(run, reason) {
   return `${said ? `<p class="work-evidence-text">${escape(said)}</p>` : ''}${printed ? ui.disclosure({ summary: split.outputLabel || (clone ? 'What git printed' : 'What the agent printed'), body: `<p class="work-log">${escape(printed)}</p>`, plain: true, open: clone }) : ''}`;
 }
 
-function evidenceLine(run, reason) {
-  const result = runResult(run);
+function evidenceLine(run, reason, detail) {
+  const result = runResult(run, detail);
   const failure = runFailure(run);
   const when = run.finishedAt || run.startedAt;
   return `<li class="work-evidence" data-tone="${result.tone}"><span class="work-evidence-icon" aria-hidden="true">${icon(result.glyph || 'circle')}</span><div class="work-evidence-main"><p class="work-evidence-title"><strong>${escape(run.role || 'Agent')}</strong>${run.round ? ` · Round ${escape(run.round)}` : ''} · ${escape(result.title || result.label)}${failure && result.label !== failure.label ? ` · ${escape(failure.label)}` : ''}${when ? ` · ${ui.timeAgo(when)}` : ''}</p>${evidenceBody(run, reason)}</div>${runJump(run)}</li>`;
@@ -720,7 +722,7 @@ function waysBesideAnswering(entries) {
 
 function lastReaderRun(detail) {
   const shift = latestShift(detail);
-  return detail.runs.filter(run => !run.writes && !run.shadow && run.state === 'finished' && (!shift || run.shiftId === shift.id)).sort((a, b) => (b.round || 0) - (a.round || 0) || newestFirst(a, b))[0] || null;
+  return detail.runs.filter(run => !run.writes && !run.shadow && run.state === 'finished' && (!shift || run.shiftId === shift.id) && !readBeforeBuild(run, detail)).sort((a, b) => (b.round || 0) - (a.round || 0) || newestFirst(a, b))[0] || null;
 }
 
 const reasonLinks = {
@@ -852,7 +854,7 @@ function needsYouBox(detail, model, reason, plan) {
   if (reason.headline && !answered.length && !(question && overlaps(question.text, reason.headline.split(' — ').at(-1))) && !evidence.some(run => overlaps(evidenceText(run, reason), reason.headline.split(' — ').at(-1)))) why.push(quote(reason.headline, event?.at));
   const shift = latestShift(detail);
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
-  if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason)).join('')}</ul>`);
+  if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason, detail)).join('')}</ul>`);
   if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
   const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? `${lookFirstPart(model.lookFirst, { id: item.id, canSendBack: canSendBack(detail, model) })}${wordingPart(model.wording, { id: item.id, canSendBack: canSendBack(detail, model) })}` : ''}${question ? waysBesideAnswering(plan.entries) : whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
   return ui.card({ id: 'work-decision', region: true, title: 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
@@ -1137,9 +1139,9 @@ export function cellSummary(runs) {
   return { run, tally: `${plural(runs.length, 'Run')}: ${parts.join(', ')}` };
 }
 
-function ladderButton(runs, demo, now) {
+function ladderButton(runs, demo, now, detail) {
   const { run, tally } = cellSummary(runs);
-  const result = runResult(run);
+  const result = runResult(run, detail);
   const time = runSeconds(run, now);
   const cost = runCost(run, demo);
   const meta = tally || [cost, time !== null ? duration(time) : ''].filter(Boolean).join(' · ');
@@ -1147,11 +1149,11 @@ function ladderButton(runs, demo, now) {
   return `<button type="button" class="round-cell work-round-cell" data-tone="${result.tone}" data-action="work-run" data-id="${escape(run.id)}"${result.title ? ` title="${escape(result.title)}"` : ''}><span class="round-cell-title">${lead}<span>${escape(result.label)}</span></span><span class="round-cell-meta">${escape(meta || ' ')}</span></button>`;
 }
 
-function ladderMarkup(runs, { demo, now, label }) {
+function ladderMarkup(runs, { demo, now, label, detail }) {
   const ladder = roundLadder(runs);
   if (!ladder.roles.length) return '';
   const head = `<tr><td></td>${ladder.rounds.map(round => `<th scope="col">Round ${round}</th>`).join('')}</tr>`;
-  const rows = ladder.roles.map(role => `<tr><th scope="row"><span class="work-ladder-role">${escape(role)}</span><span class="work-ladder-access">${ladder.writes[role] ? 'writer' : 'reader'}</span></th>${ladder.rounds.map(round => ladder.cells[role][round].length ? `<td>${ladderButton(ladder.cells[role][round], demo, now)}</td>` : '<td></td>').join('')}</tr>`).join('');
+  const rows = ladder.roles.map(role => `<tr><th scope="row"><span class="work-ladder-role">${escape(role)}</span><span class="work-ladder-access">${ladder.writes[role] ? 'writer' : 'reader'}</span></th>${ladder.rounds.map(round => ladder.cells[role][round].length ? `<td>${ladderButton(ladder.cells[role][round], demo, now, detail)}</td>` : '<td></td>').join('')}</tr>`).join('');
   return `<div class="table-wrap work-ladder" role="region" tabindex="0" aria-label="${escape(label)}"><table class="round-ladder"><caption class="sr-only">${escape(label)}: Roles by Rounds</caption><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -1352,7 +1354,7 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts
 }
 
 function runRow(run, context, { round }) {
-  const result = runResult(run);
+  const result = runResult(run, context.detail);
   const cost = runCost(run, context.demo);
   const lead = result.live ? '<span class="live-dot" aria-hidden="true"></span>' : icon(result.glyph || 'circle');
   const when = run.finishedAt || run.startedAt;
@@ -1388,7 +1390,7 @@ function runsMarkup(detail, model) {
 /** The value-stream chart of a Work Item: the stream Unfold read from Ploeg's facts with the detail's Shifts and Runs, or '' with nothing to draw. */
 export function streamMarkup(detail, model) {
   const stream = model.stream && String(model.stream.workItemId) === String(detail.item.id) ? model.stream : null;
-  const lanes = streamLanes({ stream, shifts: detail.shifts || [], runs: detail.runs || [], runTone: runResult, sessions: model.linkedSessions?.sessions || [] });
+  const lanes = streamLanes({ stream, shifts: detail.shifts || [], runs: detail.runs || [], runTone: run => runResult(run, detail), sessions: model.linkedSessions?.sessions || [] });
   return streamChart({ lanes, stream, now: model.now, zoom: model.streamZoom, label: `Value stream of ${detail.item.title}` });
 }
 
@@ -1419,7 +1421,7 @@ function storyMarkup(detail, model) {
     return storyCard(escape(subtitle), `${chart ? `<div class="work-story-overview">${chart}</div>` : ''}${runsMarkup(detail, model)}`, model);
   }
   const [current, ...earlier] = shifts;
-  const older = earlier.length ? `<div class="work-shifts"><h4 class="overline">Earlier attempts</h4><ul class="work-shift-list">${earlier.map(shift => `<li class="work-shift"><p class="work-shift-line">${shiftLine(shift)}</p>${shiftMeter(shift, demo, '')}${ui.disclosure({ summary: 'Show its Rounds', plain: true, id: `work-shift-${shift.id}`, body: ladderMarkup(runs.filter(run => run.shiftId === shift.id), { demo, now: model.now, label: `Rounds of the attempt started ${dateTime(shift.openedAt)}` }) || '<p class="subtle">No Runs.</p>' })}</li>`).join('')}</ul></div>` : '';
+  const older = earlier.length ? `<div class="work-shifts"><h4 class="overline">Earlier attempts</h4><ul class="work-shift-list">${earlier.map(shift => `<li class="work-shift"><p class="work-shift-line">${shiftLine(shift)}</p>${shiftMeter(shift, demo, '')}${ui.disclosure({ summary: 'Show its Rounds', plain: true, id: `work-shift-${shift.id}`, body: ladderMarkup(runs.filter(run => run.shiftId === shift.id), { demo, now: model.now, detail, label: `Rounds of the attempt started ${dateTime(shift.openedAt)}` }) || '<p class="subtle">No Runs.</p>' })}</li>`).join('')}</ul></div>` : '';
   const truncated = [detail.truncated?.shifts ? 'Ploeg capped the attempt history. Earlier attempts may be missing.' : '', detail.truncated?.runs ? 'Ploeg capped the Run history. Earlier Runs may be missing.' : ''].filter(Boolean).map(text => `<p class="meta">${escape(text)}</p>`).join('');
   const overview = `<div class="work-story-overview">${chart}<div class="work-shift-budget">${shiftMeter(current, demo)}</div></div>`;
   const list = `<div class="work-story-runs"><p class="work-story-heading"><span class="overline">Runs</span><span class="meta">${escape(runsNote)}</span></p>${runsMarkup(detail, model)}</div>`;
@@ -1869,7 +1871,7 @@ export function onePageMarkup(detail, model, { primary = '', alert, decision, ac
   const cancel = model.canCancel && canStop(detail) ? { busy: Boolean(model.cancelBusy) } : null;
   const viewer = viewerOf(model);
   const takeControl = correcting(detail) || (standsOffCourse(detail, model) && boxControl(detail, model)) ? '' : takeOverMarkup(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null, correct: correctButton(detail, viewer, { busy: Boolean(model.writeBusy) }) });
-  const extras = { primary, runDetail, runTone: runResult, cancel, taskOpen: Boolean(model.briefOpen), reader: viewer, ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(alert ? { alert } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
+  const extras = { primary, runDetail, runTone: run => runResult(run, detail), cancel, taskOpen: Boolean(model.briefOpen), reader: viewer, ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(alert ? { alert } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
   return workPage(view, extras, text => markdown(text, { baseLevel: 3 }));
 }
 
