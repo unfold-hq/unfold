@@ -220,7 +220,7 @@ export default {
   render,
   actions: {
     'project-reload': load,
-    'project-look': () => { view.reached = {}; render(); return readRepositories(true); },
+    'project-look': () => { view.reached = {}; render(); return view.options.manage ? readRepositories(true) : load(); },
     'project-leave': () => leaveProject(path()),
     'project-step': control => goToStep(control.dataset.step),
     'project-pick-repository': pickRepository,

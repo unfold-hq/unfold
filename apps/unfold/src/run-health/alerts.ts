@@ -155,6 +155,9 @@ export class CourseAlerts {
     return { ...work, runs: work.runs.map(run => ({ ...run, alerts: work.demo ? this.sampleProblems(run).map(problem => ({ ...problem, ...standing })) : stored.filter(alert => alert.runId === run.runId).map(alert => ({ ...problemOf(alert), endedAt: alert.endedAt, endedBy: alert.endedBy, verdict: alert.verdict })) })) };
   }
 
+  /** Whether an alert on this Run still stands. */
+  standsOn(runId: string): boolean { return this.store.ofRuns([runId]).some(alert => alert.endedAt === null); }
+
   /**
    * Records what a person says about the alerts that stand on one Run, which ends them: `right`, or `fine`, which also
    * marks the decider's remarks behind them wrong, so the course climbs back. Any role that can see the Work Item. The

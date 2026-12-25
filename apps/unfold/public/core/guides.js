@@ -5,7 +5,6 @@ import { button } from './ui.js';
  * What a guide's words depend on.
  * @typedef {object} GuideContext
  * @property {boolean} demo
- * @property {boolean} admin
  * @property {boolean} acts Whether the person may change work, so is no viewer.
  * @property {boolean} starts Whether the person has the Start work button.
  * @property {boolean} hasTasks Whether a task list is connected that the person can read here.
@@ -67,7 +66,7 @@ const readsTasks = context => !context.hiddenTasks;
 const pickTask = {
   page: 'tasks', target: ['.tasks-list-card'], when: readsTasks,
   text: context => `**Tasks** lists the tasks from ${context.tracker} that you can give to agents. Open one.`,
-  none: 'There is no task list yet. An administrator connects one when they make a project.',
+  none: 'There is no task list yet. It is chosen when somebody makes a project.',
 };
 const assignTask = ({ tracker }) => `Assign the task in ${tracker} to the account of a Team.`;
 const handOverText = {
@@ -146,8 +145,8 @@ export const guideGroups = [
     { id: 'stop', title: 'stop work', keywords: 'cancel halt abort end running stoppen annuleren afbreken intrekken', when: acts,
       answer: 'Open the Work Item and choose **Cancel Work Item**. The agents stop and the pull request stays as it is.',
       steps: [{ page: 'take-on', target: ['[data-action="take-on-stop"]'], text: '**Take on** lists everything that is running or waiting. **Stop** ends it. You are asked to confirm first.', none: 'Is there no **Stop** button? Then nothing is running or waiting.' }] },
-    { id: 'report', title: 'report a problem with Unfold', keywords: 'bug broken feedback issue flag wrong missing expect idea screenshot marker draw probleem melden kapot werkt niet idee',
-      answer: 'Choose the flag at the top of the page where something is wrong or missing. Draw round it on the screenshot and say what you expect.',
+    { id: 'report', title: 'report a problem with Unfold', keywords: 'bug broken feedback issue flag wrong missing expect idea screenshot marker draw share android phone probleem melden kapot werkt niet idee schermfoto delen telefoon',
+      answer: 'Choose the flag at the top of the page where something is wrong or missing. Draw round it on the screenshot and say what you expect. On Android, share a screenshot of any other app to Unfold.',
       steps: [{ page: 'now', target: ['[data-report-flag]'], text: 'Choose the flag on the page where something goes wrong or is missing. Draw round it on the screenshot and say what you expect.' }] },
     { id: 'reports', title: 'see what people reported', keywords: 'reports feedback bug idea screenshot answer reporter gemeld antwoord collega', when: context => context.readsReports,
       answer: '**Reports** shows what people marked on their screen and what they expect there. Answer them, or start work on it: the agents get the screenshot.',
@@ -168,7 +167,7 @@ export const guideGroups = [
       steps: [{ page: 'settings/notifications', target: ['[data-form="notify-preferences"]'], text: 'Choose where you want the message and for what. **Save**, then choose **Send a test notice** to try it.', none: 'Is there nothing to choose? The page tells you why.' }] },
   ] },
   { id: 'setup', label: 'Connect your tools', guides: [
-    { id: 'connect', title: 'connect our code and tasks', keywords: 'get started setup install make project tracker repository list administrator github gitlab clickup koppelen instellen project aanmaken', when: acts,
+    { id: 'connect', title: 'connect our code and tasks', keywords: 'get started setup install make project tracker repository list github gitlab clickup koppelen instellen project aanmaken', when: acts,
       answer: 'A project holds your code, your tasks and the Team that does the work. Unfold asks for them one at a time and connects them.',
       steps: [{ page: 'projects/new', target: ['.setup-steps', '#page-title'], text: 'Unfold asks for your code, your tasks and a name, one at a time. After that, the page of the project says what the next step is.' }] },
     { id: 'editor', title: 'use Unfold from my editor', keywords: 'vs code claude code terminal connect ide editor koppelen', when: acts,

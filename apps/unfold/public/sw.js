@@ -1,3 +1,7 @@
+const sharedCache = 'unfold-shared';
+const sharedPictures = ['image/png', 'image/jpeg', 'image/webp'];
+const sharedPictureLimit = 30_000_000;
+const sharedTextLimit = 4000;
 const fallback = { title: 'Unfold', body: 'Something waits for you.', url: null, tag: 'unfold' };
 
 function noticeFrom(data) {
@@ -16,8 +20,29 @@ async function openIn(client, url) {
   } catch { return false; }
 }
 
-self.addEventListener('install', () => { self.skipWaiting(); });
+async function keepShared(request) {
+  const form = await request.formData();
+  const words = ['title', 'text', 'url'].map(name => form.get(name)).filter(value => typeof value === 'string' && value.trim());
+  const pictures = form.getAll('picture').filter(entry => typeof entry !== 'string' && sharedPictures.includes(entry.type) && entry.size <= sharedPictureLimit);
+  await caches.delete(sharedCache);
+  const cache = await caches.open(sharedCache);
+  await cache.put('/share/note', Response.json({ at: Date.now(), text: [...new Set(words)].join('\n').slice(0, sharedTextLimit), pictures: pictures.length }));
+  if (pictures[0]) await cache.put('/share/picture', new Response(pictures[0], { headers: { 'Content-Type': pictures[0].type } }));
+}
+
+const isShare = request => request.method === 'POST' && new URL(request.url).pathname === '/share';
+
+function keepReadsOnTheNetwork(event) {
+  if (typeof event?.addRoutes === 'function') event.waitUntil(event.addRoutes({ condition: { requestMethod: 'get' }, source: 'network' }));
+}
+
+self.addEventListener('install', event => { self.skipWaiting(); keepReadsOnTheNetwork(event); });
 self.addEventListener('activate', event => { event.waitUntil(self.clients.claim()); });
+
+self.addEventListener('fetch', event => {
+  if (!isShare(event.request)) return;
+  event.respondWith(keepShared(event.request).catch(() => undefined).then(() => Response.redirect('/#shared', 303)));
+});
 
 self.addEventListener('push', event => {
   let data = null;

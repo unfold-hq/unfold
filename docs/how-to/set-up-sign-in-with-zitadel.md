@@ -114,7 +114,7 @@ In Zitadel's console, under **Role Assignments**, choose **New**, the person, th
 | `unfold-admins`, `unfold-operators` or `unfold-viewers` | What they may do in Unfold. Without one they cannot sign in. Only `unfold-admins` can connect a forge or a tracker |
 | `unfold/default/admin`, `unfold/default/member` or `unfold/default/viewer` | Their membership of the default [Tenant](../reference/glossary.md#tenant) |
 
-A person who is not an administrator also needs a Ploeg Team in `config.ploeg.userTeams` ([Managed execution](../workflows/managed-execution.md#configure-the-services)).
+A person who is not an administrator also needs a Ploeg Team: one everybody shares in `config.ploeg.sharedTeams`, or their own in `config.ploeg.userTeams` ([Managed execution](../workflows/managed-execution.md#configure-the-services)).
 
 Ploeg reads the roles from the proof itself. When you take `unfold-admins` away, Ploeg refuses that person's next connection within five minutes, even while their Unfold session is still open.
 

@@ -286,6 +286,14 @@ With the `runs.course-alerts` flag on for a Team, which it is by default, the se
 * An alert is kept in `course_alerts` with the Run, Work Item, Team, problem, measured reason, when it started, what ended it and what a person said. It never holds text the agent wrote.
 * A Run that cannot be read is logged as `course.run_unread` and keeps its alerts as they were; a look that fails as a whole is logged as `course.round_failed`. The next look is a minute later.
 
+### Correcting a running agent
+
+**Correct it** stops a running agent and lets a fresh one go on with a person's sentence ([ADR 0083](../adrs/0083-a-person-corrects-a-running-agent-with-one-sentence.md), [`src/corrections/service.ts`](../../src/corrections/service.ts)). It has no flag and no configuration: it is there for whoever may take the Run over, on a Ploeg that has take-overs (0.2.0-rc.53 or later).
+
+* The sentence is kept in `run_corrections` before Ploeg is asked anything. A loop looks at the open ones every five seconds and goes on after a restart.
+* Ploeg records a take-over and a hand-back by that person, and says both in the tracker task.
+* Ploeg out of reach is tried again and logged as `correction.try_again`. Six refusals in a row, or an agent that has not stopped after half an hour, end the correction; the person who typed it gets a notice and finds the reason on the Work Item. The log never holds the sentence.
+
 ## Card themes and generated art
 
 Run card themes are proposed ([ADR 0031](../adrs/0031-card-themes-a-card-designer-and-generated-art.md), [contract](../contracts/card-themes.md)). Administrators make them in **Settings › Card designer** and Unfold keeps them in its store. A Work Target picks one in Ploeg's configuration with `cardStyle: { skin, theme }`; Unfold never edits that file. Two optional settings:

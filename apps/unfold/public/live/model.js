@@ -1,5 +1,6 @@
 import { blockedSentence } from '../core/blockers.js';
 import { budgetSentence } from '../core/budget-wait.js';
+import { waitsForForge } from '../core/connection-words.js';
 import { heldByTracker } from '../core/terms.js';
 import { taskIdText, trackerOf } from '../core/trackers.js';
 import { runFailure as failureOf } from '../core/states.js';
@@ -336,6 +337,7 @@ export function liveModel({ detail, transcript = [], transcriptRunId, now, ticke
     state: item.state,
     blocked: blockedSentence(item),
     unfunded: running ? '' : budgetSentence(item),
+    waitsForForge: waitsForForge(detail),
     repo: item.target ? `${item.target.owner}/${item.target.repo}` : null,
     base: item.target?.baseBranch ?? null,
     branch: latest?.id && shifts.find(shift => shift.id === latest.id)?.branch || null,

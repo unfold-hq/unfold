@@ -33,6 +33,12 @@ const webmanifest = `${JSON.stringify({
   background_color: paper,
   display: 'standalone',
   start_url: './',
+  share_target: {
+    action: 'share',
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'picture', accept: ['image/png', 'image/jpeg', 'image/webp'] }] },
+  },
 }, null, 2)}\n`;
 
 const text = {

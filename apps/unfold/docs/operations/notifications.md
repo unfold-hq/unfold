@@ -19,6 +19,7 @@ The page shows the four moments that ask something of a person already ticked fo
 | Trigger | When | Who is told |
 | --- | --- | --- |
 | A Work Item needs you | Ploeg records `work_item.needs_human` or `work_item.stale` | Everyone who can read the Team and reaches the Work Item's owner |
+| The same choice, for whoever corrected a running agent: the words did not arrive | A [correction](live.md#correcting-a-running-agent) ended without a fresh agent going on with it | The person who typed it, once. The moment Ploeg parks the work in between calls nobody |
 | A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`, or with a question Ploeg asks before the first Run (its reason starts with `premise check:`); or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
 | A running agent goes off course | Unfold's own look at a running Run finds something a person should correct ([off-course alerts](live.md#off-course-alerts)): one notice per Run, and one more when it crosses a tripwire | Readers of the Work Item |
 | A pull request is ready for review, opening with [where to look first](../browser-ui.md#look-here-first) when something stands out | `work_item.awaiting_review` | Readers of the Work Item |
@@ -157,7 +158,7 @@ upstream-base-url: "https://ntfy.sh"
 
 ## Web Push in the browser
 
-**Subscribe this browser** registers `/sw.js`, asks the browser's permission, sends the subscription to Unfold and turns Web Push on for the person, with the proposed moments when they chose nothing yet. The browser's push service (Google, Mozilla, Microsoft or Apple) carries the message; it sees only ciphertext. Unfold sends to the address the browser gave, over HTTPS on port 443, so a cluster that limits what Unfold's pod may reach has to allow the push services of the browsers people use. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing.
+**Subscribe this browser** registers `/sw.js`, asks the browser's permission, sends the subscription to Unfold and turns Web Push on for the person, with the proposed moments when they chose nothing yet. The browser's push service (Google, Mozilla, Microsoft or Apple) carries the message; it sees only ciphertext. Unfold sends to the address the browser gave, over HTTPS on port 443, so a cluster that limits what Unfold's pod may reach has to allow the push services of the browsers people use. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing of Unfold.
 
 ### The offer on a phone
 

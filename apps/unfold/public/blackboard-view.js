@@ -94,9 +94,9 @@ export function answerDialogMarkup(detail, questions, { demo = false, budget = '
 }
 
 /** The Leave a note action for queued or running work, or '' when the person may not write or Ploeg would refuse. */
-export function noteAction(item, { canWrite = false } = {}) {
+export function noteAction(item, { canWrite = false, correct = '' } = {}) {
   if (!canWrite || !takesNotes(item)) return '';
-  return `<div class="work-decision-part work-note-action"><p>${escape('Know something the agents should? Leave them a note. The next Run is briefed with it, and the Run working now can read it before it finishes.')}</p><div class="work-decision-actions">${ui.button({ label: 'Leave a note', icon: 'send', variant: 'secondary', action: 'work-note-open' })}</div></div>`;
+  return `<div class="work-decision-part work-note-action"><p>${escape('Know something the agents should? Leave them a note. The next Run is briefed with it, and the Run working now can read it before it finishes.')}${correct ? escape(' Going the wrong way? Correct it: the agent stops, keeps its work, and a fresh one goes on with your words.') : ''}</p><div class="work-decision-actions">${ui.button({ label: 'Leave a note', icon: 'send', variant: 'secondary', action: 'work-note-open' })}${correct}</div></div>`;
 }
 
 /** The Leave a note dialog. A note costs nothing by itself. */

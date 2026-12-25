@@ -17,7 +17,7 @@ const minute = 60_000;
 const at = '2026-12-25T01:00:00.000Z';
 const check = (id: StatusCheck['id'], state: StatusCheck['state'], summary = `${id} is ${state}.`): StatusCheck => ({ id, title: id, state, summary, checkedAt: at });
 const team = (name: string, state: TicketStartState, extra: Partial<TeamStarts> = {}): TeamStarts => ({ team: name, state, reason: 'Tickets wait, but no worker has started.', next: 'An administrator checks the workers.', last: null, items: [], ...extra });
-const tool = (kind: string, state: ToolState, extra: Partial<ConnectedTool> = {}): ConnectedTool => ({ kind, role: kind === 'clickup' ? 'tasks' : 'code', name: kind === 'clickup' ? 'ClickUp' : 'GitLab', state, href: `#settings/${kind}`, reaches: [], lost: [], configured: false, ...extra });
+const tool = (kind: string, state: ToolState, extra: Partial<ConnectedTool> = {}): ConnectedTool => ({ kind, role: kind === 'clickup' ? 'tasks' : 'code', name: kind === 'clickup' ? 'ClickUp' : 'GitLab', state, href: `#settings/${kind}`, reaches: [], lost: [], stopped: [], configured: false, ...extra });
 type Platform = { ploeg?: StatusCheck['state']; gateway?: StatusCheck['state']; teams?: TeamStarts[] | null; tools?: ConnectedTool[] | null };
 const reading = ({ ploeg = 'ok', gateway = 'ok', teams = [team('bronze', 'ok')], tools = [tool('gitlab', 'works')] }: Platform = {}, configured = true): PlatformReading =>
   readPlatform({ checks: [check('ploeg', ploeg), check('gateway', gateway), check('workspaces', 'idle')], ...(teams && ploeg === 'ok' ? { tickets: { state: 'ok', teams } } : {}) }, tools, { gateway: configured });
@@ -44,15 +44,18 @@ function fixture(options: { platforms?: Record<string, Platform>; demo?: boolean
 }
 
 test('an administrator hears once that a Team stopped, after it lasted, and once that it works again', async () => {
-  const { view, person, subscribe, pass, notices } = fixture();
+  const { notify, clock, view, person, subscribe, pass, notices } = fixture();
   await subscribe(person('ada'));
   await pass(2);
   assert.equal(notices.length, 0);
   view.platform = { teams: [team('bronze', 'down')] };
   await pass(3);
   assert.equal(notices.length, 0, 'three minutes have not passed since it was first seen');
-  await pass(30);
-  assert.deepEqual(notices.splice(0).map(({ title, message, click }) => ({ title, message, click })), [{ title: 'The agents of bronze do not start', message: 'Tickets wait, but no worker has started. Status says what to check.', click: 'https://unfold.example.org/#status' }]);
+  clock.now += minute - 20;
+  await notify.tick();
+  assert.equal(notices.length, 1, 'a timer that fires early does not cost another minute');
+  await pass(29);
+  assert.deepEqual(notices.splice(0).map(({ title, message, click }) => ({ title, message, click })), [{ title: 'The agents of bronze do not start', message: 'Tickets wait, but no worker has started. An administrator checks the workers.', click: 'https://unfold.example.org/#status' }]);
   view.platform = {};
   await pass(10);
   assert.deepEqual(notices.map(({ title, message }) => ({ title, message })), [{ title: 'The agents of bronze start again', message: 'The problem lasted about 33 minutes.' }]);
@@ -86,8 +89,18 @@ test('Teams that stop together share a notice, and each administrator reads only
   await pass(10);
   assert.deepEqual(notices.map(({ title, message }) => ({ title, message })), [
     { title: 'The agents of 2 Teams do not start', message: 'bronze and silver. Status says why and what to check.' },
-    { title: 'The agents of silver do not start', message: 'Tickets wait, but no worker has started. Status says what to check.' },
+    { title: 'The agents of silver do not start', message: 'Tickets wait, but no worker has started. An administrator checks the workers.' },
   ]);
+});
+
+test('a notice says what to check where that fits, and points at Status where it does not', () => {
+  const body = (problem: Platform, next?: string) => {
+    const platform = readPlatform({ checks: [{ ...check('ploeg', problem.ploeg ?? 'ok', 'Ploeg did not answer.'), ...(next ? { next } : {}) }], tickets: { state: 'ok', teams: problem.teams ?? [] } }, null, { gateway: true });
+    return platform.problems[0].body;
+  };
+  assert.equal(body({ ploeg: 'down' }, 'Check that it runs.'), 'Ploeg did not answer. Check that it runs.');
+  assert.equal(body({ ploeg: 'down' }), 'Ploeg did not answer.');
+  assert.equal(body({ teams: [team('bronze', 'down', { next: 'Check one thing after another. '.repeat(8) })] }), 'Tickets wait, but no worker has started. Status says what to check.');
 });
 
 test('while the gateway or Ploeg is down only that is told, and Runs that failed before it came back open no problem', async () => {

@@ -3,6 +3,7 @@ import type { User } from '../types.ts';
 import type { PloegEvent } from '../ploeg.ts';
 import type { WorkItemFacts } from '../cards/facts.ts';
 import type { TaskTarget } from '../tasks.ts';
+import { accountDisabled } from '../identity/accounts.ts';
 import { ploegEventType } from '../outbound/catalogue.ts';
 import { ChannelRegistry, NtfyChannel, WebPushChannel, type NotificationChannel, type SendOutcome, type Transport } from './channels.ts';
 import { SlackChannel, type SlackPermissions } from './slack.ts';
@@ -14,7 +15,7 @@ import { PlatformWatch, problemText, reliefText, unreadPlatform, type PlatformRe
 import { JobWorker, type JobOutcome } from '../jobs/worker.ts';
 import { alertRule } from '../../public/core/course-alert.js';
 import { blockedReportMessage, isLate, lateAfterMs, lateReportsMessage, ownReportMessage, type NotifyReports } from './report-notices.ts';
-import { handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
+import { correctionFailedMessage, handedOffMessage, offCourseMessage, permissionMessage, platformMessage, summaryMessage, testMessage, triggers, waitingStates, withLookFirst, workItemMessage, type NotificationMessage, type NoticeSubject, type NoticeWorkItem, type TriggerId } from './triggers.ts';
 
 export { NotifyError };
 
@@ -33,6 +34,8 @@ const publicPrefix = '/api/notifications/channels/';
 const permissionCursor = 'linked-permissions';
 const signOffCursor = 'client-sign-offs';
 const offCourseCursor = 'course-alerts';
+const clockSkewMs = 10_000;
+const failedCorrectionMs = 60 * 60_000;
 const lateReportsCursor = 'late-reports';
 const movedOn = new Set(['run.finished', 'work_item.approved', 'work_item.handed_off', 'work_item.done']);
 
@@ -163,6 +166,7 @@ export class Notifications {
     await this.collectPermissions();
     await this.collectSignOffs();
     await this.collectOffCourse();
+    await this.collectFailedCorrections();
     await this.collectReports();
     await this.followPloeg();
   }
@@ -178,8 +182,9 @@ export class Notifications {
     return usable;
   }
 
+  /** The person as the workbench knows them now, or undefined once their account is off: nobody hears about work they may no longer see. */
   private userOf(userId: string): User | undefined {
-    const stored = this.store.store.getUser(userId);
+    const stored = accountDisabled(this.store.store.db, userId) ? undefined : this.store.store.getUser(userId);
     return stored ? { id: stored.id, name: stored.name, role: stored.role, ...(stored.memberships ? { memberships: stored.memberships } : {}) } : undefined;
   }
 
@@ -260,6 +265,7 @@ export class Notifications {
     const following = Boolean(this.options.handedOffBy) && subscribers.some(entry => followsHandedOff(entry.preferences));
     if (following && type && movedOn.has(type)) this.store.clearHandedTransition(event.workItemId);
     const handed = following && (parked || review);
+    if (parked && this.beingCorrected(event)) return 0;
     if (!(outcome && wanted.has('budget')) && !(parked && (wanted.has('needs_you') || wanted.has('question'))) && !(review && wanted.has('review')) && !handed) return 0;
     const facts = await this.factsFor(event.workItemId, cache);
     const item = noticeItem(event.workItemId, facts);
@@ -378,6 +384,32 @@ export class Notifications {
 
   private calledBefore(runId: string, rowid: number): boolean {
     return this.store.db.prepare('SELECT 1 FROM course_alerts WHERE run_id=? AND rowid<? LIMIT 1').get(runId, rowid) !== undefined;
+  }
+
+  /**
+   * Whether this Work Item stopped only to pass a correction on (Unfold ADR 0083): Ploeg parks it for a moment as work
+   * that needs a person, and Unfold hands it back. A correction that fails after all has its own notice.
+   */
+  private beingCorrected({ workItemId, at }: PloegEvent): boolean {
+    if (!this.store.hasTable('run_corrections')) return false;
+    const around = (ms: number) => new Date(Date.parse(at) + ms).toISOString();
+    return this.store.db.prepare('SELECT 1 FROM run_corrections WHERE work_item_id=? AND requested_at<=? AND (settled_at IS NULL OR settled_at>=?) LIMIT 1').get(workItemId, around(clockSkewMs), around(-clockSkewMs)) !== undefined;
+  }
+
+  /** Queues one notice to whoever corrected a running agent when their words did not reach it. */
+  async collectFailedCorrections(): Promise<number> {
+    if (!this.options.ploeg || !this.store.hasTable('run_corrections')) return 0;
+    const since = new Date(Date.parse(this.now()) - failedCorrectionMs).toISOString();
+    const rows = this.store.db.prepare("SELECT id, work_item_id, team, user_id FROM run_corrections WHERE state='failed' AND settled_at>=?").all(since) as { id: string; work_item_id: string; team: string; user_id: string }[];
+    let queued = 0;
+    const cache = new Map<string, WorkItemFacts | undefined>();
+    for (const row of rows) {
+      const facts = await this.factsFor(row.work_item_id, cache);
+      const readers = this.readersOf(facts, row.team);
+      const corrector = await this.recipients('needs_you', user => user.id === row.user_id && readers(user));
+      queued += this.queue(corrector, `correction:${row.id}`, correctionFailedMessage(noticeItem(row.work_item_id, facts), this.options.baseUrl));
+    }
+    return queued;
   }
 
   /**
@@ -517,10 +549,8 @@ export class Notifications {
     const channel = this.registry.get(entry.channel);
     const target = this.store.target(entry.targetId);
     if (!channel || !target || (entry.message.trigger !== 'test' && !preferences.channels.includes(entry.channel)) || !wants(preferences, entry.message)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'not_chosen' }); return { done: true }; }
-    if (channel.flag) {
-      const user = this.userOf(entry.userId);
-      if (!user || !(await this.usable(user)).has(channel.id)) { this.store.settle(entry.id, 'dropped', iso, { lastError: 'channel_off' }); return { done: true }; }
-    }
+    const user = this.userOf(entry.userId);
+    if (!user || (channel.flag && !(await this.usable(user)).has(channel.id))) { this.store.settle(entry.id, 'dropped', iso, { lastError: user ? 'channel_off' : 'account_off' }); return { done: true }; }
     if (entry.message.trigger !== 'test') {
       const until = quietUntil(preferences.quietHours, at);
       if (until !== null) { this.store.settle(entry.id, 'pending', iso, { nextAt: new Date(until).toISOString() }); return { later: until }; }
