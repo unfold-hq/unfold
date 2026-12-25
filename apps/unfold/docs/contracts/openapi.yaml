@@ -731,6 +731,10 @@ paths:
       summary: 'The person''s own five latest problem reports'
       description: 'Reads the tracker again for reports last read over two minutes ago, waiting at most 2.5 seconds.'
       x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: 'The reports and how many have unread activity.'
@@ -828,6 +832,58 @@ paths:
                   reports: { type: array, items: { type: object } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/reports/{reportId}:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string }
+        example: 6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b
+    get:
+      tags: [Workbench]
+      operationId: getMyReport
+      summary: 'One of the person''s own reports in full, with its screenshot'
+      description: 'What `unfold_get_report` reads. 404 for someone else''s or an unknown report, whatever the caller''s role. The files are deleted 90 days after filing; the screenshot is then null and the logs are empty.'
+      x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
+      responses:
+        '200':
+          description: 'The report.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report]
+                properties:
+                  report:
+                    type: object
+                    required: [id, title, kind, status, createdAt, happened, expected, page, screenshot, console, requests]
+                    properties:
+                      id: { type: string }
+                      title: { type: string }
+                      kind: { type: string, enum: [broken, confusing, idea], description: '`idea` is shown as Missing.' }
+                      status: { type: string }
+                      url: { type: string, description: 'The filed issue or task.' }
+                      createdAt: { type: string, format: date-time }
+                      happened: { type: string }
+                      expected: { type: string }
+                      page:
+                        type: object
+                        description: 'Where the person was, and what their first mark points at.'
+                        properties:
+                          route: { type: string }
+                          link: { type: string }
+                          workItemId: { type: integer }
+                          pointedAt: { type: string }
+                      screenshot: { type: [string, 'null'], description: 'The PNG with the marks drawn on it, in base64.' }
+                      console: { type: array, items: { type: object } }
+                      requests: { type: array, items: { type: object } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/reports/{reportId}/replies:
     parameters:
       - name: reportId

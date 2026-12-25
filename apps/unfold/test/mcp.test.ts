@@ -57,7 +57,8 @@ test('unfold-mcp tells a client what waits, why, and what to do, from the demo w
     assert.equal(tool.annotations.destructiveHint === true, ['unfold_reject_work', 'unfold_stop_work', 'unfold_steer_session'].includes(tool.name), tool.name);
     if (acts && !['unfold_ask', 'unfold_link_session'].includes(tool.name)) assert.match(tool.description, /confirm/, tool.name);
     assert.match(tool.name, /^[a-z][a-z0-9_]{0,29}$/);
-    assert(tool.outputSchema && tool.title && tool.description.length < 1000, tool.name);
+    assert.equal(tool.outputSchema === undefined, tool.name === 'unfold_get_report', `${tool.name}: only a tool that answers with a picture has no output schema`);
+    assert(tool.title && tool.description.length < 1000, tool.name);
   }
 
   const now = await call(server, 'unfold_now');
