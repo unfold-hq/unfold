@@ -45,6 +45,7 @@ New here? [Get started](get-started/index.md) has one path each for evaluating U
 | Sign people in through Zitadel, and prove them to Ploeg so they can connect a forge or tracker from the screen | [Set up sign-in with Zitadel](how-to/set-up-sign-in-with-zitadel.md) |
 | Run agent pods under Kata or gVisor, and pick between them and Firecracker | [Run agent code in a sandbox runtime](how-to/run-agent-code-in-a-sandbox-runtime.md) · [Sandbox runtimes](reference/sandbox-runtimes.md) |
 | Encrypt node disks, traffic and volumes on a self-hosted cluster | [Protect data at rest and in transit](how-to/protect-data-at-rest-and-in-transit.md) |
+| Tell a client or an auditor how agents are kept in check, and show it on your own installation | [Answer a security review](how-to/answer-a-security-review.md) |
 | Try a Team on ten real Work Items, or compare prompts, models and harnesses | [Run a pilot batch](how-to/run-a-pilot-batch.md) |
 | Ask an AI client what waits for you, why, and what to do | [Ask Unfold and Ploeg from an AI client](how-to/ask-from-an-ai-client.md) |
 | Hand ClickUp tasks to agents, follow them and accept or send back the result | [Working with Unfold from ClickUp](../apps/unfold/docs/operations/working-from-clickup.md) |
