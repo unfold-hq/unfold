@@ -1942,7 +1942,7 @@ paths:
       tags: [Tasks]
       operationId: writeClientProjectGuide
       summary: 'Let an agent write AGENTS.md'
-      description: 'Confirms the spend cap of the project''s Team that the person was shown and asks Ploeg for one pull request that adds AGENTS.md to a repository of the project. 409 `spend_cap_changed` when Ploeg reports another cap.'
+      description: 'Confirms the spend cap of the project''s Team and the most the guide may cost (`team.guideUsd` of the project''s links) that the person was shown, and asks Ploeg for one pull request that adds AGENTS.md to a repository of the project. 409 `spend_cap_changed` when Ploeg reports another cap.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -1950,7 +1950,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [repository, usd, period], properties: { repository: { type: string, description: The key of the repository. }, usd: { type: number }, period: { type: string, enum: [day, week, month] } } }
+            schema: { type: object, required: [repository, usd, period], properties: { repository: { type: string, description: The key of the repository. }, usd: { type: number }, period: { type: string, enum: [day, week, month] }, guideUsd: { type: number, description: 'The most the guide may cost, as the person was shown. Left out, what Ploeg lets the Team spend on it now, never above usd.' } } }
       responses:
         '200':
           description: '`{project, links, problem}`'
@@ -2078,6 +2078,81 @@ paths:
         '422': { $ref: '#/components/responses/UnprocessableContent' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/start-permissions:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+    get:
+      tags: [Tasks]
+      operationId: readStartPermissions
+      summary: 'What AI clients may start in a project without asking'
+      description: '`offer` is what the person can allow now, `{project, team, repositories, budgetUsd}`, or null with the reason in `message`. `permissions` lists what people allowed and still holds (system ADR-0070, proposed).'
+      x-unfold-role: operator
+      responses:
+        '200':
+          description: '`{offer, message, permissions}`'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Tasks]
+      operationId: giveStartPermission
+      summary: 'Let your own AI clients start work in a project without asking'
+      description: 'Replaces the permission the person gave before in that project. `statement` is the exact text the person read; 409 `start_permission_changed` when it is not the text Unfold writes for these limits now, 409 `start_permission_unavailable` when nothing can be allowed yet. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [perDay, budgetUsd, until, statement]
+              properties:
+                perDay: { type: integer, minimum: 1, maximum: 20, description: 'Different jobs a UTC day.' }
+                budgetUsd: { type: number, minimum: 0.01, maximum: 10000, description: 'The most for one attempt. The project''s own budget applies when it is lower.' }
+                until: { type: string, format: date, description: 'The last UTC day it holds, at most 90 days ahead.' }
+                statement: { type: string, description: 'What the person agreed to, word for word.' }
+      responses:
+        '201':
+          description: '`{permissions}`'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/{clientProjectId}/start-permissions/{startPermissionId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientProjectId'
+      - { name: startPermissionId, in: path, required: true, example: sp-0123456789ab, schema: { type: string, pattern: '^sp-[0-9a-f]{12}$' } }
+    delete:
+      tags: [Tasks]
+      operationId: endStartPermission
+      summary: 'End a start permission'
+      description: 'One''s own, or as an administrator anyone''s. Work it started keeps running. A browser session only (403 `browser_only`).'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+      responses:
+        '200':
+          description: '`{permissions}` that are left'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/client-projects/{clientProjectId}/files:
     parameters:
       - $ref: '#/components/parameters/ClientProjectId'
@@ -3630,6 +3705,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -4044,6 +4120,10 @@ paths:
       operationId: listLinkedPermissions
       summary: 'Waiting tool prompts in all of the person''s own opted-in sessions'
       x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{requests}`'
@@ -4061,6 +4141,10 @@ paths:
       summary: 'The session''s waiting tool prompts and whether it opted in'
       description: 'The owner only; an administrator and anyone else get 404.'
       x-unfold-role: viewer
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{requests, remoteApproval}`'
@@ -4120,6 +4204,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -5312,12 +5397,12 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, connections, accounts, repositories}`'
+          description: '`{demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, connections, accounts, repositories]
+                required: [demo, manage, gitlabUrl, instance, tokenPage, serviceAccountDocs, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
@@ -5329,6 +5414,7 @@ paths:
                   methods: { type: array, items: { type: object, required: [method, served, text, waitsFor, refused], properties: { method: { type: string, enum: [gitlab_service_account, token] }, served: { type: [boolean, 'null'] }, text: { type: [string, 'null'] }, waitsFor: { type: [object, 'null'], properties: { record: { type: string }, release: { type: [string, 'null'] } } }, refused: { type: [object, 'null'], properties: { code: { type: string }, instance: { type: string }, at: { type: string } } } } } }
                   secondForge: { type: [object, 'null'], properties: { forges: { type: array, items: { type: string } }, unread: { type: boolean }, waitsFor: { type: object, properties: { record: { type: string }, release: { type: [string, 'null'] } } } } }
                   refused: { type: [object, 'null'], properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
+                  addressRefused: { type: [string, 'null'], description: 'Why Unfold can add no repository from this GitLab, by its address alone: no HTTPS, a port of its own, an IP address or a private name. Connecting is then refused with `forge_address_refused`.' }
                   connections: { type: array, items: { type: object, required: [id, kind, instance, method, source, state, invalidReason, account, app, canMint], properties: { id: { type: string }, kind: { type: string }, instance: { type: string }, method: { type: string }, source: { type: string, enum: [runtime, static] }, state: { type: string }, invalidReason: { type: [string, 'null'] }, account: { type: [string, 'null'] }, app: { type: [string, 'null'], description: 'The GitHub App the connection was installed from.' }, canMint: { type: [boolean, 'null'], description: 'Whether Ploeg can mint a Run''s credential through the connection; null when Ploeg does not say.' } } } }
                   accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, group: { type: string, description: 'The GitLab group a service account was made in.' }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
                   repositories: { type: array, description: 'The repositories of this forge people added from the screen, oldest first, by their path on the forge.', items: { type: object, required: [id, repository, connection], properties: { id: { type: string }, repository: { type: string }, connection: { type: string } } } }
@@ -5340,7 +5426,7 @@ paths:
       tags: [Ploeg]
       operationId: connectGitlab
       summary: 'Connect GitLab through Ploeg with a pasted token'
-      description: 'Starts a Ploeg connection flow (`port: forge, kind: gitlab`, Ploeg ADR-0195) and completes it with the token in the request body, once. `{method: "service_account", token, group}` hands Ploeg a temporary personal access token of a top-level group Owner and the group path: Ploeg creates a service account, makes it Maintainer on the group, keeps only that account''s token and revokes the pasted one (ploeg-hq/ploeg#464), and the answer names the service account. `{method: "token", token}` hands Ploeg the token of a service account the Admin made. `connection` names the connection to connect again, which keeps its id and its repositories. Unfold stores, logs, audits and answers no token; it keeps the Ploeg connection id as an Integration Account. Refused before anything is sent: 403 for someone who does not manage the Tenant, 400 `connection_token_invalid` or `invalid_input`, 503 `ploeg_step_unavailable` for a method the pinned Ploeg does not serve (`service_account` until its release), 409 `second_forge_unsupported` on an installation that already pushes to another forge. Ploeg''s refusals come back as 409 `method_not_allowed` (the installation''s `connections.allow` does not list the method), 422 `connections_not_accepted`, 403 `permission_required` or `person_claim_required`, 409 `gitlab_flow_refused` and 503 `connection_unavailable`. `warnings` carries Ploeg''s warnings: `owner_token_not_revoked` means the person must revoke the Owner token in GitLab by hand.'
+      description: 'Starts a Ploeg connection flow (`port: forge, kind: gitlab`, Ploeg ADR-0195) and completes it with the token in the request body, once. `{method: "service_account", token, group}` hands Ploeg a temporary personal access token of a top-level group Owner and the group path: Ploeg creates a service account, makes it Maintainer on the group, keeps only that account''s token and revokes the pasted one (ploeg-hq/ploeg#464), and the answer names the service account. `{method: "token", token}` hands Ploeg the token of a service account the Admin made. `connection` names the connection to connect again, which keeps its id and its repositories. Unfold stores, logs, audits and answers no token; it keeps the Ploeg connection id as an Integration Account. Refused before anything is sent: 403 for someone who does not manage the Tenant, 400 `connection_token_invalid` or `invalid_input`, 503 `ploeg_step_unavailable` for a method the pinned Ploeg does not serve (`service_account` until its release), 409 `second_forge_unsupported` on an installation that already pushes to another forge, 409 `forge_address_refused` for a new connection to a GitLab Unfold can add no repository from (no HTTPS, a port of its own, an IP address or a private name). Ploeg''s refusals come back as 409 `method_not_allowed` (the installation''s `connections.allow` does not list the method), 422 `connections_not_accepted`, 403 `permission_required` or `person_claim_required`, 409 `gitlab_flow_refused` and 503 `connection_unavailable`. `warnings` carries Ploeg''s warnings: `owner_token_not_revoked` means the person must revoke the Owner token in GitLab by hand.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
@@ -5648,6 +5734,10 @@ paths:
       summary: 'Teams, Work Targets and Client Projects a person can start work with'
       description: 'The person''s Teams with their Roles and spend cap, Ploeg''s ready Work Targets they reach, and the Client Projects work can start from.'
       x-unfold-role: operator
+      security:
+        - sessionCookie: []
+        - editorBearer: []
+        - mcpDelegated: []
       responses:
         '200':
           description: '`{demo, teams, targets, message, projects}`'
@@ -5723,10 +5813,11 @@ paths:
       tags: [Ploeg]
       operationId: startWorkItem
       summary: 'Admit a Work Item without a tracker task'
-      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. A browser session only (403 `browser_only`). The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
+      description: 'Admission only queues; the Work Item runs when Ploeg picks it, with the Team''s budget. An editor credential or an AI client needs `X-Unfold-Confirmation` naming what the person agreed to (else 403 `confirmation_required`), or for an AI client over HTTPS the `permission` that covers the start. The same `requestId` with the same body answers 200 with `replayed: true`; with another body 409 `request_conflict`. With `project` the Work Item also gets that Client Project''s text, budget and files: 409 `project_changed` when `projectRevision` is not the current one, 409 `project_target` for a Work Target the project does not name. A project file Ploeg refuses never undoes the start; `projectFiles` says why.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -5742,6 +5833,7 @@ paths:
                 requestId: { type: string, minLength: 1, maxLength: 128 }
                 project: { type: string, description: 'The id of a project of `GET /api/ploeg/start-options`.' }
                 projectRevision: { type: string, description: 'The `revision` the person saw; required with `project`.' }
+                permission: { type: string, pattern: '^sp-[0-9a-f]{12}$', description: 'The start permission the start rests on, from the project in `GET /api/ploeg/start-options`. Only an AI client over HTTPS uses it.' }
       responses:
         '200':
           description: 'Ploeg''s first answer to this `requestId`, with `replayed: true`'
@@ -6394,6 +6486,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -6766,6 +6859,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -6804,6 +6898,7 @@ paths:
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+        - { mcpDelegated: [], unfoldRequest: [] }
       requestBody:
         required: true
         content:
@@ -9931,6 +10026,7 @@ components:
       properties:
         id: { type: string }
         spendCap: { type: [object, 'null'], description: 'Its spend cap as Ploeg reports it: null when it has none, left out when Ploeg does not say.', additionalProperties: true }
+        guideUsd: { type: number, description: 'On the links of a project: the most an agent of the Team may spend on writing an AGENTS.md. Left out when the Team has no spend cap.' }
     ProjectOptions:
       type: object
       required: [demo, manage, tenants, home, forges, trackers, repositories, lists, teams]

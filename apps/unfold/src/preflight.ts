@@ -1,3 +1,4 @@
+import type { FenceValues } from './preflight-fences.ts';
 import type { ReachValues } from './preflight-reach.ts';
 import type { StandIn } from './preflight-stand-in.ts';
 import { checkSecrets, secretFact, type SecretFact, type SecretReference } from './preflight-secrets.ts';
@@ -20,6 +21,7 @@ export type PreflightValues = {
   externalSecrets: { enabled: boolean };
   secrets: SecretReference[];
   reach: ReachValues;
+  fences?: FenceValues;
   standIn?: StandIn;
   missingLiveSettings: string[];
   operatorTokenEnv?: string;
@@ -221,7 +223,7 @@ export function preflightReport(findings: Finding[], mode: PreflightValues['mode
     ...findings.flatMap(({ status, subject, found, fix }) => [`${status} ${subject}`, `     found: ${found}`, ...(fix ? [`     fix:   ${fix}`] : [])]),
     '',
     `${count('PASS')} passed, ${warned} to look at, ${failed} to fix.`,
-    'Not checked: the tracker, and whether agent workspaces and workers reach the same addresses from their own namespaces.',
+    'Not checked: the tracker, NetworkPolicies your cluster adds of its own, and a certificate from the side of Ploeg or its workers.',
     failed ? 'Correct the values or the cluster, then run this check again.' : warned ? 'Nothing here stops the installation. Read the WARN lines before you install.' : 'The cluster has what these values name.',
   ].join('\n');
 }

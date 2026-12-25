@@ -36,6 +36,8 @@ export const icons = {
   'circle-slash': '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
   proposed: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="1.4 3"/><circle cx="12" cy="12" r="2.25" fill="currentColor" stroke="none"/>',
   flag: '<path d="M6 21V4"/><path d="M6 4h11l-2 4 2 4H6"/>',
+  marker: '<path d="m14.5 5 4.5 4.5L9.5 19H5v-4.5L14.5 5Z"/><path d="m12 7.5 4.5 4.5M14 19.5h6"/>',
+  image: '<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="m4.5 16.5 4.5-4.5 4 4 2.5-2.5 4 4"/><circle cx="15.5" cy="9.5" r="1.25"/>',
   square: '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
   type: '<path d="M6 7V5h12v2M12 5v14M9.5 19h5"/>',
   blur: '<circle cx="12" cy="12" r="7.5" stroke-dasharray="2.2 2.6"/><circle cx="12" cy="12" r="3"/>',

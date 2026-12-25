@@ -90,6 +90,21 @@ test('an address nothing answers on says so before the installation', async () =
   assert.doesNotMatch(JSON.stringify(findings), /not-in-the-report/);
 });
 
+test('each reason an address does not answer gets its own advice', async context => {
+  const failWith = (code: string) => context.mock.method(globalThis, 'fetch', async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code } }); });
+  for (const [code, found, fix] of [
+    ['DEPTH_ZERO_SELF_SIGNED_CERT', /forge\.example shows a certificate this image does not trust \(DEPTH_ZERO_SELF_SIGNED_CERT\)/, /run images of Unfold, Ploeg and Ploeg's workers that trust yours/],
+    ['CERT_HAS_EXPIRED', /The certificate of forge\.example has expired/, /^Renew the certificate/],
+    ['ERR_TLS_CERT_ALTNAME_INVALID', /is for another name/, /a certificate for this name/],
+    ['ENOTFOUND', /has no address in this cluster's DNS/, /add the name to the DNS/],
+    ['ECONNREFUSED', /refuses the connection/, /let pods in this namespace reach it/],
+  ] as const) {
+    const mocked = failWith(code);
+    says(only(await checkReach(values({ forges: [{ value: 'ploeg.executor.gitlab.url', kind: 'gitlab', url: 'https://forge.example' }] }), credentials()), 'ploeg.executor.gitlab.url'), 'FAIL', found, fix);
+    mocked.mock.restore();
+  }
+});
+
 test('PostgreSQL passes when it takes connections and fails on a value that is no URI', async context => {
   const { port } = await service(context, () => undefined);
   const check = (uri: string) => checkReach(values({ database: { namespace: 'unfold', name: 'ploeg-app', key: 'uri' } }), credentials({ 'ploeg-app/uri': uri }));

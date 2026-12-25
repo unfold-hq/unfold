@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { actionContext, channelOf, confirmationOf, describeAction, isAction, outcomeOf, recordedInputs } from './action-records.ts';
+import { type ActionContext, actionContext, channelOf, confirmationOf, describeAction, isAction, outcomeOf, recordedInputs } from './action-records.ts';
 import type { AppConfig, User, RuntimeKind, Session } from './types.ts';
 import { trackerDisplay } from './tracker-display.ts';
 import { Onboarding, pinnedRelease, ploegSteps } from './onboarding.ts';
@@ -81,6 +81,7 @@ import { LinkedUsage, linkedWorkCharges, ploegRunUsage } from './linked-usage.ts
 import { ploegTrackerReference } from './task-providers/index.ts';
 import { LinkedHandoff, handoffRoute as serveLinkedHandoff, isHandoffRoute } from './linked-handoff.ts';
 import { StartWork, isStartWorkRoute, startWorkRoute } from './start-work.ts';
+import { StartPermissionDesk, StartPermissions, startPermissionRoute } from './start-permissions.ts';
 import { ListWork } from './list-work.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute } from './client-projects.ts';
 import { ProjectSetup, projectSetupRoute } from './project-setup.ts';
@@ -337,8 +338,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const linked = new LinkedSessions(store.db, config, ploeg, { resolveTasks: references.resolve, usage: linkedUsage });
   const linkedHandoff = new LinkedHandoff(linked, ploeg, store, config, { registered: targets });
   const listWork = new ListWork({ ploeg, projects: trackerConnections.projects, lists: project => trackerConnections.sources().filter(source => source.clientProject === project && source.executionOwner === 'ploeg').map(source => ({ provider: trackerConnections.connection(source.connection)?.provider ?? '', list: source.project, name: source.name })) });
-  const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => trackerConnections.repositories.revoke(user, project), arrivals: (user, project) => listWork.record(user, project) });
-  const startWork = new StartWork(ploeg, tenants, projectDesk, targets);
+  const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => trackerConnections.repositories.revoke(user, project), arrivals: (user, project) => listWork.record(user, project), permissions: (user, project) => config.mcp && config.auth.oidc ? startPermissionDesk.shown(user, project) : null });
+  const startPermissions = new StartPermissions(store.db);
+  const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, registered: targets, permissions: startPermissions });
+  const startPermissionDesk = new StartPermissionDesk({ permissions: startPermissions, projects: projectDesk, options: user => startWork.options(user) });
   const chatStore = new ChatStore(store.db);
   const usage = new MyUsageService({ asksBetween: (...args) => store.asksBetween(...args), sessionSpendSince: (...args) => store.sessionSpendSince(...args), linkedOwned: (ownerId, limit) => linked.store.owned(ownerId, limit), recordedUsage: id => linkedUsage.recorded(id), chatTurns: (...args) => chatStore.admitted(...args), chatRecord: (user, team, chatId) => ploeg.chatRecord(user, team, chatId), keepChatSettled: turn => chatStore.saveTurn(turn) }, config);
   const takeOver = new TakeOver(ploeg);
@@ -370,7 +373,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     audit: change => audit.record({ actor: auditActor(change.user), tenants: [change.tenant], fact: { kind: 'entity', action: change.action, entity: { type: change.entity, uid: change.uid, name: change.name, data: change.data }, outcome: 'success' } }),
   });
   agentHost?.automations.useBoundLists(clickup);
-  const readinessPrepare = new ReadinessPrepare({ store, ploeg, onboarding, targets });
+  const readinessPrepare = new ReadinessPrepare({ store, ploeg, onboarding, targets, maxBudgetUsd: config.maxBudgetUsd });
   onboarding.useReadiness(readinessPrepare);
   onboarding.useFirstTask(new FirstTask({ ploeg, onboarding, lists: () => clickup.handOverLists() }));
   const reports = new ReportService(store, config, applicationVersion, undefined, { jobs });
@@ -1074,6 +1077,8 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (isClientProjectRoute(path)) {
           const connected = await projectSetupRoute(projectSetup, { method, path, user, body: () => body(req) });
           if (connected) { if (connected.location) res.setHeader('Location', connected.location); return json(res, connected.status, sanitize(connected.body)); }
+          const permitted = await startPermissionRoute(startPermissionDesk, { method, path, user, body: () => body(req) });
+          if (permitted) return json(res, permitted.status, sanitize(permitted.body));
           const answer = await clientProjectRoute(projectDesk, { method, path, query: url.searchParams, user, body: () => body(req), upload: limit => upload(req, limit, 'project_file_too_large') });
           if ('file' in answer) return sendDownload(res, answer.file);
           if (answer.location) res.setHeader('Location', answer.location);
@@ -1655,16 +1660,16 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     const scope = auth.scope(req);
     const signIn = scope === 'editor' || scope === 'browser' ? auth.signIn(req) : undefined;
     const channel = channelOf(scope, scope === 'editor' && signIn ? store.getEditorCredential(signIn)?.label : undefined, req.headers['x-unfold-client']);
-    const confirmation = confirmationOf(req.headers['x-unfold-confirmation']);
+    const proof = scope === 'mcp' ? auth.delegatedProof(req) : undefined;
+    const context: ActionContext = { via: channel, confirmation: confirmationOf(req.headers['x-unfold-confirmation']), ...(scope ? { scope } : {}), ...(scope === 'browser' && signIn ? { signIn } : {}), ...(proof ? { proof } : {}) };
     res.once('finish', () => {
       const user = auth.user(req);
       if (!user || res.statusCode === 401) return;
       const { action, target } = describeAction(method, path);
-      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target, inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation, status: res.statusCode, outcome: outcomeOf(res.statusCode) }); }
+      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target, inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome: outcomeOf(res.statusCode) }); }
       catch (error) { console.error(JSON.stringify({ level: 'error', event: 'action_record.failed', action, message: String((error as Error).message).slice(0, 300) })); }
     });
-    const proof = scope === 'mcp' ? auth.delegatedProof(req) : undefined;
-    void actionContext.run({ via: channel, confirmation, ...(scope ? { scope } : {}), ...(scope === 'browser' && signIn ? { signIn } : {}), ...(proof ? { proof } : {}) }, () => handle(req, res));
+    void actionContext.run(context, () => handle(req, res));
   });
   limitRequestBodies(server, requestBodyLimitMs, req => relay?.streamingUpload(req) === true);
   server.headersTimeout = 10000;

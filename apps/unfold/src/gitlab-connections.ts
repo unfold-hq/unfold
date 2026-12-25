@@ -15,6 +15,7 @@ export type GitlabOverview = {
   demo: boolean; manage: boolean; gitlabUrl: string; instance: string; tokenPage: string; serviceAccountDocs: string;
   served: { connect: boolean | null; register: boolean | null }; methods: GitlabMethodState[];
   secondForge: SecondForge; refused: { code: string; message: string; install: string | null } | null;
+  addressRefused: string | null;
   connections: ForgeConnection[]; accounts: ForgeAccount[]; repositories: AddedRepository[];
 };
 /** The GitLab service account Ploeg created from a temporary Owner token: its username, the group it is Maintainer on, that group's top-level group, whether this call created it, and when its token expires. */
@@ -31,6 +32,7 @@ export const gitlabRefusalTable = [
   { status: 400, code: 'invalid_input' },
   { status: 409, code: 'second_forge_unsupported' },
   { status: 409, code: 'method_not_allowed' },
+  { status: 409, code: 'forge_address_refused' },
   { status: 409, code: 'gitlab_flow_refused' },
   { status: 503, code: 'ploeg_step_unavailable' },
   { status: 503, code: 'connection_unavailable' },
@@ -141,7 +143,7 @@ export class GitlabConnections extends ForgeConnections {
   async overview(user: User): Promise<GitlabOverview> {
     const manage = this.options.steps.manages(user);
     const instance = this.options.plan.gitlab.instance;
-    const base = { manage, gitlabUrl: this.gitlabUrl, instance, tokenPage: tokenPage(this.gitlabUrl), serviceAccountDocs, accounts: this.accounts(), repositories: this.added(), refused: null };
+    const base = { manage, gitlabUrl: this.gitlabUrl, instance, tokenPage: tokenPage(this.gitlabUrl), serviceAccountDocs, accounts: this.accounts(), repositories: this.added(), refused: null, addressRefused: this.addressRefused };
     if (this.options.ploeg.isDemo) return { demo: true, served: { connect: false, register: false }, methods: [], secondForge: null, connections: [], ...base };
     const available = (id: StepId) => this.options.steps.available(user, id, true).then(result => result.served).catch(() => null);
     const [connect, serviceAccount, register] = await Promise.all([available('connect-gitlab'), available('connect-gitlab-service-account'), available('register-repositories')]);
@@ -171,7 +173,7 @@ export class GitlabConnections extends ForgeConnections {
   /**
    * Connects GitLab through Ploeg with the pasted token, or with `connection` repairs that connection as the same
    * GitLab account, which keeps its repositories. Refused before anything is sent for someone who is not an
-   * Admin, a token or group of the wrong shape, a method this Ploeg does not serve (`503 ploeg_step_unavailable`), or
+   * Admin, a token or group of the wrong shape, a GitLab whose repositories Unfold could not add, a method this Ploeg does not serve (`503 ploeg_step_unavailable`), or
    * an installation that pushes to another forge. The token goes to Ploeg once, in the body of the completion, and is
    * never stored, logged, audited or answered; a refusal Ploeg words with it is shown without it.
    */
@@ -188,6 +190,7 @@ export class GitlabConnections extends ForgeConnections {
     if (reconnect === null) throw new PloegError(400, 'invalid_input', 'connection must name the GitLab connection to repair, or be left out.');
     const group = method === 'gitlab_service_account' ? (typeof data.group === 'string' ? data.group.trim().replace(/^\/+|\/+$/g, '') : '') : undefined;
     if (group !== undefined && !groupPattern.test(group)) throw new PloegError(400, 'invalid_input', 'Name the GitLab group whose projects Ploeg may use by its path, such as acme or acme/web.');
+    if (!reconnect) this.admitAddress();
     await this.options.steps.admit(user, steps[method]);
     await this.admitSecondForge(user);
     const label = group ? `Unfold service account for ${group}`.slice(0, 200) : 'Unfold service account';

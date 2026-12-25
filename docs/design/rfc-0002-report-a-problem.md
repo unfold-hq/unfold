@@ -19,11 +19,11 @@ What building it changed:
 
 **Redesigned on 2026-10-12.** The owner found the first dialog unusable: a shrunken screenshot, three empty boxes of equal weight, plumbing shown as checkboxes. The redesign follows what the in-app reporters that work have in common (Sentry User Feedback, Google Send feedback, Jam, Marker.io, BugHerd, Vercel comments):
 
-* **One required field.** The person picks what kind of report it is (*Something broke*, *Confusing*, *Idea*). The question and its example change with the kind. What they expected and how much it is in their way are optional and only offered for something broken. The title is written from the page and the first sentence, shown as a preview, and editable.
+* **One required field.** The person picks what kind of report it is (*Something broke*, *Confusing*, *Idea*, which is *Missing* since 2026-12-25). The question and its example change with the kind. What they expected and how much it is in their way are optional and only offered for something broken. The title is written from the page and the first sentence, shown as a preview, and editable.
 * **Point at it.** With Highlight or Hide, a click on the screenshot boxes or blurs the thing under the pointer, using the page's own layout from the moment the dialog opened. The report names it, for example `button “Approve” in “Delivery gate”`, and never uses text inside `[data-private]`. Dragging still draws a free box.
 * **A larger screenshot.** The dialog fills most of the window and the screenshot gets the space the form does not need. Regions blurred automatically are outlined and labelled *Hidden automatically* on screen only, so a blur never looks like a rendering fault.
 * **Context without plumbing.** Console messages and failed requests appear only when there are any, with the latest one shown. Page, Work Item, the last pages visited, version, browser and window size are one sentence.
-* **Fast and forgiving.** `!` opens it, `H`, `B`, `A` and `T` pick a tool, Ctrl or ⌘ Z undoes, Ctrl or ⌘ Enter files. Text survives an accidental close as a draft in the browser for 7 days. The submit button is never disabled while the screenshot is still being taken; filing waits for it.
+* **Fast and forgiving.** `!` opens it, `M`, `H`, `A`, `T` and `B` pick a tool, Ctrl or ⌘ Z undoes, Ctrl or ⌘ Enter files. Text survives an accidental close as a draft in the browser for 7 days. The submit button is never disabled while the screenshot is still being taken; filing waits for it.
 * **The loop closes.** After filing, the dialog links the issue, copies the link, and lists the person's earlier reports with their status (`GET /api/reports`, the person's own five).
 
 **Following a report, built on 2026-10-13.** A report that disappears into a tracker teaches people to stop reporting. Two findings shaped this slice: residents of Boston filed more 311 reports after they were shown a photo of a fixed problem, and contributors whose issues a stale bot closed without an answer stopped contributing. So Unfold now follows each filed report and never closes the loop silently:
@@ -35,13 +35,20 @@ What building it changed:
 * **Every recent request, not only the failed ones.** The request log keeps the last 50 requests with method, path, status and duration, still without queries, headers or bodies, so a slow or empty answer shows up too.
 * **An optional acknowledgement.** `reports.acknowledgement` sets one line the success screen shows, such as when the team reads reports. Unfold never invents a response time.
 
+**Marker, missing things and work, built on 2026-12-25.** The owner looked at a page, wanted to circle a spot on the screenshot, write "I expect a button here" and have that become work. The dialog could not do that: it had no pen, the *Idea* question asked what would help, and an installation without a tracker for reports only kept the text.
+
+* **Marker.** A freehand pen is the first tool and the one a report starts with (`M`). A stroke names what it is drawn round, or the part of the page it is drawn inside when the spot is empty. A click still boxes the thing under the pointer, so nothing is lost for who used Highlight.
+* ***Missing* replaces *Idea*.** The question is *What do you expect here?*. The stored kind stays `idea`, and the filed issue heads the text *What I expect here*.
+* **Start work on this.** Whoever may start work gets this button beside *File report*. It closes the report and opens [Start work](../../apps/unfold/docs/browser-ui.md) with the text, the page, what the marks point at and the marked-up screenshot as a file. The person still picks the project, Team and repository and starts it there, so a report never spends money by itself. Without a tracker for reports it is the main button, and *Keep in Unfold* stores the report as before.
+* **A picture of another application.** Paste, drop or choose a picture and mark that up instead of the page. Unfold then sends no page, console messages or requests with it, and says that it hides nothing in the picture.
+
 Hover highlighting of the element under the pointer was already part of the redesign. Instant replay stays proposed: it needs the masked recorder from RFC-0001, which is off by default for each tenant.
 
 ## What it looks like
 
-![Report a problem dialog: a large screenshot of a Work Item page with the Ready for review filter boxed by one click, the kind switch set to Something broke, the description, the optional impact, the control it points at, what is sent with it, and the suggested title](img/report-a-problem.png)
+![Report a problem dialog: a large screenshot of a Work Item page with a circle drawn beside the Copy link button, the kind switch set to Missing, the question What do you expect here, what is sent with it, the suggested title, and the buttons Start work on this and File report](img/report-a-problem.png)
 
-1. The screenshot is of the current page, taken in the browser. The person clicks or drags to highlight or hide, and can add arrows and labels.
+1. The screenshot is of the current page, taken in the browser. The person draws on it with the marker, clicks or drags to highlight or hide, and can add arrows and labels.
 2. Regions marked private (code, diffs, pull-request text, secrets) are blurred before the person sees the screenshot. They can blur more, never less.
 3. Each attachment that has content is listed and can be unticked.
 4. The masked 60-second replay appears only on an instance whose tenant has replay switched on, and is unticked by default.
@@ -85,7 +92,7 @@ sequenceDiagram
 
 * **Screenshot.** `@zumer/snapdom` (MIT) rasterises the document to a PNG data URL, which `img-src 'self' data:` already allows. `html-to-image` (MIT) is the fallback if a spike finds snapdom misses Unfold's styles. `getDisplayMedia` is not used, because VS Code webviews do not allow `display-capture`.
 * **Private regions.** Components that render code, diffs, pull-request bodies, prompts, logs or secrets set `data-private`. Before rasterising, the clone gets `filter: blur(6px)` on those nodes and a "blurred automatically" tag. A test lists every component that renders such content and fails if one lacks the attribute.
-* **Annotation.** An in-house canvas with box, arrow, text, blur and undo, flattened into the PNG. marker.js is not used: its free licence needs a visible link, and its OEM licence (US$ 2,990) covers developer tools.
+* **Annotation.** An in-house canvas with pen, box, arrow, text, blur and undo, flattened into the PNG. marker.js is not used: its free licence needs a visible link, and its OEM licence (US$ 2,990) covers developer tools.
 * **Console.** `console.error`, `window.onerror` and `unhandledrejection` feed a ring buffer of the last 50 entries from the last 10 minutes: message, source file, line and time. Arguments that are objects are summarised by type, not serialised.
 * **Requests.** Unfold's own `fetch` wrapper keeps the last 50 requests, failed or not (20 failed ones until 2026-10-13): method, path without query string, status, duration and time. No headers and no bodies.
 * **Context.** Route, Work Item, Shift and Run ids on screen, Unfold and Ploeg versions, browser, viewport and locale.

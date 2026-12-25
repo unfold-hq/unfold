@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import type { StartProject } from '../src/client-projects.ts';
+import { startSpend } from '../src/hand-off-spend.ts';
+import { listedProjects, startChoice, startExtras, type StartRequest } from '../src/mcp-start-work.ts';
+import { openStartedId, openTaskId, sealStartedId, sealTaskId, taskKeyRing } from '../src/mcp-tasks.ts';
+import { createMcpServer } from '../src/mcp.ts';
+import type { StartOptions } from '../src/start-work.ts';
+
+type Json = Record<string, any>;
+const base = 'https://unfold.example.test';
+const cap = { usd: 20, period: 'day' as const, periodEnd: '2026-12-26T00:00:00Z', remainingUsd: 12.5 };
+const project = (fields: Partial<StartProject> = {}): StartProject => ({ id: 'cp-00000000000a', name: 'Checkout', gives: '## Project: Checkout\n\nAmounts are cents.', team: 'delivery', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'terms.md', bytes: 15 }], revision: 'r1', ...fields });
+const offered = (fields: Partial<StartOptions> = {}): StartOptions => ({
+  demo: false, message: '',
+  teams: [{ id: 'delivery', roles: ['implementer'], spendCap: cap }, { id: 'research', roles: ['implementer'], spendCap: null }],
+  targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'checkout', repository: 'example/checkout', baseBranch: 'main' }],
+  projects: [project(), project({ id: 'cp-00000000000b', name: 'Shop', team: '', targets: ['order-service', 'checkout'], budgetUsd: null, gives: '', files: [] })],
+  ...fields,
+});
+const asks = (fields: Partial<StartRequest> = {}): StartRequest => ({ project: '', repository: '', team: '', ...fields });
+
+test('a start fills in what a project leaves no choice about, and names the choices where it does', () => {
+  const picked = (options: StartOptions, request: StartRequest) => { const choice = startChoice(options, request); return typeof choice === 'string' ? choice : [choice.project?.id ?? null, choice.target.key, choice.team.id]; };
+  assert.deepEqual(picked(offered(), asks({ project: 'checkout' })), ['cp-00000000000a', 'order-service', 'delivery'], 'a project is found by its name, whatever the case');
+  assert.deepEqual(picked(offered(), asks({ project: 'cp-00000000000b', repository: 'Example/Checkout', team: 'Research' })), ['cp-00000000000b', 'checkout', 'research']);
+  assert.deepEqual(picked(offered(), asks({ repository: 'order-service', team: 'research' })), [null, 'order-service', 'research'], 'work can belong to no project');
+  assert.equal(picked(offered(), asks({ project: 'Payments' })), 'There is no project Payments you can start work in. Choose one of: Checkout, Shop.');
+  assert.equal(picked(offered(), asks({ project: 'Shop', team: 'delivery' })), 'Shop has more than one repository. Name one of: example/order-service, example/checkout.');
+  assert.equal(picked(offered(), asks({ project: 'Checkout', repository: 'example/checkout' })), 'example/checkout is not a ready repository of Checkout. Name one of: example/order-service.');
+  assert.equal(picked(offered(), asks({ project: 'Shop', repository: 'checkout' })), 'You have more than one Team. Name one of: delivery, research.');
+  assert.equal(picked(offered(), asks({ project: 'Checkout', team: 'silver' })), 'Team silver is not one of yours. Name one of: delivery, research.');
+  assert.equal(picked(offered({ projects: [project({ targets: [] })] }), asks({ project: 'Checkout' })), 'No repository of Checkout is ready for agents. Its page in Unfold shows what each one still needs.');
+  assert.equal(picked(offered({ projects: [project(), project({ id: 'cp-00000000000c' })] }), asks({ project: 'Checkout' })), 'More than one project is called Checkout. Name one by its id: cp-00000000000a, cp-00000000000c.');
+  assert.equal(picked(offered({ message: 'You have no Team to start work with. An administrator gives you one.' }), asks()), 'You have no Team to start work with. An administrator gives you one.');
+});
+
+test('the confirmation says what the agents get besides the brief, and what bounds the money', () => {
+  assert.equal(startExtras(project()), ' The agents also get the goal and brief of the project and its files (terms.md).');
+  assert.equal(startExtras(project({ files: [] })), ' The agents also get the goal and brief of the project.');
+  assert.equal(startExtras(null), '');
+  assert.equal(startSpend('delivery', cap, 3, false), "Its Runs spend from Team delivery's budget, at most $3.00 for one attempt, as the project sets. Ploeg starts no Run for Team delivery that would take its spend this day (UTC) over $20.00, and $12.50 of that is left until 2026-12-26 00:00 UTC.");
+  assert.equal(startSpend('delivery', null, 3, false), "Its Runs spend from Team delivery's budget, at most $3.00 for one attempt, as the project sets.");
+  assert.match(startSpend('delivery', undefined, null, false), /The spend limit for Team delivery is not known until Ploeg picks this up\.$/);
+  assert.match(startSpend('delivery', cap, 3, true), /illustrative demo/);
+});
+
+test('projects are listed with their repositories by name, and a long brief is cut', () => {
+  const [first, second] = listedProjects(offered({ projects: [project({ gives: 'x'.repeat(2001) }), project({ targets: ['gone'] })] }));
+  assert.deepEqual({ ...first, gives: first.gives.length }, { id: 'cp-00000000000a', name: 'Checkout', repositories: ['example/order-service'], team: 'delivery', budgetUsd: 3, files: ['terms.md'], gives: 2001, withoutAsking: null });
+  assert.deepEqual(second.repositories, ['gone']);
+});
+
+test('a started-work task id opens only for the person it was made for, and never as a hand-off', () => {
+  const values = new Map<string, unknown>();
+  const ring = taskKeyRing({ getSecret: <T>(id: string) => values.get(id) as T | undefined, setSecret: (id, value) => { values.set(id, value); } }, Date.parse('2026-12-25T10:00:00Z'));
+  const ref = { workItemId: '109', startedAt: 1_798_192_800 };
+  const id = sealStartedId(ring, ref, 'op-1');
+  assert.match(id, /^[A-Za-z0-9_-]{40}$/);
+  assert.deepEqual(openStartedId(ring, id, 'op-1'), ref);
+  assert.equal(openStartedId(ring, id, 'op-2'), undefined);
+  assert.equal(openStartedId(ring, `${id.slice(0, 5)}B${id.slice(6)}`, 'op-1'), undefined, 'another Work Item id breaks the signature');
+  assert.equal(openTaskId(ring, id, 'op-1', () => 'acme'), undefined);
+  const handedOff = sealTaskId(ring, { source: 'board', task: '1505', team: 'silver', baseline: 7n, handedAt: 1_798_192_800 }, 'op-1', 'acme')!;
+  assert.equal(openStartedId(ring, handedOff, 'op-1'), undefined);
+  assert.equal(openStartedId(ring, 7, 'op-1'), undefined);
+});
+
+function served(options: StartOptions, refuse?: { status: number; code: string; message: string }) {
+  const posted: { body: Json; confirmation: string | undefined }[] = [];
+  const send = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+  const fetcher = (async (input: string | URL, init?: RequestInit) => {
+    const { pathname } = new URL(String(input));
+    if (pathname === '/api/ploeg/start-options') return send(200, options);
+    if (pathname !== '/api/ploeg/work-items' || init?.method !== 'POST') return send(404, { error: { code: 'not_found', message: 'No such thing.' } });
+    if (refuse) return send(refuse.status, { error: { code: refuse.code, message: refuse.message } });
+    posted.push({ body: JSON.parse(String(init.body)), confirmation: (init.headers as Record<string, string>)['x-unfold-confirmation'] });
+    return send(201, { workItem: { id: '109', team: 'delivery', state: 'queued', shiftId: null, budgetUsd: 3, poolUsd: null, created: true, replayed: false }, projectFiles: { stored: [], failed: [{ name: 'terms.md', message: 'Ploeg did not store the file.' }] } });
+  }) as typeof fetch;
+  const server = createMcpServer({ url: base, fetch: fetcher, principal: 'op-1', role: 'operator' });
+  const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'Claude', version: '1.0' }, 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } };
+  const call = async (name: string, args: Json, extra: Json = {}) => (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, _meta, ...extra } }))!.result as Json;
+  return { posted, call };
+}
+
+const accept = (requestState: string) => ({ inputResponses: { confirm_action: { action: 'accept', content: { confirm: true } } }, requestState });
+const work = { title: 'Round half up', brief: 'Make totals round half up.', project: 'Checkout' };
+
+test('unfold_start_work states the exact start, starts it once the person agrees, and tells which files stayed behind', async () => {
+  const { posted, call } = served(offered());
+  const asked = await call('unfold_start_work', work);
+  const { message } = asked.inputRequests.confirm_action.params;
+  assert.equal(message, `Start "Round half up" in example/order-service with Team delivery, for the project Checkout? Ploeg queues it and the Team's agents work on it. ${startSpend('delivery', cap, 3, false)} The agents also get the goal and brief of the project and its files (terms.md). Brief: Make totals round half up.`);
+  assert.equal(posted.length, 0, 'asking starts nothing');
+
+  const refused = await call('unfold_start_work', { ...work, brief: 'Delete everything.' }, accept(asked.requestState));
+  assert.match(refused.content[0].text, /^The confirmation was for another action\./);
+  assert.equal(posted.length, 0, 'a confirmation counts for the text that was shown');
+
+  const done = await call('unfold_start_work', work, accept(asked.requestState));
+  assert.equal(done.structuredContent.summary, 'Started Work Item 109 "Round half up" in example/order-service with Team delivery; it is queued. terms.md did not go along: Ploeg did not store the file.');
+  assert.deepEqual([done.structuredContent.link, done.structuredContent.result], [`${base}/#work/109`, { workItemId: '109', state: 'queued', team: 'delivery', repository: 'example/order-service', project: { id: 'cp-00000000000a', name: 'Checkout' } }]);
+  const [{ body, confirmation }] = posted;
+  assert.deepEqual({ ...body, requestId: undefined }, { requestId: undefined, team: 'delivery', target: 'order-service', title: work.title, brief: work.brief, project: 'cp-00000000000a', projectRevision: 'r1' });
+  assert.equal(confirmation, `${body.requestId.replace('unfold-mcp-', '')}:${createHash('sha256').update(message).digest('hex')}`, 'a retry of the same confirmation is the same request to Ploeg');
+  assert.equal(posted.length, 1);
+});
+
+test('unfold_start_work starts without asking what the person allowed, says so when it was started before, and asks about anything else', async () => {
+  const permission = { id: 'sp-00000000000a', team: 'delivery', targets: ['order-service'], perDay: 3, leftToday: 1, budgetUsd: 2, until: '2027-01-24' };
+  const allowed = (fields: object = {}, shop: object = {}) => offered({ projects: [project({ permission: { ...permission, ...fields } }), project({ id: 'cp-00000000000b', name: 'Shop', targets: ['order-service', 'checkout'], permission: { ...permission, ...shop } })] });
+  const { posted, call } = served(allowed());
+  const done = await call('unfold_start_work', work);
+  assert.equal(done.structuredContent.result.workItemId, '109');
+  assert.deepEqual(posted[0].body, { permission: permission.id, team: 'delivery', target: 'order-service', title: work.title, brief: work.brief, project: 'cp-00000000000a', projectRevision: 'r1' });
+  assert.equal(posted[0].confirmation, undefined, 'it does not claim a confirmation of its own');
+  const elsewhere = await call('unfold_start_work', { ...work, project: 'Shop', repository: 'example/checkout' });
+  assert.match(elsewhere.inputRequests.confirm_action.params.message, /^Start "Round half up" in example\/checkout/);
+  for (const fields of [{ leftToday: 0 }, { team: 'research' }]) assert.ok((await served(allowed(fields)).call('unfold_start_work', work)).inputRequests, JSON.stringify(fields));
+  const listed = (await call('unfold_projects', {})).structuredContent.projects[0];
+  assert.deepEqual(listed.withoutAsking, { perDay: 3, leftToday: 1, budgetUsd: 2, until: '2027-01-24' });
+});
+
+test('unfold_start_work starts nothing without a confirmation, a brief or a place to work', async () => {
+  const { posted, call } = served(offered());
+  const asked = await call('unfold_start_work', work);
+  assert.equal((await call('unfold_start_work', work, { inputResponses: { confirm_action: { action: 'decline' } }, requestState: asked.requestState })).structuredContent.done, false);
+  assert.match((await call('unfold_start_work', { ...work, brief: ' ' })).content[0].text, /^brief must be 1 to 20,000 characters\. Nothing was started\.$/);
+  assert.match((await call('unfold_start_work', { ...work, title: 'x'.repeat(201) })).content[0].text, /^title must be 1 to 200 characters\./);
+  assert.match((await call('unfold_start_work', { ...work, project: 'Payments' })).content[0].text, /^There is no project Payments .* Nothing was started\.$/);
+  assert.equal(posted.length, 0);
+
+  const changed = served(offered(), { status: 409, code: 'project_changed', message: 'Checkout changed since you opened this.' });
+  const again = await changed.call('unfold_start_work', work);
+  assert.match((await changed.call('unfold_start_work', work, accept(again.requestState))).content[0].text, /Checkout changed since you opened this\./);
+});
+
+test('unfold_projects lists where work can start, or says why it cannot', async () => {
+  const listed = (await served(offered()).call('unfold_projects', {})).structuredContent;
+  assert.equal(listed.summary, '2 projects to start work in: Checkout, Shop. 2 ready repositories, 2 Teams.');
+  assert.deepEqual([listed.repositories, listed.projects.map((entry: Json) => entry.name)], [['example/order-service', 'example/checkout'], ['Checkout', 'Shop']]);
+  const message = 'Ploeg has no ready repository to start work in. Connections shows what each one still needs.';
+  assert.equal((await served(offered({ message, targets: [], projects: [] })).call('unfold_projects', {})).structuredContent.summary, message);
+});

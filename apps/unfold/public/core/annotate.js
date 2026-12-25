@@ -1,8 +1,10 @@
-export const tools = Object.freeze(['box', 'blur', 'arrow', 'text']);
+export const tools = Object.freeze(['pen', 'box', 'arrow', 'text', 'blur']);
 export const markColour = '#e5484d';
 export const privateColour = '#6e56cf';
 export const blurPx = 8;
 const minimumSize = 4;
+const strokeStep = 2;
+const roundIt = 0.35;
 
 /**
  * The rectangle two corner points span, with a positive width and height.
@@ -32,6 +34,56 @@ export function markFrom(tool, from, to, text = '') {
   if (tool === 'arrow') return Math.hypot(to.x - from.x, to.y - from.y) < minimumSize ? null : { kind: 'arrow', x1: from.x, y1: from.y, x2: to.x, y2: to.y };
   const rect = spanned(from, to);
   return rect.w < minimumSize || rect.h < minimumSize ? null : { kind: tool, ...rect };
+}
+
+/**
+ * Turns one freehand stroke into a mark, or null when it never left its starting point. Points closer together than a
+ * couple of pixels are left out, so a slow hand does not store thousands of them.
+ * @param {{ x: number, y: number }[]} points
+ * @param {number} [least] how far a stroke must reach to count as one and not as a click
+ */
+export function strokeFrom(points, least = minimumSize) {
+  const kept = [];
+  for (const { x, y } of points) {
+    const last = kept.at(-1);
+    if (!last || Math.hypot(x - last.x, y - last.y) >= strokeStep) kept.push({ x, y });
+  }
+  const { w, h } = strokeBounds(kept);
+  return Math.max(w, h) < least ? null : { kind: 'pen', points: kept };
+}
+
+/** The rectangle around every point of a stroke. */
+export function strokeBounds(points) {
+  if (!points.length) return { x: 0, y: 0, w: 0, h: 0 };
+  const xs = points.map(point => point.x);
+  const ys = points.map(point => point.y);
+  return spanned({ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) });
+}
+
+/**
+ * What a drawn region is about: the target it was drawn round, or else the smallest target it was drawn inside, with
+ * `inside` set. An empty spot where something is missing so still names the part of the page it is in.
+ * @template {{ x: number, y: number, w: number, h: number }} T
+ * @param {T[]} targets
+ * @param {{ x: number, y: number, w: number, h: number }} region
+ * @param {(target: T) => T | undefined} [lift]
+ * @returns {{ target: T, inside: boolean } | null}
+ */
+export function targetOf(targets, region, lift = () => undefined) {
+  let round = null;
+  let holder = null;
+  for (const target of targets) {
+    const width = Math.min(target.x + target.w, region.x + region.w) - Math.max(target.x, region.x);
+    const height = Math.min(target.y + target.h, region.y + region.h) - Math.max(target.y, region.y);
+    if (width <= 0 || height <= 0) continue;
+    const shared = width * height;
+    const match = shared / (target.w * target.h + region.w * region.h - shared);
+    if (match >= roundIt && (!round || match > round.match)) round = { target, match };
+    const holds = target.x <= region.x && target.y <= region.y && target.x + target.w >= region.x + region.w && target.y + target.h >= region.y + region.h;
+    if (holds && (!holder || target.w * target.h < holder.w * holder.h)) holder = target;
+  }
+  if (round) return { target: lift(round.target) ?? round.target, inside: false };
+  return holder ? { target: holder, inside: true } : null;
 }
 
 /**
@@ -91,6 +143,7 @@ export function createAnnotation(base, { hidden = [] } = {}) {
     context.lineCap = 'round';
     context.lineJoin = 'round';
     for (const mark of all) {
+      if (mark.kind === 'pen') paintStroke(context, mark.points, 4 * scale);
       if (mark.kind === 'box') context.strokeRect(mark.x, mark.y, mark.w, mark.h);
       if (mark.kind === 'arrow') {
         context.beginPath();
@@ -113,6 +166,19 @@ export function createAnnotation(base, { hidden = [] } = {}) {
     }
     context.restore();
     if (guides) paintGuides(context, scale, extra?.kind === 'hover' ? extra : null);
+  }
+  function paintStroke(context, points, width) {
+    context.save();
+    context.lineWidth = width;
+    context.beginPath();
+    context.moveTo(points[0].x, points[0].y);
+    for (let index = 1; index < points.length - 1; index++) {
+      const [at, next] = [points[index], points[index + 1]];
+      context.quadraticCurveTo(at.x, at.y, (at.x + next.x) / 2, (at.y + next.y) / 2);
+    }
+    context.lineTo(points.at(-1).x, points.at(-1).y);
+    context.stroke();
+    context.restore();
   }
   function paintGuides(context, scale, hover) {
     context.save();

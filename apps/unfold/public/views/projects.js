@@ -7,6 +7,7 @@ import { projectBody, projectDetail, projectFailure, projectFileError, projectFo
 import { shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork } from './start-work.js';
+import { endStartPermission, openStartPermission, readStartPermission, saveStartPermission } from './start-permission.js';
 import { confirmAction, fieldError } from './dialogs.js';
 
 const linksPace = 20000;
@@ -94,7 +95,7 @@ async function step(busy, rest, request, done) {
   focus('project-next-title');
 }
 
-const writeGuide = control => step('guide', '/guide', { method: 'POST', body: JSON.stringify({ repository: control.dataset.repository, usd: Number(control.dataset.usd), period: control.dataset.period }) });
+const writeGuide = control => step('guide', '/guide', { method: 'POST', body: JSON.stringify({ repository: control.dataset.repository, usd: Number(control.dataset.usd), period: control.dataset.period, guideUsd: Number(control.dataset.guideUsd) }) });
 const linkLists = () => step('lists', '/lists', { method: 'POST', body: '{}' }, 'Agents now take their tasks from the List.');
 
 function removeRepository({ dataset: { key, name } }) {
@@ -204,6 +205,16 @@ function removeFile(element) {
 }
 
 const fields = '[data-form="project"] :is(input, textarea, select)';
+const limits = '[data-form="start-permission"] input';
+
+function showPermissions(id, permissions) {
+  if (!visible(id) || !view.detail) return;
+  view.detail = { ...view.detail, permissions };
+  renderProjects();
+}
+
+const editPermission = () => { const { project, permissions } = view.detail; return openStartPermission(project, permissions, left => showPermissions(project.id, left)); };
+const endPermission = ({ dataset }) => { const { project } = view.detail; endStartPermission(project, dataset, left => showPermissions(project.id, left)); };
 
 live.register('projects', { interval: linksPace, refresh: refreshDetail });
 
@@ -228,8 +239,10 @@ export default {
     'project-repository-remove': removeRepository,
     'project-list-remove': removeList,
     'projects-reload': loadList,
+    'start-permission-edit': editPermission,
+    'start-permission-end': endPermission,
   },
-  inputs: { [fields]: keepDraft },
-  changes: { [fields]: keepDraft, '#project-file': addFiles },
-  forms: { project: saveProject },
+  inputs: { [fields]: keepDraft, [limits]: readStartPermission },
+  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-file': addFiles },
+  forms: { project: saveProject, 'start-permission': saveStartPermission },
 };

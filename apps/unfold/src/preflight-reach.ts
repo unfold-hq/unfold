@@ -25,7 +25,8 @@ export type ReachValues = {
 /** Reads one credential for one request. `undefined` when the Secret or its key is missing, which the check of the Secrets reports. */
 export type ReadCredential = (credential: Credential) => Promise<string | undefined>;
 
-type Answer = { status: number; text: string } | { failure: string };
+type Refusal = { failure: string; fix: string };
+type Answer = { status: number; text: string } | Refusal;
 
 const timeoutMs = 5_000;
 const largestAnswer = 2 * 1024 * 1024;
@@ -43,14 +44,17 @@ const gatewayValue = 'ploeg.executor.litellm.adminUrl';
 const inferenceValue = 'config.litellm.baseUrl';
 const repositoryValue = ({ id }: { id: string }) => `config.repositories[${printable(id)}]`;
 const openRoute = 'Correct the address, or let pods in this namespace reach it.';
+const trustedCertificate = 'Give it a certificate from a public authority, or run images of Unfold, Ploeg and Ploeg\'s workers that trust yours.';
 
-function reason(error: any, host: string): string {
+function refusal(error: any, host: string, route = openRoute): Refusal {
   const code = String(error?.cause?.code ?? error?.code ?? error?.name ?? '');
-  if (/ENOTFOUND|EAI_AGAIN/.test(code)) return `${host} has no address in this cluster's DNS`;
-  if (code === 'ECONNREFUSED') return `${host} refuses the connection`;
-  if (/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS|SSL/.test(code)) return `${host} shows a certificate this image does not trust (${printable(code)})`;
-  if (/Timeout|TIMEOUT/.test(code)) return `${host} did not answer within ${timeoutMs / 1000} seconds, which a firewall or NetworkPolicy can cause`;
-  return `${host} did not answer (${printable(code) || 'unknown error'})`;
+  if (/ENOTFOUND|EAI_AGAIN/.test(code)) return { failure: `${host} has no address in this cluster's DNS`, fix: 'Correct the address, or add the name to the DNS this cluster asks.' };
+  if (code === 'ECONNREFUSED') return { failure: `${host} refuses the connection`, fix: route };
+  if (code === 'CERT_HAS_EXPIRED') return { failure: `The certificate of ${host} has expired`, fix: 'Renew the certificate.' };
+  if (code === 'ERR_TLS_CERT_ALTNAME_INVALID') return { failure: `The certificate of ${host} is for another name`, fix: 'Correct the address, or give it a certificate for this name.' };
+  if (/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS|SSL/.test(code)) return { failure: `${host} shows a certificate this image does not trust (${printable(code)})`, fix: trustedCertificate };
+  if (/Timeout|TIMEOUT/.test(code)) return { failure: `${host} did not answer within ${timeoutMs / 1000} seconds, which a firewall or NetworkPolicy can cause`, fix: route };
+  return { failure: `${host} did not answer (${printable(code) || 'unknown error'})`, fix: route };
 }
 
 async function get(url: string, headers: Record<string, string> = {}): Promise<Answer> {
@@ -64,7 +68,7 @@ async function get(url: string, headers: Record<string, string> = {}): Promise<A
       chunks.push(chunk);
     }
     return { status: response.status, text: Buffer.concat(chunks).toString('utf8') };
-  } catch (error) { return { failure: reason(error, new URL(url).host) }; }
+  } catch (error) { return refusal(error, new URL(url).host); }
 }
 
 const olderThan = (version: string, floor: number[]) => {
@@ -76,7 +80,7 @@ const olderThan = (version: string, floor: number[]) => {
 async function modelGateway(values: ReachValues, { url, key }: NonNullable<ReachValues['gateway']>, read: ReadCredential): Promise<Finding[]> {
   const subject = gatewayValue;
   const readiness = await get(underAddress(url, '/health/readiness'));
-  if ('failure' in readiness) return [fail(subject, `${readiness.failure}.`, openRoute)];
+  if ('failure' in readiness) return [fail(subject, `${readiness.failure}.`, readiness.fix)];
   const state = parsed(readiness.text);
   if (typeof state?.db !== 'string') return [fail(subject, `${shown(url)} answers HTTP ${readiness.status} to /health/readiness, not as a LiteLLM gateway does.`, 'Set it to the root address of LiteLLM, without /v1.')];
   if (state.db !== 'connected') return [fail(subject, `LiteLLM answers, and its database is "${printable(state.db)}". Ploeg creates a key there for every Run.`, 'Give LiteLLM a PostgreSQL database (DATABASE_URL).')];
@@ -106,14 +110,14 @@ function models(values: ReachValues, served: Answer): Finding[] {
 async function inference(url: string): Promise<Finding[]> {
   const subject = inferenceValue;
   const answer = await get(underAddress(url, '/models'));
-  if ('failure' in answer) return [fail(subject, `${answer.failure}.`, openRoute)];
+  if ('failure' in answer) return [fail(subject, `${answer.failure}.`, answer.fix)];
   if ([200, 401, 403].includes(answer.status)) return [pass(subject, `${shown(url)} answers from this namespace. Agent workspaces reach it through workspaceEgress.`)];
   return [fail(subject, `${shown(url)} answers HTTP ${answer.status} to /models.`, 'Set it to the address of the gateway that ends in /v1.')];
 }
 
 async function issuer({ value, url }: ReachValues['issuers'][number]): Promise<Finding> {
   const answer = await get(underAddress(url, '/.well-known/openid-configuration'));
-  if ('failure' in answer) return fail(value, `${answer.failure}.`, openRoute);
+  if ('failure' in answer) return fail(value, `${answer.failure}.`, answer.fix);
   const discovery = answer.status === 200 ? parsed(answer.text) : undefined;
   if (typeof discovery?.issuer !== 'string') return fail(value, `${shown(url)} answers HTTP ${answer.status} to /.well-known/openid-configuration, without an issuer.`, 'Copy the issuer from the provider\'s OpenID configuration.');
   if (discovery.issuer.replace(/\/$/, '') !== url.replace(/\/$/, '')) return fail(value, `The provider calls itself ${printable(discovery.issuer)}.`, `Set ${value}: ${printable(discovery.issuer)}`);
@@ -126,14 +130,15 @@ async function forge({ value, kind, url, token }: Forge, read: ReadCredential): 
   if (!adapter) return fail(value, `Unfold knows no forge called ${printable(kind)}.`, `Use one of ${deliveryPublishers().map(known => known.kind).join(', ')}.`);
   const request = adapter.accountRequest(url, credential ?? '');
   const answer = await get(request.url, credential ? request.headers : {});
-  if ('failure' in answer) return fail(value, `${answer.failure}.`, openRoute);
+  if ('failure' in answer) return fail(value, `${answer.failure}.`, answer.fix);
   if (!credential) return answer.status < 500 ? pass(value, `${shown(url)} answers.`) : fail(value, `${shown(url)} answers HTTP ${answer.status}.`, openRoute);
   if (answer.status === 200 || answer.status === 403) return pass(value, `${shown(url)} answers and knows the token in Secret ${token!.name}.`);
   if (answer.status === 401) return fail(value, `${shown(url)} refuses the token in Secret ${token!.name}.`, `Put a valid token in key ${token!.key} of that Secret.`);
   return fail(value, `${shown(url)} answers HTTP ${answer.status} to ${new URL(request.url).pathname}, not as ${adapter.label} does.`, `Set ${value} to the root address of the forge.`);
 }
 
-function fetchedFrom(url: string, rewrites: ReachValues['gitRewrites']): string {
+/** Where git clones `url` from, after the longest rewrite that fits. */
+export function fetchedFrom(url: string, rewrites: ReachValues['gitRewrites']): string {
   const longest = rewrites.filter(({ insteadOf }) => url.startsWith(insteadOf)).sort((one, other) => other.insteadOf.length - one.insteadOf.length)[0];
   return longest ? `${longest.url}${url.slice(longest.insteadOf.length)}` : url;
 }
@@ -144,7 +149,7 @@ async function repository({ id, url, baseBranch }: ReachValues['repositories'][n
   const secret = values.repositoryCredential;
   const [username, password] = secret ? await Promise.all(['username', 'password'].map(key => read({ ...secret, key }))) : [];
   const answer = await get(underAddress(source, '/info/refs?service=git-upload-pack'), username && password ? { authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}` } : {});
-  if ('failure' in answer) return fail(subject, `${answer.failure}.`, openRoute);
+  if ('failure' in answer) return fail(subject, `${answer.failure}.`, answer.fix);
   const account = username && password ? `the account in Secret ${secret!.name}` : 'an anonymous reader';
   if (answer.status !== 200 || !answer.text.includes('service=git-upload-pack')) return fail(subject, `${shown(source)} answers HTTP ${answer.status} to ${account}, so git cannot clone it.`, 'Correct the URL, or give an account that may read this repository in workspaceGitSecretName.');
   if (!answer.text.includes(` refs/heads/${baseBranch}\n`)) return fail(subject, `${shown(source)} can be read and has no branch ${printable(baseBranch)}.`, 'Set baseBranch to the branch work starts from. An empty repository needs a first commit.');
@@ -169,20 +174,28 @@ function scaler({ host, port, dbName }: NonNullable<ReachValues['scaler']>, addr
   return pass('ploeg.executor.scaler', 'KEDA counts the waiting Runs in the database Ploeg uses. Its password is not tried.');
 }
 
+/** The connection URI Ploeg gets. `undefined` without a Secret, `null` when its value is no PostgreSQL URI. */
+export async function databaseAddress(values: Pick<ReachValues, 'database'>, read: ReadCredential): Promise<URL | null | undefined> {
+  const credential = (values.database && await read(values.database))?.trim();
+  if (!credential) return undefined;
+  const address = URL.canParse(credential) ? new URL(credential) : undefined;
+  return address?.hostname && /^postgres(ql)?:$/.test(address.protocol) ? address : null;
+}
+
 async function database(values: ReachValues, read: ReadCredential): Promise<Finding[]> {
-  const credential = values.database && await read(values.database);
-  if (!credential) return [];
+  const address = await databaseAddress(values, read);
+  if (address === undefined) return [];
   const subject = 'ploeg.database.existingSecret';
-  const address = URL.canParse(credential.trim()) ? new URL(credential.trim()) : undefined;
-  if (!address || !/^postgres(ql)?:$/.test(address.protocol) || !address.hostname) return [fail(subject, `Key ${values.database!.key} of Secret ${values.database!.name} is not a postgresql:// connection URI.`, 'Store the URI as postgresql://user:password@host:5432/database.')];
+  if (!address) return [fail(subject, `Key ${values.database!.key} of Secret ${values.database!.name} is not a postgresql:// connection URI.`, 'Store the URI as postgresql://user:password@host:5432/database.')];
   const port = Number(address.port || 5432);
   const host = printable(`${address.hostname}:${port}`);
-  const failure = await new Promise<string | undefined>(done => {
+  const route = 'Correct the host in the connection URI, or let pods in this namespace reach PostgreSQL.';
+  const refused = await new Promise<Refusal | undefined>(done => {
     const socket = connect({ host: address.hostname.replace(/^\[|\]$/g, ''), port, timeout: timeoutMs });
-    const settle = (outcome?: string) => { socket.destroy(); done(outcome); };
-    socket.once('connect', () => settle()).once('timeout', () => settle(reason({ code: 'TIMEOUT' }, host))).once('error', error => settle(reason(error, host)));
+    const settle = (outcome?: Refusal) => { socket.destroy(); done(outcome); };
+    socket.once('connect', () => settle()).once('timeout', () => settle(refusal({ code: 'TIMEOUT' }, host, route))).once('error', error => settle(refusal(error, host, route)));
   });
-  const connection = failure ? fail(subject, `${failure}.`, 'Correct the host in the connection URI, or let pods in this namespace reach PostgreSQL.') : pass(subject, `PostgreSQL at ${host} takes connections. Its password is not tried.`);
+  const connection = refused ? fail(subject, `${refused.failure}.`, refused.fix) : pass(subject, `PostgreSQL at ${host} takes connections. Its password is not tried.`);
   return values.scaler ? [connection, scaler(values.scaler, address)] : [connection];
 }
 

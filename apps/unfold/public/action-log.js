@@ -18,6 +18,8 @@ const phrases = [
   ['DELETE', `client-projects/${id}`, 'removed a project'],
   ['POST', `client-projects/${id}/files`, 'added a file to a project'],
   ['DELETE', `client-projects/${id}/files/${id}`, 'took a file off a project'],
+  ['POST', `client-projects/${id}/start-permissions`, 'let AI clients start work in a project'],
+  ['DELETE', `client-projects/${id}/start-permissions/${id}`, 'stopped AI clients from starting work in a project'],
   ['POST', `ploeg/work-items/${id}/approve`, 'approved'],
   ['POST', `ploeg/work-items/${id}/reject`, 'rejected'],
   ['POST', `ploeg/work-items/${id}/cancel`, 'stopped'],
