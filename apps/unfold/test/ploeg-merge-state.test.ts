@@ -47,6 +47,13 @@ test('the Now projection carries a Work Item’s pull request merge state from t
   assert(!paths.some(path => /\/work-items\/105(\?|$)/.test(path)), `no detail read for item 105: ${paths.join(' ')}`);
 });
 
+test('a draft pull request is passed on as one, and a ready one says nothing about it', async t => {
+  const { client } = await ploegWith(t, { 105: { ...conflicted, mergeState: 'clean', draft: true } });
+  assert.equal((await client.now(admin)).waiting.find(entry => entry.id === '105')?.pullRequest?.draft, true);
+  const { client: ready } = await ploegWith(t, { 105: { ...conflicted, mergeState: 'clean', draft: false } });
+  assert(!('draft' in ((await ready.now(admin)).waiting.find(entry => entry.id === '105')?.pullRequest ?? {})));
+});
+
 test('the Now projection carries the CI on a review row’s pull request head from its delivery facts, one read per row and no detail read', async t => {
   const { client, paths } = await ploegWith(t, { 105: conflicted });
   const facts: string[] = [];
