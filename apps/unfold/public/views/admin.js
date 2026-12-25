@@ -169,7 +169,7 @@ function exportBody() {
 
 function render() {
   const content = isAdmin()
-    ? `${card('admin-jobs', 'Background work', 'What Unfold is sending in the background, and what failed.', jobsBody(), button({ label: 'Refresh', icon: 'refresh', size: 'sm', action: 'admin-jobs-refresh' }))}${card('admin-audit', 'Audit trail check', 'Whether any audit record was changed, removed or added out of order since it was written.', auditBody())}${card('admin-export', 'Export all data', 'Everything Unfold holds for one Tenant, to move to another workbench or keep as an archive.', exportBody())}`
+    ? `${card('admin-jobs', 'Background work', 'What Unfold is sending in the background, and what failed.', jobsBody(), button({ label: 'Refresh', icon: 'refresh', size: 'sm', action: 'admin-jobs-refresh' }))}${card('admin-audit', 'Audit trail check', 'Whether any audit record was changed, removed or added out of order since it was written. Unfold checks this every day too and sends a notice when it fails.', auditBody())}${card('admin-export', 'Export all data', 'Everything Unfold holds for one Tenant, to move to another workbench or keep as an archive.', exportBody())}`
     : callout({ tone: 'neutral', title: 'Administrators only', body: '<p>An administrator of this workbench reads its background work, checks its audit trail and exports its data here.</p>' });
   renderHtml(shell(`<div class="settings-page">${content}</div>`, { title: 'Administration', subtitle: 'Background work, the audit trail check and a full data export.' }));
 }

@@ -1,4 +1,5 @@
 import { brokenConnectionWords } from '../../public/core/connection-words.js';
+import type { AuditChange } from '../audit/service.ts';
 import type { ConnectedTool } from '../connected-tools.ts';
 import { plainRedactedText } from '../redaction.ts';
 import type { StatusReport } from '../status.ts';
@@ -67,12 +68,17 @@ function toolProblem(tool: ConnectedTool): PlatformProblem | null {
   return { id: `tool:${tool.kind}`, title, body: line(`${consequence} Reconnect it on its page.`), route: (tool.href ?? '#settings/connections').slice(1), again: `${tool.name} is connected again` };
 }
 
+function auditProblem(change: AuditChange): PlatformProblem {
+  const what = change.gone ? `Record ${change.record} and maybe more are gone.` : change.bySignedCopy ? `Record ${change.record} does not match its signed copy.` : `Record ${change.record} is not what Unfold wrote.`;
+  return { id: `audit:${change.tenant}`, title: 'Somebody changed the audit trail', body: line(`${what} Keep the database as it is and compare it with your backups.`), route: 'settings/admin', again: 'The audit trail checks out again' };
+}
+
 /**
- * Reads a Status report and the connected tools as one list of problems. Teams are left out while the gateway is down,
+ * Reads a Status report, the connected tools and the last check of the audit trail as one list of problems. Teams are left out while the gateway is down,
  * because every one of them fails on it, and unknown while Ploeg does not answer. `gateway` is false for an
  * installation without a model gateway in Unfold's configuration, which is a choice and not an outage.
  */
-export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | 'reading'>, tools: ConnectedTool[] | null, options: { gateway: boolean }): PlatformReading {
+export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | 'reading'>, tools: ConnectedTool[] | null, options: { gateway: boolean; audit?: AuditChange[] | null }): PlatformReading {
   const checks = report.checks.filter(check => check.id !== 'gateway' || options.gateway);
   const gatewayDown = checks.some(check => check.id === 'gateway' && check.state === 'down');
   const teams = gatewayDown ? null : report.tickets?.teams ?? null;
@@ -81,6 +87,7 @@ export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | '
     ...(teams ?? []).map(teamProblem),
     readingProblem(report.reading),
     ...(tools ?? []).map(toolProblem),
+    ...(options.audit ?? []).map(auditProblem),
   ].filter(problem => problem !== null);
   const verdict = (id: string): PlatformVerdict => {
     const [kind, name] = id.includes(':') ? [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)] : [id, ''];
@@ -94,6 +101,7 @@ export function readPlatform(report: Pick<StatusReport, 'checks' | 'tickets' | '
       const state = tools?.find(tool => tool.kind === name)?.state;
       return state === 'works' ? 'works' : state === 'absent' ? 'over' : 'unknown';
     }
+    if (kind === 'audit') return options.audit ? 'works' : 'unknown';
     if (kind === 'reading') return report.reading?.state === 'ok' ? 'works' : 'unknown';
     const state = checks.find(check => check.id === kind)?.state;
     return state === 'ok' ? 'works' : state === 'degraded' ? 'unknown' : 'over';
