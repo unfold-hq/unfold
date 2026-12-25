@@ -111,7 +111,7 @@ test('a handed-off Work Item notifies its person once per transition, with only 
   await f.notify.tick();
   assert.equal(f.sent.length, 1);
   const notice = f.sent[0].notice;
-  assert.deepEqual(Object.keys(notice).sort(), ['click', 'message', 'priority', 'tags', 'title', 'topic']);
+  assert.deepEqual(Object.keys(notice).sort(), ['click', 'message', 'priority', 'sequence_id', 'tags', 'title', 'topic']);
   assert.equal(notice.title, 'Work you handed off asks you a question');
   assert.equal(notice.click, 'https://unfold.example.org/#work/7');
   assert.match(String(notice.message), /^#7 Fix login <script>alert\(1\)<\/script> token=\[redacted\] x+… · Vikunja DEMO-7$/, 'the clipped title, then the tracker task it came from');

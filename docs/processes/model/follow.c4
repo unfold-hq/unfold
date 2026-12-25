@@ -71,6 +71,16 @@ model {
           changes-with 'mcp.events'
         }
       }
+
+      take-back = step 'Take it back once handled' {
+        description 'Once nothing in a message waits any more it leaves the phone without a sound, and Slack shows it as dealt with. A browser closes it with the next one. Teams and the iPhone keep it.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/notify/service.ts#collectOver'
+          test 'unfold:apps/unfold/test/notifications.test.ts#"a notice leaves the phone once a colleague dealt with it, and the others stay"'
+          behind 'notifications.push'
+        }
+      }
     }
 
     question = part 'Ask how something works or stands' {
@@ -201,6 +211,8 @@ model {
   follow.notice.follow-events -[uses]-> product.ploeg
   product.unfold -[does]-> follow.notice.send-notice
   follow.notice.send-notice -[uses]-> notifier
+  product.unfold -[does]-> follow.notice.take-back
+  follow.notice.take-back -[uses]-> notifier
   developer -[does]-> follow.question.look-up
   follow.question.look-up -[uses]-> product.unfold
   developer -[does]-> follow.question.ask
@@ -248,6 +260,9 @@ views {
     }
     product.unfold -> notifier 'Send it once' {
       notes '[[follow.notice.send-notice]]'
+    }
+    product.unfold -> notifier 'Take it back once handled' {
+      notes '[[follow.notice.take-back]]'
     }
   }
 

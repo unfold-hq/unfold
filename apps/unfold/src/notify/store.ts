@@ -31,7 +31,18 @@ export type PlatformIncident = { id: string; problem: PlatformProblem; seenAt: s
 /** How many people got a notice, for how many more it still waits, for quiet hours or a retry, and how many it never reached. */
 export type Told = { now: number; later: number; missed: number };
 
+/**
+ * A notice as one target shows it now: `receipt` is how its channel finds it again, `noticeIds` the notices in it
+ * that still stand, more than one for a summary, and `overAt` when none did any more. `tries` counts the times the
+ * channel could not be reached to take it back.
+ */
+export type ShownNotice = { id: number; userId: string; channel: string; targetId: string; receipt: string; message: NotificationMessage; noticeIds: number[]; shownAt: string; overAt: string | null; tries: number };
+
 type Row = Record<string, string | number | null>;
+const shownNotice = (row: Row): ShownNotice => ({
+  id: Number(row.id), userId: String(row.user_id), channel: String(row.channel), targetId: String(row.target_id), receipt: String(row.receipt),
+  message: JSON.parse(String(row.message)), noticeIds: JSON.parse(String(row.notice_ids)), shownAt: String(row.shown_at), overAt: row.over_at === null ? null : String(row.over_at), tries: Number(row.tries),
+});
 const entry = (row: Row): OutboxEntry => ({
   id: Number(row.id), userId: String(row.user_id), channel: String(row.channel), targetId: String(row.target_id), dedupeKey: String(row.dedupe_key),
   message: JSON.parse(String(row.message)), state: row.state as OutboxState, attempts: Number(row.attempts), nextAt: String(row.next_at),
@@ -59,6 +70,7 @@ export class NotifyStore {
       CREATE INDEX IF NOT EXISTS notify_outbox_due ON notify_outbox(state, next_at);
       CREATE TABLE IF NOT EXISTS notify_cursors (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS notify_handed_transitions (work_item_id TEXT PRIMARY KEY, kind TEXT NOT NULL, event_id TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS notify_shown (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, channel TEXT NOT NULL, target_id TEXT NOT NULL, receipt TEXT NOT NULL, message TEXT NOT NULL, notice_ids TEXT NOT NULL, shown_at TEXT NOT NULL, over_at TEXT, tries INTEGER NOT NULL DEFAULT 0, UNIQUE (target_id, receipt));
       CREATE TABLE IF NOT EXISTS notify_incidents (id TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at TEXT NOT NULL);
     `);
     const waiting = this.db.prepare("SELECT o.id, o.next_at, o.created_at FROM notify_outbox o LEFT JOIN jobs j ON j.kind=? AND j.key=CAST(o.id AS TEXT) WHERE o.state='pending' AND j.id IS NULL").all(noticeJob) as { id: number; next_at: string; created_at: string }[];
@@ -116,6 +128,7 @@ export class NotifyStore {
   /** Deletes a target and drops the notices still waiting for it. */
   deleteTarget(id: string): boolean {
     this.db.prepare("UPDATE notify_outbox SET state='dropped', last_error='target_removed' WHERE target_id=? AND state='pending'").run(id);
+    this.db.prepare('DELETE FROM notify_shown WHERE target_id=?').run(id);
     return Number(this.db.prepare('DELETE FROM notify_targets WHERE id=?').run(id).changes) === 1;
   }
 
@@ -187,6 +200,25 @@ export class NotifyStore {
     return (this.db.prepare("SELECT channel, target_id FROM notify_outbox WHERE user_id=? AND dedupe_key=? AND state='delivered' ORDER BY id").all(userId, dedupeKey) as Row[]).map(row => ({ channel: String(row.channel), targetId: String(row.target_id) }));
   }
 
+  /** Remembers that a target shows a notice. One with the same receipt took the place of the earlier one there. */
+  show({ userId, channel, targetId, receipt, message, noticeIds }: Pick<ShownNotice, 'userId' | 'channel' | 'targetId' | 'receipt' | 'message' | 'noticeIds'>, at: string): void {
+    this.forgetShown(targetId, [receipt]);
+    this.db.prepare('INSERT INTO notify_shown(user_id,channel,target_id,receipt,message,notice_ids,shown_at) VALUES(?,?,?,?,?,?,?)').run(userId, channel, targetId, receipt, JSON.stringify(message), JSON.stringify(noticeIds), at);
+  }
+  /** Every notice a target shows, the oldest first. */
+  shown(): ShownNotice[] { return (this.db.prepare('SELECT * FROM notify_shown ORDER BY id').all() as Row[]).map(shownNotice); }
+  /** The receipts of the notices one target still shows although they are over, the newest first. */
+  over(targetId: string): string[] { return (this.db.prepare('SELECT receipt FROM notify_shown WHERE target_id=? AND over_at IS NOT NULL ORDER BY id DESC').all(targetId) as Row[]).map(row => String(row.receipt)); }
+  /** Marks what a target shows about a Work Item as over, because a newer notice about it takes its place. */
+  supersede(targetId: string, workItemId: string, at: string): void { this.db.prepare("UPDATE notify_shown SET over_at=COALESCE(over_at,?) WHERE target_id=? AND json_extract(message,'$.runId') IS NULL AND json_extract(message,'$.workItemId')=?").run(at, targetId, workItemId); }
+  /** Keeps the notices of a shown one that still stand. Without any it is over. */
+  stillShown(id: number, noticeIds: readonly number[], at: string): void { this.db.prepare('UPDATE notify_shown SET notice_ids=?, over_at=COALESCE(over_at,?) WHERE id=?').run(JSON.stringify(noticeIds), noticeIds.length ? null : at, id); }
+  /** Counts a time the channel could not be reached to take a notice back. */
+  missedTakeBack(id: number): void { this.db.prepare('UPDATE notify_shown SET tries=tries+1 WHERE id=?').run(id); }
+  forgetShown(targetId: string, receipts: readonly string[]): void {
+    for (const receipt of receipts) this.db.prepare('DELETE FROM notify_shown WHERE target_id=? AND receipt=?').run(targetId, receipt);
+  }
+
   /** Every problem of the platform that lasts or was over only just now, the oldest first. */
   incidents(): PlatformIncident[] {
     return (this.db.prepare('SELECT body FROM notify_incidents ORDER BY rowid').all() as { body: string }[]).map(row => JSON.parse(row.body));
@@ -203,12 +235,13 @@ export class NotifyStore {
   prune(before: string): void {
     this.db.prepare("DELETE FROM notify_outbox WHERE state<>'pending' AND updated_at<?").run(before);
     this.db.prepare('DELETE FROM notify_handed_transitions WHERE updated_at<?').run(before);
+    this.db.prepare('DELETE FROM notify_shown WHERE shown_at<?').run(before);
     this.jobs.prune(Date.parse(before), noticeJob);
   }
   /** Forgets everything about a person: preferences, targets and notices. */
   forget(userId: string): void {
     this.store.transaction(() => {
-      for (const table of ['notify_outbox', 'notify_targets', 'notify_preferences']) this.db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(userId);
+      for (const table of ['notify_outbox', 'notify_shown', 'notify_targets', 'notify_preferences']) this.db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(userId);
     });
   }
 

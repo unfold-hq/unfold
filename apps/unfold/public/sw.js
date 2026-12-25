@@ -9,7 +9,12 @@ function noticeFrom(data) {
   const text = (entry, limit, otherwise) => typeof entry === 'string' && entry.trim() ? entry.slice(0, limit) : otherwise;
   let url = null;
   try { url = typeof value.url === 'string' && new URL(value.url, self.location.origin).origin === self.location.origin ? new URL(value.url, self.location.origin).href : null; } catch { url = null; }
-  return { title: text(value.title, 120, fallback.title), body: text(value.body, 200, fallback.body), url, tag: text(value.tag, 80, fallback.tag) };
+  return { title: text(value.title, 120, fallback.title), body: text(value.body, 200, fallback.body), url, tag: text(value.tag, 80, fallback.tag), over: Array.isArray(value.over) ? value.over.filter(tag => typeof tag === 'string') : [] };
+}
+
+async function closeOver(tags) {
+  if (!tags.length) return;
+  for (const notice of await self.registration.getNotifications()) if (tags.includes(notice.tag)) notice.close();
 }
 
 async function openIn(client, url) {
@@ -48,7 +53,10 @@ self.addEventListener('push', event => {
   let data = null;
   try { data = event.data ? event.data.json() : null; } catch { data = null; }
   const notice = noticeFrom(data);
-  event.waitUntil(self.registration.showNotification(notice.title, { body: notice.body, tag: notice.tag, icon: '/android-chrome-192x192.png', badge: '/favicon-32x32.png', data: { url: notice.url } }));
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(notice.title, { body: notice.body, tag: notice.tag, icon: '/android-chrome-192x192.png', badge: '/favicon-32x32.png', data: { url: notice.url } }),
+    closeOver(notice.over).catch(() => undefined),
+  ]));
 });
 
 self.addEventListener('notificationclick', event => {

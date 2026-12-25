@@ -159,7 +159,17 @@ export class SlackChannel implements NotificationChannel {
   async send(message: NotificationMessage, target: Target): Promise<SendOutcome> {
     if (!this.available()) return { kind: 'failed', reason: 'not_configured' };
     const call = await this.call('chat.postMessage', { channel: String(target.address.channel), text: `${message.title}: ${message.body}`, blocks: this.blocks(message), unfurl_links: false, unfurl_media: false });
-    return slackOutcome(call);
+    const outcome = slackOutcome(call);
+    return outcome.kind === 'delivered' && call.data.channel && call.data.ts ? { ...outcome, receipt: `${call.data.channel} ${call.data.ts}` } : outcome;
+  }
+
+  /** Rewrites the message as dealt with, or as over when it was about a Run that went off course, which makes no sound in Slack, and leaves only the way into Unfold. */
+  async takeBack(receipt: string, message: NotificationMessage): Promise<SendOutcome> {
+    if (!this.available()) return { kind: 'failed', reason: 'not_configured' };
+    const [channel, ts] = receipt.split(' ');
+    const { subject, ...rest } = message;
+    const over: NotificationMessage = { ...rest, trigger: 'needs_you', title: `${message.runId ? 'Over' : 'Dealt with'}: ${message.title}` };
+    return slackOutcome(await this.call('chat.update', { channel, ts, text: `${over.title}: ${over.body}`, blocks: this.blocks(over) }));
   }
 
   private link(userId: string): Link | undefined {

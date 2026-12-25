@@ -19,8 +19,9 @@ import { reaches } from '../src/tenant-scope.ts';
 type Sent = { url: string; headers: Record<string, string>; body: Buffer };
 const recording = (answer: (sent: Sent) => HttpResult = () => ({ status: 201 })) => {
   const sent: Sent[] = [];
-  const transport: Transport = async (url, headers, body) => { const entry = { url: url.href, headers, body }; sent.push(entry); return answer(entry); };
-  return { sent, transport };
+  const cleared: Sent[] = [];
+  const transport: Transport = async (url, headers, body, _publicOnly, method = 'POST') => { const entry = { url: url.href, headers, body }; (method === 'PUT' ? cleared : sent).push(entry); return answer(entry); };
+  return { sent, cleared, transport };
 };
 
 const browser = () => {
@@ -34,10 +35,10 @@ const vapid = generateVapidKeys();
 const env = { UNFOLD_VAPID_PUBLIC_KEY: vapid.publicKey, UNFOLD_VAPID_PRIVATE_KEY: vapid.privateKey, UNFOLD_NTFY_TOKEN: 'tk_test' };
 const settings = notificationSettings({ ntfy: { server: 'https://ntfy.example.org/', tokenEnv: 'UNFOLD_NTFY_TOKEN' }, webPush: { subject: 'mailto:ops@example.org', publicKeyEnv: 'UNFOLD_VAPID_PUBLIC_KEY', privateKeyEnv: 'UNFOLD_VAPID_PRIVATE_KEY' } });
 
-type Fixture = { store: Store; notify: Notifications; sent: Sent[]; events: PloegEvent[]; facts: Record<string, any>; clock: { now: number }; user: (id: string, extra?: Partial<User>) => User };
+type Fixture = { store: Store; notify: Notifications; sent: Sent[]; cleared: Sent[]; restarted: () => Notifications; events: PloegEvent[]; facts: Record<string, any>; clock: { now: number }; user: (id: string, extra?: Partial<User>) => User };
 function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answer?: (sent: Sent) => HttpResult; readable?: (user: User, team: string, target: any) => boolean; readsNoTeam?: (user: User) => boolean; arrived?: (user: User, trigger: string) => void } = {}): Fixture {
   const store = new Store(':memory:');
-  const { sent, transport } = recording(options.answer);
+  const { sent, cleared, transport } = recording(options.answer);
   const events: PloegEvent[] = [];
   const facts: Record<string, any> = {};
   const clock = { now: Date.parse('2026-10-30T12:00:00Z') };
@@ -47,7 +48,7 @@ function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answ
     followEvents: async (after: string) => ({ events: events.filter(entry => BigInt(entry.id) > BigInt(after)), lastCursor: events.at(-1)?.id ?? after, more: false }),
     workItemFacts: async (id: string) => { if (!facts[id]) throw Object.assign(new Error('missing'), { status: 404 }); return facts[id]; },
   };
-  const notify = new Notifications(store, {
+  const start = () => new Notifications(store, {
     settings, demo: options.demo, baseUrl: 'https://unfold.example.org', clock: () => clock.now, ploeg,
     enabled: async user => options.flag ? options.flag(user) : true,
     readsNoTeam: options.readsNoTeam,
@@ -56,10 +57,10 @@ function fixture(options: { demo?: boolean; flag?: (user: User) => boolean; answ
     channels: [new NtfyChannel(notifyStore, settings.ntfy, transport, env), new WebPushChannel(notifyStore, settings.webPush, transport, env, () => clock.now)],
   });
   const user = (id: string, extra: Partial<User> = {}) => { const entry = { id, name: id, role: 'operator' as const, ...extra }; store.addUser({ ...entry, passwordHash: 'unused' }); return entry; };
-  return { store, notify, sent, events, facts, clock, user };
+  return { store, notify: start(), restarted: start, sent, cleared, events, facts, clock, user };
 }
 const body = (value: unknown) => async () => value;
-const readable = (entry: Sent) => { const { topic: _random, ...notice } = JSON.parse(entry.body.toString()); return JSON.stringify(notice); };
+const readable = (entry: Sent) => { const { topic: _topic, sequence_id: _receipt, ...notice } = JSON.parse(entry.body.toString()); return JSON.stringify(notice); };
 const event = (id: string, action: string, workItemId = '7', team = 'bronze', detail: Record<string, unknown> = {}): PloegEvent => ({ id, at: '2026-10-30T12:00:00Z', actor: 'ploeg', action, workItemId, team, detail });
 const facts = (title: string, extra: Record<string, unknown> = {}) => ({ workItem: { title, team: 'bronze', target: null }, shifts: [], ...extra });
 
@@ -114,11 +115,11 @@ test('preferences default to nothing and refuse unknown channels, triggers and t
 });
 
 test('ntfy publishes JSON with the bearer token to a real HTTP server, and the notice holds no reason, price or note', async () => {
-  const received: { path: string; auth: string; json: any }[] = [];
+  const received: { method: string; path: string; auth: string; json: any }[] = [];
   const server = createServer((req: IncomingMessage, res) => {
     let data = '';
     req.on('data', chunk => { data += chunk; });
-    req.on('end', () => { received.push({ path: req.url ?? '', auth: String(req.headers.authorization), json: JSON.parse(data) }); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"id":"x"}'); });
+    req.on('end', () => { received.push({ method: String(req.method), path: req.url ?? '', auth: String(req.headers.authorization), json: data ? JSON.parse(data) : null }); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"id":"x"}'); });
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   try {
@@ -130,15 +131,19 @@ test('ntfy publishes JSON with the bearer token to a real HTTP server, and the n
     channel.enable('ann', '2026-10-30T12:00:00Z');
     const topic = notifyStore.targets('ann', 'ntfy')[0];
     assert.match(String(topic.address.topic), /^unfold-[A-Za-z0-9_-]{22}$/);
-    const outcome = await channel.send(workItemMessage('needs_you', { id: '7', title: 'Fix login for token=abc123 at €1200' }, 'https://unfold.example.org'), topic);
-    assert.deepEqual(outcome, { kind: 'delivered' });
+    const message = workItemMessage('needs_you', { id: '7', title: 'Fix login for token=abc123 at €1200' }, 'https://unfold.example.org');
+    const outcome = await channel.send(message, topic) as { kind: string; receipt: string };
+    assert.deepEqual(outcome, { kind: 'delivered', receipt: received[0].json.sequence_id });
+    assert.match(outcome.receipt, /^[-_A-Za-z0-9]{16}$/, 'the shape ntfy accepts for a sequence');
     assert.equal(received[0].path, '/');
     assert.equal(received[0].auth, 'Bearer tk_test');
-    assert.deepEqual(Object.keys(received[0].json).sort(), ['click', 'message', 'priority', 'tags', 'title', 'topic']);
+    assert.deepEqual(Object.keys(received[0].json).sort(), ['click', 'message', 'priority', 'sequence_id', 'tags', 'title', 'topic']);
     assert.equal(received[0].json.topic, topic.address.topic);
     assert.equal(received[0].json.title, 'A Work Item needs you');
     assert.equal(received[0].json.message, '#7 Fix login for token=[redacted] at €1200');
     assert.equal(received[0].json.click, 'https://unfold.example.org/#work/7');
+    assert.deepEqual(await channel.takeBack(outcome.receipt, message, topic), { kind: 'delivered' });
+    assert.deepEqual(received[1], { method: 'PUT', path: `/${topic.address.topic}/${outcome.receipt}/clear`, auth: 'Bearer tk_test', json: null });
   } finally { server.close(); }
 });
 
@@ -544,4 +549,160 @@ test('each notice carries the route of its decision: the Work Item page, the ses
   assert.equal(unconfigured.url, null, 'without a base URL no absolute link exists for ntfy, Slack or Teams');
   assert.equal(sameOriginLink(unconfigured), '/#work/42', 'Web Push still opens the Work Item on the origin it subscribed from');
   assert.equal(sameOriginLink({ url: 'https://unfold.example.org/#work/7' }), 'https://unfold.example.org/#work/7', 'a notice queued before routes existed keeps its URL');
+});
+
+const waits = (id: string, state = 'needs_human') => ({ workItem: { title: `Task ${id}`, team: 'bronze', target: null, state }, shifts: [] });
+const receiptOf = (entry: Sent) => { const { topic, sequence_id: receipt } = JSON.parse(entry.body.toString()); return `https://ntfy.example.org/${topic}/${receipt}/clear`; };
+async function waiting(f: Fixture, ids: string[], channels = ['ntfy']) {
+  const ann = f.user('ann');
+  await optIn(f, ann, channels, ['needs_you', 'question', 'review', 'sign_off']);
+  await f.notify.tick();
+  for (const id of ids) { f.facts[id] = waits(id); f.events.push(event(String(f.events.length + 1), 'work_item.needs_human', id)); }
+  await f.notify.tick();
+  return ann;
+}
+const happens = (f: Fixture, id: string, action: string, state: string) => { f.facts[id] = waits(id, state); f.events.push(event(String(f.events.length + 1), action, id)); };
+
+test('a notice leaves the phone once a colleague dealt with it, and the others stay', async () => {
+  const f = fixture();
+  await waiting(f, ['7', '8']);
+  await f.notify.tick();
+  assert.equal(f.sent.length, 2);
+  assert.equal(f.cleared.length, 0, 'both still wait');
+  happens(f, '7', 'work_item.resumed', 'running');
+  await f.notify.tick();
+  assert.deepEqual(f.cleared.map(entry => entry.url), [receiptOf(f.sent[0])]);
+  assert.equal(f.cleared[0].headers.authorization, 'Bearer tk_test');
+  await f.notify.tick();
+  assert.equal(f.cleared.length, 1, 'once is enough');
+  assert.equal(f.sent.length, 2, 'nothing new makes a sound');
+});
+
+test('Work Items are read again only when Ploeg reports something about them', async () => {
+  const f = fixture();
+  await waiting(f, ['7']);
+  await f.notify.tick();
+  f.facts['7'] = waits('7', 'running');
+  await f.notify.tick();
+  assert.equal(f.cleared.length, 0);
+  f.events.push(event('2', 'run.started', '7'));
+  await f.notify.tick();
+  assert.equal(f.cleared.length, 1);
+});
+
+test('a notice about work that moved on while it was sent is taken back right after', async () => {
+  const f = fixture();
+  const ann = f.user('ann');
+  await optIn(f, ann, ['ntfy'], ['needs_you']);
+  await f.notify.tick();
+  f.facts['7'] = waits('7', 'running');
+  f.events.push(event('1', 'work_item.needs_human', '7'), event('2', 'work_item.resumed', '7'));
+  await f.notify.tick();
+  assert.equal(f.sent.length, 1);
+  await f.notify.tick();
+  assert.deepEqual(f.cleared.map(entry => entry.url), [receiptOf(f.sent[0])]);
+});
+
+test('what was dealt with while Unfold was down is taken back after the start', async () => {
+  const f = fixture();
+  await waiting(f, ['7', '8']);
+  await f.notify.tick();
+  f.facts['7'] = waits('7', 'done');
+  await f.restarted().tick();
+  assert.deepEqual(f.cleared.map(entry => entry.url), [receiptOf(f.sent[0])]);
+});
+
+test('a Work Item that cannot be read keeps its notice until it can be read again', async () => {
+  const f = fixture();
+  await waiting(f, ['7']);
+  await f.notify.tick();
+  delete f.facts['7'];
+  f.events.push(event('2', 'work_item.resumed', '7'));
+  await f.notify.tick();
+  assert.equal(f.cleared.length, 0);
+  f.facts['7'] = waits('7', 'running');
+  await f.notify.tick();
+  assert.equal(f.cleared.length, 1);
+});
+
+test('a newer notice about a Work Item takes the place of the older one', async () => {
+  const f = fixture();
+  await waiting(f, ['7']);
+  f.events.push(event('2', 'work_item.resumed', '7'), event('3', 'work_item.needs_human', '7'));
+  await f.notify.tick();
+  await f.notify.tick();
+  assert.equal(f.sent.length, 2);
+  assert.deepEqual(f.cleared.map(entry => entry.url), [receiptOf(f.sent[0])]);
+});
+
+test('a summary stays until everything in it was dealt with', async () => {
+  const f = fixture();
+  await overnight(f, ['7', '8', '9', '10'].map(id => ({ id, action: 'work_item.needs_human', state: 'needs_human' })));
+  f.clock.now = Date.parse('2026-10-31T08:00:00Z');
+  await f.notify.tick();
+  assert.equal(f.sent.length, 1);
+  for (const id of ['7', '8', '9']) happens(f, id, 'work_item.resumed', 'running');
+  await f.notify.tick();
+  assert.equal(f.cleared.length, 0);
+  happens(f, '10', 'work_item.closed', 'done');
+  await f.notify.tick();
+  assert.deepEqual(f.cleared.map(entry => entry.url), [receiptOf(f.sent[0])]);
+});
+
+test('a channel that cannot be reached is asked again, and an ntfy server that knows no clearing is asked once', async () => {
+  let status = 201;
+  const f = fixture({ answer: () => ({ status }) });
+  await waiting(f, ['7', '8']);
+  await f.notify.tick();
+  status = 503;
+  happens(f, '7', 'work_item.resumed', 'running');
+  await f.notify.tick();
+  await f.notify.tick();
+  assert.equal(f.cleared.length, 2);
+  status = 200;
+  await f.notify.tick();
+  await f.notify.tick();
+  assert.equal(f.cleared.length, 3);
+  status = 404;
+  happens(f, '8', 'work_item.resumed', 'running');
+  await f.notify.tick();
+  await f.notify.tick();
+  assert.equal(f.cleared.length, 4);
+  assert.deepEqual(f.notify.store.shown(), []);
+});
+
+test('news that waits for nobody is never taken back, and a target that is gone leaves nothing behind', async () => {
+  const f = fixture();
+  const ann = await waiting(f, []);
+  f.facts['7'] = waits('7', 'done');
+  f.events.push(event('1', 'work_item.client_sign_off', '7', 'bronze', { decision: 'approved' }));
+  await f.notify.tick();
+  assert.deepEqual(f.notify.store.shown(), []);
+  f.facts['8'] = waits('8');
+  f.events.push(event('2', 'work_item.needs_human', '8'));
+  await f.notify.tick();
+  assert.equal(f.notify.store.shown().length, 1);
+  f.notify.store.deleteTarget(f.notify.store.targets(ann.id, 'ntfy')[0].id);
+  assert.deepEqual(f.notify.store.shown(), []);
+});
+
+test('a browser closes what was dealt with when the next notice arrives, because it would show a push without one', async () => {
+  const f = fixture();
+  const device = browser();
+  const ann = f.user('ann');
+  await optIn(f, ann, ['web-push'], ['needs_you', 'review']);
+  await f.notify.route(ann, 'POST', '/api/me/notifications/channels/web-push/subscriptions', body(device.json));
+  await f.notify.tick();
+  const pushed = () => f.sent.map(entry => JSON.parse(decryptPayload(entry.body, device.ecdh.getPrivateKey(), device.auth).toString()));
+  happens(f, '7', 'work_item.needs_human', 'needs_human');
+  await f.notify.tick();
+  happens(f, '7', 'work_item.resumed', 'running');
+  await f.notify.tick();
+  assert.equal(f.sent.length, 1, 'no push of its own');
+  happens(f, '8', 'work_item.awaiting_review', 'awaiting_review');
+  await f.notify.tick();
+  assert.deepEqual(pushed().map(push => [push.tag, push.over]), [['needs_you-7', undefined], ['review-8', ['needs_you-7']]]);
+  happens(f, '9', 'work_item.needs_human', 'needs_human');
+  await f.notify.tick();
+  assert.equal(pushed().at(-1).over, undefined, 'told once');
 });
