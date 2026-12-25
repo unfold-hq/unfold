@@ -109,7 +109,7 @@ test('handed back: a line of history, and Take control again once a Run runs', (
 });
 
 test('Ploeg\'s words: the yielded outcome and the taken_over close reason read plainly, and the Needs-you chip says who has it', () => {
-  assert.equal(runOutcome('yielded').label, 'Stopped for a person');
+  assert.equal(runOutcome('yielded').label, 'Stopped by a person');
   assert.equal(closeReasonLabel('taken_over'), 'A person took it over');
   const reason = listReason({ state: 'needs_human', latestShift: { closeReason: 'taken_over', closedAt: at(242) } });
   assert.equal(reason.chip, 'Taken over by a person');

@@ -76,7 +76,7 @@ MCP: passes the Ploeg value through as `outcome` in unfold_get_work.
 | `issue_updated` | Updated the tracker item (short: Tracker updated) | same |  |
 | `follow_up_created` | Created follow-up work (short: Follow-up created) | same |  |
 | `stuck` | Stuck | same |  |
-| `yielded` | Stopped for a person (short: Taken over) | same |  |
+| `yielded` | Stopped by a person (short: Taken over) | same |  |
 | `failed` | Failed | same |  |
 | `no_change_needed` | No change needed (short: No change) | same |  |
 

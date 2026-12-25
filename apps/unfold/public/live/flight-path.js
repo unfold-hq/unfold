@@ -22,6 +22,7 @@ export const hopEndings = Object.freeze({
   pr: Object.freeze({ glyph: 'pull-request', tone: 'done', words: 'opened or updated the pull request' }),
   approve: Object.freeze({ glyph: 'check', tone: 'success', words: 'approved' }),
   changes: Object.freeze({ glyph: 'refresh', tone: 'attention', words: 'asked for changes' }),
+  taken: Object.freeze({ glyph: 'pause-circle', tone: 'neutral', words: 'stopped by a person' }),
   done: Object.freeze({ glyph: 'check', tone: 'done', words: 'finished' }),
   pending: Object.freeze({ glyph: 'clock', tone: 'neutral', words: 'waiting for a worker' }),
   live: Object.freeze({ glyph: null, tone: 'live', words: 'working now' }),
@@ -41,6 +42,7 @@ function ending(run, model) {
   }
   if (!run.writes && run.verdict === 'approve') return 'approve';
   if (!run.writes && run.verdict === 'request_changes') return 'changes';
+  if (run.outcome === 'yielded') return 'taken';
   if (run.outcome === 'pr_opened' || run.outcome === 'pr_updated') return 'pr';
   return 'done';
 }

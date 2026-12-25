@@ -28,7 +28,7 @@ import { foldStrip } from './live/fold-strip.js';
 import { answers } from './live/answers.js';
 import { nowLine } from './live/layouts.js';
 import { accountParts } from './core/writer-account.js';
-import { runAccount } from './core/withdrawal.js';
+import { runAccount, unpushedReason } from './core/withdrawal.js';
 import { workView } from './live/work-view.js';
 import { workPage } from './live/pages.js';
 import { containmentPanel, needsContainment } from './live/containment.js';
@@ -1301,6 +1301,8 @@ function runBody(run, { demo, now, live, attempts, grafanaUrl, logs, transcripts
   const parts = [];
   const repeated = run.stuckReason && overlaps(run.summary, run.stuckReason);
   if (run.summary && !repeated) parts.push(`<p class="work-run-summary">${escape(runAccount(run, detailOf?.events))}</p>`);
+  const unpushed = unpushedReason(run);
+  if (unpushed) parts.push(ui.disclosure({ summary: 'Why its last changes are not on the branch', body: `<p class="work-log" data-private>${escape(unpushed)}</p>`, plain: true }));
   if (run.stuckReason || failure) {
     const tone = run.outcome === 'stuck' ? 'attention' : failure?.tone || 'danger';
     const title = run.outcome === 'stuck' ? 'Why it is stuck' : failure ? failure.label : 'Why it failed';

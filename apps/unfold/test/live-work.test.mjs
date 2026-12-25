@@ -242,3 +242,17 @@ test('a Role whose last Run got stuck reads as asking for a person, never as not
   assert.doesNotMatch(stuck, /answering/i, 'a stuck Run stopped and asked; it did not stop answering');
   assert.match(roleRoster({ id: '190', roles: [seat('machine')] }), /<span class="lv-role-state">Lost to a machine<\/span>/, 'an infrastructure fault keeps its own words');
 });
+
+test('a Run a person stopped is not said to have landed', () => {
+  const input = scenarios.running.input();
+  const stopped = input.detail.runs.find(run => run.state === 'running');
+  const runs = input.detail.runs.map(run => run === stopped ? { ...run, state: 'finished', outcome: 'yielded', finishedAt: new Date(input.now).toISOString(), summary: 'A person took over the Run before it changed anything' } : run);
+  const detail = { ...input.detail, runs };
+  const view = workView({ ...workInputOf('running'), detail, live: liveModel({ ...input, detail }) });
+  assert.equal(view.entries.find(entry => entry.kind === 'run' && String(entry.id) === String(stopped.id)).ending, 'taken');
+  const html = timeline(view);
+  assert.match(html, /Stopped by a person/);
+  assert.match(html, /stopped this agent before it changed anything\./);
+  assert.doesNotMatch(html, />Landed</);
+  assert.ok(flightLegs(view.live).some(leg => leg.kind === 'attempt' && leg.hops.some(hop => hop.end === 'taken')), 'the flight shows the same ending');
+});

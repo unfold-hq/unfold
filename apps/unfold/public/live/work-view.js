@@ -61,7 +61,7 @@ function conditionsOf(brief, proofs) {
 }
 
 function runEntry(run) {
-  const ending = run.state === 'running' ? 'live' : run.machine ? 'machine' : run.status === 'failed' || run.status === 'stuck' ? 'failed' : run.status === 'cancelled' ? 'cancelled' : run.status === 'pending' ? 'pending' : 'done';
+  const ending = run.state === 'running' ? 'live' : run.machine ? 'machine' : run.status === 'failed' || run.status === 'stuck' ? 'failed' : run.status === 'cancelled' ? 'cancelled' : run.status === 'pending' ? 'pending' : run.outcome === 'yielded' ? 'taken' : 'done';
   return { kind: 'run', move: null, stepless: run.stepless === true, at: run.startedAt, end: run.finishedAt, id: run.id, n: run.n, attempt: run.attempt, role: run.role, writes: run.writes, ending, seconds: run.seconds, costUsd: run.costUsd, tokensIn: run.tokensIn, failure: run.failure?.label ?? '', verdict: run.verdict, said: run.said ?? '', cause: run.cause ?? '' };
 }
 
