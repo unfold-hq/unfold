@@ -149,6 +149,7 @@
       {"entries": "GET /api/ploeg/work-items/{workItemId}/look-first", "step": "decide.judge.evidence"},
       {"entries": "GET /api/ploeg/work-items*", "step": "decide.judge.open-now"},
       {"entries": "GET /api/ploeg/economics", "step": "money.see-costs.economics"},
+      {"entries": "GET /api/ploeg/course-alerts", "step": "learn.look-back.insights"},
       {"entries": "GET /api/ploeg/deliveries", "step": "money.see-costs.economics"},
       {"entries": "GET /api/ploeg/cost-export", "step": "money.see-costs.export-costs"},
       {"entries": "GET /api/ploeg/summary", "step": "money.see-costs.economics"},

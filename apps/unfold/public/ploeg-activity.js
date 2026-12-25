@@ -334,16 +334,17 @@ export function deliveriesMarkup(view, windowName, demo, helpers) {
   };
   const columns = [['Work Item'], ['Acceptance'], ['Date'], ['Token Charge base', true], ['Unsettled', true]].map(([label, numeric], index) => ({ key: String(index), label, numeric }));
   const rows = ledger.rows.map(entry => ({
-    0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a> <span class="subtle">${escape(parts(entry.externalRef, entry.team))}</span>`,
+    0: `<a href="#work/${escape(entry.workItemId)}">${escape(entry.title || `Work Item ${entry.workItemId}`)}</a><span class="insights-delivery-ref">${escape(parts(entry.externalRef, entry.team))}</span>`,
     1: escape(acceptanceLabels[entry.acceptance.kind] || words(entry.acceptance.kind)),
     2: when(entry),
     3: escape(money(entry.tokenChargeBaseUsd)),
     4: open(entry),
   }));
+  const cards = ledger.rows.map((entry, index) => `<li class="insights-delivery">${rows[index][0]}<dl><div><dt>${rows[index][1]}</dt><dd>${rows[index][2]}</dd></div><div><dt>Token Charge base</dt><dd class="num">${rows[index][3]}</dd></div>${rows[index][4] === none ? '' : `<div><dt>Unsettled</dt><dd class="num">${rows[index][4]}</dd></div>`}</dl></li>`).join('');
   const table = ui.table({ caption: `Deliveries, last ${windowName}`, columns, rows, rowHeader: true, region: false, className: 'insights-table', empty: escape(`No Work Item was attempted in the last ${windowName}.`) });
   const extra = ledger.calendar.nonWorkingDates.length ? `, less ${plural(ledger.calendar.nonWorkingDates.length, 'configured date')}` : '';
   const note = `A Work Item is accepted when its pull request merged, a person approved it, or nobody decided for ${ledger.calendar.silentAfterWorkingDays} working days after the agents' last writing Run; Ploeg records no ready-for-review moment, so that Run stands in for it. Working days are Monday to Friday${extra}. The Token Charge base is the settled cost of every attempt, failed Runs included, before any Markup. These are figures only: nothing is charged, and Credits, the Delivery Fee and invoices are not built.`;
-  return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
+  return `<p class="meta">${escape(summary)}</p><div class="card flush insights-deliveries">${cards ? `<ul class="insights-delivery-cards">${cards}</ul>` : ''}${table}</div><p class="meta insights-deliveries-note">${escape(note)}</p>`;
 }
 
 /** The CSV download of the window's Deliveries, once they loaded outside the demo. */
@@ -373,6 +374,17 @@ function teamTable({ caption, columns, rows }, { escape }) {
 
 function insightsSection(id, title, description, body, { escape }, actions = '') {
   return `<section class="section insights-section" aria-labelledby="${id}-title"><header class="section-header"><div class="section-heading"><h2 class="section-title" id="${id}-title">${escape(title)}</h2><p class="section-description">${escape(description)}</p></div>${actions ? `<div class="section-actions">${actions}</div>` : ''}</header><div class="section-body stack gap-md">${body}</div></section>`;
+}
+
+/** What went wrong with running agents in the window and what a Team can change about it, from `GET /api/ploeg/course-alerts`: nothing while nobody was called and nobody corrected an agent. */
+export function courseAlertsSection(summary, windowName, helpers, now = Date.now()) {
+  if (!summary?.alerts && !summary?.unnoticed) return '';
+  const { escape } = helpers;
+  const judged = entry => [entry.right ? `${count(entry.right)} right` : '', entry.fine ? `${count(entry.fine)} fine` : ''].filter(Boolean).join(' · ') || 'Nobody answered';
+  const rows = summary.problems.map(entry => `<li class="insights-problem" data-problem="${escape(entry.problem)}"><div class="insights-problem-text"><h3 class="insights-problem-title">${escape(entry.title)}</h3><p>${escape(entry.prevent)}</p><p class="meta">Latest: <a href="#work/${escape(entry.latest.workItemId)}">${escape(entry.latest.title)}</a>, ${timeHtml(entry.latest.at, { now })}</p></div><p class="insights-problem-count"><strong>${escape(plural(entry.alerts, 'time'))}</strong><span class="meta">${escape(judged(entry))}</span></p></li>`).join('');
+  const answers = [summary.right ? `${count(summary.right)} right` : '', summary.fine ? `${count(summary.fine)} fine` : '', summary.unanswered ? `${count(summary.unanswered)} not answered` : ''].filter(Boolean).join(', ');
+  const called = `${summary.alerts ? `${plural(summary.alerts, 'notice')} on ${plural(summary.runs, 'Run')}: ${answers}.` : 'No notices.'}${summary.unnoticed ? ` People corrected ${plural(summary.unnoticed, 'agent')} without a notice.` : ''}${summary.truncated ? ' The window holds more work than one reading covers, so there may be more.' : ''}`;
+  return insightsSection('insights-problems', 'Where agents went wrong', `Last ${windowName} · and what makes it happen less`, `${rows ? `<div class="card flush"><ul class="insights-problems">${rows}</ul></div>` : ''}<p class="meta insights-footnote">${escape(called)}</p>`, helpers);
 }
 
 /** The onboarding clocks for an administrator, from `GET /api/onboarding/clocks`: nothing until a Tenant started onboarding on the screen. */
@@ -456,7 +468,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
   const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {

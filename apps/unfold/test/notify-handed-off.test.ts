@@ -9,6 +9,7 @@ import { NtfyChannel, type Transport } from '../src/notify/channels.ts';
 import { NotifyStore } from '../src/notify/store.ts';
 import { notificationSettings } from '../src/notify/settings.ts';
 import { parsePreferences } from '../src/notify/preferences.ts';
+import { readyProjectMessage, type ReadyProject } from '../src/notify/project-notices.ts';
 import { handedOffMessage } from '../src/notify/triggers.ts';
 import { handedOffBy } from '../src/notify/handed-off.ts';
 
@@ -18,7 +19,7 @@ const sources = ['board', 'other-board'];
 
 type Sent = { to: string; notice: Record<string, unknown> };
 
-function fixture(options: { readable?: (user: User, team: string) => boolean; lookFirst?: (user: User, workItemId: string) => Promise<string | undefined> } = {}) {
+function fixture(options: { readable?: (user: User, team: string) => boolean; lookFirst?: (user: User, workItemId: string) => Promise<string | undefined>; projects?: { readyAfter(workItemId: string): ReadyProject | null; waits(id: string): boolean } } = {}) {
   const store = new Store(':memory:');
   const sent: Sent[] = [];
   const transport: Transport = async (_url, _headers, body) => { const notice = JSON.parse(body.toString()); sent.push({ to: String(notice.topic), notice }); return { status: 200 }; };
@@ -36,6 +37,7 @@ function fixture(options: { readable?: (user: User, team: string) => boolean; lo
     enabled: async () => true,
     canRead: (user, team) => options.readable ? options.readable(user, team) : team === 'bronze',
     handedOffBy: (item, before) => handedOffBy(store, item, sources, before),
+    ...(options.projects ? { projects: options.projects } : {}),
     ...(options.lookFirst ? { lookFirst: options.lookFirst } : {}),
     channels: [new NtfyChannel(notifyStore, settings.ntfy, transport, env)],
   });
@@ -229,4 +231,25 @@ test('quiet hours hold a hand-off notice, and someone who lost the Team gets non
 test('the hand-off notice keeps the trigger a channel needs for its button and urgency', () => {
   const message = handedOffMessage('question', { id: '42', title: 'Answer me' }, 'https://unfold.example.org/');
   assert.deepEqual(message, { trigger: 'question', title: 'Work you handed off asks you a question', body: '#42 Answer me', url: 'https://unfold.example.org/#work/42', route: 'work/42', tag: 'question-42', workItemId: '42', about: 'handed_off' });
+});
+
+test('whoever let an agent write the guide hears once that agents can start, and what is left to do', async () => {
+  const waiting = new Set(['cp-0123456789ab']);
+  const project = { id: 'cp-0123456789ab', name: 'Web shop', lists: ['Sprint 12'] };
+  const f = fixture({ projects: { readyAfter: id => id === '7' ? project : null, waits: id => waiting.has(id) } });
+  const ann = f.user('ann');
+  const bob = f.user('bob');
+  f.record(ann, { action: 'POST /api/client-projects/:id/guide', target: { kind: 'work-item', id: '7' }, inputs: { repository: 'shop' } });
+  await optIn(f, ann);
+  await optIn(f, bob, ['needs_you', 'review']);
+  await f.notify.tick();
+  f.facts['7'] = facts('Write the guide for agents');
+  f.facts['8'] = { ...facts('Other work'), workItem: { ...facts('Other work').workItem, id: '8' } };
+  f.events.push(event('1', 'work_item.done'), event('2', 'work_item.done', '8'));
+  await f.notify.tick();
+  assert.deepEqual(f.sent.map(entry => [entry.to, entry.notice.title, entry.notice.message, entry.notice.click, entry.notice.priority]), [[f.topic('ann'), 'Agents can start in your project', 'Web shop · One step left: start taking tasks from Sprint 12.', 'https://unfold.example.org/#projects/cp-0123456789ab', 3]]);
+  f.events.push(event('3', 'work_item.done'));
+  await f.notify.tick();
+  assert.equal(f.sent.length, 1);
+  assert.equal(readyProjectMessage({ ...project, lists: [] }).body, 'Web shop · Give them the first work.');
 });

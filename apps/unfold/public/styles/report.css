@@ -80,6 +80,7 @@
 .report-canvas {
   position: relative;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-height: 0;
   padding: var(--space-2);
@@ -109,6 +110,10 @@
   padding: var(--space-4);
   color: var(--text-muted);
   font-size: var(--text-sm);
+}
+
+:is(.report-mark-again, .report-footer > [data-action="report-next"]) {
+  display: none;
 }
 
 .report-stage-hint {
@@ -250,11 +255,9 @@
 }
 
 .report-include-text small {
-  overflow: hidden;
   color: var(--text-muted);
   font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .report-always {
@@ -615,8 +618,58 @@
     overflow-y: auto;
   }
 
-  .report-stage {
-    grid-template-rows: auto minmax(12rem, 40dvh) auto;
+  .report-dialog .dialog-header h2 {
+    white-space: nowrap;
+  }
+
+  [data-step="mark"] > .report-body {
+    grid-template-rows: minmax(0, 1fr);
+    padding-top: var(--space-1);
+    overflow: hidden;
+  }
+
+  [data-step="mark"] :is(.report-panel, .report-footer > :not([data-action="close-dialog"], [data-action="report-next"])) {
+    display: none;
+  }
+
+  [data-step="mark"] > .report-footer > [data-action="report-next"] {
+    display: inline-flex;
+  }
+
+  [data-step="say"] .report-stage {
+    grid-template-rows: 26dvh;
+  }
+
+  [data-step="say"] :is(.report-tools, .report-stage-hint) {
+    display: none;
+  }
+
+  [data-step="say"] :is(.report-canvas, .report-mark-again) {
+    grid-area: 1 / 1;
+  }
+
+  [data-step="say"] .report-mark-again {
+    position: relative;
+    display: grid;
+    place-content: end;
+    padding: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    cursor: pointer;
+  }
+
+  .report-mark-again > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    min-height: var(--control-sm);
+    padding: 0 var(--space-2-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    color: var(--text);
+    font-size: var(--text-sm);
   }
 
   .report-panel {

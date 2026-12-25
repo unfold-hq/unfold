@@ -33,7 +33,7 @@ export async function run({ page, app, assert, screenshot }) {
       for (let row = 0; row < data.height; row++) for (let column = 1; column < data.width; column++) { const at = (row * data.width + column) * 4; edges += Math.abs(data.data[at] - data.data[at - 4]); }
       return edges / (data.width * data.height);
     };
-    const privateBox = [...document.querySelectorAll('main [data-private]')].map(visible).find(Boolean);
+    const privateBox = visible(document.getElementById('work-brief-text'));
     const openBox = [...document.querySelectorAll('main p')].filter(element => !element.closest('[data-private]') && element.textContent.trim().length > 40).map(visible).find(Boolean);
     return { secret: privateBox ? density(privateBox, 22) : null, open: openBox ? density(openBox) : null };
   });

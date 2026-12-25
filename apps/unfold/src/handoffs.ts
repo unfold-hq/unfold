@@ -1,10 +1,10 @@
-import { type ActionRecord, startWorkAction } from './action-records.ts';
+import { type ActionRecord, startActions, startWorkAction } from './action-records.ts';
 import { nowItem, PloegError, pullRequestUrl, type PloegClient, type PloegItem, type PloegNowItem } from './ploeg.ts';
 import type { TenantScope } from './tenant-scope.ts';
 import type { User } from './types.ts';
 
-/** Where a hand-off came from: a tracker task handed to a Team, a Linked Session handed to Ploeg to finish, or work started in Unfold, with its project or null. */
-export type HandOffOrigin = { kind: 'task'; sourceId: string; sourceName: string; taskId: string } | { kind: 'session' } | { kind: 'started'; project: { id: string; name: string } | null };
+/** Where a hand-off came from: a tracker task handed to a Team, a Linked Session handed to Ploeg to finish, work started in Unfold, with its project or null, or the guide an agent writes for a repository. */
+export type HandOffOrigin = { kind: 'task'; sourceId: string; sourceName: string; taskId: string } | { kind: 'session' } | { kind: 'started'; project: { id: string; name: string } | null } | { kind: 'guide' };
 
 /**
  * One hand-off the person made, through any channel, newest first: when, through which channel, to which Team, and
@@ -30,9 +30,9 @@ export const handOffLimit = 50;
 const notListed = 'Ploeg has not listed a Work Item for this hand-off yet.';
 const unreadable = 'Ploeg could not be read just now.';
 
-/** Whether an Action Record is a hand-off or a take-back: a successful POST or DELETE on a hand-off route about a task or a Work Item, or a start of work, which hands Ploeg a Work Item of its own. */
+/** Whether an Action Record is a hand-off or a take-back: a successful POST or DELETE on a hand-off route about a task or a Work Item, or a start of work or of a guide, which hands Ploeg a Work Item of its own. */
 export function isHandOffRecord(record: Pick<ActionRecord, 'action' | 'method' | 'outcome' | 'target'>): boolean {
-  return record.outcome === 'done' && (record.method === 'POST' || record.method === 'DELETE') && (record.action.endsWith('/handoff') || record.action === startWorkAction) && (record.target?.kind === 'task' || record.target?.kind === 'work-item');
+  return record.outcome === 'done' && (record.method === 'POST' || record.method === 'DELETE') && (record.action.endsWith('/handoff') || startActions.includes(record.action)) && (record.target?.kind === 'task' || record.target?.kind === 'work-item');
 }
 
 /** The newest record per target, leaving out targets whose newest record is a take-back, at most `limit`. */
@@ -60,7 +60,7 @@ async function withPullRequest(sources: HandOffSources, user: User, item: PloegI
 }
 
 function originOf(sources: HandOffSources, user: User, record: ActionRecord): HandOffOrigin {
-  if (record.action !== startWorkAction) return { kind: 'session' };
+  if (record.action !== startWorkAction) return { kind: startActions.includes(record.action) ? 'guide' : 'session' };
   const id = record.inputs?.project;
   if (typeof id !== 'string' || !id) return { kind: 'started', project: null };
   try {

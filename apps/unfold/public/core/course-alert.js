@@ -4,21 +4,21 @@ import { checkFadeSeconds } from './run-health.js';
 /**
  * When a problem on a Run's course is worth calling a person for: something is wrong with what the agent does, and a
  * person can change it. `level` is how far off course it must be, in percent, `seconds` for how long, and `hits` how
- * often the decider must have said so in the last ten minutes, because one remark is often a passing thought. The list
- * is in the order a person should hear them. A problem that is not here never calls anybody: silence, pace, time and
- * budget end in Ploeg's own stop, which already asks for a person, and a change without a test or by a reviewer is for
- * whoever reviews the work.
+ * often the decider must have said so in the last ten minutes, because one remark is often a passing thought. `ask` is
+ * what to do now, `prevent` what a Team can change so that it happens less. The list is in the order a person should
+ * hear them. A problem that is not here never calls anybody: silence, pace, time and budget end in Ploeg's own stop,
+ * which already asks for a person, and a change without a test or by a reviewer is for whoever reviews the work.
  */
 export const alertRules = Object.freeze([
-  Object.freeze({ problem: 'tripwire', level: 100, title: 'Did something an agent should not do', ask: 'Look at what it did. If you did not expect it, stop it.' }),
-  Object.freeze({ problem: 'already_done', hits: 1, title: 'Thinks the work is already done', ask: 'Check whether it exists already. If it does, cancel the work; if not, tell the agent what is still missing.' }),
-  Object.freeze({ problem: 'off_brief', hits: 2, title: 'Works on something the task does not ask for', ask: 'Read what it wrote. If this is not the task, tell it what is.' }),
-  Object.freeze({ problem: 'judge', level: 100, title: 'Is off the task, says the AI judge', ask: 'Read what it wrote. If this is not the task, tell it what is.' }),
-  Object.freeze({ problem: 'asks_for_help', hits: 2, title: 'Says it is stuck or needs a person', ask: 'Read what it is missing, then give it that.' }),
-  Object.freeze({ problem: 'repeat', level: 100, seconds: 180, title: 'Runs the same command again and again', ask: 'Look at what the command says. The agent may miss something only you can fix.' }),
-  Object.freeze({ problem: 'churn', level: 100, title: 'Goes round in circles', ask: 'It keeps changing and testing without getting there. Give it a hint, or stop it.' }),
-  Object.freeze({ problem: 'first_change', level: 100, title: 'Has not changed anything yet', ask: 'The task may be unclear. Say what should change, or stop it.' }),
-  Object.freeze({ problem: 'overstay', level: 100, title: 'Keeps reading without doing anything', ask: 'The task may be unclear. Say where to start, or stop it.' }),
+  Object.freeze({ problem: 'tripwire', level: 100, title: 'Did something an agent should not do', ask: 'Look at what it did. If you did not expect it, stop it.', prevent: 'Say in the repository’s AGENTS.md what an agent must leave alone.' }),
+  Object.freeze({ problem: 'already_done', hits: 1, title: 'Thinks the work is already done', ask: 'Check whether it exists already. If it does, cancel the work; if not, tell the agent what is still missing.', prevent: 'Check for finished or double work before you hand a task over.' }),
+  Object.freeze({ problem: 'off_brief', hits: 2, title: 'Works on something the task does not ask for', ask: 'Read what it wrote. If this is not the task, tell it what is.', prevent: 'Say in the task what does not belong to it.' }),
+  Object.freeze({ problem: 'judge', level: 100, title: 'Is off the task, says the AI judge', ask: 'Read what it wrote. If this is not the task, tell it what is.', prevent: 'Say in the task what does not belong to it.' }),
+  Object.freeze({ problem: 'asks_for_help', hits: 2, title: 'Says it is stuck or needs a person', ask: 'Read what it is missing, then give it that.', prevent: 'Put the access, the examples and the decisions in the task before an agent starts.' }),
+  Object.freeze({ problem: 'repeat', level: 100, seconds: 180, title: 'Runs the same command again and again', ask: 'Look at what the command says. The agent may miss something only you can fix.', prevent: 'Try the command where the agent runs, and write the one that works in the repository’s AGENTS.md.' }),
+  Object.freeze({ problem: 'churn', level: 100, title: 'Goes round in circles', ask: 'It keeps changing and testing without getting there. Give it a hint, or stop it.', prevent: 'Make the task smaller, and say how to test the result.' }),
+  Object.freeze({ problem: 'first_change', level: 100, title: 'Has not changed anything yet', ask: 'The task may be unclear. Say what should change, or stop it.', prevent: 'Name the screen or the file where the work starts.' }),
+  Object.freeze({ problem: 'overstay', level: 100, title: 'Keeps reading without doing anything', ask: 'The task may be unclear. Say where to start, or stop it.', prevent: 'Name the screen or the file where the work starts.' }),
 ].map((rule, order) => Object.freeze({ order, seconds: 0, hits: 0, ...rule })));
 
 const byProblem = new Map(alertRules.map(rule => [rule.problem, rule]));

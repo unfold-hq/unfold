@@ -61,13 +61,15 @@ These notices need Unfold itself. When Unfold or its machine is down, nothing in
 
 ## Work a person handed off
 
-This follows hand-offs Unfold records, and work a person started in Unfold or let an AI client start for them. A task assigned to an agent in the tracker itself is not one of them, so its notices come from the moments a person ticked under **Tell me when**.
+This follows hand-offs Unfold records, and work a person started in Unfold or let an AI client start for them, including the guide (`AGENTS.md`) they let an agent write for a repository. A task assigned to an agent in the tracker itself is not one of them, so its notices come from the moments a person ticked under **Tell me when**.
 
 Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037](../../../../docs/adr/adr-0037-people-act-on-work-through-either-mcp-server-and-every-action-names-its-person-channel-and-confirmation.md)): a tracker task handed to the Work Item's Team from a task connection of its tracker, or a Linked Session's Work Item handed to Ploeg, from the browser, an editor credential or `unfold-mcp`. A later take-back cancels a person's hand-off. A hand-off made in the tracker itself names no Unfold person, so nobody gets these notices for it.
 
 * **One per transition.** Unfold keeps the last moment it notified about per Work Item: needs you or ready for review. The same moment again, such as `work_item.stale` after `work_item.needs_human`, notifies nobody. A finished Run (`run.finished`), an approval, a new hand-off or `work_item.done` clears it, so needing the person again after the agent ran is a new notice. Each notice is also keyed by its Ploeg event, so reading an event twice queues nothing new.
 * **Instead of, not as well as.** The person who handed the Work Item off gets the hand-off notice ("Work you handed off needs you", "… asks you a question", "… has a pull request ready") in place of the general one for that event, also when they chose that trigger.
 * **Their choice holds.** Turning **Notify me about work I started or handed off** off drops notices already waiting. Quiet hours, the channel flags and the reader rules apply as for every notice, and the notice carries the same fields: the Work Item's number, its title with secrets masked and cut to 120 characters, and its link.
+
+* **When their project is ready.** Once the guide they asked for is merged (`work_item.done`), they hear "Agents can start in your project", its name and what is left to do: start taking tasks from the Lists that wait, or give the project its first work. It names the project and its Lists, links to the project, comes once, does not wake the screen, and is dropped when the project no longer waits. The merge itself often happens at the forge, by somebody else, so nobody would otherwise come back for the last step.
 
 The person's own view of what they handed off is the **Handed off by you** card on Now, read from `GET /api/handoffs` ([Follow the work you handed off](../../../../docs/how-to/follow-handed-off-work.md)).
 
@@ -158,7 +160,7 @@ upstream-base-url: "https://ntfy.sh"
 
 ## Web Push in the browser
 
-**Subscribe this browser** registers `/sw.js`, asks the browser's permission, sends the subscription to Unfold and turns Web Push on for the person, with the proposed moments when they chose nothing yet. The browser's push service (Google, Mozilla, Microsoft or Apple) carries the message; it sees only ciphertext. Unfold sends to the address the browser gave, over HTTPS on port 443, so a cluster that limits what Unfold's pod may reach has to allow the push services of the browsers people use. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing.
+**Subscribe this browser** registers `/sw.js`, asks the browser's permission, sends the subscription to Unfold and turns Web Push on for the person, with the proposed moments when they chose nothing yet. The browser's push service (Google, Mozilla, Microsoft or Apple) carries the message; it sees only ciphertext. Unfold sends to the address the browser gave, over HTTPS on port 443, so a cluster that limits what Unfold's pod may reach has to allow the push services of the browsers people use. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing of Unfold.
 
 ### The offer on a phone
 

@@ -1,7 +1,7 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activityMarkup, approveDialogMarkup, deliveriesCsvLink, deliveriesMarkup, focusCostLink, insightsWindow, canDecide, duration, eventDays, eventKind, eventStory, freshRuns, mergeFeed, mergeRuns, newerEvents, overviewMarkup, problemMarkup, proposalCreator, proposedMarkup, groupSpend, rejectDialogMarkup, relativeTime, runFilter, runSpend, runsMarkup, sinceRuns, sortRuns, usdNl, workGroups } from '../public/ploeg-activity.js';
+import { activityMarkup, approveDialogMarkup, deliveriesCsvLink, deliveriesMarkup, focusCostLink, insightsWindow, canDecide, courseAlertsSection, duration, eventDays, eventKind, eventStory, freshRuns, mergeFeed, mergeRuns, newerEvents, overviewMarkup, problemMarkup, proposalCreator, proposedMarkup, groupSpend, rejectDialogMarkup, relativeTime, runFilter, runSpend, runsMarkup, sinceRuns, sortRuns, usdNl, workGroups } from '../public/ploeg-activity.js';
 import { modelName, tokens } from '../public/core/format.js';
 import { liveRefresh, track } from '../public/views/ploeg-common.js';
 import { auditActor } from '../public/core/states.js';
@@ -635,4 +635,25 @@ test('Insights lists Deliveries with Acceptance, Token Charge base and unsettled
   assert.match(deliveriesMarkup({ deliveries: null, deliveriesError: { code: 'ploeg_unsupported' } }, '30 days', false, helpers), /Not reported by this Ploeg/);
   const none = { ...deliveries, rows: [], totals: { ...deliveries.totals, kinds: { merged: 0, approved: 0, silent: 0, closed_without_acceptance: 0, open: 0 } } };
   assert.match(deliveriesMarkup({ deliveries: none }, '7 days', false, helpers), /No Work Item was attempted in the last 7 days\./);
+});
+
+test('Insights says where agents went wrong and what makes it happen less, and nothing while nobody was called', () => {
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  const latest = { workItemId: '7', title: 'Show <VAT>', at: '2026-12-25T10:00:00Z' };
+  const summary = {
+    alerts: 3, runs: 2, right: 1, fine: 0, unanswered: 2, unnoticed: 1, truncated: false,
+    problems: [
+      { problem: 'repeat', title: 'Runs the same command again and again', prevent: 'Try the command.', alerts: 2, right: 1, fine: 0, latest },
+      { problem: 'off_brief', title: 'Works on something the task does not ask for', prevent: 'Say what does not belong.', alerts: 1, right: 0, fine: 0, latest },
+    ],
+  };
+  const html = courseAlertsSection(summary, '7 days', helpers, now);
+  assert.match(html, /Where agents went wrong/);
+  assert.match(html, /<a href="#work\/7">Show &#60;VAT&#62;<\/a>/);
+  assert.match(html, /<strong>2 times<\/strong><span class="meta">1 right<\/span>/);
+  assert.match(html, /<strong>1 time<\/strong><span class="meta">Nobody answered<\/span>/);
+  assert.match(html, /3 notices on 2 Runs: 1 right, 2 not answered\. People corrected 1 agent without a notice\./);
+  assert.match(courseAlertsSection({ ...summary, alerts: 0, problems: [] }, '7 days', helpers, now), />No notices\. People corrected 1 agent without a notice\.</);
+  assert.match(courseAlertsSection({ ...summary, truncated: true }, '7 days', helpers, now), /there may be more/);
+  for (const nothing of [null, undefined, { demo: true, window: '7d' }, { ...summary, alerts: 0, unnoticed: 0, problems: [] }]) assert.equal(courseAlertsSection(nothing, '7 days', helpers, now), '');
 });
