@@ -98,6 +98,12 @@ export function sameOriginLink(message: Pick<NotificationMessage, 'url' | 'route
   return message.route ? `/#${message.route}` : message.url;
 }
 
+/** The notice with its moment in its link, so Unfold can count how many of a moment's notices were opened. */
+export function traceable(message: NotificationMessage): NotificationMessage {
+  const marked = (address: string) => `${address}${address.includes('?') ? '&' : '?'}notice=${message.trigger}`;
+  return { ...message, url: message.url === null ? null : marked(message.url), ...(message.route ? { route: marked(message.route) } : {}) };
+}
+
 /**
  * The notice for a trigger about one Work Item: a fixed headline, the Work Item's number, title and Team, because every
  * reader of the Team who chose the moment gets it, a link to its page
@@ -173,7 +179,7 @@ export function platformMessage(text: { title: string; body: string; route: stri
 
 /** The test notice a person sends themselves from the Notifications page. */
 export function testMessage(baseUrl?: string): NotificationMessage {
-  return { trigger: 'test', title: 'Unfold notifications work', body: 'This is the test notice you asked for.', ...routed(baseUrl, 'settings/notifications'), tag: 'test' };
+  return { trigger: 'test', title: 'Unfold notifications work', body: 'A notice like this one comes when something waits for you.', ...routed(baseUrl, 'settings/notifications'), tag: 'test' };
 }
 
 const counted = (n: number, one: string, many: string) => n ? [`${n} ${n === 1 ? one : many}`] : [];
