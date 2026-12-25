@@ -1191,7 +1191,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         if (path === '/api/handoffs') {
           if (method !== 'GET') fault(405, 'method', 'List your hand-offs with GET.');
           const limit = Number(url.searchParams.get('limit') ?? '') || 20;
-          const sources = { records: (userId: string, count: number) => store.actionRecords({ userId, outcome: 'done', handOffs: true, limit: count }), ploeg, tenants, demo: config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true) };
+          const sources = { records: (userId: string, count: number) => store.actionRecords({ userId, outcome: 'done', handOffs: true, limit: count }), ploeg, tenants, projects: projectDesk, demo: config.mode === 'demo' && (!config.ploeg || config.ploeg.demo === true) };
           return json(res, 200, sanitize(await listHandOffs(sources, user, limit, url.searchParams.get('refresh') === '1')));
         }
         if (path === '/api/actions/filters') {
@@ -1684,7 +1684,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
       const user = auth.user(req);
       if (!user || res.statusCode === 401) return;
       const { action, target } = describeAction(method, path);
-      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target, inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome: outcomeOf(res.statusCode) }); }
+      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target: target ?? context.target ?? null, inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome: outcomeOf(res.statusCode) }); }
       catch (error) { console.error(JSON.stringify({ level: 'error', event: 'action_record.failed', action, message: String((error as Error).message).slice(0, 300) })); }
     });
     void actionContext.run(context, () => handle(req, res));

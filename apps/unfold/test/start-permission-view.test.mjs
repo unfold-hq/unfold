@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { permissionAgreement, permissionBody, permissionCard, permissionForm, permissionProblems, permissionValues } from '../public/core/start-permission-view.js';
+import { hearsBack, permissionAgreement, permissionBody, permissionCard, permissionForm, permissionProblems, permissionValues } from '../public/core/start-permission-view.js';
 import { amountText } from '../public/core/format.js';
 import { startPermissionText } from '../public/core/start-permission.js';
 
@@ -20,6 +20,18 @@ test('the card says what the person allows, what colleagues allow, and is absent
   const seen = permissionCard({ permissions: [colleague], mayEdit: false });
   assert.doesNotMatch(seen, /<img|start-permission-end|Start without asking/);
   assert.match(permissionCard({ permissions: [{ ...colleague, person: 'Kim', mayEnd: true }], mayEdit: true }), /Stop the AI clients of Kim from starting work here without asking/);
+});
+
+test('the person reads whether they hear about work their AI clients start', () => {
+  const notices = (preferences, fields = {}) => ({ enabled: true, demo: false, channels: [{ id: 'ntfy', available: true }, { id: 'web-push', available: false }], preferences: { channels: [], ...preferences }, ...fields });
+  assert.equal(hearsBack(notices({ channels: ['ntfy'] })), 'yes');
+  for (const preferences of [{}, { channels: ['web-push'] }, { channels: ['ntfy'], handedOff: false }]) assert.equal(hearsBack(notices(preferences)), 'no', JSON.stringify(preferences));
+  for (const silent of [null, notices({}, { enabled: false }), notices({}, { demo: true }), notices({}, { channels: [] })]) assert.equal(hearsBack(silent), null);
+  const card = found => permissionCard({ permissions: [permission()], mayEdit: true, notices: found });
+  assert.match(card(notices({ channels: ['ntfy'] })), /You get a notice when their work needs you or its pull request is ready\./);
+  assert.match(card(notices({})), /nothing tells you when it needs you\. <a href="#settings\/notifications">Turn on notifications<\/a>/);
+  assert.match(card(null), /Their work shows on Now under Handed off by you\./);
+  assert.doesNotMatch(permissionCard({ permissions: [], mayEdit: true, notices: notices({}) }), /Turn on notifications/, 'someone who allows nothing has nothing to hear about');
 });
 
 test('the form offers careful limits, or the ones that hold now, and names each one that cannot be saved', () => {
