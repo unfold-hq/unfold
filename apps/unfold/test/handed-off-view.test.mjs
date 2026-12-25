@@ -43,6 +43,12 @@ test('work the person started shows its project and the app it was started from'
   assert.match(handedOffCard({ handoffs: [loose], demo: false }, { now: nowAt }), /href="#now"[\s\S]*Work you started in Unfold/);
 });
 
+test('a hand-off Ploeg gave no answer about does not read as work that nobody picked up', () => {
+  const unread = handedOffCard({ handoffs: [handOff(1, '2026-10-30T10:00:00Z', null, { note: 'Ploeg could not be read just now.', unread: true })], demo: false }, { now: nowAt });
+  assert.match(unread, /Not checked[\s\S]*Ploeg could not be read just now\./);
+  assert.doesNotMatch(unread, /Not picked up yet/);
+});
+
 test('the card is empty until the person handed something off', () => {
   assert.equal(handedOffCard(null), '');
   assert.equal(handedOffCard({ handoffs: [], demo: false }), '');

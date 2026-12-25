@@ -61,9 +61,10 @@ const looks = {
   waiting: { tone: 'attention', label: 'Waiting for approval' },
   broken: { tone: 'danger', label: 'Needs repair' },
   partly: { tone: 'attention', label: 'Partly works' },
+  silent: { tone: 'attention', label: 'Does not answer' },
   unknown: { tone: 'neutral', label: 'Not checked' },
 };
-const rank = tool => ['broken', 'waiting'].indexOf(tool.state) + 1 || 3;
+const rank = tool => ['broken', 'waiting', 'silent'].indexOf(tool.state) + 1 || 4;
 const shown = 3;
 
 function toolRow(tool, manage) {

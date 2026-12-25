@@ -53,6 +53,15 @@ test('what broke comes before work, and nothing is guessed when Ploeg does not a
   assert.equal(nextCard({ detail: {}, links: null }, '', 0), '');
 });
 
+test('a forge that does not answer is named, says that nothing changed, and asks nobody to do anything on Now', () => {
+  const silent = { repositories: [repository('unread', { forge: 'gitlab' })], lists: [list('waiting')] };
+  assert.equal(step(silent).title, 'GitLab does not answer');
+  assert.match(step(silent).text, /cannot see right now whether agents can work in acme\/shop\. Nothing changed/);
+  assert.match(step(silent).actions, /project-check/);
+  assert.match(linksCard(project(), links(silent), true), /Not checked/);
+  assert.equal(unfinishedCard({ projects: [{ project: project(), mayEdit: true, started: 0, links: links(silent) }] }), '');
+});
+
 test('a repository whose account stopped working sends an administrator to Connections and asks anyone else to get one', () => {
   const lost = extra => step({ repositories: [repository('disconnected')], lists: [list('works')], ...extra }, { started: 3 });
   assert.match(lost({}).title, /no longer get into acme\/shop/);

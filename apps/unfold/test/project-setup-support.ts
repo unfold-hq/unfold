@@ -7,18 +7,18 @@ import { application, login, request } from './api-support.ts';
 
 type Target = { key: string; repository: string; ready: boolean };
 type Binding = { id: string; team: string; scope: { id: string; name: string }; default: string; allow: string[]; state: string };
-type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; lost: Map<string, string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[]; registrars: string[] | null };
+type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; silent: Set<string>; lost: Map<string, string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[]; registrars: string[] | null; beforeConnections: () => Promise<void> | void };
 /** What gitlab.com knows of the people here: each one's token and the level they have on a project, 40 for a Maintainer. */
-type Gitlab = { people: Record<string, { token: string; levels: Record<string, number> }>; asked: string[]; answers: 'normally' | 'nothing' | 'no scope' };
+type Gitlab = { people: Record<string, { token: string; levels: Record<string, number> }>; asked: string[]; answers: 'normally' | 'nothing' | 'no scope'; beforeAnswer: () => Promise<void> | void };
 
 const cap = { usd: 20, period: 'day', periodEnd: '2026-12-25T00:00:00Z', remainingUsd: 20 };
 const at = '2026-12-24T10:00:00Z';
 const consumerLimitUsd = 5;
 
-/** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md, one in `lost` is invalid for the reason given. */
+/** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md, its forge says nothing about one in `silent`, one in `lost` is invalid for the reason given. */
 export async function connectedPloeg(t: TestContext): Promise<{ world: World; url: string }> {
-  const world: World = { targets: [], bindings: [], unready: new Set(), lost: new Map(), admitted: [], pullRequest: '', refuseTargets: false, writes: [], registrars: null };
-  const readiness = (ready: boolean) => ready ? { state: 'ready', reasons: [], prepareAvailable: false } : { state: 'not_ready', reasons: ['instruction_file_missing'], reason: 'AGENTS.md is missing', prepareAvailable: true };
+  const world: World = { targets: [], bindings: [], unready: new Set(), silent: new Set(), lost: new Map(), admitted: [], pullRequest: '', refuseTargets: false, writes: [], registrars: null, beforeConnections: () => {} };
+  const readiness = (repository: string) => world.silent.has(repository) ? { state: 'unknown', reasons: [], reason: `could not read ${repository} from forge "gitlab": vendor unreachable`, prepareAvailable: false } : !world.unready.has(repository) ? { state: 'ready', reasons: [], prepareAvailable: false } : { state: 'not_ready', reasons: ['instruction_file_missing'], reason: 'AGENTS.md is missing', prepareAvailable: true };
   const server = createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
@@ -29,6 +29,7 @@ export async function connectedPloeg(t: TestContext): Promise<{ world: World; ur
     const send = (status: number, value: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ schemaVersion: '1.0', ...value }));
     if (req.method !== 'GET' && !dryRun) world.writes.push(`${req.method} ${path}`);
     if (path === 'teams') return send(200, { teams: ['silver', 'gold'].map(id => ({ id, paused: false, queueDepth: 0, roles: [], assignees: [], pinnedScopes: [], spendCap: cap, prepareRepository: { maxBudgetUsd: 2 } })) });
+    if (path === 'connections') await world.beforeConnections();
     if (path === 'connections') return send(200, { checkedAt: null, eventWindowDays: 30, boards: [], repositories: [] });
     if (path === 'connection-apps') return send(200, { connectionApps: [] });
     if (path === 'forge-connections') return send(200, { connections: [{ id: 'gitlab-acme', port: 'forge', kind: 'gitlab', instance: 'gitlab', method: 'gitlab_service_account', account: { id: '77', login: 'unfold-acme' }, source: 'runtime', state: 'active', invalidReason: null, canMint: true, label: 'x', revision: 1 }], nextCursor: null });
@@ -38,7 +39,7 @@ export async function connectedPloeg(t: TestContext): Promise<{ world: World; ur
     if (path === 'connection-flows/complete') return body.state.includes('clickup')
       ? send(201, { connection: { id: 'clickup-unfold', kind: 'clickup', instance: 'clickup', method: 'token', source: 'runtime', state: 'active', account: { id: '42', login: 'unfold', email: 'unfold@agency.example' } } })
       : send(200, { connection: { id: 'gitlab-acme', kind: 'gitlab', instance: 'gitlab', method: 'gitlab_service_account', source: 'runtime', state: 'active', account: { id: '77', login: 'unfold-acme' } }, serviceAccount: { username: 'unfold-acme', group: body.group, topGroup: 'acme', created: true, tokenExpiresAt: null }, replayed: false });
-    if (path === 'targets' && req.method === 'GET') return send(200, { targets: world.targets.map(target => ({ key: target.key, source: 'runtime', state: world.lost.has(target.repository) ? 'invalid' : 'active', invalidReason: world.lost.get(target.repository) ?? null, forge: 'gitlab', repository: target.repository, branch: 'main', label: target.key, readiness: readiness(!world.unready.has(target.repository)) })) });
+    if (path === 'targets' && req.method === 'GET') return send(200, { targets: world.targets.map(target => ({ key: target.key, source: 'runtime', state: world.lost.has(target.repository) ? 'invalid' : 'active', invalidReason: world.lost.get(target.repository) ?? null, forge: 'gitlab', repository: target.repository, branch: 'main', label: target.key, readiness: readiness(target.repository) })) });
     if (path === 'forge-connections/gitlab-acme/repositories') return send(200, { repositories: ['acme/website', 'acme/api', 'acme/payroll'].map(fullName => ({ fullName, private: true, canWrite: true, registered: world.targets.some(target => target.repository === fullName) })), nextCursor: null });
     if (path === 'tracker-connections/clickup-unfold/scopes') return send(200, { connection: 'clickup-unfold', parent: null, scopes: [{ ref: 'list:777', id: '777', kind: 'list', bindable: true, browsable: false, untrusted: { name: 'Website' } }], nextCursor: null, fetchedAt: at });
     if (path === 'targets') {
@@ -46,7 +47,7 @@ export async function connectedPloeg(t: TestContext): Promise<{ world: World; ur
       if (!body.repository) return send(400, { error: { code: 'invalid_request', message: 'connection is a forge connection id.' } });
       if (world.refuseTargets) return send(422, { error: { code: 'grant_insufficient', message: 'read only' } });
       if (!dryRun) world.targets.push({ key: body.key, repository: body.repository, ready: true });
-      return send(dryRun ? 200 : 201, { target: { key: body.key, repository: body.repository, branch: 'main', state: dryRun ? 'not_registered' : 'active', readiness: readiness(!world.unready.has(body.repository)) }, checks: [{ name: 'granted', result: 'pass' }] });
+      return send(dryRun ? 200 : 201, { target: { key: body.key, repository: body.repository, branch: 'main', state: dryRun ? 'not_registered' : 'active', readiness: readiness(body.repository) }, checks: [{ name: 'granted', result: 'pass' }] });
     }
     const team = /^teams\/(silver|gold)\/tracker-bindings/.exec(path)?.[1];
     if (team && path === `teams/${team}/tracker-bindings`) {
@@ -74,7 +75,7 @@ export async function connectedPloeg(t: TestContext): Promise<{ world: World; ur
 
 /** Answers what Unfold asks gitlab.com about the people of `gitlab`, and passes every other request on. */
 function gitlabDotCom(t: TestContext): Gitlab {
-  const gitlab: Gitlab = { people: {}, asked: [], answers: 'normally' };
+  const gitlab: Gitlab = { people: {}, asked: [], answers: 'normally', beforeAnswer: () => {} };
   const passOn = globalThis.fetch;
   const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
   t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
@@ -82,6 +83,7 @@ function gitlabDotCom(t: TestContext): Gitlab {
     if (url.origin !== 'https://gitlab.com') return passOn(input, init);
     const path = url.pathname.replace('/api/v4/', '');
     gitlab.asked.push(path);
+    await gitlab.beforeAnswer();
     if (gitlab.answers === 'nothing') throw new TypeError('fetch failed');
     const names = Object.keys(gitlab.people);
     const name = names.find(entry => gitlab.people[entry].token === new Headers(init?.headers).get('private-token'));

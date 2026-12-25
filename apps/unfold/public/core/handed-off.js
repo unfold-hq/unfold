@@ -24,7 +24,7 @@ export function channelLabel(channel) {
 
 /**
  * Where a handed-off row stands: `needs` (it waits on a person), `review` (its pull request is ready), `running`,
- * `finished` or `waiting` (Ploeg has not picked it up yet).
+ * `finished` or `waiting` (Ploeg has not picked it up yet, or gave no answer about it).
  * @param {{ workItem: object | null }} row One entry of `GET /api/handoffs`.
  * @returns {'needs' | 'review' | 'running' | 'finished' | 'waiting'}
  */
@@ -81,7 +81,7 @@ function rowMarkup(row, { now, demo }) {
   const standing = handedStanding(row);
   const reason = item ? listReason(item, { demo }) : null;
   const meta = item ? workItemState(item.state) : workItemState('queued');
-  const state = item ? chip(reason?.chip || meta.label, reason?.tone || meta.tone, reason ? `${reason.sentence} ${reason.action}` : meta.description || '') : chip('Not picked up yet', 'neutral', row.note || '');
+  const state = item ? chip(reason?.chip || meta.label, reason?.tone || meta.tone, reason ? `${reason.sentence} ${reason.action}` : meta.description || '') : chip(row.unread ? 'Not checked' : 'Not picked up yet', 'neutral', row.note || '');
   const pr = safeUrl(item?.pullRequestUrl || item?.pullRequest?.url || '');
   const spend = spendOf(item, demo);
   const facts = [

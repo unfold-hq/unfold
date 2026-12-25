@@ -3808,6 +3808,7 @@ paths:
                         origin: { type: object, required: [kind], properties: { kind: { type: string, enum: [task, session, started, guide] }, sourceId: { type: string }, sourceName: { type: string }, taskId: { type: string }, project: { type: [object, 'null'], required: [id, name], properties: { id: { type: string }, name: { type: string } } } } }
                         workItem: { type: [object, 'null'] }
                         note: { type: string }
+                        unread: { type: boolean, description: 'True while Ploeg gives no answer about this hand-off, so nobody knows whether it was picked up.' }
                   demo: { type: boolean }
                   fetchedAt: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -5184,7 +5185,7 @@ paths:
                         bindable: { type: boolean }
                   tools:
                     type: array
-                    description: 'The forges (`role: code`) and trackers (`role: tasks`) of this installation: each one people can connect from the screen, connected or not, and each one the configuration connects (`configured`). `state` comes from the connections Ploeg reports now, `unknown` when it did not say or only the configuration connects the tool. `reaches` names its repositories, or its Lists and boards; `href` is the page that connects it, null when only the configuration can.'
+                    description: 'The forges (`role: code`) and trackers (`role: tasks`) of this installation: each one people can connect from the screen, connected or not, and each one the configuration connects (`configured`). `state` comes from the connections Ploeg reports now, `unknown` when it did not say or only the configuration connects the tool, and `silent` while a connected forge says nothing about any of its repositories. `reaches` names its repositories, or its Lists and boards; `href` is the page that connects it, null when only the configuration can.'
                     items:
                       type: object
                       required: [kind, name, role, state, configured, reaches, href]
@@ -5192,7 +5193,7 @@ paths:
                         kind: { type: string }
                         name: { type: string }
                         role: { type: string, enum: [code, tasks] }
-                        state: { type: string, enum: [works, waiting, broken, unknown, absent] }
+                        state: { type: string, enum: [works, waiting, broken, silent, unknown, absent] }
                         configured: { type: boolean }
                         reaches: { type: array, items: { type: string } }
                         href: { type: [string, 'null'] }
@@ -10957,11 +10958,12 @@ components:
           type: array
           items:
             type: object
-            required: [key, name, state, reason, pullRequestUrl, workItemId]
+            required: [key, name, forge, state, reason, pullRequestUrl, workItemId]
             properties:
               key: { type: string }
               name: { type: string }
-              state: { type: string, enum: [ready, needs_guide, preparing, review, stopped, not_ready, disconnected, unknown] }
+              forge: { type: string, description: 'The forge it is on, as Ploeg names it, or empty when Ploeg does not list it.' }
+              state: { type: string, enum: [ready, needs_guide, preparing, review, stopped, not_ready, unread, disconnected, unknown], description: '`unread` while its forge does not say how it is; nothing about the repository changed.' }
               reason: { type: string }
               pullRequestUrl: { type: string, description: 'The pull request that adds AGENTS.md while it waits for a person, or empty.' }
               workItemId: { type: string }

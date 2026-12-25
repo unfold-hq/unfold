@@ -7,7 +7,7 @@ const refreshWindowMs = 5 * 60_000;
 const maintainerLevel = 40;
 const pageSize = 100;
 const maintainedPages = 20;
-const readTimeoutMs = 8_000;
+const readTimeoutMs = 5_000;
 const settings = (config: AppConfig) => config.links?.gitlab;
 const baseUrl = (config: AppConfig) => settings(config)?.baseUrl ?? 'https://gitlab.com';
 
