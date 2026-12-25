@@ -82,7 +82,7 @@ test('"it is fine" ends the alert, keeps it quiet for the rest of the Run and ta
   await f.alerts.tick();
   assert.deepEqual((await f.alerts.now(ann, f.rows())).offCourse, []);
   await assert.rejects(f.alerts.answer(ann, '42', '7', 'fine'), { status: 404, code: 'course_alert_not_found' });
-  assert.deepEqual(f.alerts.store.counts(iso(0)), [{ problem: 'off_brief', raised: 1, right: 0, fine: 1 }]);
+  assert.deepEqual(f.alerts.store.since(iso(0)).map(({ problem, verdict }) => ({ problem, verdict })), [{ problem: 'off_brief', verdict: 'fine' }]);
 });
 
 test('the Work Item page shows each alert with what ended it and what a person said', async () => {

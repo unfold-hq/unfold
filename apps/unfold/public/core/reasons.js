@@ -112,7 +112,7 @@ const copy = {
   person_question: {
     chip: 'Question for you',
     sentence: 'An agent asked a question only a person can answer, instead of guessing.',
-    fix: 'Answer it here. Unfold restarts the Work Item with your answer, so its next Runs read it.',
+    fix: 'Answer it here. The agents then go on with your answer.',
   },
   start_question: {
     chip: 'Question for you',

@@ -44,7 +44,7 @@ test('the page points at tracker comments only where Ploeg reads them as the ans
   const page = (provider, canWrite) => detailMarkup({ ...asking(), item: { ...asking().item, provider } }, model({ detailId: '109', canWrite }));
   assert.match(page('clickup', true), /You can also answer in a comment in ClickUp and assign the task to the Team again there\./);
   assert.match(page('clickup', false), /You can still answer in a comment in ClickUp\./);
-  for (const provider of ['vikunja', 'ploeg', 'manual']) for (const canWrite of [true, false]) assert.doesNotMatch(page(provider, canWrite), /You can also answer in|You can still answer/, provider);
+  for (const provider of ['vikunja', 'ploeg', 'manual']) for (const canWrite of [true, false]) assert.doesNotMatch(page(provider, canWrite), /You can also answer|You can still answer/, provider);
   setTrackers([]);
 });
 
@@ -214,9 +214,23 @@ test('the Findings card lists acting findings with answers, flags unanswered one
   assert.deepEqual(answeredBy(detail, { id: '43' }).map(entry => entry.id), ['f42-1', 'f42-2']);
 });
 
+test('fixed findings are folded and counted, and what is still open stays in sight', () => {
+  const detail = demoDetail('109');
+  const answered = (id, status) => ({ ...detail.findings[0], id, title: `Finding ${id}`, shadow: false, unanswered: false, answer: { status, reason: '', runId: '43', role: 'implementer', round: 3 } });
+  const outsideFold = html => html.replace(/<details[^]*?<\/details>/g, '');
+  const mixed = findingsMarkup({ ...detail, findings: [answered('a', 'fixed'), answered('b', 'disagree'), answered('c', 'fixed')] });
+  assert.match(outsideFold(mixed), /Finding b/);
+  assert.doesNotMatch(outsideFold(mixed), /Finding [ac]/);
+  assert.match(mixed, /<details[^>]*id="work-findings-fixed-[^>]*><summary[^]*Fixed by the agent: 2 of 3[^]*Finding a[^]*Finding c/);
+  const done = findingsMarkup({ ...detail, findings: [answered('a', 'fixed'), answered('c', 'fixed')] });
+  assert.match(done, /Fixed by the agent: 2 of 2/);
+  assert.doesNotMatch(outsideFold(done), /Finding|<ul/);
+});
+
 test('the Work Item page shows the question with an Answer action, both verdicts and the findings', () => {
   const stuck = detailMarkup(demoDetail('111'), model({ detailId: '111', canWrite: true }));
   assert.match(stuck, /What the builder needs from you in Round 2[^]*every source in the repository stops at 2023[^]*data-action="work-answer-open"/);
+  assert.equal(stuck.match(/data-action="work-answer-open"/g).length, 3, 'the status panel, the question and the phone bar offer the answer; the steps do not repeat it');
   assert.match(stuck, /<div class="work-sticky-actions" role="group" aria-label="Next step"><button[^>]*data-action="work-answer-open"/, 'answering is the primary next step');
   const viewer = detailMarkup(demoDetail('111'), model({ detailId: '111' }));
   assert.doesNotMatch(viewer, /data-action="work-answer-open"/, 'a viewer cannot restart work');
@@ -236,12 +250,12 @@ test('the answer and note dialogs say what they do and cost, from what Ploeg rep
   const detail = asking();
   const typed = waitingQuestion(detail, detailReason(detail));
   const live = answerDialogMarkup({ ...detail, demo: false }, [typed], { budget: 'US$ 3.00' });
-  assert.match(live, /data-form="work-answer"[^]*Ploeg stores your answer with the question, then opens a new attempt[^]*Ploeg says which Round it starts from[^]*up to US\$ 3\.00 like the last attempt[^]*Answer and restart/);
+  assert.match(live, /data-form="work-answer"[^]*It is stored under your name[^]*The agents start again[^]*up to US\$ 3\.00 like the last attempt[^]*Answer and restart/);
   assert.doesNotMatch(live, /Round 1/, 'the dialog does not promise where the restart begins');
   const long = `${'Which of these should it be? '.repeat(30)}(c) a person points at the exact list.`;
   assert.match(answerDialogMarkup(detail, [{ ...typed, text: long }]), /\(c\) a person points at the exact list\./, 'the dialog shows the whole question, also its last option');
   const stuck = demoDetail('111');
-  assert.match(answerDialogMarkup({ ...stuck, demo: false }, waitingQuestion(stuck, detailReason(stuck))), /Ploeg opens a new attempt/);
+  assert.match(answerDialogMarkup({ ...stuck, demo: false }, waitingQuestion(stuck, detailReason(stuck))), /The agents start again/);
   assert.match(answerDialogMarkup(detail, [typed], { demo: true }), /Not available in the demo[^]*disabled/);
   assert.match(noteDialogMarkup(detail), /data-form="work-note"[^]*The Run working now can read it before it finishes/);
   assert.equal(noteAction({ state: 'needs_human' }, { canWrite: true }), '');
@@ -292,20 +306,20 @@ test('when Ploeg offers to resume, answering every question of the Round resumes
   const html = answerDialogMarkup({ ...detail, demo: false }, questions, { budget: 'US$ 3,00', resume: offer });
   assert.match(html, /Answer the agent’s 2 questions/);
   assert.match(html, /name="answer:q43-1"[^]*name="answer:q43-2"/);
-  assert.match(html, /Resume Round 3[^]*This Round: up to US\$\s0,40, in total up to US\$\s2,25\./);
-  assert.match(html, /Or start over: a new attempt from the start of the plan\. It spends from the Team’s budget, up to US\$ 3,00 like the last attempt\./);
-  assert.match(html, /value="restart"[^]*Answer and start over[^]*value="resume"[^]*Answer and resume Round 3/, 'resuming is the main action, starting over the secondary one');
+  assert.match(html, /The work goes on where it stopped[^]*continue on the same branch\. That costs at most US\$\s2,25, of which US\$\s0,40 in this Round\./);
+  assert.match(html, /Starting over begins again with the first agent instead\. It spends from the Team’s budget, up to US\$ 3,00 like the last attempt\./);
+  assert.match(html, /value="restart"[^]*Answer and start over[^]*value="resume"[^]*Send answer/, 'resuming is the main action, starting over the secondary one');
   const partial = answerDialogMarkup({ ...detail, demo: false }, questions.slice(0, 1), { resume: offer });
   assert.doesNotMatch(partial, /value="resume"/, 'no resume while another question of the Round would still wait');
   const older = answerDialogMarkup({ ...detail, demo: false }, questions, { budget: 'US$ 3,00' });
-  assert.doesNotMatch(older, /value="resume"|Resume Round/, 'an older ploegd offers no resume');
+  assert.doesNotMatch(older, /value="resume"|goes on where it stopped/, 'an older ploegd offers no resume');
   const page = detailMarkup({ ...detail, demo: false }, model({ detailId: '109', canWrite: true }));
   assert.match(page, /One more question from the same Round[^]*Answer all/);
   const order = markup => [...markup.matchAll(/Question (\d): “([^”]*)”/g)].map(match => [match[1], match[2]]);
   assert.deepEqual(order(page), [['1', 'Must the API answer 422 or is 400 fine?'], ['2', 'And for a quantity of zero?']]);
   assert.deepEqual(order(page), order(html), 'the page and the dialog number the questions alike');
   assert.doesNotMatch(answerDialogMarkup({ ...detail, demo: false }, questions.slice(0, 1)), /Question 1/, 'a single question needs no number');
-  assert.match(page, /can resume Round 3 on the same branch: this Round up to US\$\s0,40, in total up to US\$\s2,25/);
+  assert.match(page, /The work goes on where it stopped, for at most US\$\s2,25\. Nothing happens before you send your answer\./);
 });
 
 test('the git output of a failed clone is never the question a Work Item waits on', () => {

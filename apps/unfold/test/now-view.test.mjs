@@ -305,9 +305,14 @@ test('the digest counts what changed since the last visit and welcomes a first v
   assert.equal(digestSection('recent'), '.now-recent');
   assert.equal(digestSection('elsewhere'), null);
   assert.match(html, /id="now-caught-up"[^>]*data-action="now-caught-up"/);
-  const welcome = nowMarkup(view({ since: null }), options, nowAt);
+  const nothingWaits = { ...nowData(), waiting: [], refused: [] };
+  const welcome = nowMarkup(view({ since: null, data: nothingWaits }), options, nowAt);
   assert.match(welcome, /Welcome to Unfold<\/h2> <p class="now-digest-body">Try it once with a made-up task: give it away, answer a question and decide on the result\. It takes about a minute and costs nothing\.<\/p>/);
   assert.match(welcome, /href="#practice" id="now-practice">.*Try it/);
+  assert.doesNotMatch(nowMarkup(view({ since: null }), options, nowAt), /Welcome to Unfold/, 'work that waits comes before a welcome');
+  assert.doesNotMatch(nowMarkup(view({ since: null, data: nothingWaits }), { ...options, yours: '<p>A session waits</p>' }, nowAt), /Welcome to Unfold/, 'a session that waits comes before a welcome');
+  assert.doesNotMatch(nowMarkup(view({ since: null, data: nothingWaits }), { ...options, practised: true }, nowAt), /Welcome to Unfold/, 'nobody is asked to practise twice');
+  assert.match(nowMarkup(view({ since: null, data: { ...nowData(), demo: true } }), options, nowAt), /Welcome to Unfold/, 'the demo always welcomes');
   const quiet = nowMarkup(view({ since: '2026-09-20T09:59:00Z' }), options, nowAt);
   assert.match(quiet, /Nothing new since <time[^>]*>\d\d:\d\d<\/time>/);
   assert.match(quiet, /5 Work Items still wait on you\./);

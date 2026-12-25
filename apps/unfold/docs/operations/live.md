@@ -284,6 +284,7 @@ With the `runs.course-alerts` flag on for a Team, which it is by default, the se
 * The look lists Ploeg's running Runs with the operator credential, reads the new part of each transcript, at most four at once, and works out the course. Work Items the flag leaves out are not read.
 * What calls a person is a fixed list of nine problems in [`public/core/course-alert.js`](../../public/core/course-alert.js). Two of them, off the brief and already done, need the [decider](#decider-tripwire) with `runs.progress-checks` on.
 * An alert is kept in `course_alerts` with the Run, Work Item, Team, problem, measured reason, when it started, what ended it and what a person said. It never holds text the agent wrote.
+* Insights counts the alerts of the chosen window per problem, with what people said about them ([`src/run-health/alert-summary.ts`](../../src/run-health/alert-summary.ts)). Many answered "It is fine" means the notices cost more attention than they save; many agents corrected without a notice means they come too rarely.
 * A Run that cannot be read is logged as `course.run_unread` and keeps its alerts as they were; a look that fails as a whole is logged as `course.round_failed`. The next look is a minute later.
 
 ### Correcting a running agent

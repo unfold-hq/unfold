@@ -37,6 +37,8 @@ test('work the person started shows its project and the app it was started from'
   assert.match(card, /<span class="now-when-label">Started <\/span>/);
   const unread = { ...started, workItem: null, note: 'Ploeg could not be read just now.' };
   assert.match(handedOffCard({ handoffs: [unread], demo: false }, { now: nowAt }), /href="#projects\/cp-00000000000a"[\s\S]*Work you started in Checkout &lt;b&gt;/);
+  const guide = handedOffCard({ handoffs: [{ ...unread, origin: { kind: 'guide' } }], demo: false }, { now: nowAt });
+  assert.match(guide, /href="#projects"[\s\S]*The guide an agent writes for your repository[\s\S]*Started /);
   const loose = { ...unread, origin: { kind: 'started', project: null } };
   assert.match(handedOffCard({ handoffs: [loose], demo: false }, { now: nowAt }), /href="#now"[\s\S]*Work you started in Unfold/);
 });

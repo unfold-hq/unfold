@@ -40,6 +40,10 @@ export function confirmedEarlier(confirmation: string): void {
 
 /** The action that starts work, whose Work Item Ploeg names only in its answer. */
 export const startWorkAction = 'POST /api/ploeg/work-items';
+/** The action that lets an agent write the guide of a repository from its project. */
+export const writeGuideAction = 'POST /api/client-projects/:id/guide';
+/** The actions whose Work Item only Ploeg's answer names: {@link startedWorkItem} makes it their target. */
+export const startActions: readonly string[] = [startWorkAction, writeGuideAction, 'POST /api/onboarding/prepare'];
 
 /** Names the Work Item the request being served started as the target of its Action Record. */
 export function startedWorkItem(id: string): void {

@@ -568,7 +568,11 @@ function waitingCard(view, visible, held, context) {
   if (error) body = `${errorState('waiting', 'Could not load what waits on you', error)}${refused}`;
   else if (!rows.length && !held.waiting && refused) body = groupMarkup(groups.find(group => group.id === 'needs'), [], local);
   else if (!rows.length && !held.waiting) body = `${allClear(view, context.now)}${stale ? `<ul class="list now-list now-after-clear">${staleRow(stale)}</ul>` : ''}`;
-  else body = groups.map(group => groupMarkup(group, rows.filter(entry => waitingGroup(entry) === group.id), local)).join('');
+  else body = groups.map(group => {
+    const listed = rows.filter(entry => waitingGroup(entry) === group.id);
+    const holdsMore = local.truncated.has(group.state) || (group.id === 'needs' && Boolean(stale || refused));
+    return listed.length || holdsMore ? groupMarkup(group, listed, local) : '';
+  }).join('');
   return `<section class="card flush now-card now-waiting" aria-labelledby="now-waiting-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="now-waiting-title">Waiting on you${total ? (capped ? count(`${format.count(total)}+`, { tone: 'attention', label: `More than ${format.count(total)}` }) : count(total, { tone: 'attention' })) : ''}</h2></div>${hints ? `<div class="card-actions">${hints}</div>` : ''}</header><div class="card-body">${pill}${body}</div></section>`;
 }
 
@@ -759,10 +763,11 @@ function digestFrame(kind, glyph, title, body, action = '') {
   return `<section class="now-digest" data-kind="${kind}"><span class="now-digest-icon" aria-hidden="true">${icon(glyph)}</span><div class="now-digest-text"><h2 class="now-digest-title" id="now-digest-title">${title}</h2> ${body}</div>${action ? `<div class="now-digest-actions">${action}</div>` : ''}</section>`;
 }
 
-function digestMarkup(view, since, now) {
+function digestMarkup(view, since, now, { practised = false, yours = '' } = {}) {
   const data = view.data;
   const waiting = data.errors?.waiting ? null : data.waiting.length;
-  if (since === null) return digestFrame('welcome', 'spark', 'Welcome to Unfold', '<p class="now-digest-body">Try it once with a made-up task: give it away, answer a question and decide on the result. It takes about a minute and costs nothing.</p>', button({ id: 'now-practice', label: 'Try it', icon: 'play', size: 'sm', variant: 'primary', href: '#practice' }));
+  const workWaits = !data.demo && Boolean(waiting || data.refused.length || yours);
+  if (since === null) return practised || workWaits ? '' : digestFrame('welcome', 'spark', 'Welcome to Unfold', '<p class="now-digest-body">Try it once with a made-up task: give it away, answer a question and decide on the result. It takes about a minute and costs nothing.</p>', button({ id: 'now-practice', label: 'Try it', icon: 'play', size: 'sm', variant: 'primary', href: '#practice' }));
   const start = moment(since);
   const counts = digestCounts(data, since);
   const items = [
@@ -890,8 +895,9 @@ export function offersRetry(input) {
  * row an Unfold session drives opens it). `snoozes` (the person's, from `GET /api/now/snoozes`) leaves what they snoozed
  * or dismissed out of every list and count and offers Snooze on Needs-you and refused rows; `snoozeOpen` is the key whose
  * choices are open, and `showSnoozed` and `showOlder` unfold the snoozed rows and the refusals older than a week (`sortOut`).
+ * `practised` leaves out the welcome that offers the practice round.
  * @param {object} input
- * @param {{ grafanaUrl?: string, singleKeys?: boolean, handOver?: boolean, connect?: boolean, yours?: string, canCancel?: boolean, sessions?: object[], snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean }} [options]
+ * @param {{ grafanaUrl?: string, singleKeys?: boolean, handOver?: boolean, connect?: boolean, practised?: boolean, yours?: string, canCancel?: boolean, sessions?: object[], snoozes?: object[], snoozeOpen?: string|null, showSnoozed?: boolean, showOlder?: boolean }} [options]
  * @param {number} [now]
  * @returns {string}
  */
@@ -907,7 +913,7 @@ export function nowMarkup(input, options = {}, now = Date.now()) {
   const context = { ...options, demo: Boolean(view.data.demo), now, since: moment(since), sinceIso: since, runs: view.data.errors.recent ? [] : view.data.recent, dots: true, leftover, shifts: shiftsOf(view.data.active), snoozable: Array.isArray(options.snoozes) };
   const { data: visible, held } = visibleNow(view.data, view.shown ?? null);
   const note = view.data.demo ? demoNote('Illustrative records · no model calls, no spend') : '';
-  return `<div class="now"${view.loading ? ' aria-busy="true"' : ''}>${note}${staleBanner(view, now)}${unsettledBanner(view, now)}${digestMarkup(view, since, now)}${statsMarkup(view)}<div class="now-columns"><div class="now-main">${options.yours || ''}${waitingCard(view, visible, held, context)}${quietMarkup(quiet, context)}</div><div class="now-rail">${runningCard(view, context)}${recentCard(view, visible, held, context)}${view.asksEnabled === false ? '' : asksCard(view)}</div></div></div>`;
+  return `<div class="now"${view.loading ? ' aria-busy="true"' : ''}>${note}${staleBanner(view, now)}${unsettledBanner(view, now)}${digestMarkup(view, since, now, options)}${statsMarkup(view)}<div class="now-columns"><div class="now-main">${options.yours || ''}${waitingCard(view, visible, held, context)}${quietMarkup(quiet, context)}</div><div class="now-rail">${runningCard(view, context)}${recentCard(view, visible, held, context)}${view.asksEnabled === false ? '' : asksCard(view)}</div></div></div>`;
 }
 
 const loopGroups = {

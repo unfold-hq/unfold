@@ -2054,6 +2054,36 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/client-projects/unfinished:
+    get:
+      tags: [Tasks]
+      operationId: listUnfinishedProjects
+      summary: 'The projects you set going and did not finish'
+      description: 'The projects the person made, or whose guide they let an agent write, in the last 14 days, that have had no work yet: newest first, at most three. Now names the one thing left in each. Empty in the demo.'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: 'Each project with what it is connected to'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [projects]
+                properties:
+                  projects:
+                    type: array
+                    maxItems: 3
+                    items:
+                      type: object
+                      required: [project, mayEdit, started, links]
+                      properties:
+                        project: { $ref: '#/components/schemas/ClientProject' }
+                        mayEdit: { type: boolean }
+                        started: { type: integer, minimum: 0, description: 'Always 0: a project with work is finished.' }
+                        links: { $ref: '#/components/schemas/ProjectLinks' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/client-projects/setup:
     post:
       tags: [Tasks]
@@ -3664,7 +3694,7 @@ paths:
       tags: [Workbench]
       operationId: listHandOffs
       summary: 'What the caller handed off or started from any channel, with the Work Item each became'
-      description: 'Read from the caller''s own Action Records, newest first, one entry per task or Work Item, left out once taken back. Work started with `POST /api/ploeg/work-items` counts as handed off, with `origin.project` naming its project while the caller can read it. A task whose source the caller no longer reaches, and a Work Item outside their Teams or Tenant, is left out. `workItem` is null with a `note` until Ploeg lists one.'
+      description: 'Read from the caller''s own Action Records, newest first, one entry per task or Work Item, left out once taken back. Work started with `POST /api/ploeg/work-items` counts as handed off, with `origin.project` naming its project while the caller can read it, and so does the guide they let an agent write for a repository, with `guide` as its kind. A task whose source the caller no longer reaches, and a Work Item outside their Teams or Tenant, is left out. `workItem` is null with a `note` until Ploeg lists one.'
       x-unfold-role: viewer
       security:
         - sessionCookie: []
@@ -3692,7 +3722,7 @@ paths:
                         at: { type: string, format: date-time }
                         channel: { type: string }
                         team: { type: [string, 'null'] }
-                        origin: { type: object, required: [kind], properties: { kind: { type: string, enum: [task, session, started] }, sourceId: { type: string }, sourceName: { type: string }, taskId: { type: string }, project: { type: [object, 'null'], required: [id, name], properties: { id: { type: string }, name: { type: string } } } } }
+                        origin: { type: object, required: [kind], properties: { kind: { type: string, enum: [task, session, started, guide] }, sourceId: { type: string }, sourceName: { type: string }, taskId: { type: string }, project: { type: [object, 'null'], required: [id, name], properties: { id: { type: string }, name: { type: string } } } } }
                         workItem: { type: [object, 'null'] }
                         note: { type: string }
                   demo: { type: boolean }
@@ -4736,6 +4766,51 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/course-alerts:
+    get:
+      tags: [Ploeg]
+      operationId: getPloegCourseAlerts
+      summary: 'What went wrong with running agents, per problem'
+      description: '400 `ploeg_filter` for another window. The demo answers `{demo: true, window}`.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: window, in: query, required: false, schema: { $ref: '#/components/schemas/Window', default: 7d } }
+        - $ref: '#/components/parameters/Refresh'
+      responses:
+        '200':
+          description: '`{demo, window, since, until, alerts, runs, right, fine, unanswered, unnoticed, problems, truncated}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  demo: { type: boolean }
+                  window: { type: string }
+                  since: { type: string }
+                  until: { type: string }
+                  alerts: { type: integer }
+                  runs: { type: integer }
+                  right: { type: integer }
+                  fine: { type: integer }
+                  unanswered: { type: integer }
+                  unnoticed: { type: integer }
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        problem: { type: string }
+                        title: { type: string }
+                        prevent: { type: string }
+                        alerts: { type: integer }
+                        right: { type: integer }
+                        fine: { type: integer }
+                        latest: { type: object, properties: { workItemId: { type: string }, title: { type: string }, at: { type: string } } }
+                  truncated: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '502': { $ref: '#/components/responses/BadGateway' }
   /api/ploeg/deliveries:
     get:
       tags: [Ploeg]
