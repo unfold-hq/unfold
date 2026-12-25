@@ -26,15 +26,37 @@ import { onReportUpdates } from '../core/report-follow.js';
 import { permissionsChangedEvent } from '../core/linked-permissions.js';
 import { taskStandings } from '../handoff.js';
 import { readStartTasks, startSources } from '../core/start-tasks.js';
+import { firstWork, nothingYet, readFirstStep } from '../core/first-steps.js';
+import { beginningMarkup, handsOver } from '../core/beginning.js';
 import { acceptedPreferences, phoneSized, pushOffer, pushOfferMarkup } from '../core/push-offer.js';
 import { pushSupported, subscribeBrowser } from './notifications.js';
 import { startWorkButton } from './start-work.js';
+import { guideContext } from './walk.js';
+import { currentFacts, readOwnTasks } from './help.js';
 import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
 
 const baselineKey = 'unfold.nowSince';
 const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
 
 onForget(() => Object.assign(view, { handed: null, snoozeOpen: null, showSnoozed: false, showOlder: false }));
+
+const beginningWaitMs = 1500;
+const beginning = { step: null };
+onForget(() => { beginning.step = null; });
+
+async function readBeginning(data) {
+  const { acts, hasTasks, starts } = guideContext();
+  const { epoch } = state;
+  if (!acts || !nothingYet(data)) return;
+  const person = { hasTasks, mayStart: starts };
+  const step = await readFirstStep({ read: api, ...person }).then(found => found ?? firstWork(person), () => beginning.step);
+  if (state.epoch !== epoch) return;
+  beginning.step = step;
+  if (onNow() && view.data) renderNow();
+  if (handsOver(step) && await readOwnTasks() && onNow()) renderNow();
+}
+
+const beginningShown = yours => Boolean(beginning.step) && nothingYet(view.data) && !yours;
 
 const offer = { data: null, busy: false };
 onForget(() => Object.assign(offer, { data: null, busy: false }));
@@ -195,11 +217,11 @@ function snoozeOptions() {
   return { snoozes: state.nowSnoozes ?? [], snoozeOpen: view.snoozeOpen, showSnoozed: view.showSnoozed, showOlder: view.showOlder };
 }
 
-function loopContent() {
+function loopContent(yours) {
   const standings = taskStandings(view.data);
   const pending = pendingHandoffs(start.handed, standings);
   start.handed = pending;
-  return loopMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+  return loopMarkup(view, { yours, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
 }
 
 function yoursCard() { return view.data ? `${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${handedOffCard(view.handed)}` : ''; }
@@ -208,15 +230,19 @@ function renderNow() {
   if (view.since === undefined) arrive();
   const handOver = state.bootstrap?.user?.role !== 'viewer' && taskSources().some(source => source.executionOwner === 'ploeg');
   const connect = state.bootstrap?.user?.role === 'admin' && !taskSources().length;
-  const fleet = fleetShown();
-  const loop = !fleet && loopShown();
-  const content = fleet && view.data
+  const yours = yoursCard();
+  const begins = beginningShown(yours);
+  const fleet = !begins && fleetShown();
+  const loop = !begins && !fleet && loopShown();
+  const content = begins ? beginningMarkup(beginning.step, { practised: prefs.get('practised'), tasks: currentFacts().first?.tasks })
+    : fleet && view.data
     ? fleetBoard(fleetModel({ now: view.data, summary: view.summary.data, linked: view.linked?.sessions, permissions: view.linked?.permissions, at: Date.now() }))
-    : loop ? loopContent()
-    : nowMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
-  const subtitle = fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
+    : loop ? loopContent(yours)
+    : nowMarkup(view, { yours, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+  const subtitle = begins ? 'What waits on you shows up here once agents work.' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
-  renderHtml(shell(`${pushOfferMarkup(offerKind(), { busy: offer.busy })}${state.brokenConnections.length ? `<div class="now-broken-connections">${brokenConnectionsMarkup(state.brokenConnections)}</div>` : ''}${content}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${startWorkButton()}` }));
+  const offered = pushOfferMarkup(offerKind(), { busy: offer.busy });
+  renderHtml(shell(`${begins ? '' : offered}${state.brokenConnections.length ? `<div class="now-broken-connections">${brokenConnectionsMarkup(state.brokenConnections)}</div>` : ''}${content}${begins ? offered : ''}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${begins ? '' : startWorkButton()}` }));
   restoreFocus(keep);
 }
 
@@ -305,6 +331,11 @@ async function loadNow(mode = 'open') {
     const [data] = await Promise.all([api(`/api/ploeg/now${fresh ? '?refresh=1' : ''}`), loadSnoozes()]);
     if (request !== view.request) return;
     const first = !view.data;
+    if (parts || first) {
+      const read = readBeginning(data);
+      if (first) await Promise.race([read, new Promise(resolve => { setTimeout(resolve, beginningWaitMs); })]);
+      if (request !== view.request) return;
+    }
     view.data = data;
     view.error = null;
     if (mode !== 'live' || first || !view.shown) view.shown = shownIds(data);

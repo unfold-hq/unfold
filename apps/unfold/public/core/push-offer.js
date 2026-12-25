@@ -50,10 +50,10 @@ export function pushOfferMarkup(kind, { busy = false } = {}) {
   const accept = kind === 'push'
     ? button({ label: 'Turn on', icon: 'bell', variant: 'primary', size: 'sm', action: 'now-push-accept', busy })
     : button({ label: 'Choose how', icon: 'bell', variant: 'primary', size: 'sm', action: 'now-push-settings' });
-  const how = kind === 'push' ? 'Your phone asks you to allow it after you tap Turn on.' : 'This browser cannot get notices here; the Notifications page says how to get them on this phone.';
+  const how = kind === 'push' ? 'Your phone asks you to allow it after you tap Turn on.' : 'This browser cannot get notices yet; Choose how shows what this phone needs.';
   return `<section class="now-push-offer" aria-label="Notifications on this phone">${callout({
     tone: 'accent', icon: 'bell', title: 'Get told on this phone when something waits for you',
-    body: `<p>A notice when work needs you or asks you a question, when an agent goes off course, and when a pull request is ready for your review. Tapping a notice opens the Work Item or session it is about. ${how} Change it any time under Settings › Notifications.</p>`,
+    body: `<p>When work needs you or asks you a question, when an agent goes off course, and when a pull request is ready for your review. Tap a notice to open it. ${how}</p>`,
     actions: [accept, button({ label: 'Not now', variant: 'ghost', size: 'sm', action: 'now-push-dismiss', disabled: busy })],
   })}</section>`;
 }
