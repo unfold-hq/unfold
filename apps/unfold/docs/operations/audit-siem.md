@@ -36,7 +36,7 @@ Every record has `class_uid`, `activity_id`, `type_uid`, `time` (milliseconds), 
 | Billing mapping set or removed; billing line sent again, marked found, priced or reversed | Entity Management (3004) | Update (3), Delete (4), Deactivate (11) for a reversal | `entity.uid` is the Owner (`tenant` or `tenant/client`) or the line id; `entity.data.change` names the line change |
 | Tenant export deleted | Entity Management (3004) | Delete (4) | |
 | Request to `unfold-mcp` over HTTP, and each call it delegates | API Activity (6003) | Create (1) | `ai_agent` is the MCP client, `delegation.uid` a hash of the short-lived credential, so a tool call and the API calls it made correlate. Declares the `ai_operation` profile. Refused tokens and accounts are recorded too |
-| Every other Action (a state-changing API call) | API Activity (6003) | Create, Update or Delete by method | `api.operation` is the route with ids as `:id`; `api.request.data` holds the inputs with secrets removed, as Action Records keep them |
+| Every other Action (a state-changing API call) | API Activity (6003) | Create, Update or Delete by method | `api.operation` is the route with ids as `:id`; `unmapped.target` is what the address named (`{kind, id}`, such as the person, project, repository or flag); `api.request.data` holds the inputs with secrets removed, as Action Records keep them, and under `alsoNamed` any other id of the address |
 
 Unfold cannot tell whether a person or an agent drives an MCP client; it records the client as `ai_agent` because MCP clients are agent harnesses. Ordinary reads are not recorded, except downloads and reads of the audit itself.
 

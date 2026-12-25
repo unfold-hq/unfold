@@ -32,6 +32,7 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['rate_limited', [429], 'Too many requests of this kind arrived in a short time.', 'Wait the time the message names, then try again.'],
     ['page', [400], 'The page number is outside 1 to 1000.', 'Choose a page between 1 and 1000.'],
     ['outcome', [400], 'The outcome filter holds a value Unfold does not know.', 'Filter by done, refused or failed.'],
+    ['period', [400], 'The period of a list of actions is not two ISO times in order.', 'Give from and to as ISO times, such as 2026-06-01T00:00:00Z, the earlier one first.'],
     ['streams', [429], 'Unfold already sends live updates to as many pages as it can.', 'Close Unfold tabs you no longer watch, then reload this one.'],
     ['shutting_down', [503], 'The workbench is restarting and refuses new work until it is back.', 'Wait a minute, reload, and do it again.'],
     ['insight_batch_too_large', [413], 'A batch of product events is larger than Unfold takes at once.', 'Send fewer events per batch.'],

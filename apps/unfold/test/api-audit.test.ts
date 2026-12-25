@@ -41,7 +41,7 @@ test('sign-ins, sign-outs, flag changes and Actions reach the audit as OCSF, rea
   const [failed, override, labs] = [all.events[2], all.events[4], all.events[5]];
   assert.deepEqual([failed.user.name, failed.status_detail, failed.src_endpoint.ip.endsWith('127.0.0.1'), failed.auth_protocol], ['admin', 'invalid_credentials', true, 'Password']);
   assert.deepEqual([override.entity.uid, override.entity.data, override.actor.user.name], ['work.live-view', { change: 'override_set', variant: 'on', reason: 'Try it on homelab' }, 'admin']);
-  assert.deepEqual([labs.api.operation, labs.api.response.code, labs.unmapped.channel], ['PUT /api/flags/work.live-view/choice', 200, 'browser']);
+  assert.deepEqual([labs.api.operation, labs.api.response.code, labs.unmapped.channel, labs.unmapped.target], ['PUT /api/flags/:id/choice', 200, 'browser', { kind: 'flag', id: 'work.live-view' }]);
   assert.equal(JSON.stringify(all.events).includes('wrong-password'), false, 'a password never reaches the audit');
   assert.equal(verifyExported(all.events).ok, true);
 

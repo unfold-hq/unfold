@@ -31,6 +31,8 @@ test('whoever let an agent write the guide follows it as work they handed off', 
   const { handoffs } = (await admin('GET', '/api/handoffs')).body;
   assert.deepEqual(handoffs.map((entry: any) => [entry.origin.kind, entry.workItem?.id]), [['guide', workItemId]]);
   assert.deepEqual((await op('GET', '/api/handoffs')).body.handoffs, []);
+  const [record] = (await admin('GET', `/api/actions?target=work-item:${workItemId}`)).body.actions;
+  assert.deepEqual(record?.inputs.alsoNamed, [id], 'the record is about the Work Item and still says for which project');
   assert.deepEqual((await unfinished(admin)).length, 1, 'the administrator set the guide going, so they see the project through too');
 });
 

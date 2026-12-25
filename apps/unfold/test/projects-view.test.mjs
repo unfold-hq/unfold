@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectBody, projectDetail, projectFacts, projectFailure, projectFileError, projectForm, projectList, projectProblems, projectTeams, projectValues, targetFacts } from '../public/core/projects.js';
 import { chosenProject, chosenWhere, requestFor, startBody, startWorkFacts, startWorkMarkup } from '../public/core/start-work.js';
-import { actionPhrase } from '../public/action-log.js';
+import { actionPhrase } from '../public/controls/action-phrases.js';
 
 const repositories = [{ key: 'orders', owner: 'example', repo: 'order-service', readiness: 'ready' }, { key: 'shop', owner: 'example', repo: 'webshop', readiness: 'blocked' }];
 const file = fields => ({ id: 'pf-0123456789ab', name: 'terms.md', bytes: 1200, addedBy: 'Sam', addedAt: '2026-12-24T10:00:00Z', ...fields });

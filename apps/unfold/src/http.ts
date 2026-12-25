@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { type ActionContext, actionContext, channelOf, confirmationOf, describeAction, isAction, outcomeOf, recordedInputs } from './action-records.ts';
+import { type ActionContext, type ActionRecord, type ActionTarget, actionContext, channelOf, confirmationOf, describeAction, isAction, outcomeOf, recordedInputs } from './action-records.ts';
 import type { AppConfig, User, RuntimeKind, Session } from './types.ts';
 import { trackerDisplay } from './tracker-display.ts';
 import { Onboarding, pinnedRelease, ploegSteps } from './onboarding.ts';
@@ -288,6 +288,20 @@ function text(value: unknown, name: string, max: number, optional = false): stri
   return (value as string).trim();
 }
 
+/** The `from` and `to` of a list of actions in the notation they are stored in, or a 400 for anything but two ISO times in order. */
+function actionPeriod(query: URLSearchParams): { from?: string; to?: string } {
+  const moment = (name: string): string | undefined => {
+    const value = query.get(name);
+    if (!value) return undefined;
+    const at = value.length <= 40 && /^\d{4}-\d{2}-\d{2}T/.test(value) ? Date.parse(value) : NaN;
+    if (!Number.isFinite(at)) fault(400, 'period', 'Give the start and the end of the period as ISO times.');
+    return new Date(at).toISOString();
+  };
+  const from = moment('from');
+  const to = moment('to');
+  if (from && to && from > to) fault(400, 'period', 'The period starts after it ends.');
+  return { from, to };
+}
 function loopbackUrl(address: AddressInfo): string {
   const host = address.address === '::' || address.address === '0.0.0.0' ? '127.0.0.1' : address.family === 'IPv6' ? `[${address.address}]` : address.address;
   return `http://${host}:${address.port}`;
@@ -366,6 +380,14 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const listWork = new ListWork({ ploeg, projects: trackerConnections.projects, lists: project => trackerConnections.sources().filter(source => source.clientProject === project && source.executionOwner === 'ploeg').map(source => ({ provider: trackerConnections.connection(source.connection)?.provider ?? '', list: source.project, name: source.name })) });
   const projectDesk = new ProjectDesk({ projects: trackerConnections.projects, reach: { enforced: config.tenancy?.enforce === true, reachedTenants: user => trackerConnections.reachedTenants(user) }, tenants, ploeg, release: (user, project) => trackerConnections.repositories.revoke(user, project), arrivals: (user, project) => listWork.record(user, project), permissions: (user, project) => config.mcp && config.auth.oidc ? startPermissionDesk.shown(user, project) : null });
   const startPermissions = new StartPermissions(store.db);
+  /** An Action Record with the name of the person or project it was about: today's name where `user` may know it, otherwise the name recorded with the action. */
+  const withTargetName = (user: User, record: ActionRecord): ActionRecord & { target: (ActionTarget & { name?: string }) | null } => {
+    const { target } = record;
+    if (target?.kind !== 'person' && target?.kind !== 'project') return record;
+    const today = target.kind === 'person' ? user.role === 'admin' || user.id === target.id ? store.getUser(target.id)?.name : undefined : projectDesk.nameFor(user, target.id);
+    const name = today ?? (target.kind === 'project' && typeof record.inputs.name === 'string' ? record.inputs.name : undefined);
+    return name ? { ...record, target: { ...target, name } } : record;
+  };
   const preparedStarts = new PreparedStarts(store.db);
   const startWork = new StartWork({ ploeg, tenants, projects: projectDesk, registered: targets, permissions: startPermissions, prepared: preparedStarts });
   const preparedStartDesk = new PreparedStartDesk({ starts: preparedStarts, options: user => startWork.options(user) });
@@ -1251,9 +1273,10 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
           const outcome = url.searchParams.get('outcome') || undefined;
           if (outcome && !['done', 'refused', 'failed'].includes(outcome)) fault(400, 'outcome', 'Filter by the outcome done, refused or failed.');
           const channel = url.searchParams.get('channel') ? text(url.searchParams.get('channel'), 'Channel', 200) : undefined;
+          const { from, to } = actionPeriod(url.searchParams);
           const person = user.role === 'admin' ? url.searchParams.get('userId') || undefined : user.id;
-          const actions = store.actionRecords({ userId: person, target, outcome: outcome as 'done' | 'refused' | 'failed' | undefined, channel, before: Number.isInteger(before) && before > 0 ? before : undefined, limit: limit + 1 });
-          return json(res, 200, sanitize({ actions: actions.slice(0, limit), nextBefore: actions.length > limit ? actions[limit - 1].id : null }));
+          const actions = store.actionRecords({ userId: person, target, outcome: outcome as 'done' | 'refused' | 'failed' | undefined, channel, from, to, before: Number.isInteger(before) && before > 0 ? before : undefined, limit: limit + 1 });
+          return json(res, 200, sanitize({ actions: actions.slice(0, limit).map(record => withTargetName(user, record)), nextBefore: actions.length > limit ? actions[limit - 1].id : null }));
         }
         const prepared = await preparedStartRoute(preparedStartDesk, { method, path, user, body: () => body(req) });
         if (prepared) return json(res, prepared.status, sanitize(prepared.body));
@@ -1777,11 +1800,15 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
     const channel = channelOf(scope, scope === 'editor' && signIn ? store.getEditorCredential(signIn)?.label : undefined, req.headers['x-unfold-client']);
     const proof = scope === 'mcp' ? auth.delegatedProof(req) : undefined;
     const context: ActionContext = { via: channel, confirmation: confirmationOf(req.headers['x-unfold-confirmation']), ...(scope ? { scope } : {}), ...(scope === 'browser' && signIn ? { signIn } : {}), ...(proof ? { proof } : {}) };
+    const { action, target, alsoNamed } = describeAction(method, path);
+    const removed = method === 'DELETE' && target?.kind === 'project' ? trackerConnections.projects.project(target.id)?.name : undefined;
     res.once('finish', () => {
       const user = auth.user(req);
       if (!user || res.statusCode === 401) return;
-      const { action, target } = describeAction(method, path);
-      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target: target ?? context.target ?? null, inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome: outcomeOf(res.statusCode) }); }
+      const outcome = outcomeOf(res.statusCode);
+      const named = context.target && target ? [target.id, ...alsoNamed] : alsoNamed;
+      const made = res.statusCode === 201 ? res.getHeader('Location') : undefined;
+      try { store.recordAction({ at: new Date().toISOString(), userId: user.id, userName: user.name, role: user.role, channel, action, method, target: context.target ?? target ?? (typeof made === 'string' ? describeAction(method, made).target : null), inputs: recordedInputs({ ...(parsedBodies.get(req) ?? {}), ...(removed && outcome === 'done' ? { name: removed } : {}), ...(named.length ? { alsoNamed: named } : {}), ...(requested.search ? { query: Object.fromEntries(requested.searchParams) } : {}) }) as Record<string, unknown>, confirmation: context.confirmation, status: res.statusCode, outcome }); }
       catch (error) { console.error(JSON.stringify({ level: 'error', event: 'action_record.failed', action, message: String((error as Error).message).slice(0, 300) })); }
     });
     void actionContext.run(context, () => handle(req, res));

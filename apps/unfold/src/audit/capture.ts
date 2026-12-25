@@ -209,7 +209,7 @@ export function capture(request: TapRequest): Captured | undefined {
   const changed = method === 'GET' ? undefined : entityChange(request, user);
   if (changed) return changed;
   if (method === 'GET') return undefined;
-  const { action, target } = describeAction(method, path);
-  const inputs = recordedInputs({ ...request.inputs(), ...(request.query.size ? { query: Object.fromEntries(request.query) } : {}) }) as Record<string, unknown>;
+  const { action, target, alsoNamed } = describeAction(method, path);
+  const inputs = recordedInputs({ ...request.inputs(), ...(alsoNamed.length ? { alsoNamed } : {}), ...(request.query.size ? { query: Object.fromEntries(request.query) } : {}) }) as Record<string, unknown>;
   return { actor: user, target, fact: { kind: 'api', service: 'unfold-api', operation: action, method, status, outcome: done, target, inputs } };
 }
