@@ -336,6 +336,7 @@ The Ploeg API Unfold reads from and acts through. Live mode requires it.
 | `ploeg.teams` | list of string (at most 50 entries) |  | Ploeg Teams Unfold's consumer may use. |
 | `ploeg.userTeams` | map of user id to list of string (at most 50 entries) |  | Ploeg Teams a person may use, by Unfold user id, instead of sharedTeams. |
 | `ploeg.sharedTeams` | list of string (at most 50 entries) |  | Ploeg Teams everyone who can sign in may use, as far as their role goes: an operator starts work, a viewer reads. A person userTeams names gets the Teams it lists instead. |
+| `ploeg.connects` | list of one of `github`, `gitlab`, `clickup` |  | Forges and trackers an administrator may connect from the screen: the kinds Ploeg's connections.allow lists. Unfold offers no other. All of them when left out. |
 | `ploeg.forgeLogins` | map of user id to string |  | Forge login of each Unfold user, by user id. |
 | `ploeg.trackerUrl` | string |  | Link to the tracker Ploeg dispatches from. |
 | `ploeg.demo` | `true` |  | Shows Ploeg's illustrative demo records; demo mode only. |

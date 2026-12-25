@@ -4,9 +4,9 @@ import { connectedTools, lostAccounts, toolState, type ScreenTool } from '../src
 import type { PloegConnections } from '../src/ploeg.ts';
 
 const screen = (extra: Partial<ScreenTool>[] = []): ScreenTool[] => [
-  { kind: 'github', role: 'code', state: 'absent', reaches: [], lost: [], stopped: [], ...extra[0] },
-  { kind: 'gitlab', role: 'code', state: 'absent', reaches: [], lost: [], stopped: [], ...extra[1] },
-  { kind: 'clickup', role: 'tasks', state: 'absent', reaches: [], lost: [], stopped: [], ...extra[2] },
+  { kind: 'github', offered: true, role: 'code', state: 'absent', reaches: [], lost: [], stopped: [], ...extra[0] },
+  { kind: 'gitlab', offered: true, role: 'code', state: 'absent', reaches: [], lost: [], stopped: [], ...extra[1] },
+  { kind: 'clickup', offered: true, role: 'tasks', state: 'absent', reaches: [], lost: [], stopped: [], ...extra[2] },
 ];
 const configured = (repositories: [string, string][], boards: [string, string][]) => ({
   repositories: repositories.map(([forge, repo]) => ({ forge, owner: 'acme', repo })),
@@ -44,4 +44,13 @@ test('a forge that is also the tracker is two tools, and one connected twice nam
   const tools = connectedTools(screen([{ state: 'works', reaches: ['acme/shop', 'acme/docs'] }]), configured([['github', 'shop']], [['github', 'acme/shop issues']]));
   assert.deepEqual(tools.filter(tool => tool.kind === 'github').map(tool => [tool.role, tool.state, tool.reaches]), [['code', 'works', ['acme/shop', 'acme/docs']], ['tasks', 'unknown', ['acme/shop issues']]]);
   assert.equal(connectedTools(screen(), null).length, 3, 'the tools to connect show even when Ploeg did not answer');
+});
+
+test('a tool this installation does not offer is left out, until an account of it is connected or the installation configures it', () => {
+  const kinds = (tools: ReturnType<typeof connectedTools>) => tools.map(tool => [tool.kind, tool.state, tool.href]);
+  const gitlabOnly = [{ offered: false }, {}, {}];
+  assert.deepEqual(kinds(connectedTools(screen(gitlabOnly), null)), [['gitlab', 'absent', '#settings/connections/gitlab'], ['clickup', 'absent', '#settings/connect-clickup']]);
+  assert.deepEqual(kinds(connectedTools(screen([{ offered: false, state: 'broken' }]), null))[0], ['github', 'broken', '#settings/connections/github'], 'an account from before still gets its repair');
+  assert.deepEqual(kinds(connectedTools(screen(gitlabOnly), configured([['github', 'shop']], []))).at(-1), ['github', 'unknown', null], 'nothing to press for a forge only the configuration connects');
+  assert(!connectedTools(screen(), null).some(tool => 'offered' in tool));
 });

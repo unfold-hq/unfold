@@ -7,6 +7,7 @@ import type { FirstTaskLines } from './first-task.ts';
 import { onboardingClocks, type OnboardingClocks, type TenantClocks } from './onboarding-clocks.ts';
 import { connectedTools, type ConnectedTool, type ScreenTool } from './connected-tools.ts';
 import { defaultTenant } from './tenancy.ts';
+import { offeredKinds, offersForge } from './connect-kinds.ts';
 import { connects } from './tenant-scope.ts';
 import type { AppConfig, InsightEvent, User } from './types.ts';
 
@@ -107,7 +108,7 @@ type Recorder = { ingest(events: InsightEvent[], user: User): number };
 export type StepLines = (manage: boolean, context: { otherForges: string[]; user: User }) => Partial<Record<StepId, ChecklistLine>>;
 type Readiness = { lines(user: User, input: { repositories: PloegConnectionRepository[]; unread: boolean; teams: PloegTeam[] | null; budget: TeamBudget[]; manage: boolean; fresh: boolean }): Promise<ReadinessLines> };
 type FirstTaskStages = { lines(user: User, input: { manage: boolean; fresh: boolean }): Promise<FirstTaskLines> };
-type Options = { pinned?: string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines; targets?: (user: User) => Promise<PloegWorkTarget[]>; provesPeople?: boolean };
+type Options = { pinned?: string; store: StateStore; ploeg: PloegReads; config: Pick<AppConfig, 'repositories' | 'taskSources' | 'productEvents' | 'tenancy' | 'ploeg'>; insight?: Recorder; now?: () => Date; steps?: PloegSteps; stored?: StoredEntries; stepLines?: StepLines; targets?: (user: User) => Promise<PloegWorkTarget[]>; provesPeople?: boolean };
 
 const stateId = (tenant: string) => `onboarding:${tenant}`;
 /** Who may connect a repository, for someone who may not. */
@@ -201,6 +202,9 @@ export class Onboarding {
   connects(user: User, keys: readonly string[]): boolean {
     return this.manages(user) || connects(user, keys, { tenant: defaultTenant }, this.config.tenancy?.enforce === true);
   }
+
+  /** Whether this installation lets people connect the forge or tracker `kind` from the screen. */
+  offers(kind: string): boolean { return offeredKinds(this.config).includes(kind); }
 
   /** Whether the Tenant has no task source and no repository at all, configured or stored, whether or not a stored one is in use. */
   empty(): boolean { return !(this.config.repositories ?? []).length && !(this.config.taskSources ?? []).length && !this.stored.repositories().length && !this.stored.sources(); }
@@ -426,6 +430,8 @@ export class Onboarding {
       return { id, stage: record.stage, title, status: 'unavailable', text, reason: known ? 'unfold_step_pending' : 'ploeg_step_unavailable', waitsFor: { record: known ? 'a later Unfold release' : record.record, release: known ? null : record.release }, configEntry, fix: manage ? 'Until then, add it to the configuration the person who installed Ploeg and Unfold keeps.' : askAdmin, action: action({ label: 'Show the configuration entry', kind: 'config-entry' }) };
     };
 
+    const notOffered = (id: StepId, title: string): ChecklistLine => ({ id, stage: step(id).stage, title, status: 'unavailable', reason: 'not_offered', text: 'This installation does not let people connect one from the screen.', fix: manage ? 'The person who installed Unfold can allow it in the settings.' : askAdmin });
+
     const installation = this.installationLines({ connections, teams, optInRefused: new Set([...Object.values(state.optInRefused), ...Object.values(optInRefused)]), manage, connected });
     const installStatus: LineStatus = installation.some(line => line.status === 'problem') ? 'problem' : installation.some(line => line.status === 'unknown') ? 'unknown' : 'ok';
     const lines: ChecklistLine[] = [
@@ -437,6 +443,7 @@ export class Onboarding {
     const github = repositories.filter(repository => repository.forge === pair.forge);
     lines.push(github.length
       ? { id: 'connect-github', stage: 2, title: 'Connect GitHub', status: 'ok', configured: true, text: `Configured by the installation: Ploeg pushes to ${pair.forgeName} for ${github.length === 1 ? '1 repository' : `${github.length} repositories`}.` }
+      : !offersForge(this.config) ? notOffered('connect-github', 'Connect GitHub or GitLab')
       : notServed('connect-github', 'Connect GitHub', 'Ploeg: a GitHub forge with its App id and private key (Connect GitHub as a forge in Ploeg’s docs).', secondForge));
 
     const routed = [...repositories, ...runtime];
@@ -461,6 +468,7 @@ export class Onboarding {
     const clickup = boards.filter(board => board.tracker === pair.tracker);
     lines.push(clickup.length
       ? { id: 'connect-clickup', stage: 4, title: 'Connect ClickUp', status: 'ok', configured: true, text: `Configured by the installation: Ploeg routes ${clickup.length === 1 ? `1 ${pair.trackerName} List` : `${clickup.length} ${pair.trackerName} Lists`}.` }
+      : !this.offers(pair.tracker) ? notOffered('connect-clickup', 'Connect ClickUp')
       : notServed('connect-clickup', 'Connect ClickUp', 'Ploeg: trackers.clickup with the Unfold member’s token from the environment and the member in trackers.clickup.agents.'));
 
     lines.push(sources.length

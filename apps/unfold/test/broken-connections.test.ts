@@ -7,8 +7,8 @@ import { brokenConnectionsMarkup, heldWorkMarkup } from '../public/core/broken-c
 import { detailMarkup } from '../public/ploeg.js';
 
 const admin: User = { id: 'u-admin', name: 'admin', role: 'admin' };
-const gitlab = (state: ScreenTool['state'], lost: string[] = []): ScreenTool => ({ kind: 'gitlab', role: 'code', state, reaches: ['acme/shop', 'acme/docs'], lost, stopped: state === 'broken' ? ['acme/shop'] : [] });
-const clickup = (state: ScreenTool['state']): ScreenTool => ({ kind: 'clickup', role: 'tasks', state, reaches: [], lost: [], stopped: [] });
+const gitlab = (state: ScreenTool['state'], lost: string[] = []): ScreenTool => ({ kind: 'gitlab', offered: true, role: 'code', state, reaches: ['acme/shop', 'acme/docs'], lost, stopped: state === 'broken' ? ['acme/shop'] : [] });
+const clickup = (state: ScreenTool['state']): ScreenTool => ({ kind: 'clickup', offered: true, role: 'tasks', state, reaches: [], lost: [], stopped: [] });
 
 test('only a connection that needs a repair is broken, and one Ploeg did not answer for is unread', () => {
   assert.deepEqual(connectionHealth([gitlab('works'), clickup('waiting')]), { broken: [], unread: [], stopped: {} });

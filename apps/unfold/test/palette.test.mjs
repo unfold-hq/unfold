@@ -47,6 +47,13 @@ test('one letter matches only at the start of a word', () => {
   for (const label of ['Insights', 'Environment', 'Runs', 'Open preferences', 'Copy link to this page']) assert(!found.includes(label), `'n' does not find ${label}`);
 });
 
+test('an administrator finds only the connect pages this installation offers', () => {
+  const connectPages = extra => paletteEntries(context({ admin: true, ...extra })).map(entry => entry.label).filter(label => /^Connect (GitHub|GitLab|ClickUp)$/.test(label));
+  assert.deepEqual(connectPages({ connects: ['gitlab', 'clickup'] }), ['Connect ClickUp', 'Connect GitLab']);
+  assert.deepEqual(connectPages({}), ['Connect ClickUp', 'Connect GitHub', 'Connect GitLab']);
+  assert.deepEqual(connectPages({ admin: false }), []);
+});
+
 test('highlighting escapes every character and marks only the matched ranges', () => {
   assert.equal(highlight('<img src=x onerror=alert(1)> VAT', [[29, 32]]), '&lt;img src=x onerror=alert(1)&gt; <mark class="palette-mark">VAT</mark>');
   assert.equal(highlight('a & b "c"', []), 'a &amp; b &quot;c&quot;');

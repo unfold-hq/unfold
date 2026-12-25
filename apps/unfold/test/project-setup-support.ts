@@ -16,7 +16,7 @@ const at = '2026-12-24T10:00:00Z';
 const consumerLimitUsd = 5;
 
 /** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md, one in `lost` is invalid for the reason given. */
-async function connectedPloeg(t: TestContext): Promise<{ world: World; url: string }> {
+export async function connectedPloeg(t: TestContext): Promise<{ world: World; url: string }> {
   const world: World = { targets: [], bindings: [], unready: new Set(), lost: new Map(), admitted: [], pullRequest: '', refuseTargets: false, writes: [], registrars: null };
   const readiness = (ready: boolean) => ready ? { state: 'ready', reasons: [], prepareAvailable: false } : { state: 'not_ready', reasons: ['instruction_file_missing'], reason: 'AGENTS.md is missing', prepareAvailable: true };
   const server = createServer(async (req, res) => {
