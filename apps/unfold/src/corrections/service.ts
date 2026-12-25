@@ -3,6 +3,7 @@ import type { Store } from '../store.ts';
 import { PloegError, type PloegDetail } from '../ploeg.ts';
 import type { TakeOver } from '../take-over.ts';
 import { cleanText } from '../ask/service.ts';
+import { correctionBriefing } from '../person-notes.ts';
 import { runningRuns } from '../../public/core/take-over.js';
 import { correctionProblem } from '../../public/core/correction.js';
 import { CorrectionStore, type Correction } from './store.ts';
@@ -25,8 +26,6 @@ export type CorrectionOptions = {
 
 /** How often open corrections are looked at, how long an agent may take to stop, and how often Ploeg may refuse the hand-back before the person hears it. */
 export const correctionLimits = Object.freeze({ intervalMs: 5_000, stopMs: 30 * 60_000, refusals: 6 });
-/** What Unfold adds to a person's words, because the fresh agent finds the work they object to on its branch. */
-export const correctionBriefing = 'A person stopped the Run before you to say this. Its work is on the branch: keep what fits these words, and undo what goes against them, also when it was committed.';
 const passing = (error: unknown) => !(error instanceof PloegError) || error.status >= 500 || error.status === 429;
 
 /**

@@ -6541,6 +6541,18 @@ paths:
                       runId: { type: string }
                       by: { type: string }
                       name: { type: string }
+                  personNotes:
+                    type: array
+                    description: 'What people asked for after the task was written, newest first.'
+                    items:
+                      type: object
+                      required: [at, by, name, text]
+                      properties:
+                        at: { type: string }
+                        by: { type: [string, 'null'] }
+                        name: { type: [string, 'null'] }
+                        text: { type: string }
+                        waiting: { type: boolean, description: 'True while no Run has read it.' }
                   demo: { type: boolean }
                   brokenConnection: { $ref: '#/components/schemas/BrokenConnection' }
         '401': { $ref: '#/components/responses/Unauthenticated' }

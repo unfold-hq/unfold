@@ -142,6 +142,8 @@ function whereTheWorkIs(current) {
   return `${facts.length ? `<p>${facts.join(' · ')}</p>` : ''}${lost}`;
 }
 
+const partOfACorrection = ({ correction }, takeOver) => correction?.state === 'sent' && Date.parse(takeOver.requestedAt) >= Date.parse(correction.requestedAt) && Date.parse(takeOver.requestedAt) <= Date.parse(correction.settledAt);
+
 /**
  * The take-over panel of a Work Item: Take control while a Run runs (disabled with Ploeg's reason when it would
  * refuse), "Waiting for the Run to stop at a safe point" while it yields, and once it is parked for the person the
@@ -166,7 +168,7 @@ export function takeOverMarkup(detail, { viewer, busy = false, result = null, co
     const form = back ? `<form class="take-over-hand-back" data-form="work-hand-back" data-id="${id}"${back.actFor ? ` data-act-for="${escape(back.actFor)}"` : ''}><label class="field-label" for="work-hand-back-note-${id}">Note for the next Run (optional)</label><textarea id="work-hand-back-note-${id}" name="note" rows="3" maxlength="4096" placeholder="What you changed and what Ploeg should do next"></textarea><p class="field-error" data-error-for="note" hidden></p><p class="meta">${escape('Ploeg resumes the Round that stopped on the same branch, from your latest commit, with the budget the attempt had left. Commit and push your changes first.')}</p>${button({ label: back.actFor ? `Hand back for ${back.actFor}` : 'Hand back', icon: 'undo', type: 'submit', size: 'sm', variant: 'primary', disabled: !back.enabled || busy, busy, title: back.enabled ? '' : back.reason })}${back.enabled ? '' : ` <span class="meta">${escape(back.reason)}</span>`}</form>` : '';
     return `<section class="take-over" aria-label="Take control" data-state="taken_over">${callout({ tone: 'attention', icon: 'terminal', title: takeOverWords(current, viewer?.id), body: `<p>${escape(`The Run stopped at a safe point${current.yieldedAt ? ` at ${time(current.yieldedAt)}` : ''}. Nothing runs until it is handed back.`)}</p>${whereTheWorkIs(current)}` })}${commandRow('In Claude Code, in a clone of the repository', commands.plugin)}${commands.git ? commandRow('Or with git', commands.git) : ''}${form}${failed}</section>`;
   }
-  const history = current?.state === 'handed_back' ? `<p class="meta">${escape(`${takeOverWords(current, viewer?.id)}${current.handedBackAt ? ` at ${time(current.handedBackAt)}` : ''}; Ploeg continues on ${current.branch || 'the branch'}.`)}</p>`
+  const history = current?.state === 'handed_back' && !partOfACorrection(detail, current) ? `<p class="meta">${escape(`${takeOverWords(current, viewer?.id)}${current.handedBackAt ? ` at ${time(current.handedBackAt)}` : ''}; Ploeg continues on ${current.branch || 'the branch'}.`)}</p>`
     : current?.state === 'ended' ? `<p class="meta">${escape(`${takeOverWords(current, viewer?.id)}: the attempt closed another way first.`)}</p>` : '';
   if (!offer) return history || failed ? `<section class="take-over" aria-label="Take control" data-state="${escape(current?.state ?? 'idle')}">${history}${failed}</section>` : '';
   const lead = 'Stop the agent at its next safe point and finish the work yourself. Ploeg commits what the agent left uncommitted to the Work Item’s branch, so nothing it did is lost, and gives back what the Run did not spend.';

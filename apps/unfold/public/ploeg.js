@@ -46,6 +46,7 @@ import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, resumeOffer, takesNotes, waitingQuestion, waitingQuestions } from './core/blackboard.js';
 import { takeControlOffer, takeOverMarkup } from './core/take-over.js';
 import { correctButton, correcting, correctionMarkup } from './core/correction.js';
+import { personNotesFolded, personNotesMarkup } from './core/person-notes.js';
 import { lookFirstFiles, lookFirstPart } from './core/look-first.js';
 import { answeredAlerts, offCourseBox, strayingRuns } from './core/off-course.js';
 import { othersFirst, placeAdvice, placeReason, placeWord } from './core/queue-line.js';
@@ -1106,13 +1107,14 @@ function accountMarkup(detail) {
 function briefMarkup(detail, model) {
   const item = detail.item;
   const text = String(item.descriptionMarkdown ?? item.description ?? '').trim();
-  if (!text) return `<p class="work-note">${icon('file')}<span>${escape('The task has no description.')}</span></p>`;
+  const notes = detail.personNotes ?? [];
+  if (!text && !notes.length) return `<p class="work-note">${icon('file')}<span>${escape('The task has no description.')}</span></p>`;
   const long = text.length > briefLimit || text.split('\n').length > 16;
   const open = model.briefOpen;
-  const toggle = long ? `<button type="button" class="button ghost sm work-brief-toggle" data-action="work-brief" aria-expanded="${open ? 'true' : 'false'}" aria-controls="work-brief-text">${icon(open ? 'chevron-up' : 'chevron-down')}<span class="button-label">${open ? 'Show less' : 'Show the whole task'}</span></button>` : '';
+  const toggle = long || personNotesFolded(notes) ? `<button type="button" class="button ghost sm work-brief-toggle" data-action="work-brief" aria-expanded="${open ? 'true' : 'false'}" aria-controls="work-brief-text${notes.length ? ' work-asked' : ''}">${icon(open ? 'chevron-up' : 'chevron-down')}<span class="button-label">${open ? 'Show less' : 'Show the whole task'}</span></button>` : '';
   const task = safeUrl(item.url);
   const source = task ? `<a class="button ghost sm" href="${escape(task)}" target="_blank" rel="noopener noreferrer" data-link-out="tracker"><span class="button-label">${escape(openTaskLabel(item.provider))}</span>${icon('external', 'button-external')}${newTab}</a>` : '';
-  return ui.card({ id: 'work-brief', title: 'The task', level: 3, actions: source, body: `<div data-private class="prose work-brief-text" id="work-brief-text"${long && !open ? ' data-clamped' : ''}>${markdown(text, { baseLevel: 4 })}</div>${toggle}${askedPicture(item.id, model.context?.items)}` });
+  return ui.card({ id: 'work-brief', title: 'The task', level: 3, actions: source, body: `<div data-private class="prose work-brief-text" id="work-brief-text"${long && !open ? ' data-clamped' : ''}>${text ? markdown(text, { baseLevel: 4 }) : `<p>${escape('The task has no description.')}</p>`}</div>${personNotesMarkup(notes, { viewer: viewerOf(model), open: Boolean(open), id: 'work-asked', level: 4, now: model.now })}${toggle}${askedPicture(item.id, model.context?.items)}` });
 }
 
 /**
@@ -1859,7 +1861,7 @@ export function onePageMarkup(detail, model, { primary = '', alert, decision, ac
   const cancel = model.canCancel && canStop(detail) ? { busy: Boolean(model.cancelBusy) } : null;
   const viewer = viewerOf(model);
   const takeControl = correcting(detail) || (standsOffCourse(detail, model) && boxControl(detail, model)) ? '' : takeOverMarkup(detail, { viewer, busy: Boolean(model.takeOverBusy), result: model.takeOverResult ?? null, correct: correctButton(detail, viewer, { busy: Boolean(model.writeBusy) }) });
-  const extras = { primary, runDetail, runTone: runResult, cancel, taskOpen: Boolean(model.briefOpen), ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(alert ? { alert } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
+  const extras = { primary, runDetail, runTone: runResult, cancel, taskOpen: Boolean(model.briefOpen), reader: viewer, ...(claudeCode ? { claudeCode: { id: 'work-linked-handoff', label: detail.item.waitingForClient ? 'Start in Claude Code' : 'Continue in Claude Code', card: claudeCode } } : {}), ...(takeControl ? { takeControl } : {}), ...(alert ? { alert } : {}), ...(decision ? { decision } : {}), ...(account ? { account } : {}), ...(model.session ? { session: model.session } : {}), ...(model.workTab ? { tab: model.workTab } : {}), ...(model.intentMode ? { intent: model.intentMode } : {}), ...(model.tracksRange ? { tracksRange: model.tracksRange } : {}) };
   return workPage(view, extras, text => markdown(text, { baseLevel: 3 }));
 }
 

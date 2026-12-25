@@ -4,7 +4,8 @@ import type { User } from '../src/types.ts';
 import { PloegError, type PloegDetail, type PloegTakeOver } from '../src/ploeg.ts';
 import { Store } from '../src/store.ts';
 import { TakeOver, type TakeOverPloeg } from '../src/take-over.ts';
-import { Corrections, correctionBriefing, correctionLimits } from '../src/corrections/service.ts';
+import { Corrections, correctionLimits } from '../src/corrections/service.ts';
+import { correctionBriefing } from '../src/person-notes.ts';
 import { correctionLimit } from '../public/core/correction.js';
 import { application, request } from './api-support.ts';
 

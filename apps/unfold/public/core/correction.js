@@ -37,6 +37,7 @@ export function correctDialogMarkup(detail) {
 }
 
 const quoted = note => `<blockquote class="work-correction-note" data-private>${escape(note)}</blockquote>`;
+const withTheTask = (detail, correction) => (detail.personNotes ?? []).some(note => note.by === correction.by && note.text === correction.note.trim());
 const followedBy = (detail, correction) => (detail.shifts ?? []).filter(shift => Date.parse(shift.openedAt) >= Date.parse(correction.requestedAt)).length;
 
 /**
@@ -52,7 +53,7 @@ export function correctionMarkup(detail, { viewer, busy = false }) {
   const who = correction.by === viewer?.id ? 'You' : correction.name;
   const box = content => `<section class="work-correction" aria-label="Correction" data-state="${escape(correction.state)}">${content}</section>`;
   if (correcting(detail)) return box(callout({ tone: 'live', icon: 'send', title: `The agent stops to go on with ${correction.by === viewer?.id ? 'your' : `${correction.name}’s`} words`, body: `${quoted(correction.note)}<p>Asked at ${escape(time(correction.requestedAt))}. It finishes the step it is on first, usually within two minutes. You can close this page.</p>` }));
-  if (correction.state === 'sent') return followedBy(detail, correction) > 1 ? '' : box(`<p class="meta">${escape(`${who} corrected the agent at ${time(correction.requestedAt)}. A fresh one went on at ${time(correction.settledAt)}, from the same branch, with:`)}</p>${quoted(correction.note)}`);
+  if (correction.state === 'sent') return followedBy(detail, correction) > 1 ? '' : box(`<p class="meta">${escape(`${who} corrected the agent at ${time(correction.requestedAt)}. A fresh one went on at ${time(correction.settledAt)}, from the same branch${withTheTask(detail, correction) ? '. The words stand with the task.' : ', with:'}`)}</p>${withTheTask(detail, correction) ? '' : quoted(correction.note)}`);
   const held = detail.takeOver?.state === 'taken_over';
   const next = held ? 'The agent did stop. Hand the work back yourself to let it go on, and say it there.' : 'Send it again if it still matters.';
   return followedBy(detail, correction) ? '' : box(callout({ tone: 'attention', icon: 'alert', title: 'The correction did not reach the agent', body: `<p>${escape(correction.reason)} ${escape(next)}</p>${quoted(correction.note)}`, actions: [correctButton(detail, viewer, { label: 'Send it again', busy })].filter(Boolean) }));

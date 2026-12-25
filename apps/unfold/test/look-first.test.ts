@@ -108,6 +108,14 @@ test('the open pull request is read with the rules of its repository', async () 
   assert.match(points[0].paths[0].url ?? '', /^https:\/\/github\.com\/example\/shop\/pull\/5\/files#diff-[0-9a-f]{64}$/);
 });
 
+test('a place a person asked for later counts as asked for', async () => {
+  const facts = async () => ({ pullRequests: [pullRequest({ changedPaths: { headSha: 'abc', capturedAt: '2026-12-20T09:00:00Z', truncated: false, paths: [...modified('db/migrations/0042_dates.sql', tested)] } })] }) as unknown as WorkItemFacts;
+  const detail = async () => ({ item: { id: '42', team: 'bronze', title: 'Make the date readable', description: '' }, runs: [{ id: '7', role: 'implementer', round: 1 }], demo: false }) as unknown as PloegDetail;
+  const read = async (text: string) => (await new LookFirstService({ detail, workItemFacts: facts, course: async () => ({ runs: [] }) as unknown as AlertedCourse, personNotes: async () => [{ at: '2026-12-20T09:11:00.000Z', by: 'ann', text }] }, { demo: false }).read(ann, '42')).points.map(point => [point.kind, point.asked]);
+  assert.deepEqual(await read('Make it shorter'), [['database', false]]);
+  assert.deepEqual(await read('Give the date its own column in the database'), [['database', true]]);
+});
+
 test('every file a point names leads to its place in the changes, as each forge builds that address', () => {
   const path = 'apps/unfold/changes/health-fits-real-runs.md';
   const diffLink = ({ forge, url }: { forge: string; url: string }, file: string) => findDeliveryPublisher(forge)!.changedFileUrl(url, file);

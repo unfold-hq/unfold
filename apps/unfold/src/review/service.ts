@@ -10,6 +10,7 @@ import type { CourseAlertView } from '../run-health/alerts.ts';
 import type { WorkCourse } from '../run-health/course.ts';
 import { problemFloor } from '../../public/core/run-course.js';
 import { watchLevel } from '../../public/core/run-health.js';
+import { askedSince, taskNow, type PersonNote } from '../person-notes.ts';
 import { deliveries } from '../../public/core/work-kind.js';
 import { lookFirst, type ChangedFile, type LookPoint, type PathRules, type RunRemark } from './look-first.ts';
 
@@ -21,6 +22,7 @@ export type WorkLookFirst = { workItemId: string; points: LinkedPoint[]; files: 
 export type AlertedCourse = Omit<WorkCourse, 'runs'> & { runs: (WorkCourse['runs'][number] & { alerts?: CourseAlertView[] })[] };
 export type LookFirstSource = {
   detail(user: User, id: string): Promise<PloegDetail>;
+  personNotes?(detail: PloegDetail): Promise<PersonNote[]>;
   workItemFacts(id: string, fresh?: boolean): Promise<WorkItemFacts>;
   course(user: User, id: string): Promise<AlertedCourse>;
 };
@@ -86,7 +88,8 @@ export class LookFirstService {
   async read(user: User, workItemId: string): Promise<WorkLookFirst> {
     const detail = await this.source.detail(user, workItemId);
     const demo = this.options.demo || detail.demo === true;
-    const task = `${detail.item.title}\n${detail.item.description ?? ''}`;
+    const since = askedSince(await this.source.personNotes?.(detail) ?? [], detail.questions);
+    const task = `${detail.item.title}\n${taskNow(detail.item.description ?? '', since)}`;
     if (demo) return { workItemId, points: linked(lookFirst({ task, files: [...sampleFiles], lines: 60, ci: 'success', remarks: [], rules: pathRules(undefined) }), null), files: sampleFiles.length, truncated: false, headSha: '', capturedAt: null, demo };
     const [facts, course] = await Promise.all([this.source.workItemFacts(workItemId), this.source.course(user, workItemId).catch(error => { this.missed(workItemId, error); return null; })]);
     const pullRequest = commentPullRequest(facts.pullRequests);

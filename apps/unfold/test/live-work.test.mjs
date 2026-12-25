@@ -76,6 +76,11 @@ test('a long task folds to its first lines behind a button, a short one shows wh
   assert.match(open, /aria-expanded="true"[\s\S]*Show less/);
   assert.doesNotMatch(taskCard(taskOf({ descriptionMarkdown: 'Short.' })), /data-action="work-brief"/);
   assert.match(taskCard(taskOf({ descriptionMarkdown: '', description: '' })), /The task has no description/);
+  const note = text => ({ at: '2026-12-20T09:12:00Z', by: 'ann', name: 'Ann', text });
+  const input = workInputOf('running', { origin: 'tracker' });
+  const later = taskCard(workView({ ...input, detail: { ...input.detail, personNotes: [note('Leave the line out')] } }), { viewer: { id: 'ann' } });
+  assert.match(later, /Asked for later[\s\S]*Leave the line out[\s\S]*You · /, 'what a person asked for later stands with the task');
+  assert.match(taskCard(workView({ ...input, detail: { ...input.detail, personNotes: ['c', 'b', 'a'].map(note) } })), /aria-controls="[^"]*-text [^"]*-asked"/);
   assert.doesNotMatch(taskCard(taskOf({ url: 'javascript:alert(1)' })), /javascript:/);
 });
 

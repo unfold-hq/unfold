@@ -18,6 +18,7 @@ import { CrackError } from './cards/cracks.ts';
 import { valueStream, type ValueStream } from './value-stream.ts';
 import type { CardService, CommentRequest, CommentResult, FactsQuery } from './cards/service.ts';
 import { readRunLogs, RunLogsError, type RunLogs } from './run-logs.ts';
+import { askedSince, PersonNotesReader, type PersonNote } from './person-notes.ts';
 import { parseTranscriptPage, transcriptCursor, transcriptLimits, TranscriptError, unavailableTranscript, type RunTranscript } from './run-transcript.ts';
 import { budgetWait, hasSpend, type BudgetWait } from './budget-wait.ts';
 import { queuePlaces, type QueuePlace } from './queue-place.ts';
@@ -1410,6 +1411,7 @@ export class PloegClient {
   private readonly port: PloegPort;
   private notesRoute: boolean | undefined;
   private cancelGuard: boolean | undefined;
+  private readonly notes = new PersonNotesReader(runId => this.briefing(runId));
   private rarityShown: (user: User) => Promise<boolean>;
   private readonly contract: PloegContractGate | undefined;
   /** Throws `PloegContractIncompatible` while the connected Ploeg does not serve what this Unfold requires; for callers that reach Ploeg without this client. */
@@ -1875,10 +1877,20 @@ export class PloegClient {
     if (!/^[1-9][0-9]{0,19}$/.test(workItemId)) throw new PloegError(400, 'ploeg_id', 'A Work Item id is a whole number, such as 42.');
     return { ...structuredClone(detail(await this.request(`work-items/${workItemId}`))), demo: false, fetchedAt: new Date().toISOString() };
   }
-  /** The title and description of one Work Item for the progress checks, read like {@link PloegClient.followWorkItem}. */
-  async followTask(workItemId: string): Promise<{ title: string; description: string }> {
-    const { item } = await this.followWorkItem(workItemId);
-    return { title: item.title, description: item.description };
+  /** The title and description of one Work Item for the progress checks, with what people asked for since, read like {@link PloegClient.followWorkItem}. */
+  async followTask(workItemId: string): Promise<{ title: string; description: string; since: string[] }> {
+    const found = await this.followWorkItem(workItemId);
+    return { title: found.item.title, description: found.item.description, since: askedSince(await this.personNotes(found), found.questions) };
+  }
+  /**
+   * What people said about a Work Item the caller has read, newest first: notes, corrections and the words of a restart.
+   * Ploeg keeps them as part of what each Run is told. Empty in the demo and with a Ploeg that does not show that.
+   */
+  async personNotes(detail: Pick<PloegDetail, 'item' | 'runs'>): Promise<PersonNote[]> { return this.demo ? [] : this.notes.of(detail); }
+  private async briefing(runId: string): Promise<unknown> {
+    const answer: { status: number } = { status: 200 };
+    try { return await this.request(`runs/${runId}/briefing`, true, { added: true, answer }); }
+    catch (error) { if ([403, 404].includes(answer.status)) return null; throw error; }
   }
   /** Lists Work Items waiting in state `proposed` across the caller's teams, with where each came from. */
   async proposed(user: User, fresh = false): Promise<PloegProposedPage> {
@@ -2250,6 +2262,7 @@ export class PloegClient {
     const note = record(envelope(response).note);
     const workItemId = identifier(typeof note.workItemId === 'number' ? String(note.workItemId) : note.workItemId);
     if (workItemId !== id) throw invalid();
+    this.notes.said(id, user.id, text);
     const shift = typeof note.shiftId === 'number' ? String(note.shiftId) : note.shiftId;
     return { workItemId, noteId: identifier(typeof note.id === 'number' ? String(note.id) : note.id), commandId: typeof note.commandId === 'string' ? note.commandId : command.commandId, shiftId: typeof shift === 'string' && /^[1-9][0-9]{0,19}$/.test(shift) ? shift : null, replayed: note.replayed === true };
   }
@@ -2290,6 +2303,7 @@ export class PloegClient {
     const result = record(envelope(await this.request(`work-items/${id}/requeue`, true, { ...acting, body, requeue: true })).requeue);
     const workItemId = identifier(typeof result.workItemId === 'number' ? String(result.workItemId) : result.workItemId);
     if (workItemId !== id) throw invalid();
+    this.notes.said(id, acting.actor, note);
     return { workItemId, team: typeof result.team === 'string' ? result.team : '', state: token(result.state), fromRound: typeof result.fromRound === 'number' && Number.isSafeInteger(result.fromRound) ? result.fromRound : 1, poolUsd: typeof result.poolUsd === 'number' && Number.isFinite(result.poolUsd) ? result.poolUsd : null, commandId: typeof result.commandId === 'string' ? result.commandId : null, replayed: result.replayed === true, demo: false, ...(result.resume === true ? { resumed: true } : {}) };
   }
   /**

@@ -102,6 +102,9 @@ test('handed back: a line of history, and Take control again once a Run runs', (
   const html = takeOverMarkup(again, { viewer: me });
   assert.match(html, /data-action="work-take-control"/);
   assert.match(html, /You handed it back to Ploeg/);
+  const correction = { state: 'sent', requestedAt: at(239), settledAt: at(242) };
+  assert.doesNotMatch(takeOverMarkup({ ...again, correction }, { viewer: me }), /handed it back/, 'a correction took it over and handed it back by itself');
+  assert.match(takeOverMarkup({ ...again, correction: { ...correction, settledAt: at(238) } }, { viewer: me }), /You handed it back to Ploeg/, 'a take-over after the correction is the person’s own');
   assert.match(takeOverMarkup(running({ takeOver: held('ended') }), { viewer: me }), /attempt closed another way first/);
 });
 
