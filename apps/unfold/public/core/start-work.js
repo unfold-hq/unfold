@@ -28,23 +28,29 @@ export function chosenProject(options, draft = {}) {
 
 const offeredTargets = (options, project) => (options?.targets ?? []).filter(target => !project || project.targets.includes(target.key));
 
+const aboutRepository = (targets, { repository, baseBranch }) => {
+  const same = targets.filter(target => target.repository === repository);
+  return same.find(target => target.baseBranch === baseBranch) ?? same[0];
+};
+
 const holdsUnfold = target => /(?:^|\/)unfold$/i.test(target.repository);
 
 /**
  * The Team and repository the form shows: the ones picked, else the project's Team, else the ones used last, else the
  * first; empty when there is none. A project leaves only its own repositories. Work on a page of Unfold itself
- * (`ofUnfold`) takes the repository named after it, and none when there is no such repository: the first one would send
- * an agent into code that has nothing to do with the page.
+ * (`ofUnfold`) takes the repository named after it, and work about one repository (`repository`, with its `baseBranch`)
+ * takes that one, and none when it is not offered: another one would send an agent into code that has nothing to do
+ * with it.
  */
 export function chosenWhere(options, draft = {}, remembered = {}) {
   const wanted = (ids, ...choices) => choices.find(id => id && ids.includes(id)) ?? '';
   const project = chosenProject(options, draft);
   const teams = (options?.teams ?? []).map(team => team.id);
   const targets = offeredTargets(options, project);
-  const usual = draft.ofUnfold ? targets.find(holdsUnfold) : targets[0];
+  const usual = draft.repository ? aboutRepository(targets, draft) : draft.ofUnfold ? targets.find(holdsUnfold) : targets[0];
   return {
     team: wanted(teams, draft.team, project?.team, remembered.team, teams[0]),
-    target: wanted(targets.map(target => target.key), draft.target, remembered.target, usual?.key),
+    target: wanted(targets.map(target => target.key), draft.target, draft.repository ? '' : remembered.target, usual?.key),
   };
 }
 
@@ -113,9 +119,9 @@ function terms(files, project) {
   return `<dl class="sheet-terms">${rows.map(([term, value]) => `<dt>${escape(term)}</dt><dd>${escape(value)}</dd>`).join('')}</dl>`;
 }
 
-/** Whether the person still has to say in which repository the work starts: only a page of Unfold itself asks, and only when there is one to choose. */
+/** Whether the person still has to say in which repository the work starts: only work about a page of Unfold or about one repository asks, and only when there is one to choose. */
 export function asksRepository(options, draft, remembered = {}) {
-  return Boolean(options && draft.ofUnfold && !chosenWhere(options, draft, remembered).target && offeredTargets(options, chosenProject(options, draft)).length);
+  return Boolean(options && (draft.ofUnfold || draft.repository) && !chosenWhere(options, draft, remembered).target && offeredTargets(options, chosenProject(options, draft)).length);
 }
 
 /** The part of the form that depends on the Teams, the repositories and the draft: where it runs, what the agents get and what happens next. */

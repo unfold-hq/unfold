@@ -190,6 +190,23 @@ model {
           source 'unfold:apps/unfold/src/value-stream.ts#valueStream'
         }
       }
+
+      undo = step 'Take it out again' {
+        description 'The merged change was wrong after all. The person says why, and agents revert it and keep what was merged later. Someone who may merge on the forge can press Revert there.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/public/core/undo.js#undoStart'
+        }
+      }
+
+      see-undone = step 'Say that it was taken out' {
+        description 'Ploeg recognises the merged revert, and the page names the pull request that did it.'
+        metadata {
+          certainty 'observed'
+          source 'ploeg:pkg/httpapi/pull_request_facts.go'
+          test 'unfold:apps/unfold/test/ploeg.test.ts'
+        }
+      }
     }
   }
 
@@ -223,6 +240,10 @@ model {
   decide.after.match-deploy -[uses]-> forge
   product.unfold -[does]-> decide.after.track
   decide.after.track -[uses]-> product.ploeg
+  product-owner -[does]-> decide.after.undo
+  decide.after.undo -[uses]-> product.unfold
+  product.unfold -[does]-> decide.after.see-undone
+  decide.after.see-undone -[uses]-> product.ploeg
 }
 
 views {
@@ -294,6 +315,12 @@ views {
     }
     product.unfold -> product.ploeg 'Show how far the change is' {
       notes '[[decide.after.track]]'
+    }
+    product-owner -> product.unfold 'Take it out again' {
+      notes '[[decide.after.undo]]'
+    }
+    product.unfold -> product.ploeg 'Say that it was taken out' {
+      notes '[[decide.after.see-undone]]'
     }
   }
 }

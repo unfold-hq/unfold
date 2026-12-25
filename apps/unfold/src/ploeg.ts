@@ -88,7 +88,9 @@ export type PloegCheckpoint = { id: string; workItemId: string; phase: string; b
 /** `actorName` is the name of the Unfold account behind an `operator:` actor, added by the route that hands the event to a page. */
 export type PloegEvent = { id: string; at: string; actor: string; actorName?: string; action: string; workItemId: string; team: string; detail: Record<string, unknown> };
 export type PloegPresentedItem = PloegItem & { descriptionMarkdown: string };
-export type PloegDetail = { item: PloegItem; shifts: PloegShift[]; runs: PloegRun[]; checkpoints: PloegCheckpoint[]; events: PloegEvent[]; truncated: { shifts: boolean; runs: boolean; checkpoints: boolean; events: boolean }; demo?: boolean; fetchedAt?: string } & PloegBlackboard;
+export type PloegDetail = { item: PloegItem; shifts: PloegShift[]; runs: PloegRun[]; checkpoints: PloegCheckpoint[]; events: PloegEvent[]; truncated: { shifts: boolean; runs: boolean; checkpoints: boolean; events: boolean }; revertedBy?: PloegRevert; demo?: boolean; fetchedAt?: string } & PloegBlackboard;
+/** The merged pull request that took a Work Item's own merged change out again. */
+export type PloegRevert = { number: number; mergedAt: string | null };
 export type PloegLane = 'awaiting_review' | 'needs_human' | 'stale' | 'leased' | 'queued' | 'open' | 'closed';
 /** What a Work Item list asks Ploeg for: one state, a lane that spans several (`open`, `closed`, newest first) or every Work Item. */
 export type PloegItemFilter = PloegState | 'open' | 'closed' | 'all';
@@ -1630,7 +1632,16 @@ export class PloegClient {
     const copy = structuredClone(result);
     const waits = result.item.state === 'queued' || (result.item.state === 'leased' && !result.runs.some(entry => entry.state === 'running'));
     if (waits) await Promise.all([this.addBudgetWaits(user, [copy.item], fresh), this.addRoleWait(user, copy, fresh), this.addQueuePlaces(user, [copy.item])]);
+    if (!this.demo && copy.events.some(entry => entry.action === 'pull_request.reverted')) await this.addRevert(copy, fresh);
     return { ...copy, item: presented(copy.item), demo: this.demo, fetchedAt: new Date().toISOString() };
+  }
+  /** Names the pull request that reverted this Work Item's change. Ploeg's event says that it happened and its delivery facts say by which one; without those facts the event stands alone. */
+  private async addRevert(view: PloegDetail, fresh: boolean): Promise<void> {
+    try {
+      const { pullRequests } = await this.workItemFacts(view.item.id, fresh);
+      const last = pullRequests.filter(entry => entry.number === view.item.pullRequest?.number).flatMap(entry => entry.reverts).sort((left, right) => left.number - right.number).at(-1);
+      if (last) view.revertedBy = { number: last.number, mergedAt: last.mergedAt };
+    } catch (error) { if (!(error instanceof PloegError)) throw error; }
   }
   /** Reads a Work Item's value stream: its tracker, pull request, CI and deploy timeline from Ploeg's delivery facts. The demo has no such facts and says so. */
   async valueStream(user: User, id: string, fresh = false): Promise<ValueStream> {

@@ -587,6 +587,13 @@
   text-wrap: pretty;
 }
 
+.work-undo {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  max-width: var(--prose-max);
+}
+
 .work-decision-meter {
   max-width: 32rem;
 }
