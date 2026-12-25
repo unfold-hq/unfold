@@ -10,6 +10,7 @@ import type { CourseAlertView } from '../run-health/alerts.ts';
 import type { WorkCourse } from '../run-health/course.ts';
 import { problemFloor } from '../../public/core/run-course.js';
 import { watchLevel } from '../../public/core/run-health.js';
+import { deliveries } from '../../public/core/work-kind.js';
 import { lookFirst, type ChangedFile, type LookPoint, type PathRules, type RunRemark } from './look-first.ts';
 
 /** A point with, for every file it names, the address of that file in the pull request's changes. */
@@ -41,12 +42,11 @@ export function pathRules(repository: CardRepositorySettings | undefined): PathR
 }
 
 const newestWriter = (runs: PloegDetail['runs']) => runs.filter(run => run.writes && run.startedAt).reduce<PloegDetail['runs'][number] | null>((last, run) => !last || Date.parse(run.startedAt!) > Date.parse(last.startedAt!) ? run : last, null);
-const delivered = new Set(['pr_opened', 'pr_updated']);
 /** Whether an agent delivered a change after Ploeg last read the pull request, so that what it read is about the change before. */
 function readBeforeTheRepair(runs: PloegDetail['runs'], pullRequest: FactsPullRequest): boolean {
   const last = newestWriter(runs);
   const readAt = pullRequest.changedPaths?.capturedAt;
-  return Boolean(last && readAt && delivered.has(last.outcome ?? '') && Date.parse(readAt) < Date.parse(last.startedAt!));
+  return Boolean(last && readAt && deliveries.has(last.outcome ?? '') && Date.parse(readAt) < Date.parse(last.startedAt!));
 }
 
 /** What a later writing Run settles: how the change was tested before it says nothing about the change as it is now. */

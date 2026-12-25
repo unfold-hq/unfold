@@ -45,6 +45,13 @@ test('an agent that says it works outside its task drops to 50 % at that moment 
   assert.deepEqual([ended.open, ended.reason], [true, course.lowest.reason], 'a finished Run does not say how long ago something was, because nobody can tell from when');
 });
 
+test('a remark that had almost faded when the Run ended reads as gone, and as easing while it still works', () => {
+  const input = { item, entries: steady(21), checks: [offBrief(12)], now: at(21.5) };
+  assert.equal(problemOf(runCourse({ ...input, run: run() }), 'off_brief').trend, 'easing');
+  const ended = problemOf(runCourse({ ...input, run: landed(21.5) }), 'off_brief');
+  assert.deepEqual([ended.open, ended.trend, ended.level, ended.peak, ended.to], [false, 'gone', 0, 50, at(21.5)]);
+});
+
 test('while a Run works, each problem says whether it is new, getting worse or easing, and only its own lane drops', () => {
   const entries = steady(12);
   const fresh = runCourse({ item, run: run(), entries, checks: [offBrief(12)], now: at(12.2) });
