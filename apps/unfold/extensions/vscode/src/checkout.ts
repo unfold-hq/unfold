@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import * as vscode from 'vscode';
 import type { CheckoutTarget, Core } from './core.js';
 import type { RunCard, PloegDetail } from './ploeg-types.js';
-import { cloneUrl, expectedRepository, hostAliases, matchingRepositories, parseWorktrees, type GitApi, type GitRepository } from './git-remotes.js';
+import { cloneUrl, expectedRepository, followUpstream, hostAliases, matchingRepositories, parseWorktrees, type FollowResult, type GitApi, type GitRepository } from './git-remotes.js';
 
 /** What the Work Item's branch checkout reads from the workbench: its detail and, when Ploeg sent one, its Run card. */
 export type CheckoutSource = { detail: PloegDetail; card?: RunCard };
@@ -37,6 +37,13 @@ const folderName = (repository: GitRepository) => repository.rootUri.path.split(
 const repoName = (target: CheckoutTarget) => target.repo.split('/').at(-1) ?? target.repo;
 const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '') === b.replace(/[\\/]+$/, '');
 
+function leftAsItIs(result: FollowResult, branch: string, remote: string): string {
+  const update = `git pull --rebase ${remote} ${branch}`;
+  if (result === 'own-commits') return `Your ${branch} has commits of its own and ${remote} has newer ones, so Unfold left it as it is. To put yours on top, run: ${update}`;
+  if (result === 'own-edits') return `${remote} has a newer ${branch}, and your uncommitted edits are in the way, so Unfold left it as it is. Commit or stash them, then run: ${update}`;
+  return '';
+}
+
 async function exists(uri: vscode.Uri): Promise<boolean> {
   try { await vscode.workspace.fs.stat(uri); return true; } catch { return false; }
 }
@@ -52,7 +59,8 @@ async function offerCommand(core: Core, message: string, target: CheckoutTarget,
  * Opens the branch of a Work Item in its own worktree, in a new window: fetches it from the remote of the open clone of
  * its target repository that points at `owner/repo` on the forge of the Work Item's pull request link (or a host
  * `unfold.remoteHostAliases` maps to it), adds a worktree for it beside that clone, or reuses the one that already has
- * the branch, and fast-forwards it when it is only behind. The clone itself stays on its branch.
+ * the branch, and brings it to what the agent pushed unless that would touch a person's own commits or edits. The clone
+ * itself stays on its branch.
  * Without a pull request link any forge's clone of that full path qualifies. `confirm` asks first, for a request that came from a link rather than a click in VS Code.
  */
 export async function checkOutWorkItemBranch(core: Core, source: CheckoutSource, { confirm = false } = {}): Promise<void> {
@@ -98,12 +106,11 @@ export async function checkOutWorkItemBranch(core: Core, source: CheckoutSource,
       try { await runGit(root.fsPath, 'worktree', 'add', ...(local ? [uri.fsPath, target.branch] : ['--track', '-b', target.branch, uri.fsPath, upstream])); }
       catch (error) { throw new Error(`Git did not add a worktree for ${target.branch}: ${gitMessage(error)}`); }
     }
-    progress.report({ message: 'fast-forwarding' });
-    const diverged = await runGit(uri.fsPath, 'merge', '--ff-only', upstream).then(() => false, () => true);
-    return { uri, reused: Boolean(existing), diverged };
+    progress.report({ message: 'getting the latest version' });
+    return { uri, followed: await followUpstream((...args) => runGit(uri.fsPath, ...args), upstream) };
   });
-  const note = opened.diverged ? ` Your local ${target.branch} could not be fast-forwarded to ${upstream}; Unfold left it as it is.` : '';
-  if (opened.uri === root) { void vscode.window.showInformationMessage(`${folder} is already on ${target.branch}.${note}`); return; }
-  if (note) void vscode.window.showWarningMessage(note.trim());
+  const note = leftAsItIs(opened.followed, target.branch, remote);
+  if (opened.uri === root) { void vscode.window.showInformationMessage(`${folder} is already on ${target.branch}.${note && ` ${note}`}`); return; }
+  if (note) void vscode.window.showWarningMessage(note);
   await vscode.commands.executeCommand('vscode.openFolder', opened.uri, { forceNewWindow: true });
 }

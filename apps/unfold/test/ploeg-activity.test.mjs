@@ -230,7 +230,7 @@ test('Insights leads with the merge rate over all time, then cost per merged Wor
   const team = (name, done, withdrawn) => ({ ...summary('7d').teams[0], team: name, workItems: { ...summary('7d').teams[0].workItems, done, withdrawn } });
   const teams = [team('bronze', 18, 23), team('silver', 0, 0)];
   const html = live(teams, { economics: economics() });
-  assert.match(html, /<h2 class="section-title" id="insights-outcomes-title">Outcomes<\/h2>[\s\S]*data-action="ploeg-window"[\s\S]*<h2 class="section-title" id="insights-runs-title">/, 'the outcomes lead and carry the window switch');
+  assert.match(html, /<h2 class="section-title" id="insights-short-title">In short<\/h2>[\s\S]*data-action="ploeg-window"[\s\S]*<h2 class="section-title" id="insights-outcomes-title">Outcomes<\/h2>[\s\S]*<h2 class="section-title" id="insights-runs-title">/, 'a few sentences lead and carry the window switch, and the outcomes follow');
   assert.match(html, /Merge rate<\/span>[\s\S]*Cost per merged Work Item<\/span>[\s\S]*Clean-merge rate<\/span>/, 'the clean-merge rate sits beside the cost');
   assert.match(tileOf(html, 'Merge rate'), /^<a class="stat" href="#work\?lane=closed">[\s\S]*<strong class="stat-value">44%<\/strong><span class="stat-detail">18 Done of 41 closed · all time<\/span>/);
   assert.match(tileOf(html, 'Cost per merged Work Item'), /<strong class="stat-value">US\$\s1,25<\/strong><span class="stat-detail">24 merged · US\$\s30,00 settled<\/span>/);

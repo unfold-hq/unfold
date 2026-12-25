@@ -123,3 +123,20 @@ export function parseWorktrees(output: string): Worktree[] {
     return [branch ? { path, branch } : { path }];
   });
 }
+
+/** How a checked-out branch stands to its upstream after `followUpstream`: at it, or left alone for the person's own commits or uncommitted edits. */
+export type FollowResult = 'current' | 'own-commits' | 'own-edits';
+
+/**
+ * Brings the checked-out branch to `upstream`. An agent rebases and replaces its commits when it corrects them, so a
+ * fast-forward fails for a person who only looked: a copy without commits of its own then moves along. Never drops a
+ * person's commit or uncommitted edit.
+ */
+export async function followUpstream(git: (...args: string[]) => Promise<string>, upstream: string): Promise<FollowResult> {
+  const succeeds = (...args: string[]) => git(...args).then(() => true, () => false);
+  if (await succeeds('merge', '--ff-only', upstream)) return 'current';
+  const head = await git('rev-parse', 'HEAD');
+  const seen = await git('merge-base', '--fork-point', upstream, 'HEAD').catch(() => '');
+  if (seen.trim() !== head.trim()) return 'own-commits';
+  return await succeeds('reset', '--keep', upstream) ? 'current' : 'own-edits';
+}

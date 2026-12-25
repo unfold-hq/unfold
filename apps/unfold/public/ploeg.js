@@ -11,7 +11,7 @@ import * as ui from './core/ui.js';
 import { workItemState, runOutcome, outcomeOf, runState, verdict as verdictMeta, failureReason, failureNote, runFailure, runFailureText, auditEvent, actorName, displayState, unreportedOutcome, closeReasonLabel, withdrawnReason, costStatuses, costStatusWord } from './core/states.js';
 import { listReason, routingWarning, detailReason, needsYouBlocks, reasonGlyph, sessionReason, reviewHold, failingChecks, passedChecksText, retryable } from './core/reasons.js';
 import { grafanaTeam, runExplorer } from './core/observability.js';
-import { checkoutTarget, checkoutCommand, checkoutLink } from './core/checkout.js';
+import { checkoutTarget, checkoutCommand, updateCommand, checkoutLink } from './core/checkout.js';
 import { agentsWindowButton } from './agents-window.js';
 import { traceMarkup } from './core/attribution.js';
 import { workSteps } from './core/work-steps.js';
@@ -399,10 +399,10 @@ function spendMini(item, context) {
 
 /**
  * How a Work Item's merge state reads where Unfold offers its pull request for review (Ploeg ADR-0040): `conflicted`
- * in attention tone, `clean` as a success with the time Ploeg checked, `unknown` as a neutral "Not checked yet", and a
+ * in attention tone, a draft that does not conflict as one nobody can merge yet, `clean` as a success with the time Ploeg checked, `unknown` as a neutral "Not checked yet", and a
  * Ploeg that reported no merge state as "Merge state: not reported". Only `clean` reads as clean. `title` and
  * `detail` are plain text; `number` is the pull request number or null.
- * @returns {{ key: 'conflicted' | 'clean' | 'unknown' | 'unreported', tone: string, glyph: string, title: string, detail: string, number: number | null }}
+ * @returns {{ key: 'conflicted' | 'draft' | 'clean' | 'unknown' | 'unreported', tone: string, glyph: string, title: string, detail: string, number: number | null }}
  */
 export function mergeStateView(item) {
   const pr = item?.pullRequest || null;
@@ -410,6 +410,7 @@ export function mergeStateView(item) {
   const number = Number.isInteger(pr?.number) && pr.number > 0 ? pr.number : null;
   const against = base ? `with ${base}` : 'with its base branch';
   if (pr?.mergeState === 'conflicted') return { key: 'conflicted', tone: 'attention', glyph: 'alert', title: `Conflicts ${against}`, detail: `Merge ${base || 'the base branch'} into the pull request's branch and resolve the conflicts before you review it, or send the work back and ask the agents to resolve them.`, number };
+  if (pr?.draft) return { key: 'draft', tone: 'attention', glyph: 'pull-request', title: 'It is a draft', detail: 'Nobody can merge it yet. Mark it as ready on the forge once you agree with it.', number };
   if (pr?.mergeState === 'clean') return { key: 'clean', tone: 'success', glyph: 'check-circle', title: `No conflicts ${against}`, detail: pr.checkedAt ? `Ploeg checked ${dateTime(pr.checkedAt)}.` : '', number };
   if (pr?.mergeState === 'unknown') return { key: 'unknown', tone: 'neutral', glyph: 'circle-dashed', title: 'Not checked yet', detail: 'Ploeg has not confirmed whether this pull request merges cleanly.', number };
   return { key: 'unreported', tone: 'neutral', glyph: 'circle-dashed', title: 'Merge state: not reported', detail: 'Ploeg did not say whether this pull request conflicts.', number };
@@ -419,8 +420,9 @@ function reviewChip(item, facts) {
   const fact = facts?.[item.id]?.updatedAt === item.updatedAt ? facts[item.id] : null;
   const merge = mergeStateView(item);
   const number = merge.number ?? fact?.pullRequestNumber ?? null;
-  const conflict = merge.key === 'conflicted' ? ui.chip({ label: `${number ? `PR #${number}` : 'PR'} · Conflicts`, tone: 'attention', icon: 'alert', title: `${merge.title}. ${merge.detail}` }) : '';
-  return conflict + verdictChip(fact, item, conflict ? '' : fact?.pullRequestNumber);
+  const blocked = { conflicted: 'Conflicts', draft: 'Draft' }[merge.key];
+  const chip = blocked ? ui.chip({ label: `${number ? `PR #${number}` : 'PR'} · ${blocked}`, tone: 'attention', icon: merge.glyph, title: `${merge.title}. ${merge.detail}` }) : '';
+  return chip + verdictChip(fact, item, chip ? '' : fact?.pullRequestNumber);
 }
 
 function verdictChip(fact, item, pullRequestNumber) {
@@ -1956,17 +1958,19 @@ export function workMarkup(model) {
  */
 /**
  * The dialog that checks out a Work Item's branch: open it in VS Code through the Unfold extension, or copy the
- * git command. `origin` is this workbench, so the extension can refuse a link meant for another one. '' without a branch.
+ * git command, for a first look and for a later one. `origin` is this workbench, so the extension can refuse a link meant
+ * for another one. '' without a branch.
  */
 export function checkoutDialogMarkup(detail, card, { origin = '' } = {}) {
   const target = checkoutTarget(detail, card);
   if (!target) return '';
   const repo = `${target.owner}/${target.repo}`;
-  const command = checkoutCommand(target.branch, 'origin', target.repo.split('/').at(-1));
+  const clone = target.repo.split('/').at(-1);
+  const command = (purpose, value) => `<div class="work-checkout-part"><p>${escape(purpose)}</p><pre data-private class="work-checkout-command mono">${escape(value)}</pre>${ui.button({ label: 'Copy command', icon: 'copy', variant: 'secondary', action: 'work-copy-command', data: { value } })}</div>`;
   const link = checkoutLink(detail.item.id, origin);
   const facts = ui.dl([['Branch', `<span class="mono">${escape(target.branch)}</span>`], ['Repository', `${escape(repo)}${target.baseBranch ? ` <span class="subtle">→ ${escape(target.baseBranch)}</span>` : ''}`]], { rows: true });
   const editor = `<div class="work-checkout-part"><a class="button primary" href="${escape(link)}">${icon('external')}<span class="button-label">Open in VS Code</span></a><p class="meta">${escape(`Needs the Unfold extension, connected to this workbench, and a clone of ${repo} open in VS Code. It asks first, then adds a worktree for the branch beside that clone and opens it in a new window. Your clone stays on its branch.`)}</p></div>`;
-  const terminal = `<div class="work-checkout-part"><p>${escape(`Or, in a terminal in your clone of ${repo}, to add a worktree beside it:`)}</p><pre data-private class="work-checkout-command mono">${escape(command)}</pre>${ui.button({ label: 'Copy command', icon: 'copy', variant: 'secondary', action: 'work-copy-command', data: { value: command } })}</div>`;
+  const terminal = `${command(`Or, in a terminal in your clone of ${repo}, to add a worktree beside it:`, checkoutCommand(target.branch, 'origin', clone))}${command('Checked it out before? This gets what the agent changed since and keeps your own commits:', updateCommand(target.branch, 'origin', clone))}`;
   return `<form method="dialog" class="work-checkout-form"><header class="dialog-header"><h2 id="confirm-title">Check out this branch</h2><button type="submit" class="button ghost icon-only sm" value="close" aria-label="Close" title="Close">${icon('x')}</button></header><div class="dialog-body"><p><strong>${escape(detail.item.title || `Work Item ${detail.item.id}`)}</strong> <span class="subtle">${escape(workItemRef(detail.item))}</span></p>${facts}${editor}${terminal}</div><footer class="dialog-footer"><button type="submit" class="button secondary" value="close" autofocus>Close</button></footer></form>`;
 }
 

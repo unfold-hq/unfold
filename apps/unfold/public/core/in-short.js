@@ -1,0 +1,34 @@
+import { compactDuration, count, money, plural } from './format.js';
+
+const link = (href, text) => `<a href="${href}">${text}</a>`;
+
+function mergedSentence(economics, windowName) {
+  if (!economics.merged) return `Nothing was merged in the last ${windowName}.`;
+  const open = economics.unsettled.runs + economics.unknown.runs > 0;
+  return `<strong>${plural(economics.merged, 'piece of work was', 'pieces of work were')} merged</strong> in the last ${windowName}, for ${open ? 'at least ' : ''}<strong>${money(economics.settledUsd)}</strong> in model use, failed attempts included.`;
+}
+
+function paceSentence({ workItems, agentSeconds, personSeconds }) {
+  if (!workItems) return '';
+  const typical = workItems === 1 ? 'Agents worked' : 'Typically agents worked';
+  const waited = personSeconds < 60 ? 'It hardly waited for a person.' : `It waited <strong>${compactDuration(personSeconds)}</strong> for a person: for an answer, a review or the merge.`;
+  return `${typical} <strong>${compactDuration(agentSeconds)}</strong> on ${workItems === 1 ? 'it' : 'one'}. ${waited}`;
+}
+
+function waitingSentence({ awaitingReview, needsHuman }) {
+  const waits = [
+    awaitingReview ? link('#work?lane=awaiting_review', `${plural(awaitingReview, 'waits', 'wait')} for a review`) : '',
+    needsHuman ? link('#work?lane=needs_human', `${plural(needsHuman, 'waits', 'wait')} for an answer or a decision`) : '',
+  ].filter(Boolean);
+  return waits.length ? `Right now ${waits.join(' and ')}.` : 'Right now nothing waits for a person.';
+}
+
+/**
+ * Insights in a few sentences, for someone who pays for the work or plans it and reads no Runs: what was merged and
+ * what it cost, how long agents worked on it against how long it waited for a person, and what waits now. `economics`
+ * is null while it is read or when it could not be, and then only what waits now is said.
+ */
+export function inShort({ economics, workItems, windowName }) {
+  const measured = economics ? [mergedSentence(economics, windowName), economics.pace ? paceSentence(economics.pace) : '', economics.truncated ? `Unfold read ${count(economics.scanned)} Work Items and stopped there, so there may be more.` : ''] : [];
+  return `<div class="card insights-short">${[...measured, waitingSentence(workItems)].filter(Boolean).map(sentence => `<p>${sentence}</p>`).join('')}</div>`;
+}

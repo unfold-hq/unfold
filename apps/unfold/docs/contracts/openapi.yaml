@@ -4789,7 +4789,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, window, since, until, merged, settledUsd, costPerMergedUsd, sampleTooSmall, minimumSample, unsettled, unknown, openSpend, openSpendTruncated, cleanMerge, teams, scanned, truncated, runsTruncated}`'
+          description: '`{demo, window, since, until, merged, settledUsd, costPerMergedUsd, sampleTooSmall, minimumSample, unsettled, unknown, openSpend, openSpendTruncated, cleanMerge, pace, teams, scanned, truncated, runsTruncated}`'
           content:
             application/json:
               schema:
@@ -4815,6 +4815,12 @@ paths:
                       merged: { type: integer }
                       closed: { type: integer }
                       rate: { type: [number, 'null'] }
+                  pace:
+                    type: object
+                    properties:
+                      workItems: { type: integer }
+                      agentSeconds: { type: [integer, 'null'] }
+                      personSeconds: { type: [integer, 'null'] }
                   teams: { type: array, items: { type: object } }
                   scanned: { type: integer }
                   truncated: { type: boolean }

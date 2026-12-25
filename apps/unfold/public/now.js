@@ -261,7 +261,8 @@ function waitingMeta(entry, context, { reason, warning, grouped }) {
   const chips = [];
   if (reason && !grouped) chips.push(chipMarkup({ label: reason.chip, tone: reason.tone, title: `${reason.sentence} ${reason.action}` }));
   const merge = entry.state === 'awaiting_review' ? mergeStateView(entry) : null;
-  if (merge?.key === 'conflicted') chips.push(chipMarkup({ label: 'Merge conflict', tone: 'attention', glyph: 'alert', title: `${merge.title}. ${merge.detail}` }));
+  const blocked = { conflicted: 'Merge conflict', draft: 'Draft' }[merge?.key];
+  if (blocked) chips.push(chipMarkup({ label: blocked, tone: merge.tone, glyph: merge.glyph, title: `${merge.title}. ${merge.detail}` }));
   if (entry.state === 'proposed' && entry.ready === false) chips.push(chipMarkup({ label: 'Needs refinement', tone: 'attention', title: 'Not Ready yet: the brief needs refining before an agent can pick it up.' }));
   if (warning) chips.push(chipMarkup({ label: warning.chip, tone: warning.tone, glyph: warning.glyph, title: warning.sentence, secondary: true }));
   const disagreement = disagreementChip(entry);

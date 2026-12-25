@@ -12,7 +12,7 @@ Run exactly this command from the repository's clone, once, and show the person 
 node "${CLAUDE_PLUGIN_ROOT}/scripts/unfold-takeover.mjs" takeover $ARGUMENTS
 ```
 
-The script checks that Ploeg parked the Work Item for this person after a take-over and that this directory is a clone of its repository, fetches the branch Ploeg pushed the agent's work to, and checks it out with `git worktree add` under `.claude/worktrees/unfold-<id>`. It prints the command that starts a Claude Code session there, linked to the Work Item through `UNFOLD_WORK_ITEM`, with a brief of the commit Ploeg left and what its latest Run reported.
+The script checks that Ploeg parked the Work Item for this person after a take-over and that this directory is a clone of its repository, fetches the branch Ploeg pushed the agent's work to, and checks it out with `git worktree add` under `.claude/worktrees/unfold-<id>`. A worktree from an earlier take-over is brought to that branch, unless it holds the person's own commits or edits. It prints the command that starts a Claude Code session there, linked to the Work Item through `UNFOLD_WORK_ITEM`, with a brief of the commit Ploeg left and what its latest Run reported.
 
 - If it says the Run has not stopped yet, or nobody holds the Work Item, pass that sentence on and stop. Do not retry.
 - If it says the directory is not a clone of the repository, tell the person which repository to open and stop.
