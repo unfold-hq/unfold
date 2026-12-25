@@ -616,16 +616,20 @@ export function auditEvent(entry) {
   return event(head ? `${capital(words(head))}${rest.length ? `: ${words(rest.join('.'))}` : ''}` : 'Event', 'neutral', 'circle', said);
 }
 
+/** Whether Ploeg ended a Run because its work was cancelled: such a Run reports no outcome, only a summary that says so. */
+export const cancelledRun = run => !run?.outcome && /^cancelled\b/i.test(String(run?.summary ?? '').trim());
+
 /**
  * What a finished Run that reported no outcome reads as: "Cancelled before it started" when Ploeg closed it before a
- * worker picked it up (it finished without a start time, or its summary starts with `cancelled:`), otherwise "No
- * outcome reported".
+ * worker picked it up, "Cancelled while it worked" when its summary starts with `cancelled:`, as it does once a person
+ * withdraws the Work Item, otherwise "No outcome reported".
  * @param {{ startedAt?: string | null, summary?: string }} run
  * @returns {StateMeta}
  */
 export function unreportedOutcome(run) {
-  const cancelled = !run?.startedAt && (run?.state === 'finished' || /^cancelled\b/i.test(String(run?.summary ?? '').trim()));
-  return cancelled ? Object.freeze({ key: 'cancelled', label: 'Cancelled before it started', tone: 'neutral', glyph: 'circle-slash' }) : Object.freeze({ key: 'none', label: 'No outcome reported', tone: 'neutral', glyph: 'circle-slash' });
+  const withdrawn = cancelledRun(run);
+  const cancelled = withdrawn || (!run?.startedAt && run?.state === 'finished');
+  return cancelled ? Object.freeze({ key: 'cancelled', label: run.startedAt ? 'Cancelled while it worked' : 'Cancelled before it started', tone: 'neutral', glyph: 'circle-slash' }) : Object.freeze({ key: 'none', label: 'No outcome reported', tone: 'neutral', glyph: 'circle-slash' });
 }
 
 /**

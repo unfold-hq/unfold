@@ -279,6 +279,7 @@ test('with a Ploeg that serves gitlab_service_account, the Owner token and group
 async function pinnedTo(t: TestContext, pinned: string, otherForge = false, gitlabUrl = 'https://gitlab.example.com/') {
   const directory = await mkdtemp(join(tmpdir(), 'unfold-gitlab-'));
   const sent: string[] = [];
+  const waitedLongFor: string[] = [];
   const store = new Store(join(directory, 'gitlab.sqlite'));
   ensureIntegrationSchema(store.db, '2026-11-26T10:00:00.000Z');
   t.after(async () => { try { store.close(); } catch {} await rm(directory, { recursive: true, force: true }); });
@@ -291,6 +292,7 @@ async function pinnedTo(t: TestContext, pinned: string, otherForge = false, gitl
       connections,
       operatorCall: async (_user, path, options) => {
         sent.push(path);
+        if (options?.slow) waitedLongFor.push(path);
         const method = (options?.body as { method?: string } | undefined)?.method ?? 'token';
         if (path === 'connection-flows') return { flow: { id: 'flow-1', method, expiresAt: '2026-11-26T10:15:00Z', state: flowState }, next: {} };
         if (path === 'connection-flows/complete') return { connection: { id: 'gitlab-acme', kind: 'gitlab', instance: 'gitlab', method: 'token', account: { login: 'unfold-bot' }, source: 'runtime', state: 'active', canMint: true }, replayed: false };
@@ -301,13 +303,24 @@ async function pinnedTo(t: TestContext, pinned: string, otherForge = false, gitl
     repositories: { admitRegistration: () => undefined, register: () => { throw new Error('unused'); }, remove: () => undefined, repositories: () => [] },
     stored: async () => true, usedBy: () => [], audit: () => undefined, pinned, plan: ploegSteps, gitlabUrl,
   });
-  return { gitlab, sent, store };
+  return { gitlab, sent, waitedLongFor, store };
 }
 
 const gitlabAdmin = { id: 'admin-1', name: 'Admin', role: 'admin' as const };
 
 test('Ploeg 0.2.0-rc.131 is the first release that mints a Run’s GitLab credential through a connection', () => {
   assert.deepEqual(ploegSteps.gitlab.mint, { record: 'Ploeg ADR-0203', release: '0.2.0-rc.131' });
+});
+
+test('only a read that has Ploeg ask GitLab may take long, so a page is not held up by a Ploeg that is away', async t => {
+  const { gitlab, sent, waitedLongFor } = await pinnedTo(t, '0.2.0-rc.131');
+  await gitlab.connect(gitlabAdmin, { method: 'token', token: serviceToken });
+  waitedLongFor.length = 0;
+  await gitlab.tool(gitlabAdmin);
+  assert.equal(sent.at(-1), 'forge-connections?limit=100');
+  assert.deepEqual(waitedLongFor, []);
+  await gitlab.granted(gitlabAdmin, 'gitlab-acme').catch(() => undefined);
+  assert.deepEqual(waitedLongFor, ['forge-connections/gitlab-acme/repositories?limit=100']);
 });
 
 test('below Ploeg 0.2.0-rc.131, the Owner token is refused with ploeg_step_unavailable naming that release and sent nowhere', async t => {

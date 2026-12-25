@@ -9,13 +9,17 @@ export const stageActors = Object.freeze({ ask: 'person', wait: 'system', build:
 
 const statusWords = { done: 'done', current: 'now', next: 'ahead', unknown: 'not tracked' };
 
+const stoppedWords = { withdrawn: 'withdrawn', stale: 'stopped retrying' };
+
+const unbroken = text => text.replaceAll(' ', '\u00a0');
+
 function note(model, stage) {
   if (stage.id === 'ask') return model.time.lead !== null ? `${span(model.time.lead)} ago` : '';
   if (stage.id === 'wait') return model.time.waiting !== null ? span(model.time.waiting) : '';
   if (stage.id === 'build' && stage.status === 'current') {
     const attempt = model.attempts.at(-1);
-    const parts = [attempt ? `attempt ${attempt.n}` : '', model.running ? span(model.running.seconds) : '', model.lost.runs ? `${model.lost.runs} lost` : ''].filter(Boolean);
-    return parts.join(' · ');
+    const parts = [attempt ? `attempt ${attempt.n}` : '', model.running ? span(model.running.seconds) : '', model.lost.runs ? `${model.lost.runs} lost` : '', stoppedWords[model.state] ?? ''].filter(Boolean);
+    return parts.map(unbroken).join(' · ');
   }
   const took = model.stageTimes?.[stage.id] ?? null;
   if (stage.id === 'build') return took ? span(took.seconds) : '';
@@ -39,7 +43,7 @@ export function foldStrip(model, { size = 'full' } = {}) {
   const folds = model.stages.map(stage => {
     const words = `${stage.label}, ${statusWords[stage.status]}, ${stageActors[stage.id] === 'person' ? 'a person acts here' : 'Ploeg or an agent acts here'}`;
     const detail = size === 'full' ? note(model, stage) : '';
-    const glyph = stage.status === 'done' && stage.id !== 'review' ? 'check' : stageGlyphs[stage.id];
+    const glyph = stage.status === 'done' && stage.id !== 'review' ? 'check' : stage.status === 'current' && stoppedWords[model.state] ? 'circle-slash' : stageGlyphs[stage.id];
     const body = size === 'full' ? `<span class="lv-fold-icon" aria-hidden="true">${icon(glyph)}</span><span class="lv-fold-text"><span class="lv-fold-name">${escape(stage.label)}</span>${detail ? `<span class="lv-fold-note">${escape(detail)}</span>` : ''}</span>` : `<span class="lv-fold-icon" aria-hidden="true">${icon(glyph)}</span>${stage.status === 'current' ? `<span class="lv-fold-name" aria-hidden="true">${escape(stage.label)}</span>` : ''}<span class="sr-only">${escape(words)}</span>`;
     return `<li class="${cx('lv-fold', `is-${stage.status}`, stageActors[stage.id] === 'person' ? 'is-down' : 'is-up', stage.you ? 'is-you' : '', stage.tone ? `lv-tone-${stage.tone}` : '')}"${stage.status === 'current' ? ' aria-current="step"' : ''}${size === 'full' ? ` title="${escape(words)}"` : ''}>${body}</li>`;
   }).join('');

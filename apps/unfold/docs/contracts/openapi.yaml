@@ -521,7 +521,7 @@ paths:
       tags: [Workbench]
       operationId: getStatus
       summary: 'The Status page'
-      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `reading`, `ploegContract`, `personProof`, `residency` and, for an administrator, `alerts` when they apply. `detail` and other administrator-only fields are left out for other roles.'
+      description: '`{generatedAt, overall, checks, waiting, failures, notes}`, with `tickets`, `brokenConnections`, `reading`, `ploegContract`, `personProof`, `residency`, `ownSilence` and, for an administrator, `alerts` and `silentChannels` when they apply. `detail` and other administrator-only fields are left out for other roles.'
       x-unfold-role: viewer
       responses:
         '200':
@@ -554,6 +554,21 @@ paths:
                   ploegContract: { type: object }
                   personProof: { type: object }
                   residency: { type: object }
+                  ownSilence: { $ref: '#/components/schemas/OwnSilence' }
+                  silentChannels:
+                    type: array
+                    description: 'Administrators only: the notification channels on which nothing arrives, for how many people. A single person whose own address was refused is left out.'
+                    items:
+                      type: object
+                      required: [channel, label, since, people, waiting, lost, reason]
+                      properties:
+                        channel: { type: string }
+                        label: { type: string }
+                        since: { type: string, format: date-time }
+                        people: { type: integer, minimum: 1 }
+                        waiting: { type: integer, minimum: 0 }
+                        lost: { type: integer, minimum: 0 }
+                        reason: { type: string }
                   alerts:
                     type: object
                     description: 'Administrators only: how many administrators are told when agents stop starting or a connection breaks, whether the reader is one, and whether any channel is available.'
@@ -11352,6 +11367,26 @@ components:
         actor: { type: string }
         runId: { type: string }
         data: { type: object }
+    OwnSilence:
+      type: object
+      description: 'The notification channels the reader chose that carry nothing to them. Absent while each one works.'
+      required: [all, another, channels]
+      properties:
+        all: { type: boolean, description: 'Whether none of the channels they chose works.' }
+        another: { type: boolean, description: 'Whether this installation offers a channel that is not silent.' }
+        channels:
+          type: array
+          items:
+            type: object
+            required: [id, label, reason, since, waiting, lost, everybody]
+            properties:
+              id: { type: string }
+              label: { type: string }
+              reason: { type: string, description: '`no_target` when nothing of theirs is connected to it, `channel_off` when this installation does not offer it, otherwise why the last notice failed.' }
+              since: { type: [string, 'null'], format: date-time }
+              waiting: { type: integer, minimum: 0 }
+              lost: { type: integer, minimum: 0 }
+              everybody: { type: boolean, description: 'Whether it carries nothing to anybody, so that an administrator has to look.' }
     BrokenConnection:
       type: object
       description: 'A forge or tracker that stopped working until a person connects it again.'
@@ -11777,7 +11812,7 @@ components:
         application/json:
           schema: { type: object, properties: { crack: { type: object }, demo: { type: boolean }, message: { type: string } } }
     NotificationsView:
-      description: '`{enabled, demo, triggers, preferences, channels, recent}`, plus `result` from a channel route.'
+      description: '`{enabled, demo, triggers, preferences, channels, recent}`, with `silence` while a chosen channel carries nothing, plus `result` from a channel route.'
       content:
         application/json:
           schema:
@@ -11787,6 +11822,7 @@ components:
               demo: { type: boolean }
               triggers: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, detectedFrom: { type: string }, administrators: { type: boolean, const: true } } } }
               readsNoTeam: { type: boolean, description: 'True for a person in no Team, whom no Work Item can tell anything.' }
+              silence: { $ref: '#/components/schemas/OwnSilence' }
               preferences: { type: object, properties: { channels: { type: array, items: { type: string } }, triggers: { type: array, items: { type: string } }, quietHours: {}, handedOff: { type: boolean, const: false }, reports: { type: boolean, const: false } } }
               channels: { type: array, items: { type: object, properties: { id: { type: string }, label: { type: string }, available: { type: boolean }, missing: { type: string } } } }
               recent: { type: array, items: { type: object } }

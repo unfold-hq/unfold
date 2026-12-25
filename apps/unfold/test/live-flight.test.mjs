@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { liveModel } from '../public/live/model.js';
-import { flightLegs, flightPath, heightAt, hopGeometry } from '../public/live/flight-path.js';
+import { flightLegs, flightPath, hopDips, heightAt, hopGeometry } from '../public/live/flight-path.js';
 import { scenarios } from '../public/live/fixtures.js';
 
 const legs = name => flightLegs(liveModel(scenarios[name].input()));
@@ -160,4 +160,12 @@ test('each hop, the wait and a stop carry their time range for the shared time c
     for (const [, from, to] of html.matchAll(/data-from="(\d+)" data-to="(\d+)"/g)) assert.ok(Number(to) >= Number(from), `${name}: ${from}..${to}`);
     if (model.runs.some(run => run.startedAt !== null)) assert.match(html, /class="lv-fp-hop [^"]*"[^>]* data-from="\d+" data-to="\d+"/, name);
   }
+});
+
+test('the words of a dip just behind the plane end at the dip, clear of the percentage the plane carries', () => {
+  const dipAt = (minute, state) => hopDips({ run: { state, startedAt: 0, finishedAt: state === 'running' ? null : 100, course: { points: [{ at: 100 }], problems: [{ key: 'already_done', label: 'Thinks it is already done', health: 'watch', peak: 50, peakAt: minute }] } }, from: 'air', end: 'live', count: 1, grow: 8, shares: [100], marks: { calls: [], wires: [] } })[0]?.side;
+  assert.equal(dipAt(80, 'running'), 'end');
+  assert.equal(dipAt(50, 'running'), null);
+  assert.equal(dipAt(80, 'finished'), null, 'no plane, so the words stay in the middle');
+  assert.equal(dipAt(95, 'finished'), 'end');
 });

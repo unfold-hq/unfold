@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { live } from './live.js';
 import { button, callout } from './ui.js';
 import { escape } from './dom.js';
+import { silenceFrom } from './silent-notices.js';
 
 const listeners = new Set();
 
@@ -43,18 +44,20 @@ export function contractBanner(contract) {
   });
 }
 
-/** Calls `listener()` whenever the navigation signal, the contract mismatch or the broken connections change. Returns an unsubscribe function. */
+/** Calls `listener()` whenever the navigation signal, the contract mismatch, the broken connections or the notices that do not arrive change. Returns an unsubscribe function. */
 export function onStatusSignal(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 
-/** Stores the signal, the contract mismatch and the broken connections of a status report in `state.statusSignal`, `state.ploegContract` and `state.brokenConnections`, and tells the listeners when one changed. */
+/** Stores the signal, the contract mismatch, the broken connections and the notices that do not arrive of a status report in `state.statusSignal`, `state.ploegContract`, `state.brokenConnections` and `state.silence`, and tells the listeners when one changed. */
 export function applyStatusReport(report) {
   const next = signalFrom(report);
   const contract = contractFrom(report);
   const broken = Array.isArray(report?.brokenConnections) ? report.brokenConnections : [];
-  if (next === state.statusSignal && contract?.message === state.ploegContract?.message && JSON.stringify(broken) === JSON.stringify(state.brokenConnections)) return;
+  const silence = silenceFrom(report);
+  if (next === state.statusSignal && contract?.message === state.ploegContract?.message && JSON.stringify(broken) === JSON.stringify(state.brokenConnections) && JSON.stringify(silence) === JSON.stringify(state.silence ?? silenceFrom(null))) return;
   state.statusSignal = next;
   state.ploegContract = contract;
   state.brokenConnections = broken;
+  state.silence = silence;
   for (const listener of listeners) { try { listener(); } catch {} }
 }
 

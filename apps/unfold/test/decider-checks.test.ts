@@ -149,3 +149,33 @@ test('a hit on a long thought keeps its last whole sentences, where the agent sa
   assert.match(unbroken, /^… word .*end \[redacted\]$/);
   assert.ok(unbroken.length <= 300);
 });
+
+const said = (seq: number, minutes: number, text: string): TranscriptEntry => ({ seq, at: at(minutes), kind: 'message', text });
+
+test('what a slow model writes in pieces is read as one text, once it is whole', async () => {
+  const pieces = [said(1, 1, 'The delivery logic correctly charges €4.95 for orders below €2'), said(2, 1.4, '5 and free delivery above it. So the work is already done.')];
+  const entries = { '381': [...pieces, tool(3, 'git push')] };
+  const { store, reader, decider } = setup({ runs: [{ ...run381, workItemTitle: 'docs: x' }], entries, reply: (text): Record<string, number> => /already done/.test(text) ? { already_done: 3 } : {} });
+  await reader.tick();
+  assert.equal(decider.asked.length, 1);
+  assert.match(decider.asked[0]!.text, /for orders below €25 and free delivery above it\. So the work is already done\.$/);
+  assert.deepEqual(store.tripwireHits('242').map(hit => [hit.seq, hit.excerpt]), [[1, `${pieces[0]!.text}${pieces[1]!.text}`]]);
+  await reader.tick();
+  assert.equal(decider.asked.length, 1, 'neither piece is read again');
+});
+
+test('the last text waits until something follows it or nothing was added for a while', async () => {
+  const entries = { '381': [said(1, 29.9, 'I read the invoice first, and then I decide where the line belongs')] };
+  const { reader, decider } = setup({ runs: [{ ...run381, workItemTitle: 'docs: x' }], entries, reply: () => ({}) });
+  await reader.tick();
+  assert.equal(decider.asked.length, 0, 'six seconds old and nothing after it: more may come');
+  entries['381'].push(said(2, 29.95, ' in the file.'));
+  await reader.tick();
+  assert.equal(decider.asked.length, 0);
+  entries['381'].push(tool(3, 'cat src/invoice.js'));
+  await reader.tick();
+  assert.match(decider.asked[0]!.text, /where the line belongs in the file\.$/);
+  const quiet = setup({ runs: [{ ...run381, workItemTitle: 'docs: x' }], entries: { '381': [said(1, 29, 'I am done and wait for the outcome of the pipeline to come in')] }, reply: () => ({}) });
+  await quiet.reader.tick();
+  assert.equal(quiet.decider.asked.length, 1, 'a minute of nothing: this was all of it');
+});

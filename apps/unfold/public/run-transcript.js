@@ -1,3 +1,4 @@
+import { addOutput, wholeTexts } from './core/agent-text.js';
 import { escape } from './core/dom.js';
 import { icon } from './core/icons.js';
 import { dateTime, plural, time as clock } from './core/format.js';
@@ -12,7 +13,7 @@ const stepGlyphs = { completed: 'check-circle', in_progress: 'circle-half', pend
 const stepLabels = { completed: 'Done', in_progress: 'In progress', pending: 'To do' };
 
 /**
- * Folds transcript entries into what the page shows: messages, thoughts, stages and notices in order, one row per tool
+ * Folds transcript entries into what the page shows: messages and thoughts whole, stages and notices in order, one row per tool
  * call (its `tool_call` entries merged by `toolCallId` at the position of the first, its outputs joined), the latest plan,
  * and a gap wherever seq skips entries. `known` is the seq read before the first entry, or null when older entries were
  * dropped, so the start cannot be checked for a gap.
@@ -26,9 +27,9 @@ export function foldTranscript(entries, { known = 0 } = {}) {
   let plan = null;
   let previous = known;
   let lost = 0;
-  for (const entry of entries) {
+  for (const entry of wholeTexts(entries)) {
     if (previous !== null && entry.seq > previous + 1) { const missing = entry.seq - previous - 1; lost += missing; items.push({ type: 'gap', key: `g${entry.seq}`, missing }); }
-    previous = entry.seq;
+    previous = entry.upTo;
     if (entry.kind === 'plan') { plan = entry.plan || []; continue; }
     if (entry.kind === 'tool_call' || entry.kind === 'tool_output') {
       let tool = tools.get(entry.toolCallId);
@@ -39,7 +40,7 @@ export function foldTranscript(entries, { known = 0 } = {}) {
         if (entry.status) tool.status = entry.status;
         if (entry.input) tool.input = entry.input;
         if (entry.paths?.length) tool.paths = entry.paths;
-      } else if (entry.text) tool.outputs.push(entry.text);
+      } else if (entry.text) addOutput(tool.outputs, entry.text);
       if (entry.clipped) tool.clipped = true;
       continue;
     }
