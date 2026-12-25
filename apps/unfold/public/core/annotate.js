@@ -62,11 +62,9 @@ export function strokeBounds(points) {
   return spanned({ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) });
 }
 
-function overlap(one, other) {
-  const width = Math.min(one.x + one.w, other.x + other.w) - Math.max(one.x, other.x);
-  const height = Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y);
-  return width <= 0 || height <= 0 ? 0 : width * height;
-}
+const sharedLength = (start, length, otherStart, otherLength) => Math.max(0, Math.min(start + length, otherStart + otherLength) - Math.max(start, otherStart));
+
+const overlap = (one, other) => sharedLength(one.x, one.w, other.x, other.w) * sharedLength(one.y, one.h, other.y, other.h);
 
 function likeness(one, other) {
   const shared = overlap(one, other);
@@ -112,6 +110,32 @@ export function enclosedBy(targets, region, lift = () => undefined) {
   const outer = whole.filter((target, index) => !whole.some((other, at) => other !== target && within(target, other) && (!within(other, target) || at < index)));
   const sameLine = (one, other) => Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y) > Math.min(one.h, other.h) / 2;
   return outer.sort((a, b) => sameLine(a, b) ? a.x - b.x : a.y - b.y);
+}
+
+/** The targets a region lies partly over: not those it is drawn inside. */
+export const crossedBy = (targets, region) => targets.filter(target => overlap(target, region) && !within(region, target));
+
+/**
+ * What surrounds an empty spot, nearest first on each side: what stands `left` and `right` of it on the same line, and
+ * what stands `above` and `below` it in the same column. What the region lies over is on none of them.
+ * @template {{ x: number, y: number, w: number, h: number }} T
+ * @param {T[]} targets
+ * @param {{ x: number, y: number, w: number, h: number }} region
+ * @param {(target: T) => T | undefined} [lift]
+ * @returns {{ left: T[], right: T[], above: T[], below: T[] }}
+ */
+export function sidesOf(targets, region, lift = () => undefined) {
+  const middle = { x: region.x + region.w / 2, y: region.y + region.h / 2 };
+  const around = [...new Set(targets.map(target => lift(target) ?? target))].filter(target => !overlap(target, region));
+  const onLine = target => sharedLength(target.y, target.h, region.y, region.h) > Math.min(target.h, region.h) / 2;
+  const inColumn = target => !onLine(target) && sharedLength(target.x, target.w, region.x, region.w) > Math.min(target.w, region.w) / 2;
+  const nearest = (keep, gap) => around.filter(keep).sort((a, b) => gap(a) - gap(b));
+  return {
+    left: nearest(target => onLine(target) && target.x < middle.x, target => region.x - target.x - target.w),
+    right: nearest(target => onLine(target) && target.x > middle.x, target => target.x - region.x - region.w),
+    above: nearest(target => inColumn(target) && target.y < middle.y, target => region.y - target.y - target.h),
+    below: nearest(target => inColumn(target) && target.y > middle.y, target => target.y - region.y - region.h),
+  };
 }
 
 /**
