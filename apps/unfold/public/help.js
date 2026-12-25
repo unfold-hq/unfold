@@ -139,7 +139,7 @@ const fit = (typed, words) => words.includes(typed) ? 2 : words.some(word => wor
  */
 export function searchGuides(typed, context) {
   const all = wordsOf(typed);
-  const telling = all.filter(word => !smallWords.has(word));
+  const telling = all.filter(word => !smallWords.has(word) && (word.length > 1 || all.length === 1));
   const wanted = telling.length ? telling : all;
   if (!wanted.length) return [];
   const scored = guidesFor(context).flatMap(group => group.guides).map(guide => {
@@ -160,6 +160,7 @@ export function searchGuides(typed, context) {
  * @typedef {{ note?: string, rows?: HelpRow[], more?: { label: string, href: string } | null, actions?: HelpAction[], count?: number }} HelpAnswer
  */
 
+const smaller = (text, max) => text.length > max ? `${text.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : text;
 const pageOf = entry => `#work/${encodeURIComponent(entry.id)}`;
 const titleOf = entry => entry.title || `Work Item ${entry.id}`;
 
@@ -185,7 +186,7 @@ const answers = {
     about: 'question',
     none: 'No agent has a question for you now.',
     row: entry => ({ detail: entry.question.text, actions: [{ label: 'Answer', icon: 'send', href: `${pageOf(entry)}?answer=open`, primary: true }] }),
-    onItem: entry => ({ note: `The agent asks: “${entry.question.text}”`, actions: [{ label: 'Answer', icon: 'send', press: '[data-action="work-answer-open"]', primary: true }] }),
+    onItem: entry => ({ note: `The agent asks: “${smaller(entry.question.text, 400)}”`, actions: [{ label: 'Answer', icon: 'send', press: '[data-action="work-answer-open"]', primary: true }] }),
   }),
   review: facts => {
     const pull = entry => ({ label: 'Open the pull request', icon: 'pull-request', href: safeUrl(entry.pullRequestUrl) ?? '', external: true });
@@ -255,8 +256,6 @@ export function helpAnswer(id, facts, on = () => false) {
   const answer = answers[id]?.(facts) ?? {};
   return { ...answer, actions: (answer.actions ?? []).filter(action => action.press ? on(action.press) : action.href !== '') };
 }
-
-const smaller = (text, max) => text.length > max ? `${text.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : text;
 
 function actionMarkup(guide, action, id, title = '') {
   const { label, href, external, press, primary } = action;

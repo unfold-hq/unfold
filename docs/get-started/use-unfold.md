@@ -24,7 +24,7 @@ To hand work to agents and review what they deliver, use the installation your o
 
 ## Steps
 
-Unfold shows these steps on your own screens too: choose **How do I…** above Settings, pick what you want to do, then **Show me**.
+You do not have to remember these steps. **Help** at the top of every page answers what you need there, with your own work in the answer. To try the whole round first, open **Help** and choose **Practice**: one made-up task, about a minute, and nothing runs or costs money.
 
 1. **Write the task as the whole brief.** The agents receive the task's title and description and nothing else, so put the [Acceptance Conditions](../reference/glossary.md#acceptance-conditions) there ([Assign the ticket](../how-to/assign-work-to-an-agent.md#assign-the-ticket)).
 2. **Hand it over.** Assign the Team's tracker user in your tracker, or choose **Hand to Ploeg** on the Tasks page, or **Hand to** on Now once **The loop on Now** is on under Settings › Labs ([Hand it off from Now](../how-to/assign-work-to-an-agent.md#hand-it-off-from-now)). Unfold hands over from ClickUp and Vikunja; on GitHub Issues you use the label or assignee your installation set up ([Hand a task to Ploeg](../../apps/unfold/docs/operations/task-connections.md#hand-a-task-to-ploeg)). On ClickUp, follow [Working with Unfold from ClickUp](../../apps/unfold/docs/operations/working-from-clickup.md).
