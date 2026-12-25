@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 globalThis.location ??= new URL('https://unfold.test/#now');
-const { buffers, clearBuffers, consoleLimit, inlineSvgPaint, privateRegions, rememberConsole, rememberRequest, rememberRoute, requestLimit, trailLimit } = await import('../public/core/report-capture.js');
+const { buffers, clearBuffers, consoleLimit, holdSingleLines, inlineSvgPaint, neededInCopy, privateRegions, rememberConsole, rememberRequest, rememberRoute, requestLimit, trailLimit } = await import('../public/core/report-capture.js');
 const { arrowHead, markAround, markFrom, spanned, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } = await import('../public/core/annotate.js');
 
 const publicDir = new URL('../public/', import.meta.url);
@@ -57,6 +57,49 @@ test('a shape inside an svg carries its stylesheet paint into the copy, and ever
   restore();
   assert.deepEqual(Object.fromEntries(ring.style.values), { stroke: ['red', ''] });
   assert.deepEqual(Object.fromEntries(label.style.values), { fill: ['rgb(1, 2, 3)', ''] });
+});
+
+function boxed(tagName, [left, top, width, height], display, children = []) {
+  const element = {
+    tagName, display, children, parentElement: null, parentNode: null, getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height }),
+    querySelectorAll: () => children.flatMap(child => [child, ...child.querySelectorAll('*')]),
+  };
+  for (const child of children) child.parentElement = child.parentNode = element;
+  return element;
+}
+
+test('the copy leaves out what is not rendered and empties what is out of sight, but keeps the size and the text that hold the visible page together', () => {
+  const words = { name: 'text' };
+  const seen = boxed('P', [0, 10, 300, 20], 'block');
+  const choice = boxed('OPTION', [0, 0, 0, 0], 'block');
+  const select = boxed('SELECT', [0, 40, 100, 30], 'inline-block', [choice]);
+  const hidden = boxed('SVG', [0, 0, 0, 0], 'none');
+  const inner = boxed('SPAN', [0, 905, 50, 20], 'inline');
+  const below = boxed('SECTION', [0, 900, 300, 200], 'block', [inner]);
+  const scrolledPastLink = boxed('A', [0, -40, 50, 20], 'inline');
+  const paragraph = boxed('P', [0, -60, 300, 90], 'block', [scrolledPastLink]);
+  const menu = boxed('DIV', [10, 700, 80, 40], 'block');
+  const rowBelow = boxed('DIV', [0, 820, 300, 20], 'block', [menu]);
+  const root = boxed('BODY', [0, 0, 400, 2000], 'block', [paragraph, seen, select, hidden, below, rowBelow]);
+  const needed = neededInCopy(root, { width: 400, height: 800 }, element => element.display);
+  assert.deepEqual([paragraph, seen, select, below, rowBelow].map(needed), [true, true, true, true, true], 'every box on the page keeps its place');
+  assert.equal(needed(hidden), false);
+  assert.equal(needed(inner), false, 'nothing inside a box below the screen is copied');
+  assert.equal(needed({ ...words, parentNode: below }), false);
+  assert.equal(needed({ ...words, parentNode: scrolledPastLink }), true, 'the text of an inline element gives it its size');
+  assert.equal(needed(choice), true, 'a select keeps the option it shows');
+  assert.equal(needed(menu), true, 'an element on screen is copied although its parent is not');
+});
+
+test('a row of buttons that stands on one line keeps that line in the copy, and one that already wraps keeps wrapping', () => {
+  const row = (style, ...boxes) => ({ ...boxed('DIV', [0, 0, 300, 40], 'flex', boxes.map(box => boxed('BUTTON', box, 'flex'))), computed: { display: 'flex', flexWrap: 'wrap', flexDirection: 'row', ...style }, style: fakeStyle() });
+  const single = row({}, [0, 0, 100, 40], [110, 4, 100, 32]);
+  const wrapped = row({}, [0, 0, 200, 40], [0, 48, 200, 40]);
+  const column = row({ flexDirection: 'column' }, [0, 0, 100, 40], [110, 0, 100, 40]);
+  const restore = holdSingleLines({ querySelectorAll: () => [single, wrapped, column] }, element => element.computed);
+  assert.deepEqual([single, wrapped, column].map(({ style }) => Object.fromEntries(style.values)), [{ 'flex-wrap': ['nowrap', 'important'] }, {}, {}]);
+  restore();
+  assert.deepEqual(Object.fromEntries(single.style.values), {});
 });
 
 test('a private region the person cannot see, such as one inside a closed fold, is not marked as hidden on the screenshot', () => {
