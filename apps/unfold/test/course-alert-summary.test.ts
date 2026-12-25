@@ -16,12 +16,14 @@ function fixture(facts: WorkItemFacts[], nextBefore?: string) {
   const kept = new Store(':memory:');
   const store = new CourseAlertStore(kept);
   const corrections = new CorrectionStore(kept);
+  const told = new Map<string, { now: number; later: number; missed: number }>();
+  const toldSince: string[] = [];
   let reads = 0;
   const source = { factsPage: async () => { reads++; return { facts, ...(nextBefore ? { nextBefore } : {}) } as FactsPage; } };
   const raise = (run: string, workItemId: string, problem: string, hoursAgo: number, team = 'bronze') => store.raise({ id: run, workItemId, team, role: 'builder', round: 1 }, { problem, reason: 'a reason', since: iso(hoursAgo) }, iso(hoursAgo));
   const correct = (runId: string, workItemId: string, hoursAgo: number, team = 'bronze') => corrections.sent(corrections.add({ workItemId, team, shiftId: '1', runId, userId: 'robin', note: 'Leave the login alone.', requestedAt: iso(hoursAgo) }).id, 2, iso(hoursAgo));
-  const read = (extra: Partial<Parameters<typeof readCourseAlertSummary>[2]> = {}) => readCourseAlertSummary({ alerts: store, corrections }, source, { window: '7d', teams: ['bronze'], now, maxPages: 1, ...extra });
-  return { store, raise, correct, read, reads: () => reads };
+  const read = (extra: Partial<Parameters<typeof readCourseAlertSummary>[2]> = {}) => readCourseAlertSummary({ alerts: store, corrections, told: since => { toldSince.push(since); return told; } }, source, { window: '7d', teams: ['bronze'], now, maxPages: 1, ...extra });
+  return { store, raise, correct, read, told, toldSince, reads: () => reads };
 }
 
 test('what went wrong most comes first, with what people said, what prevents it and the latest Work Item', async () => {
@@ -60,6 +62,24 @@ test('an agent a person corrected without a notice is counted apart, once per Ru
   f.correct('run-4', '2', 24 * 8);
   const summary = await f.read();
   assert.deepEqual([summary.alerts, summary.unnoticed], [1, 1]);
+});
+
+test('the agents nobody was told about are counted, except the newest, whose notice may still arrive', async () => {
+  const f = fixture([work('1'), work('2')]);
+  f.raise('run-1', '1', 'repeat', 24 * 20);
+  f.raise('run-2', '1', 'repeat', 30);
+  f.raise('run-2', '1', 'churn', 29);
+  f.raise('run-3', '1', 'repeat', 5);
+  f.raise('run-4', '2', 'repeat', 4);
+  f.raise('run-5', '2', 'repeat', 0);
+  f.raise('run-6', '9', 'repeat', 3);
+  f.told.set('run-3', { now: 1, later: 0, missed: 0 });
+  f.told.set('run-4', { now: 0, later: 2, missed: 0 });
+  const week = await f.read();
+  assert.deepEqual([week.untold, week.untoldSince], [1, week.since]);
+  const month = await f.read({ window: '30d' });
+  assert.deepEqual([month.untold, month.untoldSince], [1, iso(24 * 14)], 'notices are kept 14 days');
+  assert.deepEqual(f.toldSince, [week.since, iso(24 * 14)]);
 });
 
 test('without a notice or a correction Ploeg is asked nothing, and a reading that stopped early says so', async () => {

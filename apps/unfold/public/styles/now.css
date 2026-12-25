@@ -544,6 +544,17 @@
   color: var(--text);
 }
 
+.now-why.now-wrote {
+  max-inline-size: 75ch;
+}
+
+.now-untold {
+  padding: var(--space-3) var(--space-4);
+  border-block-start: var(--border-width) solid var(--border);
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
 .now-why.now-question > svg.icon {
   width: var(--icon-sm);
   height: var(--icon-sm);

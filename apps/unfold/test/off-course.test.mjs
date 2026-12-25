@@ -26,6 +26,31 @@ test('one row stands for one Run, and names its other problems', () => {
   assert.match(card, /Also: runs the same command again and again\./);
 });
 
+test('what the agent wrote stands with the alert it caused, on Now and at the top of the Work Item, and a measured one has no words', () => {
+  const read = { ...done, wrote: 'The <b>limit</b> is already there.' };
+  const quote = /It wrote: “The &lt;b&gt;limit&lt;\/b&gt; is already there\.”/;
+  assert.match(offCourseCard({ offCourse: [run({ problems: [read] })] }, { now }), quote);
+  assert.match(offCourseBox([{ runId: '7', alerts: [{ ...read, endedAt: null }] }], { workItemId: '42', now }), quote);
+  assert.doesNotMatch(offCourseCard({ offCourse: [run()] }, { now }), /It wrote/);
+  assert.doesNotMatch(offCourseCard({ offCourse: [run({ problems: [{ ...repeat, wrote: '' }] })] }, { now }), /It wrote/);
+});
+
+test('both places say how many people were told, and how to be told when nobody was', () => {
+  const box = told => offCourseBox([{ runId: '7', told, alerts: [{ ...repeat, endedAt: null }] }], { workItemId: '42', now });
+  const card = (...told) => offCourseCard({ offCourse: told.map((each, index) => run({ runId: String(index), told: each })) }, { now });
+  assert.match(box({ now: 1, later: 0 }), /1\u00a0person was told\./);
+  assert.match(box({ now: 3, later: 2 }), /3\u00a0people were told\./);
+  assert.match(box({ now: 0, later: 2 }), /Nobody was told yet\. The notice to 2\u00a0people waits/);
+  assert.match(box({ now: 0, later: 0, missed: 1 }), /Nobody was told\. The notice to 1\u00a0person did not arrive\.<\/p>/);
+  assert.match(box({ now: 0, later: 0 }), /Nobody was told, because nobody who can see this work asked for a notice\. <a href="#settings\/notifications">Tell me next time<\/a>/);
+  assert.doesNotMatch(box(null), /told/, 'an alert of a moment ago says nothing yet');
+  assert.match(card({ now: 2, later: 0 }), /<span>2\u00a0people told<\/span>/);
+  assert.doesNotMatch(card({ now: 2, later: 0 }, null, { now: 0, later: 1 }), /Nobody was told/);
+  assert.match(card({ now: 0, later: 0 }), /Nobody was told about this, because[^]*href="#settings\/notifications"/);
+  assert.match(card({ now: 0, later: 0 }, { now: 1, later: 0 }), /Nobody was told about 1 of these/);
+  assert.match(card({ now: 0, later: 0 }, { now: 0, later: 0 }), /Nobody was told about these/);
+});
+
 test('an answered alert leaves at once, and another problem of the same Run still shows', async () => {
   const sent = [];
   await answerAlerts(async (path, options) => { sent.push([path, options.method, JSON.parse(options.body)]); }, { workItemId: '42', runId: '7', problems: ['repeat'] });

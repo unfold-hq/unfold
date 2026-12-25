@@ -397,6 +397,16 @@ function insightsSection(id, title, description, body, { escape }, actions = '')
   return `<section class="section insights-section" aria-labelledby="${id}-title"><header class="section-header"><div class="section-heading"><h2 class="section-title" id="${id}-title">${escape(title)}</h2><p class="section-description">${escape(description)}</p></div>${actions ? `<div class="section-actions">${actions}</div>` : ''}</header><div class="section-body stack gap-md">${body}</div></section>`;
 }
 
+function untoldCallout(summary, windowName, { escape }) {
+  if (!summary.untold) return '';
+  const period = Date.parse(summary.untoldSince) > Date.parse(summary.since) ? '14 days' : windowName;
+  const [agents, went] = summary.untold === 1 ? ['1 agent', 'It'] : [`${count(summary.untold)} agents`, 'They'];
+  return ui.callout({
+    tone: 'attention', icon: 'bell', title: `Nobody was told about ${agents} in the last ${period}`,
+    body: `<p>${escape(`${went} went off course while nobody who can see the work had asked for a notice, so only somebody who happened to look could step in.`)} Everybody chooses it for themselves: <strong>A running agent goes off course</strong> under <a href="#settings/notifications">Notifications</a>.</p>`,
+  });
+}
+
 /** What went wrong with running agents in the window and what a Team can change about it, from `GET /api/ploeg/course-alerts`: nothing while nobody was called and nobody corrected an agent. */
 export function courseAlertsSection(summary, windowName, helpers, now = Date.now()) {
   if (!summary?.alerts && !summary?.unnoticed) return '';
@@ -404,8 +414,8 @@ export function courseAlertsSection(summary, windowName, helpers, now = Date.now
   const judged = entry => [entry.right ? `${count(entry.right)} right` : '', entry.fine ? `${count(entry.fine)} fine` : ''].filter(Boolean).join(' · ') || 'Nobody answered';
   const rows = summary.problems.map(entry => `<li class="insights-problem" data-problem="${escape(entry.problem)}"><div class="insights-problem-text"><h3 class="insights-problem-title">${escape(entry.title)}</h3><p>${escape(entry.prevent)}</p><p class="meta">Latest: <a href="#work/${escape(entry.latest.workItemId)}">${escape(entry.latest.title)}</a>, ${timeHtml(entry.latest.at, { now })}</p></div><p class="insights-problem-count"><strong>${escape(plural(entry.alerts, 'time'))}</strong><span class="meta">${escape(judged(entry))}</span></p></li>`).join('');
   const answers = [summary.right ? `${count(summary.right)} right` : '', summary.fine ? `${count(summary.fine)} fine` : '', summary.unanswered ? `${count(summary.unanswered)} not answered` : ''].filter(Boolean).join(', ');
-  const called = `${summary.alerts ? `${plural(summary.alerts, 'notice')} on ${plural(summary.runs, 'Run')}: ${answers}.` : 'No notices.'}${summary.unnoticed ? ` People corrected ${plural(summary.unnoticed, 'agent')} without a notice.` : ''}${summary.truncated ? ' The window holds more work than one reading covers, so there may be more.' : ''}`;
-  return insightsSection('insights-problems', 'Where agents went wrong', `Last ${windowName} · and what makes it happen less`, `${rows ? `<div class="card flush"><ul class="insights-problems">${rows}</ul></div>` : ''}<p class="meta insights-footnote">${escape(called)}</p>`, helpers);
+  const called = `${summary.alerts ? `${plural(summary.alerts, 'alert')} on ${plural(summary.runs, 'Run')}: ${answers}.` : 'No alerts.'}${summary.unnoticed ? ` People corrected ${plural(summary.unnoticed, 'agent')} without an alert.` : ''}${summary.truncated ? ' The window holds more work than one reading covers, so there may be more.' : ''}`;
+  return insightsSection('insights-problems', 'Where agents went wrong', `Last ${windowName} · and what makes it happen less`, `${untoldCallout(summary, windowName, helpers)}${rows ? `<div class="card flush"><ul class="insights-problems">${rows}</ul></div>` : ''}<p class="meta insights-footnote">${escape(called)}</p>`, helpers);
 }
 
 /** The onboarding clocks for an administrator, from `GET /api/onboarding/clocks`: nothing until a Tenant started onboarding on the screen. */

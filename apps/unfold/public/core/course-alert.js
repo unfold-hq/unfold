@@ -1,4 +1,4 @@
-import { raiseScore } from './checks.js';
+import { countingHits } from './checks.js';
 import { checkFadeSeconds } from './run-health.js';
 
 /**
@@ -27,8 +27,8 @@ const time = value => { const at = typeof value === 'number' ? value : Date.pars
 /** The rule of one problem; null for a problem that never calls anybody. */
 export function alertRule(problem) { return byProblem.get(problem) ?? null; }
 
-function fromHits(rule, checks, now) {
-  const fresh = (checks ?? []).filter(hit => hit?.check === rule.problem && hit.score >= raiseScore && hit.verdict !== 'wrong').map(hit => time(hit.at)).filter(at => at !== null && now - at < checkFadeSeconds * 1000);
+function fromHits(rule, checks, ownWorkFrom, now) {
+  const fresh = countingHits(checks, ownWorkFrom).filter(hit => hit.check === rule.problem).map(hit => time(hit.at)).filter(at => at !== null && now - at < checkFadeSeconds * 1000);
   return fresh.length >= rule.hits ? { reason: '', since: Math.min(...fresh) } : null;
 }
 
@@ -50,7 +50,23 @@ function fromCourse(rule, problems, now) {
 export function courseAlerts({ course, checks = [], now }) {
   if (!course?.running || course.share === null) return [];
   return alertRules.flatMap(rule => {
-    const found = rule.hits ? fromHits(rule, checks, now) : fromCourse(rule, course.problems, now);
+    const found = rule.hits ? fromHits(rule, checks, time(course.ownWorkFrom), now) : fromCourse(rule, course.problems, now);
     return found ? [{ problem: rule.problem, title: rule.title, ask: rule.ask, ...found }] : [];
   });
+}
+
+/**
+ * The remark of the decider that made one alert call a person: the first from `since` on, or the second for a problem
+ * that needs two. It stays the same while later remarks come in. Null for a problem that was measured, not read.
+ * @template {{ check: string, score: number, at: string, verdict?: string|null }} Hit
+ * @param {{ problem: string, since: string }} alert
+ * @param {readonly Hit[]} hits The decider's hits on the alert's Run.
+ * @returns {Hit|null}
+ */
+export function remarkBehind({ problem, since }, hits) {
+  const needed = alertRule(problem)?.hits;
+  if (!needed) return null;
+  const from = time(since) ?? 0;
+  const said = countingHits(hits).filter(hit => hit.check === problem && (time(hit.at) ?? 0) >= from).sort((a, b) => time(a.at) - time(b.at));
+  return said[needed - 1] ?? said.at(-1) ?? null;
 }

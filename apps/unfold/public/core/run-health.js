@@ -1,6 +1,6 @@
 import { money } from './format.js';
 import { guardSignals, transcriptCalls } from './guard.js';
-import { progressCheck, raiseScore } from './checks.js';
+import { countingHits, progressCheck } from './checks.js';
 
 /** A Run is not judged until it has a plan, made this many tool calls or ran for this long. */
 export const startupSeconds = 300;
@@ -234,8 +234,8 @@ function expectationSignals(work, now) {
   return out;
 }
 
-function checksSignal(hits, now) {
-  const raised = (hits ?? []).filter(hit => progressCheck(hit?.check) && progressCheck(hit.check).authority !== 'record' && hit.verdict !== 'wrong' && hit.score >= raiseScore);
+function checksSignal(hits, now, ownWorkFrom) {
+  const raised = countingHits(hits, ownWorkFrom);
   if (!raised.length) return null;
   const age = hit => Number.isFinite(now) && time(hit.at) !== null ? Math.max(0, (now - time(hit.at)) / 1000) : 0;
   const shown = raised.filter(hit => age(hit) < checkFadeSeconds);
@@ -270,8 +270,8 @@ function onTrackReason(signals) {
  * read (`failed`); a loaded transcript of a Harness that reports no steps counts as `stepless`; the older `transcriptAvailable` false means `unsupported`. `work` is the Run's Work Kind, its
  * expectations and the tally of its calls' Activities (RFC-0009): with a loaded transcript it adds the Out of role,
  * Order, First change, Overstay and Churn signals that apply to that kind, none of which can make a Run On track alone.
- * `checks` are the decider's progress-check hits on this Run (public/core/checks.js): one a person has not marked wrong,
- * scoring `raiseScore` (3) on a check that is shown, adds the Checks signal at Watch; the decider never makes a Run Off track. `stale` is the earlier result when the
+ * `checks` are the decider's progress-check hits on this Run (public/core/checks.js): one that
+ * counts (`countingHits`) adds the Checks signal at Watch; the decider never makes a Run Off track. `stale` is the earlier result when the
  * facts could not be read again: it comes back unchanged, marked stale, and is never re-judged. A Run that is not
  * running has no health (null): its state badge or outcome speaks instead.
  * @param {{ run: object, entries?: object[], now: number, transcriptState?: 'loaded'|'loading'|'demo'|'unsupported'|'failed'|'stepless', transcriptAvailable?: boolean, stale?: object|null, tripwires?: object[]|null, allowedHosts?: string[], work?: { kind: string, label: string, expectations: object, tally: object } | null, checks?: object[] | null }} input
@@ -285,7 +285,7 @@ export function runHealth({ run, entries = [], now, transcriptState, transcriptA
   const started = limits?.startedAt ?? time(run?.startedAt);
   const elapsed = started === null ? 0 : Math.max(0, (now - started) / 1000);
   const plan = state === 'loaded' ? latestPlan(entries) : null;
-  const signals = [tripwireSignal(entries, state, tripwires, allowedHosts, now), quietSignal(entries, limits, now, state), paceSignal(plan, limits, elapsed, state), timeSignal(plan, limits, elapsed), ...(state === 'loaded' ? expectationSignals(work, now) : []), ...[checksSignal(checks, now)].filter(Boolean), budgetSignal(run), repeatSignal(entries, state)];
+  const signals = [tripwireSignal(entries, state, tripwires, allowedHosts, now), quietSignal(entries, limits, now, state), paceSignal(plan, limits, elapsed, state), timeSignal(plan, limits, elapsed), ...(state === 'loaded' ? expectationSignals(work, now) : []), ...[checksSignal(checks, now, work?.ownWorkFrom ?? null)].filter(Boolean), budgetSignal(run), repeatSignal(entries, state)];
   const judged = signals.filter(entry => entry.judged);
   const worst = judged.reduce((current, entry) => !current || rank[entry.health] > rank[current.health] ? entry : current, null);
   const startup = started !== null && elapsed < startupSeconds && !plan?.length && recentToolCalls(state === 'loaded' ? entries : []).length < startupCalls;
