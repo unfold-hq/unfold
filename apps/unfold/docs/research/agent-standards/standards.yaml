@@ -3384,7 +3384,7 @@ standards:
     url: https://datatracker.ietf.org/doc/draft-niyikiza-oauth-attenuating-agent-tokens/
   watch:
   - {kind: ietf-draft, ref: draft-niyikiza-oauth-attenuating-agent-tokens, current: "02"}
-  - {kind: github-releases, ref: tenuo-ai/tenuo, current: "v0.3.7"}
+  - {kind: github-releases, ref: tenuo-ai/tenuo, current: "v0.3.11"}
   adoption:
   - 'Tenuo: task-scoped warrants for agents, v0.3.7 (2026-11-12), Rust core with Python, WASM and TypeScript bindings, no Go (108 stars): https://github.com/tenuo-ai/tenuo'
   relations:
