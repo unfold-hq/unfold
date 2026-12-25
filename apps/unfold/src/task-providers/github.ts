@@ -52,7 +52,7 @@ export const githubIssues: IssueFiling = {
     const events = (Array.isArray(timeline) ? timeline : []).map(entry => record(entry));
     const comments = events.filter(entry => entry.event === 'commented' && when(entry.created_at)).map(entry => {
       const author = String(record(entry.user ?? entry.actor ?? {}).login ?? '');
-      return { id: String(entry.id ?? ''), author, text: plainComment(entry.body, false), at: when(entry.created_at)!, mine: Boolean(login) && author === login };
+      return { id: String(entry.id ?? ''), author, text: plainComment(entry.body, 'markdown'), at: when(entry.created_at)!, mine: Boolean(login) && author === login };
     }).filter(comment => comment.text);
     const fix = events.filter(entry => entry.event === 'cross-referenced').map(entry => pullRequestIn(target, entry)).filter((entry): entry is IssueFix => Boolean(entry)).at(-1);
     const release = fix?.mergedAt ? await releaseAfter(call, `/repos/${target}/releases?per_page=50`, fix.mergedAt, version).catch(() => undefined) : undefined;

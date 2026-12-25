@@ -11,7 +11,7 @@ import { JobQueue } from './jobs/queue.ts';
 import { JobWorker, type JobOutcome } from './jobs/worker.ts';
 import { appCredentialFields, taskProvider } from './task-providers/index.ts';
 import { hasCredential } from './task-providers/shared.ts';
-import { apiRoot, attachToIssue, canAttachToIssue, canUpdateIssueBody, commentOnIssue, createIssue, describeIssueTarget, filesIssues, issueBodyFormat, issueProviderLabels, issueProviderNames, readIssueState, reportTargetProject, sourceApp, TaskError, updateIssueBody, type IssueFile, type IssueState } from './tasks.ts';
+import { apiRoot, attachToIssue, canAttachToIssue, canUpdateIssueBody, commentOnIssue, createIssue, describeIssueTarget, filesIssues, issueBodyFormat, issueProviderLabels, issueProviderNames, readIssueState, reportTargetProject, sourceApp, TaskError, updateIssueBody, type IssueComment, type IssueFile, type IssueState } from './tasks.ts';
 
 export { ReportError } from './report-error.ts';
 
@@ -368,6 +368,14 @@ export function reportProgress(report: StoredReport, state?: IssueState): Report
   return progress('got-it', 'Got it');
 }
 
+const addedFromUnfold = /^(.{1,200}?) adds, from Unfold:\s*/;
+
+/** A tracker comment as its reader sees it: a reply Unfold posted reads under the name of the person who wrote it, without the line that told the tracker so. */
+function commentFor(user: User, { author, text, at, mine }: IssueComment): ReportSummary['comments'][number] {
+  const heading = mine ? addedFromUnfold.exec(text) : null;
+  return heading ? { author: heading[1], text: text.slice(heading[0].length), at, mine: heading[1] === user.name } : { author, text, at, mine: false };
+}
+
 function terms(value: string): Set<string> {
   return new Set(value.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(word => word.length >= 3 && !stopWords.has(word)));
 }
@@ -474,14 +482,14 @@ export class ReportService {
     const { route } = report.body.context as ReportContext;
     const comments = kept
       ? kept.notes.map(note => ({ author: note.author, text: note.text, at: note.at, mine: note.userId === report.userId }))
-      : (state?.comments ?? []).filter(comment => !(comment.mine && /^\**Someone else hit this too/.test(comment.text)));
+      : (state?.comments ?? []).filter(comment => !(comment.mine && /^Someone else hit this too/.test(comment.text))).map(comment => commentFor(user, comment));
     return {
       id: report.id, title: report.title, status: report.status, ...(filed ? { url: report.url } : {}), createdAt: report.createdAt,
       stage: progress.stage, words: progress.words, unread,
       others: filed ? Math.max(0, this.store.reportsOnIssue(report.url!) - 1) : 0, joined: Boolean(report.issue?.joined),
       ...(fix ? { fix: { number: fix.number, url: fix.url, merged: fix.merged } } : {}),
       ...(state?.release ? { release: { tag: releaseName(state.release.tag), url: state.release.url, live: state.release.live } } : {}),
-      comments: comments.slice(-3).map(({ author, text, at, mine }) => ({ author, text, at, mine })),
+      comments: comments.slice(-3),
       ...(route ? { route } : {}), screenshot: this.store.hasReportFile(report.id, 'screenshot.png'),
       here: Boolean(kept), closed: kept ? Boolean(kept.desk.outcome) : state?.open === false, ...(work ? { work: reportWork(work) } : {}),
     };

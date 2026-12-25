@@ -774,7 +774,7 @@ export function followRow(report, { reply = false, chosen = '' } = {}) {
     report.others ? `${report.others} ${report.others === 1 ? 'other person' : 'other people'} hit this too` : '',
     `${report.here ? 'reported' : 'filed'} ${timeAgo(report.createdAt)}`,
   ].filter(Boolean).join(' · ');
-  const comments = (report.comments ?? []).slice(-2).map(comment => `<li class="report-comment${comment.mine ? ' is-mine' : ''}"><span class="report-comment-who">${comment.mine ? (report.here ? 'You' : 'Added from Unfold') : escape(comment.author)} · ${timeAgo(comment.at)}</span><p>${escape(comment.text)}</p></li>`).join('');
+  const comments = (report.comments ?? []).slice(-2).map(comment => `<li class="report-comment${comment.mine ? ' is-mine' : ''}"><span class="report-comment-who">${comment.mine ? 'You' : escape(comment.author)} · ${timeAgo(comment.at)}</span><p>${escape(comment.text)}</p></li>`).join('');
   const ended = report.here && report.stage === 'fix-merged';
   const open = report.stage === 'needs-info' || report.stage === 'replied';
   const summary = ended ? 'Not yet' : open ? 'Answer the team' : 'Reply or add details';

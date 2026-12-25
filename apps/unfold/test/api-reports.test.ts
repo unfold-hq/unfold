@@ -403,7 +403,7 @@ test('a filed report follows its issue: the team’s comment, the merged fix and
   assert.deepEqual({ stage: entry.stage, words: entry.words, unread: entry.unread, updates: shipped.updates }, { stage: 'shipped', words: 'Fixed in 0.0.1-rc.2', unread: true, updates: 1 }, 'the first release of the running line after the merge, never another product’s tag');
   assert.deepEqual(entry.fix, { number: '351', url: 'https://forgejo.test/acme/unfold/pulls/351', merged: true });
   assert.deepEqual(entry.release, { tag: '0.0.1-rc.2', url: 'https://forgejo.test/r/first', live: true });
-  assert.deepEqual(entry.comments.map((comment: { author: string; text: string; mine: boolean }) => [comment.author, comment.text, comment.mine]), [['ryangr0', 'Thanks! I can see it, **looking**. [image]', false]], 'comments travel as plain text without images');
+  assert.deepEqual(entry.comments.map((comment: { author: string; text: string; mine: boolean }) => [comment.author, comment.text, comment.mine]), [['ryangr0', 'Thanks! I can see it, looking. [image]', false]], 'comments travel as plain text without images or Markdown marks');
 
   assert.equal((await fetch(`${app.url}/api/reports/seen`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1' } })).status, 200);
   const looked = await reportsOf(app.url, cookie);

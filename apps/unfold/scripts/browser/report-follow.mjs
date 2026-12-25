@@ -65,7 +65,7 @@ export async function run({ page, app, assert, screenshot }) {
   await second.getByRole('button', { name: 'Send' }).click();
   await mine.getByText('Looking into it').waitFor();
   assert.deepEqual(replies, [{ text: 'Chrome, and yes, also when paused.' }]);
-  assert.match(await mine.locator('.report-follow').nth(1).textContent(), /Added from Unfold/);
+  assert.match(await mine.locator('.report-follow').nth(1).textContent(), /You · /);
 
   await mine.getByRole('button', { name: 'Report a new problem' }).click();
   const dialog = page.getByRole('dialog', { name: 'Report a problem' });
