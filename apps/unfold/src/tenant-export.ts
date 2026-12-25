@@ -67,6 +67,8 @@ export const tableEntities: readonly TableEntity[] = [
   { entity: 'reports', table: 'reports', scope: person('user_id'), collect: 'id', description: 'Problems people reported, with their filing state.' },
   { entity: 'report-files', table: 'report_files', scope: { by: 'parent', parent: 'reports', column: 'report_id' }, description: 'Files attached to a reported problem, as base64.' },
   { entity: 'report-follow', table: 'report_follow', scope: { by: 'parent', parent: 'reports', column: 'report_id' }, description: 'The last known state of each filed report.' },
+  { entity: 'report-desk', table: 'report_desk', scope: { by: 'parent', parent: 'reports', column: 'report_id' }, json: ['work'], description: 'Who opened a report kept in Unfold, the work it became and how it ended.' },
+  { entity: 'report-notes', table: 'report_notes', scope: { by: 'parent', parent: 'reports', column: 'report_id' }, description: 'What people wrote on a report kept in Unfold.' },
   { entity: 'action-records', table: 'action_records', scope: person('user_id'), json: ['inputs'], description: 'Every state-changing call a person made through Unfold, with its channel and outcome (system ADR-0037). Inputs are stored with secrets already redacted.' },
   { entity: 'product-events', table: 'product_event', scope: { by: 'tenant', column: 'tenant_id' }, json: ['props'], description: 'Product events as stored: the actor is a pseudonym that cannot be reversed without the Tenant actor key, which is not exported.' },
   { entity: 'product-event-daily', table: 'product_event_daily', scope: { by: 'tenant', column: 'tenant_id' }, description: 'Daily product event counts.' },

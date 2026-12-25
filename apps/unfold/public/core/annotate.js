@@ -5,6 +5,7 @@ export const blurPx = 8;
 const minimumSize = 4;
 const strokeStep = 2;
 const roundIt = 0.35;
+const reach = 60;
 
 /**
  * The rectangle two corner points span, with a positive width and height.
@@ -60,6 +61,16 @@ export function strokeBounds(points) {
   return spanned({ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) });
 }
 
+function likeness(one, other) {
+  const width = Math.min(one.x + one.w, other.x + other.w) - Math.max(one.x, other.x);
+  const height = Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y);
+  if (width <= 0 || height <= 0) return 0;
+  const shared = width * height;
+  return shared / (one.w * one.h + other.w * other.h - shared);
+}
+
+const within = (inner, outer) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+
 /**
  * What a drawn region is about: the target it was drawn round, or else the smallest target it was drawn inside, with
  * `inside` set. An empty spot where something is missing so still names the part of the page it is in.
@@ -73,17 +84,38 @@ export function targetOf(targets, region, lift = () => undefined) {
   let round = null;
   let holder = null;
   for (const target of targets) {
-    const width = Math.min(target.x + target.w, region.x + region.w) - Math.max(target.x, region.x);
-    const height = Math.min(target.y + target.h, region.y + region.h) - Math.max(target.y, region.y);
-    if (width <= 0 || height <= 0) continue;
-    const shared = width * height;
-    const match = shared / (target.w * target.h + region.w * region.h - shared);
+    const match = likeness(target, region);
+    if (!match) continue;
     if (match >= roundIt && (!round || match > round.match)) round = { target, match };
-    const holds = target.x <= region.x && target.y <= region.y && target.x + target.w >= region.x + region.w && target.y + target.h >= region.y + region.h;
-    if (holds && (!holder || target.w * target.h < holder.w * holder.h)) holder = target;
+    if (within(region, target) && (!holder || target.w * target.h < holder.w * holder.h)) holder = target;
   }
   if (round) return { target: lift(round.target) ?? round.target, inside: false };
   return holder ? { target: holder, inside: true } : null;
+}
+
+/**
+ * The at most two targets a drawn region lies over when it is neither round one nor inside one: what is most like
+ * it in place and size comes first. A region in an empty gap takes what lies within a finger's width of it. Text that says where the mark
+ * is helps an agent whose model reads no pictures.
+ * @template {{ x: number, y: number, w: number, h: number }} T
+ * @param {T[]} targets
+ * @param {{ x: number, y: number, w: number, h: number }} region
+ * @param {(target: T) => T | undefined} [lift]
+ * @returns {T[]}
+ */
+export function touchedBy(targets, region, lift = () => undefined) {
+  const covered = area => targets
+    .map(target => ({ target, match: likeness(target, area) }))
+    .filter(entry => entry.match > 0)
+    .sort((a, b) => b.match - a.match);
+  const touched = covered(region);
+  const nearby = touched.length ? touched : covered({ x: region.x - reach, y: region.y - reach, w: region.w + 2 * reach, h: region.h + 2 * reach });
+  const chosen = [];
+  for (const entry of nearby) {
+    const target = lift(entry.target) ?? entry.target;
+    if (chosen.length < 2 && !chosen.some(other => within(target, other) || within(other, target))) chosen.push(target);
+  }
+  return chosen;
 }
 
 /**

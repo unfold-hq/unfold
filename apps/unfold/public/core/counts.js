@@ -59,7 +59,7 @@ export function onCountsChange(listener) { listeners.add(listener); return () =>
  * known stopped Work Items and response.
  */
 export function applyNowCounts(data, error = null) {
-  state.counts = { ...(data ? countsFromNow(data) : unknownCounts), sessions: sessionsNeedingYou(state.sessions) };
+  state.counts = { ...(data ? countsFromNow(data) : unknownCounts), sessions: sessionsNeedingYou(state.sessions), reports: state.reportDesk?.waiting ?? null };
   if (data) { state.stoppedWork = stoppedWorkIds(data); state.latestNow = data; }
   state.ploegStatus = ploegStatusFrom(data, error);
   for (const listener of listeners) { try { listener(data, error); } catch {} }

@@ -3,11 +3,15 @@ import type { IncomingMessage } from 'node:http';
 import type { AppConfig, ReportTarget, User } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
 import type { Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
+import { ReportDesk, deskProgress, keptInUnfold, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
+import { ReportError } from './report-error.ts';
 import { JobQueue } from './jobs/queue.ts';
 import { JobWorker, type JobOutcome } from './jobs/worker.ts';
 import { appCredentialFields, taskProvider } from './task-providers/index.ts';
 import { hasCredential } from './task-providers/shared.ts';
 import { apiRoot, attachToIssue, canAttachToIssue, canUpdateIssueBody, commentOnIssue, createIssue, describeIssueTarget, filesIssues, issueBodyFormat, issueProviderLabels, issueProviderNames, readIssueState, reportTargetProject, sourceApp, TaskError, updateIssueBody, type IssueFile, type IssueState } from './tasks.ts';
+
+export { ReportError } from './report-error.ts';
 
 export const maxReportBytes = 8 * 1024 * 1024;
 export const maxReportFiles = 5;
@@ -32,17 +36,6 @@ const maxAcknowledgement = 280;
 const reportId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-/** A refusal of a posted report, answered with its HTTP status and code. */
-export class ReportError extends Error {
-  readonly status: number;
-  readonly code: string;
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
-
 /** What the browser can say about where the person was. Every field is optional and short. */
 export type ReportContext = { route?: string; screen?: string; workItemId?: number; shiftId?: number; runId?: string; browser?: string; viewport?: string; locale?: string; element?: string; trail?: string[] };
 /** What the person reports: something that broke, something confusing, or an idea. */
@@ -50,7 +43,7 @@ export type ReportKind = 'broken' | 'confusing' | 'idea';
 /** How much a broken thing is in the person's way, when they say. */
 export type ReportImpact = 'blocks' | 'slows' | 'minor';
 /** A posted report after every field and file was checked and every buffer entry reduced to its allowed fields. */
-export type ParsedReport = { title: string; kind: ReportKind; impact?: ReportImpact; happened: string; expected: string; context: ReportContext; files: StoredReportFile[]; duplicateOf?: string };
+export type ParsedReport = { title: string; kind: ReportKind; impact?: ReportImpact; happened: string; expected: string; context: ReportContext; files: StoredReportFile[]; duplicateOf?: string; startedWork?: string };
 /** Where a report stands in words a reporter reads, from what Unfold and the tracker know. */
 export type ReportStage = 'filing' | 'waiting' | 'not-filed' | 'kept' | 'got-it' | 'looking' | 'needs-info' | 'replied' | 'fix-coming' | 'fix-merged' | 'fixed' | 'shipped' | 'duplicate' | 'not-planned' | 'closed';
 /** A report's stage, the words for it, and the moment the team last did something on it. */
@@ -61,12 +54,17 @@ export type ReportSummary = {
   stage: ReportStage; words: string; unread: boolean; others: number; joined: boolean;
   fix?: { number: string; url: string; merged: boolean }; release?: { tag: string; url: string; live: boolean };
   comments: { author: string; text: string; at: string; mine: boolean }[];
+  /** Whether the report is answered in Unfold itself, because no tracker holds it. */
+  here: boolean;
+  /** Whether someone closed it, and the Work Item it became. */
+  closed: boolean; work?: DeskReport['work'];
 };
-/** One of the person's own reports in full, for the AI client they hand it to. `screenshot` is the marked-up PNG in base64, or null when none was attached or it was deleted after 90 days. */
+/** One report in full, for the person who reported it, an administrator, and the AI client either of them hands it to. `screenshot` is the marked-up PNG in base64, or null when none was attached or it was deleted after 90 days. */
 export type ReportDetail = {
   id: string; title: string; kind: ReportKind; status: StoredReport['status']; url?: string; createdAt: string;
   happened: string; expected: string; page: { route?: string; link?: string; workItemId?: number; pointedAt?: string };
   screenshot: string | null; console: unknown[]; requests: unknown[];
+  reporter: string; mine: boolean; notes: { author: string; text: string; at: string }[]; work?: DeskReport['work'];
 };
 /** A filed report that looks like what someone is typing, without any of its text beyond the title. */
 export type SimilarReport = { id: string; title: string; words: string; people: number; mine: boolean };
@@ -255,7 +253,9 @@ export async function parseReport(req: IncomingMessage): Promise<ParsedReport> {
   if (impact !== null && (kind !== 'broken' || !(String(impact) in impactWords))) throw new ReportError(422, 'report_impact_invalid', 'Only something broken has an impact: blocks, slows or minor.');
   const duplicateOf = form.get('duplicateOf');
   if (duplicateOf !== null && (typeof duplicateOf !== 'string' || !reportId.test(duplicateOf))) throw new ReportError(422, 'report_duplicate_invalid', 'duplicateOf names a filed report by its id.');
-  return { title, kind, ...(impact !== null ? { impact: impact as ReportImpact } : {}), happened, expected: kind === 'broken' ? text(form.get('expected'), 'expected', 4000) : '', context: context(form.get('context')), files, ...(duplicateOf ? { duplicateOf } : {}) };
+  const startedWork = form.get('startedWork');
+  if (startedWork !== null && (typeof startedWork !== 'string' || !/^[1-9][0-9]{0,18}$/.test(startedWork))) throw new ReportError(422, 'report_work_invalid', 'startedWork names the Work Item by its number.');
+  return { title, kind, ...(startedWork !== null ? { startedWork } : {}), ...(impact !== null ? { impact: impact as ReportImpact } : {}), happened, expected: kind === 'broken' ? text(form.get('expected'), 'expected', 4000) : '', context: context(form.get('context')), files, ...(duplicateOf ? { duplicateOf } : {}) };
 }
 
 function markdownText(value: string): string {
@@ -329,13 +329,12 @@ function releaseName(tag: string): string {
  * tracker: a merged pull request on a closed issue is Fixed, and Fixed in a version once a release of the running
  * line carries it; a label that asks for information is Needs more info; a team comment, an assignee or an open pull
  * request is someone looking into it; nothing yet is Got it. Closing without a fix says why when a label does.
- * `changedAt` is the team's latest act, which decides whether the reporter has something new to see.
+ * `changedAt` is the team's latest act, which decides whether the reporter has something new to see. A report no tracker
+ * holds goes through {@link deskProgress} instead.
  */
 export function reportProgress(report: StoredReport, state?: IssueState): ReportProgress {
   if (report.status === 'pending') return { stage: 'filing', words: 'Filing' };
   if (report.status === 'retrying') return { stage: 'waiting', words: 'Waiting for the tracker' };
-  if (report.status === 'failed') return { stage: 'not-filed', words: 'Not filed' };
-  if (report.status === 'kept') return { stage: 'kept', words: 'Kept in Unfold' };
   if (!state) return { stage: 'got-it', words: 'Got it' };
   const team = state.comments.filter(comment => !comment.mine);
   const changedAt = [team.at(-1)?.at, state.closedAt, state.fix?.mergedAt, state.release?.live ? state.release.at : undefined].filter((value): value is string => Boolean(value)).sort().at(-1);
@@ -389,9 +388,11 @@ export class ReportService {
   private replies = new Map<string, number[]>();
   private following: Promise<void> | undefined;
   private followTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly desk: ReportDesk;
 
-  constructor(store: Store, config: AppConfig, version: string, now: () => Date = () => new Date(), options: { schedule?: boolean; jobs?: JobWorker } = {}) {
+  constructor(store: Store, config: AppConfig, version: string, now: () => Date = () => new Date(), options: { schedule?: boolean; jobs?: JobWorker; readWork?: ReportWorkReader } = {}) {
     this.store = store;
+    this.desk = new ReportDesk(store, now, options.readWork);
     this.config = config;
     this.version = version;
     this.now = now;
@@ -401,7 +402,7 @@ export class ReportService {
     this.adoptWaiting();
     if (options.schedule !== false) {
       if (this.ownJobs) this.jobs.start(60_000);
-      this.followTimer = setInterval(() => { void this.followDue(); }, followCheckMs);
+      this.followTimer = setInterval(() => { void this.followDue(); void this.desk.followWork(); this.tidy(); }, followCheckMs);
       this.followTimer.unref?.();
     }
   }
@@ -424,46 +425,122 @@ export class ReportService {
 
   /** The person's own latest reports, newest first: where each went, where it stands and whether the team did something they have not seen. */
   mine(user: User, limit = 5): ReportSummary[] {
-    return this.store.userReports(user.id, limit).map(report => this.summary(report));
+    return this.store.userReports(user.id, limit).map(report => this.summary(user, report));
   }
 
-  private summary(report: StoredReport): ReportSummary {
-    const follow = report.status === 'filed' ? this.store.reportFollow(report.id) : undefined;
-    const state = follow?.state;
-    const progress = reportProgress(report, state);
+  private summary(user: User, report: StoredReport): ReportSummary {
+    const follow = this.store.reportFollow(report.id);
+    const state = report.status === 'filed' ? follow?.state : undefined;
+    const here = keptInUnfold(report);
+    const kept = here ? this.desk.state(report.id) : undefined;
+    const progress = kept ? deskProgress(report, kept, user.role === 'admin') : reportProgress(report, state);
     const seen = follow?.seenAt ?? report.filedAt ?? report.createdAt;
     const filed = report.status === 'filed' && report.url;
+    const work = kept?.desk.work;
+    const fix = kept ? work?.fix : state?.fix;
+    const comments = kept
+      ? kept.notes.map(note => ({ author: note.author, text: note.text, at: note.at, mine: note.userId === report.userId }))
+      : (state?.comments ?? []).filter(comment => !(comment.mine && /^\**Someone else hit this too/.test(comment.text)));
     return {
       id: report.id, title: report.title, status: report.status, ...(filed ? { url: report.url } : {}), createdAt: report.createdAt,
       stage: progress.stage, words: progress.words, unread: Boolean(progress.changedAt && progress.changedAt > seen),
       others: filed ? Math.max(0, this.store.reportsOnIssue(report.url!) - 1) : 0, joined: Boolean(report.issue?.joined),
-      ...(state?.fix ? { fix: { number: state.fix.number, url: state.fix.url, merged: state.fix.merged } } : {}),
+      ...(fix ? { fix: { number: fix.number, url: fix.url, merged: fix.merged } } : {}),
       ...(state?.release ? { release: { tag: releaseName(state.release.tag), url: state.release.url, live: state.release.live } } : {}),
-      comments: (state?.comments ?? []).filter(comment => !(comment.mine && /^\**Someone else hit this too/.test(comment.text))).slice(-3).map(({ author, text, at, mine }) => ({ author, text, at, mine })),
+      comments: comments.slice(-3).map(({ author, text, at, mine }) => ({ author, text, at, mine })),
+      here, closed: kept ? Boolean(kept.desk.outcome) : state?.open === false, ...(work ? { work: reportWork(work) } : {}),
     };
   }
 
-  /** One report of the person in full; anyone else's is unknown to them. */
+  /** The report as its reporter, or an administrator when no tracker holds it, may read it; to anyone else it is unknown. */
+  private known(user: User, id: string): StoredReport {
+    const report = reportId.test(id) ? this.store.report(id) : undefined;
+    if (!report || (report.userId !== user.id && !(user.role === 'admin' && keptInUnfold(report)))) throw new ReportError(404, 'report_unknown', 'This report is unknown.');
+    return report;
+  }
+
+  private atDesk(user: User, id: string): StoredReport {
+    const report = this.known(user, id);
+    if (!keptInUnfold(report)) throw new ReportError(409, 'report_in_tracker', report.url ? `This report is in the tracker. Answer it there: ${report.url}` : 'Unfold still files this report into the tracker.');
+    return report;
+  }
+
+  /** What waits among the reports no tracker took, or undefined for a person who does not administer Unfold. */
+  deskCounts(user: User): DeskCounts | undefined {
+    return user.role === 'admin' ? this.desk.counts(user) : undefined;
+  }
+
+  /** Every report no tracker took, for the people who administer Unfold. */
+  inbox(user: User): DeskReport[] {
+    if (user.role !== 'admin') throw new ReportError(403, 'forbidden', 'Only administrators read the reports of others.');
+    return this.desk.inbox(user);
+  }
+
+  /** The marked-up PNG of a report, for whoever {@link known} lets read it. */
+  screenshot(user: User, id: string): Uint8Array {
+    const file = this.store.reportFiles(this.known(user, id).id).find(entry => entry.name === 'screenshot.png');
+    if (!file) throw new ReportError(404, 'report_screenshot_gone', 'This report has no screenshot, or Unfold deleted it after 90 days.');
+    return file.content;
+  }
+
+  /** Remembers that an administrator opened a report no tracker took, so its reporter reads who saw it. */
+  opened(user: User, id: string): DeskReport {
+    const report = this.atDesk(user, id);
+    if (user.role === 'admin') this.desk.opened(user, report);
+    return this.desk.view(user, report);
+  }
+
+  /** Answers, closes or opens again a report no tracker took. Its reporter can do all of it but decline. */
+  answer(user: User, id: string, answer: DeskAnswer): DeskReport {
+    const report = this.atDesk(user, id);
+    if (answer.outcome === 'declined' && user.role !== 'admin') throw new ReportError(403, 'forbidden', 'Only administrators decline a report.');
+    if (typeof answer.text === 'string' && answer.text.trim()) this.countReply(user);
+    this.desk.answer(user, report, answer);
+    return this.desk.view(user, report);
+  }
+
+  /** Links a report no tracker took to the Work Item it became. */
+  async startedWork(user: User, id: string, workItemId: unknown): Promise<DeskReport> {
+    const report = this.atDesk(user, id);
+    this.desk.startedWork(user, report, await this.desk.readable(user, workItemId));
+    return this.desk.view(user, report);
+  }
+
+  /** Sends a report no tracker took to the tracker that is set up now. One that someone answered or that became work stays in Unfold. */
+  async fileNow(user: User, id: string): Promise<ReportOutcome> {
+    const report = this.atDesk(user, id);
+    const source = this.source();
+    if (user.role !== 'admin') throw new ReportError(403, 'forbidden', 'Only administrators send a report to the tracker again.');
+    if (!source) throw new ReportError(409, 'report_target_unset', 'No tracker is set up for reports.');
+    const { desk, notes } = this.desk.state(id);
+    if (notes.length || desk.work || desk.outcome) throw new ReportError(409, 'report_answered_here', 'Someone already answered this report in Unfold or started work on it, so it stays here.');
+    const outcome = await this.attempt({ ...report, attempts: 0 }, source);
+    if (outcome.status === 'failed') throw new ReportError(502, 'report_tracker_failed', this.store.report(id)?.lastError ?? 'The tracker did not file the report.');
+    return outcome;
+  }
+
+  /** One report in full, for whoever {@link known} lets read it. */
   detail(user: User, id: string): ReportDetail {
-    const report = this.store.report(id);
-    if (!report || report.userId !== user.id) throw new ReportError(404, 'report_unknown', 'This report is unknown.');
+    const report = this.known(user, id);
     const files = new Map(this.store.reportFiles(id).map(file => [file.name, Buffer.from(file.content)]));
     const logged = (name: string): unknown[] => JSON.parse(files.get(name)?.toString('utf8') ?? '[]');
     const { route, workItemId, element } = report.body.context as ReportContext;
+    const { desk, notes } = this.desk.state(id);
     return {
       id, title: report.title, kind: report.body.kind as ReportKind, status: report.status, ...(report.url ? { url: report.url } : {}), createdAt: report.createdAt,
       happened: String(report.body.happened ?? ''), expected: String(report.body.expected ?? ''),
       page: { ...(route ? { route, ...(this.config.baseUrl ? { link: `${this.config.baseUrl}/${route}` } : {}) } : {}), ...(workItemId !== undefined ? { workItemId } : {}), ...(element ? { pointedAt: element } : {}) },
       screenshot: files.get('screenshot.png')?.toString('base64') ?? null, console: logged('console.json'), requests: logged('requests.json'),
+      reporter: this.desk.reporter(report), mine: report.userId === user.id, notes: notes.map(({ author, text, at }) => ({ author, text, at })), ...(desk.work ? { work: reportWork(desk.work) } : {}),
     };
   }
 
-  /** Marks the person's filed reports as seen, so nothing the team did so far counts as new. */
+  /** Marks the person's reports as seen, so nothing the team did so far counts as new. */
   seen(user: User): void {
     const now = this.now().toISOString();
     for (const report of this.store.userReports(user.id, 50)) {
-      if (report.status !== 'filed') continue;
-      const changedAt = reportProgress(report, this.store.reportFollow(report.id)?.state).changedAt;
+      if (report.status !== 'filed' && !keptInUnfold(report)) continue;
+      const changedAt = (keptInUnfold(report) ? deskProgress(report, this.desk.state(report.id)) : reportProgress(report, this.store.reportFollow(report.id)?.state)).changedAt;
       this.store.markReportSeen(report.id, changedAt && changedAt > now ? changedAt : now);
     }
   }
@@ -494,30 +571,52 @@ export class ReportService {
 
   /**
    * Posts what the reporter adds to their own filed report as a comment on its issue, under their name, and reads
-   * the issue again so the answer shows the comment.
+   * the issue again so the answer shows the comment. On a report no tracker took it stays in Unfold, and opens a
+   * closed one again.
    */
   async reply(user: User, id: string, raw: unknown): Promise<ReportSummary> {
     const report = reportId.test(id) ? this.store.report(id) : undefined;
     if (!report || report.userId !== user.id) throw new ReportError(404, 'report_unknown', 'This report is unknown.');
+    if (keptInUnfold(report)) {
+      this.answer(user, id, { text: raw });
+      return this.summary(user, report);
+    }
     const source = this.source();
     if (report.status !== 'filed' || !report.issue || !source) throw new ReportError(409, 'report_not_filed', 'Unfold can add to a report once it is filed.');
     const value = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').trim() : '';
     if (!value) throw new ReportError(422, 'report_field_missing', 'Say what you want to add.');
     if (value.length > 4000) throw new ReportError(422, 'report_field_too_long', 'A reply is at most 4000 characters.');
-    const at = this.now().getTime();
-    const recent = (this.replies.get(user.id) ?? []).filter(time => at - time < 3_600_000);
-    if (recent.length >= maxRepliesPerHour) throw new ReportError(429, 'rate_limited', `You added ${maxRepliesPerHour} replies in the last hour. Try again later.`);
-    this.replies.set(user.id, [...recent, at]);
+    this.countReply(user);
     const body = issueBodyFormat(source) === 'markdown'
       ? `**${markdownText(user.name)}** adds, from Unfold:\n\n${markdownText(value)}\n`
       : `<p><strong>${htmlText(user.name)}</strong> adds, from Unfold:</p>${value.split(/\n{2,}/).map(part => `<p>${htmlText(part).replace(/\n/g, '<br>')}</p>`).join('')}`;
     await commentOnIssue(source, this.config.reports!.project, report.issue, body);
     await this.follow(report, source);
-    return this.summary(this.store.report(id)!);
+    return this.summary(user, this.store.report(id)!);
   }
 
-  /** Reads the tracker again for the person's own filed reports that Unfold last asked about over two minutes ago. */
+  private countReply(user: User): void {
+    const at = this.now().getTime();
+    const recent = (this.replies.get(user.id) ?? []).filter(time => at - time < 3_600_000);
+    if (recent.length >= maxRepliesPerHour) throw new ReportError(429, 'rate_limited', `You added ${maxRepliesPerHour} replies in the last hour. Try again later.`);
+    this.replies.set(user.id, [...recent, at]);
+  }
+
+  /** Reads the tracker and Ploeg again for the person's own reports that Unfold did not ask about just before. */
   refresh(user: User): Promise<void> {
+    return Promise.all([this.refreshFiled(user), this.refreshWork(user)]).then(() => undefined);
+  }
+
+  /** Closes reports whose finished work nobody wrote about any more, and deletes the files of reports filed or closed long ago. */
+  tidy(): void {
+    this.desk.settleQuiet();
+    this.store.pruneReportFiles(new Date(this.now().getTime() - fileRetentionMs).toISOString());
+  }
+
+  /** Asks Ploeg where the Work Items stand that reports became. */
+  refreshWork(user: User): Promise<void> { return this.desk.followWork(user); }
+
+  private refreshFiled(user: User): Promise<void> {
     const source = this.source();
     if (!source) return Promise.resolve();
     const cutoff = this.now().getTime() - followOnReadGapMs;
@@ -551,20 +650,31 @@ export class ReportService {
     return this.following;
   }
 
-  /** Stores one report and tries to file it at once. A refusal leaves it saved for the retries. */
+  /**
+   * Stores one report and tries to file it at once. A refusal leaves it saved for the retries. A report that already
+   * became a Work Item is not filed: it stays in Unfold, linked to that work, so the person hears here how it ended.
+   */
   async submit(user: User, parsed: ParsedReport): Promise<ReportOutcome> {
     const at = this.now().getTime();
     const recent = (this.recent.get(user.id) ?? []).filter(time => at - time < 3_600_000);
     if (recent.length >= maxReportsPerHour) throw new ReportError(429, 'rate_limited', `You filed ${maxReportsPerHour} reports in the last hour. Try again later.`);
     this.recent.set(user.id, [...recent, at]);
     const now = this.now().toISOString();
-    const source = this.source();
+    const source = parsed.startedWork ? undefined : this.source();
     const report: StoredReport = { id: randomUUID(), userId: user.id, status: source ? 'pending' : 'kept', title: parsed.title, body: { kind: parsed.kind, ...(parsed.impact ? { impact: parsed.impact } : {}), happened: parsed.happened, expected: parsed.expected, context: parsed.context, ...(parsed.duplicateOf ? { duplicateOf: parsed.duplicateOf } : {}) }, createdAt: now, attempts: 0 };
+    const work = parsed.startedWork ? await this.desk.readable(user, parsed.startedWork) : undefined;
     this.store.saveReport(report, parsed.files);
-    if (!source) {
-      return { id: report.id, status: 'kept', message: this.config.mode === 'demo' ? 'This is the demo: Unfold kept the report and filed nothing.' : 'No tracker is set up for reports. Unfold kept it, and an administrator can name one under reports in the configuration.' };
+    if (work) {
+      this.desk.startedWork(user, report, work);
+      return { id: report.id, status: 'kept', message: 'Saved with the work it became.' };
     }
+    if (!source) return { id: report.id, status: 'kept', message: this.keptWords(user) };
     return this.attempt(report, source);
+  }
+
+  private keptWords(user: User): string {
+    const demo = this.config.mode === 'demo' ? 'This is the demo, so nothing leaves this computer. ' : '';
+    return `${demo}${user.role === 'admin' ? 'It is on the Reports page, for you and the other administrators of this Unfold.' : 'The administrators of this Unfold see it on their Reports page. You hear here when one of them answers.'}`;
   }
 
   private async attempt(report: StoredReport, source: TaskSourceConfig): Promise<ReportOutcome> {

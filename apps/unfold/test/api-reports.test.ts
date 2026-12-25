@@ -184,7 +184,7 @@ test('a report must say what happened, carry only allowed files and stay under t
   const kept = await post(app.url, viewer.cookie, report());
   assert.equal(kept.status, 201, kept.text);
   assert.equal(kept.body.status, 'kept', 'with no tracker configured the report is kept in Unfold');
-  assert.match(kept.body.message, /No tracker is set up for reports/);
+  assert.match(kept.body.message, /^The administrators of this Unfold see it on their Reports page\. You hear here when one of them answers\.$/, 'the reporter reads who sees it');
 });
 
 test('something missing is filed under its own heading without a second expectation, and each person lists only their own reports, newest first', async t => {
@@ -207,12 +207,12 @@ test('something missing is filed under its own heading without a second expectat
   const list = async (as: string) => (await (await fetch(`${app.url}/api/reports`, { headers: { cookie: as, 'x-unfold-request': '1' } })).json()).reports;
   const mine = await list(cookie);
   assert.deepEqual(mine.map((entry: { title: string; status: string }) => [entry.title, entry.status]), [['Second', 'kept'], ['Idea for Runs: filter by repository', 'kept']]);
-  assert.deepEqual(Object.keys(mine[0]).sort(), ['comments', 'createdAt', 'id', 'joined', 'others', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
-  assert.deepEqual({ stage: mine[0].stage, words: mine[0].words }, { stage: 'kept', words: 'Kept in Unfold' });
+  assert.deepEqual(Object.keys(mine[0]).sort(), ['closed', 'comments', 'createdAt', 'here', 'id', 'joined', 'others', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
+  assert.deepEqual({ stage: mine[0].stage, words: mine[0].words }, { stage: 'kept', words: 'Waits for an answer' });
   assert.deepEqual(await list(viewer.cookie), [], 'another person never sees these');
 });
 
-test('a person reads their own report in full with its screenshot; someone else, an administrator included, learns nothing of it', async t => {
+test('a person reads their own report in full with its screenshot, and so does an administrator while no tracker holds it; to anyone else it is unknown', async t => {
   const app = await application('live', config => { config.baseUrl = 'https://unfold.example.test'; });
   t.after(() => app.close());
   const { cookie: admin } = await login(app.url);
@@ -227,12 +227,17 @@ test('a person reads their own report in full with its screenshot; someone else,
     id, title: 'The Now page shows a stale count', kind: 'broken', status: 'kept',
     happened: 'The waiting count said 9 but only 7 rows were listed.', expected: 'The count matches the rows.',
     page: { route: '#now', link: 'https://unfold.example.test/#now', workItemId: 42, pointedAt: 'button “Approve” in “Delivery gate”' },
+    reporter: 'iris@example.test', mine: true, notes: [],
   });
   assert.equal(Number.isNaN(Date.parse(createdAt)), false);
   assert.deepEqual(Buffer.from(screenshot, 'base64'), Buffer.from(png));
   assert.equal(logged[0].message, 'TypeError: x is undefined');
   assert.equal(requests[0].path, '/api/work');
-  assert.deepEqual([await read(admin), await read(iris, '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b')].map(answer => [answer.status, answer.body.error.code]), [[404, 'report_unknown'], [404, 'report_unknown']]);
+  assert.equal((await read(admin)).body.report.happened, own.body.report.happened);
+  app.app.store.addUser({ id: 'operator-otto', name: 'otto@example.test', role: 'operator', passwordHash: await hashPassword('operator-password-1414') });
+  const { cookie: otto } = await login(app.url, 'otto@example.test', 'operator-password-1414');
+  app.app.store.db.exec("UPDATE reports SET status='filed'");
+  assert.deepEqual([await read(otto), await read(admin), await read(iris, '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b')].map(answer => [answer.status, answer.body.error.code]), [[404, 'report_unknown'], [404, 'report_unknown'], [404, 'report_unknown']], 'an administrator reads a filed report in the tracker');
 
   app.app.store.db.exec('DELETE FROM report_files');
   const later = (await read(iris)).body.report;
@@ -275,7 +280,7 @@ test('the demo says it is one and files nothing', async t => {
   t.after(() => app.close());
   const kept = await post(app.url, '', report());
   assert.equal(kept.status, 201, kept.text);
-  assert.deepEqual({ status: kept.body.status, message: kept.body.message }, { status: 'kept', message: 'This is the demo: Unfold kept the report and filed nothing.' });
+  assert.deepEqual({ status: kept.body.status, message: kept.body.message }, { status: 'kept', message: 'This is the demo, so nothing leaves this computer. It is on the Reports page, for you and the other administrators of this Unfold.' });
 });
 
 test('the browser buffers are reduced to their allowed fields whatever the page sent', () => {
@@ -405,7 +410,7 @@ test('a filed report follows its issue: the team’s comment, the merged fix and
   assert.deepEqual({ unread: looked.reports[0].unread, updates: looked.updates }, { unread: false, updates: 0 });
 });
 
-test('the reporter adds details from Unfold as a comment under their name; nobody else can, and a kept report cannot', async t => {
+test('the reporter adds details from Unfold as a comment under their name; nobody else can', async t => {
   const forgejo = await tracker(filedForgejo(call => {
     if (call.method === 'POST' && call.path === '/api/v1/repos/acme/unfold/issues/252/comments') return { status: 201, body: { id: 77 } };
     return undefined;

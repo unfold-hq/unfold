@@ -37,7 +37,7 @@ function onPage(selector) {
 
 /** What Help knows about the person's own work, from what Unfold read last. */
 export function currentFacts() {
-  return helpFacts({ now: state.latestNow, snoozes: state.nowSnoozes, path: here(), detail: state.ploegDetail?.item, signal: state.statusSignal, summary: view.summary, notifications: view.notifications });
+  return helpFacts({ now: state.latestNow, snoozes: state.nowSnoozes, path: here(), detail: state.ploegDetail?.item, signal: state.statusSignal, summary: view.summary, notifications: view.notifications, reports: state.reportDesk });
 }
 
 /** Reads what only an answer needs: the spend of a week and whether the person gets messages. A failed read leaves its sentence out. */

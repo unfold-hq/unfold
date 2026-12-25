@@ -12,6 +12,7 @@ import { onCountsChange } from '../core/counts.js';
 import { parseHash, redirect } from '../core/route.js';
 import { attention, installAttention } from '../core/attention.js';
 import { chrome, showsSessions, closeTransientChrome } from '../shell.js';
+import { readsReports } from '../core/report-follow.js';
 import { canStartWork } from './start-work.js';
 import { guideContext } from './walk.js';
 import { guideQuestion, guidesFor } from '../core/guides.js';
@@ -309,6 +310,7 @@ const pages = [
   { id: 'activity', label: 'Activity', icon: 'activity', keys: ['g', 'a'], keywords: 'audit events feed log history' },
   { id: 'insights', label: 'Insights', icon: 'insights', keys: ['g', 'i'], keywords: 'spend cost budget money throughput overview' },
   { id: 'tasks', label: 'Tasks', icon: 'tasks', keys: ['g', 't'], keywords: 'tracker import vikunja clickup issues tickets' },
+  { id: 'reports', label: 'Reports', icon: 'flag', keywords: 'feedback problems screenshots marker answer administrator', count: 'reports', tone: 'attention', describe: n => `${n} waiting for an answer`, reports: true },
   { id: 'take-on', label: 'Take on', icon: 'check-circle', keywords: 'approve hand back stop cancel phone proposals running queued taken over' },
   { id: 'sessions', label: 'Sessions', icon: 'sessions', keys: ['g', 's'], keywords: 'workbench teams interactive', count: 'sessions', tone: 'attention', describe: n => `${n} need you`, sessions: true },
 ];
@@ -381,7 +383,7 @@ export function paletteEntries(context) {
     }
   }
   for (const page of pages) {
-    if (page.sessions && !context.sessionsShown) continue;
+    if (page.sessions && !context.sessionsShown || page.reports && !context.reportsShown) continue;
     entries.push({ id: `go-${page.id}`, group: 'go', primary: true, label: page.label, keywords: page.keywords, icon: page.icon, keys: page.keys, single: true, count: counted(page, counts), hash: page.id, run: 'go' });
   }
   for (const lane of lanes) entries.push({ id: `go-${lane.hash}`, group: 'go', label: lane.label, parent: 'Work', keywords: lane.keywords, icon: lane.icon, tone: lane.tone, count: counted(lane, counts), hash: lane.hash, run: 'go' });
@@ -395,7 +397,7 @@ export function paletteEntries(context) {
   if (context.canCreate) entries.push({ id: 'new-session', group: 'commands', primary: true, label: 'New session', keywords: 'create start team objective', icon: 'plus', action: 'new', keys: context.view === 'sessions' ? ['n'] : null, single: true, restore: true });
   entries.push({ id: 'shortcuts', group: 'commands', primary: true, label: 'Show keyboard shortcuts', keywords: 'keys help hotkeys', icon: 'keyboard', action: 'shortcuts-open', keys: ['?'], single: true, restore: true });
   entries.push({ id: 'report', group: 'commands', label: 'Report a problem', keywords: 'bug issue feedback broken wrong missing screenshot picture marker draw mark up file', icon: 'flag', action: 'report-open' });
-  if (state.bootstrap?.reports?.target && !state.bootstrap.reports.demo) entries.push({ id: 'report-mine', group: 'commands', label: 'Your reports', keywords: 'bug issue feedback status fixed reply follow', icon: 'inbox', action: 'report-mine' });
+  entries.push({ id: 'report-mine', group: 'commands', label: 'Your reports', keywords: 'bug issue feedback status fixed reply follow', icon: 'inbox', action: 'report-mine' });
   entries.push({ id: 'preferences', group: 'commands', primary: true, label: 'Open preferences', keywords: 'prefs settings theme density format shortcuts options', icon: 'settings', hash: 'settings/preferences', run: 'go' });
   entries.push({ id: 'notify', group: 'commands', keywords: 'notifications desktop alerts bell notify', icon: 'bell', run: 'notify', restore: true, quiet: true, ...notificationCommand(context.notifications) });
   entries.push({ id: 'density', group: 'commands', label: context.density === 'compact' ? 'Use comfortable density' : 'Use compact density', keywords: 'density rows spacing compact comfortable', icon: 'list', run: 'density', restore: true });
@@ -645,6 +647,7 @@ function paletteContext() {
   const items = workItemIndex({ now: { data: newest }, ploegDetail: trusted(state.ploegDetail), ploeg: trusted(state.ploeg), ploegProposed: trusted(state.ploegProposed), ploegRuns: trusted(state.ploegRuns), ploegFeed: trusted(state.ploegFeed) }, [older].filter(Boolean));
   const sessions = list(trusted(state.sessions));
   const sessionsShown = Boolean(user) && showsSessions();
+  const reportsShown = readsReports();
   const theme = prefs.get('theme');
   return {
     counts: state.counts,
@@ -653,6 +656,7 @@ function paletteContext() {
     recent: resolvedRecent(items, sessions),
     current: recentFromHash(location.hash),
     sessionsShown,
+    reportsShown,
     canCreate: sessionsShown && state.bootstrap?.user?.role !== 'viewer',
     canStartWork: canStartWork(),
     guides: guidesFor(guideContext()).flatMap(group => group.guides),

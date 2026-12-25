@@ -4,9 +4,10 @@ import { badge, button, iconButton, segmented, timeAgo } from '../core/ui.js';
 import { icon } from '../core/icons.js';
 import { isMac, isTyping, keyLabel, singleKeyAllowed } from '../core/keys.js';
 import { browserName, buffers, captureScreen, privateRegions, rememberRequest } from '../core/report-capture.js';
-import { applyReports, following, markReportsSeen } from '../core/report-follow.js';
+import { applyReports, filing, markReportsSeen, refreshReports } from '../core/report-follow.js';
+import { claudeCodePrompt, stageLooks, workBrief, workPicture } from '../core/report-looks.js';
 import { api, uploadRefusal } from '../core/api.js';
-import { createAnnotation, markAround, markFrom, strokeBounds, strokeFrom, targetAt, targetOf } from '../core/annotate.js';
+import { createAnnotation, markAround, markFrom, strokeBounds, strokeFrom, targetAt, targetOf, touchedBy } from '../core/annotate.js';
 import { screenFields } from '../core/insight.js';
 import { parseHash } from '../core/route.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
@@ -27,21 +28,12 @@ const toolSet = [
 const pictureHint = 'Or paste a picture of any other app';
 const pictureWidth = 2000;
 const pictureHeight = 3000;
-/** What the marked-up picture is called among the files of a Work Item. */
-export const workPicture = 'marked-up-screenshot.png';
 const draftKey = 'unfold.report.draft';
 const draftDays = 7;
 const pickable = 'a,button,input,select,textarea,summary,label,img,svg,canvas,h1,h2,h3,h4,p,li,tr,td,th,dt,dd,pre,table,[role],[data-action],[class*="chip"],[class*="badge"],[class*="card"],[class*="stat"],section,article,aside,nav,header,figure';
 const controls = 'a,button,summary,label,input,select,textarea,[role="button"],[role="tab"],[role="link"],[role="checkbox"],[data-action]';
-const roleNames = { a: 'link', button: 'button', input: 'field', select: 'menu', textarea: 'field', summary: 'disclosure', label: 'label', img: 'image', svg: 'icon', canvas: 'canvas', h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', p: 'text', li: 'list item', tr: 'row', td: 'cell', th: 'column header', dt: 'term', dd: 'value', pre: 'code', table: 'table', section: 'section', article: 'article', aside: 'panel', nav: 'navigation', header: 'header', figure: 'figure' };
+const roleNames = { a: 'link', button: 'button', input: 'field', select: 'menu', textarea: 'field', summary: 'disclosure', label: 'label', img: 'image', svg: 'icon', canvas: 'canvas', h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', p: 'text', li: 'list item', tr: 'row', td: 'cell', th: 'column header', dt: 'term', dd: 'value', pre: 'code', table: 'table', section: 'section', article: 'article', aside: 'panel', nav: 'navigation', header: 'header', figure: 'figure', div: 'part', span: 'part' };
 const similarDelayMs = 600;
-/** How each stage of a report looks: its glyph and badge tone. */
-export const stageLooks = Object.freeze({
-  filing: ['clock', 'neutral'], waiting: ['clock', 'attention'], 'not-filed': ['x-circle', 'danger'], kept: ['inbox', 'neutral'],
-  'got-it': ['check', 'neutral'], looking: ['eye', 'live'], 'needs-info': ['help-circle', 'attention'], replied: ['bell', 'attention'],
-  'fix-coming': ['pull-request', 'live'], 'fix-merged': ['pull-request', 'review'], fixed: ['check-circle', 'success'], shipped: ['check-circle', 'success'],
-  duplicate: ['circle-slash', 'neutral'], 'not-planned': ['circle-slash', 'neutral'], closed: ['circle-slash', 'neutral'],
-});
 let current = null;
 let similarTimer = null;
 
@@ -57,22 +49,6 @@ export function suggestTitle(page, happened, kind = 'broken') {
   if (!first) return '';
   if (!page) return first.replace(/[.:]+$/, '');
   return kind === 'idea' ? `Missing on ${page}: ${first}` : kind === 'confusing' ? `Confusing on ${page}: ${first}` : `${page}: ${first}`;
-}
-
-/**
- * What a marked-up picture says as the text of a Work Item: the person's words, what they expected, where they saw it
- * and what the marks point at. The agent gets the files beside it, so the text names them. A picture of another app
- * comes without a page of Unfold.
- * @param {{ happened: string, expected?: string, page?: string, route?: string, elements?: string[], files?: string[] }} report
- */
-export function workBrief({ happened, expected = '', page = '', route = '', elements = [], files = [] }) {
-  const facts = [
-    page ? `- Page: ${page}${route ? ` (${route})` : ''}` : '',
-    ...elements.map(element => `- Marked: ${element}`),
-    files.includes(workPicture) ? `- ${workPicture} shows it, with my marks drawn on it` : '',
-    ...files.filter(name => name !== workPicture).map(name => `- ${name} holds what the browser logged`),
-  ].filter(Boolean);
-  return [happened.trim(), expected.trim() ? `What I expected:\n${expected.trim()}` : '', facts.length ? `Where:\n${facts.join('\n')}` : ''].filter(Boolean).join('\n\n');
 }
 
 function words(element) {
@@ -132,9 +108,10 @@ const startsWork = () => filesNowhere() && canStartWork();
 
 function target() {
   const reports = state.bootstrap?.reports;
-  if (reports?.demo) return 'Demo: Unfold keeps the report and files nothing.';
+  if (reports?.demo) return 'Demo: the report stays in this Unfold.';
   if (reports?.target) return `Files to ${reports.target}`;
-  return canStartWork() ? 'No tracker is set up for reports. Give it to an agent, or keep it for an administrator.' : 'No tracker is set up, so Unfold keeps it for an administrator.';
+  const reader = state.bootstrap?.user?.role === 'admin' ? 'keep it on your Reports page' : 'send it to an administrator of this Unfold';
+  return canStartWork() ? `Give it to an agent now, or ${reader}.` : 'The administrators of this Unfold read it.';
 }
 
 function readDraft() {
@@ -180,7 +157,7 @@ function includedMarkup(collected, workItemId) {
 
 function sendButtons(mod) {
   const last = { variant: 'primary', type: 'submit', id: 'report-submit', kbd: [mod, '↵'] };
-  if (startsWork()) return `${button({ label: 'Keep in Unfold', action: 'report-file' })}${button({ label: 'Start work on this', ...last })}`;
+  if (startsWork()) return `${button({ label: state.bootstrap?.user?.role === 'admin' ? 'Keep it for later' : 'Send to an administrator', action: 'report-file' })}${button({ label: 'Start work on this', ...last })}`;
   return `${canStartWork() ? button({ label: 'Start work on this', action: 'report-work' }) : ''}${button({ label: 'File report', ...last })}`;
 }
 
@@ -232,7 +209,9 @@ function liftToControl(target) {
 }
 
 function pointedAt() {
-  return [...new Set((current?.annotation?.marks ?? []).filter(mark => mark.kind !== 'blur' && mark.element).map(mark => mark.element))];
+  const marks = current?.annotation?.marks ?? [];
+  const elements = marks.filter(mark => mark.kind !== 'blur' && mark.element).map(mark => mark.element);
+  return [...new Set([...elements, ...marks.filter(mark => mark.kind === 'text').map(mark => `the words “${mark.text}” written on it`)])];
 }
 
 function repaint(extra) {
@@ -248,7 +227,7 @@ function repaint(extra) {
   const elements = pointedAt();
   if (pointed) {
     pointed.hidden = !elements.length;
-    pointed.innerHTML = elements.length ? `${icon('square')}<span>Pointed at ${escape(elements.join('; '))}</span>` : '';
+    pointed.innerHTML = elements.length ? `${icon('square')}<span>Marked: ${escape(elements.join('; '))}</span>` : '';
   }
 }
 
@@ -270,11 +249,25 @@ function placeText(at) {
   input.addEventListener('blur', () => finish(true), { once: true });
 }
 
-function drawn(points, least) {
-  const mark = strokeFrom(points, least);
-  if (!mark) return null;
-  const about = targetOf(current.targets.found, strokeBounds(points), liftToControl);
-  return about ? { ...mark, element: `${about.inside ? 'inside ' : ''}${describeElement(about.target.element)}` } : mark;
+function regionWords(region) {
+  const about = targetOf(current.targets.found, region, liftToControl);
+  if (about) return `${about.inside ? 'inside ' : ''}${describeElement(about.target.element)}`;
+  const names = [...new Set(touchedBy(current.targets.found, region, liftToControl).map(target => describeElement(target.element)))];
+  return names.length ? `next to ${names.join(' and ')}` : '';
+}
+
+function markWords(mark) {
+  if (mark.kind === 'pen') return regionWords(strokeBounds(mark.points));
+  if (mark.kind === 'box') return regionWords(mark);
+  if (mark.kind !== 'arrow') return '';
+  const tip = { x: mark.x2, y: mark.y2 };
+  const under = targetAt(current.targets.found, tip, liftToControl);
+  return under ? describeElement(under.element) : regionWords({ ...tip, w: 1, h: 1 });
+}
+
+function drawn(mark) {
+  const element = mark ? markWords(mark) : '';
+  return element ? { ...mark, element } : mark;
 }
 
 function sayOnStage(text) {
@@ -368,7 +361,7 @@ function attachCanvas(shot) {
   view.addEventListener('pointerup', event => {
     if (!start || !current) return;
     const at = point(view, event);
-    const dragged = current.tool === 'pen' ? drawn(stroke, slack()) : markFrom(current.tool, start, at);
+    const dragged = drawn(current.tool === 'pen' ? strokeFrom(stroke, slack()) : markFrom(current.tool, start, at));
     const picked = !dragged && picks() ? hovered(start)?.target : null;
     current.annotation.add(dragged ?? (picked ? markAround(current.tool, { ...picked, label: describeElement(picked.element) }, view) : null));
     start = null;
@@ -508,7 +501,7 @@ function typed(input) {
   if (input.name === 'title') current.titleEdited = true;
   else updateTitle(form);
   writeDraft(form);
-  if (input.name === 'happened' && following()) {
+  if (input.name === 'happened' && filing()) {
     clearTimeout(similarTimer);
     similarTimer = setTimeout(() => { void suggestSimilar(form); }, similarDelayMs);
   }
@@ -610,21 +603,14 @@ async function workOn(form, control) {
   const files = [[workPicture, found.screenshot], ['console.json', found.console], ['requests.json', found.requests]].flatMap(([name, content]) => content ? [new File([content], name, { type: content.type })] : []);
   const brief = workBrief({ happened, expected: expectedOf(form, report), ...(report.picture ? {} : { page: report.page, route: report.context.route.split('?')[0] }), elements: pointedAt(), files: files.map(file => file.name) });
   const title = titleOf(form, report, happened);
+  const kept = reportData(form, report, happened, found);
   dropDraft();
   current = null;
   form.closest('dialog').close();
-  startWorkFrom({ title, brief, files });
+  startWorkFrom({ title, brief, files, started: workItemId => { kept.append('startedWork', workItemId); return sendReport(kept).then(refreshReports); } });
 }
 
-async function fileReport(form, submit) {
-  const report = current;
-  const happened = report ? saidWhat(form) : '';
-  if (!happened) return;
-  busy(submit, true);
-  const failure = form.querySelector('[data-report-error]');
-  failure.hidden = true;
-  const found = await evidence(form, report);
-  if (current !== report) return;
+function reportData(form, report, happened, found) {
   const elements = pointedAt();
   const data = new FormData();
   data.append('kind', report.kind);
@@ -637,14 +623,29 @@ async function fileReport(form, submit) {
   if (found.screenshot) data.append('screenshot', found.screenshot, 'screenshot.png');
   if (found.console) data.append('console', found.console, 'console.json');
   if (found.requests) data.append('requests', found.requests, 'requests.json');
+  return data;
+}
+
+async function sendReport(data) {
   const started = performance.now();
+  const response = await fetch('/api/reports', { method: 'POST', credentials: 'same-origin', headers: { 'X-Unfold-Request': '1' }, body: data });
+  const outcome = await response.json().catch(() => ({}));
+  if (response.ok) return outcome;
+  rememberRequest({ method: 'POST', url: '/api/reports', status: response.status, durationMs: performance.now() - started });
+  throw new Error(uploadRefusal(response.status, outcome, 'Unfold could not save the report. Your text is kept; try again.'));
+}
+
+async function fileReport(form, submit) {
+  const report = current;
+  const happened = report ? saidWhat(form) : '';
+  if (!happened) return;
+  busy(submit, true);
+  const failure = form.querySelector('[data-report-error]');
+  failure.hidden = true;
+  const found = await evidence(form, report);
+  if (current !== report) return;
   try {
-    const response = await fetch('/api/reports', { method: 'POST', credentials: 'same-origin', headers: { 'X-Unfold-Request': '1' }, body: data });
-    const outcome = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      rememberRequest({ method: 'POST', url: '/api/reports', status: response.status, durationMs: performance.now() - started });
-      throw new Error(uploadRefusal(response.status, outcome, 'Unfold could not save the report. Your text is kept; try again.'));
-    }
+    const outcome = await sendReport(reportData(form, report, happened, found));
     dropDraft();
     current = null;
     await showOutcome(form, outcome);
@@ -656,7 +657,7 @@ async function fileReport(form, submit) {
 }
 
 function mineLink() {
-  if (!following()) return '';
+  if (!state.myReports?.length) return '';
   const updates = state.reportUpdates || 0;
   return `<button type="button" class="report-mine-link" data-action="report-mine">${icon('inbox')}<span>Your reports</span>${updates ? `<span class="app-count" data-tone="attention">${updates}<span class="app-visually-hidden"> with news</span></span>` : ''}</button>`;
 }
@@ -670,22 +671,15 @@ function link(url, text) {
   return `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(text)}</a>`;
 }
 
-/**
- * What a person pastes in their own Claude Code so that it reads the report, its marked-up screenshot included.
- * @param {{ id: string, title?: string }} report
- */
-export function claudeCodePrompt({ id, title }) {
-  return `Read my Unfold report${title ? ` “${title}”` : ''} with the unfold_get_report tool (id ${id}). The screenshot shows what I marked and the text says what I expect there. Make that change in this repository.`;
-}
-
 function copyForClaudeCode(report, size = 'sm') {
   return button({ label: 'Copy for Claude Code', icon: 'copy', size, action: 'report-copy-prompt', data: { prompt: claudeCodePrompt(report) } });
 }
 
 /**
- * One of the person's reports as the dialog lists it: where it stands in words, the proof (the pull request, the
- * release that carries it, how many others hit it), the team's latest comments and, when `reply` is set and the
- * report is filed, a box to add details that lands on the issue.
+ * One of the person's reports as the dialog lists it: where it stands in words, the proof (the Work Item it became,
+ * the pull request, the release that carries it, how many others hit it), the team's latest comments and, when `reply`
+ * is set, a box to add details that lands on the issue or, without a tracker, with the administrators of this Unfold.
+ * Once its work ended the person says whether it is there now.
  * @param {Record<string, any>} report
  * @param {{ reply?: boolean }} [options]
  */
@@ -693,16 +687,21 @@ export function followRow(report, { reply = false } = {}) {
   const [glyph, tone] = stageLooks[report.stage] ?? stageLooks.kept;
   const title = report.url ? link(report.url, report.title) : escape(report.title);
   const proof = [
+    report.work ? `became <a href="#work/${encodeURIComponent(report.work.id)}">Work Item ${escape(report.work.id)}</a>` : '',
     report.fix ? `${report.fix.merged ? 'Fixed by' : 'Fix in'} ${report.fix.url ? link(report.fix.url, issueReference(report.fix.url) || `#${report.fix.number}`) : `#${escape(report.fix.number)}`}` : '',
     report.release ? `${report.release.live ? 'live in' : 'coming in'} ${report.release.url ? link(report.release.url, report.release.tag) : escape(report.release.tag)}` : '',
     report.joined ? 'you joined this report' : '',
     report.others ? `${report.others} ${report.others === 1 ? 'other person' : 'other people'} hit this too` : '',
-    `filed ${timeAgo(report.createdAt)}`,
+    `${report.here ? 'reported' : 'filed'} ${timeAgo(report.createdAt)}`,
   ].filter(Boolean).join(' · ');
-  const comments = (report.comments ?? []).slice(-2).map(comment => `<li class="report-comment${comment.mine ? ' is-mine' : ''}"><span class="report-comment-who">${comment.mine ? 'Added from Unfold' : escape(comment.author)} · ${timeAgo(comment.at)}</span><p>${escape(comment.text)}</p></li>`).join('');
+  const comments = (report.comments ?? []).slice(-2).map(comment => `<li class="report-comment${comment.mine ? ' is-mine' : ''}"><span class="report-comment-who">${comment.mine ? (report.here ? 'You' : 'Added from Unfold') : escape(comment.author)} · ${timeAgo(comment.at)}</span><p>${escape(comment.text)}</p></li>`).join('');
+  const ended = report.here && report.stage === 'fix-merged';
   const open = report.stage === 'needs-info' || report.stage === 'replied';
-  const box = reply && report.status === 'filed' && report.url ? `<details class="report-reply"${open ? ' open' : ''}><summary>${open ? 'Answer the team' : 'Reply or add details'}</summary><form data-form="report-reply" data-id="${escape(report.id)}" novalidate><label class="app-visually-hidden" for="report-reply-${escape(report.id)}">Your reply on “${escape(report.title)}”</label><textarea id="report-reply-${escape(report.id)}" name="text" rows="3" maxlength="4000" placeholder="What else should the team know?"></textarea><div class="report-reply-row"><small>Posted on the issue under your name.</small>${button({ label: 'Send', icon: 'send', size: 'xs', variant: 'primary', type: 'submit' })}</div><p class="field-error" data-reply-error role="alert" hidden></p></form></details>` : '';
-  return `<li class="report-follow${report.unread ? ' is-new' : ''}" data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? copyForClaudeCode(report, 'xs') : ''}${box}</li>`;
+  const summary = ended ? 'Not yet' : open ? 'Answer the team' : 'Reply or add details';
+  const settles = reply && report.here && !report.closed && (ended || !report.work || report.work.ended);
+  const verdict = settles ? button({ label: ended ? 'Yes, it is there' : 'No longer needed', icon: 'check', size: 'xs', variant: ended ? 'primary' : 'ghost', action: 'report-settle', data: { id: report.id } }) : '';
+  const box = reply && (report.here || (report.status === 'filed' && report.url)) ? `<details class="report-reply"${open ? ' open' : ''}><summary>${summary}</summary><form data-form="report-reply" data-id="${escape(report.id)}" novalidate><label class="app-visually-hidden" for="report-reply-${escape(report.id)}">Your reply on “${escape(report.title)}”</label><textarea id="report-reply-${escape(report.id)}" name="text" rows="3" maxlength="4000" placeholder="${ended ? 'What is still missing?' : 'What else should the team know?'}"></textarea><div class="report-reply-row"><small>${report.here ? 'The administrators of this Unfold read it.' : 'Posted on the issue under your name.'}</small>${button({ label: 'Send', icon: 'send', size: 'xs', variant: 'primary', type: 'submit' })}</div><p class="field-error" data-reply-error role="alert" hidden></p></form></details>` : '';
+  return `<li class="report-follow${report.unread ? ' is-new' : ''}" data-stage="${escape(report.stage)}"><div class="report-follow-head">${badge({ tone, glyph, label: report.words, size: 'sm' })}${report.unread ? '<span class="report-follow-new">New</span>' : ''}</div><p class="report-follow-title">${title}</p><p class="report-follow-proof">${proof}</p>${comments ? `<ul class="report-comments" data-private>${comments}</ul>` : ''}${reply ? `<div class="report-follow-actions">${verdict}${copyForClaudeCode(report, 'xs')}</div>` : ''}${box}</li>`;
 }
 
 async function recentReports(skip) {
@@ -710,7 +709,7 @@ async function recentReports(skip) {
     const data = await api('/api/reports');
     applyReports(data);
     const rows = (data.reports ?? []).filter(report => report.id !== skip).slice(0, 3).map(report => followRow(report)).join('');
-    return rows ? `<section class="report-recent" aria-labelledby="report-recent-title"><h3 id="report-recent-title">Your earlier reports</h3><ul class="report-follows">${rows}</ul>${following() ? button({ label: 'See all your reports', variant: 'ghost', size: 'xs', action: 'report-mine' }) : ''}</section>` : '';
+    return rows ? `<section class="report-recent" aria-labelledby="report-recent-title"><h3 id="report-recent-title">Your earlier reports</h3><ul class="report-follows">${rows}</ul>${data.reports.length > 1 ? button({ label: 'See all your reports', variant: 'ghost', size: 'xs', action: 'report-mine' }) : ''}</section>` : '';
   } catch { return ''; }
 }
 
@@ -745,7 +744,7 @@ export async function openMine() {
   dialog.className = 'dialog report-dialog report-mine-dialog';
   dialog.innerHTML = `<div class="report-mine">
 <header class="dialog-header"><h2 id="report-title">Your reports</h2>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header>
-<div class="dialog-body report-mine-body" data-report-mine><p class="report-taking" role="status"><span class="spinner" aria-hidden="true"></span>Asking the tracker where your reports stand…</p></div>
+<div class="dialog-body report-mine-body" data-report-mine><p class="report-taking" role="status"><span class="spinner" aria-hidden="true"></span>${filing() ? 'Asking the tracker where your reports stand…' : 'Reading where your reports stand…'}</p></div>
 <footer class="dialog-footer">${button({ label: 'Report a new problem', icon: 'flag', variant: 'primary', action: 'report-new' })}</footer>
 </div>`;
   if (!dialog.open) dialog.showModal();
@@ -756,8 +755,8 @@ export async function openMine() {
     if (!holder.isConnected) return;
     const reports = data.reports ?? [];
     holder.innerHTML = reports.length
-      ? `<p class="report-mine-lead">Your last ${reports.length === 1 ? 'report' : `${reports.length} reports`}, as the tracker has them now.</p><ul class="report-follows">${reports.map(report => followRow(report, { reply: true })).join('')}</ul>`
-      : `<p class="report-mine-lead">You have not reported anything yet. When you do, you follow it here: answers, the fix and the release that carries it.</p>`;
+      ? `<p class="report-mine-lead">Your last ${reports.length === 1 ? 'report' : `${reports.length} reports`} and what happened with ${reports.length === 1 ? 'it' : 'them'}.</p><ul class="report-follows">${reports.map(report => followRow(report, { reply: true })).join('')}</ul>`
+      : `<p class="report-mine-lead">You have not reported anything yet. When you do, you follow it here: the answers, the work and whether it is there.</p>`;
     await markReportsSeen().catch(() => {});
   } catch (problem) {
     if (holder.isConnected) holder.innerHTML = `<p class="report-taking">${icon('alert')}${escape(problem.message)}</p>`;
@@ -779,11 +778,20 @@ async function sendReply(data, form) {
     const { report } = await api(`/api/reports/${encodeURIComponent(form.dataset.id)}/replies`, { method: 'POST', body: JSON.stringify({ text }) });
     const row = form.closest('.report-follow');
     row.outerHTML = followRow(report, { reply: true });
-    announce('Your reply is on the issue.');
+    announce(report.here ? 'Your reply is with the administrators.' : 'Your reply is on the issue.');
   } catch (problem) {
     error.textContent = problem.message;
     error.hidden = false;
   }
+}
+
+async function settle(control) {
+  const row = control.closest('.report-follow');
+  await api(`/api/reports/${encodeURIComponent(control.dataset.id)}/answers`, { method: 'POST', body: JSON.stringify({ outcome: 'done' }) });
+  await refreshReports();
+  const report = state.myReports.find(entry => entry.id === control.dataset.id);
+  if (report && row?.isConnected) row.outerHTML = followRow(report, { reply: true });
+  announce('Closed. Thanks for telling us.');
 }
 
 async function copyFrom(control, text) {
@@ -813,6 +821,7 @@ export default {
     'report-discard-draft': control => discardDraft(control),
     'report-copy-link': control => copyFrom(control, control.dataset.url),
     'report-copy-prompt': control => copyFrom(control, control.dataset.prompt),
+    'report-settle': control => settle(control),
     'report-mine': () => openMine(),
     'report-new': () => newReport(),
     'report-same': control => chooseSame(control),
