@@ -12,11 +12,11 @@ model {
     judge = part 'Look and decide' {
 
       open-now = step 'See what is ready' {
-        description "Now lists pull requests that are ready, with the checks and the reviewer's verdict."
+        description "Now lists pull requests that are ready, with the checks, the reviewer's verdict and what the writer says it changed."
         metadata {
           certainty 'observed'
           source 'unfold:apps/unfold/src/ploeg.ts#now'
-          test 'unfold:apps/unfold/test/ploeg-merge-state.test.ts#"the Now projection carries the CI on a review row’s pull request head from its delivery facts, one read per row and no detail read"'
+          test 'unfold:apps/unfold/test/ploeg-merge-state.test.ts#"the Now projection carries the CI on a review row’s pull request head from its delivery facts, one read per row"'
         }
       }
 
