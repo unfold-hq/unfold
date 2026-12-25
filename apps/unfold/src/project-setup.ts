@@ -5,7 +5,7 @@ import type { TeamSpendCap } from './hand-off-spend.ts';
 import type { ClientProject, ClientProjects, WaitingList } from './integration-store.ts';
 import { registeredRepositories, type RegisteredTargets } from './ploeg-connection-api.ts';
 import { PloegError, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
-import { readableCap, type PrepareRecord } from './readiness-prepare.ts';
+import type { PrepareRecord } from './readiness-prepare.ts';
 import { TaskError } from './task-providers/shared.ts';
 import { defaultTenant } from './tenancy.ts';
 import type { User } from './types.ts';
@@ -53,7 +53,7 @@ type Sources = {
   repositories: { repositories(): { id: string; tenant: string; name: string; ploeg?: { target: string } }[]; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
 };
 type Ploeg = { isDemo: boolean; connections(user: User, fresh?: boolean): Promise<PloegConnections>; routing(user: User, fresh?: boolean): Promise<{ all: PloegTeam[] }>; teams(user: User): Promise<PloegTeam[]> };
-type Guide = { standing(user: User, target: string): Promise<PrepareRecord | undefined>; start(user: User, input: unknown): Promise<unknown> };
+type Guide = { cap(team: PloegTeam | undefined): number | null; standing(user: User, target: string): Promise<PrepareRecord | undefined>; start(user: User, input: unknown): Promise<unknown> };
 type Steps = { manages(user: User): boolean; confirmCap(user: User, input: unknown): Promise<unknown> };
 type Options = { desk: ProjectDesk; links: Sources; ploeg: Ploeg; targets: RegisteredTargets; steps: Steps; guide: Guide; forges: SetupForge[]; trackers: SetupTracker[]; joinRepositories: () => Promise<void>; addsRepositories: () => Promise<boolean> };
 
@@ -198,7 +198,7 @@ export class ProjectSetup {
     const standings = await Promise.all((project.targets ?? []).map(key => this.repositoryStanding(user, key, repositories)));
     const waiting = await this.waitingLists(user, project, standings[0]);
     const team = project.team ? teams?.find(entry => entry.id === project.team) : undefined;
-    const guideUsd = readableCap(team);
+    const guideUsd = this.options.guide.cap(team);
     return {
       manage, unread: repositories === null, repositories: standings,
       team: project.team ? { id: project.team, ...(team?.spendCap === undefined ? {} : { spendCap: team.spendCap }), ...(guideUsd === null ? {} : { guideUsd }) } : null,
@@ -375,7 +375,7 @@ export class ProjectSetup {
   }
 
   private async guideCap(user: User, id: string): Promise<number | null> {
-    return readableCap((await this.options.ploeg.teams(user)).find(team => team.id === id));
+    return this.options.guide.cap((await this.options.ploeg.teams(user)).find(team => team.id === id));
   }
 }
 

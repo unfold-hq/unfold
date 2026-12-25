@@ -67,13 +67,14 @@ async function connectedPloeg(t: TestContext): Promise<{ world: World; url: stri
   return { world, url: `http://127.0.0.1:${address.port}` };
 }
 
-async function workbench(t: TestContext, addsRepositories = true) {
+async function workbench(t: TestContext, { addsRepositories = true, taskBudgetUsd }: { addsRepositories?: boolean; taskBudgetUsd?: number } = {}) {
   const { world, url } = await connectedPloeg(t);
   const env = `UNFOLD_PLOEG_TEST_${randomBytes(8).toString('hex').toUpperCase()}`;
   process.env[env] = randomBytes(24).toString('hex');
   const app = await application('live', config => {
     config.ploeg = { url, tokenEnv: env, userTeams: { op: ['silver'] } };
     config.repositories = [];
+    if (taskBudgetUsd) config.maxBudgetUsd = taskBudgetUsd;
     if (!addsRepositories) config.flags = { document: { flags: { 'repositories.stored': { defaultVariant: 'off' } } }, unknown: [] };
   });
   t.after(async () => { await app.close(); delete process.env[env]; });
@@ -127,6 +128,15 @@ test('a guide asked for without its cost gets what Ploeg lets the Team spend on 
   const written = await admin('POST', `/api/client-projects/${made.body.project.id}/guide`, { repository: 'acme-website', usd: 20, period: 'day' });
   assert.equal(written.body.links.repositories[0].state, 'preparing', written.text);
   assert.deepEqual(world.admitted.map(entry => entry.budgetUsd), [2]);
+});
+
+test('a guide never costs more than this installation lets one task cost', async t => {
+  const { world, admin } = await workbench(t, { taskBudgetUsd: 1 });
+  world.unready.add('acme/website');
+  const made = await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website });
+  assert.equal(made.body.links.team.guideUsd, 1);
+  await admin('POST', `/api/client-projects/${made.body.project.id}/guide`, { repository: 'acme-website', usd: 20, period: 'day', guideUsd: 1 });
+  assert.deepEqual(world.admitted.map(entry => entry.budgetUsd), [1]);
 });
 
 test('a List waits on the project until its repository is ready, and one press links it', async t => {
@@ -209,7 +219,7 @@ test('an operator makes a project from what is there and adds no repository or L
 });
 
 test('an installation that turned adding repositories off offers only those it has', async t => {
-  const { admin } = await workbench(t, false);
+  const { admin } = await workbench(t, { addsRepositories: false });
   const offered = await admin('GET', '/api/client-projects/options');
   assert.deepEqual(offered.body.forges, []);
   assert.deepEqual(offered.body.trackers.map((tool: any) => tool.kind), ['clickup']);
