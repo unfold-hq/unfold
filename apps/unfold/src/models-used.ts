@@ -14,21 +14,26 @@ export type OtherModelRun = { runId: string; workItemId: string; title: string; 
 /** Which models answered the finished Runs of the last 7 days. `unnamed` counts the Runs no model is known for. */
 export type ModelsUsed = { runs: number; unnamed: number; models: ModelUse[]; others: OtherModelRun[]; othersHidden: number; truncated: boolean };
 
+/** The models that answered a Run. The gateway also records a call it refused, under the name that was asked for and without a token, and no model saw that one. */
+export function answeredBy({ usage }: PloegRunRow): string[] {
+  return usage && usage.inputTokens === 0 && usage.outputTokens === 0 ? [] : usage?.models ?? [];
+}
+
 /** Adds up which models answered `runs`, the finished Runs of the last 7 days. */
 export function modelsUsed({ runs, truncated }: PloegRunsBetween, now: number): ModelsUsed {
   const models = new Map<string, { day: number; week: number; teams: Set<string> }>();
   for (const run of runs) {
     const today = now - Date.parse(run.finishedAt!) < 24 * hour ? 1 : 0;
-    for (const name of new Set(run.usage?.models ?? [])) {
+    for (const name of new Set(answeredBy(run))) {
       const use = models.get(name) ?? { day: 0, week: 0, teams: new Set<string>() };
       models.set(name, { day: use.day + today, week: use.week + 1, teams: use.teams.add(run.team) });
     }
   }
-  const others = runs.filter((run): run is PloegRunRow & { insteadOf: string } => run.insteadOf !== undefined);
+  const others = runs.filter((run): run is PloegRunRow & { insteadOf: string } => run.insteadOf !== undefined && answeredBy(run).length > 0);
   return {
-    runs: runs.length, unnamed: runs.filter(run => !run.usage?.models.length).length,
+    runs: runs.length, unnamed: runs.filter(run => !answeredBy(run).length).length,
     models: [...models].map(([name, use]) => ({ name, day: use.day, week: use.week, teams: [...use.teams].sort() })).sort((a, b) => b.week - a.week || a.name.localeCompare(b.name)),
-    others: others.slice(0, otherModelsShown).map(run => ({ runId: run.id, workItemId: run.workItemId, title: run.workItemTitle, role: run.role, team: run.team, at: run.finishedAt!, models: run.usage?.models ?? [], insteadOf: run.insteadOf })),
+    others: others.slice(0, otherModelsShown).map(run => ({ runId: run.id, workItemId: run.workItemId, title: run.workItemTitle, role: run.role, team: run.team, at: run.finishedAt!, models: answeredBy(run), insteadOf: run.insteadOf })),
     othersHidden: Math.max(0, others.length - otherModelsShown), truncated,
   };
 }

@@ -102,7 +102,7 @@ import { ListWork } from './list-work.ts';
 import { ProjectDesk, clientProjectRoute, isClientProjectRoute } from './client-projects.ts';
 import { ProjectSetup, projectSetupRoute } from './project-setup.ts';
 import { RepositoryMaintainers } from './repository-maintainers.ts';
-import { ModelsUsedReader } from './models-used.ts';
+import { ModelsUsedReader, answeredBy } from './models-used.ts';
 import { MyUsageService, UsageError } from './my-usage.ts';
 import { TakeOver, isTakeOverRoute, takeOverRoute } from './take-over.ts';
 import { LinkedInbox } from './linked-inbox.ts';
@@ -1598,7 +1598,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               });
               const modelsBetween = async (from: number, to: number) => {
                 const { runs, truncated } = await ploeg.runsBetween(user, from, to, { fresh, maxPages: 200 });
-                return { byRun: new Map(runs.map(run => [run.id, run.usage?.models ?? []])), truncated };
+                return { byRun: new Map(runs.map(run => [run.id, answeredBy(run)])), truncated };
               };
               const result = ploeg.isDemo ? null : sanitize(await readFocusExport(ploeg, query, { teams, reaches: facts => reachesTarget(facts.workItem.target), owner: facts => tenants.workItemOwner(facts.workItem.target), fresh, linked: linkedCosts, models: () => modelsBetween(query.from, query.to), markup: (owner, source, dayStart) => linkedUsage.markups.at(owner, source, dayStart) }));
               const file = focusFile(result, query);

@@ -29,6 +29,14 @@ test('each model counts the Runs it answered in the last day and week, most used
   assert.deepEqual(used.others.map(other => [other.runId, other.models, other.insteadOf]), [['5', ['anthropic/claude-sonnet-4-5', 'local/qwen3'], 'coding']]);
 });
 
+test('a call the gateway refused counts for no model, and a Run without token counts keeps the models Ploeg names', () => {
+  const refused = { inputTokens: 0, outputTokens: 0, models: ['litellm_proxy/coding'] };
+  const used = modelsUsed({ truncated: false, runs: [
+    row(3, 1, [], { usage: refused, insteadOf: 'coding' }), row(2, 1, ['local/qwen3']), row(1, 1, [], { usage: { inputTokens: null, outputTokens: null, models: ['local/qwen3'] } }),
+  ] }, now);
+  assert.deepEqual([used.models.map(model => [model.name, model.week]), used.runs, used.unnamed, used.others], [[['local/qwen3', 2]], 3, 1, []]);
+});
+
 test('Status says which models answered, that nothing ran, or that Ploeg knows no model, and never names a provider or region', () => {
   const config = { ...configuration('/unused', 'live'), execution: { broker: 'ploeg' } } as unknown as AppConfig;
   const report = (runs: PloegRunRow[], truncated = false) => residencyReport({ config, sessions: [], now: new Date(now), admin: true, visible: () => true, models: modelsUsed({ runs, truncated }, now) });
