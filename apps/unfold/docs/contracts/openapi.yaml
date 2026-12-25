@@ -4925,6 +4925,7 @@ paths:
         - { name: state, in: query, required: false, schema: { type: string } }
         - { name: outcome, in: query, required: false, schema: { type: string } }
         - $ref: '#/components/parameters/BeforeCursor'
+        - $ref: '#/components/parameters/UntilTime'
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
@@ -4948,6 +4949,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/TeamQuery'
         - $ref: '#/components/parameters/BeforeCursor'
+        - $ref: '#/components/parameters/UntilTime'
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
@@ -10447,6 +10449,12 @@ components:
       in: query
       required: false
       schema: { type: integer, minimum: 0 }
+    UntilTime:
+      name: until
+      in: query
+      required: false
+      description: 'Starts the list at the newest entry that began by this time, instead of at the newest one. Not together with `before`.'
+      schema: { type: string, format: date-time }
     BeforeCursor:
       name: before
       in: query
