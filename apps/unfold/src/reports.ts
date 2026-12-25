@@ -312,7 +312,7 @@ export function htmlBody(report: StoredReport, version: string, baseUrl?: string
 const needsInfoLabel = /needs?[\s_-]*(more[\s_-]*)?info|question|waiting[\s_-]*(for|on)[\s_-]*(reporter|author)/i;
 const duplicateLabel = /duplicate/i;
 const notPlannedLabel = /won'?t[\s_-]*fix|not[\s_-]*planned|invalid/i;
-const stopWords = new Set('the and for not but was are with this that when what have has had from into then than there they its only just still does did nothing would could should page idea confusing'.split(' '));
+const stopWords = new Set('the and for not but was are with this that when what have has had from into then than there they its only just still does did nothing would could should page idea missing confusing'.split(' '));
 
 function releaseName(tag: string): string {
   return /(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(tag)?.[1] ?? tag;
