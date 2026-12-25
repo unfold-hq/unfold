@@ -184,7 +184,7 @@ export class ExecutionAuthority {
 
   async checkResume(session: Session): Promise<void> {
     if (await this.canPayAgain(session)) return;
-    throw new PloegError(409, 'inference_blocked', 'This session\'s agent key was locked when it stopped, so it cannot continue. Press Duplicate as a new session to try again, or Cancel.');
+    throw new PloegError(409, 'inference_blocked', `This session's agent key ${session.status === 'paused' ? 'expired during the pause, or Ploeg locked it' : 'was locked when it stopped'}, so it cannot continue. Press Duplicate as a new session to try again, or Cancel.`);
   }
 
   /** Whether the execution's inference capability can pay for another generation: never minted, or minted and still held by this workbench. */

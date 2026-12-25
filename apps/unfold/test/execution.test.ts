@@ -197,7 +197,9 @@ test('blocked inference capability cannot resume or silently mint a replacement'
   await until(() => f.runtime.calls === 1, 'runtime did not start');
   await f.server.app.engine.pause(session.id, owner);
   f.state.capability = 'blocked';
-  await assert.rejects(f.server.app.engine.resume(session.id, owner), { code: 'inference_blocked' });
+  await assert.rejects(f.server.app.engine.resume(session.id, owner), { code: 'inference_blocked', message: /key expired during the pause, or Ploeg locked it/ });
+  const recovery = await request(f.server.url, `/api/sessions/${session.id}/recovery`, await login(f.server.url));
+  assert.match(recovery.body.actions.find((action: any) => action.id === 'resume').unavailableReason, /key expired during the pause, or Ploeg blocked it/);
   assert.equal(f.runtime.calls, 1);
   assert.equal(f.state.credentialRequests, 1);
   assert.equal(f.server.app.store.getSession(session.id)?.status, 'paused');

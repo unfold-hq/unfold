@@ -565,7 +565,7 @@ export function stoppedPath(session, answer) {
 
 const recoveryOf = session => recovery.id === session.id && recovery.status === session.status ? recovery : { settled: false, result: null };
 const pathOf = session => canOperate() ? stoppedPath(session, recoveryOf(session)) : null;
-const cannotResume = 'It cannot resume: Ploeg locked its key when it stopped. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.';
+const cannotResume = session => `It cannot resume: ${session.status === 'paused' ? 'its model key expired during the pause, or Ploeg locked it' : 'Ploeg locked its key when it stopped'}. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.`;
 const duplicateButton = variant => button({ label: 'Duplicate as a new session', icon: 'copy', variant, action: 'duplicate' });
 
 async function loadRecovery(session) {
@@ -593,7 +593,7 @@ function failureMarkup(session) {
   const statusLink = statusCauses.has(failure?.category) ? button({ label: 'Open Status', icon: 'monitor', href: `#status?from=${encodeURIComponent(session.id)}` }) : '';
   const investigateButton = investigation.id === session.id && investigation.result ? '' : button({ id: 'session-investigate', label: 'Investigate', icon: 'search', action: 'investigate', disabled: investigation.busy, busy: investigation.busy });
   const actions = (session.status === 'failed' && canOperate() ? `${hold === null ? button({ label: 'Try again', icon: 'refresh', variant: 'primary', action: 'retry' }) : hold === 'submission' ? button({ label: 'Read its Activity', icon: 'activity', variant: 'primary', action: 'tab', data: { id: 'stream' } }) : ''}${duplicateButton(hold === 'ploeg' ? 'primary' : 'secondary')}${session.execution && !session.workItemClosedAt ? button({ label: 'Close its Work Item', icon: 'x-circle', action: 'close-work-item' }) : ''}${statusLink}` : `${path === 'new_session' ? duplicateButton('primary') : ''}${statusLink}`) + investigateButton;
-  const facts = [sentBack ? '' : submissions[failure?.promptAcceptance], failure?.automaticRetry === false ? 'No automatic retry will be started.' : '', hold === 'submission' ? 'Try again is not offered: if the first prompt did reach the agent, trying again would do the same work and spend twice. Read its Activity to see what the agent did, and start a new session only if the work still needs doing.' : hold === 'ploeg' ? 'A session Ploeg ran cannot start again. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.' : hold === 'spend' ? 'Try again becomes available once spend is reconciled.' : '', path === 'new_session' ? cannotResume : ''].filter(Boolean);
+  const facts = [sentBack ? '' : submissions[failure?.promptAcceptance], failure?.automaticRetry === false ? 'No automatic retry will be started.' : '', hold === 'submission' ? 'Try again is not offered: if the first prompt did reach the agent, trying again would do the same work and spend twice. Read its Activity to see what the agent did, and start a new session only if the work still needs doing.' : hold === 'ploeg' ? 'A session Ploeg ran cannot start again. Duplicate as a new session fills in a new session with the same brief and budget; nothing runs or spends until you start it.' : hold === 'spend' ? 'Try again becomes available once spend is reconciled.' : '', path === 'new_session' ? cannotResume(session) : ''].filter(Boolean);
   const body = [
     `<p class="session-failure-lead">${escape(message)}</p>`,
     sentBack?.summary ? disclosure({ id: 'session-findings', open: true, summary: 'Findings', body: `<div data-private class="prose session-prose">${markdown(sentBack.summary)}</div>` }) : '',
@@ -704,7 +704,7 @@ function stateNoticeMarkup(session) {
   if (session.status === 'paused') {
     const stranded = pathOf(session) === 'new_session';
     if (stranded && session.blocker && session.failure?.category !== 'cancelled') return '';
-    const text = stranded ? cannotResume : 'The context and budget stay attached. Resume continues the current role with the instructions you saved.';
+    const text = stranded ? cannotResume(session) : 'The context and budget stay attached. Resume continues the current role with the instructions you saved.';
     const actions = stranded ? `<div class="callout-actions">${duplicateButton('primary')}</div>` : '';
     return `<section class="callout session-callout" data-tone="neutral" aria-labelledby="session-paused-title"><span class="callout-icon" aria-hidden="true">${icon('pause-circle')}</span><div class="callout-content"><h2 class="callout-title" id="session-paused-title">Paused</h2><div class="callout-body"><p>${escape(text)}</p></div></div>${actions}</section>`;
   }
