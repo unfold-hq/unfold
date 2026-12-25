@@ -737,6 +737,9 @@ test('the writer’s problem and solution sit under the title, from the newest w
   assert.match(html, /The agent’s own account: verify it against pull request #9\./);
   assert.match(html, /data-action="work-run" data-id="13"/);
   assert.doesNotMatch(html, /A reviewer never reports this|Older Shift problem/);
+  const lost = structuredClone(current);
+  lost.runs[1].summary = 'the writer changed the checkout but delivered none of it';
+  assert.match(detailMarkup(lost, model({ detailId: '50' })), /work-account-caveat">This was never handed in: it is not in pull request #9\.</);
 
   current.runs[1].problem = '';
   current.runs[1].solution = '';

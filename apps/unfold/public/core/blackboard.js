@@ -81,7 +81,7 @@ export function startCheck(item) {
   return asked ? { text: asked, tooBig: check.verdict === 'too_big', at: check.checkedAt ?? null } : null;
 }
 
-const asksNothing = new Set(['clone_failed', 'agent_failed', 'repository_refused']);
+const asksNothing = new Set(['clone_failed', 'agent_failed', 'repository_refused', 'not_delivered']);
 
 /**
  * The question a stopped Work Item waits on a person for, or null. In order: what Ploeg asked before the first Run
@@ -89,7 +89,7 @@ const asksNothing = new Set(['clone_failed', 'agent_failed', 'repository_refused
  * Ploeg marks `waitingForPerson` (it has an `id` to answer); the close message of a `question_for_person` Shift when
  * the detail lists no questions; and, for an older ploegd, the stuck reason of the Run that stopped the item, because
  * there an agent that needs a person says so. A stuck Run whose clone failed (`variant` `clone_failed`) asks nothing,
- * and neither does one whose agent broke (`agent_failed`) or whose repository Ploeg refused (`repository_refused`), so their output is never a question. Only a `needs_human` Work Item waits on a question, and not once its pull
+ * and neither does one whose agent broke (`agent_failed`), whose repository Ploeg refused (`repository_refused`) or whose change was never handed in (`not_delivered`), so their output is never a question. Only a `needs_human` Work Item waits on a question, and not once its pull
  * request merged. `reason` is the detail's `detailReason`.
  * @param {object | null | undefined} detail
  * @param {{ code?: string, variant?: string | null, headline?: string | null, run?: { id: string, role?: string, round?: number | null, text?: string } | null } | null} reason
