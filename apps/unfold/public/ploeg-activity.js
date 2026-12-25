@@ -376,6 +376,17 @@ function insightsSection(id, title, description, body, { escape }, actions = '')
   return `<section class="section insights-section" aria-labelledby="${id}-title"><header class="section-header"><div class="section-heading"><h2 class="section-title" id="${id}-title">${escape(title)}</h2><p class="section-description">${escape(description)}</p></div>${actions ? `<div class="section-actions">${actions}</div>` : ''}</header><div class="section-body stack gap-md">${body}</div></section>`;
 }
 
+/** What went wrong with running agents in the window and what a Team can change about it, from `GET /api/ploeg/course-alerts`: nothing while nobody was called and nobody corrected an agent. */
+export function courseAlertsSection(summary, windowName, helpers, now = Date.now()) {
+  if (!summary?.alerts && !summary?.unnoticed) return '';
+  const { escape } = helpers;
+  const judged = entry => [entry.right ? `${count(entry.right)} right` : '', entry.fine ? `${count(entry.fine)} fine` : ''].filter(Boolean).join(' · ') || 'Nobody answered';
+  const rows = summary.problems.map(entry => `<li class="insights-problem" data-problem="${escape(entry.problem)}"><div class="insights-problem-text"><h3 class="insights-problem-title">${escape(entry.title)}</h3><p>${escape(entry.prevent)}</p><p class="meta">Latest: <a href="#work/${escape(entry.latest.workItemId)}">${escape(entry.latest.title)}</a>, ${timeHtml(entry.latest.at, { now })}</p></div><p class="insights-problem-count"><strong>${escape(plural(entry.alerts, 'time'))}</strong><span class="meta">${escape(judged(entry))}</span></p></li>`).join('');
+  const answers = [summary.right ? `${count(summary.right)} right` : '', summary.fine ? `${count(summary.fine)} fine` : '', summary.unanswered ? `${count(summary.unanswered)} not answered` : ''].filter(Boolean).join(', ');
+  const called = `${summary.alerts ? `${plural(summary.alerts, 'notice')} on ${plural(summary.runs, 'Run')}: ${answers}.` : 'No notices.'}${summary.unnoticed ? ` People corrected ${plural(summary.unnoticed, 'agent')} without a notice.` : ''}${summary.truncated ? ' The window holds more work than one reading covers, so there may be more.' : ''}`;
+  return insightsSection('insights-problems', 'Where agents went wrong', `Last ${windowName} · and what makes it happen less`, `${rows ? `<div class="card flush"><ul class="insights-problems">${rows}</ul></div>` : ''}<p class="meta insights-footnote">${escape(called)}</p>`, helpers);
+}
+
 /** The onboarding clocks for an administrator, from `GET /api/onboarding/clocks`: nothing until a Tenant started onboarding on the screen. */
 export function onboardingSection(clocks, helpers, now = Date.now()) {
   if (!clocks?.started) return '';
@@ -457,7 +468,7 @@ export function overviewMarkup(view, helpers, now = Date.now()) {
   const workBody = `<div class="stat-row insights-stats insights-stats-work">${workTiles}</div><div class="card flush insights-tables">${workTable}</div>`;
   const cards = `<section class="section insights-cards" aria-label="Per Team"><div class="insights-teams">${data.teams.map(teamCard).join('')}</div></section>`;
   const outcomesBody = `<div class="stat-row insights-stats insights-stats-outcomes">${outcomeTiles}</div>${data.demo ? '' : openSpendNote(view.economics, helpers)}`;
-  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
+  return page('insights', demoNote(data.demo), stale, `<div class="insights"${view.loading ? ' aria-busy="true"' : ''}>${insightsSection('insights-outcomes', 'Outcomes', 'How much of the work lands', outcomesBody, helpers, switcher)}${insightsSection('insights-runs', 'Runs and spend', `Last ${windowName} · ${plural(data.teams.length, 'Team')}`, runsBody, helpers)}${courseAlertsSection(view.courseAlerts, windowName, helpers, now)}${insightsSection('insights-deliveries', 'Deliveries', `Last ${windowName} · figures only, nothing is charged`, deliveriesMarkup(view, windowName, data.demo, helpers), helpers, `${deliveriesCsvLink(view, windowId, data.demo, helpers)}${focusCostLink(view, data.demo, helpers)}`)}${insightsSection('insights-work', 'Work Items', 'Right now, whatever the window', workBody, helpers)}${cards}${onboardingSection(view.onboarding, helpers, now)}</div>`);
 }
 
 function eventItem(entry, helpers, now, user) {

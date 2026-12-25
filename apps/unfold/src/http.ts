@@ -67,6 +67,7 @@ import { ChatService, type ChatAuthority } from './chat/service.ts';
 import { mcpToolbox } from './chat/tools.ts';
 import { ChatStore } from './chat/store.ts';
 import { RunCourseService } from './run-health/course.ts';
+import { readCourseAlertSummary } from './run-health/alert-summary.ts';
 import { CourseAlerts } from './run-health/alerts.ts';
 import { Corrections } from './corrections/service.ts';
 import { LookFirstService } from './review/service.ts';
@@ -1482,6 +1483,12 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
               if (!isEconomicsWindow(window)) fault(400, 'ploeg_filter', 'Choose a window of 24h, 7d or 30d.');
               if (ploeg.isDemo) return json(res, 200, { demo: true, window });
               return json(res, 200, sanitize(await readDeliveryEconomics(ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh })));
+            }
+            if (path === '/api/ploeg/course-alerts') {
+              const window = url.searchParams.get('window') ?? '7d';
+              if (!isEconomicsWindow(window)) fault(400, 'ploeg_filter', 'Choose a window of 24h, 7d or 30d.');
+              if (ploeg.isDemo) return json(res, 200, { demo: true, window });
+              return json(res, 200, sanitize(await readCourseAlertSummary({ alerts: courseAlerts.store, corrections: corrections.store }, ploeg, { window, teams: (await ploeg.teams(user, fresh)).map(team => team.id), reaches: facts => tenants.reachesWorkItem(user, facts.workItem.target), fresh })));
             }
             if (path === '/api/ploeg/deliveries') {
               const window = url.searchParams.get('window') ?? '7d';

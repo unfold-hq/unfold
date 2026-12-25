@@ -4745,6 +4745,51 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/course-alerts:
+    get:
+      tags: [Ploeg]
+      operationId: getPloegCourseAlerts
+      summary: 'What went wrong with running agents, per problem'
+      description: '400 `ploeg_filter` for another window. The demo answers `{demo: true, window}`.'
+      x-unfold-role: viewer
+      parameters:
+        - { name: window, in: query, required: false, schema: { $ref: '#/components/schemas/Window', default: 7d } }
+        - $ref: '#/components/parameters/Refresh'
+      responses:
+        '200':
+          description: '`{demo, window, since, until, alerts, runs, right, fine, unanswered, unnoticed, problems, truncated}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  demo: { type: boolean }
+                  window: { type: string }
+                  since: { type: string }
+                  until: { type: string }
+                  alerts: { type: integer }
+                  runs: { type: integer }
+                  right: { type: integer }
+                  fine: { type: integer }
+                  unanswered: { type: integer }
+                  unnoticed: { type: integer }
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        problem: { type: string }
+                        title: { type: string }
+                        prevent: { type: string }
+                        alerts: { type: integer }
+                        right: { type: integer }
+                        fine: { type: integer }
+                        latest: { type: object, properties: { workItemId: { type: string }, title: { type: string }, at: { type: string } } }
+                  truncated: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '502': { $ref: '#/components/responses/BadGateway' }
   /api/ploeg/deliveries:
     get:
       tags: [Ploeg]
