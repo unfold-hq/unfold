@@ -12,7 +12,7 @@ Unfold can tell people when something waits for them, while Unfold is closed. It
 
 The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on their phone ([below](#the-offer-on-a-phone)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
 
-The page shows the three moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, and a pull request is ready for review. Saving a channel turns them on; untick what you do not want.
+The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. Saving a channel turns them on; untick what you do not want.
 
 ## What tells a person
 
@@ -21,7 +21,8 @@ The page shows the three moments that ask something of a person already ticked f
 | A Work Item needs you | Ploeg records `work_item.needs_human` or `work_item.stale` | Everyone who can read the Team and reaches the Work Item's owner |
 | The same choice, for administrators: a connection broke | A forge or tracker connected from the screen needs a repair, such as a token the forge no longer accepts or a secret that is gone. Unfold asks Ploeg at most once a minute | Administrators who chose **A Work Item needs you**, once per break; again only when it breaks after a repair |
 | A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`, or with a question Ploeg asks before the first Run (its reason starts with `premise check:`); or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
-| A pull request is ready for review | `work_item.awaiting_review` | Readers of the Work Item |
+| A running agent goes off course | Unfold's own look at a running Run finds something a person should correct ([off-course alerts](live.md#off-course-alerts)): one notice per Run, and one more when it crosses a tripwire | Readers of the Work Item |
+| A pull request is ready for review, opening with [where to look first](../browser-ui.md#look-here-first) when something stands out | `work_item.awaiting_review` | Readers of the Work Item |
 | A Client Sign-off was recorded | A current Client Sign-off is stored | Readers of the Work Item |
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |
 | Work I handed off (**Notify me about work I started or handed off**, on unless turned off) | A Work Item the person handed off starts needing a person (`work_item.needs_human` or `work_item.stale`) or reaches `work_item.awaiting_review` | The people whose latest hand-off of it, through any channel, still stands and who read it; once per transition |
@@ -52,12 +53,12 @@ The person's own view of what they handed off is the **Handed off by you** card 
 * A send that fails with a network error, 408, 429 or 5xx is retried after 30 seconds, 2 minutes, 10 minutes, 30 minutes, 2 hours and 6 hours, or later when the receiver sends `Retry-After`. Any other 4xx is final. A notice older than 24 hours is given up.
 * When a push service answers 404 or 410, the subscription has expired: Unfold deletes it and drops its waiting notices.
 * Quiet hours hold a notice until they end, in the person's time zone. Changing them or turning them off counts at once, also for the notices they hold. The test notice ignores them.
-* A notice that waited for a minute or more, for quiet hours or for a retry, is checked once more before it goes out. When the Work Item no longer waits for that (its pull request was merged, its question answered) or the tool prompt was answered or the connection was repaired, Unfold drops the notice, and the page shows **Handled before it was sent**. Of several notices about one Work Item only the newest is sent. When Ploeg does not answer, Unfold sends the notice.
+* A notice that waited for a minute or more, for quiet hours or for a retry, is checked once more before it goes out. When the Work Item no longer waits for that (its pull request was merged, its question answered) or the tool prompt was answered, the agent is back on course or done, or the connection was repaired, Unfold drops the notice, and the page shows **Handled before it was sent**. Of several notices about one Work Item only the newest is sent. When Ploeg does not answer, Unfold sends the notice.
 * When more than two notices of one night still wait, the person gets one message instead: how many of each, then the first five, those that stopped agents on top. It opens **Now**, which lists them all.
 
 ### What interrupts
 
-Two moments mean agents stopped until somebody answers: a Work Item needs you, and a question or tool permission waits for you. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
+Two moments mean agents stopped until somebody answers: a Work Item needs you, and a question or tool permission waits for you. A third means an agent spends its time on the wrong thing: it goes off course. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
 * The demo follows nothing and sends nothing; the page says so.
 
 ## Configure the channels
@@ -132,9 +133,9 @@ upstream-base-url: "https://ntfy.sh"
 
 ### The offer on a phone
 
-On a screen narrower than 720 px, the phone layout, Now offers notifications once, as a card at the top of the page and never as a browser prompt or dialog: "Get told on this phone when something waits for you", for work that needs you or asks you a question and for a pull request ready for your review ([`push-offer.js`](../../public/core/push-offer.js)). It shows only while the flag is on for the person, outside the demo, while they have chosen no channel, while the server has a channel configured and while the browser has not refused notifications.
+On a screen narrower than 720 px, the phone layout, Now offers notifications once, as a card at the top of the page and never as a browser prompt or dialog: "Get told on this phone when something waits for you", for work that needs you or asks you a question, an agent that goes off course and a pull request ready for your review ([`push-offer.js`](../../public/core/push-offer.js)). It shows only while the flag is on for the person, outside the demo, while they have chosen no channel, while the server has a channel configured and while the browser has not refused notifications.
 
-* **Turn on** asks the browser's permission, which the browser shows only after that tap, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you** and **A pull request is ready for review** to the person's choices, keeping what they chose before.
+* **Turn on** asks the browser's permission, which the browser shows only after that tap, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review** to the person's choices, keeping what they chose before.
 * Where this browser cannot subscribe (Safari outside the Home Screen, or Web Push not configured but ntfy is), the button reads **Choose how** and opens **Settings › Notifications**.
 * **Not now** removes the card and sends nothing.
 
@@ -146,7 +147,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 
 | Notice | Opens |
 | --- | --- |
-| A Work Item needs you, a question waits, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or the **Before you merge** checklist |
+| A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
 | A connection broke | The page that repairs it, such as `#settings/connections/gitlab` |
 | The summary after quiet hours | `#now`, everything that waits |

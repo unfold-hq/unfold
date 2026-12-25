@@ -4,6 +4,7 @@ import { onCountsChange } from './counts.js';
 import { live } from './live.js';
 import { listReason } from './reasons.js';
 import { favicon } from './favicon.js';
+import { answeredAlerts, offCourseRuns } from './off-course.js';
 
 /** The localStorage key that lists the waiting spells a tab already announced, so a second open tab stays quiet. */
 export const notifiedKey = 'unfold.notified';
@@ -57,6 +58,14 @@ export function conflictNotification(item) {
   return { title: clip(item.title, 120) || `Work Item #${item.id}`, body: [`${number} now conflicts`, clip(item.team, 60), `#${item.id}`].filter(Boolean).join(' · '), tag: `unfold-conflict-${item.id}`, hash: `work/${item.id}` };
 }
 
+/** One running agent that goes off course: it calls once per Run. */
+export function alertSpell(run) { return `course:${run.runId}`; }
+
+/** The desktop notification for a running agent that goes off course: the Work Item's title and what is wrong, in Unfold's words. */
+export function offCourseNotification(run) {
+  return { title: clip(run.workItemTitle, 120) || `Work Item #${run.workItemId}`, body: [clip(run.problems[0].title, 120), clip(run.team, 60), `#${run.workItemId}`].filter(Boolean).join(' · '), tag: `unfold-course-${run.runId}`, hash: `work/${run.workItemId}` };
+}
+
 /** The one notification that stands in for several items that started waiting at once. */
 export function summaryNotification(total) {
   return { title: `${total} new items wait on you`, body: 'Open Unfold to see what needs you.', tag: 'unfold-waiting', hash: 'now' };
@@ -81,6 +90,7 @@ export function waitingRows(data) {
 export function createAttention(env) {
   let previous = null;
   let previousConflicts = null;
+  let previousRuns = null;
   const seen = new Set();
   let broken = false;
   const store = createPrefs(() => env.storage());
@@ -108,11 +118,11 @@ export function createAttention(env) {
   const attention = {
     /**
      * Takes the latest counts and waiting rows: shows the favicon dot while `waiting` is above zero, and sends a
-     * notification for each item that started waiting since the previous rows, and for each waiting item whose
-     * pull request started to conflict at a head not announced before. `items` null means unknown and keeps the
+     * notification for each item that started waiting since the previous rows, for each waiting item whose
+     * pull request started to conflict at a head not announced before, and for each running agent that went off course. `items` null means unknown and keeps the
      * previous rows. Returns the notifications it sent.
      */
-    update({ waiting, items = null, now = Date.now() } = {}) {
+    update({ waiting, items = null, offCourse = [], now = Date.now() } = {}) {
       env.favicon(typeof waiting === 'number' && waiting > 0);
       if (!Array.isArray(items)) return [];
       const rows = items.filter(item => item && workItemId.test(String(item.id)));
@@ -122,16 +132,20 @@ export function createAttention(env) {
       previous = new Set(rows.map(item => String(item.id)));
       previousConflicts = new Set(rows.map(conflictKey).filter(key => key !== null));
       for (const item of rows) { seen.add(spellKey(item)); const key = conflictKey(item); if (key !== null) seen.add(key); }
-      if ((!fresh.length && !conflicts.length) || attention.status() !== 'on' || env.attentive()) return [];
+      const straying = previousRuns ? offCourse.filter(run => workItemId.test(String(run.workItemId)) && !previousRuns.has(alertSpell(run)) && !seen.has(alertSpell(run))) : [];
+      previousRuns = new Set(offCourse.map(alertSpell));
+      for (const run of offCourse) seen.add(alertSpell(run));
+      if ((!fresh.length && !conflicts.length && !straying.length) || attention.status() !== 'on' || env.attentive()) return [];
       const Api = env.notifications();
       const mine = claim(fresh, now);
       const mineConflicts = claim(conflicts, now, conflictKey);
-      const total = mine.length + mineConflicts.length;
-      const messages = total > summaryAbove ? [summaryNotification(total)] : [...mine.map(notificationFor), ...mineConflicts.map(conflictNotification)];
+      const mineStraying = claim(straying, now, alertSpell);
+      const total = mine.length + mineConflicts.length + mineStraying.length;
+      const messages = total > summaryAbove ? [summaryNotification(total)] : [...mineStraying.map(offCourseNotification), ...mine.map(notificationFor), ...mineConflicts.map(conflictNotification)];
       return messages.filter(message => send(Api, message));
     },
     /** Forgets the waiting rows and hides the dot, for example after signing out. */
-    reset() { previous = null; previousConflicts = null; env.favicon(false); },
+    reset() { previous = null; previousConflicts = null; previousRuns = null; env.favicon(false); },
     /**
      * Whether desktop notifications can and do run: `unsupported` (no Notification API, or it refused to show
      * one), `insecure` (not a secure context), `denied` (blocked in the browser), `off`, or `on`.
@@ -181,6 +195,6 @@ let installed = false;
 export function installAttention() {
   if (installed) return;
   installed = true;
-  onCountsChange((...args) => attention.update({ waiting: state.counts?.waiting, items: waitingRows(args.length ? args[0] : state.now?.data) }));
+  onCountsChange((...args) => { const data = args.length ? args[0] : state.now?.data; attention.update({ waiting: state.counts?.waiting, items: waitingRows(data), offCourse: offCourseRuns(data, answeredAlerts) }); });
   live.subscribe(() => { if (!state.bootstrap) attention.reset(); });
 }

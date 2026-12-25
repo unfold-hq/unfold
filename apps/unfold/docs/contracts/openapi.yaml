@@ -4900,7 +4900,7 @@ paths:
         - $ref: '#/components/parameters/Refresh'
       responses:
         '200':
-          description: '`{demo, teams, waiting, active, refused, running, recent, runningTruncated, recentTruncated, truncatedStates, errors, fetchedAt}`'
+          description: '`{demo, teams, waiting, active, refused, running, recent, offCourse, runningTruncated, recentTruncated, truncatedStates, errors, fetchedAt}`'
           content:
             application/json:
               schema:
@@ -4913,6 +4913,19 @@ paths:
                   refused: { type: array, items: { type: object } }
                   running: { type: array, items: { type: object } }
                   recent: { type: array, items: { type: object } }
+                  offCourse:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        runId: { type: string }
+                        workItemId: { type: string }
+                        workItemTitle: { type: string }
+                        team: { type: string }
+                        role: { type: string }
+                        round: { type: integer }
+                        share: { type: [integer, 'null'] }
+                        problems: { type: array, items: { type: object } }
                   runningTruncated: { type: boolean }
                   recentTruncated: { type: boolean }
                   truncatedStates: { type: array, items: {} }
@@ -7030,6 +7043,54 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/look-first:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+    get:
+      tags: [Ploeg]
+      operationId: getWorkItemLookFirst
+      summary: 'Where a reviewer should look first in the open pull request'
+      x-unfold-role: viewer
+      responses:
+        '200':
+          description: '`{workItemId, points, files, truncated, headSha, capturedAt, demo}`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workItemId: { type: string }
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind: { type: string }
+                        title: { type: string }
+                        detail: { type: string }
+                        asked: { type: [boolean, 'null'] }
+                        paths:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              path: { type: string }
+                              url: { type: [string, 'null'] }
+                        files: { type: integer }
+                        runId: { type: [string, 'null'] }
+                        role: { type: string }
+                        round: { type: [integer, 'null'] }
+                        at: { type: [string, 'null'] }
+                  files: { type: [integer, 'null'] }
+                  truncated: { type: boolean }
+                  headSha: { type: string }
+                  capturedAt: { type: [string, 'null'] }
+                  demo: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/course:
     parameters:
       - $ref: '#/components/parameters/WorkItemId'
@@ -7066,6 +7127,7 @@ paths:
                         checks: { type: object }
                         reason: { type: string }
                         judgements: { type: array, items: { type: object } }
+                        alerts: { type: array, items: { type: object } }
                   reading: { type: string, enum: ['off', no_decider, flag_off, active] }
                   judging: { type: boolean }
                   demo: { type: boolean }
@@ -7073,6 +7135,42 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/ploeg/work-items/{workItemId}/runs/{runId}/course/verdict:
+    parameters:
+      - $ref: '#/components/parameters/WorkItemId'
+      - $ref: '#/components/parameters/RunId'
+    post:
+      tags: [Ploeg]
+      operationId: answerCourseAlert
+      summary: 'Say whether the alerts that stand on one running Run were right'
+      description: '`right` or `fine`; either ends the alerts that stand on the Run. 400 `course_verdict` for another verdict, 404 `course_alert_not_found` when none stands.'
+      x-unfold-role: viewer
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verdict]
+              properties:
+                verdict: { type: string, enum: [right, fine] }
+      responses:
+        '200':
+          description: '`{recorded, verdict, demo}`'
+          content:
+            application/json:
+              schema: { type: object, properties: { recorded: { type: boolean }, verdict: { type: string }, demo: { type: boolean } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/ploeg/work-items/{workItemId}/tripwire:
@@ -10485,7 +10583,7 @@ components:
             properties:
               key: { type: string }
               name: { type: string }
-              state: { type: string, enum: [ready, needs_guide, preparing, review, stopped, not_ready, unknown] }
+              state: { type: string, enum: [ready, needs_guide, preparing, review, stopped, not_ready, disconnected, unknown] }
               reason: { type: string }
               pullRequestUrl: { type: string, description: 'The pull request that adds AGENTS.md while it waits for a person, or empty.' }
               workItemId: { type: string }

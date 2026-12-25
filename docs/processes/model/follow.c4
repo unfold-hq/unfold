@@ -139,6 +139,16 @@ model {
         }
       }
 
+      off-course = step 'Hear that an agent goes off course' {
+        description 'Unfold looks at every running Run once a minute. It calls a person when the agent repeats itself, goes round in circles or works on something else.'
+        metadata {
+          certainty 'implemented'
+          source 'unfold:apps/unfold/src/run-health/alerts.ts#settle'
+          behind 'runs.course-alerts'
+          changes-with 'runs.progress-checks'
+        }
+      }
+
       tripwire = step 'Watch for risky commands' {
         description '''
           A small model scores the commands of a Run and keeps the risky ones for a person.
@@ -204,6 +214,7 @@ model {
   developer -[does]-> follow.inside.pod-logs
   follow.inside.pod-logs -[uses]-> logs
   product.unfold -[does]-> follow.inside.health
+  product.unfold -[does]-> follow.inside.off-course
   product.unfold -[does]-> follow.inside.tripwire
   follow.inside.tripwire -[uses]-> gateway
   product-owner -[does]-> follow.tell.write
@@ -279,6 +290,9 @@ views {
     }
     product.unfold -> product.unfold 'See if it is on track' {
       notes '[[follow.inside.health]]'
+    }
+    product.unfold -> developer 'Hear that an agent goes off course' {
+      notes '[[follow.inside.off-course]]'
     }
     product.unfold -> gateway 'Watch for risky commands' {
       notes '[[follow.inside.tripwire]]'

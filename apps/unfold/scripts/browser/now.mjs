@@ -35,6 +35,13 @@ export async function run({ page, app, assert, screenshot }) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Now layout overflows horizontally at 390px');
   await page.evaluate(() => scrollTo(0, 0));
   assert(await page.evaluate(() => document.querySelector('.now-waiting .now-item').getBoundingClientRect().top) < 400, 'the first waiting row is not on the phone’s first screen');
+  const called = page.locator('.now-course .now-off-course');
+  assert.match(await called.innerText(), /Runs the same command again and again\./, 'Now does not open with the agent that goes off course');
+  const waitingBefore = Number(await page.locator('[data-count-for="waiting"]').first().textContent());
+  await called.getByRole('button', { name: /is fine$/ }).click();
+  await page.locator('.now-course').waitFor({ state: 'detached' });
+  assert.equal(Number(await page.locator('[data-count-for="waiting"]').first().textContent()), waitingBefore - 1, 'an answered alert still counts');
+  assert.equal(await active(), 'page-title', 'keyboard focus is lost with the answered alert');
   await page.keyboard.press('j');
   assert.equal(await page.evaluate(() => document.activeElement?.dataset.nowRow !== undefined), true, 'j did not focus a Now row');
   const firstNowRow = await page.evaluate(() => document.activeElement?.getAttribute('href'));

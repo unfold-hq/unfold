@@ -840,6 +840,16 @@
   overflow-wrap: anywhere;
 }
 
+.work-look-paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.work-look-paths code {
+  overflow-wrap: anywhere;
+}
+
 .work-check-title {
   font-weight: var(--weight-medium);
 }
@@ -1814,6 +1824,10 @@ button.stream-bar:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+}
+
+.work-off-course {
+  margin: 0 0 var(--space-3);
 }
 
 .work-run-notice {

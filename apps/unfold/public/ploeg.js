@@ -41,11 +41,13 @@ import { healthMeta } from './core/run-health.js';
 import { tripwireScoreMeta } from './core/tripwire.js';
 import { checkLabel, isProgressCheck } from './core/checks.js';
 import { answeredNotResumed, resumeOffer, waitingQuestion, waitingQuestions } from './core/blackboard.js';
-import { takeOverMarkup } from './core/take-over.js';
+import { takeControlOffer, takeOverMarkup } from './core/take-over.js';
+import { lookFirstFiles, lookFirstPart } from './core/look-first.js';
+import { answeredAlerts, offCourseBox, strayingRuns } from './core/off-course.js';
 import { slowStartAdvice, slowStartSeconds, waitingRuns, workerWait } from './core/slow-start.js';
 import { blockersOf } from './core/blockers.js';
 import { budgetAdvice, budgetSentence } from './core/budget-wait.js';
-import { answeredMarkup, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
+import { answeredMarkup, canNote, questionMarkup, disagreementsMarkup, findingAnswersMarkup, findingsMarkup, noteAction } from './blackboard-view.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -816,7 +818,7 @@ function needsYouBox(detail, model, reason, plan) {
   if (shift && ['budget_exhausted', 'budget_exhausted_before_fix_round', 'budget_held'].includes(reason.code)) why.push(`<div class="work-decision-meter">${shiftMeter(shift, detail.demo)}</div>`);
   if (evidence.length) why.push(`<ul class="work-evidence-list" aria-label="Evidence">${evidence.map(run => evidenceLine(run, reason)).join('')}</ul>`);
   if (warning) why.push(`<div class="work-warning" data-tone="${warning.tone}">${icon(warning.glyph)}<p><strong>${escape(warning.chip)}.</strong> ${escape(warning.sentence)}</p></div>`);
-  const body = `<div class="work-decision-part">${why.join('')}</div>${whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
+  const body = `<div class="work-decision-part">${why.join('')}</div>${awaitsReviewer(detail) ? lookFirstPart(model.lookFirst, { id: item.id }) : ''}${whatYouCanDo(steps(plan.entries))}${sendBackPart(detail, model)}`;
   return ui.card({ id: 'work-decision', region: true, title: 'Why this needs you', icon: reason.glyph, tone: reason.tone, level: 3, body });
 }
 
@@ -864,7 +866,7 @@ function neutralChecksLine(entries) {
  * @returns {boolean}
  */
 export function canSendBack(detail, { canWrite = false, sessions = [] } = {}) {
-  return canWrite && (detail.item.state === 'awaiting_review' || detailReason(detail)?.code === 'approved_to_merge') && Boolean(safeUrl(ploegReview(detail).pullRequestUrl))
+  return canWrite && awaitsReviewer(detail) && Boolean(safeUrl(ploegReview(detail).pullRequestUrl))
     && !(detail.shifts || []).some(shift => !shift.closedAt) && !drivingSession(detail, sessions);
 }
 
@@ -904,7 +906,8 @@ function reviewBox(detail, model, plan) {
   const ci = play?.ci?.state;
   if (ci === 'success') checks.push(check('success', 'check-circle', 'CI passed', escape(passedChecksText(play.ci)), 'CI'));
   else if (!ci || ci === 'unknown') checks.push(check('neutral', 'circle-dashed', 'No CI result', 'The forge reported none, so nothing shows that the tests ran on this change.', play ? 'CI result' : 'CI'));
-  const files = review.instructionFiles;
+  const alreadyNamed = lookFirstFiles(model.lookFirst);
+  const files = review.instructionFiles.filter(name => !alreadyNamed.some(path => path === name || path.endsWith(`/${name}`)));
   if (files.length) checks.push(check('attention', 'alert', files.length === 1 ? 'Findings name an instruction file' : 'Findings name instruction files', `${files.map(name => `<code>${escape(name)}</code>`).join(' ')} ${files.length === 1 ? 'is' : 'are'} named in the findings. Check ${files.length === 1 ? 'it' : 'them'} in the diff before you merge.`));
   checks.push(taskLink(item) ? check('success', 'check-circle', `Linked to its ${escape(trackerName(item.provider) || 'tracker')} task`, '') : check('neutral', 'circle-dashed', 'No tracker link reported', '', 'tracker link'));
   const rest = checks.filter(entry => entry !== mergeCheck);
@@ -918,7 +921,7 @@ function reviewBox(detail, model, plan) {
   ], { rows: true }) });
   const truncated = review.truncated ? '<p class="meta">Ploeg capped this history. Earlier records may be missing.</p>' : '';
   const actions = plan.findings ? `<div class="work-decision-actions">${plan.findings}</div>` : '';
-  const body = `<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
+  const body = `${lookFirstPart(model.lookFirst, { id: item.id })}<div class="work-decision-part"><h4 class="overline">Before you merge</h4><ul class="work-checklist">${visible.map(entry => entry.html).join('')}</ul>${mergeNote}${fold}${truncated}${actions}</div>${sendBackPart(detail, model)}<div class="work-decision-part">${forge}</div>`;
   const blocked = hold?.code === 'ci_failed';
   return ui.card({ id: 'work-decision', region: true, title: blocked ? 'Not ready for review' : 'Ready for your review', icon: blocked ? 'x-circle' : 'pull-request', tone: blocked ? 'danger' : 'review', level: 3, body });
 }
@@ -982,7 +985,8 @@ function statusBox(detail, model) {
     const starts = failedStarts(detail);
     const alarming = Boolean(slow) || starts.count >= repeatedFailures;
     const settled = !waiting && !between && !alarming;
-    const state = waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : between ? 'No Run works on this right now. Ploeg opens the next one by itself.' : `${workingAgents(detail)}${settled ? ' Nothing is needed from you now.' : ''}`;
+    const straying = strayingRuns(model.course?.data?.runs, answeredAlerts).length > 0;
+    const state = waiting ? `Round ${running[0].round || shift?.round || 1} is waiting for a worker.` : between ? 'No Run works on this right now. Ploeg opens the next one by itself.' : `${workingAgents(detail)}${settled && !straying ? ' Nothing is needed from you now.' : ''}`;
     const lease = item.lease?.renewedAt ? `<p class="meta">The worker last checked in ${ui.timeAgo(item.lease.renewedAt)}.</p>` : '';
     const steps = [slow || (alarming ? '' : 'Nothing is needed now.'), 'This page refreshes itself while live updates are on.', model.canCancel ? 'Cancel the Work Item to stop its Runs.' : ''].filter(Boolean);
     const advice = settled ? '' : whatYouCanDo(`<p>${escape(steps.join(' '))}</p>`);
@@ -1806,6 +1810,19 @@ export function onePageMarkup(detail, model, { primary = '', decision, account, 
   return workPage(view, extras, text => markdown(text, { baseLevel: 3 }));
 }
 
+function offCourseMarkup(detail, model) {
+  const { item } = detail;
+  const note = model.canWrite && canNote(item) ? ui.button({ label: 'Leave a note', icon: 'send', size: 'sm', action: 'work-note-open' }) : '';
+  const offer = model.userId ? takeControlOffer(detail, { id: model.userId, role: model.userRole }) : null;
+  const control = offer?.enabled ? ui.button({ label: 'Take control', icon: 'pause-circle', size: 'sm', action: 'work-take-control', disabled: Boolean(model.takeOverBusy), data: { id: item.id } }) : '';
+  return offCourseBox(model.course?.data?.runs, { workItemId: item.id, now: model.now, answered: answeredAlerts, actions: [note, control].filter(Boolean) });
+}
+
+/** Whether a person decides about a pull request now: it waits for a review, or agents approved it and a merge is left. */
+export function awaitsReviewer(detail) {
+  return detail?.item?.state === 'awaiting_review' || (detail ? detailReason(detail)?.code === 'approved_to_merge' : false);
+}
+
 /** The Work Item detail: header, the status panel with the primary action, the steps and every figure, the writer's problem and solution, the decision box (with the question it waits on, if any), the Reviewers disagree card when a shadow reviewer disagreed, the Reviewer findings card with the writer's answers, the Trace this bug panel when Ploeg traced anything, the brief, Rounds and Runs, who did what, activity, technical details and, on phones, the action bar. */
 export function detailMarkup(recordedDetail, model) {
   const detail = reconcileDetail(recordedDetail, model.sessions);
@@ -1820,7 +1837,7 @@ export function detailMarkup(recordedDetail, model) {
     plan = reviewPlan(detail, model.card);
     primary = plan.primary;
   }
-  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${onePageMarkup(detail, model, { primary, decision: `${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
+  if (model.flags?.['work.unified'] === true) return `<article class="work-detail work-detail-layout" aria-labelledby="lv-page-title-${escape(item.id)}">${model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : ''}${cancelResultMarkup(model)}${onePageMarkup(detail, model, { primary, decision: `${offCourseMarkup(detail, model)}${reason ? needsYouBox(detail, model, reason, plan) : item.state === 'awaiting_review' ? reviewBox(detail, model, plan) : ''}${disagreementsMarkup(detail)}${findingsMarkup(detail)}`, account: accountMarkup(detail), claudeCode: linkedWorkMarkup(detail, model) })}</article>`;
   const status = statusMarkup(detail, model, { reason, plan });
   let decision;
   if (reason) decision = needsYouBox(detail, model, reason, plan);
@@ -1829,6 +1846,7 @@ export function detailMarkup(recordedDetail, model) {
   else decision = statusBox(detail, model);
   const parts = [
     headerMarkup(detail, model, reason),
+    offCourseMarkup(detail, model),
     model.flags?.['work.live-view'] === true ? liveViewMarkup(detail, model) : '',
     model.runNotice ? `<p class="work-run-notice" role="alert">${icon('alert')}<span>${escape(model.runNotice)}</span></p>` : '',
     cancelResultMarkup(model),

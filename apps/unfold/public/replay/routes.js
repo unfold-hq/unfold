@@ -35,7 +35,7 @@ export const recordedRoutes = Object.freeze([
   '/api/task-sources', `/api/task-sources/${id}/tasks`, `/api/task-sources/${id}/tasks/${id}`,
   '/api/ploeg', '/api/ploeg/teams', '/api/ploeg/summary', '/api/ploeg/economics', '/api/ploeg/deliveries', '/api/ploeg/runs', '/api/ploeg/events', '/api/ploeg/proposed', '/api/ploeg/now', '/api/ploeg/connections', '/api/onboarding', '/api/onboarding/clocks',
   '/api/ploeg/work-items', `/api/ploeg/work-items/${id}`, `/api/ploeg/work-items/${id}/card`, `/api/ploeg/work-items/${id}/cracks`, `/api/ploeg/work-items/${id}/crack-candidates`, `/api/ploeg/work-items/${id}/value-stream`,
-  `/api/ploeg/work-items/${id}/context`, `/api/ploeg/work-items/${id}/asks`, `/api/ploeg/work-items/${id}/runs/${id}/health`, `/api/ploeg/work-items/${id}/tripwire`, `/api/ploeg/work-items/${id}/course`, '/api/asks', '/api/actions', '/api/actions/filters', '/api/reports', '/api/reports/inbox',
+  `/api/ploeg/work-items/${id}/context`, `/api/ploeg/work-items/${id}/asks`, `/api/ploeg/work-items/${id}/runs/${id}/health`, `/api/ploeg/work-items/${id}/tripwire`, `/api/ploeg/work-items/${id}/course`, `/api/ploeg/work-items/${id}/look-first`, '/api/asks', '/api/actions', '/api/actions/filters', '/api/reports', '/api/reports/inbox',
 ].map(path => ({ method: 'GET', path })));
 
 /** Requests answered from the recorded session timeline or acknowledged without being kept. */
@@ -78,7 +78,7 @@ export const refusedRoutes = Object.freeze([
   { method: '*', path: '/api/tracker-connections' }, { method: '*', path: `/api/tracker-connections/${id}` }, { method: '*', path: `/api/tracker-connections/${id}/${id}` }, { method: '*', path: `/api/tracker-connections/${id}/sources/${id}` },
   { method: '*', path: '/api/client-projects' }, { method: '*', path: `/api/client-projects/${id}` }, { method: '*', path: `/api/client-projects/${id}/${id}` }, { method: '*', path: `/api/client-projects/${id}/${id}/${id}` },
   { method: 'POST', path: '/api/ploeg/work-items' },
-  { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/logs` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/transcript` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/health/judgements/${id}/wrong` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/tripwire/${id}/verdict` },
+  { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/logs` }, { method: 'GET', path: `/api/ploeg/work-items/${id}/runs/${id}/transcript` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/health/judgements/${id}/wrong` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/tripwire/${id}/verdict` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/runs/${id}/course/verdict` },
   { method: 'POST', path: `/api/ploeg/work-items/${id}/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/cracks/${id}/${id}` }, { method: 'POST', path: `/api/ploeg/work-items/${id}/questions/${id}/answer` },
   { method: 'GET', path: `/api/sessions/${id}/delivery` }, { method: '*', path: `/api/sessions/${id}/${id}` }, { method: '*', path: `/api/sessions/${id}/${id}/${id}` },
 ]);

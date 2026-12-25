@@ -2,7 +2,7 @@
 
 ## Why
 
-[System ADR-0017](../../../docs/adr/adr-0017-a-tenant-sits-above-teams-and-bounds-what-users-sources-and-budgets-reach.md)
+[System ADR-0017](../../../../docs/adr/adr-0017-a-tenant-sits-above-teams-and-bounds-what-users-sources-and-budgets-reach.md)
 decided that a Tenant owns its users, task sources and repositories, that a
 Client inside a Tenant owns some of them, and that Unfold lists, reads, imports
 and hands off only within a person's Tenant before any read with a service

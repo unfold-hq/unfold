@@ -69,7 +69,13 @@ test('afterwards the person goes on with the first real thing that waits for the
   const nothing = helpFacts({ now: null });
   assert.equal(practiceFollowUp(facts, context()).href, '#work/7?answer=open');
   assert.equal(practiceFollowUp(nothing, context()).href, '#tasks');
+  const own = { ...nothing, first: { judged: 2, tasks: [{ id: 'shop-12', title: 'Round the total', detail: '', href: '#tasks?source=shop&task=12' }] } };
+  assert.deepEqual([practiceFollowUp(own, context()).href, practiceFollowUp(own, context()).text], ['#tasks?source=shop&task=12', 'Your own task “Round the total” says when it is done, so agents can start on it.']);
   assert.equal(practiceFollowUp(nothing, context({ hasTasks: false, admin: true })).href, '#projects/new');
   assert.equal(practiceFollowUp(nothing, context({ hasTasks: false })).action, 'start-work');
   assert.equal(practiceFollowUp(facts, context({ acts: false, starts: false })).href, '#now', 'a viewer is not sent to a decision');
+  const before = firstStep => { const { href, action } = practiceFollowUp({ ...nothing, firstStep }, context({ hasTasks: false })); return href ?? action; };
+  assert.equal(before({ stage: 'connect', offered: false, manage: false }), 'help-copy-request', 'without any code there is nothing to start work in');
+  assert.equal(before({ stage: 'connect', offered: false, manage: true }), '#projects/new');
+  for (const stage of ['project', 'task']) assert.equal(before({ stage, id: 'cp-1', name: 'Bakery', title: 'Choose the code', text: 'Agents work in a repository.' }), '#projects/cp-1');
 });
