@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenAgent, chosenWhere, lateFiles, requestFor, startBody, startRequestId, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
+import { chosenAgent, chosenWhere, lateFiles, requestFor, startBody, startWorkFacts, startWorkFiles, startWorkMarkup, startedNotice, titleFrom } from '../public/core/start-work.js';
+import { startRequestId } from '../public/core/start-request.js';
 import { actionPhrase } from '../public/action-log.js';
 
 const options = {

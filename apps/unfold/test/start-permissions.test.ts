@@ -93,7 +93,7 @@ test('a start under a permission rests on what the person agreed to, and spends 
   assert.equal(confirmation, `${id}:${createHash('sha256').update(statement).digest('hex')}`);
   assert.equal(confirmation, permissionConfirmation(permissions.held(checkout, 'robin')!));
   assert.equal(admitted[0].budgetUsd, 2, 'the project allows 3, the person 2');
-  assert.match(admitted[0].requestId, /^unfold-permission-[0-9a-f]{40}$/, 'the client does not choose the request');
+  assert.match(admitted[0].requestId, /^round-half-up-[0-9a-f]{8}$/, 'the client does not choose the request, and the branch opens with the words of the title');
   const lower = desk({ budgetUsd: 1 });
   await lower.asClient({ permission: (await lower.given()).id });
   assert.equal(lower.admitted[0].budgetUsd, 1);

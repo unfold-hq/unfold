@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
+import { startRequestId } from '../public/core/start-request.js';
 import { strictBase64url } from './mcp-auth.ts';
 import { appOnlyTool, cardRevision, cardRevisionDefinition, mcpAppResources, mcpAppToolMeta, mcpAppsExtension, readMcpAppResource, supportsMcpApps, withRevision } from './mcp-apps.ts';
 import { mcpSkillsExtension, readSkillResource, skillCatalogue, skillEntry, skillResourceList } from './mcp-skills.ts';
@@ -572,7 +573,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
             const choice = await choose();
             const { project, target, team, agent } = choice;
             const message = `${demoSays(demo)}Start "${title}" in ${target.repository} with Team ${team.id}${agent ? ` and ${agent.name}` : ''}${project ? `, for the project ${project.name}` : ''}? Ploeg queues it and the Team's agents work on it.${agent ? keptAgents(agent) : ''} ${startSpend(team.id, teamSpendCap(team.spendCap), project?.budgetUsd ?? null, demo)}${startExtras(project)} Brief: ${clip(brief, 1000)}`;
-            return { message, perform: (confirmation, nonce) => admit(choice, demo, { requestId: `unfold-mcp-${nonce}` }, confirmation) };
+            return { message, perform: (confirmation, nonce) => admit(choice, demo, { requestId: startRequestId(title, createHash('sha256').update(nonce).digest('hex')) }, confirmation) };
           }, instead);
           if (started instanceof InputRequired || started.done !== true) return started;
           if (!call.modern || !await followsTasks(call)) return checkedLater(started);

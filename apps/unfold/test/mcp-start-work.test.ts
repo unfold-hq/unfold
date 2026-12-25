@@ -113,7 +113,9 @@ test('unfold_start_work states the exact start, starts it once the person agrees
   assert.deepEqual([done.structuredContent.link, done.structuredContent.result], [`${base}/#work/109`, { workItemId: '109', state: 'queued', team: 'delivery', repository: 'example/order-service', project: { id: 'cp-00000000000a', name: 'Checkout' } }]);
   const [{ body, confirmation }] = posted;
   assert.deepEqual({ ...body, requestId: undefined }, { requestId: undefined, team: 'delivery', target: 'order-service', title: work.title, brief: work.brief, project: 'cp-00000000000a', projectRevision: 'r1' });
-  assert.equal(confirmation, `${body.requestId.replace('unfold-mcp-', '')}:${createHash('sha256').update(message).digest('hex')}`, 'a retry of the same confirmation is the same request to Ploeg');
+  const [nonce, agreed] = String(confirmation).split(':');
+  assert.equal(agreed, createHash('sha256').update(message).digest('hex'));
+  assert.equal(body.requestId, `round-half-up-${createHash('sha256').update(nonce).digest('hex').slice(0, 8)}`, 'the branch opens with the words of the title, and a retry of the same confirmation is the same request to Ploeg');
   assert.equal(posted.length, 1);
 });
 

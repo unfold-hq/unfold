@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { actionContext, confirmedEarlier, startedWorkItem } from './action-records.ts';
+import { startRequestId } from '../public/core/start-request.js';
 import type { ProjectDesk, SentFiles, StartProject } from './client-projects.ts';
 import type { TeamSpendCap } from './hand-off-spend.ts';
 import { LinkedSessionError } from './linked-sessions.ts';
@@ -100,7 +101,7 @@ export class StartWork {
     if (start.team !== permission.team || !permission.targets.some(target => target.key === start.target)) throw new TaskError(409, 'start_permission_outside', `What you allowed in this project covers Team ${permission.team} in ${permission.targets.map(target => target.repository).join(', ')}, not this start.`);
     const budgetUsd = Math.min(start.budgetUsd ?? permission.budgetUsd, permission.budgetUsd);
     const { requestId: _, ...asked } = { ...start, budgetUsd };
-    const requestId = `unfold-permission-${createHash('sha256').update(JSON.stringify([permission.userId, permission.projectId, this.permissions.today(), asked])).digest('hex').slice(0, 40)}`;
+    const requestId = startRequestId(asked.title, createHash('sha256').update(JSON.stringify([permission.userId, permission.projectId, this.permissions.today(), asked])).digest('hex'));
     if (!this.permissions.reserve(permission, requestId)) throw new TaskError(409, 'start_permission_used_up', `AI clients already started the ${permission.perDay} jobs you allow in this project a day. The count starts again at 00:00 UTC.`);
     confirmedEarlier(permissionConfirmation(permission));
     try { return await this.ploeg.admitWorkItem(user, { ...asked, requestId }); }
