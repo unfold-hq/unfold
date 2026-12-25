@@ -89,12 +89,13 @@ const guide = page => `https://github.com/unfold-hq/unfold/blob/development/apps
 
 /**
  * How Unfold's own backups stand, in words: `tone` and `title` for the badge and `lines`, each a plain sentence.
- * @param {{ configured: boolean, where?: string, everyHours?: number, keepDays?: number, late?: boolean, last?: { at: string, bytes: number } | null, failed?: { at: string, reason: string } | null, deletesRefused?: boolean }} report
+ * @param {{ configured: boolean, where?: string, everyHours?: number, keepDays?: number, late?: boolean, last?: { at: string, bytes: number } | null, points?: { at: string, bytes: number }[] | null, failed?: { at: string, reason: string } | null, deletesRefused?: boolean }} report
  * @param {number} [now]
  */
 export function backupVerdict(report, now = Date.now()) {
   if (!report.configured) return { tone: 'attention', title: 'Unfold makes no backups', lines: ['If its data volume is lost, so is everything people did in Unfold: accounts, connections, projects, notes and who did what. The agents’ work is safe in Ploeg, your forge and your tracker.', 'Give Unfold a bucket, or make sure your platform copies its volume.'] };
-  const { last, failed } = report;
+  const { failed } = report;
+  const last = report.points?.[0] ?? report.last;
   const every = report.everyHours === 1 ? 'hour' : `${report.everyHours} hours`;
   const lines = [
     last ? `Unfold made the newest one ${relativeWords(last.at, now)}: ${sizeText(last.bytes)}, checked before it left.` : 'The first one is made within minutes after Unfold starts.',

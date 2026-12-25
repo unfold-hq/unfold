@@ -43,6 +43,7 @@ New here? [Get started](get-started/index.md) has one path each for evaluating U
 | Connect your ClickUp Workspace or your GitLab group, and see what each integration does and how it connects | [Connect ClickUp](how-to/connect-clickup.md) · [Connect GitLab](how-to/connect-gitlab.md) (mostly planned) · [Integrations](reference/integrations.md) |
 | Run Unfold and Ploeg on your own Kubernetes cluster, from an empty cluster to backups and upgrades | [Self-host the whole stack in the EU](how-to/self-host-the-whole-stack.md) |
 | Install on a shared cluster with rights on your own namespaces only, and answer the questions of the people who run it | [Install on a cluster other people run](how-to/install-on-a-cluster-other-people-run.md) |
+| Move Unfold and Ploeg to another Kubernetes cluster, or practise that without touching real work | [Move to another cluster](how-to/move-to-another-cluster.md) |
 | Sign people in through Zitadel, and prove them to Ploeg so they can connect a forge or tracker from the screen | [Set up sign-in with Zitadel](how-to/set-up-sign-in-with-zitadel.md) |
 | Run agent pods under Kata or gVisor, and pick between them and Firecracker | [Run agent code in a sandbox runtime](how-to/run-agent-code-in-a-sandbox-runtime.md) · [Sandbox runtimes](reference/sandbox-runtimes.md) |
 | Encrypt node disks, traffic and volumes on a self-hosted cluster | [Protect data at rest and in transit](how-to/protect-data-at-rest-and-in-transit.md) |

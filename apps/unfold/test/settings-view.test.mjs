@@ -73,6 +73,9 @@ test('the backups read in words, from none at all to one that is late', () => {
   assert.deepEqual([backupVerdict({ ...report, failed }, now).tone, backupVerdict({ ...report, failed }, now).lines[2]], ['attention', 'The last try, 20 minutes ago, failed: the bucket answered PUT with HTTP 403 AccessDenied. Unfold tries again every half hour.']);
   assert.deepEqual([backupVerdict({ ...report, failed, late: true }, now).tone, backupVerdict({ ...report, failed, late: true }, now).title], ['danger', 'No recent backup']);
   assert.equal(backupVerdict({ ...report, last: null }, now).title, 'Not made yet');
+  const inTheBucket = [{ at: '2026-12-25T11:59:00Z', bytes: 6_200_000 }, { at: '2026-12-25T09:00:00Z', bytes: 5_100_000 }];
+  assert.match(backupVerdict({ ...report, points: inTheBucket }, now).lines[0], /^Unfold made the newest one 1 minute ago: 6,2 MB/, 'a database that came back from a backup does not know that one, the bucket does');
+  assert.equal(backupVerdict({ ...report, last: null, points: inTheBucket }, now).title, 'Backed up');
   assert.match(backupVerdict({ ...report, deletesRefused: true }, now).lines.at(-1), /lifecycle rule/);
   assert.equal(restoredText({ restored: null, restore: null }), '');
   const restored = { name: 'a', at: '2026-12-25T06:00:00Z', restoredAt: '2026-12-25T11:00:00Z', because: 'asked' };

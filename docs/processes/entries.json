@@ -636,6 +636,7 @@
       {"entries": "send-every-claude-code-session-to-unfold.md", "step": "own-claude.join.report-session"},
       {"entries": "prepare-a-repository.md", "step": "connect.repository.inspect"},
       {"entries": "answer-a-security-review.md", "step": "account.audit.check-audit"},
+      {"entries": "move-to-another-cluster.md", "step": "operate.back-up.restore"},
       {"entries": "protect-data-at-rest-and-in-transit.md", "step": "operate.install.helm-install"},
       {"entries": "review-an-agent-pr.md", "step": "decide.judge.evidence"},
       {"entries": "run-a-pilot-batch.md", "step": "learn.look-back.pilot"},
