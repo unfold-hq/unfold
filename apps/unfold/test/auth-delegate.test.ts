@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { IncomingMessage } from 'node:http';
@@ -31,6 +31,20 @@ test('a delegated credential reaches only the routes the MCP tools call, its act
     assert.equal(auth.scope(request(token, method, url)), undefined);
   }
   assert.equal(auth.scope(request(token, 'GET', '/api/sessions')), 'mcp', 'it is its own channel, never a browser sign-in');
+});
+
+test('every Unfold API call written in the MCP server is within reach of a delegated credential', async t => {
+  const { auth, request } = await setup(t);
+  const { token } = auth.delegate({ id: 'oidc-person', name: 'person@example.com', role: 'operator' }, 60_000);
+  const source = await readFile(new URL('../src/mcp.ts', import.meta.url), 'utf8');
+  const example: Record<string, string> = { 'work-items': '184', questions: 'q53-1', sessions: 'session-1', 'linked-sessions': 'session-1', permissions: '6a0c1f0e-2f0b-4a51-9a53-0d4d8d1f5b11', 'task-sources': 'board', tasks: '1505' };
+  const calls = [...source.matchAll(/[`'](\/api(?:\/(?:[a-z-]+|\$\{(?:[^{}]|\{[^{}]*\})*\}))+)(.{0,4})/g)].map(([, path, after]) => {
+    const segments = path.split(/\/(?![^{]*\})/).map((segment, index, all) => segment.startsWith('${') ? example[all[index - 1]] ?? 'messages' : segment);
+    return { method: /^[`'], u/.test(after) ? 'PUT' : /^[`'], /.test(after) ? 'POST' : 'GET', url: segments.join('/') };
+  });
+  assert.ok(calls.length > 30, `${calls.length} calls found`);
+  const refused = calls.filter(({ method, url }) => !auth.user(request(token, method, url))).map(({ method, url }) => `${method} ${url}`);
+  assert.deepEqual([...new Set(refused)], ['GET /api/bootstrap'], 'only the stdio server reads the role from the API; over HTTPS it is given');
 });
 
 test('a delegated credential acts at the lower of its role and the stored role, and ends at expiry or revocation', async t => {

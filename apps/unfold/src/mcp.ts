@@ -6,8 +6,9 @@ import { createInterface } from 'node:readline';
 import { strictBase64url } from './mcp-auth.ts';
 import { appOnlyTool, cardRevision, cardRevisionDefinition, mcpAppResources, mcpAppToolMeta, mcpAppsExtension, readMcpAppResource, supportsMcpApps, withRevision } from './mcp-apps.ts';
 import { mcpSkillsExtension, readSkillResource, skillCatalogue, skillEntry, skillResourceList } from './mcp-skills.ts';
-import { mcpTasksExtension, openTaskId, sealTaskId, supportsTasks, taskCacheMs, taskPollIntervalMs, type HandOffRef, type McpTasks } from './mcp-tasks.ts';
-import { handOffSpend, teamSpendCap } from './hand-off-spend.ts';
+import { mcpTasksExtension, openStartedId, openTaskId, sealStartedId, sealTaskId, supportsTasks, taskCacheMs, taskPollIntervalMs, type HandOffRef, type McpTasks, type StartedRef } from './mcp-tasks.ts';
+import { listedProjects, startChoice, startExtras } from './mcp-start-work.ts';
+import { handOffSpend, startSpend, teamSpendCap } from './hand-off-spend.ts';
 import type { McpEventsHandler } from './mcp-events.ts';
 import type { McpIcon } from './mcp-icons.ts';
 import { catalogueMessage, errorCatalogue } from './error-catalogue.ts';
@@ -41,8 +42,8 @@ export function confirmationLedger(): Confirmations { return { key: randomBytes(
  * action tools read it from Unfold. `mcpApps` says that a 2025 client declared MCP Apps in an `initialize` this server
  * instance did not see, as stateless HTTP remembers it between requests, and `elicitation` says the same of form
  * elicitation, which the action tools and `unfold_ask` confirm with through `connect`. With `tasks`, a 2026-07-28 client that
- * declares the Tasks extension follows a confirmed `unfold_hand_off` as a task, and so does a 2025-11-25 client that
- * declared core `tasks` in its `initialize` and asks for one; `coreTasks` says that a 2025 client declared core `tasks`
+ * declares the Tasks extension follows a confirmed `unfold_hand_off` or `unfold_start_work` as a task; a 2025-11-25 client
+ * that declared core `tasks` in its `initialize` can ask for one for a hand-off; `coreTasks` says that a 2025 client declared core `tasks`
  * in an `initialize` this server instance did not see. `events` serves MCP Events to a
  * 2026-07-28 client when the person may use them. `skills` serves the plugin's skills through the MCP Skills extension
  * (SEP-2640) while the `mcp.skills` flag is on for the person. `icons` go on `serverInfo` and on every tool.
@@ -56,6 +57,7 @@ type Call = { modern: boolean; capabilities: Json; client?: string; inputRespons
 type Tool = { name: string; title: string; description: string; inputSchema: Json; outputSchema: Json; readOnly?: false; destructive?: true; confirms?: true; run(args: Json, call: Call): Promise<Json | InputRequired | TaskCreated> };
 type WaitingQuestion = { id: string; text: string; typed: boolean; role: string; round: number | null; runId: string; beforeStart?: 'ask' | 'too_big' };
 type Followed = { task: Json; answers: Map<string, { message: string; perform(text: string, confirmation: string, nonce: string): Promise<Json> }>; pickedUp?: { id: string; state: string; demo: boolean } };
+type TaskShape = (status: string, statusMessage: string, updatedAt: unknown, extra?: Json) => Json;
 type Planned = { message: string; perform(confirmation: string, nonce: string): Promise<Json> };
 /** Sends one request from the server to the client and resolves with the client's result. */
 export type McpOutbound = (method: string, params: Json) => Promise<Json>;
@@ -423,6 +425,18 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         return answered(await get(`/api/ploeg/work-items/${id}/asks`, { question, askModel: true }, `${randomBytes(12).toString('base64url')}:${createHash('sha256').update(message).digest('hex')}`));
       },
     },
+    {
+      name: 'unfold_projects', title: 'Projects I can start work in',
+      description: 'The projects a person can start work in with unfold_start_work: each with its ready repositories, its Team, the budget of one attempt and what every agent there gets, plus the Teams and ready repositories the person may use outside a project. It only reads.',
+      inputSchema: object({}),
+      outputSchema: object({ summary: { type: 'string' }, demo: { type: 'boolean' }, projects: { type: 'array', items: object({ id: { type: 'string' }, name: { type: 'string' }, repositories: { type: 'array', items: { type: 'string' } }, team: { type: 'string', description: 'The Team its work goes to; empty when a start must name one' }, budgetUsd: { type: ['number', 'null'], description: 'The most one attempt may spend; null when the Team decides' }, files: { type: 'array', items: { type: 'string' } }, gives: { type: 'string', description: 'The text every agent of the project gets after the brief' } }) }, repositories: { type: 'array', items: { type: 'string' } }, teams: { type: 'array', items: { type: 'object' } } }, ['summary', 'demo', 'projects', 'repositories', 'teams']),
+      async run() {
+        const options = await get('/api/ploeg/start-options');
+        const projects = listedProjects(options);
+        const summary = options.message || `${projects.length} projects to start work in${projects.length ? `: ${projects.map(project => project.name).join(', ')}` : ''}. ${options.targets.length} ready repositories, ${options.teams.length} Teams.`;
+        return { summary, demo: Boolean(options.demo), projects, repositories: options.targets.map((target: Json) => String(target.repository)), teams: options.teams };
+      },
+    },
     ...actionTools(),
   ];
 
@@ -482,6 +496,38 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
           if (!taskId) return handed;
           const at = new Date(ref.handedAt * 1000).toISOString();
           return new TaskCreated({ taskId, status: 'working', statusMessage: `${handed.summary} ${notPickedUp(ref)}`, createdAt: at, lastUpdatedAt: at, ttlMs: null, pollIntervalMs: taskPollIntervalMs });
+        },
+      },
+      {
+        name: 'unfold_start_work', title: 'Start work', readOnly: false, confirms: true,
+        description: 'Start a Work Item from a title and a brief, with no tracker task: Ploeg queues it for a Team, whose agents work on it and open a pull request. Name the project it belongs to, as unfold_projects lists it, so the agents get its goal, brief and files and its budget applies; repository and team are needed only when the project leaves a choice. Asks the person to confirm the exact start and its cost first; nothing starts without that. Use it when the person asks for work Ploeg should do. In a Claude project, the project\'s own conversation starts the work and follows it; a thread asks that conversation for it. For a task that is already in a tracker, use unfold_hand_off.',
+        inputSchema: object({ title: string('What should change, in one line of at most 200 characters'), brief: string('What the agents should do, know and leave alone, and how to tell that it is done; at most 20,000 characters'), project: string('Project id or name, as unfold_projects lists it; leave out for work that belongs to no project'), repository: string('Repository, such as acme/web; leave out when the project has one'), team: string('Ploeg Team id; leave out for the project\'s own Team') }, ['title', 'brief']),
+        outputSchema: actionOutput,
+        async run(args, call) {
+          const words = (key: string, max: number, required = false) => {
+            const text = typeof args[key] === 'string' ? args[key].trim() : '';
+            if ((required && !text) || text.length > max) throw new UnfoldAnswer(400, 'mcp_argument', `${key} must be ${required ? '1 to' : 'at most'} ${max.toLocaleString('en-US')} characters. Nothing was started.`);
+            return text;
+          };
+          const title = words('title', 200, true);
+          const brief = words('brief', 20_000, true);
+          const request = { project: words('project', 128), repository: words('repository', 256), team: words('team', 128) };
+          const page = `${base}/#projects`;
+          const started = await confirmThen('unfold_start_work', page, ['unfold_start_work', title, brief, request.project, request.repository, request.team], call, async demo => {
+            const choice = startChoice(await get('/api/ploeg/start-options'), request);
+            if (typeof choice === 'string') throw new UnfoldAnswer(409, 'mcp_start_refused', `${choice} Nothing was started.`);
+            const { project, target, team } = choice;
+            const message = `${demoSays(demo)}Start "${title}" in ${target.repository} with Team ${team.id}${project ? `, for the project ${project.name}` : ''}? Ploeg queues it and the Team's agents work on it. ${startSpend(team.id, teamSpendCap(team.spendCap), project?.budgetUsd ?? null, demo)}${startExtras(project)} Brief: ${clip(brief, 1000)}`;
+            return { message, async perform(confirmation, nonce) {
+              const { workItem, projectFiles } = await get('/api/ploeg/work-items', { requestId: `unfold-mcp-${nonce}`, team: team.id, target: target.key, title, brief, ...(project ? { project: project.id, projectRevision: project.revision } : {}) }, confirmation);
+              const failed = ((projectFiles?.failed ?? []) as Json[]).map(file => ` ${clip(file.name, 200)} did not go along: ${clip(file.message, 200)}`).join('');
+              return settle(String(workItem.id), demo, `Started Work Item ${workItem.id} "${title}" in ${target.repository} with Team ${team.id}; it is ${plain(workItem.state)}.${failed}`, { workItemId: String(workItem.id), state: String(workItem.state ?? ''), team: team.id, repository: target.repository, project: project ? { id: project.id, name: project.name } : null });
+            } };
+          });
+          if (started instanceof InputRequired || started.done !== true || !call.modern || !await followsTasks(call)) return started;
+          const ref: StartedRef = { workItemId: started.result.workItemId, startedAt: Math.floor(clock() / 1000) };
+          const at = new Date(ref.startedAt * 1000).toISOString();
+          return new TaskCreated({ taskId: sealStartedId(options.tasks!.keys(), ref, principal), status: 'working', statusMessage: `${started.summary} Follow it in Unfold: ${started.link}`, createdAt: at, lastUpdatedAt: at, ttlMs: null, pollIntervalMs: taskPollIntervalMs });
         },
       },
       workAction('unfold_approve_work', 'Approve a proposal',
@@ -724,9 +770,17 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     return `Ploeg has not picked it up yet; it becomes a Work Item for Team ${ref.team} when Ploeg next reads the tracker. Follow it in Unfold: ${base}/#tasks`;
   }
 
+  function taskShape(taskId: string, startedAt: number): TaskShape {
+    const createdAt = new Date(startedAt * 1000).toISOString();
+    return (status, statusMessage, updatedAt, extra = {}) => ({ taskId, status, statusMessage, createdAt, lastUpdatedAt: latest(createdAt, updatedAt), ttlMs: null, pollIntervalMs: taskPollIntervalMs, ...extra });
+  }
+
+  function follow(taskId: string, ref: HandOffRef | StartedRef): Promise<Followed> {
+    return 'workItemId' in ref ? followWorkItem(taskShape(taskId, ref.startedAt), { id: ref.workItemId }, team => `started for Team ${team}`, false) : followHandOff(taskId, ref);
+  }
+
   async function followHandOff(taskId: string, ref: HandOffRef): Promise<Followed> {
-    const createdAt = new Date(ref.handedAt * 1000).toISOString();
-    const shape = (status: string, statusMessage: string, updatedAt: unknown, extra: Json = {}) => ({ taskId, status, statusMessage, createdAt, lastUpdatedAt: latest(createdAt, updatedAt), ttlMs: null, pollIntervalMs: taskPollIntervalMs, ...extra });
+    const shape = taskShape(taskId, ref.handedAt);
     const answers: Followed['answers'] = new Map();
     const handed = `Handed task ${ref.source}/${ref.task} to Team ${ref.team}.`;
     const status = await get(`/api/task-sources/${encodeURIComponent(ref.source)}/tasks/${encodeURIComponent(ref.task)}/ploeg`);
@@ -742,10 +796,16 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
       }
       return { task: shape('working', `${handed} ${notPickedUp(ref)}`, null), answers };
     }
+    return followWorkItem(shape, followed, () => `from task ${ref.source}/${ref.task} handed to Team ${ref.team}`, Boolean(status.demo));
+  }
+
+  async function followWorkItem(shape: TaskShape, followed: Json, origin: (team: string) => string, demoSource: boolean): Promise<Followed> {
+    const answers: Followed['answers'] = new Map();
     const id = String(followed.id);
     const detail = await get(`/api/ploeg/work-items/${id}`);
     const item = (detail.item ?? {}) as Json;
-    const demo = Boolean(detail.demo || status.demo);
+    const team = String(item.team ?? followed.team ?? '');
+    const demo = Boolean(detail.demo || demoSource);
     const state = String(item.state ?? followed.state);
     const pickedUp = { id, state, demo };
     const updated = item.updatedAt ?? followed.updatedAt;
@@ -761,8 +821,8 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         : state === 'withdrawn' ? `was withdrawn, so nothing more runs${reason ? `. ${reason.sentence}` : '.'}`
         : `went stale${reason ? `. ${reason.sentence} ${reason.action}` : '. Try it again with unfold_retry_work.'}`;
       const money = demo ? 'This is the illustrative demo: nothing ran and nothing was spent.' : `Spent ${usd(spent)} over ${shifts.length} Shifts.`;
-      const summary = `Work Item ${id}, from task ${ref.source}/${ref.task} handed to Team ${ref.team}, ${what} ${money} In Unfold: ${page}`;
-      const structured = { summary, done: true, demo, link: page, result: { workItemId: id, state, team: ref.team, pullRequestUrl, spentUsd: demo ? null : spent } };
+      const summary = `Work Item ${id}, ${origin(team)}, ${what} ${money} In Unfold: ${page}`;
+      const structured = { summary, done: true, demo, link: page, result: { workItemId: id, state, team, pullRequestUrl, spentUsd: demo ? null : spent } };
       return { task: shape('completed', summary, updated, { result: { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured, isError: failed } }), answers, pickedUp };
     }
     const questions = state === 'needs_human' ? board.waitingQuestions(detail).filter(question => /^[A-Za-z0-9_-]{1,64}$/.test(question.id)).slice(0, 16) : [];
@@ -815,10 +875,11 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
     if (call.modern && !supportsTasks(call.capabilities)) return failure(id, -32021, 'Missing required client capability', { requiredCapabilities: { extensions: { [mcpTasksExtension]: {} } } });
     const taskId = String(params?.taskId ?? '');
     const unknown = () => failure(id, -32602, 'Failed to retrieve task: Task not found');
-    const ref = openTaskId(tasks.keys(), params?.taskId, principal, source => tasks.tenantOf(source));
+    const handedOff = openTaskId(tasks.keys(), params?.taskId, principal, source => tasks.tenantOf(source));
+    const ref = handedOff ?? (call.modern ? openStartedId(tasks.keys(), params?.taskId, principal) : undefined);
     if (!ref) return unknown();
-    if (!call.modern) {
-      try { return await coreTaskMethod(id, method, taskId, ref, call, complete); }
+    if (!call.modern && handedOff) {
+      try { return await coreTaskMethod(id, method, taskId, handedOff, call, complete); }
       catch (error) {
         if (error instanceof UnfoldAnswer && (error.status === 403 || error.status === 404)) return unknown();
         return failure(id, -32603, redact((error as Error).message));
@@ -831,7 +892,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         if (method === 'tasks/get') {
           const hit = tasks.cache.get(cacheKey);
           if (hit && hit.until > clock()) return complete(hit.value);
-          const { task } = await followHandOff(taskId, ref);
+          const { task } = await follow(taskId, ref);
           for (const [key, entry] of tasks.cache) if (entry.until <= clock() || tasks.cache.size >= 1000) tasks.cache.delete(key);
           tasks.cache.set(cacheKey, { until: clock() + taskCacheMs, value: task });
           return complete(task);
@@ -841,7 +902,7 @@ export function createMcpServer(options: McpOptions & McpPromptOptions & McpReso
         for (const [key, response] of Object.entries(responses as Json)) {
           const text = elicitAnswer(response) && response.action === 'accept' && typeof response.content?.answer === 'string' ? response.content.answer.trim() : '';
           if (!text || text.length > 2000) continue;
-          const waiting = (await followHandOff(taskId, ref)).answers.get(key);
+          const waiting = (await follow(taskId, ref)).answers.get(key);
           if (!waiting) continue;
           await mayAct();
           const nonce = randomBytes(12).toString('base64url');

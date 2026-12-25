@@ -52,14 +52,14 @@ export class StartWork {
   }
 
   /**
-   * Admits the Work Item, only from a browser: an editor or an agent has no person confirming what it starts (system
-   * ADR-0037). Work started from a project carries the project's text after what the person wrote, its budget and its
-   * files; `projectRevision` must still be the project the person saw.
+   * Admits the Work Item. The browser's own form is the person's go-ahead; from an editor or an AI client it takes the
+   * confirmation of what it starts (system ADR-0037). Work started from a project carries the project's text after what
+   * the person wrote, its budget and its files; `projectRevision` must still be the project the person saw.
    */
   async start(user: User, input: Record<string, unknown>): Promise<StartedWorkItem> {
     this.refuseViewer(user);
-    const scope = actionContext.getStore()?.scope;
-    if (scope && scope !== 'browser') throw new PloegError(403, 'browser_only', 'Start work from Unfold in your browser.');
+    const { scope = 'browser', confirmation = null } = actionContext.getStore() ?? {};
+    if (scope !== 'browser' && !confirmation) throw new PloegError(403, 'confirmation_required', 'Starting work from an editor or an AI client needs your confirmation of what it starts.');
     const { brief, ...admission } = startInput(input, 'unfold-start');
     const { targets, projects } = await this.options(user);
     if (!targets.some(target => target.key === admission.target)) throw new PloegError(404, 'unknown_target', 'Choose a repository from the list. This one is not ready in Ploeg, or you do not reach it.');
