@@ -5,6 +5,7 @@ import { amountText, money, parseAmount, plural } from './format.js';
 import { workItemState } from './states.js';
 import { badge, budgetInput, button, callout, card, demoNote, disclosure, dl, emptyState, iconButton, section, skeleton, stateBadge, timeAgo } from './ui.js';
 import { linksCard, nextCard } from './project-links.js';
+import { workAudience } from './work-audience.js';
 import { permissionCard } from './start-permission-view.js';
 import { contextAccept, contextSize } from '../ploeg.js';
 import { administrator } from './administrators.js';
@@ -98,13 +99,13 @@ function workLists(work, namesRepository) {
   return `<h3 class="overline">Waits for a person</h3>${rows(waiting)}<h3 class="overline">Newest</h3>${rows(rest)}`;
 }
 
-function workSection({ project, work, waitingShown = false, started, workError }) {
+function workSection({ project, work, waitingShown = false, started, workError, audience = null }) {
   const older = started - work.length;
   const note = workError ? `<p class="meta">${escape(workError)}</p>` : older > 0 && work.length ? `<p class="meta">${escape(plural(older, 'more Work Item belongs', 'more Work Items belong'))} to this project: ${waitingShown ? 'older work that waits for nobody' : 'older work'}, or work of Teams you are not in.</p>` : '';
   const empty = started ? '' : '<p class="meta">Nothing yet.</p>';
   const hidden = started && !work.length && !workError ? '<p class="meta">The work of this project is done by Teams you are not in.</p>' : '';
   const tell = work.length ? button({ label: 'Write an update', icon: 'file', size: 'sm', action: 'project-update' }) : '';
-  return section({ id: 'project-work', title: 'Work', count: started || undefined, actions: tell, body: `${workLists(work, project.targets.length > 1)}${empty}${hidden}${note}` });
+  return section({ id: 'project-work', title: 'Work', count: started || undefined, actions: tell, body: `${workAudience(audience)}${workLists(work, project.targets.length > 1)}${empty}${hidden}${note}` });
 }
 
 function removal(links) {

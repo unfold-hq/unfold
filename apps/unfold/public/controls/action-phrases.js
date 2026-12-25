@@ -5,6 +5,8 @@ const phrases = [
   ['POST', `editor-requests/${id}/${id}`, 'decided on an editor sign-in'],
   ['DELETE', `editor-credentials/${id}`, 'ended an editor sign-in'],
   ['POST', 'ploeg/work-items', 'started work'],
+  ['POST', 'prepared-starts', 'prepared work to start'],
+  ['DELETE', `prepared-starts/${id}`, 'put prepared work away'],
   ['POST', 'client-projects', 'made a project'],
   ['POST', 'client-projects/setup', 'made a project'],
   ['POST', `client-projects/${id}/repositories`, 'added a repository to a project'],

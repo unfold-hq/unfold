@@ -45,6 +45,7 @@ function desk(settings: Partial<ClientProject> = {}, startable: Partial<StartPro
     projects: { startable: () => [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', targets: ['order-service'], budgetUsd: stored.budgetUsd ?? null, files: [], revision: 'r1', ...startable }], started: async () => ({ stored: [], failed: [] }) },
     registered: async () => [],
     permissions,
+    prepared: { started: () => undefined },
   });
   const projects = { held: () => stored, editableProject: () => stored };
   const service = new StartPermissionDesk({ permissions, projects, options: user => start.options(user), clock });

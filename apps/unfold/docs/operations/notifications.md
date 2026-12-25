@@ -18,7 +18,7 @@ The page shows the four moments that ask something of a person already ticked fo
 
 | Trigger | When | Who is told |
 | --- | --- | --- |
-| A Work Item needs you | Ploeg records `work_item.needs_human` or `work_item.stale` | Everyone who can read the Team and reaches the Work Item's owner |
+| A Work Item needs you; **An agent has an answer for you** when it changed nothing and wrote why, such as on a task that asks a question | Ploeg records `work_item.needs_human` or `work_item.stale` | Everyone who can read the Team and reaches the Work Item's owner |
 | The same choice, for whoever corrected a running agent: the words did not arrive | A [correction](live.md#correcting-a-running-agent) ended without a fresh agent going on with it | The person who typed it, once. The moment Ploeg parks the work in between calls nobody |
 | A question or tool permission waits for you | `work_item.needs_human` after the Shift closed `question_for_person`, or with a question Ploeg asks before the first Run (its reason starts with `premise check:`); or a tool-permission request waits in a person's own agent session | Readers of the Work Item; the session's owner only |
 | A running agent goes off course | Unfold's own look at a running Run finds something a person should correct ([off-course alerts](live.md#off-course-alerts)): one notice per Run, and one more when it crosses a tripwire | Readers of the Work Item |
@@ -62,6 +62,10 @@ Ploeg finds out that a forge or tracker connection lost its access when it uses 
 
 These notices need Unfold itself. When Unfold or its machine is down, nothing in it can tell you: point an uptime check outside the cluster at `/readyz` of its public address, which needs no sign-in, and turn on [Ploeg's alerts](../../../ploeg/docs/ops/alerts.md) if you run Prometheus.
 
+## Work an AI client prepared
+
+An AI client that cannot show a confirmation leaves work for its person to start ([Prepared starts](../contracts/api.md#prepared-starts)). The conversation gives them the link at once, so Unfold tells them only when that did not work out: one notice, ten minutes after the start was prepared, while it still waits. It goes to the person whose client asked, on the channels they chose, under **Notify me about work I started or handed off**. It names the app, the title and the project and opens `#start/<id>` with **Start work** ready to press. A start that was started or put away before the notice left is not sent.
+
 ## Work a person handed off
 
 This follows hand-offs Unfold records, and work a person started in Unfold or let an AI client start for them, including the guide (`AGENTS.md`) they let an agent write for a repository. A task assigned to an agent in the tracker itself is not one of them, so its notices come from the moments a person ticked under **Tell me when**.
@@ -75,6 +79,17 @@ Unfold finds who handed a Work Item off in the Action Records ([system ADR-0037]
 * **When their project is ready.** Once the guide they asked for is merged (`work_item.done`), they hear "Agents can start in your project", its name and what is left to do: start taking tasks from the Lists that wait, or give the project its first work. It names the project and its Lists, links to the project, comes once, does not wake the screen, and is dropped when the project no longer waits. The merge itself often happens at the forge, by somebody else, so nobody would otherwise come back for the last step.
 
 The person's own view of what they handed off is the **Handed off by you** card on Now, read from `GET /api/handoffs` ([Follow the work you handed off](../../../../docs/how-to/follow-handed-off-work.md)).
+
+## Who hears that the work of a project waits
+
+A notice goes to whoever ticked its moment, so work can wait while everybody thinks a colleague hears it. Most of all with tasks from a tracker: nobody started those in Unfold, so nobody hears about them as [work they handed off](#work-a-person-handed-off).
+
+The page of a project therefore says it above its work, to whoever may edit the project, once there is work:
+
+* **Unfold tells you and Sam when work here waits for a person**, or who else does, with the moments that reach nobody: an agent has a question, an agent stops, a pull request is ready for review.
+* **Nobody is told when work here waits**, as a warning with **Set up notifications**.
+
+Somebody counts when their account is on, they may see the work of that Team, they ticked the moment and at least one channel they chose works. When Teams share a project, a moment counts as told only when somebody hears it for each of them. Viewers do not see this, because a viewer can be a client.
 
 ## How delivery behaves
 
@@ -213,6 +228,7 @@ A notice opens the page that holds its decision, the deepest route the workbench
 
 | Notice | Opens |
 | --- | --- |
+| Work an AI client prepared and nobody started for ten minutes | `#start/<id>`, the Start work sheet with what the client wrote, or its Work Item once it started |
 | A Work Item needs you, a question waits, an agent goes off course, a pull request is ready for review, a budget threshold, a Client Sign-off, and the hand-off notices | `#work/<id>`, the Work Item page, whose decision box holds the question with **Answer**, why it needs you with its budget meter, or **Look here first** and the **Before you merge** checklist |
 | A tool permission waits for you | `#linked-session/<id>`, the session page that lists the prompt with **Approve** and **Deny** |
 | Agents stop starting, a spend cap, Ploeg, the gateway or the workspaces | `#status` |
@@ -230,7 +246,7 @@ The link also names the moment, such as `#work/12?notice=question`. Unfold count
 
 ## Personal data
 
-Preferences, the ntfy topic, Web Push subscriptions, the Slack link and Teams workflows are a person's personal data, and **Turn everything off** deletes them after the person confirms it. The Tenant export carries the preferences and the Slack link (workspace and member id); topics, subscriptions, Slack direct-message targets and Teams workflow URLs are secrets and stay out. The VAPID keys, also the pair Unfold made, the ntfy token, the Slack bot token and the Slack signing secret are deployment secrets and are never exported.
+Preferences, the ntfy topic, Web Push subscriptions, the Slack link and Teams workflows are a person's personal data, and **Turn everything off** deletes them after the person confirms it. Colleagues who may edit a project see the name of whoever hears about its work, not on which channel. The Tenant export carries the preferences and the Slack link (workspace and member id); topics, subscriptions, Slack direct-message targets and Teams workflow URLs are secrets and stay out. The VAPID keys, also the pair Unfold made, the ntfy token, the Slack bot token and the Slack signing secret are deployment secrets and are never exported.
 
 ## Slack
 
