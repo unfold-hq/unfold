@@ -171,7 +171,7 @@ test('a needs_human item leads with the reason chip, sentence and fix from the s
   assert.equal(situation.headline, 'The reviewer still asked for changes when the Team’s fix Rounds ran out.');
   const head: StubElement = view.headCard(value);
   assert.ok(head.withClass('reason-chip').some(chip => chip.textContent === 'Reviewer still wants changes'));
-  assert.match(head.textContent, /Read the findings\. Finish the branch by hand, or sharpen the ticket\./);
+  assert.match(head.textContent, /Read the findings\. Finish the branch by hand, or tell the next attempt what must change, in the ticket or when you press Try again\./);
   assert.match(head.textContent, /assign the task to the Team again in Vikunja/);
   assert.match(head.className, /tone-attention/);
 });

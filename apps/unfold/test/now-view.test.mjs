@@ -139,8 +139,7 @@ test('a review row shows the agent review of its latest Run, never as a human re
 test('money is nl-NL and unknown spend is never zero', () => {
   const html = nowMarkup(view(), options, nowAt);
   assert.match(html, /US\$\u00a01,50<\/span> of <span class="num money">US\$\u00a03,00/, 'a review row shows spend of the Shift budget');
-  assert.match(html, /<span class="meter-value">Not reported<\/span>/, 'a running Run without observed spend says so');
-  assert.match(html, /of US\$\u00a02,50/);
+  assert.match(html, /now-run-cap">Cost known when it ends · at most US\$\s2,50</, 'a running Run without observed spend says so');
   assert.doesNotMatch(html, /\$0\.00|\$1\.50/);
   const data = nowData();
   data.waiting[0].latestShift = null;
