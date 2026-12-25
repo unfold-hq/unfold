@@ -67,7 +67,7 @@ test('Run 381\'s shape: reading with no change turns Watch, then Off track, by i
   assert.equal(early.health, 'on_track');
   const watch = health(reading(item, writer, 21), 21);
   assert.deepEqual([watch.health, watch.deciding], ['watch', 'first_change']);
-  assert.equal(watch.reason, 'No file changed after 21 min; Feature work usually changes one by 20 min (default)');
+  assert.equal(watch.reason, 'No file changed after 21 min; Feature work usually changes one by 20 min');
   const off = health(reading(item, writer, 41), 41);
   assert.deepEqual([off.health, off.deciding], ['off_track', 'first_change']);
   const research = health(reading({ title: 'research: compare harnesses' }, writer, 41), 41);
@@ -75,7 +75,7 @@ test('Run 381\'s shape: reading with no change turns Watch, then Off track, by i
   assert.equal(research.health, 'on_track');
   const review = health(reading(item, { writes: false, round: 3, role: 'reviewer' }, 30), 30);
   assert.deepEqual([review.health, review.deciding], ['watch', 'overstay']);
-  assert.equal(review.reason, 'Reading for 30 min without a verdict; Review work usually moves on within 20 min (default)', 'a review is not blamed for changing nothing');
+  assert.equal(review.reason, 'Reading for 30 min without a verdict; Review work usually moves on within 20 min', 'a review is not blamed for changing nothing');
 });
 
 const failed = 'ℹ tests 5\nℹ pass 4\nℹ fail 1';

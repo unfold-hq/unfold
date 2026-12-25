@@ -391,7 +391,7 @@ test('the server tallies every call\'s Activity once, past the tail it keeps, an
   const { service, clock, state } = setup({ entries: calls, flag: false, now: '2026-10-17T09:05:00Z' });
   const first = await service.health(operator, '190', '305');
   assert.deepEqual([first.work?.kind, first.work?.source, first.health, first.deciding], ['tests', 'prefix', 'off_track', 'first_change'], 'thirty minutes of reading is twice the 15 minutes Tests work gets to change a file');
-  assert.match(first.reason, /^No file changed after 30 min; Tests work usually changes one by 15 min \(default\)$/);
+  assert.match(first.reason, /^No file changed after 30 min; Tests work usually changes one by 15 min$/);
   state.entries = [...calls, entry(200, '09:05:30', { kind: 'tool_call', toolCallId: 'e1', toolKind: 'edit', title: 'Edit engine.ts', paths: ['/w/src/engine.ts'], status: 'completed' })];
   clock.now = Date.parse('2026-10-17T09:06:00Z');
   const second = await service.health(operator, '190', '305');
