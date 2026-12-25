@@ -18,6 +18,8 @@ export type OutboxEntry = {
   id: number; userId: string; channel: string; targetId: string; dedupeKey: string; message: NotificationMessage;
   state: OutboxState; attempts: number; nextAt: string; createdAt: string; updatedAt: string; lastError: string;
 };
+/** A notice that was tried and did not arrive, with when and why its last try failed. */
+export type UntoldNotice = { channel: string; userId: string; state: 'pending' | 'dead'; attempts: number; createdAt: string; triedAt: string; reason: string };
 /** One place a channel delivers a person's notices: an ntfy topic, a push subscription. `address` is the channel's own data. */
 export type Target = { id: string; userId: string; channel: string; address: Record<string, unknown>; createdAt: string };
 /**
@@ -135,9 +137,24 @@ export class NotifyStore {
   waiting(targetId: string): OutboxEntry[] {
     return (this.db.prepare("SELECT * FROM notify_outbox WHERE target_id=? AND state='pending' ORDER BY id").all(targetId) as Row[]).map(entry);
   }
+  /** The notices that were tried and did not arrive since the last one on their channel that did, oldest first: of one person, or of everybody. */
+  untold(userId?: string): UntoldNotice[] {
+    const [own, values] = userId === undefined ? ['', []] : [' AND user_id=?', [userId, userId]];
+    return (this.db.prepare(`SELECT channel, user_id, state, attempts, created_at, updated_at, last_error FROM notify_outbox AS notice WHERE state IN ('pending','dead') AND attempts>0${own}
+      AND updated_at>COALESCE((SELECT MAX(updated_at) FROM notify_outbox WHERE channel=notice.channel AND state='delivered'${own}),'') ORDER BY id`).all(...values) as Row[])
+      .map(row => ({ channel: String(row.channel), userId: String(row.user_id), state: row.state as UntoldNotice['state'], attempts: Number(row.attempts), createdAt: String(row.created_at), triedAt: String(row.updated_at), reason: String(row.last_error ?? '') }));
+  }
+  /** The channels whose last tried notice arrived. */
+  arriving(): string[] {
+    return (this.db.prepare("SELECT channel, state, MAX(updated_at) FROM notify_outbox WHERE attempts>0 GROUP BY channel").all() as Row[]).filter(row => row.state === 'delivered').map(row => String(row.channel));
+  }
   /** Makes a person's held notices due now, so a change of their quiet hours counts for what those hours held. */
   recheck(userId: string, at: string): void {
     this.db.prepare("UPDATE jobs SET run_at=?, updated_at=? WHERE kind=? AND state='pending' AND run_at>? AND key IN (SELECT CAST(id AS TEXT) FROM notify_outbox WHERE user_id=? AND state='pending' AND attempts=0)").run(at, at, noticeJob, at, userId);
+  }
+  /** Makes the failed notices for a target that works again due now, instead of after what is left of their wait. */
+  retryNow(targetId: string, at: string): void {
+    this.db.prepare("UPDATE jobs SET run_at=?, updated_at=? WHERE kind=? AND state='pending' AND run_at>? AND key IN (SELECT CAST(id AS TEXT) FROM notify_outbox WHERE target_id=? AND state='pending' AND attempts>0)").run(at, at, noticeJob, at, targetId);
   }
   /** Records an attempt's result; `next` keeps it pending until then. */
   settle(id: number, state: OutboxState, at: string, changes: { attempts?: number; nextAt?: string; lastError?: string } = {}): void {
