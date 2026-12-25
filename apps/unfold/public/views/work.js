@@ -29,6 +29,7 @@ import { correctDialogMarkup, correctionProblem } from '../core/correction.js';
 import { takeControlDialogMarkup, takeControlOffer } from '../core/take-over.js';
 import { answerAlerts } from '../core/off-course.js';
 import { tracksRangeEvent } from '../core/time-cursor.js';
+import { laterChanges, laterChangesNote } from '../core/look-first.js';
 
 const lanes = ploegLanes.map(lane => lane.id);
 const itemPath = /^work\/([1-9][0-9]{0,19})$/;
@@ -980,6 +981,7 @@ function loadUnreadCourse() {
 }
 
 const filesRetryMs = 60_000;
+const othersMergedMs = 180_000;
 const lookFirstStamp = () => { const { item, runs } = state.ploegDetail; return `${item.state} ${item.updatedAt} ${runs.filter(run => run.state === 'finished').length}`; };
 
 async function loadUnreadLookFirst() {
@@ -987,11 +989,11 @@ async function loadUnreadLookFirst() {
   if (!visible() || !id || String(state.ploegDetail?.item?.id) !== String(id) || !awaitsReviewer(state.ploegDetail)) return;
   const stamp = lookFirstStamp();
   const known = work.lookFirst?.id === id ? work.lookFirst : null;
-  const filesDue = known?.data?.files === null && Date.now() - known.at > filesRetryMs;
-  if (known?.stamp === stamp && !filesDue) return;
+  const due = known !== null && Date.now() - known.at > (known.data?.files === null ? filesRetryMs : othersMergedMs);
+  if (known?.stamp === stamp && !due) return;
   const entry = work.lookFirst = { id, stamp, at: Date.now(), data: known?.data ?? null, error: null };
   try { entry.data = await api(`/api/ploeg/work-items/${encodeURIComponent(id)}/look-first`); }
-  catch (error) { entry.error = { message: error.message, code: error.code || '' }; }
+  catch (error) { if (!entry.data) entry.error = { message: error.message, code: error.code || '' }; }
   if (work.lookFirst === entry && visible()) renderWork();
 }
 
@@ -1453,12 +1455,17 @@ function sendBackDialog(detail) {
   return { entry, markup: extra => sendBackMarkup(entry, { ...options, ...extra }) };
 }
 
-function openSendBack(control) {
+function openSendBack(control, note = '') {
   const detail = currentDetail();
   if (!detail || !canSendBack(detail, { canWrite: canAddContext() }) || work.writeBusy) return;
-  const dialog = openPloegDialog(sendBackDialog(detail).markup());
+  const dialog = openPloegDialog(sendBackDialog(detail).markup({ note }));
   dialog.querySelector('#work-send-back-note')?.focus();
   dialog.addEventListener('close', () => { (control?.isConnected ? control : $('[data-action="work-send-back"]'))?.focus({ preventScroll: true }); }, { once: true });
+}
+
+function openSendBackLater(control) {
+  const changes = laterChanges(work.lookFirst?.id === work.detailId ? work.lookFirst : null);
+  if (changes.length) openSendBack(control, laterChangesNote(changes));
 }
 
 function submitSendBack(data, form) {
@@ -1800,7 +1807,7 @@ export default {
     'work-ask-open': () => openAsk(),
     'work-answer-open': () => openAnswer(),
     'work-resume': control => openResume(control),
-    'work-retry': openRetry, 'work-send-back': openSendBack,
+    'work-retry': openRetry, 'work-send-back': control => openSendBack(control), 'work-send-back-later': openSendBackLater,
     'work-note-open': () => openNote(),
     'work-correct-open': () => openCorrect(),
     'work-take-control': () => openTakeControl(),

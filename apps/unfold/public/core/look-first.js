@@ -1,11 +1,12 @@
 import { escape, safeUrl } from './dom.js';
 import { icon } from './icons.js';
 import { plural } from './format.js';
-import { disclosure, timeAt } from './ui.js';
+import { button, disclosure, timeAt } from './ui.js';
 
 /** The most points shown at once: a reviewer reads three things, not ten. */
 export const shownPoints = 3;
-const grave = new Set(['tripwire', 'tests_removed', 'secrets', 'off_brief', 'judge']);
+const grave = new Set(['empty', 'tripwire', 'tests_removed', 'secrets', 'off_brief', 'judge']);
+const notable = point => point.asked === false || point.kind === 'later_merges';
 
 function where(point) {
   if (!point.runId) return '';
@@ -19,12 +20,31 @@ function fileMarkup({ path, url }) {
   return href ? `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer" data-link-out="pr">${name}${icon('external')}<span class="sr-only"> (opens in the pull request, in a new tab)</span></a>` : name;
 }
 
-function pointMarkup(point) {
+const shownChanges = 3;
+
+function changesMarkup(changes = []) {
+  if (!changes.length) return '';
+  const rest = changes.length - shownChanges;
+  return `<ul class="work-look-changes">${changes.slice(0, shownChanges).map(({ workItemId, title, number }) => `<li><a href="#work/${encodeURIComponent(workItemId)}" data-private>${escape(title)}</a> <span class="meta">pull request #${escape(number)}</span></li>`).join('')}</ul>${rest > 0 ? `<p class="meta">and ${plural(rest, 'more change')}</p>` : ''}`;
+}
+
+/** The later changes the answer names, or an empty list. */
+export const laterChanges = entry => (entry?.data?.points ?? []).find(point => point.kind === 'later_merges')?.changes ?? [];
+
+/** What a person sends back with when other changes went in after the agents finished: it names them, for the agents to read. */
+export function laterChangesNote(changes) {
+  const named = changes.map(({ title, number }) => `“${title.replace(/\s+/g, ' ').trim().slice(0, 120)}” (pull request #${number})`).join(', ');
+  return `${changes.length === 1 ? 'This change' : 'These changes'} went in after you finished: ${named}. Bring this pull request up to date with the branch it goes into, check that everything still works together the way each task asks, and repair what does not fit.`;
+}
+
+const nameThem = (point, id) => point.kind === 'later_merges' ? `<div class="work-decision-actions">${button({ label: `Send back and name ${point.changes.length === 1 ? 'it' : 'them'}`, icon: 'undo', variant: 'secondary', size: 'sm', action: 'work-send-back-later', data: { id } })}</div>` : '';
+
+function pointMarkup(point, sendBackId) {
   const said = [point.asked === false ? 'The task does not mention it.' : '', point.detail].filter(Boolean).join(' ');
   const rest = point.files - point.paths.length;
   const paths = point.paths.length ? `<p class="work-look-paths">${point.paths.map(fileMarkup).join(' ')}${rest > 0 ? ` <span class="meta">and ${plural(rest, 'more file')}</span>` : ''}</p>` : '';
-  const tone = grave.has(point.kind) ? 'danger' : point.asked === false ? 'attention' : 'neutral';
-  return `<li class="work-check" data-tone="${tone}"><span class="work-check-icon" aria-hidden="true">${icon(tone === 'neutral' ? 'eye' : 'alert')}</span><div class="work-check-main"><p class="work-check-title">${escape(point.title)}</p>${said ? `<p class="meta">${escape(said)}</p>` : ''}${paths}${where(point)}</div></li>`;
+  const tone = grave.has(point.kind) ? 'danger' : notable(point) ? 'attention' : 'neutral';
+  return `<li class="work-check" data-tone="${tone}"><span class="work-check-icon" aria-hidden="true">${icon(tone === 'neutral' ? 'eye' : 'alert')}</span><div class="work-check-main"><p class="work-check-title">${escape(point.title)}</p>${said ? `<p class="meta">${escape(said)}</p>` : ''}${changesMarkup(point.changes)}${paths}${where(point)}${sendBackId ? nameThem(point, sendBackId) : ''}</div></li>`;
 }
 
 function readNote({ points, files, truncated }) {
@@ -40,14 +60,15 @@ export const lookFirstFiles = entry => (entry?.data?.points ?? []).flatMap(point
  * Where a reviewer should look before the rest of a change, for the decision box of a Work Item that waits for a review
  * or a merge (Unfold ADR 0082). Empty while it loads.
  * @param {{ data: object|null, error: object|null }|null|undefined} entry What `GET …/look-first` answered.
- * @param {{ id: string }} options `id` is the Work Item's, for the fold's element id.
+ * @param {{ id: string, canSendBack?: boolean }} options `id` is the Work Item's, for the fold's element id, and
+ *   `canSendBack` offers to send the work back with the names of the changes that went in later.
  * @returns {string}
  */
-export function lookFirstPart(entry, { id }) {
+export function lookFirstPart(entry, { id, canSendBack = false }) {
   if (entry?.error) return `<div class="work-decision-part"><p class="meta">Unfold could not work out where to look first. ${escape(entry.error.message)}</p></div>`;
   if (!entry?.data) return '';
   const { points } = entry.data;
-  const list = shown => `<ul class="work-checklist">${shown.map(pointMarkup).join('')}</ul>`;
+  const list = shown => `<ul class="work-checklist">${shown.map(point => pointMarkup(point, canSendBack ? id : '')).join('')}</ul>`;
   const rest = points.slice(shownPoints);
   const more = rest.length ? disclosure({ summary: `${plural(rest.length, 'more thing')} to look at`, id: `work-look-more-${id}`, body: list(rest) }) : '';
   const note = readNote(entry.data);

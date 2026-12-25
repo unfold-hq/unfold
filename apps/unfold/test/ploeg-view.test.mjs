@@ -1,8 +1,8 @@
 import './trackers-support.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSummary, canStop, cellSummary, checkoutDialogMarkup, contextDialogMarkup, contextErrors, contextMarkup, contextReach, contextSize, decisionPlan, detailMarkup, laneBackLabel, linkLabel, mergeOverviews, ploegLanes, ploegReview, reasonGroups, refreshOverview, reviewFacts, roundLadder, runLogsMarkup, runAttempts, runGroups, runOrder, runResult, statusFacts, teamOverview, workItemRef, workMarkup, writerAccount } from '../public/ploeg.js';
-import { accountParts } from '../public/core/writer-account.js';
+import { activePloegLane, appendPage, attemptLabel, cancelDialogMarkup, cancelSummary, canStop, cellSummary, checkoutDialogMarkup, contextDialogMarkup, contextErrors, contextMarkup, contextReach, contextSize, decisionPlan, detailMarkup, laneBackLabel, linkLabel, mergeOverviews, ploegLanes, ploegReview, reasonGroups, refreshOverview, reviewFacts, roundLadder, runLogsMarkup, runAttempts, runGroups, runOrder, runResult, statusFacts, teamOverview, workItemRef, workMarkup } from '../public/ploeg.js';
+import { accountParts, changeLines, writerAccount } from '../public/core/writer-account.js';
 import { detailReason } from '../public/core/reasons.js';
 import { grafanaTeam, runExplorer } from '../public/core/observability.js';
 import { noCourse } from '../public/core/run-course.js';
@@ -749,6 +749,24 @@ test('a writer’s account leads with plain words and folds the developer detail
   const html = detailMarkup(current, model({ detailId: '50', lane: 'awaiting_review' }));
   assert.match(html, /data-side="problem"><h4 class="work-account-label">.*?Problem<\/h4><div data-private class="prose work-account-text"><p>Shoppers could lower an order total\.<\/p><\/div><details class="work-account-dev"><summary>For developers<\/summary><div data-private class="prose work-account-dev-text"><ul><li>The cart API accepted/);
   assert.doesNotMatch(html, /data-side="solution">.*?work-account-dev/, 'an account without the heading has no fold');
+});
+
+test('a row says in one plain line what the writer changed, for the person who has to decide on it', () => {
+  const current = detail();
+  current.runs[1].solution = '**The invoice** shows the VAT per rate, see [the example](https://example.test/a).\n\n- Use `--dry-run` or NEW__YEAR to try it.\n\n### For developers\n- `src/invoice.js` rounds per rate.';
+  assert.equal(changeLines(current).change, 'The invoice shows the VAT per rate, see the example. Use --dry-run or NEW__YEAR to try it.');
+  current.runs[1].solution = 'word '.repeat(100);
+  assert.equal(changeLines(current).change.length, 300);
+  assert.match(changeLines(current).change, /word…$/);
+  current.runs[1].solution = 'The invoice has its lines. Not done: an invoice number, because the task does not say where it comes from.\n\n### For developers\n- src/invoice.js';
+  assert.deepEqual(changeLines(current), { change: 'The invoice has its lines.', notDone: 'an invoice number, because the task does not say where it comes from.' });
+  current.runs[1].solution = 'Not done: all of it.';
+  assert.deepEqual(changeLines(current), { change: '', notDone: 'all of it.' });
+  current.runs[1].solution = '## For developers\n- Only detail.';
+  assert.equal(changeLines(current).change, '', 'text for developers alone is no line for a product owner');
+  current.runs[1].solution = 'The cart refuses a negative amount.';
+  current.shifts = [{ ...current.shifts[0], id: '999' }];
+  assert.equal(changeLines(current).change, '', 'the account of an earlier attempt says nothing about the pull request of this one');
 });
 
 test('the demo’s writer accounts say they are illustrative', () => {

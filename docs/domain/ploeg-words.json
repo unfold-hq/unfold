@@ -202,7 +202,7 @@
         },
         {
           "value": "yielded",
-          "label": "Stopped for a person",
+          "label": "Stopped by a person",
           "short": "Taken over",
           "mcp": "yielded"
         },
