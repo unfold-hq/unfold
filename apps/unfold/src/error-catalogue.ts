@@ -521,6 +521,7 @@ const rows: Record<ErrorArea, readonly Row[]> = {
     ['report_answered_here', [409], 'Someone answered this report in Unfold or started work on it, so it stays there.', 'Answer or close it on the Reports page.'],
     ['report_screenshot_gone', [404], 'The report has no screenshot, or it was deleted.', 'Nothing to do: Unfold deletes screenshots 90 days after a report was filed or closed.'],
     ['report_unknown', [404], 'There is no such report of yours.', 'Open your reports from Report a problem.'],
+    ['report_elsewhere', [409], 'Reports go to another tracker now, and this one stayed in the earlier one.', 'Reply on the issue itself.'],
     ['report_not_filed', [409], 'The report is not filed yet.', 'Add to it once it is filed.'],
     ['report_provider_unsupported', [422], 'Report a problem cannot file into this tracker.', 'An administrator must choose a tracker the message names.'],
     ['report_attachments_unsupported', [422], 'The report tracker takes no file uploads, so the files stay out of the issue.', 'Nothing to do: the issue names the files that were not attached.'],

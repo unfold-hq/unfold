@@ -414,6 +414,17 @@ function trackerLogin(source: TaskSourceConfig): Promise<string> {
   return login;
 }
 
+/** Whether the tracker reports go to now holds a filed issue. After the target changed, the same number can name an issue that has nothing to do with the report. */
+export async function trackerHolds(source: TaskSourceConfig, project: string, issue: FiledIssue): Promise<boolean> {
+  const target = reportProject(source, project);
+  try {
+    return await filing(source).holds(source, target, issue, call(source));
+  } catch (error) {
+    if (error instanceof TaskError && error.code === 'report_target_missing') return false;
+    throw error;
+  }
+}
+
 /** Reads what the tracker says about a filed issue or task now: open or closed, labels, whether someone is assigned, the latest comments as plain text, and, where the tracker's adapter follows them, the fix and the release that shipped it. */
 export async function readIssueState(source: TaskSourceConfig, project: string, issue: FiledIssue, version: string): Promise<IssueState> {
   const target = reportProject(source, project);

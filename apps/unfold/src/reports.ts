@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { AppConfig, ReportTarget, User } from './types.ts';
 import type { TaskSourceConfig } from './tasks.ts';
-import type { Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
+import type { FollowedIssue, Store, StoredReport, StoredReportFile, StoredReportIssue } from './store.ts';
 import { ReportDesk, deskProgress, keptInUnfold, markedOn, pointedOut, reportWork, type DeskAnswer, type DeskCounts, type DeskReport, type ReportWorkReader } from './report-desk.ts';
 import type { PloegContextItem } from './ploeg.ts';
 import { ReportError } from './report-error.ts';
@@ -11,7 +11,7 @@ import { JobQueue } from './jobs/queue.ts';
 import { JobWorker, type JobOutcome } from './jobs/worker.ts';
 import { appCredentialFields, taskProvider } from './task-providers/index.ts';
 import { hasCredential } from './task-providers/shared.ts';
-import { apiRoot, attachToIssue, canAttachToIssue, canReopenIssue, canUpdateIssueBody, commentOnIssue, createIssue, describeIssueTarget, filesIssues, issueBodyFormat, issueProviderLabels, issueProviderNames, readIssueState, reopenIssue, reportTargetProject, sourceApp, TaskError, updateIssueBody, type IssueComment, type IssueFile, type IssueState } from './tasks.ts';
+import { apiRoot, attachToIssue, canAttachToIssue, canReopenIssue, canUpdateIssueBody, commentOnIssue, createIssue, describeIssueTarget, filesIssues, issueBodyFormat, issueProviderLabels, issueProviderNames, readIssueState, reopenIssue, reportTargetProject, sourceApp, TaskError, trackerHolds, updateIssueBody, type IssueComment, type IssueFile } from './tasks.ts';
 
 export { ReportError } from './report-error.ts';
 
@@ -32,6 +32,7 @@ export const maxReportsPerHour = 10;
 export const maxRepliesPerHour = 20;
 const followCheckMs = 10 * 60_000;
 const followGapMs = 10 * 60_000;
+const elsewhereGapMs = 24 * 3_600_000;
 const followOnReadGapMs = 2 * 60_000;
 const followWindowMs = 180 * 24 * 3_600_000;
 const followAfterCloseMs = 14 * 24 * 3_600_000;
@@ -67,6 +68,8 @@ export type ReportSummary = {
   here: boolean;
   /** Whether someone closed it, whether the person can open the issue again with a reply, and the Work Item it became. */
   closed: boolean; reopens: boolean; work?: DeskReport['work'];
+  /** Whether the issue stayed in the tracker reports went to before, so Unfold neither reads it nor writes on it. */
+  elsewhere: boolean;
 };
 /** One report in full, for the person who reported it, an administrator, and the AI client either of them hands it to. `screenshot` is the marked-up PNG in base64, or null when none was attached or it was deleted after 90 days. */
 export type ReportDetail = {
@@ -347,7 +350,7 @@ function releaseName(tag: string): string {
  * `changedAt` is the team's latest act, which decides whether the reporter has something new to see. A report no tracker
  * holds goes through {@link deskProgress} instead.
  */
-export function reportProgress(report: StoredReport, state?: IssueState): ReportProgress {
+export function reportProgress(report: StoredReport, state?: FollowedIssue): ReportProgress {
   if (report.status === 'pending') return { stage: 'filing', words: 'Filing' };
   if (report.status === 'retrying') return { stage: 'waiting', words: 'Waiting for the tracker' };
   if (!state) return { stage: 'got-it', words: 'Got it' };
@@ -361,6 +364,7 @@ export function reportProgress(report: StoredReport, state?: IssueState): Report
     if (notPlannedLabel.test(labels)) return progress('not-planned', 'Closed: not planned');
     return progress('closed', 'Closed');
   }
+  if (state.elsewhere) return progress('got-it', 'In the earlier tracker');
   if (needsInfoLabel.test(labels)) return progress('needs-info', 'Needs more info');
   if (state.fix?.merged) return progress('fix-merged', 'Fix merged');
   if (state.fix) return progress('fix-coming', 'Fix in progress');
@@ -418,6 +422,7 @@ export class ReportService {
   private stopped = false;
   private recent = new Map<string, number[]>();
   private replies = new Map<string, number[]>();
+  private readonly heldIssues = new Set<string>();
   private following: Promise<void> | undefined;
   private followTimer: ReturnType<typeof setInterval> | undefined;
   private readonly desk: ReportDesk;
@@ -503,7 +508,8 @@ export class ReportService {
       comments: comments.slice(-3),
       ...(route ? { route } : {}), screenshot: this.store.hasReportFile(report.id, 'screenshot.png'),
       here: Boolean(kept), closed: kept ? Boolean(kept.desk.outcome) : state?.open === false,
-      reopens: !kept && state?.open === false && endedStages.has(progress.stage) && Boolean(source && canReopenIssue(source)), ...(work ? { work: reportWork(work) } : {}),
+      elsewhere: !kept && Boolean(state?.elsewhere),
+      reopens: !kept && state?.open === false && !state.elsewhere && endedStages.has(progress.stage) && Boolean(source && canReopenIssue(source)), ...(work ? { work: reportWork(work) } : {}),
     };
   }
 
@@ -622,7 +628,7 @@ export class ReportService {
     for (const report of this.store.filedReports(since, 500)) {
       if (report.issue?.joined || !report.url) continue;
       const state = this.store.reportFollow(report.id)?.state;
-      if (state && !state.open) continue;
+      if (state && (!state.open || state.elsewhere)) continue;
       const context = report.body.context as ReportContext;
       const score = likeness(wanted, terms(`${report.title} ${String(report.body.happened ?? '')}`)) + (route && context.route === route.split('?')[0] ? 0.15 : 0);
       if (score < 0.3) continue;
@@ -652,6 +658,10 @@ export class ReportService {
     const value = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').trim() : '';
     if (!value) throw new ReportError(422, 'report_field_missing', 'Say what you want to add.');
     if (value.length > 4000) throw new ReportError(422, 'report_field_too_long', 'A reply is at most 4000 characters.');
+    if (!await this.held(report, source)) {
+      this.leave(report);
+      throw new ReportError(409, 'report_elsewhere', `Reports go to ${this.publicTarget()} now, and this one stayed in the earlier tracker. Reply there: ${report.issue.url}`);
+    }
     this.countReply(user);
     const body = issueBodyFormat(source) === 'markdown'
       ? `**${markdownText(user.name)}** adds, from Unfold:\n\n${markdownText(value)}\n`
@@ -698,11 +708,28 @@ export class ReportService {
     if (!report.issue) return;
     const checkedAt = this.now().toISOString();
     try {
-      this.store.saveReportFollow(report.id, await readIssueState(source, this.config.reports!.project, report.issue, this.version), checkedAt);
+      if (!await this.held(report, source)) return this.leave(report);
+      this.store.saveReportFollow(report.id, { ...await readIssueState(source, this.config.reports!.project, report.issue, this.version), own: true }, checkedAt);
     } catch (error) {
       this.store.saveReportFollow(report.id, undefined, checkedAt);
       console.error(JSON.stringify({ level: 'warn', event: 'report.follow_failed', report: report.id, message: String((error as Error)?.message ?? error).slice(0, 200) }));
     }
+  }
+
+  /** Whether the tracker reports go to now holds this report's issue, asked once per report while Unfold runs, because the target only changes with a restart. */
+  private async held(report: StoredReport, source: TaskSourceConfig): Promise<boolean> {
+    const { issue } = report;
+    if (!issue) return false;
+    if (this.heldIssues.has(issue.url)) return true;
+    const held = await trackerHolds(source, this.config.reports!.project, issue);
+    if (held) this.heldIssues.add(issue.url);
+    return held;
+  }
+
+  /** Keeps what was last known of a report whose issue stayed in an earlier tracker, unless that answer may have been about another issue. */
+  private leave(report: StoredReport): void {
+    const known = this.store.reportFollow(report.id)?.state;
+    this.store.saveReportFollow(report.id, { ...(known?.own ? known : { open: true, labels: [], assigned: false, comments: [] }), elsewhere: true }, this.now().toISOString());
   }
 
   /** Reads the tracker for up to 20 filed reports not asked about for ten minutes, leaving out issues closed for two weeks. */
@@ -711,7 +738,7 @@ export class ReportService {
       const source = this.source();
       if (!source || this.stopped) return;
       const now = this.now().getTime();
-      const due = this.store.followDue(new Date(now - followWindowMs).toISOString(), new Date(now - followGapMs).toISOString(), new Date(now - followAfterCloseMs).toISOString(), 20);
+      const due = this.store.followDue(new Date(now - followWindowMs).toISOString(), new Date(now - followGapMs).toISOString(), new Date(now - elsewhereGapMs).toISOString(), new Date(now - followAfterCloseMs).toISOString(), 20);
       for (const report of due) {
         if (this.stopped) return;
         await this.follow(report, source);
@@ -774,15 +801,16 @@ export class ReportService {
     const names = files.map(file => file.name);
     const unattached = attaching ? [] : stored.map(file => file.name);
     const baseUrl = this.config.baseUrl;
-    let issue = report.issue;
+    let issue = report.issue && await this.held(report, source) ? report.issue : undefined;
     const repeated = !issue && typeof report.body.duplicateOf === 'string' ? this.store.report(report.body.duplicateOf) : undefined;
-    if (!issue && repeated?.status === 'filed' && repeated.issue && this.store.reportFollow(repeated.id)?.state?.open !== false) {
+    if (!issue && repeated?.status === 'filed' && repeated.issue && this.store.reportFollow(repeated.id)?.state?.open !== false && await this.held(repeated, source)) {
       issue = { id: repeated.issue.id, number: repeated.issue.number, url: repeated.issue.url, attached: [], joined: true };
       this.store.updateReport(report.id, { status: 'retrying', issue, url: issue.url, nextAttemptAt: report.nextAttemptAt ?? null });
     }
     if (!issue) {
       const created = await createIssue(source, project, report.title, issueBodyFormat(source) === 'markdown' ? markdownBody(report, this.version, baseUrl, undefined, names, unattached) : htmlBody(report, this.version, baseUrl, names, unattached));
       issue = { ...created, attached: [] };
+      this.heldIssues.add(issue.url);
       this.store.updateReport(report.id, { status: 'retrying', issue, url: issue.url, nextAttemptAt: report.nextAttemptAt ?? null });
     }
     for (const file of files) {

@@ -8,6 +8,7 @@ import { application, login } from './api-support.ts';
 import { hashPassword } from '../src/auth.ts';
 import { createMcpServer } from '../src/mcp.ts';
 import { sanitizeBuffer } from '../src/reports.ts';
+import { trackerHolds } from '../src/tasks.ts';
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
 
@@ -237,7 +238,7 @@ test('something missing is filed under its own heading without a second expectat
   const list = async (as: string) => (await (await fetch(`${app.url}/api/reports`, { headers: { cookie: as, 'x-unfold-request': '1' } })).json()).reports;
   const mine = await list(cookie);
   assert.deepEqual(mine.map((entry: { title: string; status: string }) => [entry.title, entry.status]), [['Second', 'kept'], ['Idea for Runs: filter by repository', 'kept']]);
-  assert.deepEqual(Object.keys(mine[0]).sort(), ['closed', 'comments', 'createdAt', 'here', 'id', 'joined', 'others', 'reopens', 'route', 'screenshot', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
+  assert.deepEqual(Object.keys(mine[0]).sort(), ['closed', 'comments', 'createdAt', 'elsewhere', 'here', 'id', 'joined', 'others', 'reopens', 'route', 'screenshot', 'stage', 'status', 'title', 'unread', 'words'], 'no body, context or error text in the list');
   assert.deepEqual({ stage: mine[0].stage, words: mine[0].words }, { stage: 'kept', words: 'Waits for an answer' });
   assert.deepEqual(await list(viewer.cookie), [], 'another person never sees these');
 });
@@ -540,6 +541,72 @@ test('a report that repeats an open one is suggested while typing and joins that
   const mine = (await reportsOf(app.url, cookie)).reports[0];
   assert.equal(mine.others, 1, 'the first reporter sees that someone else hit it too');
   assert.equal((await post(app.url, cookie, report({ duplicateOf: 'nope' }))).body.error.code, 'report_duplicate_invalid');
+});
+
+test('after reports go somewhere else, an earlier one is neither read from nor written on the issue that has its number there', async t => {
+  let refuses = false;
+  const forgejo = await tracker(filedForgejo(call => {
+    if (refuses && call.path.includes('/assets')) return { status: 503, body: { message: 'storage full' } };
+    if (call.method === 'GET' && call.path === '/api/v1/repos/acme/unfold/issues/252') return { status: 200, body: { id: 9001, number: 252, state: 'open', labels: [], assignees: [] } };
+    if (call.path.startsWith('/api/v1/repos/acme/unfold/issues/252/timeline')) return { status: 200, body: [{ id: 1, type: 'comment', body: 'Salaries of the whole team', user: { login: 'stranger' }, created_at: new Date().toISOString() }] };
+    if (call.path === '/api/v1/repos/acme/unfold/issues/252/comments') return { status: 201, body: { id: 78 } };
+    return undefined;
+  }));
+  t.after(() => forgejo.close());
+  const app = await application('live', config => { config.taskSources = [forgejoSource(forgejo.url)]; config.reports = { source: forgejoSource(forgejo.url), project: 'acme/unfold' }; });
+  t.after(() => app.close());
+  const { cookie } = await login(app.url);
+  const filed = await post(app.url, cookie, report());
+  const earlier = 'https://earlier.test/acme/shop/issues/252';
+  const issue = JSON.stringify({ id: '44', number: '252', url: earlier, attached: [] });
+  app.app.store.db.prepare('UPDATE reports SET url=?, issue=? WHERE id=?').run(earlier, issue, filed.body.id);
+
+  app.app.store.saveReportFollow(filed.body.id, { open: true, labels: [], assigned: true, comments: [{ id: '1', author: 'stranger', text: 'Read before Unfold checked whose issue it was', at: new Date().toISOString(), mine: false }] }, '2000-01-01T00:00:00.000Z');
+
+  const mine = (await reportsOf(app.url, cookie)).reports[0];
+  assert.deepEqual({ words: mine.words, url: mine.url, elsewhere: mine.elsewhere, comments: mine.comments, unread: mine.unread }, { words: 'In the earlier tracker', url: earlier, elsewhere: true, comments: [], unread: false });
+
+  const reply = await fetch(`${app.url}/api/reports/${filed.body.id}/replies`, { method: 'POST', headers: { cookie, 'x-unfold-request': '1', 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Any news?' }) });
+  assert.deepEqual([reply.status, (await reply.json()).error], [409, { code: 'report_elsewhere', message: `Reports go to Forgejo · acme/unfold now, and this one stayed in the earlier tracker. Reply there: ${earlier}` }]);
+  const similar = await (await fetch(`${app.url}/api/reports/similar?q=${encodeURIComponent('The waiting count is wrong, more rows than listed')}&route=%23now`, { headers: { cookie, 'x-unfold-request': '1' } })).json();
+  assert.deepEqual(similar.reports, [], 'nobody is asked to join a report nobody follows');
+
+  const answered = { open: true, labels: [], assigned: true, comments: [{ id: '1', author: 'team', text: 'We are on it', at: '2026-10-12T08:00:00.000Z', mine: false }], own: true } as const;
+  app.app.store.saveReportFollow(filed.body.id, { ...answered, labels: [], comments: [...answered.comments] }, '2000-01-01T00:00:00.000Z');
+  assert.deepEqual((await reportsOf(app.url, cookie)).reports[0].comments.map((entry: { text: string }) => entry.text), ['We are on it'], 'an answer that was about this issue stays');
+
+  refuses = true;
+  const repeated = await post(app.url, cookie, report({ duplicateOf: filed.body.id }));
+  const created = () => forgejo.calls.filter(call => call.method === 'POST' && call.path.endsWith('/issues')).length;
+  assert.deepEqual([repeated.body.status, created()], ['retrying', 2], 'who still picks it gets an issue of their own');
+
+  refuses = false;
+  app.app.store.db.prepare('UPDATE reports SET url=?, issue=? WHERE id=?').run(earlier, issue, repeated.body.id);
+  app.app.store.db.prepare("UPDATE jobs SET run_at=? WHERE kind='report.file'").run(new Date(Date.now() - 1000).toISOString());
+  await app.app.reports.retryDue();
+  assert.equal(created(), 3);
+  assert.equal(app.app.store.report(repeated.body.id)?.url, 'https://forgejo.test/acme/unfold/issues/252', 'a report half filed in the earlier tracker is filed whole in the new one');
+  assert(!forgejo.calls.some(call => call.path.endsWith('/issues/252/comments')), 'nothing was written on an issue that is not the report’s');
+});
+
+test('each tracker knows its own issues from one that only shares the number', async t => {
+  const server = await tracker(call => /\/(issues|issue)\/(252|OPS-12)(\?|$)/.test(call.path) ? { status: 200, body: { id: 9001, number: 252 } } : { status: 404, body: {} });
+  t.after(() => server.close());
+  const held = (provider: string, project: string, id: string, number: string, url: string) => trackerHolds({ id: 'reports', name: 'Reports', provider, baseUrl: server.url, project, repositoryId: '', executionOwner: 'interactive', token: 'test-token-of-the-tracker' }, project, { id, number, url });
+  const site = new URL(server.url).origin;
+  for (const provider of ['forgejo', 'github']) {
+    assert.equal(await held(provider, 'acme/unfold', '9001', '252', 'https://forge.test/acme/before-the-rename/issues/252'), true, `${provider}: a renamed repository keeps its issues`);
+    assert.equal(await held(provider, 'acme/unfold', '44', '252', 'https://forge.test/acme/shop/issues/252'), false);
+    assert.equal(await held(provider, 'acme/unfold', '7', '7', 'https://forge.test/acme/shop/issues/7'), false, `${provider}: no issue has that number`);
+    assert.equal(await held(provider, 'acme/unfold', '9001', '9001', 'https://vikunja.test/tasks/9001'), false);
+  }
+  assert.equal(await held('vikunja', '3', '387', '387', `${site}/tasks/387`), true);
+  assert.equal(await held('vikunja', '3', '4123', '387', 'https://forge.test/acme/shop/issues/387'), false);
+  assert.equal(await held('clickup', '901', '86abc1x2y', '86abc1x2y', 'https://app.clickup.com/t/86abc1x2y'), true);
+  assert.equal(await held('clickup', '901', '387', '387', `${site}/tasks/387`), false);
+  assert.equal(await held('jira', 'OPS', '9001', 'OPS-12', 'https://acme.atlassian.net/browse/OPS-12'), true);
+  assert.equal(await held('jira', 'OPS', '10001', 'OPS-12', 'https://before.atlassian.net/browse/OPS-12'), false);
+  assert.equal(await held('jira', 'OPS', '9001', '252', 'https://forge.test/acme/shop/issues/252'), false);
 });
 
 test('where a report stands reads the tracker the way a reporter would', async () => {

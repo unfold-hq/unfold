@@ -765,7 +765,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  reports: { type: array, items: { type: object }, description: 'With `route`, the page a report is about, `screenshot`, whether Unfold still holds its marked-up picture, and `reopens`, whether a reply with `reopen` opens its closed issue again. In `comments`, `mine` marks what the person wrote themselves.' }
+                  reports: { type: array, items: { type: object }, description: 'With `route`, the page a report is about, `screenshot`, whether Unfold still holds its marked-up picture, `reopens`, whether a reply with `reopen` opens its closed issue again, and `elsewhere`, whether its issue stayed in the tracker reports went to before, so Unfold neither reads it nor writes on it. In `comments`, `mine` marks what the person wrote themselves.' }
                   updates: { type: integer }
                   desk:
                     type: object
@@ -929,7 +929,7 @@ paths:
       tags: [Workbench]
       operationId: replyToReport
       summary: 'Reply on the person''s own report'
-      description: 'Goes on the issue in the tracker, or to the administrators when no tracker holds the report, which opens a closed one again. 404 for someone else''s or an unknown report, 409 while it is being filed, 429 after 20 replies an hour.'
+      description: 'Goes on the issue in the tracker, or to the administrators when no tracker holds the report, which opens a closed one again. 404 for someone else''s or an unknown report, 409 while it is being filed, 409 `report_elsewhere` when its issue stayed in the tracker reports went to before, 429 after 20 replies an hour.'
       x-unfold-role: viewer
       security:
         - { sessionCookie: [], unfoldRequest: [] }
