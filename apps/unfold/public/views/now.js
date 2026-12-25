@@ -20,6 +20,7 @@ import { segmented } from '../core/ui.js';
 import { fleetBoard, fleetModel } from '../live/fleet.js';
 import { linkedWaitingCard } from '../core/linked-waiting.js';
 import { handedOffCard } from '../core/handed-off.js';
+import { answerAlerts, answeredAlerts, offCourseCard, offCourseRuns } from '../core/off-course.js';
 import { reportsCard } from '../core/report-desk.js';
 import { onReportUpdates } from '../core/report-follow.js';
 import { permissionsChangedEvent } from '../core/linked-permissions.js';
@@ -201,7 +202,7 @@ function loopContent() {
   return loopMarkup(view, { yours: yoursCard(), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
 }
 
-function yoursCard() { return view.data ? `${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${handedOffCard(view.handed)}` : ''; }
+function yoursCard() { return view.data ? `${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${handedOffCard(view.handed)}` : ''; }
 
 function renderNow() {
   if (view.since === undefined) arrive();
@@ -226,6 +227,20 @@ function switchMode(element) {
   renderNow();
   announce(mode === 'fleet' ? 'Showing the fleet' : enabled('now.loop') ? 'Showing the loop' : 'Showing the desk');
   document.querySelector(`[data-action="now-mode"][data-id="${mode}"]`)?.focus({ preventScroll: true });
+}
+
+async function sayFine(element) {
+  const { id, run } = element.dataset;
+  const called = offCourseRuns(view.data, answeredAlerts).find(entry => String(entry.runId) === run);
+  if (!id || !called) return;
+  element.disabled = true;
+  try {
+    await answerAlerts(api, { workItemId: id, runId: run, problems: called.problems.map(entry => entry.problem) });
+    applyNowCounts(view.data);
+    renderNow();
+    announce('Noted: the agent is fine. This alert stays quiet for the rest of its Run.');
+    document.getElementById('page-title')?.focus({ preventScroll: true });
+  } catch (error) { element.disabled = false; notify(error.message, true); }
 }
 
 async function loadSummary(fresh) {
@@ -692,6 +707,7 @@ export default {
     'now-refresh': element => { loadStart(); return manualLoad(element); },
     'now-show-new': showNew,
     'now-caught-up': caughtUp,
+    'now-course-fine': sayFine,
     'now-digest-jump': jumpToDigest,
     'now-mode': switchMode,
     'now-push-accept': acceptOffer,
