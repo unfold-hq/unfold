@@ -22,31 +22,32 @@ export const saveDraft = draft => write(draftKey, draft);
 /** Forgets the project a person was making. */
 export const dropDraft = () => write(draftKey, null);
 
-/** Remembers the project page a person leaves to connect a tool, so that the tool's page can bring them back. */
+/** Remembers the project or Work Item a person leaves to connect a tool or link their account, so that they can be brought back. */
 export const leaveProject = (path, now = Date.now()) => write(returnKey, { path, at: now });
 
-/** The project page to go back to, or an empty string: nobody left one, or they did more than an hour ago. */
+/** The page to go back to, or an empty string: nobody left one, or they did more than an hour ago. */
 export function projectToReturnTo(now = Date.now()) {
   const left = read(returnKey);
-  return left && now - left.at < returnLifetime && /^projects\//.test(left.path) ? left.path : '';
+  return left && now - left.at < returnLifetime && /^(projects|work)\//.test(left.path) ? left.path : '';
 }
 
-/** Forgets the project page to go back to: the person is there. */
+/** Forgets the page to go back to: the person is there. */
 export const returnedToProject = () => write(returnKey, null);
 
-/** Goes back to the project page a person left to connect a tool. Answers whether there was one. */
+/** Goes back to the page a person left to connect a tool or link their account. Answers whether there was one. */
 export function backToProject() {
   const path = projectToReturnTo();
   if (path) globalThis.location.hash = path;
   return Boolean(path);
 }
 
-/** Where the page `title` that connects a tool stands: under the project a person left for it, or nowhere in particular. */
+/** Where the page `title` that connects a tool stands: under the page a person left for it, or nowhere in particular. */
 export function projectBackLink(title) {
   const path = projectToReturnTo();
   if (!path) return {};
-  const project = { label: path === 'projects/new' ? 'New project' : 'Your project', href: `#${path}` };
-  return { back: project, breadcrumbs: [{ label: 'Projects', href: '#projects' }, project, { label: title }] };
+  const work = path.startsWith('work/');
+  const left = { label: work ? 'Your Work Item' : path === 'projects/new' ? 'New project' : 'Your project', href: `#${path}` };
+  return { back: left, breadcrumbs: [work ? { label: 'Work', href: '#work' } : { label: 'Projects', href: '#projects' }, left, { label: title }] };
 }
 
 onForget(() => { dropDraft(); returnedToProject(); });

@@ -86,6 +86,8 @@ const withPaths = (paths: string[]) => ({ paths: paths.slice(0, shownPaths), fil
 
 const sits = (place: Place, path: string) => place.paths.some(pattern => pattern.test(path) || pattern.test(wordsOf(path)));
 const placeOf = (path: string) => places.find(place => sits(place, path));
+/** Whether a path says that its file is about money. */
+export const aboutMoney = (path: string): boolean => sits(places.find(place => place.kind === 'money')!, path);
 
 /**
  * The changes that went in after the agents finished and that touch the same code: the same file, or the same kind of

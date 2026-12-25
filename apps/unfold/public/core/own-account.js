@@ -20,7 +20,7 @@ export function ownAccountProblem(you) {
   return '';
 }
 
-/** Takes a person to where they link their own account: the forge itself where that is possible, else the page that takes a token. Both bring them back to the page of the project they are on. */
+/** Takes a person to where they link their own account: the forge itself where that is possible, else the page that takes a token. Both bring them back to the page they are on. */
 export async function linkOwnAccount({ provider, oauth }) {
   leaveProject(globalThis.location.hash.slice(1));
   if (!oauth) { globalThis.location.hash = 'settings/accounts'; return; }

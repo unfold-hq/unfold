@@ -1,12 +1,13 @@
 import type { AppConfig } from '../types.ts';
 import { RuntimeFailure } from '../failures.ts';
-import type { LinkContext, LinkProviderAdapter, LinkRecord, MaintainerReads } from './registry.ts';
+import type { ChangeReads, LinkContext, LinkProviderAdapter, LinkRecord, MaintainerReads } from './registry.ts';
 import { LinkError } from './shared.ts';
 
 const refreshWindowMs = 5 * 60_000;
 const maintainerLevel = 40;
 const pageSize = 100;
 const maintainedPages = 20;
+const changedPages = 5;
 const readTimeoutMs = 5_000;
 const settings = (config: AppConfig) => config.links?.gitlab;
 const baseUrl = (config: AppConfig) => settings(config)?.baseUrl ?? 'https://gitlab.com';
@@ -100,6 +101,27 @@ const maintainer: MaintainerReads = {
   },
 };
 
+type MergeRequestFile = { new_path?: unknown; old_path?: unknown; diff?: unknown; too_large?: unknown; collapsed?: unknown; deleted_file?: unknown; generated_file?: unknown };
+
+/** Reads what a merge request changes. GitLab leaves the diff of a very large file out and says so. */
+const changes: ChangeReads = {
+  async files(context, record, save, path, number) {
+    const ask = await readerFor(context, record, save);
+    const found: Awaited<ReturnType<ChangeReads['files']>> = { files: [], complete: true };
+    for (let page = 1; page <= changedPages; page += 1) {
+      const answer = await ask(`projects/${encodeURIComponent(path)}/merge_requests/${number}/diffs?per_page=${pageSize}&page=${page}`);
+      if (answer === undefined) return undefined;
+      const files = Array.isArray(answer) ? answer as MergeRequestFile[] : [];
+      found.files.push(...files.filter(file => file?.generated_file !== true).flatMap(file => {
+        const name = file?.deleted_file === true ? file.old_path : file?.new_path;
+        return typeof name === 'string' ? [{ path: name, diff: typeof file.diff === 'string' && file.too_large !== true && file.collapsed !== true ? file.diff : null }] : [];
+      }));
+      if (files.length < pageSize) return found;
+    }
+    return { ...found, complete: false };
+  },
+};
+
 /** GitLab links: OAuth with PKCE when an application is configured, otherwise a pasted personal token. A link also clones private repositories on the GitLab host and refreshes an OAuth token five minutes before it expires. */
 export const gitlabLinks: LinkProviderAdapter = {
   name: 'gitlab',
@@ -175,4 +197,5 @@ export const gitlabLinks: LinkProviderAdapter = {
   },
   tokenPage: config => `${baseUrl(config)}/-/user_settings/personal_access_tokens?${new URLSearchParams({ name: 'Unfold', scopes: (settings(config)?.scopes ?? ['read_api']).join(',') })}`,
   maintainer,
+  changes,
 };

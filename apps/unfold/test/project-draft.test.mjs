@@ -27,7 +27,14 @@ test('connecting a tool brings a person back to the project they left, for an ho
   assert.deepEqual(projectBackLink('Connect GitLab'), {});
 });
 
-test('only a project page is a place to go back to', () => {
+test('a person who links their account from a Work Item comes back to it', () => {
+  leaveProject('work/42?lane=awaiting_review');
+  assert.equal(projectToReturnTo(), 'work/42?lane=awaiting_review');
+  assert.deepEqual(projectBackLink('Linked accounts').breadcrumbs.map(step => step.label), ['Work', 'Your Work Item', 'Linked accounts']);
+  returnedToProject();
+});
+
+test('only a project or a Work Item is a place to go back to', () => {
   leaveProject('https://elsewhere.example/');
   assert.equal(projectToReturnTo(), '');
 });

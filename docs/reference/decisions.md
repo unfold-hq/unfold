@@ -363,6 +363,7 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Unfold | [0081](../../apps/unfold/docs/adrs/0081-a-running-agent-that-goes-off-course-calls-a-person.md) | A running agent that goes off course calls a person | 2026-12-25 | unknown | — |
 | Unfold | [0082](../../apps/unfold/docs/adrs/0082-a-reviewer-is-told-where-to-look-first.md) | A reviewer is told where to look first | 2026-12-25 | unknown | — |
 | Unfold | [0083](../../apps/unfold/docs/adrs/0083-a-person-corrects-a-running-agent-with-one-sentence.md) | A person corrects a running agent with one sentence | 2026-12-25 | unknown | — |
+| Unfold | [0084](../../apps/unfold/docs/adrs/0084-a-reviewer-reads-the-words-and-amounts-that-change-next-to-the-task.md) | A reviewer reads the words and amounts that change next to the task | 2026-12-25 | unknown | — |
 
 ## Other statuses
 

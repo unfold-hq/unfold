@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { AppConfig, RepositoryAccess } from './types.ts';
 import type { Store } from './store.ts';
-import { findLinkProvider, linkAdapters, type LinkContext, type LinkProviderAdapter, type LinkRecord } from './link-providers/index.ts';
+import { findLinkProvider, linkAdapters, type ChangedDiff, type LinkContext, type LinkProviderAdapter, type LinkRecord } from './link-providers/index.ts';
 import { LinkError } from './link-providers/shared.ts';
 
 export { LinkError } from './link-providers/shared.ts';
@@ -84,6 +84,19 @@ export class Links {
     if (!links?.maintainer || !record) return false;
     const path = decodeURIComponent(new URL(repositoryUrl).pathname).replace(/^\/+|\/+$/g, '').replace(/\.git$/, '');
     return links.maintainer.has(this.context(links.name), record, this.saver(links.name, userId), path);
+  }
+
+  /** The link that can show a person what the pull request at `url` changes, or undefined when no provider here can. */
+  changesLink(userId: string, url: string): PublicLink | undefined {
+    const links = this.servingRepository(url);
+    return links?.changes ? this.describe(userId, links.name) : undefined;
+  }
+
+  /** The files that pull request `number` of the repository at `path` changes, as the person's linked account sees them now; undefined when it may not see it or there is no link. */
+  async changes(userId: string, url: string, path: string, number: number): Promise<{ files: ChangedDiff[]; complete: boolean } | undefined> {
+    const links = this.servingRepository(url);
+    const record = links && this.record(links.name, userId);
+    return links?.changes && record ? links.changes.files(this.context(links.name), record, this.saver(links.name, userId), path, number) : undefined;
   }
 
   begin(provider: LinkProvider, userId: string, browserBinding: string): string {
