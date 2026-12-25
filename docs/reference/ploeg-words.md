@@ -45,6 +45,7 @@ MCP: passes Unfold's state through as `state` in unfold_now, unfold_find_work an
 | `done` | Done | none: finished | same |  |
 | `withdrawn` | Withdrawn | Execute (stopped) | same |  |
 | `rejected` | Rejected | none: finished | done | Unfold only: Unfold derives it for a Done proposal a person rejected; Ploeg keeps the state `done`. |
+| `reverted` | Reverted | none: finished | done | Unfold only: Unfold derives it for merged work that a later pull request took out; Ploeg keeps the state `done`. |
 
 ## Run state
 

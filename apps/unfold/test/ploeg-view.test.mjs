@@ -438,6 +438,18 @@ test('a writer that spent its model allowance reads as one plain sentence, with 
   assert.match(box, /Split the ticket or raise the Role’s per-Run allowance, then retry the Work Item\./);
 });
 
+test('merged work that was reverted says so, and how to have it made again', () => {
+  const detail = demoDetail('111');
+  Object.assign(detail.item, { state: 'done', provider: 'vikunja' });
+  detail.events = [{ id: '1001', action: 'pull_request.reverted', at, detail: {} }, { id: '1000', action: 'work_item.done', at, detail: { reason: 'pull request merged' } }];
+  const html = detailMarkup(detail, model({ detailId: '111' }));
+  const box = html.slice(html.indexOf('id="work-decision"'), html.indexOf('id="work-brief"'));
+  assert.match(box, /Reverted/);
+  assert.match(box, /The pull request was merged, and a later pull request took the change out again\./);
+  assert.match(box, /take the task off the Team in Vikunja and assign it again/);
+  assert.doesNotMatch(box, /The pull request was merged\./);
+});
+
 test('plan_exhausted tells no pull request apart from unresolved changes and never quotes Ploeg’s plan-complete sentence', () => {
   const unrouted = demoDetail('108');
   const reason = detailReason(unrouted);

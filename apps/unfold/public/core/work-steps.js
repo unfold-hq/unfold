@@ -3,7 +3,7 @@ import { plural } from './format.js';
 import { blockersOf } from './blockers.js';
 import { budgetWaitOf } from './budget-wait.js';
 import { waitsForForge } from './connection-words.js';
-import { runFailure, outcomeOf, verdict as verdictMeta, workItemState } from './states.js';
+import { displayState, runFailure, outcomeOf, verdict as verdictMeta, workItemState } from './states.js';
 
 const longPause = 60;
 const workingStepsShown = 6;
@@ -114,6 +114,7 @@ function closingSteps(detail, shift, card, stages) {
   if (status.deliver === 'skipped') return [{ id: 'finished', kind: 'finished', label: 'Done', status: 'done', note: 'No change to deliver', startedAt: null, endedAt: moment(item.updatedAt) }];
   const merged = moment(play?.mergedAt) ?? (item.state === 'done' ? moment(item.updatedAt) : null);
   const review = { id: 'review', kind: 'review', label: 'Your review', status: status.review === 'done' ? 'done' : status.review, note: '', startedAt: status.review === 'ahead' ? null : handedOver, endedAt: status.review === 'done' ? merged : null };
+  if (merged !== null && displayState(item, detail.events) === 'reverted') return [review, { id: 'merged', kind: 'merged', label: 'Merged', status: 'done', note: '', startedAt: null, endedAt: merged }, { id: 'reverted', kind: 'reverted', label: 'Reverted', status: 'done', note: 'Taken out again', startedAt: null, endedAt: lastEvent(detail, ['pull_request.reverted']) }];
   if (current === 'deliver') return [review, { id: 'merged', kind: 'merged', label: 'Merged', status: 'done', note: '', startedAt: null, endedAt: merged }];
   if (status.deliver === 'done') return [review, { id: 'merged', kind: 'merged', label: 'Merged', status: 'done', note: deployedTo(card?.release), startedAt: null, endedAt: merged }];
   return [review, ahead('merged', 'Merged')];
