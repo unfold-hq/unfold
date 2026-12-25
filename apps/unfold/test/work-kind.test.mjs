@@ -73,16 +73,26 @@ test('Run 381\'s shape: reading with no change turns Watch, then Off track, by i
   const research = health(reading({ title: 'research: compare harnesses' }, writer, 41), 41);
   assert.equal(research.signals.some(signal => signal.key === 'first_change'), false, 'research is not expected to change files');
   assert.equal(research.health, 'on_track');
-  const review = health(reading(item, { writes: false, round: 3, role: 'reviewer' }, 30), 30);
-  assert.deepEqual([review.health, review.deciding], ['watch', 'overstay']);
-  assert.equal(review.reason, 'Reading for 30 min without a verdict; Review work usually moves on within 20 min', 'a review is not blamed for changing nothing');
+});
+
+test('a review reads until its verdict, so it is slow only after half of its own time limit, or after what the Team set', () => {
+  const reviewer = { writes: false, round: 3, role: 'reviewer' };
+  const item = { title: 'unfold: carry the session failure detail to Ploeg' };
+  assert.equal(health(reading(item, reviewer, 40), 40).health, 'on_track', '40 of 90 minutes');
+  const slow = health(reading(item, reviewer, 50), 50);
+  assert.deepEqual([slow.health, slow.deciding], ['watch', 'overstay']);
+  assert.equal(slow.reason, 'Reading for 50 min without a verdict; Review work usually moves on within 45 min', 'a review is not blamed for changing nothing');
+  const pinned = { ...reading(item, reviewer, 30), expectations: runWork(item, reviewer, tallyCalls([]), { review: { readMinutes: 25 } }).expectations };
+  assert.match(health(pinned, 30).reason, /usually moves on within 25 min \(set for this Team\)/);
+  const limitless = runHealth({ run: { ...running, limits: { idleSeconds: 600, promptStartedAt: at(0) } }, entries: [{ seq: 1, at: at(29.8), kind: 'tool_call', toolCallId: 'x', input: 'ls' }], now: Date.parse(at(30)), work: reading(item, reviewer, 30) });
+  assert.equal(limitless.deciding, 'overstay', 'without a time limit the usual 20 minutes count');
 });
 
 const failed = 'ℹ tests 5\nℹ pass 4\nℹ fail 1';
 const passed = 'ℹ tests 5\nℹ pass 5\nℹ fail 0';
 const steps = (...calls) => tallyCalls(calls.map(([activity, more = {}], index) => ({ activity, at: Date.parse(at(index)), ...more })));
 
-test('a push while the last test run had failed stays on the course until the tests pass or run again after a change', () => {
+test('a push while the last test run had failed is told until the tests pass or run again after a change', () => {
   const signalOf = (tally, minutes = 6) => { const { health: said, level, reason } = health(runWork({ title: 'fix: x' }, writer, tally), minutes).signals.find(signal => signal.key === 'failing_ship') ?? {}; return said ? [said, level, reason] : null; };
   const begin = [['explore'], ['change'], ['verify', { output: failed }]];
   assert.deepEqual(signalOf(steps(...begin, ['ship', { rule: 'git push' }])), ['watch', 50, 'Git push while its last test run had failed']);
@@ -109,17 +119,18 @@ test('a test that failed and was changed until it passed is told, and only when 
   assert.equal(signalAt(14), undefined);
 });
 
-test('a push after an untested change is Watch and fades, a commit counts half, and a review that changes a file is out of role', () => {
+test('a push after an untested change fades, a commit counts half and a review may change a file: remarks for the reviewer, which never make a Run Watch', () => {
   const minute = 60_000;
   const base = Date.parse(at(0));
   const ship = rule => runWork({ title: 'fix: x' }, writer, tallyCalls([{ activity: 'explore', at: base }, { activity: 'change', at: base + minute }, { activity: 'ship', rule, at: base + 2 * minute }]));
-  const order = (rule, minutes) => { const read = health(ship(rule), minutes); const { health: said, level } = read.signals.find(signal => signal.key === 'order'); return [read.deciding, said, level]; };
-  assert.deepEqual(order('git push', 7), ['order', 'watch', 25], 'half way through its ten minutes a push counts half');
-  assert.deepEqual(order('git commit', 7), ['order', 'watch', 13]);
-  assert.deepEqual(order('git push', 12), [null, 'on_track', 0], 'what was shipped ten minutes ago no longer bends the course');
+  const order = (rule, minutes) => { const read = health(ship(rule), minutes); const { health: said, level } = read.signals.find(signal => signal.key === 'order'); return [read.health, read.deciding, said, level]; };
+  assert.deepEqual(order('git push', 7), ['on_track', null, 'watch', 25], 'half way through its ten minutes a push counts half');
+  assert.deepEqual(order('git commit', 7), ['on_track', null, 'watch', 13]);
+  assert.deepEqual(order('git push', 12), ['on_track', null, 'on_track', 0], 'what was shipped ten minutes ago is no news');
   const reviewer = runWork({ title: 'docs: x' }, { writes: false, round: 2, role: 'reviewer' }, tallyCalls([{ activity: 'explore', at: base }, { activity: 'change', at: base + minute }]));
-  assert.deepEqual([health(reviewer, 6).health, health(reviewer, 6).deciding], ['watch', 'out_of_role']);
-  assert.equal(health(reviewer, 6).reason, 'This Review Run changed a file; a review changes none');
+  const read = health(reviewer, 6);
+  assert.deepEqual([read.health, read.deciding], ['on_track', null]);
+  assert.deepEqual(read.signals.filter(signal => signal.key === 'out_of_role').map(({ health: said, reason }) => [said, reason]), [['watch', 'This Review Run changed a file; a review changes none']]);
 });
 
 test('without a transcript or a tally the expectation signals are not listed', () => {

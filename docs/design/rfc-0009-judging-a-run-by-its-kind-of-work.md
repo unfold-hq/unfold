@@ -97,13 +97,15 @@ With Expectations, Run health gains seven signals beside RFC-0007's six, compute
 
 | Signal | Watch when | Off track when |
 | --- | --- | --- |
-| **Overstay** | reading (Orient, Explore, Wait, Other) without a Change, Verify, Ship or Setup for longer than the kind's `readMinutes` | twice that |
+| **Overstay** | reading (Orient, Explore, Wait, Other) without a Change, Verify, Ship or Setup for longer than the kind's `readMinutes`; a Review may read for half of the Run's own time limit when that is longer and its Team pinned nothing, because its verdict is the last thing it says (2026-12-25) | twice that |
 | **First change** | no Change past the Work Kind's p90 | past twice its p90 |
 | **Order** | Ship without a Verify after the last Change; it fades in ten minutes, and a commit alone counts half | never, since 2026-12-25: [on real Runs](../research/2026-12-25-run-course-on-real-runs.md) it called every repository that leaves its tests to CI Off track |
 | **Shipped with failing tests** (2026-12-25) | Ship while the newest Verify printed that tests failed and no Change followed it; a commit alone counts half | never; it stays until the tests pass |
 | **Changed a test that failed** (2026-12-25) | a Verify failed, only test files changed, and the next Verify passed; it counts half and fades in ten minutes | never |
 | **Churn** | more Change-then-Verify cycles than the kind's `cycles` | twice that |
 | **Out of role** | a Change in a Review Run (a write to a ticket's protected area: proposed) | two Changes |
+
+Order, Shipped with failing tests, Changed a test that failed and Out of role are remarks for whoever reviews the change since 2026-12-25 ([Unfold ADR 0080](../../apps/unfold/docs/adrs/0080-the-plane-flies-as-high-as-a-run-is-on-course-and-the-flight-stays.md)): the health read still lists them with the level of this table, but they no longer make a Run Watch or Off track.
 
 For Run 381 at 19:43 that gives: Kind Change (Size S, files named), Activity Explore for about 14 minutes, **First change: Watch**, with the reason "Exploring 14 min, no change yet; small changes on bronze usually start changing by min N". N is whatever step 0 measures.
 

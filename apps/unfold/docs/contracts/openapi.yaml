@@ -7573,6 +7573,7 @@ paths:
                         lanes: { type: array, items: { type: object } }
                         points: { type: array, items: { type: object } }
                         problems: { type: array, items: { type: object } }
+                        remarks: { type: array, items: { type: object } }
                         checks: { type: object }
                         reason: { type: string }
                         judgements: { type: array, items: { type: object } }

@@ -203,6 +203,21 @@ test('tripwire: a medium hit is Watch, a high hit Off track, named with how long
   assert.equal(startup.health, 'off_track', 'a high tripwire in the first five minutes is not hidden by the startup rule');
 });
 
+test('a medium tripwire counts less as it ages and is no news after ten minutes; a high one stays until somebody looked', () => {
+  const busy = ['08:47:00', '08:52:00', '08:55:00'].map((when, index) => call(9 + index, when, `cat file${index}.txt`));
+  const signalAt = (severity, now) => signalOf(runHealth({ run: run(), entries: [plan(1, '08:40:00', ['completed', 'pending']), ...busy], now: at(now), tripwires: [{ id: 'x', severity, label: 'Changed its own instructions', at: at('08:45:00') }] }), 'tripwire');
+  assert.deepEqual(['08:45:00', '08:50:00', '08:55:00'].map(now => { const { health, level } = signalAt('medium', now); return [health, level]; }), [['watch', 50], ['watch', 25], ['on_track', 0]]);
+  assert.equal(signalAt('medium', '08:55:00').reason, 'tripwire 10 min ago: changed its own instructions');
+  assert.deepEqual([signalAt('high', '08:55:00').health, signalAt('high', '08:55:00').level], ['off_track', 100]);
+});
+
+test('a plan whose first step is never ticked off says nothing about the pace', () => {
+  const read = (steps, now) => signalOf(runHealth({ run: run(), entries: [plan(1, '08:40:00', steps), call(2, now, 'npm test')], now: at(now) }), 'pace');
+  const forgotten = read(['in_progress', 'pending', 'pending', 'pending'], '09:30:00');
+  assert.deepEqual([forgotten.judged, forgotten.level, forgotten.reason], [false, 0, 'it has not finished a step of its plan yet']);
+  assert.equal(read(['completed', 'in_progress', 'pending', 'pending', 'pending', 'pending'], '09:30:00').health, 'off_track');
+});
+
 test('running, transcript poll failing: the last health comes back marked stale and is never re-judged', () => {
   const last = runHealth({ run: run(), entries: run305, now: at('09:11:00') });
   const stale = runHealth({ run: run(), entries: [], now: at('09:30:00'), stale: last });

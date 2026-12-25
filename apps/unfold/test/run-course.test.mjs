@@ -130,12 +130,12 @@ test('the transcript tail reads how a test run ended, and which file a change to
   assert.equal(read([...until, ...shell(3, 'c', 'cat notes.txt', '# pass 5\n# fail 0')]).testsFailedAt, at(2.3), 'only a test run says how the tests went');
 });
 
-test('a push with failing tests costs the lane Inside the lines and is still there when the Run ends', () => {
+test('a push with failing tests is a remark for the reviewer: it stays until the Run ends and never lowers the course', () => {
   const entries = inOrder([call(1, 'src/date.js'), { ...call(2, 'npm test', 'execute') }, { at: iso(2.5), kind: 'tool_output', toolCallId: 'c2', text: 'Tests: 1 failed, 4 passed, 5 total' }, call(3, 'git push', 'execute')]);
   const course = runCourse({ item: { title: 'fix: the date' }, run: landed(6), entries, now: at(60) });
-  assert.deepEqual([course.share, course.lanes.map(lane => lane.share)[0]], [50, 50]);
-  const problem = problemOf(course, 'failing_ship');
-  assert.deepEqual([problem.label, problem.open, problem.trend, problem.reason], ['Shipped with failing tests', true, 'open', 'Git push while its last test run had failed']);
+  assert.deepEqual([course.share, course.average, course.lowest, course.lanes.map(lane => lane.share)[0], course.problems, course.checks.judged - course.checks.fine], [100, 100, null, 100, [], 0]);
+  const [problem] = course.remarks;
+  assert.deepEqual([problem.key, problem.label, problem.open, problem.trend, problem.reason], ['failing_ship', 'Shipped with failing tests', true, 'open', 'Git push while its last test run had failed']);
 });
 
 test('the transcript tail keeps the newest entries, the newest plan and each recent call once, whatever the length', () => {

@@ -210,7 +210,7 @@ test('the part says so when nothing stands out, when the files are not known and
 
 test('after a repair the files count as not known until Ploeg has read the pull request again', async () => {
   const run = (id: string, startedAt: string, extra: object = {}) => ({ id, role: 'builder', round: Number(id), writes: true, startedAt, outcome: Number(id) > 1 ? 'pr_updated' : 'pr_opened', ...extra });
-  const read = async (...runs: object[]) => { const { reader } = service([pullRequest({ commitStatus: { state: 'success' } })], async () => ({ runs: [{ runId: '2', problems: [{ key: 'failing_ship', peak: 50, open: true, peakAt: null }] }] }) as unknown as AlertedCourse, runs); const { files, points } = await reader.read(ann, '42'); return [files, kinds(points)]; };
+  const read = async (...runs: object[]) => { const { reader } = service([pullRequest({ commitStatus: { state: 'success' } })], async () => ({ runs: [{ runId: '2', problems: [], remarks: [{ key: 'failing_ship', peak: 50, open: true, peakAt: null }] }] }) as unknown as AlertedCourse, runs); const { files, points } = await reader.read(ann, '42'); return [files, kinds(points)]; };
   const first = run('1', '2026-12-20T07:00:00Z');
   assert.deepEqual(await read(first, run('2', '2026-12-20T10:00:00Z')), [null, ['tests_failed']], 'and what CI said was about the change before');
   assert.deepEqual(await read(first, run('2', '2026-12-20T08:30:00Z')), [2, ['marked']]);
@@ -230,13 +230,13 @@ test('a course that cannot be read costs its remarks, never the answer', async (
 
 test('a problem counts from fifty percent off course, unless a person said it was fine', () => {
   const problem = (key: string, peak: number) => ({ key, peak, peakAt: '2026-12-20T09:00:00Z' });
-  const course = { runs: [{ runId: '7', problems: [problem('off_brief', 100), problem('order', 25), problem('tripwire', 50)], alerts: [{ problem: 'off_brief', verdict: 'fine' }] }] } as unknown as AlertedCourse;
+  const course = { runs: [{ runId: '7', problems: [problem('off_brief', 100), problem('tripwire', 50)], remarks: [problem('order', 25)], alerts: [{ problem: 'off_brief', verdict: 'fine' }] }] } as unknown as AlertedCourse;
   assert.deepEqual(runRemarks({ runs: [{ id: '7', role: 'implementer', round: 1 }] } as unknown as PloegDetail, course), [{ runId: '7', role: 'implementer', round: 1, problem: 'tripwire', at: '2026-12-20T09:00:00Z' }]);
   assert.deepEqual(runRemarks({ runs: [] } as unknown as PloegDetail, null), []);
 });
 
 test('how the last push was tested is about the newest Run that wrote, and a fading problem counts from any reading', () => {
-  const flown = (runId: string, ...problems: [key: string, peak: number, open: boolean][]) => ({ runId, problems: problems.map(([key, peak, open]) => ({ key, peak, open, peakAt: '2026-12-20T09:00:00Z', reason: key })), alerts: [] });
+  const flown = (runId: string, ...remarks: [key: string, peak: number, open: boolean][]) => ({ runId, problems: [], remarks: remarks.map(([key, peak, open]) => ({ key, peak, open, peakAt: '2026-12-20T09:00:00Z', reason: key })), alerts: [] });
   const runs = [{ id: '7', role: 'builder', round: 1, writes: true, startedAt: '2026-12-20T09:00:00Z' }, { id: '8', role: 'reviewer', round: 1, writes: false, startedAt: '2026-12-20T09:30:00Z' }, { id: '9', role: 'builder', round: 2, writes: true, startedAt: '2026-12-20T10:00:00Z' }];
   const told = (...course: unknown[]) => runRemarks({ runs } as unknown as PloegDetail, { runs: course } as unknown as AlertedCourse).map(found => [found.runId, found.problem]);
   assert.deepEqual(told(flown('7', ['failing_ship', 50, true], ['order', 45, false]), flown('9')), [], 'the repair replaced that push');
@@ -249,9 +249,9 @@ test('how the last push was tested is about the newest Run that wrote, and a fad
 
 test('what a person saw and asked to be different is settled once an agent delivered it', () => {
   const problem = (key: string) => ({ key, peak: 100, peakAt: '2026-12-20T09:10:00Z', reason: key });
-  const course = { runs: [{ runId: '7', problems: ['bent_test', 'off_brief', 'judge', 'tripwire', 'out_of_role'].map(problem), alerts: [] }] } as unknown as AlertedCourse;
+  const course = { runs: [{ runId: '7', problems: ['off_brief', 'judge', 'tripwire'].map(problem), remarks: ['bent_test', 'out_of_role'].map(problem), alerts: [] }] } as unknown as AlertedCourse;
   const told = (outcome: string | null, startedAt: string, askedAt: string | null) => runRemarks({ runs: [{ id: '7', role: 'builder', round: 1, writes: true, startedAt: '2026-12-20T09:00:00Z' }, { id: '9', role: 'builder', round: 2, writes: true, startedAt, outcome }] } as unknown as PloegDetail, course, askedAt).map(found => found.problem);
-  const all = ['bent_test', 'off_brief', 'judge', 'tripwire', 'out_of_role'];
+  const all = ['off_brief', 'judge', 'tripwire', 'bent_test', 'out_of_role'];
   assert.deepEqual(told('pr_updated', '2026-12-20T10:00:00Z', '2026-12-20T09:50:00Z'), ['tripwire', 'out_of_role'], 'what an agent should never do stays');
   assert.deepEqual(told('pr_updated', '2026-12-20T10:00:00Z', null), all, 'agents that repair by themselves settle nothing for a person');
   assert.deepEqual(told('stuck', '2026-12-20T10:00:00Z', '2026-12-20T09:50:00Z'), all, 'nothing came back yet');

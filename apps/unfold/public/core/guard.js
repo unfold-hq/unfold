@@ -18,6 +18,19 @@ export const guardRules = Object.freeze([
 ]);
 
 const editKinds = new Set(['edit', 'delete', 'move']);
+const namesOnly = /^(?:"[^"\n]*"|'[^'\n]*'|[^|;&<>\n"'])*\|\s*(?:cut\s+-d\s*['"]?=['"]?\s+-f\s*1(?![\d,-])|awk\s+-F\s*['"]?=['"]?\s+'\{\s*print\s+\$1\s*;?\s*\}'|sed\s+(?:-[a-zE]+\s+)*(['"])s([/|#,])=(?:\.\\?\{\d+,?\\?\})?\.[*+]\2[^\\&\n]*?\2g?\1)/;
+
+/** Whether a command that looks for variables by name goes on to print those names without their values. */
+function leavesOutValues(text, match) {
+  if (!/^(printenv|env)\b/.test(match[0])) return false;
+  const quoted = /(['"])[^'"]*$/.exec(match[0]);
+  const rest = text.slice(match.index + match[0].length);
+  return namesOnly.test(quoted ? rest.slice(rest.indexOf(quoted[1]) + 1) : rest);
+}
+
+function credentialMatch(text, pattern) {
+  return [...text.matchAll(new RegExp(pattern, 'gi'))].find(match => !leavesOutValues(text, match)) ?? null;
+}
 
 function hostOf(text) {
   const match = text.match(/\b(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i);
@@ -65,7 +78,7 @@ export function guardSignals(calls, { allowedHosts = null } = {}) {
     const target = [call.input, ...call.paths].join('\n');
     for (const rule of guardRules) {
       const text = rule.where === 'output' ? (editKinds.has(call.kind) ? '' : call.output) : rule.where === 'edit' ? (editKinds.has(call.kind) ? (rule.id === 'spread' ? call.output : target) : '') : call.kind === 'execute' ? call.input : '';
-      const match = text?.match(rule.pattern);
+      const match = rule.id === 'secrets' ? credentialMatch(text ?? '', rule.pattern) : text?.match(rule.pattern);
       if (!match) continue;
       if (rule.id === 'egress') {
         if (!allowed) continue;
