@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { channelLabel, handedOffCard, handedStanding, orderHanded } from '../public/core/handed-off.js';
+import { channelLabel } from '../public/core/channel-label.js';
+import { handedOffCard, handedStanding, orderHanded } from '../public/core/handed-off.js';
 
 const nowAt = Date.parse('2026-10-30T12:00:00Z');
 const item = (id, state, extra = {}) => ({ id, team: 'bronze', state, title: `Item ${id}`, url: '', createdAt: '2026-10-30T10:00:00Z', updatedAt: '2026-10-30T11:00:00Z', provider: 'vikunja', externalId: `T-${id}`, attempts: 1, infraFailures: 0, target: null, closeReason: null, latestShift: null, spentUsd: null, pullRequestUrl: '', ...extra });
@@ -10,7 +11,7 @@ test('the channel a hand-off came through reads as the app the person used', () 
   assert.equal(channelLabel('browser'), 'the browser');
   assert.equal(channelLabel('browser (Unfold PWA)'), 'the browser');
   assert.equal(channelLabel('mcp:ChatGPT'), 'ChatGPT');
-  assert.equal(channelLabel('mcp:claude-code 2.1.0'), 'claude-code 2.1.0');
+  assert.equal(channelLabel('mcp:claude-code 2.1.0'), 'Claude Code');
   assert.equal(channelLabel('mcp:unnamed client'), 'an MCP client');
   assert.equal(channelLabel('VS Code (GitHub Copilot)'), 'VS Code (GitHub Copilot)');
   assert.equal(channelLabel(''), 'an unnamed app');
@@ -33,7 +34,7 @@ test('what needs the person comes first, then pull requests ready for review, ea
 test('work the person started shows its project and the app it was started from', () => {
   const started = handOff(9, '2026-10-30T10:00:00Z', item('9', 'leased'), { channel: 'mcp:Claude 1.0', origin: { kind: 'started', project: { id: 'cp-00000000000a', name: 'Checkout <b>' } } });
   const card = handedOffCard({ handoffs: [started], demo: false }, { now: nowAt });
-  assert.match(card, /<span>From Claude 1\.0<\/span><span>Checkout &lt;b&gt;<\/span><span>bronze<\/span>/);
+  assert.match(card, /<span>From Claude<\/span><span>Checkout &lt;b&gt;<\/span><span>bronze<\/span>/);
   assert.match(card, /<span class="now-when-label">Started <\/span>/);
   const unread = { ...started, workItem: null, note: 'Ploeg could not be read just now.' };
   assert.match(handedOffCard({ handoffs: [unread], demo: false }, { now: nowAt }), /href="#projects\/cp-00000000000a"[\s\S]*Work you started in Checkout &lt;b&gt;/);

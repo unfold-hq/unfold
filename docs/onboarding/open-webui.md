@@ -67,6 +67,7 @@ If your Unfold role is viewer, every action is refused with "Your Unfold role is
 | 403 "… the token holds none of the groups this workbench admits." | Your groups give you no Unfold role | Ask your admin to add you to an admitted group |
 | "Not done: the confirmation was closed without an answer, so nothing was changed." | The form was closed, the tab was not open, or 120 seconds passed | Ask again with the chat open, or use the link it gives and act in Unfold |
 | "This client cannot ask you to confirm, so nothing was changed." | Open WebUI is too old, or it reaches Unfold through a gateway that drops forms | Update Open WebUI to 0.12.4 or later and connect it directly |
+| "Nothing started yet. … is ready in Unfold and waits for the person" | The same two causes, or a closed form, for `unfold_start_work`: Unfold kept the start instead of refusing it | Open the link and press **Start work** in Unfold |
 | "What … would do changed since you confirmed, so nothing was changed." | The Work Item changed between the form and your answer | Ask again to see what it would do now |
 | The tools stop working after a while | Open WebUI does not refresh a refused token | Turn Unfold off and on again under **+ → Tools** |
 | "App did not initialize" where the card should be | An Unfold release without the card fix | Ask the admin to update Unfold |

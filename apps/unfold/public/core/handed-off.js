@@ -4,23 +4,10 @@ import * as format from './format.js';
 import { workItemState } from './states.js';
 import { asksAPerson, listReason, reasonGlyph } from './reasons.js';
 import { button, count, listRow } from './ui.js';
+import { channelLabel } from './channel-label.js';
 
 const needsYou = new Set(['needs_human', 'stale']);
 const finished = new Set(['done', 'withdrawn']);
-
-/**
- * The app a hand-off came through, as its Action Record names the channel: `browser`, an editor credential's name
- * with the client it names, or `mcp:<client>` for `unfold-mcp` over HTTPS.
- * @param {unknown} channel
- * @returns {string}
- */
-export function channelLabel(channel) {
-  const text = typeof channel === 'string' ? channel.replace(/[^ -~]/g, '').trim() : '';
-  if (!text) return 'an unnamed app';
-  if (text === 'browser' || text.startsWith('browser (')) return 'the browser';
-  if (text.startsWith('mcp:')) return text === 'mcp:unnamed client' ? 'an MCP client' : text.slice(4);
-  return text;
-}
 
 /**
  * Where a handed-off row stands: `needs` (it waits on a person), `review` (its pull request is ready), `running`,

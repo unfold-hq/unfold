@@ -33,7 +33,7 @@ function fakeClient(fields: { teams?: PloegTeam[]; repositories?: PloegConnectio
 const everything = { reachesWorkItem: () => true };
 const noProjects = { startable: () => [], started: async () => ({ stored: [], failed: [] }) };
 const noneRegistered = async () => [];
-const starting = (ploeg: StartPloeg, tenants: ConstructorParameters<typeof StartWork>[0]['tenants'] = everything, registered: ConstructorParameters<typeof StartWork>[0]['registered'] = noneRegistered) => new StartWork({ ploeg, tenants, projects: noProjects, registered, permissions: new StartPermissions(new DatabaseSync(':memory:')) });
+const starting = (ploeg: StartPloeg, tenants: ConstructorParameters<typeof StartWork>[0]['tenants'] = everything, registered: ConstructorParameters<typeof StartWork>[0]['registered'] = noneRegistered) => new StartWork({ ploeg, tenants, projects: noProjects, registered, permissions: new StartPermissions(new DatabaseSync(':memory:')), prepared: { started: () => undefined } });
 const refusal = (code: string, status: number) => (error: unknown) => { assert.equal((error as PloegError).code, code); assert.equal((error as PloegError).status, status); return true; };
 
 test('the options name each Team with its Roles and spend cap, and only ready repositories the person reaches', async () => {
@@ -170,9 +170,18 @@ test('an operator starts work without a ticket: Ploeg admits it as them, a retry
   const changed = await send(op.cookie, { ...written, brief: 'Something else.' });
   assert.deepEqual([changed.status, changed.body.error.code], [409, 'request_conflict']);
 
+  const ready = await request(server.url, '/api/prepared-starts', { method: 'POST', cookie: op.cookie, body: { ...written, title: 'Round half down' } });
+  assert.equal(ready.status, 201, ready.text);
+  const { id: prepared } = ready.body.start;
+  assert.equal((await request(server.url, '/api/prepared-starts', { method: 'POST', cookie: watcher.cookie, body: written })).status, 403);
+  assert.equal((await request(server.url, `/api/prepared-starts/${prepared}`, watcher)).status, 404);
+  assert.equal((await request(server.url, '/api/prepared-starts', op)).body.starts.length, 1);
+  assert.equal((await send(op.cookie, { ...written, prepared })).status, 200);
+  assert.deepEqual([(await request(server.url, '/api/prepared-starts', op)).body.starts, (await request(server.url, `/api/prepared-starts/${prepared}`, op)).body.start.workItemId], [[], '109'], 'what was pressed no longer waits, and its link leads to the Work Item');
+
   const actions = await request(server.url, '/api/actions', op);
   const recorded = actions.body.actions.filter((record: { action: string }) => record.action === 'POST /api/ploeg/work-items');
-  assert.deepEqual(recorded.map((record: { outcome: string; target: object | null }) => [record.outcome, record.target]), [['refused', null], ['done', { kind: 'work-item', id: '109' }], ['done', { kind: 'work-item', id: '109' }], ['refused', null], ['refused', null]], 'a start names the Work Item it made, so its person can follow it');
+  assert.deepEqual(recorded.map((record: { outcome: string; target: object | null }) => [record.outcome, record.target]), [['done', { kind: 'work-item', id: '109' }], ['refused', null], ['done', { kind: 'work-item', id: '109' }], ['done', { kind: 'work-item', id: '109' }], ['refused', null], ['refused', null]], 'a start names the Work Item it made, so its person can follow it');
   assert.equal((await request(server.url, '/api/ploeg/work-items', { method: 'DELETE', cookie: op.cookie, body: {} })).status, 405);
 });
 

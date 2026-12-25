@@ -146,6 +146,15 @@ model {
         }
       }
 
+      keep-ready = step 'Keep it ready for the person' {
+        description 'An AI client that cannot ask the person gets a link to give them. The work also waits on Now, and after ten minutes the person gets one notice. Nothing runs and nothing is spent.'
+        metadata {
+          certainty 'observed'
+          source 'unfold:apps/unfold/src/prepared-starts.ts#prepare'
+          test 'unfold:apps/unfold/test/prepared-starts.test.ts#"a start waits for its own person only, with everything they need to judge it"'
+        }
+      }
+
       press-start = step 'Press Start' {
         description 'In a browser, or from an AI client such as Claude. The client first shows the person what it starts and asks them to confirm, unless they allowed it on the project beforehand.'
         metadata {
@@ -256,6 +265,7 @@ model {
   start.without-ticket.describe -[uses]-> product.unfold
   developer -[does]-> start.without-ticket.allow
   start.without-ticket.allow -[uses]-> product.unfold
+  product.unfold -[does]-> start.without-ticket.keep-ready
   developer -[does]-> start.without-ticket.press-start
   start.without-ticket.press-start -[uses]-> product.unfold
   product.ploeg -[does]-> start.without-ticket.admit
@@ -326,6 +336,9 @@ views {
     }
     developer -> product.unfold 'Let AI clients start by themselves' {
       notes '[[start.without-ticket.allow]]'
+    }
+    product.unfold -> product.unfold 'Keep it ready for the person' {
+      notes '[[start.without-ticket.keep-ready]]'
     }
     developer -> product.unfold 'Press Start' {
       notes '[[start.without-ticket.press-start]]'

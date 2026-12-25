@@ -123,6 +123,7 @@
       {"entries": "GET /api/ploeg/now", "step": "follow.now.needs-you"},
       {"entries": "GET /api/ploeg/start-options", "step": "start.without-ticket.describe"},
       {"entries": "POST /api/ploeg/work-items", "step": "start.without-ticket.press-start"},
+      {"entries": "* /api/prepared-starts*", "step": "start.without-ticket.keep-ready"},
       {"entries": "* /api/ploeg/work-items/{workItemId}/context", "step": "steer.add.file"},
       {"entries": "GET /api/ploeg/work-items/{workItemId}/context/{contextId}/picture", "step": "decide.judge.evidence"},
       {"entries": "POST /api/ploeg/work-items/{workItemId}/notes", "step": "steer.add.note"},
