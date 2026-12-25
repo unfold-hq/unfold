@@ -37,7 +37,10 @@
 {{- $_ := set $picked "ploeg" (dict "enabled" (get $ploeg "enabled") "namesConsumers" (or (not (empty (get (default (dict) (get $ploeg "operator")) "consumers"))) (hasKey (default (dict) (get $ploeg "env")) "PLOEG_OPERATOR_CONSUMERS")) "executorTypes" (fromJsonArray (include "unfold.ploegExecutorTypes" .)) "runtimeClasses" (fromJsonArray (include "unfold.ploegRuntimeClasses" .)) "nodeArchitectures" (fromJsonArray (include "unfold.ploegNodeArchitectures" .)) "monitoring" (dict "serviceMonitor" (default false (get (default (dict) (get $monitoring "serviceMonitor")) "enabled")) "prometheusRule" (default false (get (default (dict) (get $monitoring "prometheusRule")) "enabled")))) -}}
 {{- $_ := set $picked "secrets" (fromJsonArray (include "unfold.preflightSecrets" .)) -}}
 {{- $_ := set $picked "reach" (fromJson (include "unfold.preflightReach" .)) -}}
-{{- if eq .Values.mode "live" -}}{{- $_ := set $picked "standIn" (fromJson (include "unfold.preflightStandIn" .)) -}}{{- end -}}
+{{- if eq .Values.mode "live" -}}
+{{- $_ := set $picked "standIn" (fromJson (include "unfold.preflightStandIn" .)) -}}
+{{- $_ := set $picked "fences" (fromJson (include "unfold.preflightFences" .)) -}}
+{{- end -}}
 {{- $_ := set $picked "missingLiveSettings" (fromJsonArray (include "unfold.missingLiveSettings" .)) -}}
 {{- $_ := set $picked "operatorTokenEnv" (get (default (dict) .Values.config.ploeg) "tokenEnv") -}}
 {{- $_ := set $picked "passwordSignIn" (and .Values.auth.localLogin (not (hasKey (default (dict) .Values.config.auth) "oidc")) (not (has "UNFOLD_ADMIN_PASSWORD" (fromJsonArray (include "unfold.extraEnvNames" .))))) -}}
@@ -192,6 +195,44 @@ executor:
 {{- toJson $models -}}
 {{- end -}}
 
+{{- define "unfold.connectedForges" -}}
+{{- $connections := default (dict) (get (default (dict) (get (default (dict) .Values.ploeg) "config")) "connections") -}}
+{{- $forges := list -}}
+{{- if get $connections "enabled" -}}
+{{- range $name, $instance := default (dict) (get $connections "instances") -}}
+{{- if and (get $instance "url") (has (get $instance "kind") (list "forgejo" "gitlab" "github")) -}}{{- $forges = append $forges (dict "value" (printf "ploeg.config.connections.instances.%s.url" $name) "kind" $instance.kind "url" (trimSuffix "/" $instance.url)) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $forges -}}
+{{- end -}}
+
+{{- define "unfold.preflightFences" -}}
+{{- $v := .Values -}}
+{{- $here := .Release.Namespace -}}
+{{- $connected := list -}}
+{{- $fences := dict "namespace" $here "workspaceNamespace" $v.workspaceNamespace "workspaceEgress" (default (list) $v.workspaceEgress) -}}
+{{- $ploeg := default (dict) $v.ploeg -}}
+{{- if get $ploeg "enabled" -}}
+{{- range fromJsonArray (include "unfold.connectedForges" .) -}}{{- $connected = append $connected .url -}}{{- end -}}
+{{- $policy := default (dict) (get $ploeg "networkPolicy") -}}
+{{- if ne (toString (get $policy "enabled")) "false" -}}
+{{- $executor := default (dict) (get $ploeg "executor") -}}
+{{- $gateway := default (dict) (get $executor "credentialGateway") -}}
+{{- $behindGateway := and (get $executor "enabled") (get $gateway "enabled") -}}
+{{- $workerEgress := ternary (get (default (dict) (get $gateway "mcp")) "egress") (get (default (dict) (get $policy "worker")) "extraEgress") (not (not $behindGateway)) -}}
+{{- $urls := list -}}
+{{- range $kind := list "forgejo" "gitlab" "github" -}}{{- with get (default (dict) (get $executor $kind)) "url" -}}{{- $urls = append $urls . -}}{{- end -}}{{- end -}}
+{{- $storesInKubernetes := eq (toString (get (default (dict) (get $ploeg "secretStore")) "type")) "kubernetes" -}}
+{{- $passed := dict "policy" (pick $policy "privateCidrs" "database" "gateway" "forge" "runtimeForgeUrls" "kubernetesApi" "ploegd") "workerNamespace" (default $here (get $executor "namespace")) "workerEgress" (default (list) $workerEgress) "forgeUrls" $urls "callsKubernetes" (or $storesInKubernetes (not (not $behindGateway))) -}}
+{{- $person := default (dict) (get (default (dict) (get $ploeg "operator")) "personTokens") -}}
+{{- with coalesce (get $person "jwksUrl") (get $person "issuer") -}}{{- $_ := set $passed "personKeysUrl" . -}}{{- end -}}
+{{- $_ := set $fences "ploeg" $passed -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $fences "connectedForgeUrls" $connected -}}
+{{- toJson $fences -}}
+{{- end -}}
+
 {{- define "unfold.preflightReach" -}}
 {{- $v := .Values -}}
 {{- $config := default (dict) $v.config -}}
@@ -224,7 +265,7 @@ executor:
 {{- $forges = append $forges $forge -}}
 {{- end -}}
 {{- end -}}
-{{- $_ := set $reach "forges" $forges -}}
+{{- $_ := set $reach "forges" (concat $forges (fromJsonArray (include "unfold.connectedForges" .))) -}}
 {{- end -}}
 {{- $_ := set $reach "issuers" $issuers -}}
 {{- end -}}
