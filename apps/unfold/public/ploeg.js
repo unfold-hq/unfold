@@ -63,6 +63,7 @@ import { waitsForForge } from './core/connection-words.js';
 import { prioritySource, priorityWord, urgentChip, urgentFirst } from './core/urgency.js';
 import { administrator } from './core/administrators.js';
 import { changeRequest } from './core/change-request.js';
+import { retryTogetherButton } from './core/retry-together.js';
 
 /** The Work lanes in the order the lane control shows them: closest to shipping first. */
 export const ploegLanes = Object.freeze([
@@ -512,10 +513,11 @@ export function reasonGroups(items, { demo = false } = {}) {
 
 /**
  * The band that heads a group of Work Items sharing one reason, on Now and Work: a sunken strip with the reason as an
- * overline, a small count and the one fix that clears the group. `id` labels the group.
+ * overline, a small count, the one fix that clears the group and, as `action`, the markup of a button for all of them.
+ * `id` labels the group.
  */
-export function reasonBand(reason, total, id, { fix = true } = {}) {
-  return `<div class="reason-band" data-tone="${reason.tone}" title="${escape(reason.fix)}"><span class="reason-band-icon" aria-hidden="true">${icon(reasonGlyph(reason))}</span><h3 class="reason-band-title" id="${escape(id)}">${escape(reason.chip)}<span class="reason-band-count num"><span class="sr-only">, </span>${escape(total)}<span class="sr-only"> ${total === 1 ? 'Work Item' : 'Work Items'}</span></span></h3>${fix ? `<p class="reason-band-fix" title="${escape(reason.fix)}">${escape(reason.fix)}</p>` : ''}</div>`;
+export function reasonBand(reason, total, id, { fix = true, action = '' } = {}) {
+  return `<div class="reason-band" data-tone="${reason.tone}" title="${escape(reason.fix)}"><span class="reason-band-icon" aria-hidden="true">${icon(reasonGlyph(reason))}</span><h3 class="reason-band-title" id="${escape(id)}">${escape(reason.chip)}<span class="reason-band-count num"><span class="sr-only">, </span>${escape(total)}<span class="sr-only"> ${total === 1 ? 'Work Item' : 'Work Items'}</span></span></h3>${fix ? `<p class="reason-band-fix" title="${escape(reason.fix)}">${escape(reason.fix)}</p>` : ''}${action}</div>`;
 }
 
 function needsMarkup(items, context) {
@@ -523,7 +525,7 @@ function needsMarkup(items, context) {
   const flat = blocks.filter(block => !block.grouped).flatMap(block => block.items);
   const groups = blocks.filter(block => block.grouped);
   const rows = flat.length ? `<li class="work-flat"><ul class="list work-list-rows">${flat.map(item => workRow(item, context)).join('')}</ul></li>` : '';
-  const banded = groups.map((group, index) => { const id = `work-group-${index + 1}`; return `<li class="work-group" role="group" aria-labelledby="${id}">${reasonBand(group.reason, group.items.length, id)}<ul class="list work-list-rows">${group.items.map(item => workRow(item, { ...context, grouped: true })).join('')}</ul></li>`; }).join('');
+  const banded = groups.map((group, index) => { const id = `work-group-${index + 1}`; return `<li class="work-group" role="group" aria-labelledby="${id}">${reasonBand(group.reason, group.items.length, id, { action: context.canRetry ? retryTogetherButton(group.reason, group.items, { id: `${id}-again`, demo: context.demo }) : '' })}<ul class="list work-list-rows">${group.items.map(item => workRow(item, { ...context, grouped: true })).join('')}</ul></li>`; }).join('');
   return `<ul class="work-groups">${rows}${banded}</ul>`;
 }
 
@@ -569,7 +571,7 @@ function listMarkup(model) {
   const data = model.data;
   const lane = model.lane;
   const page = data.lanes?.[lane] || { items: [], partial: false };
-  const context = { lane, team: model.team, allTeams: data.allTeams, selectedId: model.detailId, demo: data.demo, reviewFacts: model.reviewFacts };
+  const context = { lane, team: model.team, allTeams: data.allTeams, selectedId: model.detailId, demo: data.demo, reviewFacts: model.reviewFacts, canRetry: Boolean(model.canWrite) };
   const label = ploegLanes.find(entry => entry.id === lane)?.label || 'Work';
   const heading = `<h2 class="sr-only" id="work-list-title">${escape(label)}${data.allTeams ? ', all teams' : data.selectedTeam ? `, team ${escape(data.selectedTeam)}` : ''}</h2>`;
   const note = refusedNote(lane, model.refused);
@@ -578,7 +580,7 @@ function listMarkup(model) {
     return `<section class="card work-list" aria-labelledby="work-list-title">${heading}${note}${ui.emptyState({ icon: glyph, title, body: `<p>${escape(body)}</p>`, tone })}</section>`;
   }
   const more = page.partial ? `<footer class="work-list-footer"><p class="meta">${data.allTeams ? 'Showing the loaded pages of each Team.' : 'Showing the loaded pages.'} Counts cover the loaded Work Items.</p><button type="button" class="button secondary sm" data-action="ploeg-more"${model.loadingMore ? ' aria-disabled="true" aria-busy="true"' : ''}>${model.loadingMore ? '<span class="spinner" aria-hidden="true"></span>' : icon('chevron-down')}<span class="button-label">Load more</span></button></footer>` : '';
-  const rows = lane === 'needs_human'
+  const rows = ['needs_human', 'stale'].includes(lane)
     ? needsMarkup(page.items, context)
     : `<ul class="list work-list-rows">${page.items.map(item => workRow(item, context)).join('')}</ul>`;
   return `<section class="card flush work-list" aria-labelledby="work-list-title" aria-busy="${model.loading ? 'true' : 'false'}">${heading}${note}${rows}${more}</section>`;

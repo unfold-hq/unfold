@@ -29,6 +29,9 @@ export async function loadPloegTeams() {
 /** Registers what "Try again" and Refresh (`ploeg-reload`) do while the view `id` is on screen. */
 export function onPloegReload(id, reload) { reloaders.set(id, reload); }
 
+/** Reads the Ploeg page on screen again, after something on it changed. */
+export const reloadPloegView = () => reloaders.get(state.view)?.();
+
 /** Whether someone is working in a form control on the page, so a background redraw would close or reset it. */
 export function editing() {
   const active = globalThis.document?.activeElement;
@@ -90,7 +93,7 @@ export function openPloegDialog(markup) {
 export default {
   id: 'ploeg-feeds',
   actions: {
-    'ploeg-reload': () => reloaders.get(state.view)?.(),
+    'ploeg-reload': reloadPloegView,
     'ploeg-dialog-close': () => $('#confirm-dialog')?.close(),
   },
 };

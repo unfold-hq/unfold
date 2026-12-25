@@ -23,10 +23,12 @@ const workersAdvice = 'An administrator checks the Team’s workers in the clust
 
 const time = (value: string | null) => value === null ? 0 : Date.parse(value);
 
-/** Whether a finished Run failed on the machine, the forge or the model gateway instead of on the agent's work. */
+const sharedBudgetSpent = (run: { failureReason?: string | null }) => run.failureReason === 'shared_budget_spent';
+
+/** Whether a finished Run failed on the machine, the forge, the model gateway or a spent model budget it shares with other work, instead of on the agent's work. */
 export function failedToWork(run: { failureReason?: string | null }): boolean {
   const failure = runFailure({ failureReason: run.failureReason }) as { infra?: boolean } | null;
-  return failure?.infra === true;
+  return failure?.infra === true || sharedBudgetSpent(run);
 }
 
 const duration = (run: PloegRunRow) => run.startedAt === null ? 0 : time(run.finishedAt) - time(run.startedAt);
@@ -51,7 +53,8 @@ function itemsOf(runs: PloegRunRow[]): TicketItem[] {
 
 /**
  * Whether a Team's agents start on its Work Items. Two or more failures in a row on infrastructure stop the Team when
- * they hit more than one Work Item in the last two hours, and are a warning otherwise. Work that waits longer than
+ * they hit more than one Work Item in the last two hours, and are a warning otherwise. One Run that a spent shared model
+ * budget stopped is a warning already, because the next one is refused too. Work that waits longer than
  * `slowStartSeconds` counts only when no Run of the Role it waits for ran in that time, because a busy Role makes work
  * wait too. That stops the Team, and is a warning while its other Roles work: each Role has workers of its own. `summary` is what the newest failed Run reported: Ploeg's Run list leaves it out, and it names the forge.
  */
@@ -61,11 +64,11 @@ export function teamStarts(input: { team: string; running: PloegRunRow[]; finish
   const recent = finished.filter(run => now - time(run.finishedAt) < dayMs);
   const failed = failuresInARow(running, recent, now);
   const cause = (run: PloegRunRow) => runFailure({ failureReason: run.failureReason, summary }) as { label: string; next: string; remedy?: string };
-  if (failed.length >= repeated) {
+  if (failed.length >= repeated || failed.some(sharedBudgetSpent)) {
     const items = itemsOf(failed);
     const meta = cause(failed[0]);
     const stopped = items.length > 1 && now - time(failed[0].finishedAt) < freshFailureMs;
-    return { team, state: stopped ? 'down' : 'degraded', reason: `${meta.label}. The last ${failed.length} Runs failed, and none has worked since.`, next: meta.remedy ?? meta.next, last: { event: 'failed', at: failed[0].finishedAt! }, items };
+    return { team, state: stopped ? 'down' : 'degraded', reason: `${meta.label}. The last ${failed.length === 1 ? 'Run' : `${failed.length} Runs`} failed, and none has worked since.`, next: meta.remedy ?? meta.next, last: { event: 'failed', at: failed[0].finishedAt! }, items };
   }
   if (capped && !running.length) return { team, state: 'budget', reason: capped.reason, next: capped.next, last: null, items: capped.items };
   const quietFor = (role?: string) => {

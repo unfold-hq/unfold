@@ -631,6 +631,9 @@ export function retryable(reason) {
 
 const infrastructureCodes = new Set(['writing_run_killed_repeatedly', 'stale_infrastructure']);
 
+/** Whether the work stopped on something outside itself that stops other work as well, so that repairing it once clears the whole group. */
+export const sharedCause = reason => reason?.code === 'shared_budget_spent' || infrastructureCodes.has(reason?.code);
+
 /**
  * What the failed Runs given have in common: `infra` when every one failed on infrastructure, and the `owner` of the
  * newest one's fault. Shadow Runs and Runs that did not fail are left out. Null when none failed.
@@ -793,6 +796,7 @@ export function detailReason(detail) {
     const fix = runFailure(run)?.next || reason.fix;
     reason = { ...reason, sentence, fix, action: `${fix} ${reason.requeue}` };
   }
+  if (reason.code === 'shared_budget_spent' && run?.failureReason === reason.code) reason = { ...reason, sentence: `${runFailure(run).label}, so the model gateway refused the agent and Ploeg stopped instead of retrying.` };
   if (reason.code === 'budget_held') reason = { ...reason, ...heldDetail(detail, shift, reason) };
   let variant = null;
   const fault = reason.code === 'writing_run_killed_repeatedly' ? runFailure(run) : null;

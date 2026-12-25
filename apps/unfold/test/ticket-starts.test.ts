@@ -55,6 +55,16 @@ test('a Team that lost its model names what the provider did', () => {
   assert.deepEqual([found.state, found.reason, found.next], ['down', 'The model provider refused the model gateway’s key. The last 2 Runs failed, and none has worked since.', 'Put a working key of the provider in the model gateway. The old one was revoked, expired or lost its access.']);
 });
 
+test('a spent shared model budget stops the Team, names the budget and says how the work starts again', () => {
+  const summary = 'openhands stopped before it was done, because its last model call failed: the LiteLLM team budget for delivery-2027 is spent';
+  const delivered = { ...run('1', 4, 'shared_budget_spent'), outcome: 'pr_opened' };
+  const found = starts({ finished: [run('3', 1, 'shared_budget_spent'), run('2', 2, 'shared_budget_spent'), delivered, run('0', 9)], summary });
+  assert.deepEqual([found.state, found.reason, found.next], ['down', 'The LiteLLM team budget for delivery-2027 is spent. The last 3 Runs failed, and none has worked since.', 'Raise or reset that budget in LiteLLM, then start the stopped Work Items again on Now.']);
+  const first = starts({ finished: [run('2', 1, 'shared_budget_spent'), run('1', 9)] });
+  assert.deepEqual([first.state, first.reason], ['degraded', 'A shared model budget is spent. The last Run failed, and none has worked since.'], 'the next Run is refused too, so one is warning enough');
+  assert.equal(starts({ finished: [run('4', 1), run('3', 2, 'shared_budget_spent'), run('2', 3, 'shared_budget_spent')] }).state, 'ok', 'a Run that worked proves the budget was raised');
+});
+
 test('work that waits while nothing ran for ten minutes means that no worker starts', () => {
   const waiting = [{ id: '7', title: 'Fix the total', seconds: 1500 }, { id: '8', title: 'New', seconds: 30 }];
   const found = starts({ waiting });
