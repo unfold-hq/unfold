@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
-import { PloegClient, PloegError, contextInput, demoContextRefusal, nowStateCap, parseCard, parseContextItem, validatePloeg, type PloegDetail } from '../src/ploeg.ts';
+import { PloegClient, PloegError, contextInput, cursorAt, demoContextRefusal, nowStateCap, parseCard, parseContextItem, validatePloeg, type PloegDetail } from '../src/ploeg.ts';
 import { ploegDemo } from '../src/ploeg-demo.ts';
 import { hashPassword } from '../src/auth.ts';
 import { application, configuration, login, request } from './api-support.ts';
@@ -405,7 +405,7 @@ test('summary, Runs and events are scoped to the caller’s teams, and events ga
   assert.deepEqual(runs.body.runs.map((run: { id: string }) => run.id), ['31']);
   assert.equal(runs.body.nextBefore, '30');
   assert.equal(runs.body.runs[0].usage.inputTokens, 0);
-  assert(upstreamApi.seen.some(call => call.path === '/api/v1/operator/runs?limit=25&state=finished&outcome=failed&before=40'));
+  assert(upstreamApi.seen.some(call => call.path === '/api/v1/operator/runs?limit=100&state=finished&outcome=failed&before=40'));
   const before = upstreamApi.seen.length;
   assert.equal((await request(server.url, '/api/ploeg/runs?state=running&outcome=failed', reader)).status, 400, 'only finished Runs have an outcome');
   assert.equal((await request(server.url, '/api/ploeg/runs?team=research', reader)).status, 404);
@@ -416,9 +416,50 @@ test('summary, Runs and events are scoped to the caller’s teams, and events ga
   assert.deepEqual(events.body.events.map((entry: { id: string }) => entry.id), ['501', '499']);
   assert.deepEqual(events.body.events.map((entry: { workItemTitle: string }) => entry.workItemTitle), ['Work 105', 'Review the rounding acceptance criteria'], 'titles come from Runs already read, or else from the Work Item');
   assert.equal(events.body.nextCursor, '500');
-  assert(upstreamApi.seen.some(call => call.path === '/api/v1/operator/events?order=desc&limit=25&before=600'));
+  assert(upstreamApi.seen.some(call => call.path === '/api/v1/operator/events?order=desc&limit=100&before=600'));
   assert.equal((await request(server.url, '/api/ploeg/events?before=abc', reader)).status, 400);
   assert(upstreamApi.seen.every(call => call.method === 'GET'));
+});
+
+test('a list that starts at a time finds its cursor by halving the ids', async () => {
+  const day = 86_400_000;
+  const entries = Array.from({ length: 5000 }, (_, index) => ({ id: String((5000 - index) * 7), at: (5000 - index) % 11 ? new Date((5000 - index) * day).toISOString() : null }));
+  let reads = 0;
+  const newestBefore = async (cursor?: string) => { reads++; return entries.filter(entry => !cursor || BigInt(entry.id) < BigInt(cursor)).slice(0, 5); };
+  const first = async (until: number) => { const cursor = await cursorAt(until, newestBefore); return entries.find(entry => entry.at !== null && (!cursor || BigInt(entry.id) < BigInt(cursor)))?.at; };
+  assert.equal(await first(1200 * day), new Date(1200 * day).toISOString(), 'the moment itself belongs to the list');
+  assert.equal(await first(1200 * day + 1), new Date(1200 * day).toISOString());
+  assert.equal(await first(1210 * day), new Date(1209 * day).toISOString(), 'an entry without a time is passed over');
+  assert(reads < 60, `${reads} reads of 5,000 entries`);
+  assert.equal(await cursorAt(6000 * day, newestBefore), undefined, 'everything is older');
+  assert.equal(await first(0), undefined, 'the list starts after the time asked for');
+  assert.equal(await cursorAt(day, async () => []), undefined, 'an empty list');
+});
+
+test('Runs and events start at a past moment instead of at the newest', async t => {
+  const upstreamApi = await upstream(t);
+  const at = (id: number) => new Date(Date.UTC(2026, 0, 1) + id * 3_600_000).toISOString();
+  const ids = Array.from({ length: 2000 }, (_, index) => 2000 - index);
+  upstreamApi.intercept((req, res) => {
+    const { pathname, searchParams } = new URL(req.url!, 'http://fixture.invalid');
+    const page = ids.filter(id => !searchParams.get('before') || id < Number(searchParams.get('before'))).slice(0, Number(searchParams.get('limit')));
+    const next = page.length && page.at(-1)! > 1 ? String(page.at(-1)) : null;
+    if (pathname.endsWith('/runs')) return reply(res, 200, { runs: page.map(id => ({ ...listRun(String(id), '101', 'delivery'), startedAt: at(id), finishedAt: at(id) })), nextBefore: next });
+    if (pathname.endsWith('/events')) return reply(res, 200, { events: page.map(id => ({ id: String(id), at: at(id), actor: 'ploegd', action: 'run.claimed', workItemId: '101', team: 'delivery', detail: {} })), nextCursor: next, lastCursor: '2000' });
+    return false;
+  });
+  const server = await application('live', config => { config.ploeg = upstreamApi.config; });
+  t.after(() => server.close());
+  const administrator = await login(server.url);
+  const until = encodeURIComponent(at(700));
+  const events = await request(server.url, `/api/ploeg/events?until=${until}`, administrator);
+  assert.equal(events.status, 200, events.text);
+  assert.deepEqual([events.body.events[0].id, events.body.events.length, events.body.nextCursor], ['700', 100, '601']);
+  const runs = await request(server.url, `/api/ploeg/runs?until=${until}`, administrator);
+  assert.equal(runs.status, 200, runs.text);
+  assert.deepEqual([runs.body.runs[0].id, runs.body.nextBefore], ['700', '601']);
+  assert.equal((await request(server.url, `/api/ploeg/runs?until=${encodeURIComponent(at(9000))}`, administrator)).body.runs[0].id, '2000', 'a moment after the newest Run lists from the newest');
+  for (const query of ['until=yesterday', 'until=2026', `until=${until}&before=40`]) for (const list of ['runs', 'events']) assert.equal((await request(server.url, `/api/ploeg/${list}?${query}`, administrator)).status, 400, `${list}?${query}`);
 });
 
 test('proposed work lists every team’s proposals with the Work Item whose Run proposed them', async t => {

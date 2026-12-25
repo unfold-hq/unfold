@@ -10,7 +10,7 @@ verified_by: "On 2026-12-25 the notices about reports written with the implement
 
 Unfold can tell people when something waits for them, while Unfold is closed. It sends from the server over two open channels you can host yourself, [ntfy](https://docs.ntfy.sh/) and Web Push ([RFC 8030](https://www.rfc-editor.org/rfc/rfc8030), encrypted with [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) and signed with [VAPID, RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)), and over the two chat tools agencies and their clients already use: [Slack](#slack) and [Microsoft Teams](#microsoft-teams). This builds the notifier of [system ADR-0026](../../../../docs/adr/adr-0026-unfold-is-an-installable-web-app-that-notifies-from-the-server.md), which is still proposed.
 
-The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on their phone ([below](#the-offer-on-a-phone)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
+The `notifications.push` [feature flag](feature-flags.md) is on for everyone by default, so every person can choose how to be told, but nobody gets anything until they choose a channel under **Settings › Notifications** or accept the offer on Now ([below](#the-offer-on-now)). An administrator can still turn the flag off for some or all people. With a channel chosen, notices about work they handed off and about what they reported are on until they turn them off; every other moment is off until they choose it. Slack and Teams each have one more flag, `notifications.slack` and `notifications.teams`, also off for everyone.
 
 The page shows the four moments that ask something of a person already ticked for whoever chose nothing yet: a Work Item needs you, a question or tool permission waits for you, a running agent goes off course, and a pull request is ready for review. An administrator also finds **Agents stop starting, or a connection breaks** ticked. Saving a channel turns them on; untick what you do not want.
 
@@ -25,6 +25,7 @@ The page shows the four moments that ask something of a person already ticked fo
 | A pull request is ready for review, opening with [where to look first](../browser-ui.md#look-here-first) when something stands out | `work_item.awaiting_review` | Readers of the Work Item |
 | A Client Sign-off was recorded | A current Client Sign-off is stored | Readers of the Work Item |
 | A budget threshold was crossed | After a Run's outcome, the latest Shift's spent and held money reaches 80 % or 100 % of its budget (`notifications.budgetThresholds`) | Readers of the Work Item, once per Shift and share |
+| The past week in short, on Monday morning ([below](#the-week-in-short)) | From eight on Monday morning in the time zone of the person's quiet hours, or the server's without them | Whoever chose it, about the Teams and Clients they read |
 | Agents stop starting, or a connection breaks | [The platform needs an administrator](#when-the-platform-needs-an-administrator) for three minutes, and again when it works | Administrators only, each for the Teams they see |
 | Somebody is stuck and reported it, or a report waits longer than a day | In [Report a problem](../../../../docs/design/rfc-0002-report-a-problem.md) without a tracker, a report whose person chose *Blocks me* starts waiting, or a report waits longer than a day | Administrators only, who alone can choose it, never about their own report. The first kind at once; the second in one notice that names all of them, at most once a day |
 | Work I handed off (**Notify me about work I started or handed off**, on unless turned off) | A Work Item the person handed off starts needing a person (`work_item.needs_human` or `work_item.stale`) or reaches `work_item.awaiting_review` | The people whose latest hand-off of it, through any channel, still stands and who read it; once per transition |
@@ -86,7 +87,7 @@ The person's own view of what they handed off is the **Handed off by you** card 
 
 ### What interrupts
 
-Three moments mean agents stopped until somebody acts: a Work Item needs you, a question or tool permission waits for you, and the platform needs an administrator. A fourth means an agent spends its time on the wrong thing: it goes off course. A fifth means a colleague stopped: somebody is stuck and reported it. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off, the news that the platform works again, every other notice about a report and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
+Three moments mean agents stopped until somebody acts: a Work Item needs you, a question or tool permission waits for you, and the platform needs an administrator. A fourth means an agent spends its time on the wrong thing: it goes off course. A fifth means a colleague stopped: somebody is stuck and reported it. Those, and a summary that holds one, go out with high urgency: ntfy priority 4 and Web Push urgency `high`, which may sound and wake the screen. A pull request to review, a budget threshold, a Client Sign-off, the past week in short, the news that the platform works again, every other notice about a report and the test notice use the normal level: ntfy priority 3 and urgency `normal`. Slack and Teams know no urgency.
 
 A task that somebody marked urgent in its tracker (ClickUp's **Urgent**, Vikunja's **urgent** and **do now**) changes this for the notices that wait for a person: the headline starts with "Urgent:", as in "Urgent: a pull request is ready for review", and a review goes out with high urgency too. Unfold reads the priority from Ploeg when it writes the notice; when that read fails, the notice goes out as usual.
 * The demo follows nothing and sends nothing; the page says so.
@@ -164,21 +165,33 @@ upstream-base-url: "https://ntfy.sh"
 
 **Subscribe this browser** registers `/sw.js`, asks the browser's permission, sends the subscription to Unfold and turns Web Push on for the person, with the proposed moments when they chose nothing yet. The browser's push service (Google, Mozilla, Microsoft or Apple) carries the message; it sees only ciphertext. Unfold sends to the address the browser gave, over HTTPS on port 443, so a cluster that limits what Unfold's pod may reach has to allow the push services of the browsers people use. On iPhone and iPad, Safari delivers Web Push only to Unfold added to the Home Screen. `sw.js` shows the notice and opens its link in Unfold on a click; it caches nothing of Unfold.
 
-### The offer on a phone
+### The offer on Now
 
-On a screen narrower than 720 px, the phone layout, Now offers notifications once, as a card at the top of the page and never as a browser prompt or dialog: "Get told on this phone when something waits for you", for work that needs you or asks you a question, an agent that goes off course and a pull request ready for your review ([`push-offer.js`](../../public/core/push-offer.js)). It shows only while the flag is on for the person, outside the demo, while they have chosen no channel, while the server has a channel configured and while the browser has not refused notifications.
+Now offers notifications once in each browser, as a card on the page and never as a browser prompt or dialog, for work that needs you or asks you a question, an agent that goes off course and a pull request ready for your review ([`push-offer.js`](../../public/core/push-offer.js)). It shows only while the flag is on for the person, outside the demo, while they have chosen no channel, while the server has a channel configured and while the browser has not refused notifications.
 
-* **Turn on** asks the browser's permission, which the browser shows only after that tap, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review**, for an administrator also **Agents stop starting, or a connection breaks**, to the person's choices, keeping what they chose before.
+* **On a phone**, a screen narrower than 720 px: at once, as "Get told on this phone when something waits for you".
+* **On a computer**: once an agent of the person's Teams works or is about to, as "You need not wait here: get told when it is your turn", or once something waits for them, as "Get told when it is your turn". Before that there is nothing to be told about, and [people refuse a question they see no reason for](../../../../docs/research/2026-12-25-in-product-help.md#asking-to-send-notices).
+
+The card stands on top while nothing waits for the person, and below everything that does otherwise.
+
+* **Turn on** asks the browser's permission, which the browser shows only after that press, subscribes this browser and adds Web Push and the moments **A Work Item needs you**, **A question or tool permission waits for you**, **A running agent goes off course** and **A pull request is ready for review**, for an administrator also **Agents stop starting, or a connection breaks** and **Somebody is stuck and reported it, or a report waits longer than a day**, to the person's choices, keeping what they chose before. Then it sends the test notice, so the person sees at once whether notices arrive: a computer can hold back a browser's notices in its own settings without the browser knowing.
 * Where this browser cannot subscribe (Safari outside the Home Screen, or Web Push not configured but ntfy is), the button reads **Choose how** and opens **Settings › Notifications**.
 * **Not now** removes the card and sends nothing.
 
 Either answer is remembered in this browser (the `pushOffer` preference), so the card does not come back there.
 
-An administrator who accepts also gets the moment **Somebody is stuck and reported it, or a report waits longer than a day**.
-
 ### The offer after a report
 
 Whoever just sent a report, or opens **Your reports**, and chose no channel yet is offered a message when it is answered or done. **Tell me here** subscribes this browser and turns on no other moment; where the browser cannot subscribe the button reads **Choose how** and opens **Settings › Notifications**.
+
+### The week in short
+
+The person who pays for the work or plans it seldom opens Unfold, so the first sentences of [Insights](../browser-ui.md) can come to them:
+
+> **7 pieces of work were merged in the past week**
+> Typically agents worked 12 min on one and it waited 5 h 5 min for a person. Waiting now: 8 for a review and 3 for an answer or a decision.
+
+It counts what that person may read, names no amount like every other notice, and opens Insights, which has the cost. Nothing is sent after a week in which nothing was merged while nothing waits. When Unfold or Ploeg is down on Monday morning, the notice follows later that Monday; on Tuesday it is not sent any more.
 
 ### Where a notice opens
 
@@ -193,9 +206,12 @@ A notice opens the page that holds its decision, the deepest route the workbench
 | Somebody is stuck and reported it, or one report waits longer than a day | That report on the Reports page, `#reports/<id>`; `#reports` when several wait |
 | Your own report | **Your reports** on top of Now with that report in view, `#your-reports/<id>`, where its answer and a reply box are |
 | The summary after quiet hours | `#now`, everything that waits |
+| The past week in short | `#insights`, with the same seven days |
 | The test notice | `#settings/notifications` |
 
 ntfy, Slack and Teams carry the absolute link, so they need `baseUrl`. A Web Push notice carries the route itself, `/#work/<id>`, which the service worker opens on the origin the browser subscribed from, so it lands on the decision without `baseUrl` and behind another host name too. A click moves an open Unfold window there; when the browser does not let the worker move that window, it opens a new one. Unfold sends no notice when a Work Item is proposed, so no notice opens the **Approve** of a proposal yet.
+
+The link also names the moment, such as `#work/12?notice=question`. Unfold counts that the notice was opened and takes the mark out of the address. An administrator reads on Insights, under **Help and notices**, how many notices of each moment arrived and were opened, without names and only once five people get them. With `UNFOLD_INSIGHT_EVENTS=off` links carry no mark and nothing is counted.
 
 ## Personal data
 

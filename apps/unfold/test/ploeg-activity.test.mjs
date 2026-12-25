@@ -601,6 +601,14 @@ test('the infrastructure step is said once per Work Item, naming each failure wh
   assert.equal([...html.matchAll(/<span class="runs-note" data-tone="severe">Infrastructure stopped the Run<\/span>/g)].length, 2, 'each failed row and card keeps its short label');
 });
 
+test('a Role that ran again after an infrastructure failure asks nothing of the reader any more', () => {
+  const failed = run({ id: '38', outcome: 'failed', failureReason: 'lease_lost' });
+  const note = runs => runsMarkup({ runs, filter: {}, demo: false }, [], helpers, now).match(/<span class="runs-next">([^<]*)<\/span><\/th>/)?.[1];
+  assert.equal(note([run({ id: '39', outcome: 'pr_opened' }), failed]), 'Not the agent’s fault: the worker stopped responding (1 Run). Ploeg ran it again.');
+  assert.equal(note([run({ id: '39', role: 'reviewer', outcome: 'pr_opened' }), failed]), 'Not the agent’s fault. It retries automatically.', 'another Role that worked does not replace it');
+  assert.equal(note([run({ id: '40', outcome: 'failed', failureReason: 'infra_node' }), run({ id: '39', outcome: 'pr_opened' }), failed]), 'Not the agent’s fault. It retries automatically. If it keeps happening, read what the Run reported: it names the machine, the image or the forge.', 'only the failure that is still open is explained');
+});
+
 test('Insights lists Deliveries with Acceptance, model cost and what is not settled yet, and the demo shows no amounts', () => {
   const deliveries = {
     demo: false, window: '30d', scanned: 3, truncated: false,

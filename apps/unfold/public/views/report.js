@@ -863,7 +863,7 @@ async function offerToTell(holder) {
   const place = holder.querySelector('[data-report-offer]');
   if (!place) return;
   const data = await api(notificationsPath).catch(() => null);
-  place.innerHTML = reportOfferMarkup(pushOffer({ phone: true, answered: false, data, pushReady: pushSupported(), permission: globalThis.Notification?.permission }));
+  place.innerHTML = reportOfferMarkup(pushOffer({ due: true, answered: false, data, pushReady: pushSupported(), permission: globalThis.Notification?.permission }));
 }
 
 async function tellMe(control) {

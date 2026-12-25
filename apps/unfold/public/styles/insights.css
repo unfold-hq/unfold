@@ -60,6 +60,18 @@
   border-start-end-radius: calc(var(--radius-md) - 1px);
 }
 
+.insights-uptake-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.insights-uptake-table .table tbody th {
+  width: auto;
+  padding-block: var(--space-2);
+}
+
 .insights-short {
   display: grid;
   gap: var(--space-3);
@@ -71,6 +83,11 @@
   margin: 0;
   font-size: var(--text-md);
   line-height: var(--leading-md);
+}
+
+.insights-short p.insights-short-week {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
 .insights-short .skeleton {

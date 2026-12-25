@@ -15,6 +15,7 @@
       {"entries": "GET /api/models", "step": "session.open.create"},
       {"entries": "GET /api/mcp-servers", "step": "access.tools.ask-code"},
       {"entries": "POST /api/insight/events", "step": "learn.look-back.insights"},
+      {"entries": "GET /api/insight/uptake", "step": "learn.look-back.insights"},
       {"entries": "POST /api/login", "step": "access.sign-in.start-sign-in"},
       {"entries": "POST /api/logout", "step": "access.leave.end-access"},
       {"entries": "GET /api/auth/methods", "step": "access.sign-in.start-sign-in"},

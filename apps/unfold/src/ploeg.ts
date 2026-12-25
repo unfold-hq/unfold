@@ -175,7 +175,10 @@ export type PloegCancelGuard = { commandId: string; expectedShiftId?: string };
 export type PloegCancellation = PloegDecisionResult & { withdrawn: boolean | null; shiftId: string | null; cancelledRuns: number | null; stoppedRuns: number | null; keysBlocked: boolean | null; message: string; pullRequest?: PloegCancelledPullRequest | null };
 /** The pull request a cancelled `prepare_repository` Work Item had opened, and whether Ploeg closed it (Ploeg ADR-0194 section 7). */
 export type PloegCancelledPullRequest = { url: string; state: 'open' | 'closed' };
-export type PloegRunFilter = { team?: string; state?: string; outcome?: string; before?: string };
+/** Which Runs to list. `before` is the cursor of an earlier page; `until`, an ISO time, starts the list there instead of at the newest Run. */
+export type PloegRunFilter = { team?: string; state?: string; outcome?: string; before?: string; until?: string };
+/** Which audit events to list, newest first with `before` or `until` as in `PloegRunFilter`, or oldest first after `after`. */
+export type PloegEventFilter = { team?: string; before?: string; after?: string; until?: string };
 export type RunCardStyle = { skin: string; theme: string | null };
 export type RunCardCheck = { context: string; state: string };
 export type RunCardReview = { reviewer: string; state: string; receivedAt: string | null; headSha: string };
@@ -553,6 +556,37 @@ const workKeys = ['queued', 'leased', 'awaitingReview', 'needsHuman', 'proposed'
 const runKeys = ['pending', 'running', 'finished', 'failed', 'stuck'] as const;
 const decisionKinds: PloegDecision[] = ['approve', 'reject', 'cancel'];
 const pageSize = 25;
+/** The rows of an earlier page, larger than the first so that a list reaches the start of a time range in few reads. */
+const olderPageSize = 100;
+/** The rows read at each step of the search for a time, enough to find one that has a time. */
+const probeSize = 5;
+type Dated = { id: string; at: string | null };
+/** The time a list starts at, from its `until`, which excludes the cursor of an earlier page. */
+function startOfList({ until, before }: { until?: string; before?: string }): number {
+  const start = until && until.length <= 40 && /^\d{4}-\d{2}-\d{2}T/.test(until) ? Date.parse(until) : NaN;
+  if (before || !Number.isFinite(start)) throw new PloegError(400, 'ploeg_filter', 'Choose a page cursor, or a time to start at as an ISO time.');
+  return start;
+}
+/**
+ * The `before` cursor with which a newest-first list of Ploeg starts at `until`, or undefined when nothing in it is
+ * newer. Ploeg pages by id and not by time; ids grow with time, so this halves the ids until it holds the oldest entry
+ * after `until`. `newestBefore` reads the newest entries before a cursor. An entry without a time, such as a Run that
+ * never started, says nothing about the ids around it and is passed over.
+ */
+export async function cursorAt(until: number, newestBefore: (cursor?: string) => Promise<Dated[]>): Promise<string | undefined> {
+  const newestAfter = async (cursor?: string) => {
+    const dated = (await newestBefore(cursor)).find(entry => entry.at !== null);
+    return dated && Date.parse(dated.at!) > until ? BigInt(dated.id) : undefined;
+  };
+  let after = await newestAfter();
+  if (after === undefined) return undefined;
+  for (let older = 0n; after - older > 1n;) {
+    const middle: bigint = (older + after) / 2n;
+    const found = await newestAfter(String(middle + 1n));
+    if (found === undefined) older = middle; else after = found;
+  }
+  return String(after);
+}
 function token(value: unknown): string { if (value === null || value === undefined || value === '') return ''; const text = field(value, 64); if (!/^[a-z][a-z0-9_]*$/.test(text)) throw invalid(); return text; }
 function counts<K extends string>(value: unknown, keys: readonly K[]): Record<K, number> { const data = record(value); return Object.fromEntries(keys.map(key => [key, numeric(data[key], true)])) as Record<K, number>; }
 function spend(value: unknown): PloegSpend { const data = record(value); return { settledUsd: numeric(data.settledUsd), reservedUsd: numeric(heldUsd(data)) }; }
@@ -1672,39 +1706,37 @@ export class PloegClient {
     this.connected(user);
     if (filter.team && !this.allowed(user, filter.team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
     if ((filter.before && !/^[1-9][0-9]{0,19}$/.test(filter.before)) || (filter.state && !['pending', 'running', 'finished'].includes(filter.state)) || (filter.outcome && filter.state && filter.state !== 'finished') || (filter.outcome && !/^[a-z_]{1,32}$/.test(filter.outcome))) throw new PloegError(400, 'ploeg_filter', 'Choose a valid Team, state, outcome and page cursor.');
-    let runs: PloegRunRow[]; let nextBefore: string | null;
-    if (this.demo) {
-      const matching = ploegDemo.runs.filter(run => (!filter.team || run.team === filter.team) && (!filter.state || run.state === filter.state) && (!filter.outcome || run.outcome === filter.outcome) && (!filter.before || BigInt(run.id) < BigInt(filter.before)));
-      runs = matching.slice(0, ploegDemo.pageSize); nextBefore = matching.length > ploegDemo.pageSize ? runs.at(-1)!.id : null;
-    } else {
-      const query = new URLSearchParams({ limit: String(pageSize) });
-      for (const key of ['team', 'state', 'outcome', 'before'] as const) if (filter[key]) query.set(key, filter[key]!);
-      const data = envelope(await this.request(`runs?${query}`, fresh, { added: true }));
-      runs = array(data.runs, runRow, 200).filter(entry => entry.role !== askRole); nextBefore = nullable(data.nextBefore ?? null, identifier);
-      if (runs.some(run => (filter.team && run.team !== filter.team) || (filter.state && run.state !== filter.state) || (filter.outcome && run.outcome !== filter.outcome))) throw invalid();
-    }
+    const before = filter.until === undefined ? filter.before : await cursorAt(startOfList(filter), async cursor => (await this.runPage({ ...filter, state: filter.state || 'finished', before: cursor }, probeSize)).runs.map(run => ({ id: run.id, at: run.startedAt })));
+    const { runs: listed, nextBefore } = await this.runPage({ ...filter, before }, before ? olderPageSize : pageSize, fresh);
+    const runs = listed.filter(entry => entry.role !== askRole);
     for (const run of runs) if (run.workItemTitle) this.remember(run.workItemId, run.workItemTitle);
     const reached = await this.reachedIds(user, runs.filter(run => this.allowed(user, run.team)).map(run => run.workItemId), fresh);
     return { demo: this.demo, runs: runs.filter(run => this.allowed(user, run.team) && reached.has(run.workItemId)), nextBefore, fetchedAt: new Date().toISOString() };
   }
+  private async runPage(filter: PloegRunFilter, limit: number, fresh = false): Promise<{ runs: PloegRunRow[]; nextBefore: string | null }> {
+    if (this.demo) {
+      const matching = ploegDemo.runs.filter(run => (!filter.team || run.team === filter.team) && (!filter.state || run.state === filter.state) && (!filter.outcome || run.outcome === filter.outcome) && (!filter.before || BigInt(run.id) < BigInt(filter.before)));
+      const runs = matching.slice(0, ploegDemo.pageSize);
+      return { runs, nextBefore: matching.length > ploegDemo.pageSize ? runs.at(-1)!.id : null };
+    }
+    const query = new URLSearchParams({ limit: String(limit) });
+    for (const key of ['team', 'state', 'outcome', 'before'] as const) if (filter[key]) query.set(key, filter[key]!);
+    const data = envelope(await this.request(`runs?${query}`, fresh, { added: true }));
+    const runs = array(data.runs, runRow, 200);
+    if (runs.some(run => (filter.team && run.team !== filter.team) || (filter.state && run.state !== filter.state) || (filter.outcome && run.outcome !== filter.outcome))) throw invalid();
+    return { runs, nextBefore: nullable(data.nextBefore ?? null, identifier) };
+  }
   /**
-   * Lists audit events across the caller's teams: newest first, where `before` pages to older events, or with `after`
-   * oldest first from that event on, where `nextCursor` is the next `after` while Ploeg holds more.
+   * Lists audit events across the caller's teams: newest first, where `before` pages to older events and `until` starts
+   * at a time, or with `after` oldest first from that event on, where `nextCursor` is the next `after` while Ploeg holds more.
    */
-  async events(user: User, filter: { team?: string; before?: string; after?: string }, fresh = false): Promise<PloegEventsPage> {
+  async events(user: User, filter: PloegEventFilter, fresh = false): Promise<PloegEventsPage> {
     this.connected(user);
     if (filter.team && !this.allowed(user, filter.team)) throw new PloegError(404, 'ploeg_not_found', 'Ploeg has no such Team, or it is not one of your Teams.');
     if ((filter.before && !/^[1-9][0-9]{0,19}$/.test(filter.before)) || (filter.after && !/^(0|[1-9][0-9]{0,19})$/.test(filter.after)) || (filter.before && filter.after)) throw new PloegError(400, 'ploeg_filter', 'Choose a valid page cursor.');
-    let events: PloegActivityEvent[]; let nextCursor: string | null;
-    if (this.demo) {
-      const ascending = filter.after !== undefined;
-      const matching = ploegDemo.events.filter(entry => (!filter.team || entry.team === filter.team) && (!filter.before || BigInt(entry.id) < BigInt(filter.before)) && (!ascending || BigInt(entry.id) > BigInt(filter.after!)));
-      if (ascending) matching.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
-      events = matching.slice(0, ploegDemo.pageSize); nextCursor = matching.length > ploegDemo.pageSize ? events.at(-1)!.id : null;
-    } else {
-      const page = await this.eventPage({ team: filter.team, before: filter.before, after: filter.after, limit: pageSize }, fresh);
-      events = page.events; nextCursor = page.nextCursor;
-    }
+    if (filter.after && filter.until !== undefined) throw new PloegError(400, 'ploeg_filter', 'Choose a valid page cursor.');
+    const before = filter.until === undefined ? filter.before : await cursorAt(startOfList(filter), async cursor => (await this.eventRows({ team: filter.team, before: cursor }, probeSize)).events);
+    const { events, nextCursor } = await this.eventRows({ team: filter.team, before, after: filter.after }, before ? olderPageSize : pageSize, fresh);
     const allowed = events.filter(entry => this.allowed(user, entry.team));
     const reached = await this.reachedIds(user, allowed.map(entry => entry.workItemId), fresh);
     const visible = structuredClone(allowed.filter(entry => reached.has(entry.workItemId)));
@@ -1712,6 +1744,14 @@ export class PloegClient {
     await Promise.all(missing.map(id => this.detail(user, id).catch(() => undefined)));
     for (const entry of visible) entry.workItemTitle ||= this.titles.get(entry.workItemId) ?? '';
     return { demo: this.demo, events: visible, nextCursor, fetchedAt: new Date().toISOString() };
+  }
+  private async eventRows(filter: Omit<PloegEventFilter, 'until'>, limit: number, fresh = false): Promise<{ events: PloegActivityEvent[]; nextCursor: string | null }> {
+    if (!this.demo) return await this.eventPage({ ...filter, limit }, fresh);
+    const ascending = filter.after !== undefined;
+    const matching = ploegDemo.events.filter(entry => (!filter.team || entry.team === filter.team) && (!filter.before || BigInt(entry.id) < BigInt(filter.before)) && (!ascending || BigInt(entry.id) > BigInt(filter.after!)));
+    if (ascending) matching.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+    const events = matching.slice(0, ploegDemo.pageSize);
+    return { events, nextCursor: matching.length > ploegDemo.pageSize ? events.at(-1)!.id : null };
   }
   private async eventPage(filter: { team?: string; before?: string; after?: string; limit: number }, fresh: boolean): Promise<{ events: PloegActivityEvent[]; nextCursor: string | null; lastCursor: string }> {
     const ascending = filter.after !== undefined;
