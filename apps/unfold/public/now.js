@@ -503,6 +503,9 @@ export function refusalSentence(entry) {
   }
 }
 
+/** Why agents did not take each refused task, by its `provider:externalId`, from a `GET /api/ploeg/now` response. */
+export const refusedTasks = data => new Map((Array.isArray(data?.refused) ? data.refused : []).map(entry => [`${entry.provider}:${entry.externalId}`, refusalSentence(entry)]));
+
 function refusalRow(entry, context) {
   const key = `${entry.provider}-${entry.externalId}`.replace(/[^A-Za-z0-9_-]/g, '-');
   const sentence = refusalSentence(entry);
