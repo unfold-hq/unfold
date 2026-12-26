@@ -17,7 +17,7 @@ Unfold turns the approved Stories of a refined prototype into one amount and one
 3. Surcharges, such as project management and testing with the client, are a share of the building hours. Fixed hours, such as going live, are added once.
 4. The hours times the hourly rate make the amount. A budget never moves the hours; the estimate only says how far it is over.
 
-A Story that waits for an important question stays outside the expected amount and inside the high one. Answering the question moves it in and can narrow the range. Groundwork, such as setting up, hosting and signing in, is the exception: it is always needed, so it counts also while it is unclear.
+A Story that waits for an important question counts in the expected amount like any other. The amount to agree to holds extra room for it, because the answer can still change the work. Answering the question takes that room away, so the expected amount stays the same as long as the work does. Groundwork, such as setting up, hosting and signing in, gets no extra room: it is always needed, whatever the answer.
 
 ## The amount to agree to
 
@@ -26,7 +26,7 @@ The large figure carries the risk: about eight in ten comparable projects cost l
 | Part | What makes it smaller |
 | --- | --- |
 | What we expect it to cost | Leaving work out |
-| Work that waits for an answer | Answering the questions. A waiting Story then counts at its expected hours, so an answer takes away a part and not all of it. Until then each waiting Story counts at its own high hours |
+| Answers that are still open | Answering the questions. Until then each waiting Story counts at its own high hours, and this is the difference with its expected hours |
 | Hours no developer looked at | A developer who gives the hours |
 | What can still turn out differently | Nothing: also confirmed work turns out differently |
 
@@ -49,6 +49,8 @@ What the client said about the deadline, the budget and what it is worth stands 
 A budget and a deadline can both be missed, and then both show. For a deadline the page gives the ways to still make it: more hours a week, an earlier start, or two steps with what fits before that day. **What to do first** is one list with the open questions on top, each entry with what it does to the amount and the time. Once the amount can be agreed to, it is called **What makes it safer**. What only a developer can judge stands apart below it, with the note that it can still change the amount. It also points out a text for the client that names an earlier day than the promised one.
 
 Below the amount stands for how many Stories the agency finished enough comparable work, and for which it did not. With too much uncertainty the client's side shows a range instead of one amount. A person can still choose either. That range starts at what the agency expects, with the open work in it, and ends at the amount to agree to. A client remembers the lowest figure, so it is never below what the agency expects itself.
+
+What the client gets that no screen shows is read from the approved Stories, one line for each part of the product. What the prototype was found to hide is not used there, because an answer can have moved some of it to later.
 
 ## How long it takes
 
