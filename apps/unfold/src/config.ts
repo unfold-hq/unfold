@@ -224,7 +224,7 @@ export function runHealthSettings(raw: unknown): NonNullable<AppConfig['runHealt
   return { judgeModels: models as string[] };
 }
 
-const refinerKeys = ['name', 'goesTo', 'baseUrl', 'keyEnv', 'model', 'effort', 'readChars', 'outputTokens', 'timeoutSeconds', 'parallel'];
+const refinerKeys = ['name', 'goesTo', 'baseUrl', 'keyEnv', 'model', 'effort', 'temperature', 'topP', 'readChars', 'outputTokens', 'timeoutSeconds', 'parallel'];
 
 function refinerModel(raw: unknown, at: string, more: string[] = []): RefinerModel {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${at} must be an object`);
@@ -244,9 +244,10 @@ function refinerModel(raw: unknown, at: string, more: string[] = []): RefinerMod
   const key = process.env[keyEnv];
   if (!key || key.length > 4096 || /[^\x21-\x7e]/.test(key)) throw new Error(`${at}.keyEnv names ${keyEnv}, which is not set to a valid key`);
   if (process.env.LITELLM_MASTER_KEY && key === process.env.LITELLM_MASTER_KEY) throw new Error(`${at} must use its own virtual key with a budget, never the LiteLLM master key`);
+  const share = (name: 'temperature' | 'topP', least: number, most: number) => value[name] === undefined ? {} : { [name]: number(value[name], 0, least, most, `${at}.${name}`) };
   const whole = (name: string, otherwise: number, least: number, most: number) => Math.floor(number(value[name], otherwise, least, most, `${at}.${name}`));
   return {
-    ...said('name', 64), ...said('goesTo', 160), baseUrl: configuredUrl(value.baseUrl, `${at}.baseUrl`), keyEnv, model: value.model, ...(value.effort ? { effort: value.effort as 'low' | 'medium' | 'high' } : {}),
+    ...said('name', 64), ...said('goesTo', 160), baseUrl: configuredUrl(value.baseUrl, `${at}.baseUrl`), keyEnv, model: value.model, ...(value.effort ? { effort: value.effort as 'low' | 'medium' | 'high' } : {}), ...share('temperature', 0, 2), ...share('topP', 0.01, 1),
     readChars: whole('readChars', 400_000, 10_000, 3_000_000), outputTokens: whole('outputTokens', 32_000, 2_000, 128_000), timeoutSeconds: whole('timeoutSeconds', 600, 30, 3600), parallel: whole('parallel', 4, 1, 32),
   };
 }

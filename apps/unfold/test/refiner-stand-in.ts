@@ -19,7 +19,6 @@ export const plannerAnswers: StandIn['answers'] = {
     hidden: [{ what: 'Hours to the ledger', why: 'It was said and no screen shows it', evidence: [] }],
     setAside: [{ what: 'Weather widget', why: 'Nobody asked for it', evidence: [] }],
     questions: [{ ask: 'Which ledger is it?', why: 'The link depends on it', proposal: 'The one they use now', options: ['The one they use now', 'A new one'], weight: 'high', evidence: [] }, { ask: 'Who may change a visit?', why: 'It decides the rights', proposal: 'Every planner', options: ['Every planner', 'Only the lead'], weight: 'normal', evidence: [] }],
-    heard: [],
   }),
   outline: () => ({ epics: [
     { title: 'Planning', outcome: 'A planner runs the day', stories: [{ title: 'Visits: list of today', kind: 'crud', worth: 'must', covers: ['c-1', 's-1'], files: ['src/pages/Visits.tsx'] }] },
@@ -29,6 +28,7 @@ export const plannerAnswers: StandIn['answers'] = {
   quotes: () => ({ quotes: [] }),
   mending: () => ({ texts: [] }),
   missed: () => ({ facts: [] }),
+  heard: () => ({ heard: [] }),
   prototype: () => ({ found: [] }),
   placing: () => ({ points: [] }),
   joining: () => ({ missing: [] }),
@@ -55,7 +55,7 @@ export async function modelStandIn({ pause = 0 } = {}): Promise<StandIn> {
     const parts = body.messages[1].content as Json[];
     if (world.refuseFiles && parts.some(part => part.type === 'file')) return refuse(400, 'Unknown part type: file');
     const system = body.messages[0].content as string;
-    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ mending: /words named in front of it/, missed: /Read the whole piece again/, facts: /You read one piece of the context/, essence: /strip it down/, outline: /You divide the work/, pages: /The pages below are not among them/, quotes: /Find for each point the words/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, holding: /whether it is in the first version when that answer holds/, splitting: /an estimate would come out too low/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
+    const name = body.response_format?.json_schema.name ?? Object.keys(plannerAnswers).find(key => ({ heard: /Find only what the client said about time and money/, mending: /words named in front of it/, missed: /Read the whole piece again/, facts: /You read one piece of the context/, essence: /strip it down/, outline: /You divide the work/, pages: /The pages below are not among them/, quotes: /Find for each point the words/, prototype: /You read one part of the code/, placing: /some points are in none/, joining: /nobody can fill in/, merging: /cut too small/, holding: /whether it is in the first version when that answer holds/, splitting: /an estimate would come out too low/, stories: /write out the Stories/, wish: /asks for one thing more/, revision: /remark about one Story/ })[key]!.test(system))!;
     const asked = { name, system, text: parts.filter(part => part.type === 'text').map(part => part.text).join('\n'), schema: Boolean(body.response_format), pictures: parts.filter(part => part.type === 'image_url').length };
     world.asked.push(asked);
     const answer = await world.answers[name](asked);

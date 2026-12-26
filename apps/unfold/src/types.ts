@@ -19,7 +19,7 @@ import type { BillingSettings } from './billing-export.ts';
 import type { NotificationSettings } from './notify/settings.ts';
 
 /** A model that reads prototypes, with its limits. `name` is what people choose and see, `goesTo` where the material goes. */
-export type RefinerModel = { name?: string; goesTo?: string; baseUrl: string; keyEnv: string; model: string; effort?: 'low' | 'medium' | 'high'; readChars: number; outputTokens: number; timeoutSeconds: number; parallel: number };
+export type RefinerModel = { name?: string; goesTo?: string; baseUrl: string; keyEnv: string; model: string; effort?: 'low' | 'medium' | 'high'; temperature?: number; topP?: number; readChars: number; outputTokens: number; timeoutSeconds: number; parallel: number };
 
 export type SessionStatus = 'queued' | 'running' | 'waiting_input' | 'exporting' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 export type RunStatus = 'queued' | 'running' | 'waiting_input' | 'completed' | 'failed' | 'cancelled' | 'paused';

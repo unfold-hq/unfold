@@ -10,6 +10,8 @@ const evidence = listOf(shape({ path: text, quote: text }));
 
 /** What the model answers for one piece of context. */
 export const factsSchema = shape({ facts: listOf(shape({ point: text, kind: oneOf(['decided', 'wish', 'later', 'fact']), quote: text })) });
+/** What the client said about time and money. */
+export const heardSchema = shape({ heard: listOf(shape({ about: oneOf(heardKinds), says: text, firm: { type: 'boolean' }, date: text, from: { type: 'number' }, to: { type: 'number' }, evidence })) });
 /** The words in a piece that points rest on, by the number of the point. */
 export const quotesSchema = shape({ quotes: listOf(shape({ number: { type: 'integer' }, quote: text })) });
 /** What the model answers for one part of a prototype that is too long for one question. */
@@ -23,7 +25,6 @@ export const essenceSchema = shape({
   hidden: listOf(shape({ what: text, why: text, evidence })),
   setAside: listOf(shape({ what: text, screen: text, why: text, instead: text, evidence })),
   questions: listOf(shape({ ask: text, why: text, proposal: text, options: listOf(text), weight: oneOf(['high', 'normal']), evidence })),
-  heard: listOf(shape({ about: oneOf(heardKinds), says: text, firm: { type: 'boolean' }, date: text, from: { type: 'number' }, to: { type: 'number' }, evidence })),
 });
 const idsOf = (ids: string[]) => ids.length ? listOf(oneOf(ids)) : listOf(text);
 /** Where the pages go that are in no screen yet: a screen of their own, part of one, set aside, or nowhere. */
@@ -107,6 +108,17 @@ ${ground(language)}
 - quote: the words it rests on, copied letter for letter from the piece, at most 200 characters.
 - Small talk, questions without an answer and what the list already says in other words need nothing. An empty list is a good answer.`;
 
+/** The system text for what the client said about time and money. */
+export const heardPrompt = (language: string) => `You read what was said around a software project: conversations, notes, chats and mail. Find only what the client said about time and money. An offer starts with it, so go through everything line by line.
+${ground(language)}
+- about: deadline (when it has to work), budget (what they want to spend on this work) or worth (what the way they work now costs them or brings in).
+- budget is only an amount for the work that is talked about now, also when it is a guess, such as "forty, fifty thousand in my head". The price of the package they have now, a licence, an earlier project or the rate of somebody else is no budget; what they pay now each year is worth.
+- says: what they said, in one sentence. firm: true only when it was settled, false for an impression or a guess.
+- date: the day as YYYY-MM-DD when the day, the month and the year follow from the material, otherwise empty.
+- from and to: the lowest and highest amount in whole euros they named, both the same for one amount, and 0 when they named none. "Forty, fifty thousand" is 40000 and 50000. For worth, fill them only when they named an amount per year; give every other figure, such as a percentage or an amount per order, as an entry of its own with 0. Never compute, estimate or complete an amount.
+- evidence: the file by its exact path, and in quote the words copied letter for letter from it, at most 200 characters.
+- When two people say something different, or somebody changed their mind, give each as an entry of its own. An empty list is a good answer when nobody spoke about it.`;
+
 /** The system text for reading one part of a prototype that is too long to read at once. */
 export const prototypePrompt = (language: string) => `You read one part of the code of a clickable software prototype. The parts are read apart, and somebody else puts together what is found. Write down everything in this part that says what has to be built.
 ${ground(language)}
@@ -125,7 +137,6 @@ Give:
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
 - setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". When a whole screen goes, give in screen the exact name of that screen, as the prototype shows it or as you wrote it in screens; when only a part of a screen goes, or no screen at all, leave screen empty. Be strict: this is the stripping. But when only a part goes, name only that part: a stock count can go while choosing an item from the list stays, because an invoice needs it. What stays then stands in screens or hidden. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here. Give in instead, in one short sentence a client can read, what the first version does do on this point, in the words of the screen or hidden work it rests on, such as "The planner enters the hours by hand". Only when a screen or hidden point of yours covers it, or it was said; otherwise leave instead empty.
 - questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
-- heard: what the client said about time and money, only from what was said and always with that quote as evidence. about is deadline (when it has to work), budget (what they want to spend) or worth (what it costs or brings them now). says is that in one sentence. firm is true only when it was settled, false for an impression or a guess. date is the day as YYYY-MM-DD when the day, the month and the year follow from the material, otherwise empty. from and to are the lowest and highest amount in whole euros they named, both the same for one amount, and 0 when they named none. For worth, fill them only when they named an amount per year; give every other figure, such as a percentage or an amount per order, as an entry of its own with 0. Never compute, estimate or complete an amount. Leave the list empty when nobody spoke about it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
 /** The system text for the pages of a prototype that the essence does not name. */
