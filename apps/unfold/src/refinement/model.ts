@@ -22,8 +22,8 @@ export class ModelError extends Error {
 const reasons: Record<string, string> = {
   no_key: 'The key of the model is not set on the server. An administrator must set it.',
   key_rejected: 'The model gateway refused Unfold’s key. An administrator must check it.',
-  budget_exceeded: 'The budget of Unfold’s key at the model gateway is used up. An administrator can raise it; what is already written stays.',
-  spend_limit_reached: 'The spending limit at the model gateway is used up. An administrator can raise it; what is already written stays.',
+  budget_exceeded: 'The budget of Unfold’s key at the model gateway is used up for now. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
+  spend_limit_reached: 'The spending limit at the model gateway is used up for now. What is already read and written stays. Go on later today or tomorrow, or ask an administrator to raise it.',
   model_unavailable: 'The model gateway does not offer the model that is set for this. An administrator must check the setting.',
   too_long: 'This is more than the model can read at once. Leave out files that do not matter, or set a model that reads more.',
   rate_limited: 'The model is busy right now. Try again in a minute.',
@@ -43,7 +43,12 @@ const refusesFiles = /\bfile\b|pdf|document|content type|content\[|image_url|uns
 /** How long Unfold waits before it asks again after a failure that passes by itself. */
 export const retryWaits: readonly number[] = [2_000, 8_000];
 const passing: Record<string, number> = { rate_limited: 2, provider_error: 2, unreachable: 2, timeout: 1 };
+const spendingRefusals = ['budget_exceeded', 'spend_limit_reached'];
+const refusalsBeforeGivingUp = 2;
 const wordsInARow = 6;
+
+/** The most tokens an answer to each kind of question gets at first. A gateway sets money aside for all of them while it answers, so a short answer must not hold the room of a long one. A kind that is not here gets all the room there is. */
+export const roomAtFirst: Readonly<Record<string, number>> = { facts: 16_000, prototype: 16_000, placing: 16_000, merging: 16_000, joining: 16_000, revision: 16_000, stories: 24_000 };
 
 /** Why the gateway refused, for the log. A reason that repeats the material is left out, since the log is no place for what a client said. */
 export function loggedReason(body: string, question: Pick<StructuredQuestion, 'parts'>, secrets: readonly string[]): string {
@@ -55,6 +60,7 @@ export function loggedReason(body: string, question: Pick<StructuredQuestion, 'p
   return repeats ? 'The reason repeats the material, so it is not logged.' : words.join(' ');
 }
 
+type Way = { schema: boolean; room: number };
 type Reply = { text: string; finish: string | null; use: ModelUse };
 
 const tokens = (usage: any): ModelUse => ({ inputTokens: Number(usage?.prompt_tokens) || 0, outputTokens: Number(usage?.completion_tokens) || 0 });
@@ -89,7 +95,7 @@ async function streamed(response: Response, refused: (status: number, body: stri
  * Asks one model on an OpenAI-compatible `/chat/completions` endpoint for JSON of a given shape, with Unfold's own key,
  * whose budget the gateway holds. The answer is streamed, so a long one does not run into a proxy's time limit. An
  * endpoint that refuses a JSON schema gets the shape in words, one that refuses a picture or a PDF fails with
- * `file_refused`, and a reply that is not JSON is asked for once more. A busy or unreachable model is asked again after a few seconds, at most twice. Every caller checks the values itself: the model's words are data.
+ * `file_refused`, and a reply that is not JSON is asked for once more. A busy or unreachable model is asked again after a few seconds, at most twice. A gateway sets aside what every running answer could cost, so a refusal for money waits for a running answer to end and counts only when nothing runs. An answer that runs out of room is asked for once more with all the room. Every caller checks the values itself: the model's words are data.
  */
 export class StructuredModel {
   readonly model: string;
@@ -97,6 +103,8 @@ export class StructuredModel {
   private readonly key: () => string | undefined;
   private readonly fetch: typeof fetch;
   private readonly waits: readonly number[];
+  private answering = 0;
+  private readonly waitingForMoney = new Set<() => void>();
 
   constructor(settings: NonNullable<AppConfig['refiner']>, options: { key?: () => string | undefined; fetch?: typeof fetch; waits?: readonly number[] } = {}) {
     this.settings = settings; this.model = settings.model;
@@ -106,42 +114,70 @@ export class StructuredModel {
 
   async ask(question: StructuredQuestion): Promise<StructuredAnswer> {
     const spent: ModelUse = { inputTokens: 0, outputTokens: 0 };
-    const way = { schema: true };
+    const way = { schema: true, room: Math.min(roomAtFirst[question.name] ?? Infinity, this.settings.outputTokens) };
     for (let attempt = 1; ; attempt += 1) {
       const reply = await this.patiently(question, way, spent);
       spent.inputTokens += reply.use.inputTokens; spent.outputTokens += reply.use.outputTokens;
       const value = replyObject(reply.text);
       if (value && typeof value === 'object' && !Array.isArray(value)) return { value: value as Record<string, unknown>, use: spent };
+      if (reply.finish === 'length' && way.room < this.settings.outputTokens) { way.room = this.settings.outputTokens; attempt -= 1; continue; }
       if (reply.finish === 'length') throw failure('cut_off', spent);
       if (reply.finish === 'content_filter') throw failure('filtered', spent);
       if (attempt === 2) throw failure('bad_reply', spent);
     }
   }
 
-  private async patiently(question: StructuredQuestion, way: { schema: boolean }, spent: ModelUse): Promise<Reply> {
+  private async patiently(question: StructuredQuestion, way: Way, spent: ModelUse): Promise<Reply> {
+    let refusals = 0;
     for (let failed = 0; ; failed += 1) {
       try { return await this.send(question, way); }
       catch (error) {
         if (!(error instanceof ModelError)) throw error;
         spent.inputTokens += error.use.inputTokens; spent.outputTokens += error.use.outputTokens;
+        if (spendingRefusals.includes(error.code)) {
+          const others = this.answering > 0;
+          refusals = others ? 0 : refusals + 1;
+          if (refusals < refusalsBeforeGivingUp) {
+            console.error(JSON.stringify({ level: 'warn', event: 'refiner.waits_for_budget', model: this.model, question: question.name, code: error.code, answering: this.answering }));
+            if (others) await this.oneAnswered(question.signal);
+            await this.pause(this.waits[others ? 0 : 1] ?? 0, question.signal, spent);
+            failed -= 1;
+            continue;
+          }
+        }
         if (failed >= Math.min(passing[error.code] ?? 0, this.waits.length)) throw new ModelError(error.code, error.message, { ...spent });
         console.error(JSON.stringify({ level: 'warn', event: 'refiner.asked_again', model: this.model, question: question.name, code: error.code, attempt: failed + 2 }));
-        try { await setTimeout(this.waits[failed], undefined, { signal: question.signal }); }
-        catch { throw new ModelError('stopped', 'You stopped this.', { ...spent }); }
+        await this.pause(this.waits[failed], question.signal, spent);
       }
     }
   }
 
-  private async send(question: StructuredQuestion, way: { schema: boolean }): Promise<Reply> {
+  private async pause(milliseconds: number, signal: AbortSignal | undefined, spent: ModelUse): Promise<void> {
+    try { await setTimeout(milliseconds, undefined, { signal }); }
+    catch { throw new ModelError('stopped', 'You stopped this.', { ...spent }); }
+  }
+
+  private oneAnswered(signal?: AbortSignal): Promise<void> {
+    return new Promise(resolve => {
+      const go = () => { this.waitingForMoney.delete(go); signal?.removeEventListener('abort', go); resolve(); };
+      this.waitingForMoney.add(go);
+      signal?.addEventListener('abort', go, { once: true });
+      if (signal?.aborted) go();
+    });
+  }
+
+  private async send(question: StructuredQuestion, way: Way): Promise<Reply> {
     for (;;) {
       const response = await this.post(question, way);
       if (response.ok) {
+        this.answering += 1;
         try {
           if (response.headers.get('content-type')?.includes('text/event-stream')) return await streamed(response, (status, body, use) => this.refused(question, status, body, use), question.onText);
           const data = await response.json() as any;
           const choice = data?.choices?.[0];
           return { text: typeof choice?.message?.content === 'string' ? choice.message.content : '', finish: choice?.finish_reason ?? null, use: tokens(data?.usage) };
         } catch (error) { throw error instanceof ModelError ? error : this.lost(error, question.signal); }
+        finally { this.answering -= 1; [...this.waitingForMoney].forEach(go => go()); }
       }
       const body = await response.text().catch(() => '');
       if (response.status === 400 && way.schema && refusesSchema.test(body)) { way.schema = false; continue; }
@@ -163,7 +199,7 @@ export class StructuredModel {
     return failure(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'unreachable');
   }
 
-  private async post({ name, system, parts, schema, signal }: StructuredQuestion, way: { schema: boolean }): Promise<Response> {
+  private async post({ name, system, parts, schema, signal }: StructuredQuestion, way: Way): Promise<Response> {
     const key = this.key();
     if (!key || (process.env.LITELLM_MASTER_KEY && key === process.env.LITELLM_MASTER_KEY)) throw failure('no_key');
     const content = parts.map((part): Record<string, unknown> => 'text' in part ? { type: 'text', text: part.text }
@@ -175,7 +211,7 @@ export class StructuredModel {
       return await this.fetch(`${this.settings.baseUrl.replace(/\/$/, '')}/chat/completions`, {
         method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, signal: signal ? AbortSignal.any([signal, limit]) : limit,
         body: JSON.stringify({
-          model: this.model, max_tokens: this.settings.outputTokens, stream: true, stream_options: { include_usage: true },
+          model: this.model, max_tokens: way.room, stream: true, stream_options: { include_usage: true },
           ...(this.settings.effort ? { reasoning_effort: this.settings.effort } : {}),
           messages: [{ role: 'system', content: system + shape }, { role: 'user', content }],
           ...(way.schema ? { response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } } } : {}),
