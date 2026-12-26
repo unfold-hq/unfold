@@ -1,12 +1,12 @@
 import type { PloegBindResult } from './ploeg-connection-api.ts';
 import { PloegOperatorRefusal } from './ploeg.ts';
 
-/** The states Ploeg tells a tracker, each with the names a List usually gives that status, the most usual first. */
+/** The states Ploeg tells a tracker, each with the names a List usually gives that status, the most usual first. Ploeg says done when a pull request merges, so a List that tells merged from done gets merged. */
 const usualNames = Object.freeze({
   active: ['in progress', 'doing'],
   awaiting_review: ['in review', 'review', 'for review'],
   needs_human: ['blocked', 'on hold'],
-  done: ['complete', 'done'],
+  done: ['merged', 'complete', 'done'],
 });
 
 type TrackerState = keyof typeof usualNames;
