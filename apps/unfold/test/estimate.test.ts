@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { measure, measurePace, readCalibration, type Calibration, type FinishedWork } from '../src/estimate/calibration.ts';
-import { estimate, offer, paybackMonths, type Terms } from '../src/estimate/estimate.ts';
+import { estimate, type Terms } from '../src/estimate/estimate.ts';
+import { offer, paybackMonths } from '../src/estimate/offer.ts';
 import { storyKinds, type Question, type SheetStory, type StoryKind, type StorySheet } from '../src/refinement/types.ts';
 
 const calibration: Calibration = {
@@ -101,6 +102,42 @@ test('the client sees one amount, assumptions and exclusions, and nothing about 
   assert.equal(shown.amountCents!.low % 50_000, 0);
   assert.equal(shown.amountCents!.high % 50_000, 0);
   assert.doesNotMatch(JSON.stringify(shown), /hour|rate|surcharge/i);
+});
+
+const essence: NonNullable<StorySheet['essence']> = {
+  purpose: 'Orders no longer get lost.', people: [], core: ['Every order arrives'],
+  screens: [{ id: 's-1', name: 'Orders', does: 'All orders', evidence: [] }, { id: 's-2', name: 'Invoices', does: 'All invoices', evidence: [] }],
+  hidden: [{ id: 'h-1', what: 'A link to the books', why: '', evidence: [] }, { id: 'h-2', what: 'Mail', why: '', evidence: [] }],
+  setAside: [{ id: 'x-1', what: 'Portal', why: 'A next phase', evidence: [], keep: false }, { id: 'x-2', what: 'Search', why: '', evidence: [], keep: true }],
+};
+const shownWork = [story('st-1', { covers: ['s-1'], value: { outcome: 'No order gets lost', basis: 'client' } }), story('st-2', { covers: ['h-1'] }), story('st-3', { covers: ['h-1'] }), story('st-4', { epicId: 'ep-2', covers: ['s-2'], worth: 'should' })];
+
+test('the client finds back the screens of the prototype and what no screen shows', () => {
+  const asked = sheet(shownWork, { essence }), shown = offer(asked, estimate(asked, calibration, terms()), terms());
+  assert.deepEqual(shown.parts.map(part => part.screens), [[{ name: 'Orders', gives: ['No order gets lost'] }], [{ name: 'Invoices', gives: [] }]]);
+  assert.deepEqual(shown.unseen, ['A link to the books']);
+  assert.equal(shown.mostUnseen, false);
+  assert.deepEqual(shown.later, [{ what: 'Portal', why: 'A next phase' }]);
+  assert.deepEqual(shown.core, ['Every order arrives']);
+});
+
+test('what somebody leaves out of the amount moves to later, and the summary does not promise it', () => {
+  const asked = sheet(shownWork, { essence }), without = (dropped: string[]) => offer(asked, estimate(asked, calibration, terms({ dropped })), terms({ dropped }));
+  assert.deepEqual(without(['st-4']).later.map(one => one.what), ['Portal', 'Invoices']);
+  assert.deepEqual(without(['st-4']).core, ['Every order arrives']);
+  assert.deepEqual(without(['st-1']).later.map(one => one.what), ['Portal', 'Orders']);
+  assert.deepEqual(without(['st-1']).core, []);
+  assert.equal(without(['st-1']).mostUnseen, true);
+});
+
+test('a question for the client stands under what the agency needs, also when it holds nothing up', () => {
+  const asked = sheet([...twenty], { questions: [question('q1', { state: 'for_client', weight: 'normal' })] });
+  assert.deepEqual(offer(asked, estimate(asked, calibration, terms()), terms()).open, ['Ask q1?']);
+});
+
+test('a part that still waits for an answer stands in what the client gets', () => {
+  const asked = sheet([...twenty, story('st-20', { epicId: 'ep-2', tentative: true, openQuestions: ['Which system?'] })]);
+  assert.deepEqual(offer(asked, estimate(asked, calibration, terms()), terms()).parts.map(part => part.title), ['Orders', 'Invoices']);
 });
 
 test('payback needs a figure the client gave', () => {

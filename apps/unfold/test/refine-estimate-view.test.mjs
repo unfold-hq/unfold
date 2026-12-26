@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { estimatePage, offerText } from '../public/core/refine-estimate.js';
+import { estimatePage } from '../public/core/refine-estimate.js';
+import { offerText } from '../public/core/refine-proposal.js';
 
 const range = { low: 100_000, expected: 200_000, high: 400_000 };
 const story = { id: 'st-1', epicId: 'e-1', title: 'Send <slips>', state: 'approved' };
@@ -8,7 +9,7 @@ const model = (estimate = {}, offer = {}) => ({
   refinement: { id: 'rf-1', language: 'en', epics: [{ id: 'e-1', title: 'Billing', outcome: 'Slips leave by themselves' }], stories: [story] }, open: new Set(), admin: false, side: 'agency',
   amount: {
     ready: true, mayEdit: true, payback: null, proof: null, rateCents: 10_000, choices: { given: {}, dropped: [], budgetCents: null, yearlyWorthCents: null },
-    offer: { name: 'Portal', client: '', amountCents: { low: 300_000, high: 300_000 }, weeks: 6, startOn: null, endsOn: null, parts: [], assumes: [], open: [], later: [], excludes: [], ...offer },
+    offer: { name: 'Portal', client: '', purpose: '', core: [], includes: [], unseen: [], mostUnseen: false, amountCents: { low: 300_000, high: 300_000 }, weeks: 6, startOn: null, endsOn: null, parts: [], assumes: [], open: [], later: [], excludes: [], ...offer },
     estimate: { stories: [], hours: range, amountCents: range, surcharges: [], narrows: { questions: [], confirm: null }, safe: { amountCents: 300_000, hours: 30, parts: { expected: 200_000, open: 0, unconfirmed: 60_000, rest: 40_000 }, past: { within: 6, of: 7 } }, timeline: null, readiness: { say: 'agree', openShare: 0, unprovenShare: 0, findOut: [] }, budget: null, epics: [], core: null, open: [], excludes: [], attention: [], ...estimate },
   },
 });
@@ -47,16 +48,24 @@ test('the timeline gives a date, what fits before the deadline and until when ag
 test('with nothing left to settle the estimate gives no advice', () => assert.doesNotMatch(estimatePage(model()), /Make it surer/));
 
 test('the client reads everything in their own language, on the page and in the copied text', () => {
-  const offer = { client: 'Bakker', startOn: '2027-01-18', endsOn: '2027-03-01', open: ['Welk systeem?'], later: ['Klantportaal'], excludes: ['Hosting'], assumes: [{ ask: 'Wie?', answer: 'Wij' }], parts: [{ title: 'Facturen', outcome: 'Gaan vanzelf', from: 1, to: 3 }] };
+  const offer = {
+    client: 'Bakker', purpose: 'Bonnen raken niet meer kwijt.', core: ['Elke bon komt binnen'], includes: ['Overleg', 'Testen'], startOn: '2027-01-18', endsOn: '2027-03-01', open: ['Welk systeem?'], later: [{ what: 'Klantportaal', why: 'Fase twee' }], excludes: ['Hosting'], assumes: [{ ask: 'Wie?', answer: 'Wij' }],
+    parts: [{ title: 'Facturen', outcome: 'Gaan vanzelf', from: 1, to: 3, screens: [{ name: 'Overzicht', gives: ['Alle facturen'] }] }], unseen: ['Koppeling met de boekhouding'], mostUnseen: true,
+  };
   const shown = { ...model({}, offer), side: 'client' };
   shown.refinement.language = 'nl';
-  const page = estimatePage(shown), text = offerText(shown.amount.offer, 'nl'), article = page.slice(page.indexOf('<article'));
+  const page = estimatePage(shown), text = offerText(shown.amount.offer, null, 'nl'), article = page.slice(page.indexOf('<article'));
+  assert.match(article, /week 1 tot 3/);
   for (const said of [article, text]) {
-    assert.match(said, /Klaar binnen 6 weken, van 18 januari 2027 tot 1 maart 2027/);
-    assert.match(said, /week 1 tot 3/);
-    assert.match(said, /Bewust niet in deze versie/);
-    assert.doesNotMatch(said, /Goes by|Not included|Still open|\bto\b/);
+    for (const part of ['Bonnen raken niet meer kwijt.', 'exclusief btw', 'inclusief overleg en testen', '1 maart 2027', 'binnen 6 weken, met een start op 18 januari 2027', 'Wat je krijgt: 1 scherm', 'Alle facturen', 'waar het meeste werk zit', 'Koppeling met de boekhouding', 'Wat we bewust later doen', 'Fase twee', 'Wat we van jullie nodig hebben']) assert.ok(said.includes(part), part);
+    assert.doesNotMatch(said, /Goes by|Not included|What you|\bto\b/);
   }
+});
+
+test('a chapter without anything in it is left out, and a range says why it is one', () => {
+  const page = estimatePage({ ...model({}, { amountCents: { low: 200_000, high: 700_000 } }), side: 'client' });
+  assert.match(page, /This is a range/);
+  assert.doesNotMatch(page, /Summary|Not included|What we need from you/);
 });
 
 test('ordinary work that names an outside system asks for a look at its kind', () => assert.match(estimatePage(model({ attention: [{ code: 'outside_system', storyIds: ['st-1'] }] })), /names an outside system but counts as ordinary work/));

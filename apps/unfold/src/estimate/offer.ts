@@ -1,0 +1,69 @@
+import type { StorySheet, SheetStory } from '../refinement/types.ts';
+import { stepFor, type Estimate, type Terms } from './estimate.ts';
+
+/** One result the client gets, when it is built, and the screens they will recognise from the prototype. `gives` holds the outcomes people approved, because what the prototype does on a screen may hold things that were set aside. */
+export type OfferPart = { title: string; outcome: string; from: number | null; to: number | null; screens: { name: string; gives: string[] }[] };
+/**
+ * What the client reads, in the order a proposal has: what it is for, the amount and the time, what they get, what no screen
+ * shows, what comes later and why, what is not included, what it assumes and what they still have to answer. `amountCents` is
+ * one amount when `low` and `high` are equal, and null while no Story is settled. `core` is empty when a Story the goal cannot do
+ * without was left out, because it would promise too much. `mostUnseen` says that work no screen shows is more than half of it.
+ * It carries no hours, rate or Story.
+ */
+export type Offer = {
+  name: string; client: string; purpose: string; core: string[]; amountCents: { low: number; high: number } | null; includes: string[];
+  weeks: number | null; startOn: string | null; endsOn: string | null; parts: OfferPart[]; unseen: string[]; mostUnseen: boolean;
+  later: { what: string; why: string }[]; excludes: string[]; assumes: { ask: string; answer: string }[]; open: string[];
+};
+
+/** The Epic that shows a screen: the one with most Stories for it, the earliest when it is a tie. */
+function screensByEpic(sheet: StorySheet, kept: readonly SheetStory[]): Map<string, OfferPart['screens']> {
+  const shown = new Map<string, OfferPart['screens']>();
+  for (const { id, name } of sheet.essence?.screens ?? []) {
+    const counted = sheet.epics.map(epic => ({ id: epic.id, stories: kept.filter(story => story.epicId === epic.id && story.covers.includes(id)).length }));
+    const most = counted.reduce((best, one) => one.stories > best.stories ? one : best, { id: '', stories: 0 });
+    if (most.stories) shown.set(most.id, [...shown.get(most.id) ?? [], { name, gives: [...new Set(kept.filter(story => story.epicId === most.id && story.covers.includes(id)).map(story => story.value.outcome).filter(Boolean))] }]);
+  }
+  return shown;
+}
+
+/** What the client may miss: what was set aside, the Epics that were left out of the amount, and the screens that went with other Stories. */
+function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: readonly SheetStory[]): Offer['later'] {
+  const gone = sheet.epics.filter(epic => dropped.some(story => story.epicId === epic.id) && !kept.some(story => story.epicId === epic.id));
+  const goneIds = new Set(gone.map(epic => epic.id)), covers = (stories: readonly SheetStory[], id: string) => stories.some(story => story.covers.includes(id));
+  const screens = (sheet.essence?.screens ?? []).filter(screen => !covers(kept, screen.id) && covers(dropped.filter(story => !goneIds.has(story.epicId)), screen.id));
+  return [
+    ...(sheet.essence?.setAside ?? []).filter(one => !one.keep).map(({ what, why }) => ({ what, why })),
+    ...gone.map(epic => ({ what: epic.title, why: '' })), ...screens.map(screen => ({ what: screen.name, why: '' })),
+  ];
+}
+
+/** The client's side of an estimate. It is one amount that carries the risk, unless a person chose the range or too much is still uncertain for one amount. A range is rounded outwards. */
+export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
+  const left = new Set(terms.dropped), kept = sheet.stories.filter(story => !left.has(story.id)), dropped = sheet.stories.filter(story => left.has(story.id));
+  const { low, expected, high } = made.amountCents, step = stepFor(low, terms.roundToCents);
+  const as = terms.offerAs ?? (made.readiness.say === 'find_out_first' ? 'range' : 'amount'), one = as === 'amount' && made.safe ? made.safe.amountCents : null;
+  const spans = new Map(made.timeline?.phases.map(phase => [phase.epicId, phase])), screens = screensByEpic(sheet, kept);
+  const screenIds = new Set(sheet.essence?.screens.map(screen => screen.id)), covered = new Set(kept.flatMap(story => story.covers));
+  const hours = new Map(made.stories.map(story => [story.storyId, story.hours.expected])), hoursOf = (stories: readonly SheetStory[]) => stories.reduce((total, story) => total + (hours.get(story.id) ?? 0), 0);
+  const asksClient = sheet.questions.filter(question => question.state === 'for_client').map(question => question.ask);
+  return {
+    name: sheet.refinement.name, client: sheet.refinement.client, purpose: sheet.essence?.purpose ?? '',
+    core: dropped.some(story => story.worth === 'must') ? [] : sheet.essence?.core ?? [],
+    amountCents: one ? { low: one, high: one } : expected > 0 ? { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step } : null,
+    includes: made.surcharges.map(entry => entry.name),
+    weeks: made.timeline?.weeks ?? null, startOn: made.timeline?.startOn ?? null, endsOn: made.timeline?.endsOn ?? null,
+    parts: sheet.epics.filter(epic => kept.some(story => story.epicId === epic.id)).map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.id)?.from ?? null, to: spans.get(epic.id)?.to ?? null, screens: screens.get(epic.id) ?? [] })),
+    unseen: (sheet.essence?.hidden ?? []).filter(work => covered.has(work.id)).map(work => work.what),
+    mostUnseen: screenIds.size > 0 && hoursOf(kept.filter(story => !story.covers.some(id => screenIds.has(id)))) > hoursOf(kept) / 2,
+    later: comesLater(sheet, kept, dropped), excludes: made.excludes, assumes: made.assumed,
+    open: [...new Set([...kept.filter(story => story.tentative).flatMap(story => story.openQuestions), ...asksClient])],
+  };
+}
+
+/** Months until the client has earned the amount back, from what the client said it is worth per year. Undefined without the client's own figure. */
+export function paybackMonths(made: Pick<Offer, 'amountCents'>, yearlyWorthCents: number | null): { soonest: number; latest: number } | undefined {
+  if (!made.amountCents || yearlyWorthCents === null || !(yearlyWorthCents > 0)) return undefined;
+  const months = (cents: number) => Math.ceil(cents / yearlyWorthCents * 12);
+  return { soonest: months(made.amountCents.low), latest: months(made.amountCents.high) };
+}
