@@ -57,7 +57,7 @@ With more than one model, Unfold picks none: a person chooses who reads it, beca
 
 Every point Unfold takes from a conversation rests on words in it. When the model gives no words, or words that are not there, Unfold asks for them once more. A point that still has none is not used, and stands by name under **Not fully read**.
 
-Unfold then looks a second time at conversations, mails and notes. It gives the model the sentences that no point rests on yet and asks what is still missing. This takes one extra question per piece, and it is not done for tables, code, pictures or PDFs. When the second look fails, the points of the first stay and the page says so.
+Unfold then has the model read conversations, mails and notes again, up to two times, with the points it has so far. It asks only for what those do not say yet, and stops when nothing new comes. This is not done for tables, code, pictures or PDFs. When reading again fails, the points so far stay and the page says so.
 
 ## All of the work is divided
 
@@ -81,12 +81,18 @@ Each question has a proposal. Take it, choose another answer, or keep the questi
 
 ## Work through the Stories
 
-1. Press **Make the stories**. The model divides the work, joins Stories that were cut too small, and writes them out. Each Epic appears when it is written. When one fails, the others stay and you can go on with what is missing.
+1. Press **Make the stories**. The model divides the work, joins Stories that were cut too small, splits those that hold too much, and writes them out. Each Epic appears when it is written. When one fails, the others stay and you can go on with what is missing.
 2. Open a Story. Under **Where this comes from** you read the exact words in the material.
 3. Change the text yourself, or say what is wrong and let the model rewrite it. Either makes a new version.
 4. Approve it, or drop it.
 
-Above the Epics the page lists the points of the prototype that are in no Story, with a button to add one. It also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; open it and press **Write it out**.
+Above the Epics the page lists the points of the prototype that are in no Story, with a button to add one. It also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; press **Write it out** to have it written.
+
+A question can decide whether a part belongs in the first version at all. When the answer, or the proposal while nobody answered, leaves that part out, its Stories stand apart under that question. They are not written, not in the amount and not on the board. When the answer changes, the page asks you to decide again, and **Bring them all back** takes them in.
+
+A Story can turn out to rest on something nobody said and no question asks. The model then adds a question with a proposal and choices, and writes the Story by that proposal. You agree with it like any other question, or choose something else and have the Story brought up to date.
+
+Stories never wait on each other in a circle. When the model writes one, Unfold lets the later Story wait on the earlier one.
 
 When all Stories are written, the model reads them once more together. It looks for data that one Story counts on and no Story lets anybody fill in, such as a travel zone an invoice uses. Unfold adds a check to the Story it belongs to, or a Story of its own when it takes a screen, and lists what it added above the Epics. Stories made before this check have a **Check it now** button. A Story marked **No source** rests on nothing in the material: the model added it, so decide whether you want it.
 

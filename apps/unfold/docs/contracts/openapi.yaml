@@ -12397,6 +12397,7 @@ components:
         assumes: { type: array, items: { type: string } }
         dependsOn: { type: array, items: { type: string } }
         evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
+        heldBy: { type: string, description: 'The question whose answer leaves this Story out of the first version. It is gone once somebody brings the Story back.' }
         fills: { type: array, description: 'Data this Story lets somebody fill in, because another Story counts on it and none did.', items: { type: object, required: [what, usedBy], properties: { what: { type: string }, usedBy: { type: string } } } }
         state: { type: string, enum: [proposed, approved, left_out] }
         lastApproved: { type: [object, 'null'], description: 'What a person approved before this Story was written again, or null for one that came out of splitting it. It is gone once somebody decides on the Story, and until then the Story counts in the amount.', required: [title, kind, size, acceptance], properties: { title: { type: string }, kind: { type: string }, size: { type: string }, acceptance: { type: array, items: { type: string } } } }
@@ -12431,7 +12432,7 @@ components:
         core: { type: array, items: { type: string } }
         screens: { type: array, items: { type: object, required: [id, name, does, evidence], properties: { id: { type: string }, name: { type: string }, does: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
         hidden: { type: array, items: { type: object, required: [id, what, why, evidence], properties: { id: { type: string }, what: { type: string }, why: { type: string }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } } } } }
-        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when the material does not say.' }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
+        setAside: { type: array, items: { type: object, required: [id, what, why, evidence, keep], properties: { id: { type: string }, what: { type: string }, screen: { type: string, description: 'The screen that goes as a whole. Empty when only a part goes, absent when it was read before Unfold asked for this.' }, why: { type: string }, instead: { type: string, description: 'What the first version does do on this point. Absent when the material does not say.' }, evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }, keep: { type: boolean } } } }
     RefinementHeard:
       type: object
       description: 'What the client said about time and money. The amounts are what the client named, for `worth` per year, and null when they named none.'

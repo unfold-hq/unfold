@@ -7,6 +7,12 @@ export function alike(one, other) {
   return both / (first.size + second.size - both || 1);
 }
 
+/** How much of the shorter of two texts the other says too, from 0 to 1, by the words that carry meaning. */
+export function within(one, other) {
+  const [first, second] = [one, other].map(text => new Set(wordsOf(text).filter(word => word.length >= 4)));
+  return [...first].filter(word => second.has(word)).length / (Math.min(first.size, second.size) || 1);
+}
+
 const mentions = (aside, text) => {
   const telling = wordsOf(aside).filter(word => word.length >= 5);
   const said = new Set(wordsOf(text));
@@ -23,25 +29,34 @@ export const asideOf = (essence, story, epic) => asideNamed(essence, story.title
 export const asideExactly = (essence, title) => essence?.setAside.find(entry => !entry.keep && alike(entry.what, title) >= 0.6);
 
 const screenWord = /^(?:(?:the|a|het|de|een|das|der|die|la|le|el|un|une)\s+)?(?:screen|page|scherm|pagina|bildschirm|seite|écran|pantalla|página)\s+/i;
+const namesScreen = (aside, name) => screenWord.test(aside) && ` ${wordsOf(aside.replace(screenWord, '')).join(' ')} `.startsWith(` ${wordsOf(name).join(' ')} `);
 /** Whether what was set aside is this very screen, also when it says more about it. A part of a screen is not. */
-export const isScreen = (aside, name) => alike(aside.replace(/\([^)]*\)/g, ' '), name) >= 0.5 || (screenWord.test(aside) && ` ${wordsOf(aside.replace(screenWord, '')).join(' ')} `.startsWith(` ${wordsOf(name).join(' ')} `));
+export const isScreen = (aside, name) => alike(aside.replace(/\([^)]*\)/g, ' '), name) >= 0.5 || namesScreen(aside, name);
+
+const saysAll = (text, name) => wordsOf(name).every(word => wordsOf(text).includes(word));
+const sharesWord = (one, other) => { const starts = text => wordsOf(text).filter(word => word.length >= 5).map(word => word.slice(0, 5)); return starts(one).some(start => starts(other).includes(start)); };
+/** Whether something set aside takes this whole screen along. The screen the model named decides, as long as what is set aside is about it; without one the words do, as in what was read before models named it. */
+export const takesScreen = (aside, name) => aside.screen === undefined ? isScreen(aside.what, name) : wordsOf(aside.what).join(' ') === wordsOf(name).join(' ') || namesScreen(aside.what, name) || (alike(aside.screen, name) >= 0.6 && (saysAll(aside.what, name) || sharesWord(aside.what, name)));
 
 /** Everything in the essence a Story has to deliver: the screens and the hidden work that are not set aside, and what a person put back. */
 export function pointsToDeliver(essence) {
   if (!essence) return [];
-  const all = [...essence.screens.map(({ id, name }) => ({ id, what: name })), ...essence.hidden.map(({ id, what }) => ({ id, what }))];
-  return [...all.filter(entry => !essence.setAside.some(aside => !aside.keep && isScreen(aside.what, entry.what))), ...essence.setAside.filter(entry => entry.keep).map(({ id, what }) => ({ id, what }))];
+  const aside = essence.setAside.filter(entry => !entry.keep);
+  const screens = essence.screens.filter(({ name }) => !aside.some(entry => takesScreen(entry, name))).map(({ id, name }) => ({ id, what: name }));
+  const hidden = essence.hidden.filter(({ what }) => !aside.some(entry => isScreen(entry.what, what))).map(({ id, what }) => ({ id, what }));
+  return [...screens, ...hidden, ...essence.setAside.filter(entry => entry.keep).map(({ id, what }) => ({ id, what }))];
 }
 
 /** The things without which the product is worth nothing, by an id a Story can name.
  * @returns {{ id: string, what: string }[]} */
 export const corePoints = essence => (essence?.core ?? []).map((what, index) => ({ id: `c-${index + 1}`, what }));
 
-/** What has to be delivered and is in no Story of the scope. The core counts when the Stories were made to name it (`traced`). */
+/** What has to be delivered and is in no Story of the scope. The core counts when the Stories were made to name it (`traced`). What an answer leaves out of the first version is no gap, unless it is the core. */
 export function gaps({ essence, stories, traced = false }) {
   if (!stories.length) return [];
   const covered = new Set(stories.filter(story => story.state !== 'left_out').flatMap(story => story.covers));
-  return [...traced ? corePoints(essence) : [], ...pointsToDeliver(essence)].filter(entry => !covered.has(entry.id));
+  const held = new Set(stories.filter(story => story.heldBy).flatMap(story => story.covers));
+  return [...traced ? corePoints(essence).filter(entry => !covered.has(entry.id)) : [], ...pointsToDeliver(essence).filter(entry => !covered.has(entry.id) && !held.has(entry.id))];
 }
 
 const loose = text => text.toLowerCase().replace(/\s+/g, ' ');
@@ -96,6 +111,19 @@ export function buildOrdered(stories) {
     ordered.push(story);
   }
   return ordered;
+}
+
+/** The Stories without circles in what they wait on. In a circle the Story that stands later keeps waiting on the one that stands earlier. */
+export function withoutCircles(stories) {
+  const place = new Map(stories.map((story, index) => [story.id, index]));
+  const waits = new Map(stories.map(story => [story.id, story.dependsOn]));
+  const reaches = (from, to, seen = new Set()) => from === to || (!seen.has(from) && Boolean(seen.add(from)) && (waits.get(from) ?? []).some(id => reaches(id, to, seen)));
+  for (const { id } of stories) {
+    for (const later of waits.get(id).filter(other => place.get(other) >= place.get(id))) {
+      if (reaches(later, id)) waits.set(id, waits.get(id).filter(other => other !== later));
+    }
+  }
+  return stories.map(story => waits.get(story.id).length === story.dependsOn.length ? story : { ...story, dependsOn: waits.get(story.id) });
 }
 
 /** Whether a Story counts in the amount: it is approved, or it was until it was written again. */

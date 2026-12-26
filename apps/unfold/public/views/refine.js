@@ -563,6 +563,7 @@ export default {
     'refine-wish-remove': ({ dataset: { id } }) => change(api(address(view.id, `/wishes/${id}`), { method: 'DELETE' })),
     'refine-filter': ({ dataset: { id } }) => { view.filter = id; renderDetail(); },
     'refine-decide': decideOne,
+    'refine-bring': ({ dataset: { id } }) => decide(view.refinement.stories.filter(story => story.heldBy === id).map(story => story.id), 'proposed'),
     'refine-approve-all': approveAll,
     'refine-approve-epic': approveEpic,
     'estimate-fit': () => weigh({ dropped: [...view.amount.choices.dropped, ...view.amount.estimate.budget.fit.storyIds] }),

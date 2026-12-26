@@ -4,6 +4,10 @@ const routeFile = /^\+?page\.(?:[jt]sx|svelte)$/i;
 const partFolder = /^(components?|partials?|layouts?|hooks|utils|lib|_.*)$/i;
 const everyApplication = /^(?:_.*|\+?(?:layout|error|loading|template)|index\.routes|routes?|not-?found|404|500|.*layout)\.[a-z.]+$/i;
 
+const wrongAddress = /\b(?:page|pagina|seite|página)\b.*(?:not found|niet gevonden|nicht gefunden|introuvable|no encontrada)|\bnot.?found\b.*\bpage\b|\b404\b/i;
+/** Whether a name is that of the page for an address that does not exist, which every application has. */
+export const isWrongAddress = (name: string): boolean => wrongAddress.test(name);
+
 /** The files that are a page of the prototype by where they stand: in a folder for pages, or as a page file of their framework. Without any, every HTML file is one. Pages that every application has, such as the one for a wrong address, are left out. */
 export function pagePaths(paths: string[]): string[] {
   const pages = paths.filter(path => {
