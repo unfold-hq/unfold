@@ -30,7 +30,7 @@ The large figure carries the risk: about eight in ten comparable projects cost l
 | Hours no developer looked at | A developer who gives the hours |
 | What can still turn out differently | Nothing: also confirmed work turns out differently |
 
-Next to it stands how many of the agency's own finished projects would have stayed inside the same margin, without the extra for open questions. Seven projects are few, so read it as a check and not as a guarantee. One sentence says what the difference with the expected amount is for. With a budget filled in, the page also says how many in ten comparable projects would stay inside that budget.
+Next to it stands how many of the agency's own finished projects would have stayed inside the same margin, without the extra for open questions. Seven projects are few, so read it as a check and not as a guarantee. One sentence says what the difference with the expected amount is for. With a budget filled in, the page also says on how many of those same projects that budget would have been enough. A few projects can be enough for both amounts, so it also says how much less room the budget leaves. Without finished projects it says how many in ten comparable projects are meant to stay inside it.
 
 ## When it is too early to agree
 
