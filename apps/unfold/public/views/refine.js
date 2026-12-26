@@ -5,6 +5,7 @@ import { button, callout, skeleton } from '../core/ui.js';
 import { live } from '../core/live.js';
 import { plural } from '../core/format.js';
 import { clientQuestions, epicForm, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
+import { estimatePage, offerText, typedNumber } from '../core/refine-estimate.js';
 import { shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
@@ -14,7 +15,7 @@ const workingPace = 1500;
 const restingPace = 20000;
 const looseFiles = 12;
 const uploadLimit = 40 * 1024 * 1024;
-const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), editing: null, read: 0 });
+const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, read: 0 });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -29,8 +30,8 @@ function renderList() {
   renderHtml(shell(`<div class="refine">${refineList({ ...view, mayStart: !viewer() })}</div>`, { title: 'Refine', subtitle: 'From a prototype and what was said about it to stories you can approve, estimate and build.' }));
 }
 
-const pages = { material: materialPage, questions: questionsPage, stories: storiesPage };
-const model = () => ({ ...view, mayStart: canStartWork() });
+const pages = { material: materialPage, questions: questionsPage, stories: storiesPage, estimate: estimatePage };
+const model = () => ({ ...view, mayStart: canStartWork(), admin: state.bootstrap?.user?.role === 'admin' });
 const currentStep = () => view.step || view.refinement?.stage || 'material';
 
 function renderDetail() {
@@ -68,6 +69,14 @@ async function load() {
   } catch (error) { if (error.status === 401 || read !== view.read) return; Object.assign(view, { error: error.message, refinement: null, refinements: null }); }
   if (visible(id)) render();
   live.wake();
+  if (id && view.step === 'estimate') await loadAmount();
+}
+
+async function loadAmount() {
+  const { id } = view;
+  try { const amount = await api(address(id, '/estimate')); if (visible(id)) Object.assign(view, { amount, amountError: '' }); }
+  catch (error) { if (error.status !== 401 && visible(id)) view.amountError = error.message; }
+  if (visible(id) && view.refinement && currentStep() === 'estimate') renderDetail();
 }
 
 async function loadProjects() {
@@ -104,7 +113,7 @@ function arrive(kind) {
 async function enter({ id = '', step = '' } = {}) {
   disconnect(); state.session = null; state.view = 'refine';
   const same = id && id === view.id && view.refinement;
-  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set() });
+  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency' });
   view.step = step;
   render();
   if (id) void loadProjects();
@@ -325,6 +334,46 @@ async function copyQuestions() {
 const exports = { md: ['text/markdown', storiesMarkdown], csv: ['text/csv', storiesCsv] };
 const save = ({ dataset: { form } }) => { const [type, made] = exports[form]; download(fileName(form), made(view.refinement), type); $('#confirm-dialog').close(); };
 
+const weigh = async input => {
+  const { id } = view;
+  const amount = await patch(address(id, '/estimate'), input);
+  if (!visible(id)) return;
+  view.amount = amount;
+  renderDetail();
+};
+const approvedStories = () => view.refinement.stories.filter(story => story.state === 'approved');
+function flip(ids) {
+  const dropped = new Set(view.amount.choices.dropped);
+  const off = ids.some(id => !dropped.has(id));
+  for (const id of ids) dropped[off ? 'add' : 'delete'](id);
+  return weigh({ dropped: [...dropped] });
+}
+const flipEpic = async ({ dataset: { id } }) => { await flip(approvedStories().filter(story => story.epicId === id).map(story => story.id)); focusSwitch(id); };
+const flipStory = async ({ dataset: { id } }) => { await flip([id]); focusSwitch(id); };
+const focusSwitch = id => document.querySelector(`.estimate-switch[data-id="${id}"]`)?.focus({ preventScroll: true });
+const onlyCore = () => { const core = new Set(view.amount.estimate.core.storyIds); return weigh({ dropped: approvedStories().map(story => story.id).filter(id => !core.has(id)) }); };
+async function giveHours(data) {
+  const hours = typedNumber(data.hours);
+  if (Number.isNaN(hours)) throw new Error('Write the hours as a number, such as 6 or 6.5.');
+  await weigh({ given: { [data.id]: hours } });
+}
+async function keepTerm(element) {
+  if (element.name === 'excludes') return weigh({ excludes: element.value.split('\n').map(entry => entry.trim()).filter(Boolean) }).catch(error => notify(error.message, true));
+  const euros = typedNumber(element.value);
+  if (Number.isNaN(euros)) { notify('Write the amount as a number, such as 50000.', true); return; }
+  await weigh({ [element.name]: euros === null ? null : Math.round(euros * 100) }).catch(error => notify(error.message, true));
+}
+async function copyOffer() {
+  const text = offerText(view.amount.offer, view.refinement.language);
+  try { await navigator.clipboard.writeText(text); notify('Copied. Paste it in a mail to the client.'); }
+  catch { download(fileName('txt').replace('-stories', '-estimate'), text); }
+}
+async function setRules(input) {
+  try { await api(`/api/estimate-rules/${encodeURIComponent(view.refinement.tenant)}`, { method: 'PUT', body: JSON.stringify(JSON.parse(await input.files[0].text())) }); notify('Unfold now knows how you estimate.'); await loadAmount(); }
+  catch (error) { notify(error instanceof SyntaxError ? 'This file is not JSON.' : error.message, true); }
+  input.value = '';
+}
+
 live.register('refine', { interval: () => view.refinement?.work || view.refinements?.some(entry => entry.working) ? workingPace : restingPace, refresh });
 
 /**
@@ -359,9 +408,15 @@ export default {
     'refine-file-remove': takeOut,
     'refine-remove': remove,
     'refine-copy-questions': copyQuestions,
+    'estimate-epic': flipEpic,
+    'estimate-story': flipStory,
+    'estimate-core': onlyCore,
+    'estimate-all': () => weigh({ dropped: [] }),
+    'estimate-side': () => { view.side = view.side === 'client' ? 'agency' : 'client'; renderDetail(); },
+    'estimate-copy': copyOffer,
     'refine-export': () => openPloegDialog(exportForm(view.refinement)),
     'refine-download': save,
   },
-  changes: { '#refine-files': picked, '#refine-folder': picked, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail },
-  forms: { 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
+  changes: { '#refine-files': picked, '#refine-folder': picked, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules },
+  forms: { 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
 };

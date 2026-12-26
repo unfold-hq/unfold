@@ -9,7 +9,7 @@ export const worthNames = { must: 'Must', should: 'Should', could: 'Could' };
 export const sizeNames = { small: 'Small', normal: 'Normal', large: 'Large' };
 export const clarityNames = { clear: 'Ready to build', partly: 'A detail is missing', unclear: 'Not known yet' };
 export const languageNames = { nl: 'Dutch', en: 'English', de: 'German', fr: 'French', es: 'Spanish' };
-export const steps = [['material', 'Material'], ['questions', 'Essence and questions'], ['stories', 'Stories']];
+export const steps = [['material', 'Material'], ['questions', 'Essence and questions'], ['stories', 'Stories'], ['estimate', 'Estimate']];
 const worthTones = { must: 'neutral', should: 'neutral', could: 'neutral' };
 const factNames = { decided: 'Decided', wish: 'Wished for', later: 'For later', fact: 'So it is' };
 
@@ -71,7 +71,7 @@ export function refineList({ refinements, reads, error, sending, mayStart }) {
 }
 
 /** The three steps, with the one a person looks at marked. */
-export const stepLinks = (refinement, current) => segmented({ label: 'Steps', items: steps.map(([id, label], index) => ({ id, label: `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : inScope(refinement).length || null })) });
+export const stepLinks = (refinement, current) => segmented({ label: 'Steps', items: steps.map(([id, label], index) => ({ id, label: `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : id === 'stories' ? inScope(refinement).length || null : null })) });
 
 const stepTexts = { context: 'Reading what was said', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', write: 'Writing the stories', revise: 'Changing the story' };
 const unitOf = { context: 'pieces read', write: 'epics written' };
@@ -181,7 +181,7 @@ export function storiesPage(model) {
   const missing = refinement.work ? [] : gaps(refinement);
   const checks = scope.reduce((sum, story) => sum + story.acceptance.length, 0);
   const total = state => stories.filter(filters[state]).length;
-  const bar = `<div class="refine-bar"><p><strong>${plural(epics.length, 'epic')}, ${plural(scope.length, 'story', 'stories')}</strong> <span class="meta">${plural(checks, 'check')} · ${approved.length} approved</span></p><progress max="${Math.max(1, scope.length)}" value="${approved.length}" aria-label="Approved">${approved.length}</progress></div>`;
+  const bar = `<div class="refine-bar"><p><strong>${plural(epics.length, 'epic')}, ${plural(scope.length, 'story', 'stories')}</strong> <span class="meta">${plural(checks, 'check')} · ${approved.length} approved</span></p><progress max="${Math.max(1, scope.length)}" value="${approved.length}" aria-label="Approved">${approved.length}</progress>${approved.length && approved.length === scope.length ? `<div>${button({ label: 'See what it costs', icon: 'coins', variant: 'primary', href: `#refine/${refinement.id}/estimate` })}</div>` : ''}</div>`;
   const tools = `<div class="refine-tools">${segmented({ label: 'Show', action: 'refine-filter', items: [['all', 'All'], ['todo', 'To decide'], ['approved', 'Approved'], ['left_out', 'Left out']].map(([id, label]) => ({ id, label, count: total(id), selected: id === filter })) })}<span class="refine-tools-end">${mayEdit && canApprove ? button({ label: `Approve ${plural(canApprove, 'story', 'stories')}`, size: 'sm', icon: 'check', action: 'refine-approve-all' }) : ''}${button({ label: 'Download', size: 'sm', icon: 'download', action: 'refine-export' })}</span></div>`;
   const gapNote = missing.length ? callout({ tone: 'attention', title: `${plural(missing.length, 'point')} of the prototype ${missing.length === 1 ? 'is' : 'are'} in no story`, body: `<ul class="refine-gaps">${missing.map(entry => `<li>${escape(entry.what)}${mayEdit ? ` ${button({ label: 'Add a story', size: 'xs', variant: 'ghost', action: 'refine-add', data: { covers: entry.id } })}` : ''}</li>`).join('')}</ul>` }) : scope.length && !refinement.work && scope.every(story => story.written) ? `<p class="refine-complete">${icon('check-circle')} Everything in the prototype that you kept is in a story.</p>` : '';
   const shown = epics.map(epic => {
