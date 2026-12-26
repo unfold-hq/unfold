@@ -132,3 +132,8 @@ test('the preview says what goes along, what stays behind and that hours are mis
   assert.match(ticketsPage({ refinement, mayEdit: true, tickets: { ...tickets, values: { f: 'o' }, off: new Set(), hours: { 'st-1': 4, 'st-2': 6 } }, open: new Set() }), /Make 2 tickets in Backlog/);
   assert.match(ticketsPage({ refinement: { ...refinement, stories: [] }, mayEdit: true, tickets, open: new Set() }), /No approved stories yet/);
 });
+
+test('an address that is no valid encoding is an unknown refinement and no fault', async t => {
+  const { call } = await planned(t);
+  assert.equal((await call('GET', '/api/refinements/%ff/board')).status, 404);
+});
