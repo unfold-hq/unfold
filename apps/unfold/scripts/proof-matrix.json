@@ -412,7 +412,7 @@
       "promise": "Records security facts as OCSF 1.9.0 in a hash chain per Tenant, exported as NDJSON or over OTLP",
       "doc": "docs/operations/audit-siem.md",
       "tests": [
-        { "file": "test/audit.test.ts", "names": ["each Unfold audit fact maps to its OCSF class and activity and validates against the vendored 1.9.0 schema", "records chain per Tenant and verify", "OTLP export sends each enabled Tenant"] },
+        { "file": "test/audit.test.ts", "names": ["each Unfold audit fact maps to its OCSF class and activity and validates against the vendored 1.9.0 schema", "records chain per Tenant and verify", "OTLP export sends each Tenant"] },
         { "file": "test/api-audit.test.ts", "names": ["sign-ins, sign-outs, flag changes and Actions reach the audit as OCSF"] }
       ],
       "runs": [],
