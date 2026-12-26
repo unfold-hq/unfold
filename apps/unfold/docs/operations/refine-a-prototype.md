@@ -135,4 +135,6 @@ A model that refuses a PDF gets its text instead, taken out by Unfold. A picture
 
 Some open models mix a word in Chinese, Korean or another script into a text. Unfold compares with the letters in your material and in what you typed, and lets the model write those texts again. A text that is still wrong is asked once more by itself.
 
+Smaller models also make up Dutch words. In a Dutch Refinement, Unfold looks up the words in its own word list and lets the model write the texts with unknown words again. Words from your own material are always right. The new text is used only when no unknown word is left in it and its numbers are the same, so a wrong word can remain.
+
 A reading you stopped, or one that failed, waits for you. **Go on reading** asks only about the parts the model had not read, as long as you change nothing about the material, the language or what the model should know.

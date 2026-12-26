@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { alike, asideExactly, asideOf, corePoints, gaps, isScreen, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
-import { foreignTo, spotsIn, type Spot } from './letters.ts';
+import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
+import { wrongWords } from './words.ts';
 import { ModelError, type ModelPart, type ModelUse, type ModelWait, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, missedPrompt, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, missedPrompt, joiningPrompt, joiningSchema, mendingPrompt, mergingPrompt, mergingSchema, storiesText, spellingPrompt, spellingSchema, wishPrompt, wishSchema, pagesPrompt, pagesSchema, quotesPrompt, quotesSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { heardKinds, storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type Heard, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story, type Wish } from './types.ts';
 
 /** Data a Story counts on and no Story fills in, with the check that fills it in: on an existing Story, or as a Story of its own. */
@@ -16,6 +17,8 @@ export type SourceFile = { path: string; origin: MaterialOrigin; kind: MaterialK
 const worthTelling = 5_000;
 const spotsAtOnce = 60;
 const spotsAlone = 10;
+const readByPeople = new Set(['essence', 'outline', 'placing', 'merging', 'stories', 'joining', 'revision', 'wish']);
+const figuresIn = (text: string) => (text.match(/\d+/g) ?? []).sort().join(' ');
 
 /** How far a piece of model work is. `latest` is the last thing the model wrote down. */
 export type Progress = (state: { step?: string; done?: number; of?: number; latest?: string }) => void;
@@ -310,6 +313,7 @@ export class Refiner {
   private readonly language: string;
   private readonly clientWords?: () => string[];
   private foreign?: (text: string) => boolean;
+  private readonly fine = new Set<string>();
 
   constructor(model: Pick<StructuredModel, 'ask' | 'model'>, settings: RefinerSettings, used: (use: ModelUse) => void, answers: PieceAnswers = { get: () => undefined, keep: () => {} }, waits: (waiting: ModelWait | undefined) => void = () => {}, language = 'en', clientWords?: () => string[]) { this.clientWords = clientWords; this.model = model; this.settings = settings; this.used = used; this.answers = answers; this.waits = waits; this.language = language; }
 
@@ -331,7 +335,28 @@ export class Refiner {
     return hash.digest('hex');
   }
 
-  private async ask(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> { return this.spelled(question, await this.askAs(question)); }
+  private async ask(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> { return this.mended(question, await this.spelled(question, await this.askAs(question))); }
+
+  /** Has the model write Dutch texts again that hold words that do not exist. A text is only replaced when none is left in it and its figures are the same. */
+  private async mended({ name, signal }: Parameters<StructuredModel['ask']>[0], value: Json): Promise<Json> {
+    if (this.language !== 'nl' || !this.clientWords || !readByPeople.has(name)) return value;
+    const own = [...this.clientWords(), ...this.fine];
+    const all = proseIn(value);
+    const found = await wrongWords(own, all.map(({ text }) => text));
+    const spots = all.map((spot, index) => ({ ...spot, wrong: found[index] })).filter(({ wrong }) => wrong.length).slice(0, spotsAtOnce);
+    if (!spots.length) return value;
+    console.error(JSON.stringify({ level: 'warn', event: 'refiner.unknown_words', model: this.model.model, texts: spots.length }));
+    try {
+      const answer = await this.askAs({ name: 'mending', system: mendingPrompt, schema: spellingSchema, signal, room: 200 + spots.reduce((sum, { text }) => sum + text.length + 30, 0), parts: [{ text: spots.map(({ text, wrong }, index) => `${index + 1}. (${wrong.join(', ')}) ${JSON.stringify(text)}`).join('\n') }] });
+      const again = byNumber(entries(answer.texts, spots.length * 2), spots.length).map(([place, entry]) => ({ spot: spots[place], text: unquoted(words(entry.text, 1500), spots[place].text) }));
+      const left = await wrongWords(own, again.map(({ text }) => text));
+      again.forEach(({ spot, text }, index) => {
+        if (text === spot.text) spot.wrong.forEach(word => this.fine.add(word));
+        else if (text && !left[index].length && figuresIn(text) === figuresIn(spot.text)) spot.put(text);
+      });
+    } catch (error) { if (!(error instanceof ModelError) || error.code === 'stopped') throw error; }
+    return value;
+  }
 
   private async spelled({ parts, signal }: Parameters<StructuredModel['ask']>[0], value: Json): Promise<Json> {
     if (parts.some(part => !('text' in part))) return value;

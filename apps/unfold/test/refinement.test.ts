@@ -18,6 +18,8 @@ import { differences, materialPage, packFiles, questionsPage, storiesMarkdown, s
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
 import { refinerSettings } from '../src/config.ts';
 import { knownSecrets } from '../src/redaction.ts';
+import { wrongDutch } from '../src/refinement/dutch.ts';
+import { wrongWords } from '../src/refinement/words.ts';
 import { alike, gaps, pointsToDeliver, titled } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers } from './refiner-stand-in.ts';
@@ -73,7 +75,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   assert.deepEqual(refinement.facts.map(fact => fact.evidence), [[{ path: 'conversation.txt', quote: 'hours go to the ledger every night' }]]);
   assert.deepEqual(refinement.epics.map(epic => epic.title), ['Planning', 'Ledger']);
   assert.deepEqual(refinement.stories.map(story => [story.id, story.epicId, story.covers, story.state]), [['st-1', 'e-1', ['c-1', 's-1'], 'proposed'], ['st-2', 'e-2', ['h-1'], 'proposed']]);
-  assert(model.asked.every(asked => asked.system.includes('Write every text in Dutch')));
+  assert(model.asked.every(asked => asked.name === 'mending' || asked.system.includes('Write every text in Dutch')));
 
   assert.equal((await call('POST', `/${id}/decide`, { stories: ['st-1', 'st-2'], state: 'approved' })).status, 200);
   const sheet = (await call('GET', `/${id}/sheet`)).body as StorySheet;
@@ -87,7 +89,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   const fresh = await rested(id);
   assert.deepEqual(fresh.stories.map(story => [story.outdated, story.state, story.version]), [[false, 'proposed', 2], [false, 'proposed', 2]]);
   assert.deepEqual(fresh.stories.map(story => story.lastApproved?.title), after.stories.map(story => story.title));
-  assert.match(model.asked.at(-1)!.text, /answered\): A new one/);
+  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /answered\): A new one/);
   assert.equal((await call('POST', `/${id}/refresh`)).body.error.code, 'refinement_fresh');
 });
 
@@ -997,7 +999,7 @@ test('a wish on top of the scope is worked out apart, and counts once a person t
   assert.deepEqual(worked.stories.map(story => story.id), ['st-1', 'st-2'], 'the scope is as it was');
   const before = await sheet();
   assert.deepEqual([before.stories.length, before.wishes.map(entry => [entry.id, entry.why, entry.stories.map(story => story.tentative)])], [2, [['w-1', '', [true, true]]]]);
-  assert.match(model.asked.at(-1)!.text, /<wish>\nShow the visits on a map\n<\/wish>/);
+  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /<wish>\nShow the visits on a map\n<\/wish>/);
   assert.match(storiesPage({ refinement: worked, mayEdit: true, reads: true, filter: 'all', open: new Set(['w-1']) }), /Take it in/);
 
   await call('POST', `/${id}/stories`, { epicId: 'e-1', title: 'Added by hand' });
@@ -1024,7 +1026,7 @@ test('a wish asks what decides the work, and one about a point that was set asid
   assert.equal((await call('POST', `/${id}/wishes/w-1/answer`, {})).status, 400);
   await call('POST', `/${id}/wishes/w-1/answer`, { answer: 'Only to look at' });
   assert.equal((await rested(id)).wishes![0].stories.length, 2);
-  assert.match(model.asked.at(-1)!.text, /The answer: Only to look at/);
+  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /The answer: Only to look at/);
 
   await call('POST', `/${id}/wishes`, { asideId: 'x-1' });
   const aside = (await rested(id)).wishes![1];
@@ -1059,7 +1061,7 @@ test('a wish in words about a point that was set aside is that point, whether th
   };
   const aboutIt = ['x-1', ['x-1'], 'Nobody asked for it'];
   assert.deepEqual(await work('Rain on screen', 'x-1'), aboutIt);
-  assert.match(model.asked.at(-1)!.text, /set aside, by id:\nx-1 Weather widget/);
+  assert.match(model.asked.findLast(({ name }) => name !== 'mending')!.text, /set aside, by id:\nx-1 Weather widget/);
   assert.deepEqual(await work('Weather widget', 'none'), aboutIt);
   assert.deepEqual(await work('Rain on screen', 'none'), ['', [], '']);
 });
@@ -1234,4 +1236,31 @@ test('a reader sees words where a text names a question or point by its number',
   const story = { id: 'st-1', title: 'Visits', role: '', want: '', soThat: '', value: { outcome: '' }, acceptance: ['Rounds up to a quarter (q-1)', 'After st-2, see q-1 (st-2)', 'Fits a bus (q-9) and s-1', 'Two sources (q-1, h-1)'], outOfScope: [] };
   const refinement = { epics: [], stories: [story, { ...story, id: 'st-2', title: 'Hours', acceptance: [] }], questions: [{ id: 'q-1', ask: 'How to round?' }], facts: [], essence: { core: [], screens: [{ id: 's-1', name: 'Stock' }], hidden: [{ id: 'h-1', what: 'Mail' }], setAside: [] } };
   assert.deepEqual(titled(refinement).stories[0].acceptance, ['Rounds up to a quarter', 'After “Hours”, see “How to round?” (“Hours”)', 'Fits a bus (q-9) and “Stock”', 'Two sources']);
+});
+
+test('Dutch words that do not exist are found, and those of the client and compounds are not', async () => {
+  const material = ['De monteur opent de werkbon. Monteur, monteur, monteur en monteur. We zeggen Flexbus tegen de wagen.'];
+  const texts = ['De montuur zoekt het bonummer', 'De monteur ziet de werkbonregels in de Flexbus', 'Een klant ziet de factuur van € 25', 'Telefoonootjes inplasssen'];
+  assert.deepEqual(await wrongWords(material, texts), [['montuur', 'bonummer'], [], [], ['Telefoonootjes', 'inplasssen']]);
+  const plain = wrongDutch(word => ['de', 'werk', 'bon', 'klant', 'lijst'].includes(word), []);
+  assert.deepEqual(plain('De klantenlijst, werklijst en KVK'), []);
+  assert.deepEqual(plain('De werkbonn'), ['werkbonn']);
+});
+
+test('a Dutch text with a word that does not exist is written again, and only taken when it is right', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, people: [], purpose: 'De klant krijgt 25 inplasssen', core: ['Een telefoonootjes per dag', 'De wagen heeft een glimpfert', 'Het bonummer 12 staat erop'], questions: [], hidden: [], setAside: [], screens: [{ name: 'Planbord', does: 'De klant ziet de dag', evidence: [] }] });
+  model.answers.mending = () => ({ texts: [
+    { number: 1, text: '"De klant krijgt 25 afspraken"' }, { number: 2, text: 'Een telefoonootjes op een dag' }, { number: 3, text: 'De wagen heeft een glimpfert' }, { number: 4, text: 'Het bonnummer 13 staat erop' },
+  ] });
+  const { id } = (await call('POST', '', { name: 'Planner', language: 'nl' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  const { essence, failure } = await rested(id);
+  assert.equal(failure, null);
+  assert.equal(essence!.purpose, 'De klant krijgt 25 afspraken');
+  assert.deepEqual(essence!.core, ['Een telefoonootjes per dag', 'De wagen heeft een glimpfert', 'Het bonummer 12 staat erop']);
+  const asked = model.asked.filter(({ name }) => name === 'mending');
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].text, /1\. \(inplasssen\) "De klant krijgt 25 inplasssen"/);
 });
