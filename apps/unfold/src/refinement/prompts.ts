@@ -34,6 +34,7 @@ const storyBody = (questions: string[]) => ({
   evidence, dependsOn: listOf(text),
 });
 /** The written-out Stories of one Epic, by the ids the outline gave them. */
+export const joiningSchema = (stories: string[], epics: string[]) => shape({ missing: listOf(shape({ data: text, usedBy: oneOf(stories), words: text, story: text, epic: oneOf(epics), title: text, kind: oneOf(storyKinds), check: text })) });
 export const storiesSchema = (stories: string[], questions: string[]) => shape({ stories: listOf(shape({ id: oneOf(stories), ...storyBody(questions) })) });
 /** One Story rewritten after a person's remark, or the Stories it is split into, the first of which keeps its place. */
 export const revisionSchema = (points: string[], questions: string[]) => shape({ stories: listOf(shape({ ...storyBody(questions), covers: idsOf(points) })) });
@@ -72,7 +73,7 @@ Give:
 - core: the 3 to 7 things without which the product is worth nothing, each as a result for a person. Take them from what people said they need, not from what happens to be on a screen. Together they form one journey that works from start to end.
 - screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none.
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
-- setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". Be strict: this is the stripping. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here.
+- setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Give in what only the name of the thing, such as "Customer portal". Be strict: this is the stripping. But when only a part goes, name only that part: a stock count can go while choosing an item from the list stays, because an invoice needs it. What stays then stands in screens or hidden. Never put a thing here that the client called necessary. A thing stands in hidden or in setAside, never in both: what was said to be for later stands here.
 - questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12. Ask about one subject once: when the same question goes for several things, name them all in one question. weight is high for at most four, the ones that move the amount of work the most, and those come first. proposal is the answer you would choose, written so that somebody can say yes to it. options holds 1 to 3 other short answers that are really different, without the proposal. why says in one sentence what depends on it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
@@ -84,7 +85,7 @@ ${ground(language)}
 - Build order: the project itself, its hosting and house style first, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
 - Cover every screen, every hidden point and every kept point by its id in covers. A Story almost always covers something; only the project setup and hosting cover nothing.
-- What is set aside is no work, also when it has a screen. Make no Story for it.
+- What is set aside is no work, also when it has a screen. Make no Story for it. What another Story needs from it, such as choosing an item or the page with the details, is work: give that its Story, without the part that was set aside.
 - What people said and the answers to the questions win over what the prototype shows.
 - title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name.
 - kind: foundation (project setup, sign-in, roles), connection (the first link to an outside system), sync (bringing in one kind of data), crud (lists, details and forms), logic (rules and calculations), dashboard, external-write (changing something in another system), infrastructure (hosting, pipeline, monitoring), research (finding out, in a fixed time), engine (a parser, configurator or formula engine).
@@ -97,7 +98,19 @@ ${ground(language)}
 - Answer once for every point in the list, with its id in point.
 - story: the id of the Story that will deliver the point, only when it fits there without making it more than two days of work. Otherwise leave it empty: then it becomes a Story of its own.
 - epic: the Epic it belongs to. title: for a Story of its own, the part, a colon, and what changes; for an existing Story, its title.
-- kind and worth: of the Story that delivers it.`;
+- kind and worth: of the Story that delivers it.
+- When a Story was left out because it is about something that was set aside, its points still need a place. Name the work without the part that was set aside.`;
+
+/** The system text for finding data that Stories count on and no Story fills in. */
+export const joiningPrompt = (language: string) => `You are the most experienced product owner of a software agency. The Stories below are everything that will be built. They were written apart from each other. Find the data that a Story counts on and nobody can fill in.
+${ground(language)}
+- Go through every Story and take each value it calculates with, shows, filters on, prints or sends. Ask who fills it in: a person in a Story, a link or import in a Story, or a calculation from other data. When a Story does, there is nothing to say. When none does, it is missing.
+- Data that is set aside, but that a Story in the list still counts on, is missing too.
+- What everybody has without work is not missing: the date, who is signed in, a number the system gives. What a Story brings in from another system is not missing either.
+- data: the value, in a few words. usedBy: the Story that counts on it. words: the words in that Story where it is used, copied letter for letter.
+- story: the id of the Story on whose screen it is filled in, when that is one field or one choice there. Leave it empty when it takes a screen or a search of its own; then it becomes a Story of its own.
+- check: what a tester does and sees when it is filled in, as one check. epic: where it belongs. title: for a Story of its own, the part, a colon, and what changes; for an existing Story, its title. kind: of that Story.
+- Name each value once. Only what is really missing: an empty list is a good answer.`;
 
 /** The system text for writing the Stories of one Epic out. */
 export const storiesPrompt = (language: string) => `You are the most experienced product owner of a software agency. You write out the Stories of one Epic, so that a developer who was not there can build them and a tester can check them.
@@ -112,7 +125,8 @@ ${ground(language)}
 - clarity: clear when it can be built today, partly when a detail is missing, unclear when what has to be built is not known.
 - size: small for one small change or one field, normal for one screen or one set of rules with the usual cases, large for a new foundation, a calculation core, the first link to a system or many exceptions. Compare the Stories with each other. Never mention hours or money.
 - evidence: the file by its exact path with words copied letter for letter from it, or the point that was said with its path and quote. A Story without any place in the material needs none; do not make one up.
-- assumes: first the ids of the questions whose answer says how this very Story has to work, mostly none or one; then write the Story with those answers. A question about other work does not belong here. dependsOn: the ids of the Stories that must be done first.`;
+- assumes: first the ids of the questions whose answer says how this very Story has to work, mostly none or one; then write the Story with those answers. A question about other work does not belong here. dependsOn: the ids of the Stories that must be done first.
+- Ids belong only in id, assumes and dependsOn. In every sentence name another Story or Epic by its title.`;
 
 /** The system text for changing one Story after a remark. */
 export const revisionPrompt = (language: string) => `You are the product owner of a software agency. Somebody made a remark about one Story. Rewrite the Story so that the remark is honoured, and change nothing it does not touch.
@@ -164,6 +178,9 @@ export const aboutText = (refinement: Pick<Refinement, 'name' | 'client' | 'brie
 
 /** Every Epic with the titles of its Stories, so a writer sees where the borders are. */
 export const divisionText = (epics: Epic[], stories: Story[]): string => epics.map(epic => `${epic.id} ${epic.title}: ${epic.outcome}\n${stories.filter(story => story.epicId === epic.id && story.state !== 'left_out').map(story => `  - ${story.id} ${story.title} [${story.kind}, ${story.worth}; covers ${story.covers.join(', ') || 'nothing on a screen'}]`).join('\n')}`).join('\n');
+
+/** What the Stories say, short enough to read them all at once. */
+export const storiesText = (stories: Story[]): string => stories.map(story => `${story.id} (${story.epicId}) ${story.title}\n  ${story.want}\n${story.acceptance.map(entry => `  - ${entry}`).join('\n')}`).join('\n');
 
 /** One Story as text, for a rewrite. */
 export const storyText = (story: Story): string => JSON.stringify({ title: story.title, role: story.role, want: story.want, soThat: story.soThat, value: story.value, kind: story.kind, worth: story.worth, clarity: story.clarity, size: story.size, acceptance: story.acceptance, outOfScope: story.outOfScope, systems: story.systems, covers: story.covers, evidence: story.evidence, assumes: story.assumes, dependsOn: story.dependsOn }, null, 1);

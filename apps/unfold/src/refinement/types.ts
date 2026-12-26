@@ -47,12 +47,13 @@ export type Epic = { id: string; title: string; outcome: string };
 /**
  * One piece of work the client would recognise: a proposed Work Item. `version` rises with every change to what it says,
  * so an estimate can tell which text it was made for. `assumes` names the questions its text depends on, `covers` the
- * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, and `workItemId` the Work Item it became.
+ * screens and the hidden work it delivers, `outdated` that one of those questions got another answer since, `fills` the data it lets somebody fill in because the Story `usedBy` counts on it and no other did, and `workItemId` the Work Item it became.
  */
 export type Story = {
   id: string; epicId: string; title: string; role: string; want: string; soThat: string; value: StoryValue;
   kind: StoryKind; worth: StoryWorth; clarity: StoryClarity; size: StorySize; acceptance: string[]; outOfScope: string[]; systems: string[];
   covers: string[]; evidence: Evidence[]; assumes: string[]; dependsOn: string[];
+  fills?: { what: string; usedBy: string }[];
   state: StoryState; version: number; outdated: boolean; written: boolean; changedBy: string; approvedBy: string; workItemId: string;
 };
 
@@ -65,13 +66,13 @@ export type RefinementFailure = { kind: RefinementWork['kind']; code: string; me
 /** What the model calls of a Refinement used, as the gateway counted it, and how long the model work took. */
 export type RefinementUse = { calls: number; inputTokens: number; outputTokens: number; seconds?: number };
 
-/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. */
+/** The material of one prototype on its way to approved Stories, with everything people decided about it. `readAt` is when the model last read the material; what was added later is not in the Stories. `reader` is the name of the model that was chosen for it, and `sameAs` the first Refinement of the same material, when this one was made to compare models. `languageFrom` says whether the language follows the material or somebody chose it. `joined` says the model went through the Stories together for data that one counts on and none fills in. */
 export type Refinement = {
   id: string; tenant: string; projectId: string; name: string; client: string; language: string; brief: string;
   stage: RefinementStage; work: RefinementWork | null; failure: RefinementFailure | null;
   materials: Material[]; skipped: SkippedMaterial[]; unread: SkippedMaterial[];
   facts: Fact[]; essence: Essence | null; questions: Question[]; epics: Epic[]; stories: Story[];
-  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; use: RefinementUse; example: boolean;
+  readAt: string; model: string; reader?: string; sameAs?: string; languageFrom?: 'material' | 'person'; joined?: boolean; use: RefinementUse; example: boolean;
   createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
 };
 

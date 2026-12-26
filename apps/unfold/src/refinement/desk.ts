@@ -8,7 +8,7 @@ import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './
 import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { blankStory, Refiner, together, type Progress, type RefinerSettings, type StoryBody } from './refiner.ts';
+import { blankStory, Refiner, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
@@ -71,6 +71,22 @@ function stoppedText(by: 'restart' | 'person', { kind, done, of }: RefinementWor
   const why = by === 'restart' ? 'Unfold restarted while the model was working.' : 'You stopped this.';
   if (kind !== 'read') return `${why} What was written is kept; go on when you are ready.`;
   return done ? `${why} The model had read ${done} of ${of} parts. They are kept, so going on starts with the rest.` : `${why} Nothing was read yet.`;
+}
+
+/** Puts each value nobody could fill in on the Story it belongs to, or adds a Story for it in its Epic. A Story somebody approved meanwhile stays as it is. */
+function withUnfilled(stories: Story[], unfilled: Unfilled[]): Story[] {
+  const all = [...stories];
+  for (const { what, usedBy, check, ...place } of unfilled) {
+    const fill = { what, usedBy };
+    if ('storyId' in place) {
+      const at = all.findIndex(story => story.id === place.storyId && story.state === 'proposed');
+      if (at >= 0) all[at] = { ...all[at], acceptance: [...all[at].acceptance, check], fills: [...all[at].fills ?? [], fill], version: all[at].version + 1 };
+      continue;
+    }
+    const last = all.findLastIndex(story => story.epicId === place.epicId);
+    all.splice(last < 0 ? all.length : last + 1, 0, { ...blankStory(nextId('st', all), place.epicId), title: place.title, kind: place.kind, worth: all.find(story => story.id === usedBy)?.worth ?? 'should', acceptance: [check], fills: [fill] });
+  }
+  return all;
 }
 
 function besideOthers(files: ReadyFile[], name: string, materials: Refinement['materials']): ReadyFile[] {
@@ -359,24 +375,36 @@ export class RefinementDesk {
     if (!refinement.essence) conflict('refinement_unread', 'Have the material read first.');
     if (input.again === true && refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before the work is divided again.');
     const fresh = input.again === true || !refinement.stories.length;
-    if (!fresh && !refinement.stories.some(story => !story.written && story.state !== 'left_out')) conflict('refinement_written', 'Every Story is written.');
+    const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
+    if (!fresh && !unwritten().length && refinement.joined) conflict('refinement_written', 'Every Story is written.');
     const project = this.projectText(user, refinement);
-    return this.start(this.readerOf(refinement), { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [] } : {}) }, user.name, { kind: 'write', of: fresh ? 1 : new Set(refinement.stories.filter(story => !story.written).map(story => story.epicId)).size, step: fresh ? 'divide' : 'write' }, async (refiner, progress, signal, current) => {
+    const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
+    const step = fresh ? 'divide' : epicsToWrite() ? 'write' : 'join';
+    return this.start(this.readerOf(refinement), { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false } : {}) }, user.name, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
         const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
         this.store.savePlan(id, plan);
         this.update(id, now => ({ ...now, epics, stories }));
-        progress({ step: 'write', done: 0, of: epics.length, latest: '' });
       }
-      let done = 0;
-      const failed = await refiner.write(this.store.get(id)!, files, project, this.store.plan(id), (_epic, bodies) => {
-        this.update(id, now => ({ ...now, stories: now.stories.map(story => { const body = bodies.get(story.id); return body && !story.written ? { ...story, ...body, written: true } : story; }) }));
-        progress({ done: done += 1 });
-      }, progress, signal);
-      if (failed.length) throw failed.find(error => error instanceof ModelError) ?? failed[0];
-      const left = this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out').length;
-      if (left) throw new ModelError('incomplete', left === 1 ? 'One Story is not written yet. Go on to have the model write it, or write it yourself.' : `${left} Stories are not written yet. Go on to have the model write them, or write them yourself.`);
+      const writeAll = async () => {
+        if (!unwritten().length) return;
+        let done = 0;
+        progress({ step: 'write', done, of: epicsToWrite(), latest: '' });
+        const failed = await refiner.write(this.store.get(id)!, files, project, this.store.plan(id), (_epic, bodies) => {
+          this.update(id, now => ({ ...now, stories: now.stories.map(story => { const body = bodies.get(story.id); return body && !story.written ? { ...story, ...body, written: true } : story; }) }));
+          progress({ done: done += 1 });
+        }, progress, signal);
+        if (failed.length) throw failed.find(error => error instanceof ModelError) ?? failed[0];
+        const left = unwritten().length;
+        if (left) throw new ModelError('incomplete', left === 1 ? 'One Story is not written yet. Go on to have the model write it, or write it yourself.' : `${left} Stories are not written yet. Go on to have the model write them, or write them yourself.`);
+      };
+      await writeAll();
+      if (this.store.get(id)!.joined) return;
+      progress({ step: 'join', done: 0, of: 1, latest: '' });
+      const unfilled = await refiner.join(this.store.get(id)!, progress, signal);
+      this.update(id, now => ({ ...now, joined: true, stories: withUnfilled(now.stories, unfilled) }));
+      await writeAll();
     });
   }
 

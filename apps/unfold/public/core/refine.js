@@ -1,5 +1,5 @@
 import { readerChoice } from './refine-compare.js';
-import { asideOf, gaps, quotePlace } from './refine-scope.js';
+import { asideOf, gaps, quotePlace, titled } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
@@ -67,7 +67,7 @@ export function refineList({ refinements, reads, error, sending, mayStart }) {
 /** The steps, with the one a person looks at marked. Comparing is one only when several models read the material. */
 export const stepLinks = (refinement, current, runs = []) => segmented({ label: 'Steps', items: steps.filter(([id]) => id !== 'compare' || runs.length > 1).map(([id, label], index) => ({ id, label: id === 'compare' ? label : `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : id === 'stories' ? inScope(refinement).length || null : null })) });
 
-const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', write: 'Writing the stories', revise: 'Changing the story', refresh: 'Bringing the stories up to date' };
+const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', write: 'Writing the stories', join: 'Checking that everything the stories use is filled in somewhere', revise: 'Changing the story', refresh: 'Bringing the stories up to date' };
 const unitOf = { context: 'pieces read', parts: 'pieces read', write: 'epics written', refresh: 'stories done' };
 
 /** What the model does now, how far it is and the last thing it wrote down. */
@@ -148,7 +148,7 @@ const bullets = (title, entries, className = '') => entries.length ? `<div class
 
 function storyFlags(story, refinement) {
   const open = refinement.questions.filter(question => story.assumes.includes(question.id) && (question.state === 'open' || question.state === 'for_client'));
-  return `${story.state === 'approved' ? badge({ tone: 'success', label: 'Approved' }) : ''}${story.state === 'left_out' ? badge({ label: 'Left out' }) : ''}${story.workItemId ? badge({ tone: 'live', label: 'Started' }) : ''}${!story.written ? badge({ label: 'Not written yet' }) : ''}${story.outdated ? badge({ tone: 'attention', label: 'An answer changed' }) : ''}${open.some(question => question.weight === 'high') ? badge({ tone: 'attention', label: 'Waits for an answer' }) : ''}${story.clarity === 'unclear' ? badge({ tone: 'attention', label: 'Not known yet' }) : ''}${badge({ tone: worthTones[story.worth], label: worthNames[story.worth] })}`;
+  return `${story.state === 'approved' ? badge({ tone: 'success', label: 'Approved' }) : ''}${story.state === 'left_out' ? badge({ label: 'Left out' }) : ''}${story.workItemId ? badge({ tone: 'live', label: 'Started' }) : ''}${!story.written ? badge({ label: 'Not written yet' }) : ''}${story.outdated ? badge({ tone: 'attention', label: 'An answer changed' }) : ''}${open.some(question => question.weight === 'high') ? badge({ tone: 'attention', label: 'Waits for an answer' }) : ''}${story.clarity === 'unclear' ? badge({ tone: 'attention', label: 'Not known yet' }) : ''}${ownIdea(story) ? badge({ tone: 'attention', label: 'No source' }) : ''}${badge({ tone: worthTones[story.worth], label: worthNames[story.worth] })}`;
 }
 
 function storyBody(story, { refinement, mayEdit, mayStart, open }) {
@@ -159,15 +159,18 @@ function storyBody(story, { refinement, mayEdit, mayStart, open }) {
   const decide = state => ({ id: story.id, state });
   const actions = mayEdit ? `<div class="refine-story-actions">${story.state === 'approved' ? button({ label: 'Take approval off', size: 'sm', action: 'refine-decide', data: decide('proposed') }) : story.state === 'left_out' ? button({ label: 'Bring back', size: 'sm', action: 'refine-decide', data: decide('proposed') }) : button({ label: 'Approve', size: 'sm', variant: 'primary', icon: 'check', action: 'refine-decide', data: decide('approved'), disabled: !ready(story) })}${story.state === 'approved' && mayStart && !story.workItemId ? button({ label: 'Start work', size: 'sm', icon: 'play', action: 'refine-start', data: { id: story.id } }) : ''}${story.workItemId ? button({ label: 'Open the work', size: 'sm', href: `#work/${story.workItemId}` }) : ''}${button({ label: 'Edit', size: 'sm', action: 'refine-edit', data: { id: story.id } })}${story.state !== 'left_out' ? button({ label: 'Leave out', size: 'sm', variant: 'ghost', action: 'refine-decide', data: decide('left_out') }) : ''}${idle && (story.outdated || !story.written) ? button({ label: story.outdated ? 'Bring up to date' : 'Write it out', size: 'sm', icon: 'spark', action: 'refine-update', data: { id: story.id } }) : ''}</div>` : '';
   const remark = idle && story.written ? `<form data-form="refine-remark" class="refine-own"><input type="hidden" name="id" value="${story.id}"><label class="sr-only" for="remark-${story.id}">What should be different?</label><textarea id="remark-${story.id}" name="remark" rows="1" maxlength="2000" placeholder="Say what should be different, or ask to split it"></textarea>${button({ label: 'Change it', size: 'sm', type: 'submit', icon: 'spark' })}</form>` : '';
-  return `${sentence(story) ? `<dl class="refine-sentence">${sentence(story)}</dl>` : ''}${story.value.outcome ? `<p class="refine-value">${escape(story.value.outcome)} <span class="meta">${story.value.basis === 'client' ? 'The client said so' : 'Our assumption'}</span></p>` : ''}${bullets('Done when', story.acceptance, 'refine-checks')}${bullets('Not included', story.outOfScope)}${assumes.length ? `<div class="refine-part"><h4>Goes by</h4><ul>${assumes.map(question => `<li>${escape(question.ask)} <strong>${escape(goesBy(question))}</strong></li>`).join('')}</ul></div>` : ''}<p class="refine-facts">${[kindNames[story.kind], `${sizeNames[story.size]} beside the others`, clarityNames[story.clarity], story.systems.length ? `Touches ${escape(listed(story.systems))}` : '', story.covers.length ? `From ${escape(listed(story.covers.map(id => names.get(id)).filter(Boolean)))}` : '', before.length ? `After ${escape(listed(before.map(other => other.title)))}` : ''].filter(Boolean).map(fact => `<span>${fact}</span>`).join('')}</p>${sources(`source-${story.id}`, story.evidence, open)}${actions}${remark}${story.changedBy ? `<p class="meta">Last changed by ${escape(story.changedBy)}${story.approvedBy ? `, approved by ${escape(story.approvedBy)}` : ''}</p>` : story.approvedBy ? `<p class="meta">Approved by ${escape(story.approvedBy)}</p>` : ''}`;
+  return `${sentence(story) ? `<dl class="refine-sentence">${sentence(story)}</dl>` : ''}${ownIdea(story) ? '<p class="meta">Nothing in the material says this. The model added it.</p>' : ''}${story.value.outcome ? `<p class="refine-value">${escape(story.value.outcome)} <span class="meta">${story.value.basis === 'client' ? 'The client said so' : 'Our assumption'}</span></p>` : ''}${bullets('Done when', story.acceptance, 'refine-checks')}${bullets('Not included', story.outOfScope)}${assumes.length ? `<div class="refine-part"><h4>Goes by</h4><ul>${assumes.map(question => `<li>${escape(question.ask)} <strong>${escape(goesBy(question))}</strong></li>`).join('')}</ul></div>` : ''}<p class="refine-facts">${[kindNames[story.kind], `${sizeNames[story.size]} beside the others`, clarityNames[story.clarity], story.systems.length ? `Touches ${escape(listed(story.systems))}` : '', story.covers.length ? `From ${escape(listed(story.covers.map(id => names.get(id)).filter(Boolean)))}` : '', before.length ? `After ${escape(listed(before.map(other => other.title)))}` : ''].filter(Boolean).map(fact => `<span>${fact}</span>`).join('')}</p>${sources(`source-${story.id}`, story.evidence, open)}${actions}${remark}${story.changedBy ? `<p class="meta">Last changed by ${escape(story.changedBy)}${story.approvedBy ? `, approved by ${escape(story.approvedBy)}` : ''}</p>` : story.approvedBy ? `<p class="meta">Approved by ${escape(story.approvedBy)}</p>` : ''}`;
 }
+
+const ownIdea = story => story.written && !story.evidence.length && !story.covers.length && !story.fills?.length && !story.changedBy && !['foundation', 'infrastructure'].includes(story.kind);
 
 const storyItem = (story, model) => `<li><details class="refine-story" id="${story.id}" data-state="${story.state}"${model.open.has(story.id) ? ' open' : ''}><summary><span class="refine-story-title">${escape(story.title)}</span><span class="refine-story-flags">${model.refinement.work?.storyId === story.id ? badge({ tone: 'live', label: 'Changing now' }) : ''}${storyFlags(story, model.refinement)}</span></summary><div class="refine-story-body">${model.open.has(story.id) ? storyBody(story, model) : ''}</div></details></li>`;
 /** The open part of one Story, drawn when a person opens it. */
-export const openedStory = (id, model) => { const story = model.refinement.stories.find(entry => entry.id === id); return story ? storyBody(story, model) : ''; };
+export const openedStory = (id, shown) => { const model = { ...shown, refinement: titled(shown.refinement) }; const story = model.refinement.stories.find(entry => entry.id === id); return story ? storyBody(story, model) : ''; };
 
-export function storiesPage(model) {
-  const { refinement, mayEdit, filter } = model;
+export function storiesPage(shown) {
+  const model = { ...shown, refinement: titled(shown.refinement) };
+  const { refinement, mayEdit, filter, reads } = model;
   const { epics, stories } = refinement;
   if (!epics.length) return refinement.work ? '' : emptyState({ icon: 'layers', title: 'No stories yet', body: `<p>${refinement.essence ? 'Settle what you can in the questions, then have the stories made.' : 'Have the material read first.'}</p>`, actions: refinement.essence ? mayEdit ? button({ label: 'Make the stories', icon: 'spark', variant: 'primary', action: 'refine-write' }) : '' : button({ label: 'Go to the material', href: `#refine/${refinement.id}/material` }) });
   const scope = inScope(refinement);
@@ -183,20 +186,24 @@ export function storiesPage(model) {
   const againNote = again.length ? callout({ tone: 'neutral', title: `${plural(again.length, 'story is', 'stories are')} left out, because ${again.length === 1 ? 'it is' : 'they are'} about something that was set aside`, body: `<ul class="refine-gaps">${again.map(story => `<li>${escape(story.title)}${mayEdit ? ` ${button({ label: 'Bring back', size: 'xs', variant: 'ghost', action: 'refine-decide', data: { id: story.id, state: 'proposed' } })}` : ''}</li>`).join('')}</ul>` }) : '';
   const old = scope.filter(story => story.outdated).length;
   const oldNote = old ? callout({ tone: 'attention', title: `${plural(old, 'story rests', 'stories rest')} on an answer that changed`, actions: mayEdit && !refinement.work ? button({ label: old === 1 ? 'Bring it up to date' : 'Bring them up to date', icon: 'spark', size: 'sm', action: 'refine-refresh' }) : '' }) : '';
-  const shown = epics.map(epic => {
+  const added = scope.flatMap(story => (story.fills ?? []).map(({ what, usedBy }) => ({ what, story, user: stories.find(other => other.id === usedBy) })));
+  const written = scope.length > 0 && scope.every(story => story.written);
+  const joinNote = refinement.work ? '' : added.length ? disclosure({ id: 'refine-joined', open: model.open.has('refine-joined'), summary: `${plural(added.length, 'value')} that a story uses and nobody filled in, now added`, body: `<ul class="refine-gaps">${added.map(({ what, story, user }) => `<li><strong>${escape(what)}</strong> <span class="meta">${user ? `used by ${escape(user.title)}, ` : ''}filled in with ${escape(story.title)}</span></li>`).join('')}</ul>` }) : written && !refinement.joined && mayEdit && reads ? callout({ tone: 'neutral', title: 'Nobody checked yet whether everything the stories use is filled in somewhere', actions: button({ label: 'Check it now', icon: 'spark', size: 'sm', action: 'refine-write' }) }) : '';
+  const bodies = epics.map(epic => {
     const mine = stories.filter(story => story.epicId === epic.id && filters[filter](story));
     if (!mine.length && filter !== 'all') return '';
     const own = mine.filter(ready);
     return section({ id: `epic-${epic.id}`, title: epic.title, count: mine.length, description: epic.outcome, actions: mayEdit ? `${own.length > 1 ? button({ label: 'Approve these', size: 'sm', variant: 'ghost', action: 'refine-approve-epic', data: { id: epic.id } }) : ''}${button({ label: 'Edit', size: 'sm', variant: 'ghost', action: 'refine-epic', data: { id: epic.id } })}${button({ label: 'Add a story', size: 'sm', variant: 'ghost', icon: 'plus', action: 'refine-add', data: { epic: epic.id } })}` : '', body: mine.length ? `<ul class="refine-stories">${mine.map(story => storyItem(story, model)).join('')}</ul>` : '<p class="meta">No stories here yet.</p>' });
   }).join('');
-  return `${bar}${tools}${oldNote}${gapNote}${againNote}<div lang="${escape(refinement.language)}">${shown}</div>${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
+  return `${bar}${tools}${oldNote}${gapNote}${againNote}${joinNote}<div lang="${escape(refinement.language)}">${bodies}</div>${mayEdit && !refinement.work ? `<div class="refine-end">${button({ label: 'Add an epic', size: 'sm', icon: 'plus', action: 'refine-epic' })}${approved.length ? '' : button({ label: 'Divide the work again', size: 'sm', variant: 'ghost', action: 'refine-again' })}</div>` : ''}`;
 }
 
 const formField = (id, label, control) => `<div class="field"><label class="field-label" for="${id}">${label}</label>${control}</div>`;
 const area = (id, name, value, rows, most, hint = '') => `<textarea id="${id}" name="${name}" rows="${rows}" maxlength="${most}"${hint ? ` placeholder="${escape(hint)}"` : ''}>${escape(value)}</textarea>`;
 
 /** The sheet in which a person writes or changes a Story. */
-export function storyForm(refinement, story, epicId, covers = []) {
+export function storyForm(refinement, numbered, epicId, covers = []) {
+  const story = numbered && titled(refinement).stories.find(({ id }) => id === numbered.id);
   const { essence } = refinement;
   const points = [...essence?.screens ?? [], ...essence?.hidden ?? [], ...essence?.setAside.filter(entry => entry.keep) ?? []];
   const has = new Set(story?.covers ?? covers);
@@ -230,25 +237,27 @@ export function fileSheet({ path, file, quote, error }) {
 export const exportForm = refinement => { const approved = refinement.stories.some(story => story.state === 'approved'); return `<div class="sheet"><header class="dialog-header"><h2 id="confirm-title">Download the stories</h2>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body"><p>${approved ? 'Only the approved stories.' : 'Nothing is approved yet, so this holds every story that is not left out.'}</p><div class="refine-downloads">${button({ label: 'To read or share', icon: 'file', action: 'refine-download', data: { form: 'md' } })}${button({ label: 'For a spreadsheet', icon: 'download', action: 'refine-download', data: { form: 'csv' } })}</div></div></div>`; };
 
 const words = {
-  nl: { as: 'Als', want: 'wil ik', so: 'zodat', gain: 'Uitkomst', done: 'Acceptatiecriteria', out: 'Niet in scope', open: 'Open vragen', from: 'Bron', later: 'Niet in de eerste versie', ask: 'Vragen aan de klant', proposal: 'Ons voorstel' },
-  en: { as: 'As', want: 'I want', so: 'so that', gain: 'Outcome', done: 'Done when', out: 'Not included', open: 'Open questions', from: 'Source', later: 'Not in the first version', ask: 'Questions for the client', proposal: 'Our proposal' },
+  nl: { as: 'Als', want: 'wil ik', so: 'zodat', gain: 'Uitkomst', done: 'Acceptatiecriteria', out: 'Niet in scope', open: 'Open vragen', from: 'Bron', later: 'Niet in de eerste versie', ask: 'Vragen aan de klant', proposal: 'Ons voorstel', own: 'Niet uit het materiaal; door het model toegevoegd' },
+  en: { as: 'As', want: 'I want', so: 'so that', gain: 'Outcome', done: 'Done when', out: 'Not included', open: 'Open questions', from: 'Source', later: 'Not in the first version', ask: 'Questions for the client', proposal: 'Our proposal', own: 'Not from the material; added by the model' },
 };
 const wordsOf = refinement => words[refinement.language] ?? words.en;
 const exported = refinement => { const approved = refinement.stories.filter(story => story.state === 'approved'); return approved.length ? approved : inScope(refinement); };
 
 /** The Stories as a document, one per heading with its checks, open questions and sources. */
-export function storiesMarkdown(refinement) {
+export function storiesMarkdown(numbered) {
+  const refinement = titled(numbered);
   const say = wordsOf(refinement);
   const stories = exported(refinement);
   const list = (title, entries, mark = '-') => entries.length ? `**${title}**\n${entries.map(entry => `${mark} ${entry}`).join('\n')}\n` : '';
-  const story = entry => [`### ${entry.title}`, '', [entry.role && `${say.as} ${entry.role}`, entry.want && `${say.want} ${entry.want}`, entry.soThat && `${say.so} ${entry.soThat}`].filter(Boolean).join(', '), '', entry.value.outcome ? `**${say.gain}:** ${entry.value.outcome}\n` : '', list(say.done, entry.acceptance, '- [ ]'), list(say.out, entry.outOfScope), list(say.open, refinement.questions.filter(question => entry.assumes.includes(question.id) && ['open', 'for_client'].includes(question.state)).map(question => `${question.ask} (${say.proposal}: ${question.proposal})`)), list(say.from, entry.evidence.map(({ path, quote }) => quote ? `${path}: "${quote}"` : path))].filter(part => part !== '').join('\n');
+  const story = entry => [`### ${entry.title}`, '', [entry.role && `${say.as} ${entry.role}`, entry.want && `${say.want} ${entry.want}`, entry.soThat && `${say.so} ${entry.soThat}`].filter(Boolean).join(', '), '', entry.value.outcome ? `**${say.gain}:** ${entry.value.outcome}\n` : '', list(say.done, entry.acceptance, '- [ ]'), list(say.out, entry.outOfScope), list(say.open, refinement.questions.filter(question => entry.assumes.includes(question.id) && ['open', 'for_client'].includes(question.state)).map(question => `${question.ask} (${say.proposal}: ${question.proposal})`)), list(say.from, ownIdea(entry) ? [say.own] : entry.evidence.map(({ path, quote }) => quote ? `${path}: "${quote}"` : path))].filter(part => part !== '').join('\n');
   const later = refinement.essence?.setAside.filter(entry => !entry.keep) ?? [];
   return [`# ${refinement.name}`, refinement.essence?.purpose ?? '', ...refinement.epics.filter(epic => stories.some(entry => entry.epicId === epic.id)).flatMap(epic => [`## ${epic.title}`, epic.outcome, ...stories.filter(entry => entry.epicId === epic.id).map(story)]), later.length ? `## ${say.later}\n${later.map(entry => `- ${entry.what}: ${entry.why}`).join('\n')}` : ''].filter(Boolean).join('\n\n') + '\n';
 }
 
 const cell = value => { const text = String(value ?? ''); const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text; return `"${safe.replaceAll('"', '""')}"`; };
 /** The Stories as rows for a spreadsheet. */
-export function storiesCsv(refinement) {
+export function storiesCsv(numbered) {
+  const refinement = titled(numbered);
   const epics = new Map(refinement.epics.map(epic => [epic.id, epic.title]));
   const rows = exported(refinement).map(story => [story.id, epics.get(story.epicId), story.title, story.role, story.want, story.soThat, story.value.outcome, story.acceptance.join('\n'), story.outOfScope.join('\n'), kindNames[story.kind], worthNames[story.worth], sizeNames[story.size], clarityNames[story.clarity], story.systems.join(', '), story.state === 'approved' ? 'Approved' : 'Proposed']);
   return `\uFEFF${[['Number', 'Epic', 'Story', 'As', 'I want', 'So that', 'Outcome', 'Done when', 'Not included', 'Kind', 'Worth', 'Size', 'Clarity', 'Systems', 'State'], ...rows].map(row => row.map(cell).join(',')).join('\r\n')}\r\n`;
@@ -261,7 +270,8 @@ export function clientQuestions(refinement) {
 }
 
 /** What an agent is told when a Story becomes work. */
-export function storyBrief(refinement, story) {
+export function storyBrief(refinement, numbered) {
+  const story = titled(refinement).stories.find(({ id }) => id === numbered.id) ?? numbered;
   const say = wordsOf(refinement);
   return [[story.role && `${say.as} ${story.role}`, story.want && `${say.want} ${story.want}`, story.soThat && `${say.so} ${story.soThat}`].filter(Boolean).join(', '), `Done when:\n${story.acceptance.map(entry => `- ${entry}`).join('\n')}`, story.outOfScope.length ? `${say.out}:\n${story.outOfScope.map(entry => `- ${entry}`).join('\n')}` : '', story.assumes.length ? refinement.questions.filter(question => story.assumes.includes(question.id)).map(question => `${question.ask} ${goesBy(question)}`).join('\n') : ''].filter(Boolean).join('\n\n');
 }

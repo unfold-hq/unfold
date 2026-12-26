@@ -68,6 +68,8 @@ Each question has a proposal. Take it, choose another answer, or keep the questi
 
 Above the Epics the page lists the points of the prototype that are in no Story, with a button to add one. It also lists the Stories it left out because they are about something that was set aside. **Bring back** puts such a Story in the work again; open it and press **Write it out**.
 
+When all Stories are written, the model reads them once more together. It looks for data that one Story counts on and no Story lets anybody fill in, such as a travel zone an invoice uses. Unfold adds a check to the Story it belongs to, or a Story of its own, and lists what it added above the Epics. Stories made before this check have a **Check it now** button. A Story marked **No source** rests on nothing in the material: the model added it, so decide whether you want it.
+
 When you change an answer later, the Stories that lean on it are marked. **Bring them up to date** rewrites all of them at once; they need your approval again.
 
 ## After that
