@@ -64,6 +64,7 @@ export type Attention =
   | { code: 'hours_outdated'; storyIds: string[] }
   | { code: 'criteria_disagree'; storyIds: string[] }
   | { code: 'every_story_open'; count: number }
+  | { code: 'mostly_groundwork'; count: number; of: number }
   | { code: 'over_budget'; byCents: number }
   | { code: 'after_deadline'; endsOn: string; deadlineOn: string }
   | { code: 'earlier_date'; endsOn: string; named: EarlierDate[] }
@@ -95,7 +96,11 @@ const dayMs = 86_400_000;
 const ordinaryKinds: readonly StoryKind[] = ['crud', 'logic', 'dashboard', 'engine'];
 const alwaysNeeded: readonly StoryKind[] = ['foundation', 'infrastructure'];
 const goesByWhatWasApproved = (story: SheetStory) => story.state === 'approved' && !story.outdated;
-const waits = (story: SheetStory) => story.tentative && !alwaysNeeded.includes(story.kind);
+const groundworkAtMost = { stories: 4, share: 1 / 3 };
+const groundworkIn = (kept: readonly SheetStory[]) => kept.filter(story => alwaysNeeded.includes(story.kind)).length;
+/** Whether so many Stories are called groundwork that the kinds cannot be right. A model that calls everything groundwork would hide every open question. */
+const kindsInDoubt = (kept: readonly SheetStory[]) => groundworkIn(kept) > groundworkAtMost.stories && groundworkIn(kept) > kept.length * groundworkAtMost.share;
+const waitsAmong = (kept: readonly SheetStory[]) => { const doubted = kindsInDoubt(kept); return (story: SheetStory) => story.tentative && (doubted || !alwaysNeeded.includes(story.kind)); };
 
 function closest(story: SheetStory, hours: number, calibration: Calibration): Comparable[] {
   const words = new Set(story.title.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 3));
@@ -236,13 +241,13 @@ function doneBefore(kept: readonly SheetStory[], byId: ReadonlyMap<string, Story
 
 function readinessOf(sheet: StorySheet, kept: readonly SheetStory[], byId: ReadonlyMap<string, StoryEstimate>, { aboveBudget, tooLate }: { aboveBudget: boolean; tooLate: boolean }): Readiness {
   const hoursOf = (stories: readonly SheetStory[]) => sum(stories.map(story => byId.get(story.id)!.hours.expected)), whole = hoursOf(kept);
-  const waiting = kept.filter(waits), unclear = waiting.filter(story => story.clarity === 'unclear');
+  const waiting = kept.filter(waitsAmong(kept)), unclear = waiting.filter(story => story.clarity === 'unclear');
   const unproven = kept.filter(story => { const own = byId.get(story.id)!; return !alwaysNeeded.includes(story.kind) && own.basis === 'history' && own.pieces < calibrationNeeds.perKind; });
   const openShare = whole ? hoursOf(waiting) / whole : 0, unprovenShare = whole ? hoursOf(unproven) / whole : 0;
   const entries = (kind: FindOut['kind'], stories: readonly SheetStory[]) => stories.map((story): FindOut => ({ kind, storyId: story.id, amountCents: byId.get(story.id)!.amountCents })).sort((left, right) => right.amountCents - left.amountCents);
   const findOut = [...entries('unclear', unclear), ...entries('unproven', unproven.filter(story => !unclear.includes(story) && story.size === 'large'))].slice(0, findOutShown);
   const outdated = kept.some(story => byId.get(story.id)!.outdated || !goesByWhatWasApproved(story));
-  const say = !whole || waiting.length === kept.length || openShare > tooUncertain.open || unprovenShare > tooUncertain.unproven ? 'find_out_first' : aboveBudget ? 'above_budget' : tooLate ? 'after_deadline' : waiting.length || sheet.waiting || outdated ? 'settle_first' : 'agree';
+  const say = !whole || kindsInDoubt(kept) || waiting.length === kept.length || openShare > tooUncertain.open || unprovenShare > tooUncertain.unproven ? 'find_out_first' : aboveBudget ? 'above_budget' : tooLate ? 'after_deadline' : waiting.length || sheet.waiting || outdated ? 'settle_first' : 'agree';
   return { say, openShare, unprovenShare, findOut };
 }
 
@@ -287,7 +292,7 @@ function wishPrices(sheet: StorySheet, calibration: Calibration, terms: Terms, n
   return sheet.wishes.map(({ id, epic, stories }) => {
     const epics = sheet.epics.some(one => one.id === epic.id) ? sheet.epics : [...sheet.epics, epic];
     const then = estimate({ ...sheet, epics, stories: [...sheet.stories, ...stories], wishes: [] }, calibration, { ...terms, budgetCents: null }), { amountCents } = then.safe!;
-    return { id, amountCents, byCents: amountCents - now.amountCents, byWeeks: then.timeline && time ? then.timeline.weeks - time.weeks : null, endsOn: then.timeline?.endsOn ?? null, uncertain: stories.some(waits) };
+    return { id, amountCents, byCents: amountCents - now.amountCents, byWeeks: then.timeline && time ? then.timeline.weeks - time.weeks : null, endsOn: then.timeline?.endsOn ?? null, uncertain: stories.some(waitsAmong([...sheet.stories, ...stories])) };
   });
 }
 
@@ -301,7 +306,7 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   check(calibration, terms);
   const dropped = new Set(terms.dropped), kept = sheet.stories.filter(story => !dropped.has(story.id));
   const byId = new Map(kept.map(story => [story.id, storyEstimate(story, calibration, terms)]));
-  const settled = kept.filter(story => !waits(story)), estimates = settled.map(story => byId.get(story.id)!);
+  const waits = waitsAmong(kept), settled = kept.filter(story => !waits(story)), estimates = settled.map(story => byId.get(story.id)!);
   const project = projectHours(estimates, calibration, terms), whole = projectHours(kept.map(story => byId.get(story.id)!), calibration, terms);
   const cents = (hours: number) => Math.round(hours * terms.rateCents);
     const waiting = kept.filter(waits);
@@ -319,6 +324,7 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   if (behind.length) attention.push({ code: 'answer_changed', storyIds: behind.map(story => story.id) });
   if (rewritten.length) attention.push({ code: 'approve_again', storyIds: rewritten.map(story => story.id) });
   if (sheet.waiting) attention.push({ code: 'stories_waiting', count: sheet.waiting });
+  if (kindsInDoubt(kept)) attention.push({ code: 'mostly_groundwork', count: groundworkIn(kept), of: kept.length });
   if (waiting.length && !settled.length) attention.push({ code: 'every_story_open', count: waiting.length });
   const unconfirmed = estimates.filter(one => one.basis === 'history'), outdated = [...byId.values()].filter(one => one.outdated), apart = estimates.filter(one => one.criteria?.apart);
   if (unconfirmed.length) attention.push({ code: 'hours_not_confirmed', count: unconfirmed.length, of: estimates.length });

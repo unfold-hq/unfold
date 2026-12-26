@@ -31,6 +31,7 @@ function attentionText(entry, titles) {
     criteria_disagree: () => `The number of checks does not fit the hours of ${names(entry.storyIds)}. Look at ${entry.storyIds.length === 1 ? 'it' : 'them'} again.`,
     outside_system: () => `${names(entry.storyIds)} ${entry.storyIds.length === 1 ? 'names' : 'name'} an outside system but ${entry.storyIds.length === 1 ? 'counts' : 'count'} as ordinary work. Connecting to a system or writing to it usually takes longer, so check the kind.`,
     needs_dropped_story: () => `${names(entry.storyIds)} cannot work without something you left out.`,
+    mostly_groundwork: () => `${entry.count} of the ${entry.of} stories are called groundwork, such as project setup or hosting. That is too many to be right, so the hours are not to go by. Set the kind of each story, or have the work divided again.`,
     every_story_open: () => 'Every story waits for an answer, so there is no amount yet. Settle the questions first.',
     earlier_date: () => `The client's side also names ${listed([...Map.groupBy(entry.named, one => one.on)].map(([on, named]) => `${day(on)}, in ${listed(named.map(({ where }) => where ? `“${where}”` : 'the summary'))}`))}, but you promise ${day(entry.endsOn)}. Change that text or the date.`,
     cut_finer: () => `Counted by checks, this comes to about ${amount(entry.checksCents)}. The stories may be cut finer than your finished work, and then the amount is too high. Put small ones together, or have a developer give the hours.`,
