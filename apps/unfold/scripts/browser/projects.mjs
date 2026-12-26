@@ -36,11 +36,15 @@ export async function run({ app, page, assert, screenshot }) {
   const sheet = page.locator('dialog.sheet-dialog[open]');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await sheet.getByLabel('What should every agent know?').fill('- Retries never charge twice.\n\n<img src=x onerror=alert(1)>');
+  assert.equal(await sheet.getByLabel('Only looks or wording').isVisible(), false, 'the proofs show before the project chooses them');
+  await sheet.getByLabel('Choose how agents prove their work').check();
+  await sheet.getByLabel('Only looks or wording').selectOption({ label: 'Only the description' });
   await sheet.getByLabel('Budget for one attempt').fill('nothing');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await sheet.getByText('Your unsaved text is back').waitFor();
   assert.match(await sheet.getByLabel('What should every agent know?').inputValue(), /Retries never charge twice/);
+  assert.equal(await sheet.getByLabel('Only looks or wording').inputValue(), 'none', 'the chosen proof is lost when the sheet closes');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await sheet.getByText('Write an amount, such as 5.00, or leave it empty.').waitFor();
   await sheet.getByLabel('Budget for one attempt').fill('2,50');
@@ -48,6 +52,8 @@ export async function run({ app, page, assert, screenshot }) {
   await sheet.getByRole('button', { name: 'Save' }).click();
   await page.getByText('Saved Payments.').first().waitFor();
   await page.getByText('Retries never charge twice.').first().waitFor();
+  await page.getByText('Proof in a pull request').waitFor();
+  await screenshot('project-proof');
   assert.equal(await page.locator('#main img').count(), 0, 'text in a brief becomes markup');
 
   await page.getByLabel('Add files').setInputFiles([{ name: 'terms.md', mimeType: 'text/markdown', buffer: Buffer.from('# Terms') }, { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.from('') }]);

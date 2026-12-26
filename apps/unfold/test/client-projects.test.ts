@@ -112,6 +112,22 @@ test('an operator writes a project once, changes and clears its fields, and neve
   assert.deepEqual(audited.map(entry => [entry.tenant, entry.event.activity_name, entry.event.actor.user.name]), [['default', 'Create', 'op'], ['default', 'Update', 'colleague'], ['default', 'Update', 'op'], ['default', 'Update', 'op'], ['default', 'Delete', 'op']]);
 });
 
+test('a project keeps how its pull requests show their work, changes its revision with it, and refuses a proof it does not know', async t => {
+  const app = await application('live');
+  t.after(() => app.close());
+  const op = call(app, await person(app, 'op', 'operator'));
+  const delivery = { proof: { behaviour: 'film', looks: 'pictures', bug: 'tests', other: 'none' }, choices: true };
+  const { project } = (await op('POST', '', { name: 'Checkout' })).body;
+  assert.equal(project.delivery, null);
+  const saved = await op('PATCH', `/${project.id}`, { delivery });
+  assert.deepEqual([saved.status, saved.body.project.delivery], [200, delivery], saved.text);
+  assert.match((await op('GET', `/${project.id}`)).body.gives, /Choices and risks/);
+  const refused = await op('PATCH', `/${project.id}`, { delivery: { ...delivery, proof: { ...delivery.proof, bug: 'song' } } });
+  assert.deepEqual([refused.status, refused.body.error.code], [400, 'project_invalid']);
+  assert.equal((await op('PATCH', `/${project.id}`, { delivery: null })).body.project.delivery, null);
+  assert.equal((await op('GET', `/${project.id}`)).body.gives, '');
+});
+
 test('viewers read projects and change nothing; agents and editors cannot write what other agents follow', async t => {
   const app = await application('live');
   t.after(() => app.close());
