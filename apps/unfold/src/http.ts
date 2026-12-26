@@ -407,7 +407,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   const refinementStore = new RefinementStore(store.db);
   const refinements = new RefinementDesk({
     store: refinementStore, secrets: knownSecrets(config), readers: (config.refiner ? [config.refiner, ...config.refiner.others ?? []] : []).map(settings => ({ name: settings.name ?? settings.model, goesTo: settings.goesTo ?? '', readChars: settings.readChars, parallel: settings.parallel, model: new StructuredModel(settings) })),
-    reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant), project: (user, id) => { const project = projectDesk.held(user, id); return { tenant: project.tenant, name: project.name, text: projectText(project) }; } },
+    reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant), project: (user, id) => { const project = projectDesk.held(user, id); return { tenant: project.tenant, name: project.name, text: projectText(project) }; }, projectText: id => { const project = trackerConnections.projects.project(id); return project ? projectText(project) : ''; } },
   });
   const estimates = new EstimateDesk({ store: new EstimateStore(store.db), refinements, reach: { reachedTenants: user => trackerConnections.reachedTenants(user), mayEdit: (user, tenant) => projectDesk.mayEdit(user, tenant) } });
   const startPermissions = new StartPermissions(store.db);
@@ -1920,5 +1920,5 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
   server.headersTimeout = 10000;
   server.on('close', () => notifications.stop());
   server.keepAliveTimeout = keepAliveTimeoutMs;
-  return { server, cards, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, stopInsight: () => { refinements.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
+  return { server, cards, backups, tripwire, courseAlerts, corrections, coordinator, closeStreams: () => { for (const stream of streams) stream.end(); streams.clear(); mcp?.close(); }, resumeRefinements: () => refinements.resume(), stopInsight: () => { refinements.close(); jobs.stop(); audit.stop(); insight.stop(); reports.stop(); flags.close(); tripwire.stop(); courseAlerts.stop(); corrections.stop(); coordinator.stop(); outbound.stop(); mcpEvents.stop(); billing.stop(); }, reports };
 }

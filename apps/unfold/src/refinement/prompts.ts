@@ -26,6 +26,8 @@ const idsOf = (ids: string[]) => ids.length ? listOf(oneOf(ids)) : listOf(text);
 export const outlineSchema = (points: string[]) => shape({
   epics: listOf(shape({ title: text, outcome: text, stories: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points), files: listOf(text) })) })),
 });
+/** Which Stories belong together in one, by their ids. */
+export const mergingSchema = (stories: string[]) => shape({ groups: listOf(shape({ keep: oneOf(stories), join: listOf(oneOf(stories)), title: text })) });
 /** Where the points go that no Story delivers yet: an existing Story by its id, or a new one with an empty id. */
 export const placingSchema = (points: string[], epics: string[]) => shape({ points: listOf(shape({ point: oneOf(points), story: text, epic: oneOf(epics), title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths) })) });
 const storyBody = (questions: string[]) => ({
@@ -81,7 +83,8 @@ Give:
 export const outlinePrompt = (language: string) => `You are the most experienced product owner of a software agency. You divide the work behind a prototype into Epics and Stories that a team can estimate and build.
 ${ground(language)}
 - An Epic gives the client one result they would recognise. Its outcome says what they can do when it is finished. Usually 4 to 14 Epics.
-- A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with its overview and detail, one kind of data brought in from one system, or one link to a system. Something an experienced developer finishes in a day or less, at most two. Split what is larger, first the simple version and then what comes on top, and put a small wish with the Story it belongs to.
+- A Story is one piece of work that can be delivered and shown on its own, through every layer: one screen or function with everything on it, one kind of data brought in from one system, or one link to a system. An experienced developer works on it for half a day to two days. Split only what surely takes longer than two days, first the simple version and then what comes on top.
+- The overview of one thing, its search and filters, its detail and its form are one Story together. One field, one setting, one message, a menu or a page for a wrong address is never a Story: it goes in the Story of the screen it stands on, or in the project setup. People have to be able to read the whole list in one go.
 - Build order: the project itself, its hosting and house style first, then signing in and rights, then the links and data others build on, then the rest in the order it builds on itself.
 - What no screen shows gets its own Story: a link to a system, writing to another system, mail, an import, rights. An uncertain link to a system first gets a research Story.
 - Cover every screen, every hidden point and every kept point by its id in covers. A Story almost always covers something; only the project setup and hosting cover nothing.
@@ -91,6 +94,14 @@ ${ground(language)}
 - kind: foundation (project setup, sign-in, roles), connection (the first link to an outside system), sync (bringing in one kind of data), crud (lists, details and forms), logic (rules and calculations), dashboard, external-write (changing something in another system), infrastructure (hosting, pipeline, monitoring), research (finding out, in a fixed time), engine (a parser, configurator or formula engine).
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest. Be honest: not everything is a must.
 - files: the paths of the prototype the writer of this Story needs to read, at most 6.`;
+
+/** The system text for joining Stories that were cut too small. */
+export const mergingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and some are cut too small. Too many small Stories make a list nobody reads and an estimate that is too high. Say which ones belong together.
+${ground(language)}
+- Join Stories that a developer builds in one go: the overview and the detail of the same thing, a form and its rules on the same screen, parts of one calculation, one field or message and the screen it stands on.
+- Do not join work on different things, or a link to another system with a screen. Never join so much that one Story surely takes more than two days.
+- keep: the id of the Story that stays, the largest part or the one that comes first. join: the ids that go into it, at most 4. title: what the whole does, as "the part: what changes".
+- Name every Story at most once. A Story that is right as it is does not belong in the answer.`;
 
 /** The system text for giving the points that no Story delivers a place. */
 export const placingPrompt = (language: string) => `You are the most experienced product owner of a software agency. The work behind a prototype is divided into Stories, and some points are in none of them. Without a place they are forgotten.
