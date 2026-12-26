@@ -30,7 +30,9 @@ The large figure carries the risk: about eight in ten comparable projects cost l
 | Hours no developer looked at | A developer who gives the hours |
 | What can still turn out differently | Nothing: also confirmed work turns out differently |
 
-Next to it stands how many of the agency's own finished projects would have stayed inside the same margin, without the extra for open questions. Seven projects are few, so read it as a check and not as a guarantee. One sentence says what the difference with the expected amount is for. With a budget filled in, the page also says how many in ten comparable projects would stay inside that budget.
+Next to it stands how many of the agency's own finished projects would have stayed inside the same margin, without the extra for open questions. Seven projects are few, so read it as a check and not as a guarantee. One sentence says what the difference with the expected amount is for. With a budget filled in, the page also says on how many of those same projects that budget would have been enough. A few projects can be enough for both amounts, so it also says how much less room the budget leaves.
+
+When the budget is too small, the page names what to leave for later to stay within it: first what could wait, then what should be there, and never something that work in the amount needs or that the goal cannot do without. One click leaves it out. When even the smallest version costs more, it says so. Without finished projects it says how many in ten comparable projects are meant to stay inside it.
 
 ## When it is too early to agree
 
@@ -46,7 +48,7 @@ What the client said about the deadline, the budget and what it is worth stands 
 
 A budget and a deadline can both be missed, and then both show. For a deadline the page gives the ways to still make it: more hours a week, an earlier start, or two steps with what fits before that day. **What to do first** is one list, each entry with what it does to the amount and the time. Once the amount can be agreed to, it is called **What makes it safer**. What only a developer can judge stands apart below it, with the note that it can still change the amount. It also points out a text for the client that names an earlier day than the promised one.
 
-Below the amount stands for how many Stories the agency finished enough comparable work, and for which it did not. With too much uncertainty the client's side shows a range instead of one amount. A person can still choose either.
+Below the amount stands for how many Stories the agency finished enough comparable work, and for which it did not. With too much uncertainty the client's side shows a range instead of one amount. A person can still choose either. That range starts at what the agency expects, with the open work in it, and ends at the amount to agree to. A client remembers the lowest figure, so it is never below what the agency expects itself.
 
 ## How long it takes
 

@@ -230,7 +230,13 @@ test('a text for the client that names an earlier day than the promised one is p
 
 test('a small amount is rounded on a smaller step, so the client never sees 0 for real work', () => {
   const stories = sheet([story('st-1')]), step = terms({ roundToCents: 250_000, offerAs: 'range' }), made = estimate(stories, calibration, step), { amountCents } = offer(stories, made, step);
-  assert.ok(amountCents && amountCents.low > 0 && amountCents.low <= made.amountCents.low && amountCents.high >= made.amountCents.high);
+  assert.ok(amountCents && amountCents.low >= made.amountCents.expected && amountCents.high === made.safe!.amountCents);
+});
+
+test('a range for the client starts at what is expected, open work included, and ends at the amount to agree to', () => {
+  const stories = sheet([...twenty, held('st-20', { size: 'large', assumes: ['a'] })], { questions: [open('a')] }), step = terms({ offerAs: 'range' }), made = estimate(stories, calibration, step), { amountCents } = offer(stories, made, step);
+  assert.ok(amountCents!.low >= made.amountCents.expected + made.open[0]!.amountCents);
+  assert.equal(amountCents!.high, made.safe!.amountCents);
 });
 
 test('there is no amount for the client while every Story waits for an answer', () => {
@@ -315,6 +321,15 @@ test('a budget below the amount to agree to is refused, and says how many projec
   assert.ok(Math.abs(tight.budget!.holds - 0.5) < 0.001);
   assert.equal(wide.readiness.say, 'agree');
   assert.ok(wide.budget!.holds >= 0.8);
+  assert.equal(tight.budget!.past, null);
+});
+
+test('a budget is weighed against the same finished projects as the amount to agree to', () => {
+  const past = [0.8, 0.95, 1.2, 9], within = (budgetCents: number) => estimate(sheet(twenty), calibration, terms({ budgetCents }), past);
+  const { amountCents: { expected }, safe } = within(1);
+  assert.deepEqual(within(1).budget!.past, { within: 0, of: 4 });
+  assert.deepEqual(within(expected).budget!.past, { within: 2, of: 4 });
+  assert.deepEqual(within(safe!.amountCents).budget!.past, safe!.past);
 });
 
 const pace = { hoursPerWeek: 10, spread: 0.4, projects: 5 };
@@ -384,3 +399,17 @@ test('Stories that go by an answer that changed count as open work, and written 
 });
 
 test('groundwork that goes by an answer that changed cannot be agreed to either', () => assert.equal(estimate(sheet([...twenty, story('st-20', { kind: 'foundation', outdated: true, tentative: true })]), calibration, terms()).readiness.say, 'settle_first'));
+
+test('a budget that is too small names what can wait: the least important first, never what something else needs, and no more than it takes', () => {
+  const must = twenty.slice(0, 8).map(one => ({ ...one, worth: 'must' as const })), could = story('st-30', { worth: 'could', size: 'small' }), needed = story('st-31', { worth: 'could' }), should = [story('st-32', { worth: 'should', dependsOn: ['st-31'] }), story('st-33', { worth: 'should' })];
+  const all = sheet([...must, could, needed, ...should]), at = (budgetCents: number | null) => estimate(all, calibration, terms({ budgetCents, roundToCents: 1000 })), full = at(null).safe!.amountCents;
+  assert.equal(at(full).budget!.fit, null);
+  const little = at(full - 1000).budget!.fit!;
+  assert.deepEqual([little.fits, little.storyIds], [true, ['st-30']]);
+  const more = at(Math.round(full * 0.85)).budget!.fit!;
+  assert.ok(more.fits && more.amountCents <= full * 0.85);
+  assert.ok(!more.storyIds.includes('st-31') || more.storyIds.includes('st-32'));
+  assert.equal(estimate(all, calibration, terms({ dropped: more.storyIds, roundToCents: 1000 })).safe!.amountCents, more.amountCents);
+  const least = at(1000).budget!.fit!;
+  assert.deepEqual([least.fits, least.storyIds], [false, ['st-30', 'st-31', 'st-32', 'st-33']]);
+});

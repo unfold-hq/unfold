@@ -30,12 +30,15 @@ export type EpicChoice = { epicId: string; title: string; outcome: string; amoun
 export type OpenStory = { storyId: string; title: string; amountCents: number; questions: string[] };
 /** What lowers the amount to agree to: the open questions to answer first, each counted after the ones before it, with the weeks that saves, and the Stories whose hours a developer had best confirm first. */
 export type Narrowing = { questions: { questionId: string; ask: string; storyIds: string[]; byCents: number; byWeeks: number }[]; confirm: { storyIds: string[]; byCents: number } | null };
+/** On how many of the agency's finished projects an amount would have been enough. Null while it knows none. */
+export type Past = { within: number; of: number } | null;
+
 /**
  * One amount the agency can agree to: about eight in ten comparable projects cost less. `parts` says what it is made of: the
  * expected amount, the work that waits for an answer (each such Story at its own high hours, because one answer moves them together), what goes when a developer confirms the hours, and what stays uncertain
  * even then. `past` counts the agency's own finished projects that would have stayed inside the same margin, without the extra for open questions.
  */
-export type SafeAmount = { amountCents: number; hours: number; parts: { expected: number; open: number; unconfirmed: number; rest: number }; past: { within: number; of: number } | null };
+export type SafeAmount = { amountCents: number; hours: number; parts: { expected: number; open: number; unconfirmed: number; rest: number }; past: Past };
 /**
  * How long it takes in whole weeks, for a period about eight in ten comparable projects stay inside. `paceBy` says whether a
  * person gave the building hours a week or earlier projects did. `roomWeeks` is the promise minus what is expected: as long as
@@ -67,11 +70,13 @@ export type Attention =
   | { code: 'cut_finer'; checksCents: number }
   | { code: 'outside_system'; storyIds: string[] }
   | { code: 'needs_dropped_story'; storyIds: string[] };
+/** What to leave for later so that the amount to agree to stays within a budget: the least important Stories that nothing kept waits on. Without `fits` it is everything that can wait, and `amountCents` is still above the budget. */
+export type Fit = { fits: boolean; storyIds: string[]; amountCents: number; weeks: number | null };
 /** An amount for a Story sheet, with everything it stands on. `core` is the smallest version that still works, with its own amount to agree to: the Stories the goal cannot do without and what they need, when that is less than everything. This is the agency's own view; `offer` makes the client's. */
 export type Estimate = {
   refinementId: string; measuredAt: string; stories: StoryEstimate[]; build: Range;
   surcharges: { name: string; hours: number }[]; hours: Range; amountCents: Range;
-  safe: SafeAmount | null; done: Done; timeline: Timeline | null; readiness: Readiness; budget: { amountCents: number; holds: number } | null;
+  safe: SafeAmount | null; done: Done; timeline: Timeline | null; readiness: Readiness; budget: { amountCents: number; holds: number; past: Past; fit: Fit | null } | null;
   narrows: Narrowing; risks: Risk[]; epics: EpicChoice[]; core: { storyIds: string[]; amountCents: number } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
 };
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
@@ -160,6 +165,8 @@ function safeWeeks({ settled, open, calibration, terms }: Weighed): { weeks: num
   return { weeks: Math.ceil(within(own === null ? terms.pace!.spread : 0) / hoursPerWeek), hours: within(0), hoursPerWeek };
 }
 
+const pastWithin = (past: readonly number[], margin: number): Past => past.length ? { within: past.filter(ratio => ratio <= margin).length, of: past.length } : null;
+
 function safeAmount(weighed: Weighed, past: readonly number[]): SafeAmount | null {
   const { settled, open, calibration, terms } = weighed;
   if (!settled.length) return null;
@@ -168,7 +175,7 @@ function safeAmount(weighed: Weighed, past: readonly number[]): SafeAmount | nul
   const step = stepFor(cents(hours.all), terms.roundToCents), amountCents = Math.ceil(cents(hours.all) / step) * step;
   const margin = safely(projectHours([...settled, ...open], calibration, terms).deviation);
   const parts = { expected: cents(sum(settled.map(one => one.hours.expected)) * withSurcharges(calibration) + fixed), open: cents(hours.all) - cents(hours.settled), unconfirmed: Math.max(0, cents(hours.settled) - cents(confirmed)) };
-  return { amountCents, hours: hours.all, parts: { ...parts, rest: amountCents - parts.expected - parts.open - parts.unconfirmed }, past: past.length ? { within: past.filter(ratio => ratio <= margin).length, of: past.length } : null };
+  return { amountCents, hours: hours.all, parts: { ...parts, rest: amountCents - parts.expected - parts.open - parts.unconfirmed }, past: pastWithin(past, margin) };
 }
 
 function narrowing(sheet: StorySheet, waiting: readonly SheetStory[], weighed: Weighed): Narrowing {
@@ -245,6 +252,25 @@ function check(calibration: Calibration, terms: Terms): void {
   if (!calibration.pieces) throw new Error('An estimate needs finished work to stand on');
 }
 
+const worthLeavingFirst: readonly SheetStory['worth'][] = ['could', 'should'];
+
+/** Leaves out one Story at a time, the least important and then the largest first, and puts back what turns out to fit after all. */
+function fitTo(budgetCents: number, kept: readonly SheetStory[], weighed: Weighed): Fit | null {
+  const without = (left: ReadonlySet<string>): Weighed => ({ ...weighed, settled: weighed.settled.filter(one => !left.has(one.storyId)), open: weighed.open.filter(one => !left.has(one.storyId)) });
+  const amountOf = (left: ReadonlySet<string>) => safeAmount(without(left), [])?.amountCents ?? 0;
+  if (amountOf(new Set()) <= budgetCents) return null;
+  const hours = new Map([...weighed.settled, ...weighed.open].map(one => [one.storyId, one.hours.expected])), left = new Set<string>();
+  const needed = (story: SheetStory) => kept.some(other => !left.has(other.id) && other.id !== story.id && other.dependsOn.includes(story.id));
+  const nextOut = () => worthLeavingFirst.flatMap(worth => kept.filter(story => story.worth === worth && !left.has(story.id) && !needed(story)).sort((one, other) => hours.get(other.id)! - hours.get(one.id)!))[0];
+  for (let story = nextOut(); story && amountOf(left) > budgetCents; story = nextOut()) left.add(story.id);
+  const amountCents = amountOf(left), fits = left.size < kept.length && amountCents > 0 && amountCents <= budgetCents;
+  if (fits) for (const id of [...left].reverse()) {
+    const back = new Set([...left].filter(other => other !== id));
+    if (!kept.find(story => story.id === id)!.dependsOn.some(other => back.has(other)) && amountOf(back) <= budgetCents) left.delete(id);
+  }
+  return { fits, storyIds: kept.filter(story => left.has(story.id)).map(story => story.id), amountCents: amountOf(left), weeks: safeWeeks(without(left))?.weeks ?? null };
+}
+
 function coreStories(kept: readonly SheetStory[]): Set<string> {
   const byId = new Map(kept.map(story => [story.id, story])), core = new Set<string>();
   const need = (id: string) => { const story = byId.get(id); if (story && !core.has(id)) { core.add(id); story.dependsOn.forEach(need); } };
@@ -300,7 +326,8 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   if (time?.endsOn && time.deadline?.met === false) attention.push({ code: 'after_deadline', endsOn: time.endsOn, deadlineOn: time.deadline.on });
   if (time?.endsOn && named.length) attention.push({ code: 'earlier_date', endsOn: time.endsOn, named });
   const fixed = sum(terms.fixed.map(one => one.hours)), roomFor = terms.budgetCents === null ? 0 : terms.budgetCents / terms.rateCents - fixed;
-  const budget = terms.budgetCents === null || !settled.length ? null : { amountCents: terms.budgetCents, holds: roomFor > 0 ? shareBelow(Math.log(roomFor / (whole.hours.expected - fixed)) / whole.deviation) : 0 };
+  const room = roomFor / (whole.hours.expected - fixed);
+  const budget = terms.budgetCents === null || !settled.length ? null : { amountCents: terms.budgetCents, holds: roomFor > 0 ? shareBelow(Math.log(room) / whole.deviation) : 0, past: pastWithin(past, room), fit: fitTo(terms.budgetCents, kept, weighed) };
   const used = new Set(kept.flatMap(story => story.assumes)), narrows = narrowing(sheet, waiting, weighed);
   return {
     refinementId: sheet.refinement.id, measuredAt: calibration.measuredAt, stories: [...byId.values()], build: project.build,
