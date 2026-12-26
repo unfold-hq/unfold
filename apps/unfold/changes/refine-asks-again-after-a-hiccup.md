@@ -1,5 +1,5 @@
 ---
-type: improved
+type: changed
 ---
 Refine asks a busy or unreachable model again by itself, so one short failure no longer stops the reading or the writing.
 

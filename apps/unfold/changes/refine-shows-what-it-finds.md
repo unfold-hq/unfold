@@ -1,5 +1,5 @@
 ---
-type: improved
+type: changed
 ---
 Refine shows what the model finds while it reads and writes, and opens the stories with one overview of all epics.
 
