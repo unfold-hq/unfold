@@ -7,6 +7,8 @@ import { plural } from '../core/format.js';
 import { clientQuestions, epicForm, epicsOpen, exportForm, failureNote, fileSheet, isWasteFolder, materialPage, openedStory, packFiles, questionsPage, readyStories, refineList, stepLinks, steps, storiesCsv, storiesMarkdown, storiesPage, storyBrief, storyForm, storyInput, updatedText, workNote } from '../core/refine.js';
 import { comparePage } from '../core/refine-compare.js';
 import { estimatePage, offerText, typedNumber } from '../core/refine-estimate.js';
+import { ticketsPage } from '../core/refine-tickets.js';
+import { noTickets, ticketsStep } from './refine-tickets.js';
 import { shell } from '../shell.js';
 import { openPloegDialog } from './ploeg-common.js';
 import { canStartWork, startWorkFrom } from './start-work.js';
@@ -16,7 +18,7 @@ const workingPace = 1500;
 const restingPace = 20000;
 const looseFiles = 12;
 const uploadLimit = 40 * 1024 * 1024;
-const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, read: 0 });
+const empty = () => ({ id: '', step: '', refinements: null, projects: null, reads: true, readers: [], runs: [], reader: '', amounts: {}, refinement: null, mayEdit: false, error: '', sending: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', editing: null, read: 0, tickets: noTickets(), story: '' });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -31,7 +33,7 @@ function renderList() {
   renderHtml(shell(`<div class="refine">${refineList({ ...view, mayStart: !viewer() })}</div>`, { title: 'Refine', subtitle: 'From a prototype and what was said about it to stories you can approve, estimate and build.' }));
 }
 
-const pages = { material: materialPage, questions: questionsPage, stories: storiesPage, estimate: estimatePage, compare: comparePage };
+const pages = { material: materialPage, questions: questionsPage, stories: storiesPage, estimate: estimatePage, tickets: ticketsPage, compare: comparePage };
 const model = () => ({ ...view, mayStart: canStartWork(), admin: state.bootstrap?.user?.role === 'admin' });
 const currentStep = () => view.step || view.refinement?.stage || 'material';
 
@@ -47,6 +49,7 @@ function renderDetail() {
   renderHtml(shell(`<div class="refine">${note}${stepLinks(refinement, currentStep(), view.runs)}<div id="refine-work">${workNote(refinement, mayEdit)}</div>${failureNote(refinement, mayEdit)}${pages[currentStep()](model())}</div>`, { title: refinement.name, subtitle: [refinement.client, updatedText(refinement)].filter(Boolean).join(' · '), actions: remove, ...page }), { keepTyped: true });
 }
 
+const tickets = ticketsStep({ page: view, path: address, visible, show: () => { if (view.refinement && currentStep() === 'tickets') renderDetail(); }, take: show });
 const render = () => view.id ? renderDetail() : renderList();
 const without = refinement => JSON.stringify(refinement && { ...refinement, work: refinement.work && { ...refinement.work, done: 0, latest: '', step: '', of: 0 }, updatedAt: '', use: null });
 
@@ -70,7 +73,9 @@ async function load() {
   } catch (error) { if (error.status === 401 || read !== view.read) return; Object.assign(view, { error: error.message, refinement: null, refinements: null }); }
   if (visible(id)) render();
   live.wake();
-  if (id && view.step === 'estimate') await loadAmount();
+  if (id && view.refinement && view.step === 'estimate') await loadAmount();
+  if (id && view.refinement && view.step === 'tickets' && !view.tickets.busy) await tickets.open();
+  if (id && view.refinement && view.story) openStory();
   if (id && view.step === 'compare') await loadAmounts();
 }
 
@@ -122,11 +127,23 @@ function arrive(kind) {
   if (step && currentStep() !== step) location.hash = `refine/${view.id}/${step}`;
 }
 
-async function enter({ id = '', step = '' } = {}) {
+function openStory() {
+  const { story: id, refinement } = view;
+  view.story = '';
+  const story = refinement.stories.find(entry => entry.id === id);
+  if (!story) { notify('This story is not here any more. The work was divided again.', true); return; }
+  view.filter = 'all';
+  view.open.add(id).add(`epic-${story.epicId}`);
+  renderDetail();
+  goTo({ dataset: { id } });
+}
+
+async function enter({ id = '', step = '', story = '' } = {}) {
   disconnect(); state.session = null; state.view = 'refine';
   const same = id && id === view.id && view.refinement;
-  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', runs: [], reader: '', amounts: {} });
+  if (!same) Object.assign(view, { id, refinement: null, error: '', filter: 'all', open: new Set(), amount: null, amountError: '', side: 'agency', runs: [], reader: '', amounts: {}, tickets: noTickets() });
   view.step = step;
+  view.story = story;
   render();
   if (id) void loadProjects();
   await load();
@@ -428,7 +445,7 @@ live.register('refine', { interval: () => view.refinement?.work || view.refineme
  */
 export default {
   id: 'refine',
-  match(path) { const found = /^refine(?:\/(rf-[0-9a-f]{12})(?:\/([a-z]+))?)?$/.exec(path); return !found || (found[2] && !steps.some(([id]) => id === found[2])) ? null : { id: found[1], step: found[2] }; },
+  match(path) { const found = /^refine(?:\/(rf-[0-9a-f]{12})(?:\/([a-z]+)(?:\/(st-\d+))?)?)?$/.exec(path); return !found || (found[2] && !steps.some(([id]) => id === found[2])) ? null : { id: found[1], step: found[2], story: found[3] }; },
   enter,
   render,
   actions: {
@@ -467,7 +484,8 @@ export default {
     'estimate-copy': copyOffer,
     'refine-export': () => openPloegDialog(exportForm(view.refinement)),
     'refine-download': save,
+    ...tickets.actions,
   },
-  changes: { '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules },
+  changes: { ...tickets.changes, '#refine-files': picked, '#refine-folder': picked, '[name="refine-reader"]': input => { view.reader = input.value; renderDetail(); }, '[data-form="refine-details"] :is(input, select, textarea)': keepDetail, '[data-form="estimate-terms"] :is(input, textarea)': keepTerm, '#estimate-rules': setRules },
   forms: { 'estimate-terms': () => {}, 'estimate-hours': giveHours, 'refine-details': () => {}, 'refine-note': addNote, 'refine-answer': ownAnswer, 'refine-remark': remark, 'refine-story': saveStory, 'refine-epic': saveEpic },
 };

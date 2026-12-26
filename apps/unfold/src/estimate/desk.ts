@@ -88,6 +88,12 @@ export class EstimateDesk {
     return this.view(sheet, this.store.rules(refinement.tenant), this.choices(id), mayEdit);
   }
 
+  /** The usual hours per approved Story, in halves, for people who may see hours. Empty without an estimate. */
+  usualHours(user: User, id: string): Record<string, number> {
+    const view = this.shown(user, id);
+    return view.ready && view.mayEdit ? Object.fromEntries(view.estimate.stories.map(({ storyId, hours }) => [storyId, Math.max(0.5, Math.round(hours.expected * 2) / 2)])) : {};
+  }
+
   /** Records what a person decided. Only what is sent changes; hours for a Story hold for the text it has now, and null takes them back. */
   decide(user: User, id: string, input: Record<string, unknown>): AgencyView | ViewerView | NotReady {
     const { refinement, mayEdit } = this.refinements.shown(user, id);

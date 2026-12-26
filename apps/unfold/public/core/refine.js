@@ -1,4 +1,6 @@
 import { readerChoice, readerMissing } from './refine-compare.js';
+import { ticketButton, ticketFlag } from './refine-tickets.js';
+import { ownIdea, spoken, storyMarkdown, wordsOf } from './refine-text.js';
 import { asideOf, gaps, quotePlace, titled } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
@@ -11,7 +13,7 @@ export const worthNames = { must: 'Must', should: 'Should', could: 'Could' };
 export const sizeNames = { small: 'Small', normal: 'Normal', large: 'Large' };
 export const clarityNames = { clear: 'Ready to build', partly: 'A detail is missing', unclear: 'Not known yet' };
 export const languageNames = { nl: 'Dutch', en: 'English', de: 'German', fr: 'French', es: 'Spanish' };
-export const steps = [['material', 'Material'], ['questions', 'Essence and questions'], ['stories', 'Stories'], ['estimate', 'Estimate'], ['compare', 'Compare']];
+export const steps = [['material', 'Material'], ['questions', 'Essence and questions'], ['stories', 'Stories'], ['estimate', 'Estimate'], ['tickets', 'Tickets'], ['compare', 'Compare']];
 const worthTones = { must: 'neutral', should: 'neutral', could: 'neutral' };
 const factNames = { decided: 'Decided', wish: 'Wished for', later: 'For later', fact: 'So it is' };
 
@@ -174,7 +176,7 @@ const bullets = (title, entries, className = '') => entries.length ? `<div class
 
 function storyFlags(story, refinement) {
   const open = refinement.questions.filter(question => story.assumes.includes(question.id) && (question.state === 'open' || question.state === 'for_client'));
-  return `${story.state === 'approved' ? badge({ tone: 'success', label: 'Approved' }) : ''}${story.state === 'left_out' ? badge({ label: 'Left out' }) : ''}${story.workItemId ? badge({ tone: 'live', label: 'Started' }) : ''}${!story.written ? badge(refinement.work?.kind === 'write' ? { tone: 'live', label: 'Being written' } : { label: 'Not written yet' }) : ''}${story.outdated ? badge({ tone: 'attention', label: 'An answer changed' }) : ''}${open.some(question => question.weight === 'high') ? badge({ tone: 'attention', label: 'Waits for an answer' }) : ''}${story.clarity === 'unclear' ? badge({ tone: 'attention', label: 'Not known yet' }) : ''}${ownIdea(story) ? badge({ tone: 'attention', label: 'No source' }) : ''}${badge({ tone: worthTones[story.worth], label: worthNames[story.worth] })}`;
+  return `${story.state === 'approved' ? badge({ tone: 'success', label: 'Approved' }) : ''}${story.state === 'left_out' ? badge({ label: 'Left out' }) : ''}${story.workItemId ? badge({ tone: 'live', label: 'Started' }) : ''}${ticketFlag(refinement, story)}${!story.written ? badge(refinement.work?.kind === 'write' ? { tone: 'live', label: 'Being written' } : { label: 'Not written yet' }) : ''}${story.outdated ? badge({ tone: 'attention', label: 'An answer changed' }) : ''}${open.some(question => question.weight === 'high') ? badge({ tone: 'attention', label: 'Waits for an answer' }) : ''}${story.clarity === 'unclear' ? badge({ tone: 'attention', label: 'Not known yet' }) : ''}${ownIdea(story) ? badge({ tone: 'attention', label: 'No source' }) : ''}${badge({ tone: worthTones[story.worth], label: worthNames[story.worth] })}`;
 }
 
 function storyBody(story, { refinement, mayEdit, mayStart, open }) {
@@ -183,12 +185,11 @@ function storyBody(story, { refinement, mayEdit, mayStart, open }) {
   const before = refinement.stories.filter(other => story.dependsOn.includes(other.id) && other.state !== 'left_out');
   const idle = mayEdit && !refinement.work;
   const decide = state => ({ id: story.id, state });
-  const actions = mayEdit ? `<div class="refine-story-actions">${story.state === 'approved' ? button({ label: 'Take approval off', size: 'sm', action: 'refine-decide', data: decide('proposed') }) : story.state === 'left_out' ? button({ label: 'Bring back', size: 'sm', action: 'refine-decide', data: decide('proposed') }) : button({ label: 'Approve', size: 'sm', variant: 'primary', icon: 'check', action: 'refine-decide', data: decide('approved'), disabled: !ready(story) })}${story.state === 'approved' && mayStart && !story.workItemId ? button({ label: 'Start work', size: 'sm', icon: 'play', action: 'refine-start', data: { id: story.id } }) : ''}${story.workItemId ? button({ label: 'Open the work', size: 'sm', href: `#work/${story.workItemId}` }) : ''}${button({ label: 'Edit', size: 'sm', action: 'refine-edit', data: { id: story.id } })}${story.state !== 'left_out' ? button({ label: 'Leave out', size: 'sm', variant: 'ghost', action: 'refine-decide', data: decide('left_out') }) : ''}${idle && (story.outdated || !story.written) ? button({ label: story.outdated ? 'Bring up to date' : 'Write it out', size: 'sm', icon: 'spark', action: 'refine-update', data: { id: story.id } }) : ''}</div>` : '';
+  const actions = mayEdit ? `<div class="refine-story-actions">${story.state === 'approved' ? button({ label: 'Take approval off', size: 'sm', action: 'refine-decide', data: decide('proposed') }) : story.state === 'left_out' ? button({ label: 'Bring back', size: 'sm', action: 'refine-decide', data: decide('proposed') }) : button({ label: 'Approve', size: 'sm', variant: 'primary', icon: 'check', action: 'refine-decide', data: decide('approved'), disabled: !ready(story) })}${story.state === 'approved' && mayStart && !story.workItemId ? button({ label: 'Start work', size: 'sm', icon: 'play', action: 'refine-start', data: { id: story.id } }) : ''}${story.workItemId ? button({ label: 'Open the work', size: 'sm', href: `#work/${story.workItemId}` }) : ''}${ticketButton(refinement, story)}${button({ label: 'Edit', size: 'sm', action: 'refine-edit', data: { id: story.id } })}${story.state !== 'left_out' ? button({ label: 'Leave out', size: 'sm', variant: 'ghost', action: 'refine-decide', data: decide('left_out') }) : ''}${idle && (story.outdated || !story.written) ? button({ label: story.outdated ? 'Bring up to date' : 'Write it out', size: 'sm', icon: 'spark', action: 'refine-update', data: { id: story.id } }) : ''}</div>` : '';
   const remark = idle && story.written ? `<form data-form="refine-remark" class="refine-own"><input type="hidden" name="id" value="${story.id}"><label class="sr-only" for="remark-${story.id}">What should be different?</label><textarea id="remark-${story.id}" name="remark" rows="1" maxlength="2000" placeholder="Say what should be different, or ask to split it"></textarea>${button({ label: 'Change it', size: 'sm', type: 'submit', icon: 'spark' })}</form>` : '';
   return `${sentence(story) ? `<dl class="refine-sentence">${sentence(story)}</dl>` : ''}${ownIdea(story) ? '<p class="meta">Nothing in the material says this. The model added it.</p>' : ''}${story.value.outcome ? `<p class="refine-value">${escape(story.value.outcome)} <span class="meta">${story.value.basis === 'client' ? 'The client said so' : 'Our assumption'}</span></p>` : ''}${bullets('Done when', story.acceptance, 'refine-checks')}${bullets('Not included', story.outOfScope)}${assumes.length ? `<div class="refine-part"><h4>Goes by</h4>${assumes.map(question => disclosure({ id: `goes-${story.id}-${question.id}`, open: open.has(`goes-${story.id}-${question.id}`), plain: true, summary: goesBy(question), body: `<p>${escape(question.ask)}</p>${settledQuestion(question) ? '' : `<p class="meta">Still open, so this goes by our proposal. <a href="#refine/${refinement.id}/questions">Go to the questions</a></p>`}` })).join('')}</div>` : ''}<p class="refine-facts">${[kindNames[story.kind], `${sizeNames[story.size]} beside the others`, clarityNames[story.clarity], story.systems.length ? `Touches ${escape(listed(story.systems))}` : '', story.covers.length ? `From ${escape(listed(story.covers.map(id => names.get(id)).filter(Boolean)))}` : '', before.length ? `After ${escape(listed(before.map(other => other.title)))}` : ''].filter(Boolean).map(fact => `<span>${fact}</span>`).join('')}</p>${sources(`source-${story.id}`, story.evidence, open)}${actions}${remark}${story.changedBy ? `<p class="meta">Last changed by ${escape(story.changedBy)}${story.approvedBy ? `, approved by ${escape(story.approvedBy)}` : ''}</p>` : story.approvedBy ? `<p class="meta">Approved by ${escape(story.approvedBy)}</p>` : ''}`;
 }
 
-const ownIdea = story => story.written && !story.evidence.length && !story.covers.length && !story.fills?.length && !story.changedBy && !['foundation', 'infrastructure'].includes(story.kind);
 
 const storyItem = (story, model) => `<li><details class="refine-story" id="${story.id}" data-state="${story.state}"${model.open.has(story.id) ? ' open' : ''}><summary><span class="refine-story-title">${escape(story.title)}</span><span class="refine-story-flags">${model.refinement.work?.storyId === story.id ? badge({ tone: 'live', label: 'Changing now' }) : ''}${storyFlags(story, model.refinement)}</span></summary><div class="refine-story-body">${model.open.has(story.id) ? storyBody(story, model) : ''}</div></details></li>`;
 const manyEpics = 3;
@@ -280,22 +281,15 @@ export function fileSheet({ path, file, quote, error }) {
 
 export const exportForm = refinement => { const approved = refinement.stories.some(story => story.state === 'approved'); return `<div class="sheet"><header class="dialog-header"><h2 id="confirm-title">Download the stories</h2>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body"><p>${approved ? 'Only the approved stories.' : 'Nothing is approved yet, so this holds every story that is not left out.'}</p><div class="refine-downloads">${button({ label: 'To read or share', icon: 'file', action: 'refine-download', data: { form: 'md' } })}${button({ label: 'For a spreadsheet', icon: 'download', action: 'refine-download', data: { form: 'csv' } })}</div></div></div>`; };
 
-const words = {
-  nl: { as: 'Als', want: 'wil ik', so: 'zodat', gain: 'Uitkomst', done: 'Acceptatiecriteria', out: 'Niet in scope', open: 'Open vragen', from: 'Bron', later: 'Niet in de eerste versie', ask: 'Vragen aan de klant', proposal: 'Ons voorstel', own: 'Niet uit het materiaal; door het model toegevoegd' },
-  en: { as: 'As', want: 'I want', so: 'so that', gain: 'Outcome', done: 'Done when', out: 'Not included', open: 'Open questions', from: 'Source', later: 'Not in the first version', ask: 'Questions for the client', proposal: 'Our proposal', own: 'Not from the material; added by the model' },
-};
-const wordsOf = refinement => words[refinement.language] ?? words.en;
 const exported = refinement => { const approved = refinement.stories.filter(story => story.state === 'approved'); return approved.length ? approved : inScope(refinement); };
 
-const spoken = (story, say) => [[say.as, story.role], [say.want, story.want], [say.so, story.soThat]].filter(([, text]) => text).map(([label, text]) => [label, text.replace(/[\s.;,]+$/, '')]);
 
 /** The Stories as a document, one per heading with its checks, open questions and sources. */
 export function storiesMarkdown(numbered) {
   const refinement = titled(numbered);
   const say = wordsOf(refinement);
   const stories = exported(refinement);
-  const list = (title, entries, mark = '-') => entries.length ? `**${title}**\n${entries.map(entry => `${mark} ${entry}`).join('\n')}\n` : '';
-  const story = entry => [`### ${entry.title}`, '', spoken(entry, say).map(([label, text]) => `**${label}** ${text}`).join('  \n'), '', entry.value.outcome ? `**${say.gain}:** ${entry.value.outcome}\n` : '', list(say.done, entry.acceptance, '- [ ]'), list(say.out, entry.outOfScope), list(say.open, refinement.questions.filter(question => entry.assumes.includes(question.id) && ['open', 'for_client'].includes(question.state)).map(question => `${question.ask} (${say.proposal}: ${question.proposal})`)), list(say.from, ownIdea(entry) ? [say.own] : entry.evidence.map(({ path, quote }) => quote ? `${path}: "${quote}"` : path))].filter(part => part !== '').join('\n');
+  const story = entry => `### ${entry.title}\n${storyMarkdown(refinement, entry)}`;
   const later = refinement.essence?.setAside.filter(entry => !entry.keep) ?? [];
   return [`# ${refinement.name}`, refinement.essence?.purpose ?? '', ...refinement.epics.filter(epic => stories.some(entry => entry.epicId === epic.id)).flatMap(epic => [`## ${epic.title}`, epic.outcome, ...stories.filter(entry => entry.epicId === epic.id).map(story)]), later.length ? `## ${say.later}\n${later.map(entry => `- ${entry.what}: ${entry.why}`).join('\n')}` : ''].filter(Boolean).join('\n\n') + '\n';
 }

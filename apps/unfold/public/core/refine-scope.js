@@ -50,3 +50,18 @@ export function titled(refinement) {
   const named = text => text.replace(/\b(?:st|e)-\d+\b/g, id => titles.has(id) ? `“${titles.get(id)}”` : id);
   return { ...refinement, stories: refinement.stories.map(story => ({ ...story, title: named(story.title), role: named(story.role), want: named(story.want), soThat: named(story.soThat), value: { ...story.value, outcome: named(story.value.outcome) }, acceptance: story.acceptance.map(named), outOfScope: story.outOfScope.map(named) })) };
 }
+
+/** Puts Stories in the order they can be built in: each after the Stories it depends on, otherwise in the order they stand. A circle is broken at the Story that stands first. */
+export function buildOrdered(stories) {
+  const waiting = [...stories];
+  const inside = new Set(stories.map(story => story.id));
+  const ready = new Set();
+  const ordered = [];
+  while (waiting.length) {
+    const next = Math.max(0, waiting.findIndex(story => story.dependsOn.every(id => ready.has(id) || !inside.has(id))));
+    const [story] = waiting.splice(next, 1);
+    ready.add(story.id);
+    ordered.push(story);
+  }
+  return ordered;
+}

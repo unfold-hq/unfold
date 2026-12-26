@@ -221,3 +221,20 @@
 .refine-runs h4 { color: var(--text-muted); font-size: var(--text-sm); }
 @media (min-width: 48rem) { .refine-runs { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); } }
 @media (max-width: 40rem) { .refine-question.settled { grid-template-columns: minmax(0, 1fr); } .refine-question.settled .refine-question-end { justify-content: flex-start; } .refine-epic > summary { flex-wrap: wrap; } .refine-epic > summary > .refine-story-flags { order: 1; flex-basis: 100%; justify-content: flex-start; } }
+
+.refine-tickets, .refine-ticket-part { display: grid; gap: var(--space-4); min-width: 0; }
+.refine-tickets { gap: var(--space-8); }
+.refine-ticket-part > * { margin: 0; }
+.refine-ticket-part > h2 { font-size: var(--text-lg); }
+.refine-ticket-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; font-size: var(--text-lg); }
+.refine-ticket-list { padding: 0; border-block: var(--border-width) solid var(--border-subtle); list-style: none; }
+.refine-ticket-list > li { display: grid; grid-template-columns: 1.25rem 1.75rem minmax(0, 1fr); align-items: baseline; gap: var(--space-2); padding: var(--space-3) var(--space-1); }
+.refine-ticket-list > li + li { border-top: var(--border-width) solid var(--border-subtle); }
+.refine-ticket-list input, .refine-ticket-made { align-self: start; margin-top: 0.2rem; }
+.refine-ticket-made { color: var(--success-fg); }
+.refine-ticket-place { color: var(--text-muted); font-variant-numeric: tabular-nums; text-align: end; }
+.refine-ticket-name { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.refine-ticket-name label { cursor: pointer; }
+.refine-ticket-text { overflow-wrap: anywhere; }
+.refine-ticket-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.refine-ticket-go > p { margin: 0; }

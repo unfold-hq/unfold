@@ -1,20 +1,8 @@
-import { titled } from '../../public/core/refine-scope.js';
+import { buildOrdered, titled } from '../../public/core/refine-scope.js';
 import type { Question, Refinement, SheetStory, Story, StorySheet } from './types.ts';
 
-/** Puts Stories in the order they can be built in: each after the Stories it depends on, otherwise in the order they stand. A circle is broken at the Story that stands first. */
-export function buildOrder(stories: Story[]): Story[] {
-  const waiting = [...stories];
-  const inside = new Set(stories.map(story => story.id));
-  const ready = new Set<string>();
-  const ordered: Story[] = [];
-  while (waiting.length) {
-    const next = Math.max(0, waiting.findIndex(story => story.dependsOn.every(id => ready.has(id) || !inside.has(id))));
-    const [story] = waiting.splice(next, 1);
-    ready.add(story.id);
-    ordered.push(story);
-  }
-  return ordered;
-}
+/** Puts Stories in the order they can be built in. */
+export const buildOrder = (stories: Story[]): Story[] => buildOrdered(stories);
 
 /** Whether a question has no answer the work can go by yet. */
 export const unsettled = (question: Question): boolean => question.state === 'open' || question.state === 'for_client';
