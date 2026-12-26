@@ -1,7 +1,7 @@
 import type { AppConfig, User } from '../types.ts';
 import type { Links } from '../links.ts';
 import { ticketText, ticketTitle } from '../../public/core/refine-text.js';
-import { titled } from '../../public/core/refine-scope.js';
+import { directWaits, titled } from '../../public/core/refine-scope.js';
 import type { EstimateDesk } from '../estimate/desk.ts';
 import type { BoardShape, TaskBoard } from '../task-providers/registry.ts';
 import { fileRequest, TaskError } from '../task-providers/shared.ts';
@@ -14,11 +14,11 @@ import type { Board, Refinement, Story, StoryTicket } from './types.ts';
 
 /** The trackers that take tickets, the usual hours per approved Story when there is an estimate, and the shape of the project when one is named. */
 export type BoardView = { providers: SetupProvider[]; hours: Record<string, number>; shape: BoardShape | null };
-/** The Refinement after some of the tickets were made, how many were, and how much is left to do with the same request. */
-export type BoardProgress = { refinement: Refinement; made: number; left: number };
+/** The Refinement after some of the tickets were made, how many were, how much is left to do with the same request, and how many of the waits between the tickets are set. */
+export type BoardProgress = { refinement: Refinement; made: number; left: number; links: { set: number; of: number } };
 
 const ticketsAtOnce = 4;
-const linksAtOnce = 12;
+const linksAtOnce = 6;
 const unanswered = ['task_timeout', 'task_unreachable', 'task_response_invalid'];
 /** The place in the build order, as the value of a number field. */
 export const buildPlace = 'order';
@@ -141,11 +141,8 @@ export class BoardDesk {
         throw error;
       }
     }
-    const place = new Map(all.map((story, index) => [story.id, index]));
-    const unlinked = () => all.flatMap(story => {
-      const ticket = ticketOf(story.id);
-      return ticket?.id ? story.dependsOn.filter((other: string) => ticketOf(other)?.id && ticketOf(other)!.provider === ticket.provider && place.get(other)! < place.get(story.id)! && !ticket.waitsOn.includes(other)).map((other: string) => [story.id, other] as const) : [];
-    });
+    const direct = [...directWaits(all.filter(story => { const ticket = ticketOf(story.id); return ticket?.id && ticket.provider === board.provider; }))].flatMap(([storyId, others]) => others.map((other: string) => [storyId, other] as const));
+    const unlinked = () => direct.filter(([storyId, other]) => !ticketOf(storyId)!.waitsOn.includes(other));
     if (!waiting().length && !made) {
       for (const [storyId, other] of unlinked().slice(0, linksAtOnce)) {
         const ticket = ticketOf(storyId)!;
@@ -153,7 +150,8 @@ export class BoardDesk {
         keep({ ...ticket, waitsOn: [...ticket.waitsOn, other] });
       }
     }
-    return { refinement: current, made, left: waiting().length + unlinked().length };
+    const left = unlinked().length;
+    return { refinement: current, made, left: waiting().length + left, links: { set: direct.length - left, of: direct.length } };
   }
 
   /** Forgets the tickets, so that the Stories can go on a board again. The tickets themselves stay where they are. */

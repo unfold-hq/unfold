@@ -6,8 +6,8 @@ import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
-import { excerpt } from '../src/refinement/refiner.ts';
-import { loggedReason, StructuredModel } from '../src/refinement/model.ts';
+import { excerpt, Refiner, type RefinerSettings } from '../src/refinement/refiner.ts';
+import { loggedReason, StructuredModel, type StructuredAnswer } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
 import type { Refinement, StorySheet } from '../src/refinement/types.ts';
@@ -653,6 +653,52 @@ test('a model that fails for a moment is asked again, and a refusal that stays i
   assert.deepEqual((await patient.ask(question)).value, { missing: [] });
 });
 
+test('an outage of minutes is waited out with longer pauses and told, and a question with a file gives up sooner', async t => {
+  const model = await modelStandIn();
+  t.after(() => model.close());
+  let calls = 0;
+  const down: typeof fetch = async () => { calls += 1; return new Response('{"error":{"message":"overloaded"}}', { status: 503 }); };
+  const waits = [1, 1, 1, 1, 1];
+  const question = { name: 'joining', system: 'nobody can fill in', parts: [{ text: 'x' }], schema: { type: 'object' } };
+  await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: down }).ask(question), { code: 'provider_error' });
+  assert.equal(calls, 6);
+  calls = 0;
+  await assert.rejects(new StructuredModel(settings(model.url), { waits, fetch: down }).ask({ ...question, parts: [{ pdf: { name: 'a.pdf', content: Buffer.from('x') } }] }), { code: 'provider_error' });
+  assert.equal(calls, 3);
+  const told: unknown[] = [];
+  const back: typeof fetch = async (url, init) => calls++ < 4 ? down(url, init) : fetch(url, init);
+  await new StructuredModel(settings(model.url), { waits, fetch: back }).ask({ ...question, onWait: waiting => told.push(waiting?.code ?? null) });
+  assert.deepEqual(told.slice(0, 2), ['provider_error', null]);
+  assert.equal(told.at(-1), null);
+});
+
+test('the page hears of a wait only when every question waits', async () => {
+  const until = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
+  const asked: { onWait: NonNullable<Parameters<StructuredModel['ask']>[0]['onWait']>; answer: () => void }[] = [];
+  const model = { model: 'm', ask: (question: Parameters<StructuredModel['ask']>[0]) => new Promise<StructuredAnswer>(resolve => { asked.push({ onWait: question.onWait!, answer: () => resolve({ value: {}, use: { inputTokens: 0, outputTokens: 0 } }) }); }) };
+  const told: (string | undefined)[] = [];
+  const refiner = new Refiner(model, { ...settings('http://model.example'), name: 'Stand-in', goesTo: '' } as RefinerSettings, () => {}, undefined, waiting => told.push(waiting?.code));
+  const ask = (name: string) => (refiner as unknown as { ask(question: object): Promise<unknown> }).ask({ name });
+  const both = [ask('one'), ask('two')];
+  asked[0].onWait({ code: 'provider_error', until: until(40) });
+  assert.deepEqual(told, []);
+  asked[1].onWait({ code: 'provider_error', until: until(20) });
+  assert.deepEqual(told, ['provider_error']);
+  asked[1].onWait(null);
+  assert.deepEqual(told, ['provider_error', undefined]);
+  asked[1].onWait({ code: 'provider_error', until: until(2) });
+  assert.equal(told.length, 2, 'a pause of two seconds is not worth a message');
+  asked.forEach(({ answer }) => answer());
+  await Promise.all(both);
+});
+
+test('a wait for the model says who it waits for and when it is asked again', () => {
+  const now = Date.parse('2026-01-01T00:00:00Z');
+  const work = { kind: 'write', step: 'divide', startedAt: '2026-01-01T00:00:00Z', done: 0, of: 1, latest: '', storyId: '', waiting: { code: 'provider_error', until: '2026-01-01T00:00:40Z' } };
+  assert.match(workNote({ language: 'en', reader: 'Opus', work }, true, now), /Opus is not answering right now\. Unfold tries again by itself<span aria-hidden="true"> in 40 seconds<\/span>/);
+  assert.match(workNote({ language: 'en', reader: '', model: 'opus-model', work }, true, now + 41_000), /opus-model [^]*<span aria-hidden="true"> now<\/span>/);
+});
+
 test('a refusal for money waits for a running answer, and is final only when nothing runs', async t => {
   const model = await modelStandIn();
   t.after(() => model.close());
@@ -753,6 +799,21 @@ test('what is set aside says what comes instead only when that rests on what sta
   await call('POST', `/${id}/read`);
   const { essence } = await rested(id);
   assert.deepEqual(essence!.setAside.map(entry => entry.instead), ['The planner sees every visit in a list', undefined, undefined]);
+});
+
+test('a long text ends at a whole word, and a reading is dated when it is done', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const before = plannerAnswers.essence;
+  const long = 'surcharge rules per contract, '.repeat(40);
+  model.answers.essence = asked => ({ ...before(asked) as object, hidden: [{ what: 'Surcharges per contract and the paper logbook '.repeat(8).trim(), why: long, evidence: [] }] });
+  const { body } = await call('POST', `/${id}/read`);
+  const { essence, readAt } = await rested(id);
+  assert.equal(essence!.hidden[0].what.length, 367);
+  assert.match(essence!.hidden[0].why, / (surcharge|rules|per|contract)…$/);
+  assert.ok(essence!.hidden[0].why.length <= 600);
+  assert.ok(readAt > body.refinement.work.startedAt);
 });
 
 test('a question asks for the room it needs, and for all of it when the answer was cut off', async () => {

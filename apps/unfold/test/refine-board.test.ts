@@ -1,5 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { directWaits } from '../public/core/refine-scope.js';
 import { ticketsPage, toMake } from '../public/core/refine-tickets.js';
 import { RefinementStore } from '../src/refinement/store.ts';
 import { blankStory } from '../src/refinement/refiner.ts';
@@ -56,6 +57,19 @@ test('approved Stories become one ticket each, in build order, with what every t
   assert.equal(refinement.board!.tickets.length, 11);
   await all(every);
   assert.deepEqual([clickup.tasks.length, clickup.waits.length], [11, 1], 'asking again makes nothing twice');
+});
+
+test('a ticket waits only on what no other ticket it waits on brings along', async t => {
+  const { clickup, link, change, put, all } = await planned(t);
+  await link();
+  change(refinement => ({ ...refinement, stories: [story(1, 'Setup'), story(2, 'Rights', { dependsOn: ['st-1'] }), story(3, 'Visits', { dependsOn: ['st-2', 'st-1'] }), story(4, 'Hours', { dependsOn: ['st-3', 'st-1', 'st-2'] })] }));
+  await all(['st-1', 'st-3', 'st-4']);
+  const [setup, visits, hours] = clickup.tasks;
+  assert.deepEqual(clickup.waits, [[visits.id, setup.id], [hours.id, visits.id]]);
+  await all(['st-2']);
+  const { left, links } = (await put(['st-2'])).body;
+  assert.deepEqual([left, links], [0, { set: 3, of: 3 }]);
+  assert.deepEqual(directWaits([story(1, 'a', { dependsOn: ['st-2'] }), story(2, 'b', { dependsOn: ['st-1', 'st-9'] })]).get('st-2'), ['st-1'], 'a circle ends at the one that stands first');
 });
 
 test('a few Stories can go first, and the wait is set when the other ticket is there', async t => {
