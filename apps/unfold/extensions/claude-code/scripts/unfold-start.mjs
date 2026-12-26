@@ -17,11 +17,16 @@ export function workItemArgument(value) {
   return match ? match[1] : '';
 }
 
-/** The owner and name a git remote names, lower-cased: `acme/unfold` for `git@host:acme/unfold.git`. */
+/** The repository path a git remote names, lower-cased: `acme/unfold` for `git@host:acme/unfold.git`, and every group of a nested GitLab path. */
 export function remoteName(remote) {
   const path = String(remote ?? '').trim().replace(/^[a-z+]+:\/\/[^/]+\//i, '').replace(/^[^/:@]+@[^:]+:/, '').replace(/\.git$/, '').replace(/\/+$/, '');
   const parts = path.split('/').filter(Boolean);
-  return parts.length >= 2 ? `${parts.at(-2)}/${parts.at(-1)}`.toLowerCase() : '';
+  return parts.length >= 2 ? parts.join('/').toLowerCase() : '';
+}
+
+/** Whether a git remote is a clone of `owner/name`, also when the forge is served below a path of its host. */
+export function isCloneOf(remote, repository) {
+  return Boolean(repository) && `/${remoteName(remote)}`.endsWith(`/${repository.toLowerCase()}`);
 }
 
 /** The session id in the last line `claude -p … --output-format json` prints for an environment dispatch. */
@@ -59,7 +64,7 @@ async function main() {
   const wanted = item.target ? `${item.target.owner}/${item.target.repo}`.toLowerCase() : '';
   let remote = '';
   try { remote = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { remote = ''; }
-  if (!wanted || remoteName(remote) !== wanted) { say(`Run /unfold:start in a clone of ${wanted || 'the Work Item\'s repository'}; this directory's origin is ${remote || 'not a git remote'}. Nothing was claimed.`); return 1; }
+  if (!isCloneOf(remote, wanted)) { say(`Run /unfold:start in a clone of ${wanted || 'the Work Item\'s repository'}; this directory's origin is ${remote || 'not a git remote'}. Nothing was claimed.`); return 1; }
   const claimed = await call(`/api/ploeg/work-items/${id}/claim`, { method: 'POST', body: JSON.stringify(claimBody(process.env.CLAUDE_CODE_SESSION_ID)) });
   const { run, dispatch, deadline } = claimed;
   say(`Claimed Run ${run.id} (${run.role}, round ${run.round}) of Work Item ${id}. Dispatching it to the Team's Claude environment with your own Claude login…`);

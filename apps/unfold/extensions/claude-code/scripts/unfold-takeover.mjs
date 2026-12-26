@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { remoteName, workItemArgument } from './unfold-start.mjs';
+import { isCloneOf, workItemArgument } from './unfold-start.mjs';
 import { resolveCredential } from './credentials.mjs';
 
 const unfoldUrl = (process.env.UNFOLD_URL ?? '').trim().replace(/\/+$/, '');
@@ -91,7 +91,7 @@ async function takeover(argument) {
   const wanted = status.repository ? `${status.repository.owner}/${status.repository.repo}`.toLowerCase() : '';
   let remote = '';
   try { remote = git(['remote', 'get-url', 'origin']); } catch { remote = ''; }
-  if (!wanted || remoteName(remote) !== wanted) { say(`Run /unfold:takeover in a clone of ${wanted || 'the Work Item\'s repository'}; this directory's origin is ${remote || 'not a git remote'}. Nothing was checked out.`); return 1; }
+  if (!isCloneOf(remote, wanted)) { say(`Run /unfold:takeover in a clone of ${wanted || 'the Work Item\'s repository'}; this directory's origin is ${remote || 'not a git remote'}. Nothing was checked out.`); return 1; }
   try { git(['fetch', 'origin', branch]); } catch (error) { say(`Could not fetch ${branch} from origin: ${plain(String(error?.stderr || error?.message), 300)}`); return 1; }
   const path = worktreePath(mainCheckout(process.cwd()), id);
   const checkedOut = existsSync(path);
