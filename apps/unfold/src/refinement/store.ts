@@ -12,6 +12,7 @@ export class RefinementStore {
     db.exec(`
       CREATE TABLE IF NOT EXISTS refinements (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, updated_at TEXT NOT NULL, body TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '{}');
       CREATE INDEX IF NOT EXISTS refinements_tenant ON refinements(tenant, updated_at);
+      CREATE INDEX IF NOT EXISTS refinements_same ON refinements(json_extract(body,'$.sameAs'));
       CREATE TABLE IF NOT EXISTS refinement_files (refinement_id TEXT NOT NULL REFERENCES refinements(id), path TEXT NOT NULL, content BLOB NOT NULL, PRIMARY KEY (refinement_id, path));
     `);
   }
@@ -19,6 +20,11 @@ export class RefinementStore {
   list(tenants: string[]): Refinement[] {
     if (!tenants.length) return [];
     return (this.db.prepare(`SELECT body FROM refinements WHERE tenant IN (${tenants.map(() => '?').join(',')}) ORDER BY updated_at DESC, id LIMIT 200`).all(...tenants) as Row[]).map(row => JSON.parse(row.body) as Refinement);
+  }
+
+  /** The Refinement with this id and every one made of the same material, oldest first. */
+  sameMaterial(id: string): Refinement[] {
+    return (this.db.prepare("SELECT body FROM refinements WHERE id=? OR json_extract(body,'$.sameAs')=?").all(id, id) as Row[]).map(row => JSON.parse(row.body) as Refinement).sort((one, other) => one.createdAt.localeCompare(other.createdAt));
   }
 
   working(): Refinement[] { return (this.db.prepare("SELECT body FROM refinements WHERE json_type(body,'$.work')='object'").all() as Row[]).map(row => JSON.parse(row.body) as Refinement); }
@@ -52,6 +58,9 @@ export class RefinementStore {
   files(refinement: Refinement): SourceFile[] {
     return refinement.materials.flatMap(({ path, origin, kind, mediaType }: Material) => { const content = this.content(refinement.id, path); return content ? [{ path, origin, kind, mediaType, content }] : []; });
   }
+
+  /** Gives a Refinement the same files as another one. */
+  copyFiles(from: string, to: string): void { this.db.prepare('INSERT INTO refinement_files(refinement_id,path,content) SELECT ?,path,content FROM refinement_files WHERE refinement_id=?').run(to, from); }
 
   removeFile(id: string, path: string): void { this.db.prepare('DELETE FROM refinement_files WHERE refinement_id=? AND path=?').run(id, path); }
 

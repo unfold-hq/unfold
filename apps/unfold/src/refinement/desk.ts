@@ -1,3 +1,4 @@
+import { gaps } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { cleanText } from '../ask/service.ts';
 import { TaskError } from '../task-providers/shared.ts';
@@ -9,11 +10,13 @@ import { questionsText, refinementLanguages } from './prompts.ts';
 import { blankStory, Refiner, together, type Progress, type RefinerSettings, type StoryBody } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
-import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type MaterialOrigin, type Question, type Refinement, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
+import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
 
 /** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. */
 export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string } };
-export type RefinementDeskOptions = { store: RefinementStore; reach: RefinementReach; model?: Pick<StructuredModel, 'ask' | 'model'>; settings: RefinerSettings; secrets?: readonly string[]; now?: () => string };
+/** A model that reads material here, under the name people choose it by. */
+export type ReadingModel = Reader & Omit<RefinerSettings, 'name'> & { model: Pick<StructuredModel, 'ask' | 'model'> };
+export type RefinementDeskOptions = { store: RefinementStore; reach: RefinementReach; readers?: ReadingModel[]; secrets?: readonly string[]; now?: () => string };
 
 const nameLimit = 120;
 const briefLimit = 8000;
@@ -49,6 +52,17 @@ const fields: { [Key in keyof StoryBody]?: (value: unknown, story: Story, refine
 
 const answersChanged = (story: Story) => `The answers to ${story.assumes.join(', ')} changed since this was written. Bring the Story in line with the answers as they are now. Keep it one Story.`;
 
+function runOf(refinement: Refinement): RefinementRun {
+  const { id, reader = '', model, readAt, use, work, failure, essence, questions, epics, stories, unread } = refinement;
+  const inScope = stories.filter(story => story.state !== 'left_out');
+  return {
+    id, reader: reader || model, model, readAt, use, working: Boolean(work), failed: Boolean(failure), unread: unread.length,
+    screens: essence?.screens.map(({ name }) => name) ?? [], hidden: essence?.hidden.map(({ what }) => what) ?? [], setAside: essence?.setAside.filter(({ keep }) => !keep).map(({ what }) => what) ?? [],
+    questions: questions.map(({ ask, weight }) => ({ ask, heavy: weight === 'high' })), epics: epics.map(epic => ({ title: epic.title, stories: inScope.filter(story => story.epicId === epic.id).map(({ title }) => title) })),
+    checks: inScope.reduce((sum, story) => sum + story.acceptance.length, 0), approved: inScope.filter(({ state }) => state === 'approved').length, missing: gaps(refinement).map(({ what }) => what),
+  };
+}
+
 /** A zip that brings mostly files already here is a newer version and replaces them. Of any other zip, a file whose path is taken goes in a folder of its own, so that two projects do not overwrite each other. */
 function besideOthers(files: ReadyFile[], name: string, materials: Refinement['materials']): ReadyFile[] {
   const taken = new Set(materials.map(material => material.path));
@@ -67,19 +81,31 @@ function besideOthers(files: ReadyFile[], name: string, materials: Refinement['m
 export class RefinementDesk {
   private readonly store: RefinementStore;
   private readonly reach: RefinementReach;
-  private readonly model: Pick<StructuredModel, 'ask' | 'model'> | undefined;
-  private readonly settings: RefinerSettings;
+  private readonly models: readonly ReadingModel[];
   private readonly secrets: readonly string[];
   private readonly now: () => string;
   private readonly running = new Map<string, { stop: AbortController; done: Promise<void> }>();
 
-  constructor({ store, reach, model, settings, secrets = [], now = () => new Date().toISOString() }: RefinementDeskOptions) {
-    this.store = store; this.reach = reach; this.model = model; this.settings = settings; this.secrets = secrets; this.now = now;
+  constructor({ store, reach, readers = [], secrets = [], now = () => new Date().toISOString() }: RefinementDeskOptions) {
+    this.store = store; this.reach = reach; this.models = readers; this.secrets = secrets; this.now = now;
     for (const left of store.working()) store.save({ ...left, work: null, failure: { kind: left.work!.kind, code: 'interrupted', message: 'Unfold restarted while the model was working. What was written is kept; go on when you are ready.', at: this.now() } });
   }
 
   /** Whether a model is set, so material can be read here. */
-  get reads(): boolean { return Boolean(this.model); }
+  get reads(): boolean { return this.models.length > 0; }
+
+  /** The models a person can choose from, the first of which is meant when nobody chose. */
+  get readers(): Reader[] { return this.models.map(({ name, goesTo }) => ({ name, goesTo })); }
+
+  private chosen(name: string): ReadingModel {
+    return this.models.find(reader => reader.name === name) ?? invalid('Choose a model from the list.');
+  }
+
+  private readerOf(refinement: Refinement): ReadingModel {
+    if (!this.models.length) conflict('refiner_off', 'No model is set for reading prototypes. An administrator adds one under refiner in the settings of Unfold.');
+    if (!refinement.reader) return this.models[0];
+    return this.models.find(reader => reader.name === refinement.reader) ?? this.models.find(reader => reader.model.model === refinement.model) ?? conflict('refiner_gone', `${refinement.reader} is no longer set here. Read the material again with another model.`);
+  }
 
   private found(user: User, id: string): Refinement {
     const refinement = this.store.get(id);
@@ -108,14 +134,15 @@ export class RefinementDesk {
   private summary(user: User, refinement: Refinement): RefinementSummary {
     const { id, name, client, projectId, stage, example, updatedAt, updatedBy, work, failure, questions, stories } = refinement;
     const inScope = stories.filter(story => story.state !== 'left_out');
-    return { id, name, client, projectId, stage, example, updatedAt, updatedBy, working: Boolean(work), failed: Boolean(failure), openQuestions: questions.filter(question => question.state === 'open').length, stories: inScope.length, approved: inScope.filter(story => story.state === 'approved').length, mayEdit: this.reach.mayEdit(user, refinement.tenant) };
+    return { id, name, client, projectId, stage, example, updatedAt, updatedBy, reader: refinement.reader ?? '', working: Boolean(work), failed: Boolean(failure), openQuestions: questions.filter(question => question.state === 'open').length, stories: inScope.length, approved: inScope.filter(story => story.state === 'approved').length, mayEdit: this.reach.mayEdit(user, refinement.tenant) };
   }
 
   list(user: User): RefinementSummary[] { return this.store.list(this.reach.reachedTenants(user)).map(refinement => this.summary(user, refinement)); }
 
-  shown(user: User, id: string): { refinement: Refinement; mayEdit: boolean; reads: boolean } {
+  shown(user: User, id: string): { refinement: Refinement; mayEdit: boolean; reads: boolean; readers: Reader[]; runs: RefinementRun[] } {
     const refinement = this.found(user, id);
-    return { refinement, mayEdit: this.reach.mayEdit(user, refinement.tenant), reads: this.reads };
+    const family = this.store.sameMaterial(refinement.sameAs || id).filter(({ tenant }) => tenant === refinement.tenant);
+    return { refinement, mayEdit: this.reach.mayEdit(user, refinement.tenant), reads: this.reads, readers: this.readers, runs: family.length > 1 ? family.map(runOf) : [] };
   }
 
   /** What an estimate reads. */
@@ -210,25 +237,24 @@ export class RefinementDesk {
     return this.saved({ ...refinement, materials: refinement.materials.filter(material => material.path !== path) }, user.name);
   }
 
-  private start(refinement: Refinement, by: string, work: Pick<RefinementWork, 'kind' | 'of' | 'step'> & { storyId?: string }, run: (refiner: Refiner, progress: Progress, signal: AbortSignal, current: Refinement) => Promise<void>): Refinement {
-    const model = this.model ?? conflict('refiner_off', 'No model is set for reading prototypes. An administrator adds one under refiner in the settings of Unfold.');
+  private start(reader: ReadingModel, refinement: Refinement, by: string, work: Pick<RefinementWork, 'kind' | 'of' | 'step'> & { storyId?: string }, run: (refiner: Refiner, progress: Progress, signal: AbortSignal, current: Refinement) => Promise<void>): Refinement {
     const { id } = refinement;
-    const started = this.saved({ ...refinement, failure: null, model: model.model, work: { startedAt: this.now(), done: 0, latest: '', storyId: '', ...work } }, by);
+    const started = this.saved({ ...refinement, failure: null, reader: reader.name, model: reader.model.model, work: { startedAt: this.now(), done: 0, latest: '', storyId: '', ...work } }, by);
     const stop = new AbortController();
-    const used = (use: ModelUse) => this.update(id, current => ({ ...current, use: { calls: current.use.calls + 1, inputTokens: current.use.inputTokens + use.inputTokens, outputTokens: current.use.outputTokens + use.outputTokens } }));
+    const used = (use: ModelUse) => this.update(id, current => ({ ...current, use: { ...current.use, calls: current.use.calls + 1, inputTokens: current.use.inputTokens + use.inputTokens, outputTokens: current.use.outputTokens + use.outputTokens } }));
     let told = 0;
     const progress: Progress = state => {
       if (Object.keys(state).length === 1 && state.latest && Date.now() - told < 700) return;
       told = Date.now();
       this.update(id, current => current.work ? { ...current, work: { ...current.work, ...state } } : current);
     };
-    const refiner = new Refiner(model, this.settings, used);
+    const refiner = new Refiner(reader.model, reader, used);
     const done = run(refiner, progress, stop.signal, started).then(() => null, error => error).then(error => {
       this.running.delete(id);
       const stopped = stop.signal.aborted;
       if (error && !stopped && !(error instanceof ModelError)) console.error(JSON.stringify({ level: 'error', event: 'refinement.failed', refinement: id, message: String(error?.message ?? error).slice(0, 300) }));
       this.update(id, current => ({
-        ...current, work: null,
+        ...current, work: null, use: { ...current.use, seconds: (current.use.seconds ?? 0) + Math.max(0, Math.round((Date.parse(this.now()) - Date.parse(started.work!.startedAt)) / 1000)) },
         failure: stopped ? { kind: work.kind, code: 'stopped', message: 'You stopped this. What was written is kept.', at: this.now() } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', at: this.now() } : null,
       }));
     }).catch(error => console.error(JSON.stringify({ level: 'error', event: 'refinement.unsaved', refinement: id, message: String(error?.message ?? error).slice(0, 300) })));
@@ -255,15 +281,28 @@ export class RefinementDesk {
     try { return this.reach.project(user, refinement.projectId).text; } catch { return ''; }
   }
 
-  /** Has the model read all material: what it is for, what no screen shows, what can wait and what is not known. */
-  read(user: User, id: string): Refinement {
+  /** Has another model read the same material, in a Refinement of its own, so that both outcomes stand next to each other. */
+  again(user: User, id: string, input: Record<string, unknown>): Refinement {
+    const refinement = this.editable(user, id);
+    const reader = this.chosen(line(input.reader, 'Model', nameLimit));
+    if (!refinement.materials.length) conflict('refinement_empty', 'Drop the prototype in first.');
+    const { projectId, name, client, brief, language, materials, skipped } = refinement;
+    const copy = { ...this.create(user, { tenant: refinement.tenant, projectId, name, client, brief, language }), materials, skipped, sameAs: refinement.sameAs || id };
+    this.store.save(copy);
+    this.store.copyFiles(id, copy.id);
+    return this.read(user, copy.id, { reader: reader.name });
+  }
+
+  /** Has the model read all material: what it is for, what no screen shows, what can wait and what is not known. `reader` chooses the model, until it has read. */
+  read(user: User, id: string, input: Record<string, unknown> = {}): Refinement {
     const refinement = this.editable(user, id, { idle: true });
+    const reader = input.reader === undefined ? this.readerOf(refinement) : this.chosen(line(input.reader, 'Model', nameLimit));
     if (!refinement.materials.length) conflict('refinement_empty', 'Drop the prototype in first.');
     if (refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before everything is read again.');
     const project = this.projectText(user, refinement);
     const answered = refinement.questions.filter(question => question.state === 'answered');
     const brief = [refinement.brief, answered.length ? `Answered by the team before; do not ask these again.\n${questionsText(answered)}` : ''].filter(Boolean).join('\n\n');
-    return this.start(refinement, user.name, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
+    return this.start(reader, refinement, user.name, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
       const { facts, essence, questions, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
       const kept = answered.map((question, index) => ({ ...question, id: `q-${questions.length + index + 1}`, evidence: question.evidence }));
       this.update(id, now => ({ ...now, stage: 'questions', facts, essence, questions: [...questions, ...kept], unread, epics: [], stories: [], readAt: current.updatedAt }));
@@ -304,7 +343,7 @@ export class RefinementDesk {
     const fresh = input.again === true || !refinement.stories.length;
     if (!fresh && !refinement.stories.some(story => !story.written && story.state !== 'left_out')) conflict('refinement_written', 'Every Story is written.');
     const project = this.projectText(user, refinement);
-    return this.start({ ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [] } : {}) }, user.name, { kind: 'write', of: fresh ? 1 : new Set(refinement.stories.filter(story => !story.written).map(story => story.epicId)).size, step: fresh ? 'divide' : 'write' }, async (refiner, progress, signal, current) => {
+    return this.start(this.readerOf(refinement), { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [] } : {}) }, user.name, { kind: 'write', of: fresh ? 1 : new Set(refinement.stories.filter(story => !story.written).map(story => story.epicId)).size, step: fresh ? 'divide' : 'write' }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
         const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
@@ -395,7 +434,7 @@ export class RefinementDesk {
     const story = this.storyOf(refinement, storyId);
     const remark = line(input.remark, 'The remark', remarkLimit) || (story.outdated ? answersChanged(story) : !story.written ? 'This Story only has a title. Write it out.' : invalid('Say what should be different.'));
     const project = this.projectText(user, refinement);
-    return this.start(refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId }, async (refiner, progress, signal, current) => {
+    return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: 1, step: 'revise', storyId }, async (refiner, progress, signal, current) => {
       this.rewrite(id, story, await refiner.revise(current, story, remark, this.store.files(current), project, progress, signal), user.name);
     });
   }
@@ -406,10 +445,10 @@ export class RefinementDesk {
     const old = refinement.stories.filter(story => story.outdated && story.state !== 'left_out');
     if (!old.length) conflict('refinement_fresh', 'Every Story goes by the answers as they are now.');
     const project = this.projectText(user, refinement);
-    return this.start(refinement, user.name, { kind: 'revise', of: old.length, step: 'refresh' }, async (refiner, progress, signal, current) => {
+    return this.start(this.readerOf(refinement), refinement, user.name, { kind: 'revise', of: old.length, step: 'refresh' }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       let done = 0;
-      const results = await together(old, this.settings.parallel, async story => {
+      const results = await together(old, this.readerOf(refinement).parallel, async story => {
         signal.throwIfAborted();
         this.rewrite(id, story, (await refiner.revise(current, story, answersChanged(story), files, project, progress, signal)).slice(0, 1), user.name);
         progress({ done: done += 1 });

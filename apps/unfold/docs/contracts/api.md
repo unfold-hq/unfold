@@ -19,7 +19,7 @@ Unfold counts requests in token buckets, each a `burst` that refills at `perMinu
 | Limit | Counts | Per | Default |
 | --- | --- | --- | --- |
 | `mutation` | every signed-in `POST`, `PUT`, `PATCH` and `DELETE` under `/api/`, except OFREP evaluation and the conversation read waits (`.../conversation/wants`, also the person's `/api/linked-sessions/conversation/wants`) | person | 300 a minute, burst 120 |
-| `ask` | `POST /api/ploeg/work-items/:id/asks`, `POST /api/card-art/generate`, and `POST /api/refinements/:id/read`, `/write`, `/refresh` and `/stories/:storyId/revise`, which spend model money | person | 20 a minute, burst 10 |
+| `ask` | `POST /api/ploeg/work-items/:id/asks`, `POST /api/card-art/generate`, and `POST /api/refinements/:id/read`, `/again`, `/write`, `/refresh` and `/stories/:storyId/revise`, which spend model money | person | 20 a minute, burst 10 |
 | `export` | `GET /api/ploeg/cost-export`, `GET /api/admin/flags/export`, `POST /api/admin/tenant-exports`, `GET /api/admin/tenant-exports/:id/download`, `GET /api/billing/lines`, `POST /api/billing/sync`, `GET /api/sessions/:id/candidate/download`, `GET /api/sessions/:id/delivery/download` and `GET /api/linked-sessions/:id/agent-trace` | person | 20 a minute, burst 10 |
 | `scim` | SCIM under `/scim/v2` and the Shared Signals receiver at `/ssf/events` | client address | 600 a minute, burst 300 |
 | `mcp` | `unfold-mcp` over HTTP and its OAuth metadata | client address | 300 a minute, burst 120 |
@@ -943,7 +943,8 @@ A prototype and what was said about it, read down to its essence and written as 
 | `GET`, `PATCH`, `DELETE /api/refinements/:id` | Reads, renames or removes it with its files and what was decided about its amount |
 | `POST /api/refinements/:id/files?name=&origin=` | Adds one file, or everything in a zip, as raw bytes. `GET` with `?name=` reads one file and `DELETE` takes it off |
 | `POST /api/refinements/:id/notes` | Adds pasted text as a file |
-| `POST /api/refinements/:id/read` | 202, then the model reads. Refused once a Story is approved |
+| `POST /api/refinements/:id/read` | 202, then the model reads. `{reader?}` names one of the `readers`. Refused once a Story is approved |
+| `POST /api/refinements/:id/again` | 202 with a new refinement of the same files, read by the model `{reader}` names. `GET` lists both under `runs` |
 | `POST /api/refinements/:id/questions/:questionId`, `/assume`, `/aside/:entryId` | Answers a question or keeps it for the client, accepts every open proposal, puts something back into the first version |
 | `POST /api/refinements/:id/write` | 202, then the model divides and writes. After a failure it writes only what is missing |
 | `POST /api/refinements/:id/refresh` | 202, then every Story whose answers changed is written again |

@@ -33,6 +33,24 @@ Everything you hand in goes to that model. Choose one that may see what clients 
 3. Look at what was left out. Installed packages, generated code, lock files and files that may hold a key never go in.
 4. Press **Read everything**.
 
+## Compare models
+
+With more models set, the page asks which one reads, and says where the material goes with it:
+
+```json
+{
+  "refiner": {
+    "name": "Strong model", "goesTo": "A cloud model in Europe, through our own gateway",
+    "baseUrl": "https://litellm.example/v1", "keyEnv": "UNFOLD_REFINER_KEY", "model": "refiner",
+    "others": [
+      { "name": "Our own model", "goesTo": "Our own server, nothing leaves the building", "baseUrl": "https://litellm.example/v1", "keyEnv": "UNFOLD_REFINER_OWN_KEY", "model": "own", "parallel": 1 }
+    ]
+  }
+}
+```
+
+The choice stands once the material is read. **Read it with … too** has another model read the same files in a page of its own; nothing in the first one changes. **Compare** then shows both outcomes side by side: what each found, what only one of them found, how it divides the work, how long it took and the expected amount once Stories are approved in each.
+
 ## Settle what is unclear
 
 The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version.

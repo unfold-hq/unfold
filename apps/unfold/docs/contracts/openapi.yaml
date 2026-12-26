@@ -2167,7 +2167,7 @@ paths:
           description: 'The refinements a person reaches'
           content:
             application/json:
-              schema: { type: object, required: [refinements, reads], properties: { refinements: { type: array, items: { $ref: '#/components/schemas/RefinementSummary' } }, reads: { type: boolean } } }
+              schema: { type: object, required: [refinements, reads, readers], properties: { readers: { type: array, items: { $ref: '#/components/schemas/RefinementReader' } }, refinements: { type: array, items: { $ref: '#/components/schemas/RefinementSummary' } }, reads: { type: boolean } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
@@ -2211,7 +2211,7 @@ paths:
           description: 'One refinement with everything decided about it'
           content:
             application/json:
-              schema: { type: object, required: [refinement, mayEdit, reads], properties: { refinement: { $ref: '#/components/schemas/Refinement' }, mayEdit: { type: boolean }, reads: { type: boolean } } }
+              schema: { type: object, required: [refinement, mayEdit, reads, readers, runs], properties: { readers: { type: array, items: { $ref: '#/components/schemas/RefinementReader' } }, runs: { type: array, items: { $ref: '#/components/schemas/RefinementRun' } }, refinement: { $ref: '#/components/schemas/Refinement' }, mayEdit: { type: boolean }, reads: { type: boolean } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
@@ -2389,21 +2389,60 @@ paths:
       tags: [Tasks]
       operationId: readRefinement
       summary: 'Have the model read all material'
-      description: 'Answers at once; the reading goes on. Ends in an essence and questions, and replaces earlier Stories. Refused when a Story is approved or no model is set.'
+      description: 'Answers at once; the reading goes on. Ends in an essence and questions, and replaces earlier Stories. Refused when a Story is approved or no model is set. `reader` names the model to read with; without it the one that read before, or the first.'
       x-unfold-role: operator
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, properties: { reader: { type: string } } }
       responses:
         '202':
           description: 'Have the model read all material'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/refinements/{refinementId}/again:
+    parameters:
+      - $ref: '#/components/parameters/RefinementId'
+    post:
+      tags: [Tasks]
+      operationId: readRefinementAgain
+      summary: 'Have another model read the same material'
+      description: 'Makes a new refinement with the same files and details and has `reader` read it. The refinement it came from does not change; both list each other under `runs`.'
+      x-unfold-role: operator
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [reader], properties: { reader: { type: string } } }
+      responses:
+        '202':
+          description: 'Have another model read the same material'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefinementChanged' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/refinements/{refinementId}/refresh:
     parameters:
@@ -12542,6 +12581,8 @@ components:
         tenant: { type: string }
         projectId: { type: string }
         name: { type: string }
+        reader: { type: string, description: 'The name of the model that was chosen for it.' }
+        sameAs: { type: string, description: 'The first refinement of the same material, when this one was made to compare models.' }
         client: { type: string }
         language: { type: string }
         brief: { type: string }
@@ -12564,12 +12605,41 @@ components:
         createdBy: { type: string }
         updatedAt: { type: string }
         updatedBy: { type: string }
+    RefinementReader:
+      type: object
+      description: 'A model a person can choose to read with, and where the material goes then.'
+      required: [name, goesTo]
+      properties:
+        name: { type: string }
+        goesTo: { type: string }
+    RefinementRun:
+      type: object
+      description: 'One of several refinements of the same material, as the comparison shows it.'
+      required: [id, reader, model, readAt, use, working, failed, screens, hidden, setAside, questions, epics, checks, approved, missing, unread]
+      properties:
+        id: { type: string }
+        reader: { type: string }
+        model: { type: string }
+        readAt: { type: string }
+        use: { type: object }
+        working: { type: boolean }
+        failed: { type: boolean }
+        screens: { type: array, items: { type: string } }
+        hidden: { type: array, items: { type: string } }
+        setAside: { type: array, items: { type: string } }
+        questions: { type: array, items: { type: object } }
+        epics: { type: array, items: { type: object } }
+        checks: { type: integer }
+        approved: { type: integer }
+        missing: { type: array, items: { type: string } }
+        unread: { type: integer }
     RefinementSummary:
       type: object
-      required: [id, name, client, projectId, stage, example, updatedAt, updatedBy, working, failed, openQuestions, stories, approved, mayEdit]
+      required: [id, name, client, projectId, stage, example, updatedAt, updatedBy, reader, working, failed, openQuestions, stories, approved, mayEdit]
       properties:
         id: { type: string }
         name: { type: string }
+        reader: { type: string, description: 'The model that read it, or empty.' }
         client: { type: string }
         projectId: { type: string }
         stage: { type: string }

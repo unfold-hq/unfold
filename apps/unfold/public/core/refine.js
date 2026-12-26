@@ -1,3 +1,4 @@
+import { readerChoice } from './refine-compare.js';
 import { asideOf, gaps, quotePlace } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
@@ -10,7 +11,7 @@ export const worthNames = { must: 'Must', should: 'Should', could: 'Could' };
 export const sizeNames = { small: 'Small', normal: 'Normal', large: 'Large' };
 export const clarityNames = { clear: 'Ready to build', partly: 'A detail is missing', unclear: 'Not known yet' };
 export const languageNames = { nl: 'Dutch', en: 'English', de: 'German', fr: 'French', es: 'Spanish' };
-export const steps = [['material', 'Material'], ['questions', 'Essence and questions'], ['stories', 'Stories'], ['estimate', 'Estimate']];
+export const steps = [['material', 'Material'], ['questions', 'Essence and questions'], ['stories', 'Stories'], ['estimate', 'Estimate'], ['compare', 'Compare']];
 const worthTones = { must: 'neutral', should: 'neutral', could: 'neutral' };
 const factNames = { decided: 'Decided', wish: 'Wished for', later: 'For later', fact: 'So it is' };
 
@@ -59,12 +60,12 @@ export function refineList({ refinements, reads, error, sending, mayStart }) {
   if (!refinements) return skeleton({ rows: 3 });
   const start = mayStart ? dropBox({ sending }) : '';
   const unread = mayStart && !reads ? callout({ tone: 'attention', title: 'No model is set to read a prototype', body: '<p>You can collect the material now. An administrator adds a model under <code>refiner</code> in the settings of Unfold before it can be read.</p>' }) : '';
-  const list = refinements.length ? section({ id: 'refine-earlier', title: 'Prototypes', body: `<ul class="refine-list">${refinements.map(entry => `<li>${listRow({ href: `#refine/${entry.id}`, title: entry.name, meta: `${entry.client ? `<span>${escape(entry.client)}</span>` : ''}${entry.example ? '<span>Example</span>' : ''}${timeAgo(entry.updatedAt)}`, trail: progressOf(entry) })}</li>`).join('')}</ul>` }) : mayStart ? '' : emptyState({ icon: 'spark', title: 'No prototypes yet', body: '<p>Someone who may edit can start one here.</p>' });
+  const list = refinements.length ? section({ id: 'refine-earlier', title: 'Prototypes', body: `<ul class="refine-list">${refinements.map(entry => `<li>${listRow({ href: `#refine/${entry.id}`, title: entry.name, meta: `${entry.client ? `<span>${escape(entry.client)}</span>` : ''}${entry.example ? '<span>Example</span>' : ''}${entry.reader ? `<span>Read by ${escape(entry.reader)}</span>` : ''}${timeAgo(entry.updatedAt)}`, trail: progressOf(entry) })}</li>`).join('')}</ul>` }) : mayStart ? '' : emptyState({ icon: 'spark', title: 'No prototypes yet', body: '<p>Someone who may edit can start one here.</p>' });
   return `${unread}${start}${list}`;
 }
 
-/** The three steps, with the one a person looks at marked. */
-export const stepLinks = (refinement, current) => segmented({ label: 'Steps', items: steps.map(([id, label], index) => ({ id, label: `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : id === 'stories' ? inScope(refinement).length || null : null })) });
+/** The steps, with the one a person looks at marked. Comparing is one only when several models read the material. */
+export const stepLinks = (refinement, current, runs = []) => segmented({ label: 'Steps', items: steps.filter(([id]) => id !== 'compare' || runs.length > 1).map(([id, label], index) => ({ id, label: id === 'compare' ? label : `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : id === 'stories' ? inScope(refinement).length || null : null })) });
 
 const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', write: 'Writing the stories', revise: 'Changing the story', refresh: 'Bringing the stories up to date' };
 const unitOf = { context: 'pieces read', parts: 'pieces read', write: 'epics written', refresh: 'stories done' };
@@ -89,9 +90,10 @@ const sizeOf = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${M
 const options = (values, selected) => Object.entries(values).map(([value, label]) => `<option value="${escape(value)}"${value === selected ? ' selected' : ''}>${escape(label)}</option>`).join('');
 const fileRow = (material, mayEdit) => `<li><button type="button" class="refine-file" data-action="refine-file" data-path="${escape(material.path)}">${icon(material.kind === 'picture' ? 'image' : 'file')}<span>${escape(material.path)}</span></button><span class="meta">${sizeOf(material.bytes)}</span>${mayEdit ? iconButton({ icon: 'x', label: `Take ${material.path} out`, size: 'xs', action: 'refine-file-remove', data: { path: material.path } }) : ''}</li>`;
 const fileGroup = (id, title, materials, mayEdit, open) => materials.length ? disclosure({ id, open: open.has(id) || (id === 'refine-context' && !open.has(`${id}-shut`) && materials.length <= 30), summary: `${title} · ${plural(materials.length, 'file')}`, body: `<ul class="refine-files">${materials.map(material => fileRow(material, mayEdit)).join('')}</ul>` }) : '';
-const skippedList = (id, title, entries, open) => entries.length ? disclosure({ id, open: open.has(id), summary: `${title} · ${entries.length}`, plain: true, body: `<ul class="refine-skipped">${entries.map(entry => `<li><strong>${escape(entry.path)}</strong> ${escape(entry.why)}</li>`).join('')}</ul>` }) : '';
+const skippedList = (id, title, entries, open) => entries.length ? disclosure({ id, open: open.has(id) || (id === 'refine-unread' && !open.has(`${id}-shut`) && entries.length <= 10), summary: `${title} · ${entries.length}`, plain: true, body: `<ul class="refine-skipped">${entries.map(entry => `<li><strong>${escape(entry.path)}</strong> ${escape(entry.why)}</li>`).join('')}</ul>` }) : '';
 
-export function materialPage({ refinement, mayEdit, reads, sending, projects, open }) {
+export function materialPage(model) {
+  const { refinement, mayEdit, reads, sending, projects, open } = model;
   const locked = !mayEdit || Boolean(refinement.work);
   const of = origin => refinement.materials.filter(material => material.origin === origin);
   const approved = refinement.stories.some(story => story.state === 'approved');
@@ -105,7 +107,7 @@ export function materialPage({ refinement, mayEdit, reads, sending, projects, op
     ${projects?.length ? `<div class="field"><label class="field-label" for="refine-project">Project</label><select id="refine-project" name="projectId">${options(Object.fromEntries([['', 'None yet'], ...projects.map(project => [project.id, project.name])]), refinement.projectId)}</select></div>` : ''}
     <div class="field refine-wide"><label class="field-label" for="refine-brief">What should we know before reading?</label><textarea id="refine-brief" name="brief" rows="3" maxlength="8000" placeholder="For whom it is, what was agreed, what surely comes later">${escape(refinement.brief)}</textarea></div></fieldset></form>`;
   const paste = locked ? '' : disclosure({ id: 'refine-paste', open: open.has('refine-paste'), summary: 'Paste notes or a mail', body: `<form data-form="refine-note" class="refine-note"><div class="field"><label class="field-label" for="refine-note-name">What it is</label><input id="refine-note-name" name="name" maxlength="100" placeholder="Conversation of Tuesday"></div><div class="field"><label class="field-label" for="refine-note-text">Text</label><textarea id="refine-note-text" name="text" rows="6" required></textarea></div>${button({ label: 'Add', type: 'submit' })}</form>` });
-  return `<div class="refine-columns"><div class="refine-main">${mayEdit && !refinement.work ? dropBox({ sending, compact: refinement.materials.length > 0 }) : ''}${paste}${fileGroup('refine-context', 'What explains it', of('context'), !locked, open)}${fileGroup('refine-prototype', 'Prototype', of('prototype'), !locked, open)}${skippedList('refine-unread', 'Too much to read, left out', refinement.unread, open)}${skippedList('refine-skipped', 'Not kept', refinement.skipped, open)}</div><div class="refine-side">${card({ title: 'About it', body: details })}${locked ? '' : `<div class="refine-next">${readButton}<p class="meta">${escape(why)}</p></div>`}</div></div>`;
+  return `<div class="refine-columns"><div class="refine-main">${mayEdit && !refinement.work ? dropBox({ sending, compact: refinement.materials.length > 0 }) : ''}${paste}${fileGroup('refine-context', 'What explains it', of('context'), !locked, open)}${fileGroup('refine-prototype', 'Prototype', of('prototype'), !locked, open)}${skippedList('refine-unread', `Not fully read${refinement.reader ? ` by ${refinement.reader}` : ''}`, refinement.unread, open)}${skippedList('refine-skipped', 'Not kept', refinement.skipped, open)}</div><div class="refine-side">${card({ title: 'About it', body: details })}${readerChoice(model)}${locked ? '' : `<div class="refine-next">${readButton}<p class="meta">${escape(why)}</p></div>`}</div></div>`;
 }
 
 const evidenceButtons = evidence => evidence.map(({ path, quote }) => `<li><button type="button" class="refine-quote" data-action="refine-file" data-path="${escape(path)}" data-quote="${escape(quote)}">${quote ? `<q>${escape(quote)}</q>` : ''}<span class="meta">${escape(path)}</span></button></li>`).join('');
@@ -264,4 +266,4 @@ export function storyBrief(refinement, story) {
   return [[story.role && `${say.as} ${story.role}`, story.want && `${say.want} ${story.want}`, story.soThat && `${say.so} ${story.soThat}`].filter(Boolean).join(', '), `Done when:\n${story.acceptance.map(entry => `- ${entry}`).join('\n')}`, story.outOfScope.length ? `${say.out}:\n${story.outOfScope.map(entry => `- ${entry}`).join('\n')}` : '', story.assumes.length ? refinement.questions.filter(question => story.assumes.includes(question.id)).map(question => `${question.ask} ${goesBy(question)}`).join('\n') : ''].filter(Boolean).join('\n\n');
 }
 
-export const updatedText = refinement => `Changed ${dateTime(refinement.updatedAt)}${refinement.updatedBy ? ` by ${refinement.updatedBy}` : ''} · ${number(refinement.use.inputTokens + refinement.use.outputTokens)} tokens used`;
+export const updatedText = refinement => `${refinement.reader ? `Read by ${refinement.reader} · ` : ''}Changed ${dateTime(refinement.updatedAt)}${refinement.updatedBy ? ` by ${refinement.updatedBy}` : ''} · ${number(refinement.use.inputTokens + refinement.use.outputTokens)} tokens used`;

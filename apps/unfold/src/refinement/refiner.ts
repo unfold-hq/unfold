@@ -12,7 +12,7 @@ export type Progress = (state: { step?: string; done?: number; of?: number; late
 export type Reading = { facts: Fact[]; essence: Essence; questions: Question[]; unread: SkippedMaterial[] };
 /** What a Story says, without who decided what about it. */
 export type StoryBody = Pick<Story, 'title' | 'role' | 'want' | 'soThat' | 'value' | 'kind' | 'worth' | 'clarity' | 'size' | 'acceptance' | 'outOfScope' | 'systems' | 'covers' | 'evidence' | 'assumes' | 'dependsOn'>;
-export type RefinerSettings = { readChars: number; parallel: number };
+export type RefinerSettings = { name: string; readChars: number; parallel: number };
 
 const pieceChars = 14_000;
 const mostHeavy = 4;
@@ -230,7 +230,7 @@ export class Refiner {
     const about = aboutText(refinement, project);
     const textOf = async (file: SourceFile) => {
       const text = await pdfText(file.content);
-      if (text.length < leastPdfText) throw new ModelError('file_refused', 'This PDF holds no text to select, such as a scan, and the model that is set does not open PDF files. Drop its text instead.');
+      if (text.length < leastPdfText) throw new ModelError('file_refused', `This PDF holds no text to select, such as a scan, and ${this.settings.name} does not open PDF files. Drop its text instead.`);
       sources.heard(file.path, text);
       return text;
     };
@@ -259,7 +259,7 @@ export class Refiner {
     read.forEach((result, index) => { if (result.status === 'rejected') failed.set(parts[index].file.path, result.reason); });
     for (const [path, reason] of failed) {
       if (!(reason instanceof ModelError) || !unreadable.includes(reason.code)) throw reason;
-      unread.push({ path, why: reason.code === 'file_refused' ? path.toLowerCase().endsWith('.pdf') ? reason.message : 'The model that is set does not take this kind of file. Drop its text instead.' : `Not fully read. ${reason.message}` });
+      unread.push({ path, why: reason.code === 'file_refused' ? path.toLowerCase().endsWith('.pdf') ? reason.message : `${this.settings.name} does not take this kind of file. Drop its text instead.` : `Not fully read. ${reason.message}` });
     }
     const facts = read.flatMap(result => result.status === 'fulfilled' ? result.value : []).map((fact, index) => ({ id: `f-${index + 1}`, ...fact }));
     progress({ step: long.length ? 'parts' : 'prototype', latest: '' });
@@ -293,7 +293,7 @@ export class Refiner {
     try { value = await this.ask(question(true)); }
     catch (error) {
       if (!(error instanceof ModelError) || error.code !== 'file_refused') throw error;
-      for (const file of pictures.slice(0, mostPictures)) unread.push({ path: file.path, why: 'The model that is set does not take this kind of file.' });
+      for (const file of pictures.slice(0, mostPictures)) unread.push({ path: file.path, why: `${this.settings.name} does not take this kind of file.` });
       const written = await together(pages, this.settings.parallel, async file => tagged(file.path, (await textOf(file)).slice(0, this.settings.readChars)));
       written.forEach((result, index) => { if (result.status === 'rejected') unread.push({ path: pages[index].path, why: result.reason instanceof Error ? result.reason.message : 'This PDF could not be read.' }); });
       const instead = written.flatMap(result => result.status === 'fulfilled' ? [result.value] : []).join('\n\n').slice(0, Math.max(0, this.settings.readChars - text.length));

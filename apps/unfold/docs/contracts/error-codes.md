@@ -432,6 +432,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `refinement_story_unapproved` | 409 | Work can only start on an approved Story. | Approve the Story first. |
 | `stopped` | 409 | Somebody stopped the model. What it wrote is kept. | Go on when you are ready. |
 | `refiner_off` | 409 | No model is set for reading prototypes. | An administrator adds one under refiner in the settings of Unfold. |
+| `refiner_gone` | 409 | The model that read this material is no longer set. | Read the material again with another model. |
 
 ## Estimates
 

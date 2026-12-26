@@ -1,0 +1,70 @@
+import { escape } from './dom.js';
+import { duration, count as number, plural } from './format.js';
+import { badge, button, disclosure, section, table } from './ui.js';
+import { alike } from './refine-scope.js';
+
+const readerLine = ({ name, goesTo }) => `<strong>${escape(name)}</strong>${goesTo ? `<span class="meta">${escape(goesTo)}</span>` : ''}`;
+
+/** The models to read with. Before the first reading a person chooses one; after it the choice stands, and another model reads the same material in a refinement of its own. */
+export function readerChoice({ refinement, readers = [], runs = [], reader = '', mayEdit }) {
+  const chosen = readers.find(({ name }) => name === (reader || refinement.reader)) ?? readers[0];
+  const read = Boolean(refinement.readAt || refinement.work);
+  if (!chosen) return '';
+  if (!read) {
+    if (!mayEdit) return '';
+    if (readers.length === 1) return chosen.goesTo ? `<p class="refine-reader">${readerLine(chosen)}</p>` : '';
+    return `<fieldset class="refine-readers"><legend class="field-label">Which model reads it</legend>${readers.map((entry, index) => `<label class="refine-reader"><input type="radio" name="refine-reader" id="refine-reader-${index}" value="${escape(entry.name)}"${entry === chosen ? ' checked' : ''}><span>${readerLine(entry)}</span></label>`).join('')}</fieldset>`;
+  }
+  const others = mayEdit ? readers.filter(({ name }) => name !== refinement.reader && !runs.some(run => run.reader === name)) : [];
+  return others.length && refinement.reader && refinement.materials.length ? `<div class="refine-readers"><p class="field-label">Compare with another model</p>${others.map(entry => `<div class="refine-reader">${readerLine(entry)}${button({ label: `Read it with ${entry.name} too`, size: 'sm', action: 'refine-other', data: { reader: entry.name } })}</div>`).join('')}<p class="meta">It reads the same files again, next to what is here. Nothing here changes.</p></div>` : '';
+}
+
+const money = cents => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100);
+
+function amountOf(run, amount) {
+  if (!run.epics.length) return 'No stories yet';
+  if (!amount) return '…';
+  if (amount.error) return escape(amount.error);
+  if (!amount.ready) return amount.missing === 'rules' ? 'Set how you estimate first' : 'Approve stories first';
+  const { amountCents } = amount.offer;
+  return amountCents ? `${money(amountCents.low)} to ${money(amountCents.high)}${run.approved < run.epics.flatMap(({ stories }) => stories).length ? ` <span class="meta">for ${plural(run.approved, 'approved story', 'approved stories')}</span>` : ''}` : 'Nothing is settled yet';
+}
+
+const kinds = [['screens', 'Screens'], ['hidden', 'Not on any screen'], ['setAside', 'Set aside'], ['questions', 'Questions']];
+const saidBy = (run, kind) => kind === 'questions' ? run.questions.map(({ ask }) => ask) : run[kind];
+
+/** What only this run names, by kind. Two entries count as the same when they share half of their words. */
+export const onlyIn = (run, runs) => kinds.map(([kind, label]) => ({ label, entries: saidBy(run, kind).filter(entry => !runs.some(other => other.id !== run.id && other.readAt && saidBy(other, kind).some(said => alike(said, entry) >= 0.5))) })).filter(({ entries }) => entries.length);
+
+const list = entries => `<ul class="refine-gaps">${entries.map(entry => `<li>${escape(entry)}</li>`).join('')}</ul>`;
+
+const moving = (/** @type {number} */ heavy) => `${heavy} ${heavy === 1 ? 'moves' : 'move'} the amount of work`;
+
+/** The outcomes of several models on the same material, side by side. */
+export function comparePage({ refinement, runs = [], amounts = {}, open }) {
+  const columns = [{ key: 'what', label: 'Compared' }, ...runs.map(run => ({ key: run.id, label: run.reader }))];
+  const row = (what, value) => ({ what, ...Object.fromEntries(runs.map(run => [run.id, value(run)])) });
+  const stories = run => run.epics.reduce((sum, epic) => sum + epic.stories.length, 0);
+  const after = (run, value) => run.readAt ? value : '–';
+  const rows = [
+    row('State', run => run.working ? badge({ tone: 'live', label: 'Working now' }) : run.failed ? badge({ tone: 'attention', label: 'Stopped' }) : run.epics.length ? badge({ tone: 'success', label: 'Stories written' }) : run.readAt ? badge({ label: 'Read, no stories yet' }) : badge({ label: 'Not read yet' })),
+    row('Expected amount', run => amountOf(run, amounts[run.id])),
+    row('Screens found', run => after(run, number(run.screens.length))),
+    row('Work no screen shows', run => after(run, number(run.hidden.length))),
+    row('Set aside', run => after(run, number(run.setAside.length))),
+    row('Questions', run => after(run, `${number(run.questions.length)} <span class="meta">${moving(run.questions.filter(({ heavy }) => heavy).length)}</span>`)),
+    row('Epics and stories', run => after(run, `${number(run.epics.length)} and ${number(stories(run))}`)),
+    row('Checks per story', run => stories(run) ? (run.checks / stories(run)).toFixed(1) : '–'),
+    row('Points in no story', run => run.epics.length ? number(run.missing.length) : '–'),
+    row('Files not fully read', run => after(run, number(run.unread))),
+    row('Time the model worked', run => run.use.seconds ? duration(run.use.seconds) : '–'),
+    row('Tokens', run => number(run.use.inputTokens + run.use.outputTokens)),
+    row('', run => run.id === refinement.id ? '<span class="meta">You are looking at this one</span>' : button({ label: 'Open', size: 'sm', href: `#refine/${run.id}/${run.epics.length ? 'stories' : run.readAt ? 'questions' : 'material'}` })),
+  ];
+  const lang = escape(refinement.language);
+  const read = runs.filter(run => run.readAt);
+  const differences = read.length > 1 ? section({ id: 'refine-differences', title: 'What only one of them found', description: 'Compared by the words they use, so the same thing under another name shows up here too.', body: `<div class="refine-runs">${read.map(run => { const own = onlyIn(run, runs); return `<div><h3>${escape(run.reader)}</h3>${own.length ? own.map(({ label, entries }) => `<h4>${label}</h4><div lang="${lang}">${list(entries)}</div>`).join('') : '<p class="meta">Nothing the others did not find.</p>'}</div>`; }).join('')}</div>` }) : '';
+  const written = runs.filter(run => run.epics.length);
+  const division = written.length ? section({ id: 'refine-divisions', title: 'How each divides the work', body: `<div class="refine-runs">${written.map(run => `<div><h3>${escape(run.reader)}</h3><div lang="${lang}">${run.epics.map((epic, index) => { const id = `compare-${run.id}-${index}`; return disclosure({ id, open: open.has(id), plain: true, summary: `${epic.title} · ${epic.stories.length}`, body: list(epic.stories) }); }).join('')}</div></div>`).join('')}</div>` }) : '';
+  return `${table({ caption: 'The outcomes side by side', columns, rows, rowHeader: true })}${differences}${division}`;
+}
