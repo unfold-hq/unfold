@@ -42,8 +42,8 @@ test('every story renders markup the app’s Content Security Policy and screen 
 });
 
 test('the scenario control re-renders a story from another fixture', () => {
-  const { module } = all.find(entry => entry.file === 'flight-path');
-  const queued = renderStory(module, 'Recovering', { scenario: 'queued' }).html;
-  assert.match(queued, /data-state="queued"/);
-  assert.match(queued, /At the gate/);
+  const { module } = all.find(entry => entry.file === 'clear-page');
+  const queued = renderStory(module, 'Running', { scenario: 'queued' }).html;
+  assert.match(queued, /Waiting for a worker/);
+  assert.doesNotMatch(renderStory(module, 'Running').html, /Waiting for a worker/);
 });

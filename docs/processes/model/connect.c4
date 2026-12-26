@@ -199,7 +199,6 @@ model {
         metadata {
           certainty 'implemented'
           source 'ploeg:pkg/httpapi/operator_runtime_teams.go#handleCreateTeam'
-          changes-with 'teams.builder'
         }
       }
 
@@ -216,7 +215,7 @@ model {
         description '''
           Tools and skills from a registry reach the Runs of this Team only.
 
-          **Question:** Unfold has no screen for this yet. The Teams page behind teams.builder is a demo that starts nothing. When does the real one come?
+          **Question:** Unfold has no screen for this yet. When does it come?
         '''
         metadata {
           certainty 'implemented'

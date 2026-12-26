@@ -22,5 +22,5 @@ test('every module the browser app imports is one the server serves, so a new fo
   }
   const unserved = [...seen].filter(file => file.includes('/') && !browserModule.test(`/${file}`));
   assert.deepEqual(unserved, []);
-  assert.ok(seen.has('live/flight-path.js'), 'the walk reaches the live view');
+  assert.ok(seen.has('live/clear-page.js'), 'the walk reaches the Work Item page');
 });

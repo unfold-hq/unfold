@@ -30,7 +30,7 @@ UNFOLD_URL=https://unfold.example.org UNFOLD_COOKIE='<cookie name>=<value>' mise
 
 `UNFOLD_URL` is the address of the Unfold to record, such as `http://127.0.0.1:4080` for `mise run demo` on your machine; without it the recorder stops before it starts a browser. The recorder opens Unfold in headless Chromium with your cookie, visits Now, Work and each Work Item, opens every disclosure so Run logs and transcripts load, and keeps every JSON `GET` answer. It blocks every other method, so recording never changes anything. Pages Unfold does not visit, such as Sessions, keep the demo's answers. A recording holds real tracker text, logs and your account; it never leaves your machine.
 
-`test:workbench` checks one demo Work Item per state and every local recording at every width and theme, once as shipped, once with the `work.live-view` Labs flag on once with `work.unified` (Unified Work Item page) and once with `work.clear-page` (Clear Work Item page) on. In the workbench, the **Labs** boxes turn flags on for the frames; the server does it by adding them to the recorded bootstrap (`/app/<recording>~<flag>,<flag>/`). A request the recording cannot answer is a `recording` warning.
+`test:workbench` checks one demo Work Item per state and every local recording at every width and theme, once as shipped and once with the `work.clear-page` Labs flag (Clear Work Item page) on. In the workbench, the **Labs** boxes turn flags on for the frames; the server does it by adding them to the recorded bootstrap (`/app/<recording>~<flag>,<flag>/`). A request the recording cannot answer is a `recording` warning.
 
 ## What it checks
 
@@ -59,21 +59,8 @@ UNFOLD_URL=https://unfold.example.org UNFOLD_COOKIE='<cookie name>=<value>' mise
 | Module | Draws |
 | --- | --- |
 | `model.js` | `liveModel()`: one view model from a Ploeg detail and the followed Run's folded transcript. Its invariants are tested: one spend figure, machine-ended Runs counted as lost and not as Role work, agent time = useful + lost, attempts and Runs numbered from 1, no estimate unless one is passed |
-| `flight-path.js` | the flight: one column per leg on a shared runway. Each Run is a hop whose altitude follows how well it kept its course, with a percentage and a problem at each dip; a machine-ended Run drops back with a neutral bolt, an agent failure with a red mark, three or more in a row bounce as one burst with a count, a stalled Run circles in a holding pattern, a waiting Run taxis, and a stopped Work Item ends in a flag. Under 34 rem it stands up as a vertical flight log. `flightLegs()` returns the same as data for tests |
-| `course.js` | `coursePanel()`: how far on course the Run is or was, its two lanes, every problem with its percentage and time, and who reads the work against the task ([ADR 0080](adrs/0080-the-plane-flies-as-high-as-a-run-is-on-course-and-the-flight-stays.md)) |
-| `task-card.js` | the task at the top of the one-page Work Item: where it was filed, a link to it, its text folded to the first lines and when it is done |
-| `instruments.js` | spend against what the attempt holds, time, tokens, what was lost |
-| `trace.js` | lanes on one time axis per attempt, move and Activity (`public/core/activity.js`, RFC-0009); the moves as disclosures; `activitySummary` for the one-line "Explore 14 min · no change yet" |
-| `answers.js` | the questions people ask, answered from the record with their source |
-| `landing.js` | `landingEstimate()`: when the running writing Run should open its pull request, from the median time the Team's last finished Runs of that Role took to open one; the slowest tenth once it runs long, and no landing time past them all or with fewer than three. `withJudgeEta()` adds the AI judge's forecast from its newest verdict |
-| `dial.js` | the Shift dial |
-| `fold-strip.js` | the stages as folds, full or row-sized |
-| `layouts.js` | the cockpit, instrument and fleet pages |
-| `fleet.js` | the fleet board Now shows while the `now.fleet` Labs flag is on: `fleetModel()` from a Now and a 24-hour summary response, the headline and totals, the airspace (a lane per Team, a plane per Work Item from the gate to landed with how long it waited, approach lights while a pull request waits, the last Runs as a contrail) and the tasks Ploeg refused with why, and the departures and arrivals boards on the night ground. Its fixtures are in `fleet-fixtures.js` |
 
 `fixtures.js` holds the scenarios: VIK-2049 as it ran, first try, stalled, close to budget, a fix round after review, timed out and waiting for a worker, ready for review, needs you after agent failures, out of budget, stopped retrying after ten machine failures, withdrawn mid-Run, landed, queued, usage not reported, and a stress case with 40 Runs and 240 calls.
-
-These components are not wired into the Work Item page yet. The fleet board is wired into Now behind `now.fleet`.
 
 ## Controls
 

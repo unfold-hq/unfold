@@ -1,86 +1,4 @@
-.loop-day {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-}
 
-.loop-day[data-tone="attention"] {
-  border-color: var(--attention-border);
-  background: var(--attention-bg);
-}
-
-.loop-day-icon {
-  display: inline-flex;
-  flex: none;
-  margin-top: var(--space-0-5);
-  color: var(--text-subtle);
-}
-
-.loop-day[data-tone="attention"] .loop-day-icon { color: var(--attention-fg); }
-.loop-day[data-tone="success"] .loop-day-icon { color: var(--success-fg); }
-
-.loop-day-text {
-  display: grid;
-  gap: var(--space-0-5);
-  min-width: 0;
-}
-
-.loop-day-title {
-  margin: 0;
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
-  font-weight: var(--weight-semibold);
-}
-
-.loop-day-split {
-  font-weight: var(--weight-regular);
-}
-
-.loop-day-quiet {
-  color: var(--text-muted);
-  font-weight: var(--weight-regular);
-}
-
-.loop-day-facts {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
-
-.loop-clear {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border: var(--border-width) dashed var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.loop-clear-icon {
-  display: inline-flex;
-  align-self: center;
-  color: var(--success-fg);
-}
-
-.loop-clear-title {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.loop-clear-text {
-  margin: 0;
-}
 
 .now-last-run {
   display: inline-flex;
@@ -134,37 +52,6 @@
   outline-offset: var(--focus-ring-offset);
 }
 
-.loop-lane .card-heading,
-.loop-start .card-heading {
-  display: grid;
-  gap: var(--space-0-5);
-}
-
-.loop-lane .now-group + .now-group {
-  border-top: var(--border-width) solid var(--border-subtle);
-}
-
-.loop-lane .card-body > .now-group-empty,
-.loop-start .card-body > .empty-state,
-.loop-start .card-body > .demo-note,
-.loop-start .card-body > .start-decide-first {
-  margin: var(--space-3) var(--space-4);
-}
-
-.start-room {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--text-subtle);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
-
-.start-room[data-full] {
-  color: var(--attention-fg);
-}
-
 .start-order {
   margin: var(--space-3) var(--space-4) var(--space-1);
   color: var(--text-muted);
@@ -195,42 +82,6 @@
 
 .start-decide-first {
   margin: var(--space-3) var(--space-4);
-}
-
-.start-room {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--text-subtle);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
-
-.start-room[data-full] {
-  color: var(--attention-fg);
-}
-
-.start-room-cells {
-  display: inline-flex;
-  gap: var(--space-0-5);
-}
-
-.start-room-cell {
-  width: 0.75rem;
-  height: 0.5rem;
-  border: var(--border-width) solid var(--border-control);
-  border-radius: 1px;
-}
-
-.start-room-cell[data-used] {
-  border-color: var(--review-solid);
-  background: var(--review-solid);
-}
-
-.start-room[data-full] .start-room-cell[data-used] {
-  border-color: var(--attention-solid);
-  background: var(--attention-solid);
 }
 
 .start-decide-first {
@@ -266,61 +117,6 @@
 
 @media (hover: none) {
   .start-row-go { visibility: visible; }
-}
-
-.start-handed-list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.start-handed {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-}
-
-.start-handed + .start-handed {
-  border-top: var(--border-width) solid var(--border-subtle);
-}
-
-.start-handed-mark {
-  display: inline-flex;
-  color: var(--live-fg);
-}
-
-.start-handed[data-tone="neutral"] .start-handed-mark {
-  color: var(--text-subtle);
-}
-
-.start-handed-main {
-  display: grid;
-  gap: var(--space-0-5);
-  min-width: 0;
-}
-
-.start-handed-title {
-  overflow-wrap: anywhere;
-  font-weight: var(--weight-medium);
-}
-
-.start-handed-what {
-  color: var(--text-subtle);
-  font-size: var(--text-sm);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .start-handed {
-    animation: start-arrive 900ms ease-out;
-  }
-}
-
-@keyframes start-arrive {
-  from { background: var(--live-bg); }
-  to { background: transparent; }
 }
 
 .dialog.sheet-dialog {

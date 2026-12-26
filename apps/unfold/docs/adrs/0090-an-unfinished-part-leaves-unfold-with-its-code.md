@@ -9,7 +9,7 @@ review-by: 2027-03-26
 
 ## Context and Problem Statement
 
-[ADR 0089](0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md) keeps a flag only while somebody still has to choose. Some flags guarded parts that were built and never tried against the real tool they are for, and that nobody asked to keep. Each still costs work: every change has to keep it compiling, tested, described and secure, and its page in Settings asks a person to think about it.
+[ADR 0089](0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md) keeps a flag only while somebody still has to choose. Some flags guarded parts that were built and never tried against the real tool they are for, or an earlier attempt at a page that a later one answers better, and that nobody asked to keep. Each still costs work: every change has to keep it compiling, tested, described and secure, and its page in Settings asks a person to think about it.
 
 What happens to a part behind a flag that nobody uses and nobody waits for?
 
@@ -38,6 +38,9 @@ Chosen option: **remove the part with its code, settings, documents and flag**, 
 | Shared Signals receiver (`identity.shared-signals`) | SCIM turns an account off and ends its credentials |
 | MCP events (`mcp.events`) | Webhooks, or asking again |
 | Skills over MCP (`mcp.skills`) | The plugin installs its skills |
+| Live Work Item view and Unified Work Item page (`work.live-view`, `work.unified`) | The Work Item page, and the clear page of [ADR 0087](0087-the-work-item-page-answers-what-waits-for-you-and-whether-it-is-good.md) while its flag is on |
+| The loop and the Fleet board on Now (`now.loop`, `now.fleet`) | Now, and the clear page of [ADR 0088](0088-now-is-one-list-of-what-waits-for-you.md) while its flag is on |
+| Team builder, a demo (`teams.builder`) | Ploeg's Teams, chosen per List under Connections; the [design](../design/2026-11-01-agent-team-builder.md) stays proposed |
 
 A removed setting is refused with the reason, so nobody believes it still works: `intake`, `notifications.teams` and `identity.sharedSignals`.
 

@@ -1,6 +1,5 @@
 import { escape } from '../core/dom.js';
 import { activityMeta } from '../core/activity.js';
-import { faviconPaths } from '../core/brand.js';
 import { changeRequest } from '../core/change-request.js';
 import { compactCount, duration, money, notReported, time } from '../core/format.js';
 import { slowStartAdvice, slowStartSeconds } from '../core/slow-start.js';
@@ -24,12 +23,6 @@ export const span = seconds => seconds === null || seconds === undefined ? '' : 
 
 /** A wall-clock time for a moment in milliseconds, empty when missing. */
 export const clock = ms => ms === null || ms === undefined ? '' : time(ms);
-
-/** The brand mark as a plane glyph centred on the origin, `size` units wide. */
-export function plane(size = 28, className = 'lv-plane') {
-  const scale = size / 64;
-  return `<g class="${className}" transform="scale(${r(scale * 100) / 100}) translate(-32 -32)" aria-hidden="true"><path class="lv-plane-ink" d="${faviconPaths.ink}"></path><path class="lv-plane-fold" d="${faviconPaths.fold}"></path></g>`;
-}
 
 /** The current move of the followed Run, or null. */
 export const currentMove = model => model.moves.findLast(move => move.live) ?? null;
@@ -100,25 +93,6 @@ export function healthWarning(health) {
 
 /** The tone of the live sentence for a running Run's health: live while nothing is known either way. */
 export const healthTone = health => !health || health.tone === 'neutral' ? 'live' : health.tone;
-
-/**
- * The sentence a screen reader hears for the whole flight: every attempt, the current position and what is ahead.
- * @param {object} model
- * @returns {string}
- */
-export function flightSummary(model) {
-  const parts = [`${model.ref}.`];
-  if (model.time.waiting !== null) parts.push(`Waited ${span(model.time.waiting)} before the first Run.`);
-  for (const attempt of model.attempts) {
-    const lost = attempt.lost ? `, ${attempt.lost} lost to infrastructure faults` : '';
-    const live = attempt.runs.some(run => run.state === 'running') ? ', running now' : '';
-    parts.push(`Attempt ${attempt.n}: ${attempt.runs.length} ${attempt.runs.length === 1 ? 'Run' : 'Runs'}${lost}${live}.`);
-  }
-  const next = model.stages.filter(stage => stage.status === 'next').map(stage => stage.label);
-  parts.push(`Now at ${model.stages.find(stage => stage.status === 'current')?.label ?? 'the end'}.`);
-  if (next.length) parts.push(`Ahead: ${next.join(', ')}.`);
-  return parts.join(' ');
-}
 
 /** A label in the middle of a sentence: its first letter small, a name such as "AI" untouched. */
 export const inSentence = label => label.charAt(0).toLowerCase() + label.slice(1);

@@ -30,28 +30,6 @@
     }
   },
   "flags": {
-    "work.live-view": {
-      "state": "ENABLED",
-      "variants": {
-        "on": true,
-        "off": false
-      },
-      "defaultVariant": "off",
-      "targeting": {
-        "$ref": "labs-choice"
-      },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-17",
-        "expires": "2027-03-01",
-        "title": "Live Work Item view",
-        "description": "Puts the live view at the top of a Work Item page: the stages as folds, one sentence on what the agent is doing, and the flight path, where the plane flies as high as the Run is on course, a dip names its percentage and problem and the flight stays after landing, machine failures bounce back, a stalled Run holds and tripwires and a judge's verdicts are marked. Below it, the course in words and percentages, and questions answered from the record. Takes the place of the row of steps and the flight profile. It cannot be on together with Unified Work Item page or Clear Work Item page, which replace the whole page: turning one on turns the others off.",
-        "client": true,
-        "labs": true,
-        "excludes": ["work.unified", "work.clear-page"]
-      }
-    },
     "work.clear-page": {
       "state": "ENABLED",
       "variants": {
@@ -68,30 +46,9 @@
         "created": "2026-12-26",
         "expires": "2027-03-26",
         "title": "Clear Work Item page",
-        "description": "The Work Item page built again around two questions: what waits for you, and is this good. One sentence says where the work stands with the one button that fits. Under it a row of steps, each as wide as the time it took, also for earlier attempts. Then what was asked next to what was delivered, with what the checks, the agent reviewer and the merge say. What it took in time, money and changed files, in plain words. And one log with clock times where an error stands open at the place it happened; a click on a step goes there. It cannot be on together with Live Work Item view or Unified Work Item page: turning one on turns the others off.",
+        "description": "The Work Item page built again around two questions: what waits for you, and is this good. One sentence says where the work stands with the one button that fits. Under it a row of steps, each as wide as the time it took, also for earlier attempts. Then what was asked next to what was delivered, with what the checks, the agent reviewer and the merge say. What it took in time, money and changed files, in plain words. And one log with clock times where an error stands open at the place it happened; a click on a step goes there.",
         "client": true,
-        "labs": true,
-        "excludes": [
-          "work.live-view",
-          "work.unified"
-        ]
-      }
-    },
-    "work.unified": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "experiment",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-18",
-        "expires": "2027-03-01",
-        "title": "Unified Work Item page",
-        "description": "One page for a Work Item and the session that started it. Where it stands and what waits on you first, the flight on a dark ground, then a log of everything that happened with clock times and the spend tape, where every Run opens in place to what the agent did and its pod logs. A Work Item started in Unfold also carries its session there: its questions and permission requests, Pause, Resume and Cancel, its evidence (activity, gateway calls, changes, checks and hand-off) and budget. A session link opens its Work Item; the pull request is the one review. The intent bar steers, asks or adds context and says who reads it before you send. Acceptance proof is not reported by Ploeg yet, so conditions say so. It cannot be on together with Live Work Item view, which it replaces, or Clear Work Item page: turning one on turns the others off.",
-        "client": true,
-        "labs": true,
-        "excludes": ["work.live-view", "work.clear-page"]
+        "labs": true
       }
     },
     "now.clear-page": {
@@ -105,58 +62,7 @@
         "created": "2026-12-26",
         "expires": "2027-03-26",
         "title": "Clear Now page",
-        "description": "Now built again around one question: what waits for you. One sentence says how many things wait, the same number as the Now badge. Under it one list with each thing once, the first five open: what it needs from you in one sentence, one button, and the rest behind the arrow of the row. Work that stopped on one shared cause is one row. Then what agents have in hand, without anything you have to do. Tasks that could start next and work that finished lately stay folded until you open them. No spend on this page. It cannot be on together with the loop on Now or the Fleet board: turning one on turns the others off.",
-        "client": true,
-        "labs": true,
-        "excludes": ["now.loop", "now.fleet"]
-      }
-    },
-    "now.fleet": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-18",
-        "expires": "2027-03-01",
-        "title": "Fleet board on Now",
-        "description": "Adds a Desk and Fleet switch to Now. Fleet shows every Team you can read at once: a headline over the whole fleet, totals, an airspace where each Team is a lane and each Work Item a plane from the gate through in the air, holding and on approach to landed, with the Team's last Runs as a contrail, and departures and arrivals boards of running, queued and finished Runs. Built from the same Now and 24-hour summary reads as the desk; nothing is estimated. It cannot be on together with the Clear Now page.",
-        "client": true,
-        "labs": true,
-        "excludes": ["now.clear-page"]
-      }
-    },
-    "now.loop": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-10-18",
-        "expires": "2027-03-01",
-        "title": "The loop on Now",
-        "description": "Lays Now out in the order you work it. One line says how many things need you (the same number as the Now badge), split into to decide, stuck and could not start, with what runs and what was spent today. It turns amber only when that got worse since your last visit. Then Decide (pull requests and proposals only you can accept), Unstick (what Ploeg stopped on, each with its last failed Run and Try again in place, then the tasks it refused) and Up next (the next five open tasks of the boards Ploeg runs, ones labelled ready first, epics left out, with a board switch and the review room left). A lane with nothing in it folds to one line. Pressing h on a task opens the hand-off sheet: what the task says about its readiness, each Team with its Roles, queue and last 7 days (a team/<name> label picks the suggested Team), what handing it over does, and one button. A hand-off made there shows under Just handed over with Take back until a worker starts it. In flight and Recently ended (one row per Work Item, none for work already in a lane) stay beside the lanes. With the Fleet board on too, the Now switch reads Loop and Fleet. It cannot be on together with the Clear Now page.",
-        "client": true,
-        "labs": true,
-        "excludes": ["now.clear-page"]
-      }
-    },
-    "teams.builder": {
-      "state": "ENABLED",
-      "variants": { "on": true, "off": false },
-      "defaultVariant": "off",
-      "targeting": { "$ref": "labs-choice" },
-      "metadata": {
-        "kind": "release",
-        "owner": "Ryan Grippeling",
-        "created": "2026-11-01",
-        "expires": "2027-02-01",
-        "title": "Team builder",
-        "description": "Adds Teams to the sidebar: build an agent (harness, model, skills, permissions, budget per Run) and see where it can work and what it costs before anything runs; put agents into the positions of a Team with a charter, a weekly budget and the repositories it may enter, where every save is a new version with its own record per repository (merged, cost per merged pull request, review rounds, reverts, review minutes); and rehearse what the assignment gate answers on a tracker card. A demo: the roster lives in the browser, nothing starts a Run and no amount is a charge.",
+        "description": "Now built again around one question: what waits for you. One sentence says how many things wait, the same number as the Now badge. Under it one list with each thing once, the first five open: what it needs from you in one sentence, one button, and the rest behind the arrow of the row. Work that stopped on one shared cause is one row. Then what agents have in hand, without anything you have to do. Tasks that could start next and work that finished lately stay folded until you open them. No spend on this page.",
         "client": true,
         "labs": true
       }

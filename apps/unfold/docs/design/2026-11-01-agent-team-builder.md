@@ -9,7 +9,7 @@ verified_by: "Written with the Team builder behind the teams.builder Labs flag o
 
 # Build agents and Teams in Unfold, and let the record pick
 
-This is a design record for a proposed change. The Team builder behind the `teams.builder` Labs flag is a clickable demo of it; nothing in it reads or writes Ploeg, and every number follows the shape of real Runs without being one.
+This is a design record for a proposed change. A clickable demo of it stood behind the `teams.builder` Labs flag until 2026-12-26 ([ADR 0090](../adrs/0090-an-unfinished-part-leaves-unfold-with-its-code.md)); it never read or wrote Ploeg.
 
 ## The problem
 

@@ -201,7 +201,7 @@ test('the registry rejects a release flag without a removal date and a key that 
   assert.throws(() => checkRegistry({ flags: { 'work.x': { state: 'ENABLED', variants: { on: true }, defaultVariant: 'on', metadata: meta({ expires: undefined }) } } }), /expires is required for a release flag/);
   assert.throws(() => checkRegistry({ flags: { Work: { state: 'ENABLED', variants: { on: true }, defaultVariant: 'on', metadata: meta() } } }), /area.feature-name/);
   const shipped = loadRegistry();
-  assert.equal(shipped.flags['work.live-view'].defaultVariant, 'off', 'the live view ships off');
+  assert.equal(shipped.flags['work.clear-page'].defaultVariant, 'off', 'the clear page ships off');
 });
 
 test('the watched flag file applies valid changes and keeps the last good rules when a change is invalid', async t => {
@@ -236,8 +236,4 @@ test('mutually exclusive Labs flags name each other, and the registry refuses a 
   assert.throws(() => checkRegistry({ flags: { 'work.a': flag({ excludes: ['work.a'] }) } }), /not another registered flag/);
   assert.throws(() => checkRegistry({ flags: { 'work.a': flag({ excludes: ['work.b'] }), 'work.b': flag({ labs: false, excludes: ['work.a'] }) } }), /both must be Labs flags/);
   assert.throws(() => checkRegistry({ flags: { 'work.a': flag({ excludes: 'work.b' }) } }), /must list flag keys/);
-  const shipped = loadRegistry();
-  const pages = ['work.live-view', 'work.unified', 'work.clear-page'];
-  for (const page of pages) assert.deepEqual([...(shipped.flags[page].metadata.excludes ?? [])].sort(), pages.filter(other => other !== page).sort(), `${page} replaces the other Work Item pages`);
-  assert.deepEqual([...(shipped.flags['now.clear-page'].metadata.excludes ?? [])].sort(), ['now.fleet', 'now.loop'], 'the clear Now page replaces the loop and the Fleet board');
 });

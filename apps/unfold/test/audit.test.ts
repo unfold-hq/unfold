@@ -30,7 +30,7 @@ const facts: Array<[string, AuditFact, keyof typeof ocsfClasses, number]> = [
   ['Tenant membership added', { kind: 'membership', action: 'add', user: ada, tenant: 'acme', role: 'developer' }, 'group_management', 3],
   ['Client membership removed', { kind: 'membership', action: 'remove', user: ada, tenant: 'acme', client: 'shop' }, 'group_management', 4],
   ['Tenant role changed', { kind: 'membership', action: 'role', user: ada, tenant: 'acme', role: 'admin', previous: 'viewer' }, 'group_management', 12],
-  ['flag override', { kind: 'entity', action: 'update', entity: { type: 'Feature flag', uid: 'work.live-view', data: { change: 'override_set', variant: 'on', reason: 'Try it' } }, outcome: 'success' }, 'entity_management', 3],
+  ['flag override', { kind: 'entity', action: 'update', entity: { type: 'Feature flag', uid: 'work.clear-page', data: { change: 'override_set', variant: 'on', reason: 'Try it' } }, outcome: 'success' }, 'entity_management', 3],
   ['Client Sign-off withdrawn', { kind: 'entity', action: 'deactivate', entity: { type: 'Client Sign-off', uid: '42' }, outcome: 'success' }, 'entity_management', 11],
   ['candidate download', { kind: 'download', activity: 'export', resource: { type: 'Candidate export', uid: 's-1', name: 'Candidate bundle of session s-1' }, outcome: 'success' }, 'web_resources_activity', 7],
   ['Action', { kind: 'api', service: 'unfold-api', operation: 'POST /api/ploeg/work-items/:id/approve', method: 'POST', status: 200, outcome: 'success', target: { kind: 'work-item', id: '42' }, inputs: { reason: 'ok' } }, 'api_activity', 1],
@@ -296,7 +296,7 @@ test('the request tap classifies each security-relevant route and leaves the res
   assert.equal(kind(tap('DELETE', `/api/agent-host/tokens/${'b'.repeat(64)}`, 200)), 'credential:revoke:success');
   assert.equal(kind(tap('PUT', '/api/links/gitlab', 200)), 'credential:issue:success');
   assert.equal(kind(tap('DELETE', '/api/links/clickup', 200)), 'credential:revoke:success');
-  assert.equal(kind(tap('PUT', '/api/admin/flags/work.live-view/rollout', 200)), 'entity:update:success');
+  assert.equal(kind(tap('PUT', '/api/admin/flags/work.clear-page/rollout', 200)), 'entity:update:success');
   assert.equal(kind(tap('DELETE', '/api/admin/flag-segments/beta-testers', 200)), 'entity:delete:success');
   assert.equal(kind(tap('GET', '/api/sessions/s-1/candidate/download?format=bundle', 200)), 'download:success');
   assert.equal(kind(tap('GET', '/api/ploeg/deliveries?format=csv', 200)), 'download:success');

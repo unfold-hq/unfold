@@ -183,22 +183,3 @@ export function takeControlDialogMarkup(detail, offer) {
   return `<form data-form="work-take-control" data-id="${escape(detail.item.id)}"${offer.shiftId ? ` data-shift="${escape(offer.shiftId)}"` : ''}${offer.actFor ? ` data-act-for="${escape(offer.actFor)}"` : ''} class="work-take-control-dialog" novalidate><header class="dialog-header"><h2 id="confirm-title">${escape(offer.actFor ? `Take control for ${offer.actFor}?` : 'Take control?')}</h2>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body"><p>${escape(`Ploeg asks ${runs} to stop at its next safe point, within about 20 seconds plus the tool call it may be finishing. The worker commits what the agent left uncommitted as one marked work in progress commit and pushes it to ${branch}, without forcing. If a pull request is open, that push updates it and may start its CI.`)}</p><p>${escape('The Work Item then waits for you. What the Run did not spend goes back to the attempt, and Hand back resumes the Round from your latest commit.')}</p></div><footer class="dialog-footer">${button({ label: 'Keep it running', action: 'close-dialog' })}${button({ label: 'Take control', icon: 'pause-circle', variant: 'primary', type: 'submit' })}</footer></form>`;
 }
 
-/**
- * The moments a take-over moved control on the two tracks, from Ploeg's record: `take-control` when the person asked
- * the Run to stop, and `hand-back` when they gave it back. `sessionId` is the person's first session that started on
- * the branch while they held it, so the mark sits on that session's lane too.
- * @returns {{ kind: 'take-control'|'hand-back', at: number, sessionId: string, runId?: string, from: 'people'|'ploeg', to: 'people'|'ploeg', label: string }[]}
- */
-export function takeOverMarks(detail, sessions) {
-  const current = takeOverOf(detail);
-  const at = Date.parse(current?.requestedAt ?? '');
-  if (!current || !Number.isFinite(at)) return [];
-  const back = Date.parse(current.handedBackAt ?? '');
-  const session = (sessions ?? []).filter(entry => { const start = Date.parse(entry.startedAt ?? ''); return Number.isFinite(start) && start >= at && (!Number.isFinite(back) || start <= back) && (!entry.branch || !current.branch || entry.branch === current.branch); }).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))[0];
-  const who = session?.mine ? 'You' : current.by;
-  const run = (detail.runs ?? []).find(entry => String(entry.shiftId ?? '') === String(current.shiftId) && entry.round === current.round) ?? null;
-  const where = current.commit ? `; its work is ${short(current.commit)} on ${current.branch}` : current.state === 'yielding' ? '; waiting for the Run to stop at a safe point' : '';
-  const marks = [{ kind: 'take-control', at, sessionId: session ? String(session.id) : '', ...(run ? { runId: String(run.id) } : {}), from: 'ploeg', to: 'people', label: `${who} took control of the ${run?.role || 'agent'} Run${where}` }];
-  if (Number.isFinite(back)) marks.push({ kind: 'hand-back', at: back, sessionId: session ? String(session.id) : '', from: 'people', to: 'ploeg', label: `${who} handed it back to Ploeg on ${current.branch || 'the branch'}` });
-  return marks;
-}
