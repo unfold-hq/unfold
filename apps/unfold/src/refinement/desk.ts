@@ -13,15 +13,17 @@ import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet } from './types.ts';
 
-/** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. */
-export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string } };
+/** Who reaches and edits which Tenant's Refinements, and what a Client Project says that every question to the model starts with. `projectText` gives that text for work that goes on after a restart, when nobody asks. */
+export type RefinementReach = { reachedTenants(user: User): string[]; mayEdit(user: User, tenant: string): boolean; project(user: User, id: string): { tenant: string; name: string; text: string }; projectText(id: string): string };
 /** A model that reads material here, under the name people choose it by. */
 export type ReadingModel = Reader & Omit<RefinerSettings, 'name'> & { model: Pick<StructuredModel, 'ask' | 'model'> };
+type Run = { by: string; project: string; restarts?: number };
 export type RefinementDeskOptions = { store: RefinementStore; reach: RefinementReach; readers?: ReadingModel[]; secrets?: readonly string[]; now?: () => string };
 
 const nameLimit = 120;
 const briefLimit = 8000;
 const remarkLimit = 2000;
+const mostRestarts = 3;
 const invalid = (message: string): never => { throw new TaskError(400, 'refinement_invalid', message); };
 const conflict = (code: string, message: string): never => { throw new TaskError(409, code, message); };
 
@@ -65,6 +67,8 @@ function runOf(refinement: Refinement): RefinementRun {
 }
 
 /** A zip that brings mostly files already here is a newer version and replaces them. Of any other zip, a file whose path is taken goes in a folder of its own, so that two projects do not overwrite each other. */
+const trailLength = 6;
+const trailOf = ({ latest, trail = [] }: RefinementWork, next?: string) => next === undefined || !latest || latest === next ? trail : [...trail.filter(entry => entry !== latest && entry !== next), latest].slice(-trailLength);
 const keptOf = ({ kind, done }: RefinementWork) => kind === 'read' && done ? { kept: done } : {};
 
 function stoppedText(by: 'restart' | 'person', { kind, done, of }: RefinementWork): string {
@@ -101,7 +105,8 @@ function besideOthers(files: ReadyFile[], name: string, materials: Refinement['m
 /**
  * Refining a prototype: material goes in, a model reads it and asks what is missing, a person answers, the model writes
  * Epics and Stories, and a person changes, approves or leaves out each one. What a person decided is never overwritten
- * by the model without them asking. Model work runs on after the request; a restart stops it and never repeats it.
+ * by the model without them asking. Model work runs on after the request. After a restart `resume` goes on with what was
+ * being read or written, visibly and a limited number of times; what a person stopped stays stopped.
  */
 export class RefinementDesk {
   private readonly store: RefinementStore;
@@ -114,7 +119,22 @@ export class RefinementDesk {
 
   constructor({ store, reach, readers = [], secrets = [], now = () => new Date().toISOString() }: RefinementDeskOptions) {
     this.store = store; this.reach = reach; this.models = readers; this.secrets = secrets; this.now = now;
-    for (const left of store.working()) store.save({ ...left, work: null, failure: { kind: left.work!.kind, code: 'interrupted', message: stoppedText('restart', left.work!), at: this.now(), ...keptOf(left.work!) } });
+  }
+
+  /** Goes on with the reading and writing that a restart cut off. Work that was cut off too often, or that cannot go on, ends with a message instead. */
+  resume(): void {
+    for (const left of this.store.working()) {
+      const work = left.work!;
+      const restarts = (work.restarts ?? 0) + 1;
+      const idle = { ...left, work: null };
+      try {
+        if (restarts > mostRestarts || work.kind === 'revise') throw new Error('stays stopped');
+        const run: Run = { by: left.updatedBy, project: left.projectId ? this.reach.projectText(left.projectId) : '', restarts };
+        if (work.kind === 'read') this.reading(this.readerOf(idle), idle, run); else this.writing(this.readerOf(idle), idle, run, !left.stories.length);
+      } catch {
+        this.store.save({ ...idle, failure: { kind: work.kind, code: 'interrupted', message: stoppedText('restart', work), at: this.now(), ...keptOf(work) } });
+      }
+    }
   }
 
   /** Whether a model is set, so material can be read here. */
@@ -270,25 +290,26 @@ export class RefinementDesk {
     return this.saved({ ...refinement, materials: refinement.materials.filter(material => material.path !== path) }, user.name);
   }
 
-  private start(reader: ReadingModel, refinement: Refinement, by: string, work: Pick<RefinementWork, 'kind' | 'of' | 'step'> & { storyId?: string }, run: (refiner: Refiner, progress: Progress, signal: AbortSignal, current: Refinement) => Promise<void>): Refinement {
+  private start(reader: ReadingModel, refinement: Refinement, by: string, work: Pick<RefinementWork, 'kind' | 'of' | 'step'> & { storyId?: string }, run: (refiner: Refiner, progress: Progress, signal: AbortSignal, current: Refinement) => Promise<void>, restarts = 0): Refinement {
     const { id } = refinement;
-    const started = this.saved({ ...refinement, failure: null, reader: reader.name, model: reader.model.model, work: { startedAt: this.now(), done: 0, latest: '', storyId: '', ...work } }, by);
+    const started = this.saved({ ...refinement, failure: null, reader: reader.name, model: reader.model.model, work: { startedAt: this.now(), done: 0, latest: '', storyId: '', ...(restarts ? { restarts } : {}), ...work } }, by);
     const stop = new AbortController();
     const used = (use: ModelUse) => this.update(id, current => ({ ...current, use: { ...current.use, calls: current.use.calls + 1, inputTokens: current.use.inputTokens + use.inputTokens, outputTokens: current.use.outputTokens + use.outputTokens } }));
     let told = 0;
     const progress: Progress = state => {
       if (Object.keys(state).length === 1 && state.latest && Date.now() - told < 700) return;
       told = Date.now();
-      this.update(id, current => current.work ? { ...current, work: { ...current.work, ...state } } : current);
+      this.update(id, current => current.work ? { ...current, work: { ...current.work, ...state, trail: trailOf(current.work, state.latest) } } : current);
     };
     const refiner = new Refiner(reader.model, reader, used, { get: key => this.store.piece(id, key), keep: (key, answer) => { if (this.store.get(id)) this.store.keepPiece(id, key, answer); } });
     const done = run(refiner, progress, stop.signal, started).then(() => null, error => error).then(error => {
       this.running.delete(id);
       const stopped = stop.signal.aborted;
       if (error && !stopped && !(error instanceof ModelError)) console.error(JSON.stringify({ level: 'error', event: 'refinement.failed', refinement: id, message: String(error?.message ?? error).slice(0, 300) }));
+      const cutOff = stopped && this.closing;
       this.update(id, current => ({
-        ...current, work: null, use: { ...current.use, seconds: (current.use.seconds ?? 0) + Math.max(0, Math.round((Date.parse(this.now()) - Date.parse(started.work!.startedAt)) / 1000)) },
-        failure: stopped ? { kind: work.kind, code: this.closing ? 'interrupted' : 'stopped', message: stoppedText(this.closing ? 'restart' : 'person', current.work ?? started.work!), at: this.now(), ...keptOf(current.work ?? started.work!) } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', at: this.now(), ...keptOf(current.work ?? started.work!) } : null,
+        ...current, work: cutOff ? current.work : null, use: { ...current.use, seconds: (current.use.seconds ?? 0) + Math.max(0, Math.round((Date.parse(this.now()) - Date.parse(started.work!.startedAt)) / 1000)) },
+        failure: cutOff ? null : stopped ? { kind: work.kind, code: 'stopped', message: stoppedText('person', current.work ?? started.work!), at: this.now(), ...keptOf(current.work ?? started.work!) } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', at: this.now(), ...keptOf(current.work ?? started.work!) } : null,
       }));
     }).catch(error => console.error(JSON.stringify({ level: 'error', event: 'refinement.unsaved', refinement: id, message: String(error?.message ?? error).slice(0, 300) })));
     this.running.set(id, { stop, done });
@@ -306,7 +327,7 @@ export class RefinementDesk {
     return this.found(user, id);
   }
 
-  /** Stops all model work when Unfold goes down, and says so on each Refinement at the next start. */
+  /** Stops all model work when Unfold goes down, and leaves it marked as working for `resume` at the next start. */
   close(): void { this.closing = true; for (const { stop } of this.running.values()) stop.abort(); }
 
   private projectText(user: User, refinement: Refinement): string {
@@ -332,15 +353,19 @@ export class RefinementDesk {
     const reader = input.reader === undefined ? this.readerOf(refinement) : this.chosen(line(input.reader, 'Model', nameLimit));
     if (!refinement.materials.length) conflict('refinement_empty', 'Drop the prototype in first.');
     if (refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before everything is read again.');
-    const project = this.projectText(user, refinement);
+    return this.reading(reader, refinement, { by: user.name, project: this.projectText(user, refinement) });
+  }
+
+  private reading(reader: ReadingModel, refinement: Refinement, { by, project, restarts }: Run): Refinement {
+    const { id } = refinement;
     const answered = refinement.questions.filter(question => question.state === 'answered');
     const brief = [refinement.brief, answered.length ? `Answered by the team before; do not ask these again.\n${questionsText(answered)}` : ''].filter(Boolean).join('\n\n');
-    return this.start(reader, refinement, user.name, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
+    return this.start(reader, refinement, by, { kind: 'read', of: 1, step: 'context' }, async (refiner, progress, signal, current) => {
       const { facts, essence, questions, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
       const kept = answered.map((question, index) => ({ ...question, id: `q-${questions.length + index + 1}`, evidence: question.evidence }));
       this.update(id, now => ({ ...now, stage: 'questions', facts, essence, questions: [...questions, ...kept], unread, epics: [], stories: [], readAt: current.updatedAt }));
       this.store.dropPieces(id);
-    });
+    }, restarts);
   }
 
   /** Records what a person says to a question, or on what it is settled. Stories that rest on it are marked when the answer the work goes by changes. */
@@ -355,10 +380,11 @@ export class RefinementDesk {
     return this.saved({ ...refinement, questions: refinement.questions.map(entry => entry.id === questionId ? next : entry), stories: other ? refinement.stories.map(story => story.assumes.includes(questionId) && story.written ? { ...story, outdated: true } : story) : refinement.stories }, user.name);
   }
 
-  /** Settles every open question on the proposed answer. */
-  assumeRest(user: User, id: string): Refinement {
+  /** Settles every open question on the proposed answer, or only the ones of the `weight` given. */
+  assumeRest(user: User, id: string, input: Record<string, unknown> = {}): Refinement {
     const refinement = this.editable(user, id);
-    return this.saved({ ...refinement, questions: refinement.questions.map(question => settledQuestion(question) ? question : { ...question, state: 'assumed', answeredBy: user.name }) }, user.name);
+    const weight = input.weight === undefined ? '' : oneOf(input.weight, ['high', 'normal'] as const, 'Weight');
+    return this.saved({ ...refinement, questions: refinement.questions.map(question => settledQuestion(question) || (weight && question.weight !== weight) ? question : { ...question, state: 'assumed', answeredBy: user.name }) }, user.name);
   }
 
   /** Puts something the model set aside back into the first version, or aside again. */
@@ -375,12 +401,16 @@ export class RefinementDesk {
     if (!refinement.essence) conflict('refinement_unread', 'Have the material read first.');
     if (input.again === true && refinement.stories.some(story => story.state === 'approved')) conflict('refinement_approved', 'Some Stories are approved already. Take their approval off before the work is divided again.');
     const fresh = input.again === true || !refinement.stories.length;
+    if (!fresh && refinement.joined && refinement.stories.every(story => story.written || story.state === 'left_out')) conflict('refinement_written', 'Every Story is written.');
+    return this.writing(this.readerOf(refinement), refinement, { by: user.name, project: this.projectText(user, refinement) }, fresh);
+  }
+
+  private writing(reader: ReadingModel, refinement: Refinement, { by, project, restarts }: Run, fresh: boolean): Refinement {
+    const { id } = refinement;
     const unwritten = () => this.store.get(id)!.stories.filter(story => !story.written && story.state !== 'left_out');
-    if (!fresh && !unwritten().length && refinement.joined) conflict('refinement_written', 'Every Story is written.');
-    const project = this.projectText(user, refinement);
     const epicsToWrite = () => new Set(unwritten().map(story => story.epicId)).size;
     const step = fresh ? 'divide' : epicsToWrite() ? 'write' : 'join';
-    return this.start(this.readerOf(refinement), { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false } : {}) }, user.name, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
+    return this.start(reader, { ...refinement, stage: 'stories', ...(fresh ? { epics: [], stories: [], joined: false } : {}) }, by, { kind: 'write', of: Math.max(1, fresh ? 1 : epicsToWrite()), step }, async (refiner, progress, signal, current) => {
       const files = this.store.files(current);
       if (fresh) {
         const { epics, stories, files: plan } = await refiner.divide(current, files, project, progress, signal);
@@ -405,7 +435,7 @@ export class RefinementDesk {
       const unfilled = await refiner.join(this.store.get(id)!, progress, signal);
       this.update(id, now => ({ ...now, joined: true, stories: withUnfilled(now.stories, unfilled) }));
       await writeAll();
-    });
+    }, restarts);
   }
 
   private storyOf(refinement: Refinement, storyId: string): Story { return refinement.stories.find(story => story.id === storyId) ?? (() => { throw new TaskError(404, 'refinement_story_not_found', 'This Story is gone.'); })(); }

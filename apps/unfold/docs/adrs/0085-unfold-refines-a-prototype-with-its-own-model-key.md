@@ -18,7 +18,7 @@ Reading a prototype is a job for a model. How does Unfold do it, when Ploeg exec
 * A person has to be able to check every claim, and to change every sentence.
 * No repository exists yet, so there is nothing for a Run to work in.
 * No sum of money may come from a model.
-* A restart never repeats paid work by itself.
+* A restart never repeats paid work silently.
 * It has to work with a model an agency hosts, which can be small, slow and without support for documents.
 
 ## Considered Options
@@ -37,7 +37,7 @@ Chosen option: **Unfold calls a model itself**, as it does for the [tripwire](..
 4. **A question carries a proposal.** Nobody has to think of an answer to go on. What only the client can say stays open, and the Stories that lean on it say so.
 5. **A person approves a version.** A change makes a new version that nobody has approved yet. A different answer marks the Stories that lean on it, and does not rewrite them.
 6. **No money in a prompt.** The model names a kind and a size next to the other Stories, never hours, a rate or a budget. The amount is [computed](../operations/estimates.md) from the agency's finished work.
-7. **A restart stops.** Work that was running when Unfold stopped ends with a message and a button, and is never asked again by itself. What the model found in each part is kept until the reading is finished, so going on pays only for the rest.
+7. **A restart does not end the work.** Reading and writing that a restart cut off go on by themselves at the next start, and the page says so while it happens. What the model found in each part is kept until the reading is finished, and every written Epic is kept, so only the questions that were under way are asked again. After three restarts in one piece of work it ends with a message and a button, so a crash that the work itself causes cannot repeat for ever. Changing Stories, and anything a person stopped, waits for a person.
 8. **A PDF the model refuses becomes text.** Many models an agency hosts take no PDF. Unfold then reads the selectable text itself with [`unpdf`](https://github.com/unjs/unpdf), pinned as a runtime dependency under the policy of [ADR 0036](0036-the-agent-host-speaks-websocket-through-ws.md). It is MIT-licensed, has no dependencies and carries a build of Mozilla's PDF.js. A parser of our own would fail on the fonts real documents use, and a program such as `pdftotext` is not in the image. Only `src/refinement/pdf-worker.ts` imports it, in a thread without the environment, with 256 MiB and 30 seconds, because clients send the files. A scan has no text and is listed as unread.
 9. **What a small model repeats is put together.** Questions that say almost the same, with almost the same proposal, become one. At most four are heavy, because every heavy question keeps Stories outside the expected amount. A point the model lists as hidden work and as set aside stays set aside, where a person can put it back.
 10. **Nothing goes missing in the division.** Every screen, every hidden point and everything a person put back belongs in a Story. The model gets the points that are in none once more, and the page lists what still has no place. A Story about something that was set aside is left out in sight, outside the amount, until a person brings it back. The match is on words, so it can be wrong either way.

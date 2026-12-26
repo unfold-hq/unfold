@@ -57,7 +57,7 @@ The choice stands once the material is read. **Read it with … too** has anothe
 
 The page now shows what the prototype is for, its screens, what the screens do not show, and what was set aside because nobody asked for it. Put back what does belong in the first version.
 
-Each question has a proposal. Take it, choose another answer, or keep the question for the client. **Go by our proposal for the rest** takes every one that is left. An important question that waits for the client keeps the Stories that lean on it outside the expected amount.
+Each question has a proposal. Take it, choose another answer, or keep the question for the client. A question that changes little stands on one line with its proposal, and **Agree with the smaller ones** settles all of those at once, so the questions that move the amount of work stay open for you. An important question that waits for the client keeps the Stories that lean on it outside the expected amount.
 
 ## Work through the Stories
 
@@ -78,4 +78,6 @@ When you change an answer later, the Stories that lean on it are marked. **Bring
 - **Start work** on an approved Story opens the start of a Work Item with its text.
 - Download the Stories as Markdown or CSV for a tracker.
 
-When Unfold restarts while a model is reading, the page says so and waits for you: nothing is asked again by itself. **Go on reading** asks only about the parts it had not read, as long as you change nothing about the material, the language or what the model should know. The same goes for a reading you stopped or one that failed.
+When Unfold restarts while a model is reading or writing, it goes on by itself and the page says so. It asks only about the parts it had not finished. After three restarts during the same work it stops and waits for you.
+
+A reading you stopped, or one that failed, waits for you. **Go on reading** asks only about the parts the model had not read, as long as you change nothing about the material, the language or what the model should know.

@@ -1,4 +1,4 @@
 ---
-type: fixed
+type: improved
 ---
-Refine goes on where it was when a reading is cut off, and says when a restart of Unfold was the reason.
+When Unfold restarts while a model reads a prototype or writes its stories, it goes on by itself with the part that was left.
