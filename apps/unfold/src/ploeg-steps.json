@@ -29,6 +29,13 @@
       "release": "0.2.0-rc.131"
     },
     {
+      "id": "connect-gitlab-project",
+      "stage": 2,
+      "record": "Ploeg ADR-0203",
+      "read": null,
+      "release": "0.2.0-rc.248"
+    },
+    {
       "id": "register-repositories",
       "stage": 3,
       "record": "Ploeg ADR-0193",

@@ -283,6 +283,7 @@ const firstReleases: Record<StepId, string> = {
   'connect-github': '0.2.0-rc.112',
   'connect-gitlab': '0.2.0-rc.131',
   'connect-gitlab-service-account': '0.2.0-rc.131',
+  'connect-gitlab-project': '0.2.0-rc.248',
   'register-repositories': '0.2.0-rc.115',
   'connect-clickup': '0.2.0-rc.112',
   'read-scopes': '0.2.0-rc.111',

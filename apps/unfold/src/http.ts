@@ -1032,13 +1032,18 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
         const gitlabApproval = path.match(/^\/api\/onboarding\/gitlab\/approvals\/([A-Za-z0-9_-]{16,64})$/);
         if (gitlabApproval) {
           if (method === 'GET') return json(res, 200, sanitize(await gitlab.approval(user, gitlabApproval[1])));
-          if (method === 'DELETE') { await gitlab.cancelApproval(user, gitlabApproval[1]); return json(res, 200, { ok: true }); }
+          if (method === 'DELETE') return json(res, 200, { ok: true, ...await gitlab.cancelApproval(user, gitlabApproval[1]) });
           fault(405, 'method', 'Read an approval with GET, or cancel it with DELETE.');
         }
         const gitlabEverything = path.match(/^\/api\/onboarding\/gitlab\/approvals\/([A-Za-z0-9_-]{16,64})\/connections$/);
         if (gitlabEverything) {
           if (method === 'POST') return json(res, 201, sanitize(await gitlab.connectEverything(user, gitlabEverything[1])));
           fault(405, 'method', 'Connect everything an approval reaches with POST.');
+        }
+        const gitlabRepository = path.match(/^\/api\/onboarding\/gitlab\/approvals\/([A-Za-z0-9_-]{16,64})\/repositories$/);
+        if (gitlabRepository) {
+          if (method === 'POST') return json(res, 201, sanitize(await gitlab.connectRepository(user, gitlabRepository[1], await body(req))));
+          fault(405, 'method', 'Give one repository an account of its own with POST.');
         }
         const gitlabConnection = path.match(/^\/api\/onboarding\/gitlab\/connections\/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})$/);
         if (gitlabConnection) {

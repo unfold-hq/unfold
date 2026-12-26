@@ -236,7 +236,6 @@ An accepted record states why a rule exists. A proposed record is an open questi
 | Ploeg | [0205](../../apps/ploeg/docs/adrs/0205-only-an-assignment-of-ploegs-own-tracker-account-hands-work-over.md) | Only an assignment of Ploeg's own tracker account hands work over | 2026-11-20 | — |
 | Ploeg | [0206](../../apps/ploeg/docs/adrs/0206-a-run-commits-as-its-forge-credentials-own-account-and-names-the-person-it-acts-for-in-trailers.md) | A Run commits as its forge credential's own account and names the person it acts for in trailers | 2026-11-20 | — |
 | Ploeg | [0207](../../apps/ploeg/docs/adrs/0207-a-tracker-connections-own-account-always-hands-work-over.md) | A tracker connection's own account always hands work over | 2026-11-20 | — |
-| Ploeg | [0210](../../apps/ploeg/docs/adrs/0210-scope-is-frozen-until-an-outside-design-partner-runs-real-tickets.md) | Scope is frozen until an outside design partner runs real tickets on Ploeg | 2026-11-27 | — |
 | Unfold | [0001](../../apps/unfold/docs/adrs/0001-the-human-workbench-beside-ploeg.md) | The human workbench beside Ploeg | 2026-09-09 | — |
 | Unfold | [0002](../../apps/unfold/docs/adrs/0002-native-node-and-single-writer-storage.md) | Native Node and one durable writer | 2026-09-09 | — |
 | Unfold | [0003](../../apps/unfold/docs/adrs/0003-runtime-workspace-and-credential-seams.md) | Keep harness, workspace and credential seams distinct | 2026-09-09 | — |

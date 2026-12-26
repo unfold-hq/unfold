@@ -1965,15 +1965,22 @@ form.settings-rows {
   text-align: start;
 }
 
-button.scope-row {
+button.scope-row,
+label.scope-row {
   cursor: pointer;
 }
 
-button.scope-row:hover {
+label.scope-row > input {
+  margin: 0;
+}
+
+button.scope-row:hover,
+label.scope-row:hover {
   background: var(--bg-hover);
 }
 
-button.scope-row:focus-visible {
+button.scope-row:focus-visible,
+label.scope-row:has(:focus-visible) {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: calc(var(--focus-ring-width) * -1);
 }

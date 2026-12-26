@@ -13,7 +13,7 @@ import type { AppConfig, InsightEvent, User } from './types.ts';
 
 /** One onboarding step a later slice builds, with the Ploeg read route that tells whether Ploeg serves it and the release that adds it. */
 export type PloegStep = { id: StepId; stage: number; record: string; read: string | null; release: string | null };
-export type StepId = 'connect-github' | 'connect-gitlab' | 'connect-gitlab-service-account' | 'register-repositories' | 'connect-clickup' | 'read-scopes' | 'prepare-repository' | 'bind-lists' | 'connect-claude';
+export type StepId = 'connect-github' | 'connect-gitlab' | 'connect-gitlab-service-account' | 'connect-gitlab-project' | 'register-repositories' | 'connect-clickup' | 'read-scopes' | 'prepare-repository' | 'bind-lists' | 'connect-claude';
 /**
  * `src/ploeg-steps.json`: the forge and tracker the onboarding connects first (decision D4), the steps of the onboarding
  * checklist that need a Ploeg route, the first release that ships Ploeg ADR-0192, below which an installation on another
@@ -618,6 +618,7 @@ export function unavailableText(step: PloegStep, pinned: string): string {
     'connect-github': 'connect GitHub from the screen',
     'connect-gitlab': 'connect GitLab from the screen',
     'connect-gitlab-service-account': 'create a GitLab service account from a temporary Owner token',
+    'connect-gitlab-project': 'give one GitLab repository an account of its own',
     'register-repositories': 'register repositories at runtime',
     'connect-clickup': 'connect ClickUp from the screen',
     'read-scopes': 'list a tracker connection’s Lists for Unfold',

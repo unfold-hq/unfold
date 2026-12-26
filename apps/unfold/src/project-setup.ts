@@ -14,8 +14,8 @@ import { TaskError } from './task-providers/shared.ts';
 import { defaultTenant, repositoryKey } from './tenancy.ts';
 import type { Repository, User } from './types.ts';
 
-/** An account a project can take repositories or Lists from: its id and the name it goes by. */
-export type SetupAccount = { id: string; account: string };
+/** An account a project can take repositories or Lists from: its id, the name it goes by, and the repository it was made for when it reaches only that one. */
+export type SetupAccount = { id: string; account: string; repository?: string };
 /** A forge or tracker the New project page offers, with the page that connects it, the accounts that work now and those that need a repair next to them. `you` is there only for someone who may add their own repositories of it. */
 export type SetupTool = { kind: string; name: string; href: string | null; state: ToolState; accounts: SetupAccount[]; lost: string[]; you?: OwnStanding };
 /** A repository Ploeg already knows: `ready` when agents can work in it, the projects that name it, and whether the reader may send the work of a List to it. */

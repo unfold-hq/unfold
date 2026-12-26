@@ -2,19 +2,21 @@ const approvalPage = 'https://gitlab.com/oauth/device?user_code=STANDIN1';
 const refusal = (code, message) => [409, { error: { code, message } }];
 
 /** A stand-in for Unfold's GitHub or GitLab onboarding routes that keeps what a person connected and records every write. */
-async function standIn(page, kind, approval = false) {
+async function standIn(page, kind, approval = false, perRepository = false) {
   const held = { approval, looks: 0, connected: false, broken: false, repositories: [], refuseOnce: true, usedOnce: true };
   const sent = [];
   const account = kind === 'gitlab' ? 'unfold-acme' : 'acme';
   const own = kind === 'gitlab'
     ? { gitlabUrl: 'https://gitlab.com', tokenPage: 'https://gitlab.com/-/user_settings/personal_access_tokens', serviceAccountDocs: 'https://docs.gitlab.com', methods: ['gitlab_service_account', 'token'].map(method => ({ method, served: true, refused: null })) }
     : { callbackUrl: 'https://unfold.example/callback', apps: held.connected ? [{ id: 'app-1', slug: 'unfold-acme', owner: 'acme' }] : [] };
-  const view = () => ({ demo: false, manage: true, served: { connect: true, register: true }, secondForge: null, refused: null, ...own, approval: held.approval, repositories: held.repositories, connections: [...held.broken ? [{ id: 'c0', kind, instance: kind, method: 'gitlab_service_account', source: 'runtime', state: 'invalid', invalidReason: 'credential_refused', account: 'unfold-old', app: null, canMint: null }] : [], ...held.connected ? [{ id: 'c1', kind, instance: kind, method: 'gitlab_service_account', source: 'runtime', state: 'active', invalidReason: null, account, app: 'app-1', canMint: true }] : []], accounts: [] });
+  const view = () => ({ demo: false, manage: true, served: { connect: true, register: true }, secondForge: null, refused: null, ...own, approval: held.approval, perRepository, repositories: held.repositories, connections: [...held.broken ? [{ id: 'c0', kind, instance: kind, method: 'gitlab_service_account', source: 'runtime', state: 'invalid', invalidReason: 'credential_refused', account: 'unfold-old', app: null, canMint: null }] : [], ...held.connected ? [{ id: 'c1', kind, instance: kind, method: 'gitlab_service_account', source: 'runtime', state: 'active', invalidReason: null, account, app: 'app-1', canMint: true }] : []], accounts: [] });
   const answer = (method, path, body) => {
     if (method === 'GET' && path === '') return [200, view()];
     if (method === 'POST' && path === '/approvals') return [201, { id: 'stand-in-approval', url: approvalPage, code: 'STANDIN1', expiresAt: new Date(Date.now() + 300_000).toISOString() }];
-    if (method === 'GET' && path === '/approvals/stand-in-approval') return [200, held.looks++ ? { state: 'approved', login: 'ada', groups: ['acme', 'acme/web', 'garden'].map(name => ({ path: name, name })) } : { state: 'waiting' }];
+    if (method === 'GET' && path === '/approvals/stand-in-approval') return [200, held.looks++ ? { state: 'approved', login: 'ada', groups: ['acme', 'acme/web', 'garden'].map(name => ({ path: name, name })), repositories: ['acme/api', 'acme/shop', 'garden/site'].map(path => ({ path, own: false, shared: path === 'acme/shop' })) } : { state: 'waiting' }];
     if (method === 'POST' && path === '/approvals/stand-in-approval/connections') { held.connected = true; return [201, { login: 'ada', connected: ['acme'], refused: [{ group: 'garden', code: 'probe_failed', message: 'GitLab did not let Unfold make an account there.' }], warnings: [] }]; }
+    if (method === 'POST' && path === '/approvals/stand-in-approval/repositories') { if (body.repository.startsWith('garden')) return refusal('gitlab_flow_refused', 'GitLab did not let Unfold make an account for this repository.'); held.connected = true; return [201, { repository: body.repository, connection: 'c1', account, moved: false }]; }
+    if (method === 'DELETE' && path === '/approvals/stand-in-approval') return [200, { ok: true, withdrawn: true }];
     if (method === 'POST' && path === '/connections') {
       if (held.refuseOnce) { held.refuseOnce = false; return refusal('group_not_found', 'GitLab has no such group, or the token cannot see it.'); }
       held.connected = true;
@@ -38,7 +40,7 @@ async function standIn(page, kind, approval = false) {
   return { sent, held, remove: () => page.unroute(pattern) };
 }
 
-/** Connect GitLab from nothing to its repositories and back, and return from GitHub, against stand-ins for their routes: every group with one approval, a refused token beside its field, a project as the way on, a repository its Lists still use kept with the reason, a repository removed, a broken connection repaired beside a new one, and disconnecting, at desktop and 390px. */
+/** Connect GitLab from nothing to its repositories and back, and return from GitHub, against stand-ins for their routes: every group with one approval, chosen repositories with one approval, a refused token beside its field, a project as the way on, a repository its Lists still use kept with the reason, a repository removed, a broken connection repaired beside a new one, and disconnecting, at desktop and 390px. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const viewport = page.viewportSize();
@@ -69,6 +71,20 @@ export async function run({ app, page, assert, screenshot }) {
       await fits('A group GitLab refused');
       await screenshot(`connect-gitlab-refused-group-${width}`);
       await approving.remove();
+
+      const choosing = await standIn(page, 'gitlab', true, true);
+      await page.goto(`${origin}/#now`);
+      await page.goto(`${origin}/#settings/connections/gitlab`);
+      await page.getByText('then choose the repositories agents may work in').waitFor();
+      await press('Continue to GitLab');
+      await page.getByLabel('garden/site').check();
+      assert.ok(await page.getByLabel('acme/shop').isChecked(), 'a repository agents already work in is not chosen');
+      await fits('Choosing repositories');
+      await screenshot(`connect-gitlab-choose-${width}`);
+      await press('Connect 2 repositories');
+      await page.getByText('Unfold is not connected to garden/site', { exact: true }).waitFor();
+      assert.deepEqual(choosing.sent.map(([method, path, body]) => [method, path, body?.repository]), [['POST', '/approvals', undefined], ...['acme/shop', 'garden/site'].map(repository => ['POST', '/approvals/stand-in-approval/repositories', repository]), ['DELETE', '/approvals/stand-in-approval', undefined]]);
+      await choosing.remove();
       await page.context().unroute('https://gitlab.com/**');
 
       const gitlab = await standIn(page, 'gitlab');
@@ -109,7 +125,7 @@ export async function run({ app, page, assert, screenshot }) {
       await heading('other/shop').waitFor({ state: 'detached' });
       await press('Disconnect');
       await confirm('Disconnect');
-      await page.getByText(/The account unfold-acme is still in your GitLab group/).waitFor();
+      await page.getByText(/The account unfold-acme is still in GitLab/).waitFor();
       await heading('Give Unfold access to GitLab').waitFor();
       assert.deepEqual(gitlab.sent.map(([method, path]) => `${method} ${path}`), ['POST /connections', 'POST /connections', 'DELETE /targets/acme-shop', 'DELETE /targets/second-shop', 'DELETE /targets/acme-shop', 'DELETE /connections/c1']);
 

@@ -7153,12 +7153,12 @@ paths:
       x-unfold-role: viewer
       responses:
         '200':
-          description: '`{demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
+          description: '`{demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, perRepository, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories}`'
           content:
             application/json:
               schema:
                 type: object
-                required: [demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
+                required: [demo, manage, offered, gitlabUrl, instance, tokenPage, serviceAccountDocs, approval, perRepository, served, methods, secondForge, refused, addressRefused, connections, accounts, repositories]
                 properties:
                   demo: { type: boolean }
                   manage: { type: boolean }
@@ -7168,13 +7168,14 @@ paths:
                   tokenPage: { type: string }
                   serviceAccountDocs: { type: string }
                   approval: { type: boolean, description: 'Whether an Owner can approve Unfold at this GitLab instead of making a token: this installation knows an application there.' }
+                  perRepository: { type: boolean, description: 'Whether Ploeg can give one repository a GitLab account of its own.' }
                   served: { type: object, required: [connect, register], properties: { connect: { type: [boolean, 'null'] }, register: { type: [boolean, 'null'] } } }
                   methods: { type: array, items: { type: object, required: [method, served, text, waitsFor, refused], properties: { method: { type: string, enum: [gitlab_service_account, token] }, served: { type: [boolean, 'null'] }, text: { type: [string, 'null'] }, waitsFor: { type: [object, 'null'], properties: { record: { type: string }, release: { type: [string, 'null'] } } }, refused: { type: [object, 'null'], properties: { code: { type: string }, instance: { type: string }, at: { type: string } } } } } }
                   secondForge: { type: [object, 'null'], properties: { forges: { type: array, items: { type: string } }, unread: { type: boolean }, waitsFor: { type: object, properties: { record: { type: string }, release: { type: [string, 'null'] } } } } }
                   refused: { type: [object, 'null'], properties: { code: { type: string }, message: { type: string }, install: { type: [string, 'null'] } } }
                   addressRefused: { type: [string, 'null'], description: 'Why Unfold can add no repository from this GitLab, by its address alone: no HTTPS, a port of its own, an IP address or a private name. Connecting is then refused with `forge_address_refused`.' }
                   connections: { type: array, items: { type: object, required: [id, kind, instance, method, source, state, invalidReason, account, app, canMint], properties: { id: { type: string }, kind: { type: string }, instance: { type: string }, method: { type: string }, source: { type: string, enum: [runtime, static] }, state: { type: string }, invalidReason: { type: [string, 'null'] }, account: { type: [string, 'null'] }, app: { type: [string, 'null'], description: 'The GitHub App the connection was installed from.' }, canMint: { type: [boolean, 'null'], description: 'Whether Ploeg can mint a Run''s credential through the connection; null when Ploeg does not say.' } } } }
-                  accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, group: { type: string, description: 'The GitLab group a service account was made in.' }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
+                  accounts: { type: array, items: { type: object, required: [id, connection, account, state, createdAt, createdBy], properties: { id: { type: string }, connection: { type: string }, account: { type: [string, 'null'] }, group: { type: string, description: 'The GitLab group a service account was made in.' }, repository: { type: string, description: 'The one repository a service account was made for.' }, state: { type: string }, createdAt: { type: string }, createdBy: { type: string } } } }
                   repositories: { type: array, description: 'The repositories of this forge people added from the screen, oldest first, by their path on the forge.', items: { type: object, required: [id, repository, connection], properties: { id: { type: string }, repository: { type: string }, connection: { type: string } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -7219,11 +7220,11 @@ paths:
       tags: [Ploeg]
       operationId: readGitlabApproval
       summary: 'Where an approval for GitLab stands'
-      description: 'Asks GitLab no more often than it allows. `waiting` until someone approved, `over` when nobody did in time (`expired`) or someone declined (`denied`), and `approved` with the account that approved and the groups it can connect: those it owns under a top-level group it owns, because GitLab makes a service account only there. Unfold keeps the token in memory, for `POST /api/onboarding/gitlab/connections`, and withdraws it at GitLab once GitLab is connected, on DELETE, or after a quarter of an hour.'
+      description: 'Asks GitLab no more often than it allows. `waiting` until someone approved, `over` when nobody did in time (`expired`) or someone declined (`denied`), and `approved` with the account that approved the groups it can connect (those it owns under a top-level group it owns, because GitLab makes a group service account only there) and the repositories it maintains. Unfold keeps the token in memory, for `POST /api/onboarding/gitlab/connections`, and withdraws it at GitLab once GitLab is connected, on DELETE, or after a quarter of an hour.'
       x-unfold-role: admin
       responses:
         '200':
-          description: '`{state, reason, login, groups}`; never a token.'
+          description: '`{state, reason, login, groups, repositories}`; never a token.'
           content:
             application/json:
               schema:
@@ -7234,6 +7235,7 @@ paths:
                   reason: { type: string, enum: [expired, denied], description: 'With `over`.' }
                   login: { type: string, description: 'With `approved`: the GitLab account that approved.' }
                   groups: { type: array, description: 'With `approved`.', items: { type: object, required: [path, name], properties: { path: { type: string }, name: { type: string } } } }
+                  repositories: { type: array, description: 'With `approved`: the repositories it is Maintainer of.', items: { type: object, required: [path, own, shared], properties: { path: { type: string }, own: { type: boolean, description: 'Whether it has a GitLab account of its own that works.' }, shared: { type: boolean, description: 'Whether agents work there now through a connection that reaches more.' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -7242,21 +7244,65 @@ paths:
       tags: [Ploeg]
       operationId: cancelGitlabApproval
       summary: 'Stop waiting for an approval'
-      description: 'Forgets the approval, and withdraws it at GitLab when it was given but not used.'
+      description: 'Forgets the approval, and withdraws it at GitLab when it was given. The page ends an approval this way after it connected repositories.'
       x-unfold-role: admin
       security:
         - { sessionCookie: [], unfoldRequest: [] }
         - { editorBearer: [], unfoldRequest: [] }
       responses:
         '200':
-          description: '`{ok}`'
+          description: '`{ok, withdrawn}`; `withdrawn` is false when GitLab did not confirm it, and the person must then remove Unfold from their authorized applications there.'
           content:
             application/json:
-              schema: { type: object, properties: { ok: { type: boolean } } }
+              schema: { type: object, properties: { ok: { type: boolean }, withdrawn: { type: boolean } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/onboarding/gitlab/approvals/{approval}/repositories:
+    parameters:
+      - { name: approval, in: path, required: true, example: 3q2-7wEjRWeJq83vEjRWeJq8, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,64}$' } }
+    post:
+      tags: [Ploeg]
+      operationId: connectGitlabRepository
+      summary: 'Give one repository a GitLab account of its own'
+      description: 'Ploeg makes a GitLab service account that belongs to this repository alone, makes it Maintainer there and keeps only its token (Ploeg ADR-0203). A repository whose own account works is left alone, and a broken one is repaired under its own connection id. When agents reach the repository through a wider connection, Ploeg moves it to the new one and keeps its key. The approval stays usable for the next repository until `DELETE /api/onboarding/gitlab/approvals/{approval}`. 409 `approval_over` when nobody approved yet, or the approval ran out or was withdrawn; 409 `gitlab_flow_refused` when GitLab refuses the account: the person is no Maintainer, or GitLab is older than 18.11; 503 `ploeg_step_unavailable` while the pinned Ploeg does not serve it.'
+      x-unfold-role: admin
+      security:
+        - { sessionCookie: [], unfoldRequest: [] }
+        - { editorBearer: [], unfoldRequest: [] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repository]
+              properties:
+                repository: { type: string, maxLength: 512, description: 'Its path in GitLab, such as `acme/shop`.' }
+      responses:
+        '201':
+          description: '`{repository, connection, account, moved}`; never a token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repository, connection, account, moved]
+                properties:
+                  repository: { type: string }
+                  connection: { type: string, description: 'The Ploeg connection of this repository.' }
+                  account: { type: [string, 'null'], description: 'The GitLab account agents work as there.' }
+                  moved: { type: boolean, description: 'Whether agents worked there through another connection until now.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/onboarding/gitlab/approvals/{approval}/connections:
     parameters:
       - { name: approval, in: path, required: true, example: 3q2-7wEjRWeJq83vEjRWeJq8, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,64}$' } }
@@ -12678,7 +12724,7 @@ components:
         name: { type: string }
         href: { type: [string, 'null'], description: 'The page that connects it, or null when this person or this installation cannot.' }
         state: { type: string, enum: [works, waiting, broken, unknown, absent] }
-        accounts: { type: array, description: 'The accounts that work now; empty for whoever may add nothing from them.', items: { type: object, required: [id, account], properties: { id: { type: string }, account: { type: string } } } }
+        accounts: { type: array, description: 'The accounts that work now; empty for whoever may add nothing from them.', items: { type: object, required: [id, account], properties: { id: { type: string }, account: { type: string }, repository: { type: string, description: 'The one repository the account was made for, when it reaches no other.' } } } }
         lost: { type: array, items: { type: string }, description: 'The accounts that need a repair next to those that work.' }
         you: { $ref: '#/components/schemas/OwnStanding' }
     OwnStanding:
