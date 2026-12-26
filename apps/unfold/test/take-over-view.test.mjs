@@ -39,6 +39,17 @@ test('running: Take control is offered to the person it acts for, with the Shift
   assert.equal(takeControlOffer({ ...running(), runs: [] }, me), null);
 });
 
+test('running: the person who started the Work Item in Unfold takes it over as themselves, administrator or not', () => {
+  const mine = running({ events: [{ id: '1', at: at(199), actor: 'operator:unfold:ryan', action: 'operator.work_item.admitted', workItemId: '184', team: 'delivery', detail: {} }] });
+  assert.equal(actsFor(mine), 'ryan');
+  for (const role of ['operator', 'admin']) {
+    const offer = takeControlOffer(mine, { id: 'ryan', role });
+    assert.deepEqual([offer.enabled, offer.reason, offer.actFor], [true, '', null], role);
+  }
+  assert.doesNotMatch(takeOverMarkup(mine, { viewer: { id: 'ryan', role: 'admin' } }), /Take control for/);
+  assert.equal(actsFor(running({ events: [{ id: '1', at: at(199), actor: 'team:delivery', action: 'operator.work_item.admitted', detail: {} }] })), null, 'an actor that is no person leaves the decision to Ploeg');
+});
+
 test('refused: disabled with the reason Ploeg would give for the harness, for another person\'s Work Item, and in the demo', () => {
   const claude = running({ runs: [{ ...running().runs[0], harness: 'claude-code' }] });
   const offer = takeControlOffer(claude, me);
@@ -48,7 +59,7 @@ test('refused: disabled with the reason Ploeg would give for the harness, for an
   assert.match(html, /data-state="refused"/);
   assert.match(html, /disabled/);
   assert.match(html, /Claude Code Runs cannot stop between steps yet/);
-  const theirs = running({ events: [{ id: '1', at: at(199), actor: 'sam', action: 'operator.work_item.admitted', workItemId: '184', team: 'delivery', detail: {} }] });
+  const theirs = running({ events: [{ id: '1', at: at(199), actor: 'operator:unfold:sam', action: 'operator.work_item.admitted', workItemId: '184', team: 'delivery', detail: {} }] });
   assert.equal(actsFor(theirs), 'sam');
   assert.match(takeControlOffer(theirs, me).reason, /acts for sam\. Only they, or an administrator/);
   const admin = takeControlOffer(theirs, { id: 'boss', role: 'admin' });
