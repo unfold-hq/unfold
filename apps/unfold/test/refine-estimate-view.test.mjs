@@ -188,3 +188,22 @@ test('a story written again shows what changed and is approved beside the amount
   assert.match(page, /data-action="refine-decide"[^>]*data-id="st-1"/);
   assert.match(estimatePage(changedModel('approve_again', { state: 'proposed', acceptance: ['One'], lastApproved: null })), /split off from a story you approved/);
 });
+
+test('a budget is proven on the same finished projects, and without them in ten comparable ones', () => {
+  const budget = { amountCents: 250_000, holds: 0.7 };
+  assert.match(estimatePage(model({ budget: { ...budget, past: { within: 5, of: 7 } } })), /With [^<]*2.500 it would have been enough on 5 of them, with [^<]*500 less room for what turns out differently\./);
+  assert.match(estimatePage(model({ budget: { ...budget, past: { within: 6, of: 7 } } })), /enough on 6 of them too, with/);
+  assert.match(estimatePage(model({ budget: { ...budget, amountCents: 350_000, past: { within: 7, of: 7 } } })), /enough on all 7 of them\./);
+  assert.match(estimatePage(model({ budget: { ...budget, past: { within: 0, of: 7 } } })), /enough on none of them/);
+  assert.match(estimatePage(model({ budget: { ...budget, past: null } })), /about 7 in 10 comparable projects/);
+});
+
+test('a budget that is too small shows what to leave for later, by part where a whole part can wait', () => {
+  const budget = fit => ({ amountCents: 200_000, holds: 0.2, past: null, fit: { fits: true, storyIds: ['st-1'], amountCents: 190_000, weeks: 5, ...fit } });
+  const page = estimatePage(model({ readiness: { say: 'above_budget', openShare: 0, unprovenShare: 0, findOut: [] }, budget: budget({}) }));
+  assert.match(page, /To stay within [^<]*2.000, leave this for later:<\/p><ul class="refine-gaps"><li><span lang="en">Billing</);
+  assert.match(page, /Then [^<]*1.900, 5 weeks/);
+  assert.match(page, /data-action="estimate-fit"/);
+  assert.match(estimatePage(model({ budget: budget({ fits: false }) })), /Even the smallest version that works costs [^<]*1.900\. It leaves/);
+  assert.match(estimatePage(model({ budget: budget({ fits: false, storyIds: [] }) })), /Nothing can be left for later/);
+});
