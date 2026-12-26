@@ -23,14 +23,20 @@ export const asideOf = (essence, story, epic) => asideNamed(essence, story.title
 export const asideExactly = (essence, title) => essence?.setAside.find(entry => !entry.keep && alike(entry.what, title) >= 0.6);
 
 const screenWord = /^(?:(?:the|a|het|de|een|das|der|die|la|le|el|un|une)\s+)?(?:screen|page|scherm|pagina|bildschirm|seite|écran|pantalla|página)\s+/i;
+const namesScreen = (aside, name) => screenWord.test(aside) && ` ${wordsOf(aside.replace(screenWord, '')).join(' ')} `.startsWith(` ${wordsOf(name).join(' ')} `);
 /** Whether what was set aside is this very screen, also when it says more about it. A part of a screen is not. */
-export const isScreen = (aside, name) => alike(aside.replace(/\([^)]*\)/g, ' '), name) >= 0.5 || (screenWord.test(aside) && ` ${wordsOf(aside.replace(screenWord, '')).join(' ')} `.startsWith(` ${wordsOf(name).join(' ')} `));
+export const isScreen = (aside, name) => alike(aside.replace(/\([^)]*\)/g, ' '), name) >= 0.5 || namesScreen(aside, name);
+
+/** Whether something set aside takes this whole screen along. The screen the model named decides; without one its words do, as in what was read before models named it. */
+export const takesScreen = (aside, name) => aside.screen === undefined ? isScreen(aside.what, name) : [aside.screen, aside.what].some(said => wordsOf(said).join(' ') === wordsOf(name).join(' ')) || (aside.screen === '' ? namesScreen(aside.what, name) : alike(aside.screen, name) >= 0.6);
 
 /** Everything in the essence a Story has to deliver: the screens and the hidden work that are not set aside, and what a person put back. */
 export function pointsToDeliver(essence) {
   if (!essence) return [];
-  const all = [...essence.screens.map(({ id, name }) => ({ id, what: name })), ...essence.hidden.map(({ id, what }) => ({ id, what }))];
-  return [...all.filter(entry => !essence.setAside.some(aside => !aside.keep && isScreen(aside.what, entry.what))), ...essence.setAside.filter(entry => entry.keep).map(({ id, what }) => ({ id, what }))];
+  const aside = essence.setAside.filter(entry => !entry.keep);
+  const screens = essence.screens.filter(({ name }) => !aside.some(entry => takesScreen(entry, name))).map(({ id, name }) => ({ id, what: name }));
+  const hidden = essence.hidden.filter(({ what }) => !aside.some(entry => isScreen(entry.what, what))).map(({ id, what }) => ({ id, what }));
+  return [...screens, ...hidden, ...essence.setAside.filter(entry => entry.keep).map(({ id, what }) => ({ id, what }))];
 }
 
 /** The things without which the product is worth nothing, by an id a Story can name.

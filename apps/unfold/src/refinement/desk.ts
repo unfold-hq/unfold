@@ -8,7 +8,7 @@ import { likelyOrigin, materialLimits, unpackMaterial, type ReadyFile } from './
 import { languageOf } from './language.ts';
 import { ModelError, type ModelUse, type StructuredModel } from './model.ts';
 import { questionsText, refinementLanguages } from './prompts.ts';
-import { blankStory, Refiner, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
+import { blankStory, Refiner, sameQuestion, together, type Progress, type RefinerSettings, type StoryBody, type Unfilled, type WorkedWish } from './refiner.ts';
 import { sheetOf } from './sheet.ts';
 import type { RefinementStore } from './store.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Board, type Epic, type Material, type MaterialOrigin, type Question, type Reader, type Refinement, type RefinementRun, type RefinementSummary, type RefinementWork, type Story, type StorySheet, type Wish } from './types.ts';
@@ -122,6 +122,20 @@ function numbered(refinement: Refinement, wish: Wish, { stories, epic, ...said }
   for (const { id } of stories) { const own = nextId('st', taken); taken.push({ id: own }); ids.set(id, own); }
   const own = (id: string) => ids.get(id) ?? id;
   return { ...wish, ...said, epic: stories.length ? place : null, stories: withoutCircles(stories.map(({ id, body }) => ({ ...blankStory(own(id), place.id), ...body, dependsOn: body.dependsOn.map(own), written: true, changedBy: wish.by }))) };
+}
+
+/** Adds the questions Stories cannot do without. The same question of two Stories is asked once, and each goes by its proposal. */
+function withQuestions(refinement: Refinement, asked: ReadonlyMap<string, Omit<Question, 'id'>>): Refinement {
+  const questions = [...refinement.questions];
+  const places = new Map<string, Question>();
+  for (const [storyId, question] of asked) {
+    const known = questions.find(other => sameQuestion(other, question));
+    const place = known ?? { id: nextId('q', questions), ...question };
+    if (!known) questions.push(place);
+    places.set(storyId, place);
+  }
+  const stories = refinement.stories.map((story): Story => { const question = places.get(story.id); return question ? { ...story, assumes: [...new Set([...story.assumes, question.id])], outdated: story.outdated || question.state === 'answered', clarity: story.clarity === 'unclear' ? 'partly' : story.clarity } : story; });
+  return { ...refinement, questions, stories };
 }
 
 const withCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? story : { ...story, acceptance: [...story.acceptance, check], version: story.version + 1 };
@@ -474,8 +488,8 @@ export class RefinementDesk {
         if (!unwritten().length) return;
         let done = 0;
         progress({ step: 'write', done, of: epicsToWrite(), latest: '' });
-        const failed = await refiner.write(this.store.get(id)!, files, project, this.store.plan(id), (_epic, bodies) => {
-          this.update(id, now => ({ ...now, stories: withoutCircles(now.stories.map(story => { const body = bodies.get(story.id); return body && !story.written ? { ...story, ...body, written: true } : story; })) }));
+        const failed = await refiner.write(this.store.get(id)!, files, project, this.store.plan(id), (_epic, bodies, asked) => {
+          this.update(id, now => withQuestions({ ...now, stories: withoutCircles(now.stories.map(story => { const body = bodies.get(story.id); return body && !story.written ? { ...story, ...body, written: true } : story; })) }, asked));
           progress({ done: done += 1 });
         }, progress, signal);
         if (failed.length) throw failed.find(error => error instanceof ModelError) ?? failed[0];

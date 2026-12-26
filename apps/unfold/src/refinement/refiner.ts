@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { alike, asideExactly, asideOf, corePoints, gaps, isScreen, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
+import { alike, asideExactly, asideOf, corePoints, gaps, takesScreen, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
 import { foreignTo, proseIn, spotsIn, type Spot } from './letters.ts';
 import { pagePaths } from './pages.ts';
 import { pdfText } from './pdf.ts';
@@ -205,19 +205,27 @@ function insteadOf(said: string, stays: ReadonlySet<string>): { instead?: string
   return said && [...telling(said)].some(word => stays.has(word)) ? { instead: said } : {};
 }
 
+type Proven = { what: string; evidence: Evidence[] };
+const sentence = ({ path, quote }: Evidence) => `${path} ${quote.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`;
+/** Whether two entries rest on the same words in the material and are about the same thing. One sentence can also say two different things. */
+const sameWords = (one: Proven, other: Proven) => {
+  const about = telling(one.what);
+  return one.evidence.some(place => place.quote && other.evidence.some(also => sentence(also) === sentence(place))) && [...telling(other.what)].some(word => about.has(word));
+};
+
 function essenceOf(value: Json, sources: Sources): Essence {
   const stays = telling([...entries(value.screens, 80).flatMap(entry => [words(entry.name), words(entry.does)]), ...entries(value.hidden, 60).map(entry => words(entry.what)), ...texts(value.core, 20)].join(' '));
-  const setAside = entries(value.setAside, 60).map(entry => ({ what: words(entry.what), why: words(entry.why), ...insteadOf(words(entry.instead, 200), stays), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what);
+  const setAside = entries(value.setAside, 60).map(entry => ({ what: words(entry.what), ...(typeof entry.screen === 'string' ? { screen: words(entry.screen, 160) } : {}), why: words(entry.why), ...insteadOf(words(entry.instead, 200), stays), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what);
   return {
     purpose: words(value.purpose, 1500), core: texts(value.core, 10),
     people: entries(value.people, 20).map(person => ({ name: words(person.name, 100), needs: words(person.needs) })).filter(person => person.name),
     screens: entries(value.screens, 120).map(screen => ({ name: words(screen.name, 160), does: words(screen.does), evidence: sources.checked(screen.evidence) })).filter(screen => screen.name).map((screen, index) => ({ id: `s-${index + 1}`, ...screen })),
-    hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what && !setAside.some(aside => alike(aside.what, entry.what) >= 0.6)).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
+    hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what && !setAside.some(aside => alike(aside.what, entry.what) >= 0.6 || sameWords(aside, entry))).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
     setAside: setAside.map((entry, index) => ({ id: `x-${index + 1}`, ...entry })),
   };
 }
 
-const sameQuestion = (one: Omit<Question, 'id'>, other: Omit<Question, 'id'>) => alike(one.ask, other.ask) >= 0.7 && alike(one.proposal, other.proposal) >= 0.5;
+export const sameQuestion = (one: Omit<Question, 'id'>, other: Omit<Question, 'id'>) => alike(one.ask, other.ask) >= 0.7 && alike(one.proposal, other.proposal) >= 0.5;
 
 function questionsOf(value: Json, sources: Sources): Question[] {
   const asked = entries(value.questions, 20).map(entry => ({ ask: words(entry.ask), why: words(entry.why), proposal: words(entry.proposal), options: texts(entry.options, 5, 300).filter(option => bare(option) !== bare(words(entry.proposal))), weight: among(entry.weight, ['high', 'normal'] as const, 'normal'), evidence: sources.checked(entry.evidence), state: 'open' as const, answer: '', answeredBy: '' }))
@@ -259,6 +267,16 @@ function pointsNamed(value: unknown, essence: Essence): string[] {
   return [...new Set(texts(value, 40, 300).flatMap(named => (points.find(({ id }) => named === id || named.startsWith(`${id} `)) ?? points.find(({ what }) => alike(what, named) >= 0.6))?.id ?? []))];
 }
 
+/** The set aside point of a Story that names nothing but what was set aside. */
+function onlyAside(value: unknown, essence: Essence) {
+  const dropped = essence.setAside.filter(entry => !entry.keep);
+  const found = texts(value, 40, 300).map(named => {
+    const name = essence.screens.find(({ id }) => named === id || named.startsWith(`${id} `))?.name ?? named;
+    return dropped.find(entry => name === entry.id || name.startsWith(`${entry.id} `) || takesScreen(entry, name) || alike(entry.what, name) >= 0.6);
+  });
+  return found.every(Boolean) ? found[0] : undefined;
+}
+
 const nextEpic = (epics: Epic[]) => `e-${Math.max(0, ...epics.map(({ id }) => Number(id.slice(2)) || 0)) + 1}`;
 
 /** A Story nobody wrote out yet. */
@@ -277,6 +295,14 @@ export function storyBody(entry: Json, id: string, to: Known, sources: Sources):
   };
 }
 
+/** The question a Story cannot do without, when the model had one with an answer to go by. */
+function unsettledOf(value: unknown, evidence: Evidence[]): Omit<Question, 'id'> | undefined {
+  const entry = value && typeof value === 'object' ? value as Json : {};
+  const [ask, proposal] = [words(entry.ask), words(entry.proposal)];
+  if (!ask || !proposal) return undefined;
+  return { ask, why: words(entry.why), proposal, options: texts(entry.options, 3, 300).filter(option => bare(option) !== bare(proposal)), weight: 'high', evidence, state: 'open', answer: '', answeredBy: '' };
+}
+
 /** The division a model proposed, with the ids Unfold gives and the files each Story is written from. */
 function outlineOf(value: Json, essence: Essence, questions: Question[]): { epics: Epic[]; stories: Story[]; toRead: Map<string, string[]> } {
   const toRead = new Map<string, string[]>();
@@ -293,7 +319,7 @@ function outlineOf(value: Json, essence: Essence, questions: Question[]): { epic
       toRead.set(id, texts(story.files, 8, 300));
       const title = words(story.title, 200);
       const covers = pointsNamed(story.covers, essence);
-      const aside = covers.length ? asideExactly(essence, title) : asideOf(essence, { title }, epic);
+      const aside = covers.length ? asideExactly(essence, title) : asideOf(essence, { title }, epic) ?? onlyAside(story.covers, essence);
       const heldBy = aside || covers.some(cover => core.has(cover)) ? undefined : questions.find(question => question.id === verbatim(story.leftOutBy, 20))?.id;
       stories.push({ ...blankStory(id, epic.id), title, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), covers, state: aside || heldBy ? 'left_out' : 'proposed', ...(heldBy ? { heldBy } : {}) });
     }
@@ -559,11 +585,11 @@ export class Refiner {
       const quote = verbatim(entry.quote, 300);
       const evidence = [{ path, quote: sources.has(path, quote) ? quote : '' }];
       const list = entry.is === 'aside' ? essence.setAside : essence.screens;
-      const same = entry.is === 'part' ? essence.screens.findIndex(({ id }) => id === entry.screen) : name ? list.findIndex(known => 'what' in known ? isScreen(known.what, name) : alike(known.name, name) >= 0.6) : -1;
+      const same = entry.is === 'part' ? essence.screens.findIndex(({ id }) => id === entry.screen) : name ? list.findIndex(known => 'what' in known ? takesScreen(known, name) : alike(known.name, name) >= 0.6) : -1;
       if (entry.is === 'none') nowhere.add(path);
       else if (same >= 0) list[same] = { ...list[same], evidence: [...list[same].evidence, ...evidence] } as typeof list[number];
       else if (!name || entry.is === 'part') continue;
-      else if (entry.is === 'aside') essence.setAside.push({ id: `x-${essence.setAside.length + 1}`, what: name, why: words(entry.why), evidence, keep: false });
+      else if (entry.is === 'aside') essence.setAside.push({ id: `x-${essence.setAside.length + 1}`, what: name, screen: name, why: words(entry.why), evidence, keep: false });
       else essence.screens.push({ id: `s-${essence.screens.length + 1}`, name, does: words(entry.does), evidence });
       open.delete(path);
     }
@@ -680,7 +706,7 @@ export class Refiner {
   }
 
   /** Writes the Stories of each Epic that are not written yet, several Epics at a time. `written` gets them as soon as an Epic is done; the errors of Epics that failed come back. */
-  async write(refinement: Refinement, files: SourceFile[], project: string, toRead: Map<string, string[]>, written: (epic: Epic, bodies: Map<string, StoryBody>) => void, progress: Progress, signal?: AbortSignal): Promise<unknown[]> {
+  async write(refinement: Refinement, files: SourceFile[], project: string, toRead: Map<string, string[]>, written: (epic: Epic, bodies: Map<string, StoryBody>, asked: Map<string, Omit<Question, 'id'>>) => void, progress: Progress, signal?: AbortSignal): Promise<unknown[]> {
     const sources = new Sources(files);
     const to = known(refinement);
     const essence = refinement.essence!;
@@ -705,7 +731,12 @@ export class Refiner {
         return body.title && body.want && body.acceptance.length ? [[story.id, { ...body, covers: story.covers, evidence: body.evidence.length ? body.evidence : story.covers.flatMap(cover => places.get(cover) ?? []).slice(0, 4) }] as const] : [];
       }));
       if (!bodies.size) throw new ModelError('bad_reply', `The model did not write out ${epic.title}. Try again.`);
-      written(epic, bodies);
+      const asked = new Map(entries(value.stories, 80).flatMap(entry => {
+        const id = verbatim(entry.id, 20);
+        const question = bodies.has(id) ? unsettledOf(entry.unsettled, bodies.get(id)!.evidence) : undefined;
+        return question ? [[id, question] as const] : [];
+      }));
+      written(epic, bodies, asked);
     });
     return results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
   }

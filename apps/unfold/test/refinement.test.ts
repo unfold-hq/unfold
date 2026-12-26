@@ -515,6 +515,49 @@ test('work that an open question leaves out of the first version stays out of th
   assert.equal((await rested(id)).stories[1].written, true);
 });
 
+test('the screen the model names decides what is set aside, and what rests on it goes along', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const quote = 'All visits of today', path = 'src/pages/Visits.tsx';
+  model.answers.essence = async asked => {
+    const essence = await plannerAnswers.essence(asked) as { screens: object[]; hidden: object[] };
+    return { ...essence, screens: [...essence.screens, { name: 'Weather', does: 'Shows rain', evidence: [] }, { name: 'Stock', does: 'Counts parts', evidence: [] }],
+      hidden: [...essence.hidden, { what: 'Forecast from a weather service', why: 'It is made up', evidence: [{ path, quote }] }, { what: 'Hosting', why: 'It has to run', evidence: [{ path, quote }] }],
+      setAside: [{ what: 'Rain and wind for the week, with a forecast', screen: 'Weather', why: 'Nobody asked', instead: '', evidence: [{ path, quote: quote.toUpperCase() }] }, { what: 'Stock colours', screen: '', why: 'Decoration', instead: '', evidence: [] }] };
+  };
+  model.answers.outline = async asked => { const { epics } = await plannerAnswers.outline(asked) as { epics: { stories: object[] }[] }; epics[0].stories.push({ title: 'Outlook for the planner', kind: 'dashboard', worth: 'must', covers: ['Weather'], files: [] }); return { epics }; };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const { essence, stories } = await rested(id);
+  const hidden = essence!.hidden.map(({ what }) => what);
+  assert.equal(hidden.includes('Forecast from a weather service'), false);
+  assert.equal(hidden.includes('Hosting'), true, 'one sentence can say two things');
+  const names = pointsToDeliver(essence!).map(({ what }: { what: string }) => what);
+  assert.deepEqual([names.includes('Weather'), names.includes('Stock')], [false, true], 'an empty name means that only a part goes');
+  assert.equal(stories.find(story => story.title === 'Outlook for the planner')!.state, 'left_out');
+});
+
+test('what nobody said becomes one question that both Stories go by', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.stories = async asked => {
+    const { stories } = await plannerAnswers.stories(asked) as { stories: object[] };
+    return { stories: stories.map(entry => ({ ...entry, clarity: 'unclear', assumes: [], unsettled: { ask: 'Who may change the hours afterwards?', why: 'It decides who sees the button', proposal: 'Only the office may change the hours', options: ['Only the office may change the hours', 'The technician too'] } })) };
+  };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+  await call('POST', `/${id}/read`);
+  const before = (await rested(id)).questions.length;
+  await call('POST', `/${id}/write`, {});
+  const { questions, stories } = await rested(id);
+  assert.equal(questions.length, before + 1);
+  const added = questions.at(-1)!;
+  assert.deepEqual([added.id, added.weight, added.state, added.options], [`q-${before + 1}`, 'high', 'open', ['The technician too']]);
+  assert.deepEqual(stories.map(story => [story.assumes, story.clarity, story.outdated]), stories.map(() => [[added.id], 'partly', false]));
+});
+
 test('Stories never wait on each other in a circle', () => {
   const waits = (stories: [string, string[]][]) => withoutCircles(stories.map(([id, dependsOn]) => ({ ...blankStory(id, 'e-1'), dependsOn }))).map(({ id, dependsOn }: Story) => [id, dependsOn]);
   assert.deepEqual(waits([['a', ['b', 'c']], ['b', ['a']], ['c', []]]), [['a', ['c']], ['b', ['a']], ['c', []]], 'a wait on a later Story stays when it closes no circle');
