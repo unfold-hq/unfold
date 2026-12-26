@@ -15,7 +15,8 @@ export function buildOrder(stories: Story[]): Story[] {
   return ordered;
 }
 
-const unsettled = (question: Question) => question.state === 'open' || question.state === 'for_client';
+/** Whether a question has no answer the work can go by yet. */
+export const unsettled = (question: Question): boolean => question.state === 'open' || question.state === 'for_client';
 
 /** The approved Stories of a Refinement as an estimate and an export read them. */
 export function sheetOf(refinement: Refinement): StorySheet {

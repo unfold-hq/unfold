@@ -12609,7 +12609,7 @@ components:
         estimate:
           type: object
           description: 'The amount with everything under it, for whoever may change the refinement.'
-          required: [refinementId, measuredAt, stories, build, surcharges, hours, amountCents, epics, core, open, assumed, excludes, attention]
+          required: [refinementId, measuredAt, stories, build, surcharges, hours, amountCents, narrows, epics, core, open, assumed, excludes, attention]
           properties:
             refinementId: { type: string }
             measuredAt: { type: string }
@@ -12618,12 +12618,13 @@ components:
             surcharges: { type: array, items: { type: object } }
             hours: { $ref: '#/components/schemas/EstimateRange' }
             amountCents: { $ref: '#/components/schemas/EstimateRange' }
+            narrows: { type: object, required: [questions, confirm], description: 'The open questions to answer first, each counted after the ones before it, and the Stories whose hours a developer had best confirm first, each with how many cents closer low and high come.', properties: { questions: { type: array, items: { type: object, required: [ask, storyIds, byCents], properties: { ask: { type: string }, storyIds: { type: array, items: { type: string } }, byCents: { type: integer } } } }, confirm: { type: [object, 'null'], required: [storyIds, byCents], properties: { storyIds: { type: array, items: { type: string } }, byCents: { type: integer } } } } }
             epics: { type: array, items: { type: object } }
             core: { type: [object, 'null'], description: 'The smallest version that works: the Stories the goal cannot do without and what they need. Null when that is everything.' }
             open: { type: array, items: { type: object } }
             assumed: { type: array, items: { type: object } }
             excludes: { type: array, items: { type: string } }
-            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [stories_waiting, every_story_open, hours_not_confirmed, hours_outdated, criteria_disagree, over_budget, needs_dropped_story] } } } }
+            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [stories_waiting, every_story_open, hours_not_confirmed, hours_outdated, criteria_disagree, over_budget, outside_system, needs_dropped_story] } } } }
     ProjectOutcome:
       type: object
       required: [project, links, problem]
