@@ -10,7 +10,7 @@ import { fieldError } from './dialogs.js';
 
 const whereKey = () => view.draft.ofUnfold ? 'unfold.startWork.unfold' : 'unfold.startWork';
 const pictureWidth = 960;
-const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: '', files: [], request: null, started: null, prepared: null });
+const emptyDraft = () => ({ brief: '', title: '', titled: false, project: null, team: '', target: '', agent: null, files: [], request: null, started: null, prepared: null });
 const view = { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: 0, sending: false };
 onForget(() => Object.assign(view, { draft: emptyDraft(), kept: [], prepared: new Map(), options: null, error: '', opened: view.opened + 1 }));
 
@@ -223,7 +223,7 @@ async function start(form) {
   const draft = view.draft;
   const where = chosenWhere(view.options, draft, remembered());
   const team = view.options?.teams.find(entry => entry.id === where.team);
-  const body = startBody(draft, where, chosenProject(view.options, draft), chosenAgent(team, draft));
+  const body = startBody(draft, where, chosenProject(view.options, draft), chosenAgent(team, draft, chosenProject(view.options, draft)));
   const invalid = [
     fieldError(form, 'start-work-brief', body.brief ? '' : 'Say what should be done.'),
     fieldError(form, 'start-work-title', body.title || !body.brief ? '' : 'Give the work a title.'),

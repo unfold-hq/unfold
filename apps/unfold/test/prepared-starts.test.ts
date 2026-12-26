@@ -20,7 +20,7 @@ const options: StartOptions = {
   demo: false, message: '',
   teams: [{ id: 'delivery', roles: ['implementer'], agents: { own: ['OpenHands'], choices: [{ key: 'claude-code', name: 'Claude Code', keeps: [] }] } }],
   targets: [{ key: 'order-service', repository: 'example/order-service', baseBranch: 'main' }, { key: 'shop', repository: 'example/shop', baseBranch: 'main' }],
-  projects: [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', targets: ['order-service'], budgetUsd: 3, files: [], revision: 'r1' }],
+  projects: [{ id: checkout, name: 'Checkout', gives: '', team: 'delivery', agent: '', targets: ['order-service'], budgetUsd: 3, files: [], revision: 'r1' }],
 };
 const code = (expected: string) => (error: unknown) => { assert.equal((error as TaskError).code, expected, String(error)); return true; };
 const minute = 60_000;

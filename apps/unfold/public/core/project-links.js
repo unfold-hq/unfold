@@ -1,3 +1,4 @@
+import { agentName } from './agents.js';
 import { escape } from './dom.js';
 import { waitNote } from './elapsed.js';
 import { badge, button, card, iconButton, skeleton } from './ui.js';
@@ -55,7 +56,7 @@ function taskLinks(project, { lists, manage, repositories, team }, mayEdit) {
 
 function teamLink(project, team) {
   const cap = team?.spendCap ? `<p class="meta">At most ${escape(capWording(team.spendCap))}</p>` : team?.spendCap === null ? '<p class="meta">No spending limit yet</p>' : '';
-  return `<h3 class="project-links-title">Team</h3><p class="project-link-name">${escape(project.team || 'Chosen at each start')}</p>${cap}`;
+  return `<h3 class="project-links-title">Team</h3><p class="project-link-name">${escape(project.team || 'Chosen at each start')}</p>${cap}${project.team && project.agent ? `<p class="meta">Work you start here is done by ${escape(agentName(project.agent))}</p>` : ''}`;
 }
 
 const unlinked = own => Boolean(own) && (own.state === 'unlinked' || own.state === 'relink');

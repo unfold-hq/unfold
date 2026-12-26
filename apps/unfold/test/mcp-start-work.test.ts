@@ -11,7 +11,7 @@ import type { StartOptions } from '../src/start-work.ts';
 type Json = Record<string, any>;
 const base = 'https://unfold.example.test';
 const cap = { usd: 20, period: 'day' as const, periodEnd: '2026-12-26T00:00:00Z', remainingUsd: 12.5 };
-const project = (fields: Partial<StartProject> = {}): StartProject => ({ id: 'cp-00000000000a', name: 'Checkout', gives: '## Project: Checkout\n\nAmounts are cents.', team: 'delivery', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'terms.md', bytes: 15 }], revision: 'r1', ...fields });
+const project = (fields: Partial<StartProject> = {}): StartProject => ({ id: 'cp-00000000000a', name: 'Checkout', gives: '## Project: Checkout\n\nAmounts are cents.', team: 'delivery', agent: '', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'terms.md', bytes: 15 }], revision: 'r1', ...fields });
 const offered = (fields: Partial<StartOptions> = {}): StartOptions => ({
   demo: false, message: '',
   teams: [{ id: 'delivery', roles: ['implementer'], spendCap: cap }, { id: 'research', roles: ['implementer'], spendCap: null }],
@@ -41,6 +41,8 @@ test('a start fills in what a project leaves no choice about, and names the choi
 test('a start names an agent the way people do, and leaves it to the Team when it is the Team\'s own', () => {
   const picked = (agent: string, options = choosing(), project = 'Checkout') => { const choice = startChoice(options, asks({ project, repository: 'order-service', agent })); return typeof choice === 'string' ? choice : choice.agent?.key ?? null; };
   assert.deepEqual(['claude code', 'claude-code', 'acp/opencode', 'openhands', ''].map(agent => picked(agent)), ['claude-code', 'claude-code', 'acp/opencode', null, null]);
+  const preset = choosing({ projects: [project({ agent: 'claude-code' })] });
+  assert.deepEqual([picked('', preset), picked('openhands', preset)], ['claude-code', null], 'a project names the agent unless the person does');
   assert.equal(picked('Codex'), "Team delivery does not offer the agent Codex. Name one of: Claude Code, OpenCode, or leave it out for the Team's own (OpenHands).");
   assert.equal(picked('Claude Code', offered()), "Team delivery leaves no choice of agent, so leave agent out to start with the Team's own.");
 });
