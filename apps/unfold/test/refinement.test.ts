@@ -801,6 +801,21 @@ test('what is set aside says what comes instead only when that rests on what sta
   assert.deepEqual(essence!.setAside.map(entry => entry.instead), ['The planner sees every visit in a list', undefined, undefined]);
 });
 
+test('a long text ends at a whole word, and a reading is dated when it is done', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  const before = plannerAnswers.essence;
+  const long = 'surcharge rules per contract, '.repeat(40);
+  model.answers.essence = asked => ({ ...before(asked) as object, hidden: [{ what: 'Surcharges per contract and the paper logbook '.repeat(8).trim(), why: long, evidence: [] }] });
+  const { body } = await call('POST', `/${id}/read`);
+  const { essence, readAt } = await rested(id);
+  assert.equal(essence!.hidden[0].what.length, 367);
+  assert.match(essence!.hidden[0].why, / (surcharge|rules|per|contract)…$/);
+  assert.ok(essence!.hidden[0].why.length <= 600);
+  assert.ok(readAt > body.refinement.work.startedAt);
+});
+
 test('a question asks for the room it needs, and for all of it when the answer was cut off', async () => {
   const rooms: number[] = [];
   const short: typeof fetch = async (_url, init) => {

@@ -35,7 +35,14 @@ type Json = Record<string, unknown>;
 /** What the model answered about the pieces of a reading that stopped, by a digest of each question, so going on asks only the rest. */
 export type PieceAnswers = { get(question: string): Json | undefined; keep(question: string, answer: Json): void };
 
-const words = (value: unknown, most = 600): string => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, most) : '';
+const verbatim = (value: unknown, most: number): string => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, most) : '';
+const words = (value: unknown, most = 600): string => {
+  const whole = verbatim(value, most + 1);
+  if (whole.length <= most) return whole;
+  const cut = whole.slice(0, most);
+  const end = cut.lastIndexOf(' ');
+  return `${(end > most / 2 ? cut.slice(0, end) : cut.slice(0, -1)).replace(/[\s,.;:]+$/, '')}…`;
+};
 const entries = (value: unknown, most: number): Json[] => Array.isArray(value) ? value.filter((entry): entry is Json => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)).slice(0, most) : [];
 const texts = (value: unknown, most: number, length = 600): string[] => Array.isArray(value) ? [...new Set(value.map(entry => words(entry, length)).filter(Boolean))].slice(0, most) : [];
 const among = <T extends string>(value: unknown, choices: readonly T[], otherwise: T): T => choices.includes(value as T) ? value as T : otherwise;
@@ -67,8 +74,8 @@ export class Sources {
 
   checked(value: unknown, most = 4): Evidence[] {
     const found = entries(value, 20).flatMap(entry => {
-      const file = this.find(words(entry.path, 300));
-      const quote = words(entry.quote, 300);
+      const file = this.find(verbatim(entry.path, 300));
+      const quote = verbatim(entry.quote, 300);
       return file ? [{ path: file.path, quote: quote && this.has(file.path, quote) ? quote : '' }] : [];
     });
     return found.filter((entry, index) => found.findIndex(other => other.path === entry.path && other.quote === entry.quote) === index && (entry.quote || !found.some(other => other.path === entry.path && other.quote))).slice(0, most);
@@ -164,12 +171,12 @@ function insteadOf(said: string, stays: ReadonlySet<string>): { instead?: string
 
 function essenceOf(value: Json, sources: Sources): Essence {
   const stays = telling([...entries(value.screens, 80).flatMap(entry => [words(entry.name), words(entry.does)]), ...entries(value.hidden, 60).map(entry => words(entry.what)), ...texts(value.core, 20)].join(' '));
-  const setAside = entries(value.setAside, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), ...insteadOf(words(entry.instead, 200), stays), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what);
+  const setAside = entries(value.setAside, 60).map(entry => ({ what: words(entry.what), why: words(entry.why), ...insteadOf(words(entry.instead, 200), stays), evidence: sources.checked(entry.evidence), keep: false })).filter(entry => entry.what);
   return {
     purpose: words(value.purpose, 1500), core: texts(value.core, 10),
     people: entries(value.people, 20).map(person => ({ name: words(person.name, 100), needs: words(person.needs) })).filter(person => person.name),
     screens: entries(value.screens, 120).map(screen => ({ name: words(screen.name, 160), does: words(screen.does), evidence: sources.checked(screen.evidence) })).filter(screen => screen.name).map((screen, index) => ({ id: `s-${index + 1}`, ...screen })),
-    hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what, 300), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what && !setAside.some(aside => alike(aside.what, entry.what) >= 0.6)).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
+    hidden: entries(value.hidden, 60).map(entry => ({ what: words(entry.what), why: words(entry.why), evidence: sources.checked(entry.evidence) })).filter(entry => entry.what && !setAside.some(aside => alike(aside.what, entry.what) >= 0.6)).map((entry, index) => ({ id: `h-${index + 1}`, ...entry })),
     setAside: setAside.map((entry, index) => ({ id: `x-${index + 1}`, ...entry })),
   };
 }
@@ -190,7 +197,7 @@ function questionsOf(value: Json, sources: Sources): Question[] {
 }
 
 const centsOf = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1_000_000_000 ? Math.round(value * 100) : null;
-const dayOf = (value: unknown) => { const day = words(value, 10); return /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) ? day : ''; };
+const dayOf = (value: unknown) => { const day = verbatim(value, 10); return /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) ? day : ''; };
 /** What the client said about time and money. Only what stands in the context with its words is kept. */
 function heardOf(value: Json, sources: Sources): Heard[] {
   return entries(value.heard, 12).flatMap(entry => {
@@ -319,7 +326,7 @@ export class Refiner {
       progress({ done: done += 1 });
       return found.flatMap(entry => {
         const says = words(entry.point);
-        const quote = words(entry.quote, 300);
+        const quote = verbatim(entry.quote, 300);
         const proven = sources.has(file.path, quote);
         return says && (proven || file.kind !== 'text') ? [{ says, kind: among<FactKind>(entry.kind, ['decided', 'wish', 'later', 'fact'], 'fact'), evidence: [{ path: file.path, quote: proven ? quote : '' }] }] : [];
       });
@@ -336,9 +343,9 @@ export class Refiner {
       const found = entries((await this.askOnce({ name: 'prototype', system: prototypePrompt(refinement.language), schema: prototypeSchema, signal, parts: [{ text: `${about}\n\nThe part: ${part.label}` }, { text: part.text }], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).found, 120);
       progress({ done: done += 1 });
       return found.map(entry => {
-        const quote = words(entry.quote, 300);
+        const quote = verbatim(entry.quote, 300);
         const path = part.paths.find(candidate => sources.has(candidate, quote)) ?? part.paths[0];
-        return { path, kind: words(entry.kind, 20), what: words(entry.what, 400), quote: sources.has(path, quote) ? quote : '' };
+        return { path, kind: verbatim(entry.kind, 20), what: words(entry.what, 400), quote: sources.has(path, quote) ? quote : '' };
       }).filter(entry => entry.what);
     });
     inParts.forEach((result, index) => {
@@ -448,7 +455,7 @@ export class Refiner {
     const all = new Map(stories.map(story => [story.id, story]));
     const named = new Set<string>();
     for (const group of entries(value.groups, 100)) {
-      const keep = all.get(words(group.keep, 20));
+      const keep = all.get(verbatim(group.keep, 20));
       if (!keep || keep.state === 'left_out' || named.has(keep.id)) continue;
       const others = [...new Set(texts(group.join, 4, 20))].flatMap(id => all.get(id) ?? []).filter(story => story.id !== keep.id && story.state !== 'left_out' && !named.has(story.id) && natureOf(story) === natureOf(keep));
       if (!others.length) continue;
@@ -482,7 +489,7 @@ export class Refiner {
     for (const entry of entries(value.points, 200)) {
       const [point] = pointsNamed([entry.point], essence);
       if (!missing.some(({ id }) => id === point) || all.some(story => story.state !== 'left_out' && story.covers.includes(point))) continue;
-      const home = all.find(story => story.id === words(entry.story, 20) && story.state !== 'left_out');
+      const home = all.find(story => story.id === verbatim(entry.story, 20) && story.state !== 'left_out');
       const epic = epics.find(({ id }) => id === entry.epic);
       if (home) home.covers.push(point);
       else if (epic && words(entry.title)) all.push({ ...blankStory(`st-${all.length + 1}`, epic.id), title: words(entry.title, 200), kind: among(entry.kind, storyKinds, 'crud'), worth: among(entry.worth, storyWorths, 'should'), covers: [point] });
@@ -510,7 +517,7 @@ export class Refiner {
         onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
       });
       const bodies = new Map(entries(value.stories, 80).flatMap(entry => {
-        const story = mine.find(candidate => candidate.id === words(entry.id, 20));
+        const story = mine.find(candidate => candidate.id === verbatim(entry.id, 20));
         if (!story) return [];
         const body = storyBody(entry, story.id, to, sources);
         return body.title && body.want && body.acceptance.length ? [[story.id, { ...body, covers: story.covers, evidence: body.evidence.length ? body.evidence : story.covers.flatMap(cover => places.get(cover) ?? []).slice(0, 4) }] as const] : [];
@@ -532,10 +539,10 @@ export class Refiner {
     const found: Unfilled[] = [];
     for (const entry of entries(value.missing, 40)) {
       const user = stories.find(story => story.id === entry.usedBy);
-      const home = stories.find(story => story.id === words(entry.story, 20) && story.state !== 'approved');
+      const home = stories.find(story => story.id === verbatim(entry.story, 20) && story.state !== 'approved');
       const epic = refinement.epics.find(({ id }) => id === entry.epic);
       const [what, check, title] = [words(entry.data, 200), words(entry.check), words(entry.title, 200)];
-      const said = user && [user.title, user.want, ...user.acceptance].some(text => quotePlace(text, words(entry.words, 300)));
+      const said = user && [user.title, user.want, ...user.acceptance].some(text => quotePlace(text, verbatim(entry.words, 300)));
       if (!what || !check || !said || found.some(other => alike(other.what, what) >= 0.6) || home?.acceptance.some(other => alike(other, check) >= 0.6)) continue;
       if (home) found.push({ what, usedBy: user.id, check, storyId: home.id });
       else if (epic && title) found.push({ what, usedBy: user.id, check, epicId: epic.id, title, kind: among(entry.kind, storyKinds, 'crud') });
