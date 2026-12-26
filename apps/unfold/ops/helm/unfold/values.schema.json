@@ -1203,6 +1203,46 @@
             "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
             "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
             "parallel": { "type": "number", "minimum": 1, "maximum": 32, "default": 4, "description": "Questions asked at the same time." },
+            "checker": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Another model that looks over the written Stories. Without it the model that wrote them does. The material goes to it as well, so goesTo has to be true for both.",
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$",
+                  "description": "Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more."
+                },
+                "effort": {
+                  "enum": ["low", "medium", "high"],
+                  "description": "How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it."
+                },
+                "temperature": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2,
+                  "description": "How freely the checker words its answers. Not taken over from the model that writes."
+                },
+                "topP": {
+                  "type": "number",
+                  "minimum": 0.01,
+                  "maximum": 1,
+                  "description": "Sent as top_p next to temperature. Not taken over from the model that writes."
+                },
+                "outputTokens": {
+                  "type": "number",
+                  "minimum": 2000,
+                  "maximum": 128000,
+                  "description": "Tokens one answer may use, thinking included. Without it as for the model that writes."
+                },
+                "timeoutSeconds": {
+                  "type": "number",
+                  "minimum": 30,
+                  "maximum": 3600,
+                  "description": "How long one answer may take. Without it as for the model that writes."
+                }
+              }
+            },
             "others": {
               "type": "array",
               "maxItems": 7,
@@ -1260,7 +1300,47 @@
                   },
                   "outputTokens": { "type": "number", "minimum": 2000, "maximum": 128000, "default": 32000, "description": "Tokens one answer may use." },
                   "timeoutSeconds": { "type": "number", "minimum": 30, "maximum": 3600, "default": 600, "description": "How long one answer may take." },
-                  "parallel": { "type": "number", "minimum": 1, "maximum": 32, "default": 4, "description": "Questions asked at the same time." }
+                  "parallel": { "type": "number", "minimum": 1, "maximum": 32, "default": 4, "description": "Questions asked at the same time." },
+                  "checker": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Another model that looks over the written Stories. Without it the model that wrote them does. The material goes to it as well, so goesTo has to be true for both.",
+                    "properties": {
+                      "model": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,127}$",
+                        "description": "Model that checks, on the same endpoint and with the same key. One that thinks before it answers finds more."
+                      },
+                      "effort": {
+                        "enum": ["low", "medium", "high"],
+                        "description": "How long the checker may think, sent as reasoning_effort. Leave it out for a model that does not take it."
+                      },
+                      "temperature": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 2,
+                        "description": "How freely the checker words its answers. Not taken over from the model that writes."
+                      },
+                      "topP": {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 1,
+                        "description": "Sent as top_p next to temperature. Not taken over from the model that writes."
+                      },
+                      "outputTokens": {
+                        "type": "number",
+                        "minimum": 2000,
+                        "maximum": 128000,
+                        "description": "Tokens one answer may use, thinking included. Without it as for the model that writes."
+                      },
+                      "timeoutSeconds": {
+                        "type": "number",
+                        "minimum": 30,
+                        "maximum": 3600,
+                        "description": "How long one answer may take. Without it as for the model that writes."
+                      }
+                    }
+                  }
                 }
               }
             }

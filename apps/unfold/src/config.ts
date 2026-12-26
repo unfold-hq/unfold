@@ -2,7 +2,7 @@ import { defaultWorkspaceRetentionDays } from './runtime/retention.ts';
 import { readFileSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AppConfig, RefinerModel, GitRewrite, Repository, Team, Placement, WorkspaceBackend } from './types.ts';
+import type { AppConfig, ReadingModelSettings, RefinerModel, GitRewrite, Repository, Team, Placement, WorkspaceBackend } from './types.ts';
 import { mcpHttpSettings } from './mcp-auth.ts';
 import { isAgentHostOriginPattern } from './ahp/upgrade-auth.ts';
 import { validateTaskSources } from './tasks.ts';
@@ -251,18 +251,31 @@ function refinerModel(raw: unknown, at: string, more: string[] = []): RefinerMod
   };
 }
 
+const checkerKeys = ['model', 'effort', 'temperature', 'topP', 'outputTokens', 'timeoutSeconds'];
+
+function readingModel(raw: unknown, at: string, more: string[] = []): ReadingModelSettings {
+  const reader = refinerModel(raw, at, ['checker', ...more]);
+  const { checker } = raw as { checker?: unknown };
+  if (checker === undefined) return reader;
+  if (!checker || typeof checker !== 'object' || Array.isArray(checker)) throw new Error(`${at}.checker must be an object`);
+  for (const key of Object.keys(checker)) if (!checkerKeys.includes(key)) throw new Error(`${at}.checker.${key} is not a setting; the checker uses the address and key of ${at}`);
+  const { baseUrl, keyEnv, readChars, outputTokens, timeoutSeconds, parallel } = reader;
+  return { ...reader, checker: refinerModel({ baseUrl, keyEnv, readChars, outputTokens, timeoutSeconds, parallel, ...checker }, `${at}.checker`) };
+}
+
 /**
  * Checks the `refiner` block that reads prototypes: an OpenAI-compatible base URL, the model, the `UNFOLD_` environment
  * variable holding Unfold's own virtual key (default `UNFOLD_REFINER_KEY`), which must be set and must not be the
  * gateway master key, and the limits of one question. `others` holds more models of the same shape to choose from, each
- * with a name of its own. Absent, or in the demo, nothing is read by a model.
+ * with a name of its own. Each may have a `checker`, another model on the same endpoint that looks over what it wrote.
+ * Absent, or in the demo, nothing is read by a model.
  */
 export function refinerSettings(raw: unknown, mode: AppConfig['mode']): AppConfig['refiner'] {
   if (raw === undefined || mode === 'demo') return undefined;
-  const first = refinerModel(raw, 'refiner', ['others']);
+  const first = readingModel(raw, 'refiner', ['others']);
   const { others = [] } = raw as { others?: unknown };
   if (!Array.isArray(others) || others.length > 7) throw new Error('refiner.others must be a list of at most 7 models');
-  const models = [first, ...others.map((other, index) => refinerModel(other, `refiner.others[${index}]`))];
+  const models = [first, ...others.map((other, index) => readingModel(other, `refiner.others[${index}]`))];
   const names = models.map(({ name, model }) => name ?? model);
   const twice = names.find((name, index) => names.indexOf(name) !== index);
   if (twice) throw new Error(`refiner names ${twice} twice; give each model a name of its own`);
