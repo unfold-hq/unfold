@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { resolveCredential } from './credentials.mjs';
 
@@ -17,11 +19,40 @@ export function workItemArgument(value) {
   return match ? match[1] : '';
 }
 
-/** The owner and name a git remote names, lower-cased: `acme/unfold` for `git@host:acme/unfold.git`. */
+/** The repository path a git remote names, lower-cased: `acme/unfold` for `git@host:acme/unfold.git`, and every group of a nested GitLab path. */
 export function remoteName(remote) {
   const path = String(remote ?? '').trim().replace(/^[a-z+]+:\/\/[^/]+\//i, '').replace(/^[^/:@]+@[^:]+:/, '').replace(/\.git$/, '').replace(/\/+$/, '');
   const parts = path.split('/').filter(Boolean);
-  return parts.length >= 2 ? `${parts.at(-2)}/${parts.at(-1)}`.toLowerCase() : '';
+  return parts.length >= 2 ? parts.join('/').toLowerCase() : '';
+}
+
+/** Whether a git remote is a clone of `owner/name`, also when the forge is served below a path of its host. */
+export function isCloneOf(remote, repository) {
+  return Boolean(repository) && `/${remoteName(remote)}`.endsWith(`/${repository.toLowerCase()}`);
+}
+
+/**
+ * The address Claude Code can dispatch from when `remote` lies in a nested group: the same host, the first group and the
+ * repository's name. Empty when `remote` can be used as it is. Claude Code reads only `owner/name` from an origin and
+ * refuses a longer path; the Team's runner clones the Run's own repository whatever the session names.
+ */
+export function shortenedRemote(remote) {
+  const parts = remoteName(remote).split('/').filter(Boolean);
+  const host = /^[a-z+]+:\/\/(?:[^/@]*@)?([^/]+)\//i.exec(remote)?.[1] ?? /^(?:[^/:@]+@)?([^:/]+):/.exec(remote)?.[1];
+  return parts.length > 2 && host ? `https://${host}/${parts[0]}/${parts.at(-1)}.git` : '';
+}
+
+function dispatchFrom(remote, dispatch) {
+  const shortened = shortenedRemote(remote);
+  if (!shortened) return dispatch(process.cwd());
+  const dir = mkdtempSync(join(tmpdir(), 'unfold-dispatch-'));
+  try {
+    const git = (...args) => execFileSync('git', ['-C', dir, ...args], { timeout: 10_000, stdio: 'ignore' });
+    git('init', '-q');
+    git('-c', 'user.name=Unfold', '-c', 'user.email=unfold@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'dispatch');
+    git('remote', 'add', 'origin', shortened);
+    return dispatch(dir);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 /** The session id in the last line `claude -p … --output-format json` prints for an environment dispatch. */
@@ -59,13 +90,13 @@ async function main() {
   const wanted = item.target ? `${item.target.owner}/${item.target.repo}`.toLowerCase() : '';
   let remote = '';
   try { remote = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { remote = ''; }
-  if (!wanted || remoteName(remote) !== wanted) { say(`Run /unfold:start in a clone of ${wanted || 'the Work Item\'s repository'}; this directory's origin is ${remote || 'not a git remote'}. Nothing was claimed.`); return 1; }
+  if (!isCloneOf(remote, wanted)) { say(`Run /unfold:start in a clone of ${wanted || 'the Work Item\'s repository'}; this directory's origin is ${remote || 'not a git remote'}. Nothing was claimed.`); return 1; }
   const claimed = await call(`/api/ploeg/work-items/${id}/claim`, { method: 'POST', body: JSON.stringify(claimBody(process.env.CLAUDE_CODE_SESSION_ID)) });
   const { run, dispatch, deadline } = claimed;
   say(`Claimed Run ${run.id} (${run.role}, round ${run.round}) of Work Item ${id}. Dispatching it to the Team's Claude environment with your own Claude login…`);
   let session;
   try {
-    const output = execFileSync(claude, ['-p', dispatch.prompt, '--environment', dispatch.environmentId, '--ref', dispatch.ref, '--output-format', 'json'], { encoding: 'utf8', timeout: dispatchTimeoutMs, maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+    const output = dispatchFrom(remote, cwd => execFileSync(claude, ['-p', dispatch.prompt, '--environment', dispatch.environmentId, '--ref', dispatch.ref, '--output-format', 'json'], { cwd, encoding: 'utf8', timeout: dispatchTimeoutMs, maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }));
     session = dispatchedSession(output);
   } catch (error) {
     say(`The dispatch failed: ${String(error?.message ?? error).split('\n')[0].slice(0, 300)}`);

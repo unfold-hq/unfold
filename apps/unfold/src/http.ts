@@ -102,6 +102,7 @@ import { findWorkItems, lookupLimits } from './work-item-lookup.ts';
 import { LinkedUsage, linkedWorkCharges, ploegRunUsage } from './linked-usage.ts';
 import { ploegTrackerReference } from './task-providers/index.ts';
 import { LinkedHandoff, handoffRoute as serveLinkedHandoff, isHandoffRoute } from './linked-handoff.ts';
+import { teamChoices } from './start-agents.ts';
 import { StartWork, isStartWorkRoute, startWorkRoute } from './start-work.ts';
 import { StartPermissionDesk, StartPermissions, startPermissionRoute } from './start-permissions.ts';
 import { PreparedStartDesk, PreparedStarts, preparedStartRoute } from './prepared-starts.ts';
@@ -1640,7 +1641,7 @@ export function buildServer(config: AppConfig, store: Store, engine: Engine, run
             const fresh = url.searchParams.get('refresh') === '1';
             const optional = (name: string) => url.searchParams.get(name) || undefined;
             if (path === '/api/ploeg') return json(res, 200, sanitize(await ploeg.overview(user, url.searchParams.get('team') ?? undefined, fresh)));
-            if (path === '/api/ploeg/teams') return json(res, 200, sanitize({ teams: (await ploeg.teams(user, fresh)).map(team => team.id) }));
+            if (path === '/api/ploeg/teams') return json(res, 200, sanitize(teamChoices(await ploeg.teams(user, fresh))));
             if (path === '/api/ploeg/summary') return json(res, 200, sanitize(await ploeg.summary(user, url.searchParams.get('window') ?? '24h', fresh)));
             if (path === '/api/ploeg/economics') {
               const window = url.searchParams.get('window') ?? '7d';

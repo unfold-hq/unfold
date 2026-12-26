@@ -207,3 +207,36 @@ test('a new Team reaches the Lists of the project, and only an administrator may
   assert.deepEqual(world.bindings.map(binding => binding.team), ['gold']);
   assert.deepEqual((await admin('GET', `/api/client-projects/${id}/links`)).body.lists.map((entry: any) => entry.state), ['works']);
 });
+
+test('the agent of a project does the tasks of its Lists, once Ploeg lets a List name one', async t => {
+  const { world, admin, op, list } = await workbench(t);
+  world.listAgents = ['acp/opencode'];
+  const { id } = (await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() })).body.project;
+  assert.deepEqual(world.bindings.map(binding => binding.harness), [null]);
+  assert.equal((await op('PATCH', `/api/client-projects/${id}`, { agent: 'acp/opencode' })).status, 403);
+
+  const chosen = await admin('PATCH', `/api/client-projects/${id}`, { agent: 'acp/opencode' });
+  assert.deepEqual([chosen.status, chosen.body.problem, chosen.body.project.agent], [200, null, 'acp/opencode']);
+  assert.deepEqual(world.bindings.map(binding => binding.harness), ['acp/opencode']);
+  const linked = async () => (await admin('GET', `/api/client-projects/${id}/links`)).body.lists.map(({ state, agent }: any) => [state, agent]);
+  assert.deepEqual(await linked(), [['works', 'acp/opencode']]);
+
+  const writes = world.writes.length;
+  assert.equal((await admin('PATCH', `/api/client-projects/${id}`, { goal: 'Sell more', agent: 'acp/opencode' })).status, 200);
+  assert.equal(world.writes.length, writes);
+
+  const refused = await admin('PATCH', `/api/client-projects/${id}`, { agent: 'acp/goose' });
+  assert.deepEqual([refused.status, refused.body.problem], [200, null]);
+  assert.deepEqual(await linked(), [['works', '']]);
+});
+
+test('a Ploeg whose Lists name no agent keeps them linked when a project chooses one', async t => {
+  const { world, admin, op, list } = await workbench(t);
+  const { id } = (await admin('POST', '/api/client-projects/setup', { name: 'Website', team: 'silver', repository: website, list: list() })).body.project;
+  const writes = world.writes.length;
+  assert.equal((await op('PATCH', `/api/client-projects/${id}`, { agent: 'acp/opencode' })).status, 200);
+  assert.equal(world.writes.length, writes);
+  const moved = await admin('PATCH', `/api/client-projects/${id}`, { team: 'gold' });
+  assert.deepEqual([moved.status, moved.body.problem], [200, null]);
+  assert.deepEqual((await admin('GET', `/api/client-projects/${id}/links`)).body.lists.map(({ state, agent }: any) => [state, agent]), [['works', '']]);
+});

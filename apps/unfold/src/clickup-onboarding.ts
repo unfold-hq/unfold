@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { agentPattern } from './client-projects.ts';
 import { PloegError, PloegOperatorRefusal, type PloegConnectionRepository, type PloegConnections, type PloegTeam } from './ploeg.ts';
 import { runtimeRepositories, type PloegBinding, type PloegBindingCheck, type PloegConnectionApi, type PloegScopeLevel, type PloegTrackerConnection, type PloegWorkTarget } from './ploeg-connection-api.ts';
 import { optInRefusals, pinnedRelease, ploegSteps, shownRefusal, unavailableText, type Availability, type ChecklistAction, type ChecklistLine, type OptInRefusal, type ShownRefusal, type StepId } from './onboarding.ts';
@@ -47,6 +48,7 @@ const connectClickupHref = '#settings/connect-clickup';
 const methodId = 'onboarding:clickup-method';
 const pendingId = (state: string) => `clickup-flow:${createHash('sha256').update(state).digest('hex')}`;
 const pendingMinutes = 10;
+const agentRefusals = new Set(['harness_not_allowed', 'harness_unqualified']);
 const listId = /^[A-Za-z0-9_-]{1,64}$/;
 const scopeRef = /^[a-z][a-z_]{0,31}:[\x21-\x7e]{1,256}$/;
 const targetKey = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
@@ -111,7 +113,7 @@ export class ClickUpOnboarding {
   }
 
   /** The Lists of one Client Project with how each fares in Ploeg now, and the member people assign their tasks to. */
-  async projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; paused: boolean; line: ChecklistLine }[]> {
+  async projectLists(user: User, project: string): Promise<{ id: string; list: string; connection: string; name: string; member: string; repository: string; agent: string; paused: boolean; line: ChecklistLine }[]> {
     const held = new Map(this.held().map(connection => [connection.id, connection]));
     const own = () => this.connections.sources().filter(source => source.clientProject === project && held.has(source.connection));
     if (!own().length) return [];
@@ -120,7 +122,7 @@ export class ClickUpOnboarding {
     return own().map(source => {
       const connection = held.get(source.connection)!;
       const state = read?.find(entry => entry.id === connection.ploeg.connection)?.state ?? (read ? 'removed' : 'active');
-      return { id: source.id, list: source.project, connection: source.connection, name: source.name, member: connection.account ?? '', repository: source.binding ? `${source.binding.target.owner}/${source.binding.target.repo}` : '', paused: state !== 'active', line: sourceLine(source, manage) };
+      return { id: source.id, list: source.project, connection: source.connection, name: source.name, member: connection.account ?? '', repository: source.binding ? `${source.binding.target.owner}/${source.binding.target.repo}` : '', agent: source.binding?.agent ?? '', paused: state !== 'active', line: sourceLine(source, manage) };
     });
   }
 
@@ -356,6 +358,7 @@ export class ClickUpOnboarding {
    * Ploeg answers with the binding that already exists stores that one, so a retried create leaves one binding.
    * `409 conflicts_with_static` means the installation's configuration routes the List; nothing is stored then.
    * `statuses` are the List's statuses its tasks move to while agents work (design D18), found by name.
+   * `agent` does the tasks of the List; a Team that does not allow it, or a Ploeg that cannot take it, leaves them to the Team's own.
    */
   async bind(user: User, input: Record<string, unknown>): Promise<{ dryRun: boolean; checks: ShownCheck[]; binding: PloegBinding | null; source?: ConnectionSource; created: boolean; statuses: ListStatuses }> {
     const own = [...user.maintains ?? []];
@@ -367,6 +370,7 @@ export class ClickUpOnboarding {
     const defaultKey = typeof input.default === 'string' ? input.default : '';
     const allow = Array.isArray(input.allow) ? [...new Set(input.allow.filter((key): key is string => typeof key === 'string'))] : [];
     if (!listId.test(scope) || !team || team.length > 128 || !targetKey.test(defaultKey) || allow.length > 20 || allow.some(key => !targetKey.test(key))) throw fail(400, 'invalid_input', 'Send the connection, the List id, the Team, the default repository key and at most 20 further repository keys.');
+    const agent = typeof input.agent === 'string' && agentPattern.test(input.agent) ? input.agent : '';
     await this.options.steps.admit(user, 'bind-lists', team, own);
     const [connections, registered] = await Promise.all([this.options.reads.connections(user, true), this.registeredTargets(user)]);
     const { ready, waiting } = this.bindable(connections, registered);
@@ -380,7 +384,13 @@ export class ClickUpOnboarding {
     this.options.steps.optedIn('bind-lists');
     if (input.dryRun === true || dry.checks.some(check => check.status === 'problem')) return { dryRun: true, checks: dry.checks, binding: dry.binding, created: false, statuses };
     let made: Awaited<ReturnType<PloegConnectionApi['bind']>>;
-    try { made = await this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, withStatuses(statuses), false)); }
+    const store = (harness: string) => this.ploeg(user, 'bind-lists', () => this.options.api.bind(user, team, { ...withStatuses(statuses), ...(harness ? { harness } : {}) }, false));
+    try {
+      made = await store(dry.binding && dry.binding.agent !== null ? agent : '').catch(error => {
+        if (error instanceof PloegOperatorRefusal && agentRefusals.has(error.code)) return store('');
+        throw error;
+      });
+    }
     catch (error) {
       if (error instanceof PloegOperatorRefusal && error.code === 'binding_limit') throw new PloegOperatorRefusal(409, 'binding_limit', `Team ${team} takes tasks from as many Lists as it may. Choose another Team for this List.`, error.detail);
       if (!(error instanceof PloegOperatorRefusal && error.code === 'binding_exists')) throw error;
@@ -398,7 +408,7 @@ export class ClickUpOnboarding {
     const source = existing && existing.repositoryId === repository.repositoryId ? existing
       : existing ? this.connections.updateSource(user, connection.id, existing.id, { repositoryId: repository.repositoryId, executionOwner: 'ploeg' })
         : this.connections.addSource(user, connection.id, { project: scope, name, repositoryId: repository.repositoryId, executionOwner: 'ploeg' });
-    const held: SourceBinding = { id: binding.id, team, state: binding.state === 'unknown' ? 'unknown' : binding.state, reason: binding.reason ?? binding.invalidReason, default: binding.default || repository.key, allow: binding.allow, target: repository.target, checkedAt: this.now().toISOString() };
+    const held: SourceBinding = { id: binding.id, team, state: binding.state === 'unknown' ? 'unknown' : binding.state, reason: binding.reason ?? binding.invalidReason, default: binding.default || repository.key, allow: binding.allow, target: repository.target, checkedAt: this.now().toISOString(), ...(binding.agent ? { agent: binding.agent } : {}) };
     return this.connections.setBinding(source.id, held);
   }
 
@@ -415,6 +425,11 @@ export class ClickUpOnboarding {
       if (state === source.binding!.state && reason === source.binding!.reason) return source;
       return this.connections.setBinding(source.id, { ...source.binding!, state, reason, checkedAt: this.now().toISOString() });
     });
+  }
+
+  /** Whether this Ploeg lets a List name the agent of its tasks, as far as the Lists it knows show. */
+  async listsNameAgents(user: User): Promise<boolean> {
+    return (await this.ploeg(user, 'bind-lists', () => this.options.api.bindings(user))).some(entry => entry.agent !== null);
   }
 
   /** **Check again** for one bound List. */

@@ -6,8 +6,8 @@ import { hashPassword } from '../src/auth.ts';
 import { application, login, request } from './api-support.ts';
 
 type Target = { key: string; repository: string; ready: boolean };
-type Binding = { id: string; team: string; scope: { id: string; name: string }; default: string; allow: string[]; state: string };
-type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; silent: Set<string>; lost: Map<string, string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[]; registrars: string[] | null; beforeConnections: () => Promise<void> | void };
+type Binding = { id: string; team: string; scope: { id: string; name: string }; default: string; allow: string[]; state: string; harness?: string | null };
+type World = { targets: Target[]; bindings: Binding[]; unready: Set<string>; silent: Set<string>; lost: Map<string, string>; admitted: Record<string, unknown>[]; pullRequest: string; refuseTargets: boolean; writes: string[]; registrars: string[] | null; listAgents: string[] | null; beforeConnections: () => Promise<void> | void };
 /** What gitlab.com knows of the people here: each one's token and the level they have on a project, 40 for a Maintainer. */
 type Gitlab = { people: Record<string, { token: string; levels: Record<string, number> }>; asked: string[]; answers: 'normally' | 'nothing' | 'no scope'; beforeAnswer: () => Promise<void> | void };
 
@@ -17,7 +17,7 @@ const consumerLimitUsd = 5;
 
 /** Ploeg with one GitLab connection, one ClickUp connection and a Team with a spend cap; a repository in `unready` misses AGENTS.md, its forge says nothing about one in `silent`, one in `lost` is invalid for the reason given. */
 export async function connectedPloeg(t: TestContext): Promise<{ world: World; url: string }> {
-  const world: World = { targets: [], bindings: [], unready: new Set(), silent: new Set(), lost: new Map(), admitted: [], pullRequest: '', refuseTargets: false, writes: [], registrars: null, beforeConnections: () => {} };
+  const world: World = { targets: [], bindings: [], unready: new Set(), silent: new Set(), lost: new Map(), admitted: [], pullRequest: '', refuseTargets: false, writes: [], registrars: null, listAgents: null, beforeConnections: () => {} };
   const readiness = (repository: string) => world.silent.has(repository) ? { state: 'unknown', reasons: [], reason: `could not read ${repository} from forge "gitlab": vendor unreachable`, prepareAvailable: false } : !world.unready.has(repository) ? { state: 'ready', reasons: [], prepareAvailable: false } : { state: 'not_ready', reasons: ['instruction_file_missing'], reason: 'AGENTS.md is missing', prepareAvailable: true };
   const server = createServer(async (req, res) => {
     let raw = '';
@@ -51,8 +51,10 @@ export async function connectedPloeg(t: TestContext): Promise<{ world: World; ur
     }
     const team = /^teams\/(silver|gold)\/tracker-bindings/.exec(path)?.[1];
     if (team && path === `teams/${team}/tracker-bindings`) {
+      if (body.harness && !world.listAgents) return send(400, { error: { code: 'invalid_request', message: 'The binding request is invalid.' } });
+      if (body.harness && !world.listAgents!.includes(body.harness)) return send(422, { error: { code: 'harness_not_allowed', message: 'Not in the allowlist.' } });
       const existing = world.bindings.find(binding => binding.scope.id === body.scope.id);
-      const made: Binding = existing ?? { id: `b-${body.scope.id}-${team}`, team, scope: { id: body.scope.id, name: body.label }, default: body.default, allow: body.allow ?? [], state: 'active' };
+      const made: Binding = existing ?? { id: `b-${body.scope.id}-${team}`, team, scope: { id: body.scope.id, name: body.label }, default: body.default, allow: body.allow ?? [], state: 'active', ...(world.listAgents ? { harness: body.harness ?? null } : {}) };
       if (!dryRun && !existing) world.bindings.push(made);
       const answer = { ...made, connection: 'clickup-unfold', source: 'runtime', revision: 1 };
       return dryRun ? send(200, { binding: answer, checks: [{ check: 'scope_readable', ok: true, code: null, message: 'ok' }] }) : send(existing ? 200 : 201, { binding: answer, created: !existing });

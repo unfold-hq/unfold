@@ -14,7 +14,7 @@ import { endStartPermission, openStartPermission, readStartPermission, saveStart
 import { confirmAction, fieldError } from './dialogs.js';
 
 const linksPace = 20000;
-const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, coordination: null, error: '', repositories: null, teams: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
+const empty = () => ({ id: '', tenants: null, detail: null, links: null, notices: null, coordination: null, error: '', repositories: null, teams: null, agents: null, uploading: false, busy: '', busySince: 0, editing: null, telling: null, drafts: new Map(), read: 0 });
 const view = empty();
 onForget(() => Object.assign(view, empty(), { read: view.read + 1 }));
 
@@ -146,12 +146,23 @@ async function checkAgain(control) {
   focus('project-next-title');
 }
 
-const formModel = () => ({ ...view.editing, teams: view.teams, demo: state.bootstrap?.mode === 'demo' });
+const formModel = () => ({ ...view.editing, teams: view.teams, agents: view.agents, demo: state.bootstrap?.mode === 'demo' });
 
 async function loadTeams() {
-  view.teams = await api('/api/ploeg/teams').then(answer => answer.teams, () => []);
+  ({ teams: view.teams, agents: view.agents } = await api('/api/ploeg/teams').catch(() => ({ teams: [], agents: null })));
+  showTeams();
+}
+
+function showTeams() {
   const teams = $('#project-teams');
   if (teams && view.editing) teams.innerHTML = projectTeams(formModel());
+}
+
+function changeTeam(select) {
+  keepDraft(select);
+  showTeams();
+  keepDraft($('#project-team'));
+  focus('project-team');
 }
 
 function openForm(project) {
@@ -168,7 +179,7 @@ function keepDraft(element) {
   if (!view.editing) return;
   const data = new FormData(element.form);
   const text = name => String(data.get(name) ?? '');
-  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), team: text('team'), budget: text('budget') };
+  view.editing.values = { name: text('name'), goal: text('goal'), brief: text('brief'), team: text('team'), agent: text('agent'), budget: text('budget') };
   view.drafts.set(view.editing.project.id, view.editing.values);
 }
 
@@ -325,6 +336,6 @@ export default {
     'start-permission-end': endPermission,
   },
   inputs: { [fields]: keepDraft, [limits]: readStartPermission },
-  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
+  changes: { [fields]: keepDraft, [limits]: readStartPermission, '#project-team': changeTeam, '#project-file': addFiles, '#update-days': chooseUpdateDays, '#update-language': chooseUpdateLanguage },
   forms: { project: saveProject, 'start-permission': saveStartPermission, coordination: saveCoordination, 'coordination-tell': saveTell },
 };

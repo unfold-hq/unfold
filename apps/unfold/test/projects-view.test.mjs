@@ -109,7 +109,7 @@ test('the form refuses a missing name and a budget it cannot read, and an empty 
 test('an edit is saved with the version that was read, and leaves the repositories alone', () => {
   const read = project({ goal: 'Pay once', targets: ['orders'], team: 'delivery', budgetUsd: 5 });
   const body = projectBody(projectValues(read), read);
-  assert.deepEqual(body, { name: 'Payments', goal: 'Pay once', brief: '', team: 'delivery', budgetUsd: 5, updatedAt: read.updatedAt });
+  assert.deepEqual(body, { name: 'Payments', goal: 'Pay once', brief: '', team: 'delivery', agent: '', budgetUsd: 5, updatedAt: read.updatedAt });
   assert.match(projectFailure({ code: 'project_changed', message: 'Alex changed it.' }), /Load their version/);
   assert.doesNotMatch(projectFailure({ code: 'project_name_taken', message: 'Taken.' }), /Load their version/);
 });
@@ -117,6 +117,15 @@ test('an edit is saved with the version that was read, and leaves the repositori
 test('the form keeps a Team that Ploeg no longer lists', () => {
   assert.match(projectTeams({ values: projectValues(project({ team: 'former' })), teams: ['delivery'] }), /value="delivery"[\s\S]*value="former" selected/);
   assert.match(projectTeams({ values: projectValues(project({ team: 'former' })) }), /value="former" selected/, 'also before Ploeg answered');
+});
+
+test('the form offers an agent only where the Team does, and keeps the one the project has while the Teams are read', () => {
+  const agents = { delivery: { own: ['OpenHands'], choices: [{ key: 'acp/opencode', name: 'OpenCode', keeps: [] }] } };
+  const shown = (fields, read = { teams: ['delivery', 'research'], agents }) => projectTeams({ values: projectValues(project(fields)), ...read });
+  assert.match(shown({ team: 'delivery', agent: 'acp/opencode' }), /The Team’s own: OpenHands[\s\S]*value="acp\/opencode" selected>OpenCode/);
+  assert.doesNotMatch(shown({ team: 'research', agent: 'acp/opencode' }), /name="agent"/);
+  assert.match(shown({ team: 'delivery', agent: 'acp/opencode' }, {}), /type="hidden" name="agent" value="acp\/opencode"/);
+  assert.equal(projectBody(projectValues(project({ agent: 'acp/opencode' })), project()).agent, 'acp/opencode');
 });
 
 test('an empty or too large file is refused before it is sent', () => {
