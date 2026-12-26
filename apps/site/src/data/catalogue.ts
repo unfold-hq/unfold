@@ -194,14 +194,7 @@ export type FeatureId = (typeof FEATURES)[number]['id'];
 
 /** The six to eight features that matter most to each audience, in reading order. */
 export const AUDIENCE_KEY: Record<Audience, readonly FeatureId[]> = {
-  agencies: [
-    'ctlBudget',
-    'costClient',
-    'costBill',
-    'secTenants',
-    'visEvidence',
-    'openExport',
-  ],
+  agencies: ['ctlBudget', 'costClient', 'costBill', 'secTenants', 'visEvidence', 'openExport'],
   teams: [
     'ctlBudget',
     'ctlTeamCaps',
