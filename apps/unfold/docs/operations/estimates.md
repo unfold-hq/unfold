@@ -38,16 +38,19 @@ Next to it stands how many of the agency's own finished projects would have stay
 | --- | --- |
 | Too uncertain to agree to yet | More than a quarter of the work waits for an answer, or more than 35% is of a kind the agency finished little of |
 | Not for this budget | The amount to agree to is above the client's budget |
+| Not before the deadline | The date to agree to is after the deadline |
 | Settle a few things before you agree | A question is open, a Story is not approved yet, or somebody's hours are for an older text |
 | You can agree to this amount | None of these |
 
-With the first one it names what to find out first, and the client's side shows a range instead of one amount. A person can still choose either.
+A budget and a deadline can both be missed, and then both show. For a deadline the page gives the ways to still make it: more hours a week, an earlier start, or two steps with what fits before that day. **What to do first** is one list, each entry with what it does to the amount and the time. It also points out a text for the client that names an earlier day than the promised one.
+
+Below the amount stands for how many Stories the agency finished enough comparable work, and for which it did not. With too much uncertainty the client's side shows a range instead of one amount. A person can still choose either.
 
 ## How long it takes
 
 Weeks come from the building hours and how many of those a project gets in a week. A person fills in the hours a week, or Unfold takes the pace of earlier projects. The promised date is the one about eight in ten comparable projects make; the expected date stands next to it.
 
-The weeks between the two are room. The room is spread over the Epics, and each one names the last day a developer has to take it over. Until that day the agency can try another way, such as with agents, without risking the date. With a deadline filled in, the page says when to start, how many hours a week it needs, and which Epics are done before that day.
+The weeks between the two are room. The room is spread over the Epics, and each one names the last day a developer has to take it over. Until that day the agency can try another way, such as with agents, without risking the date. The light part of a line is that room.
 
 A pace measured from the closing dates of tickets is rough, because a ticket is often closed later than it was built.
 

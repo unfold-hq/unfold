@@ -10,7 +10,7 @@ const model = (estimate = {}, offer = {}) => ({
   amount: {
     ready: true, mayEdit: true, payback: null, proof: null, rateCents: 10_000, choices: { given: {}, dropped: [], budgetCents: null, yearlyWorthCents: null },
     offer: { name: 'Portal', client: '', purpose: '', core: [], includes: [], once: [], monthly: [], sprints: null, systems: [], unseen: [], mostUnseen: false, amountCents: { low: 300_000, high: 300_000 }, weeks: 6, startOn: null, endsOn: null, parts: [], assumes: [], open: [], later: [], excludes: [], ...offer },
-    estimate: { stories: [], hours: range, amountCents: range, surcharges: [], narrows: { questions: [], confirm: null }, safe: { amountCents: 300_000, hours: 30, parts: { expected: 200_000, open: 0, unconfirmed: 60_000, rest: 40_000 }, past: { within: 6, of: 7 } }, timeline: null, readiness: { say: 'agree', openShare: 0, unprovenShare: 0, findOut: [] }, budget: null, risks: [], epics: [], core: null, open: [], excludes: [], attention: [], ...estimate },
+    estimate: { stories: [], hours: range, amountCents: range, surcharges: [], narrows: { questions: [], confirm: null }, safe: { amountCents: 300_000, hours: 30, parts: { expected: 200_000, open: 0, unconfirmed: 60_000, rest: 40_000 }, past: { within: 6, of: 7 } }, done: { often: 1, of: 1, seldom: [] }, timeline: null, readiness: { say: 'agree', openShare: 0, unprovenShare: 0, findOut: [] }, budget: null, risks: [], epics: [], core: null, open: [], excludes: [], attention: [], ...estimate },
   },
 });
 
@@ -29,11 +29,11 @@ test('an uncertain assignment says so and what to find out first', () => {
     narrows: { questions: [{ ask: 'Who <cleans> the list?', storyIds: ['st-1'], byCents: 120_000, byWeeks: 2 }], confirm: { storyIds: ['st-1'], byCents: 50_000 } },
   }, { amountCents: { low: 100_000, high: 400_000 } }));
   assert.match(page, /Too uncertain to agree to yet/);
-  assert.match(page, /Find this out first/);
+  assert.match(page, /What to do first/);
   assert.match(page, /Who &lt;cleans&gt; the list\?/);
-  assert.match(page, /and the time by 2 weeks/);
-  assert.match(page, /Try “Send &lt;slips&gt;” in a short test first/);
-  assert.match(page, /confirm the hours of “Send &lt;slips&gt;”/);
+  assert.match(page, /1.200 and 2 weeks less/);
+  assert.match(page, /Try “<span lang="en">Send &lt;slips&gt;<\/span>” in a short test/);
+  assert.match(page, /Let a developer give the hours of “<span lang="en">Send &lt;slips&gt;/);
   assert.doesNotMatch(page, /<slips>|<cleans>/);
 });
 
@@ -41,11 +41,22 @@ test('the timeline gives a date, what fits before the deadline and until when ag
   const timeline = { weeks: 10, expectedWeeks: 6, roomWeeks: 4, hoursPerWeek: 20, paceBy: 'person', phases: [{ epicId: 'e-1', from: 1, to: 10, takeOverBy: 4 }], startOn: '2027-01-18', endsOn: '2027-03-29', expectedOn: '2027-03-01', deadline: { on: '2027-03-01', startBy: '2026-12-21', met: false, hoursPerWeek: 32, fits: [] } };
   const page = estimatePage(model({ timeline }));
   assert.match(page, /There are 4 weeks of room/);
-  assert.match(page, /To make it, give it 32 building hours a week/);
+  assert.match(page, /To make [^<]*2027<\/strong><\/p><ul><li>Give it 32 building hours a week/);
   assert.match(page, /Take over by/);
 });
 
-test('with nothing left to settle the estimate gives no advice', () => assert.doesNotMatch(estimatePage(model()), /Make it surer/));
+test('a missed budget and a missed deadline both show, beside what makes the deadline', () => {
+  const timeline = { weeks: 10, expectedWeeks: 6, roomWeeks: 4, hoursPerWeek: 20, paceBy: 'person', phases: [], startOn: '2027-01-18', endsOn: '2027-03-29', expectedOn: '2027-03-01', deadline: { on: '2027-03-01', startBy: '2026-01-01', met: false, hoursPerWeek: 32, fits: ['e-1'] } };
+  const page = estimatePage(model({ timeline, readiness: { say: 'above_budget', openShare: 0, unprovenShare: 0, findOut: [] }, budget: { amountCents: 100_000, holds: 0.2 } }));
+  assert.match(page, /Not for this budget/);
+  assert.match(page, /Not before [^<]*2027/);
+  assert.match(page, /two steps. Before that day: Billing/);
+  assert.doesNotMatch(page, /Start by/);
+});
+
+test('days the client reads that come before the promise are named once per day', () => assert.match(estimatePage(model({ attention: [{ code: 'earlier_date', endsOn: '2027-08-30', named: [{ on: '2027-05-01', where: '' }, { on: '2027-05-01', where: 'Billing' }] }] })), /names [^<]*2027, in the summary and “Billing”, but you promise/));
+
+test('with nothing left to settle the estimate gives no advice', () => assert.doesNotMatch(estimatePage(model()), /What to do first/));
 
 test('the client reads everything in their own language, on the page and in the copied text', () => {
   const offer = {
