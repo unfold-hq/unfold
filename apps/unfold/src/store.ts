@@ -584,6 +584,12 @@ export class Store {
     if (before) this.accountWritten(before, userId);
   }
 
+  /** Whether the identity provider confirmed this account's access, by a sign-in or a directory update, at or after `since`. */
+  accessConfirmedSince(userId: string, since: Date): boolean {
+    const row = this.db.prepare('SELECT updated_at FROM user_memberships WHERE user_id=?').get(userId) as { updated_at: string } | undefined;
+    return row !== undefined && row.updated_at >= since.toISOString();
+  }
+
   private writeMemberships(userId: string, memberships: Membership[]): void {
     this.db.prepare('INSERT INTO user_memberships(user_id,memberships,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET memberships=excluded.memberships, updated_at=excluded.updated_at')
       .run(userId, JSON.stringify(storedMemberships(memberships) ?? []), new Date().toISOString());
