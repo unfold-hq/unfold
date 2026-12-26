@@ -22,8 +22,10 @@ export type SetupTool = { kind: string; name: string; href: string | null; state
 export type SetupRepository = { key: string; name: string; forge: string; ready: boolean; projects: string[]; yours: boolean };
 /** A Team a project can name, with its spend cap; null when it has none, left out when Ploeg does not say. */
 export type SetupTeam = { id: string; spendCap?: TeamSpendCap | null };
+/** A Team a new project can name: how many Lists it takes tasks from now, and the projects of the reader that name it. */
+export type OfferedTeam = SetupTeam & { lists: number; projects: string[] };
 /** What the New project page offers `user`. `manage` says whether they may connect accounts and add any repository and List; `tenants` are those they may add a project to; `lists` are those that belong to a project already. */
-export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; home: string; forges: SetupTool[]; trackers: SetupTool[]; repositories: SetupRepository[]; lists: { connection: string; id: string; project: string }[]; teams: SetupTeam[] };
+export type SetupOptions = { demo: boolean; manage: boolean; tenants: string[]; home: string; forges: SetupTool[]; trackers: SetupTool[]; repositories: SetupRepository[]; lists: { connection: string; id: string; project: string }[]; teams: OfferedTeam[] };
 
 /**
  * Where one repository of a project stands: `ready`, `needs_guide` when only AGENTS.md is missing, `preparing` while an
@@ -54,7 +56,7 @@ export type SetupTracker = {
 type Sources = {
   projects: ClientProjects;
   repositoriesOf(tenant: string): Pick<Repository, 'url' | 'baseBranch'>[];
-  sources(): { id: string; name: string; connection: string; project: string; clientProject?: string }[];
+  sources(): { id: string; name: string; connection: string; project: string; clientProject?: string; binding?: { team: string; state: string } }[];
   placeSource(user: User, sourceId: string, project: ClientProject): unknown;
   repositories: { repositories(): { id: string; key: string; tenant: string; name: string; ploeg?: { target: string } }[]; grant(user: User, id: string, project: ClientProject): void; revoke(user: User, project: ClientProject, id?: string): void };
 };
@@ -185,12 +187,14 @@ export class ProjectSetup {
       asked.then(({ connecting: open }) => this.tools(user, manage, trackers.map(tool => ({ tool, open })))),
     ]);
     const tenants = desk.list(user).filter(entry => entry.mayEdit);
-    const naming = (key: string) => tenants.flatMap(entry => entry.projects).filter(project => project.targets.includes(key)).map(project => project.name);
+    const projects = tenants.flatMap(entry => entry.projects);
+    const naming = (key: string) => projects.filter(project => project.targets.includes(key)).map(project => project.name);
+    const active = this.options.links.sources().flatMap(source => source.binding?.state === 'active' ? [source.binding.team] : []);
     return {
       demo: ploeg.isDemo, manage, tenants: tenants.map(entry => entry.tenant), home: defaultTenant, forges: offeredForges, trackers: offeredTrackers,
       repositories: repositories.map(repository => ({ key: repository.key, name: named(repository), forge: repository.forge, ready: repository.readiness === 'ready', projects: naming(repository.key), yours: steps.connects(person, this.keysOf([this.urlOf(repository)])) })),
       lists: connecting ? this.listsInProjects(new Set(tenants.flatMap(entry => entry.projects).map(project => project.id))) : [],
-      teams: teams.map(team => ({ id: team.id, ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }) })),
+      teams: teams.map(team => ({ id: team.id, ...(team.spendCap === undefined ? {} : { spendCap: team.spendCap }), lists: active.filter(id => id === team.id).length, projects: projects.filter(project => project.team === team.id).map(project => project.name) })),
     };
   }
 

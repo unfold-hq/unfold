@@ -17,7 +17,7 @@ async function standIn(page) {
   const project = () => ({ id, tenant: 'default', slug: 'webshop', isDefault: false, goal: '', brief: '', files: [], budgetUsd: null, createdAt: at, createdBy: 'Sam', updatedAt: at, updatedBy: 'Sam', name: held.made.name, targets: ['webshop'], team: held.made.team });
   const links = () => ({ manage: true, unread: false, team: { id: 'silver', spendCap: cap, guideUsd: 2 }, repositories: [{ key: 'webshop', name: 'acme/webshop', state: held.repository, reason: '', pullRequestUrl: held.repository === 'review' ? 'https://git.example.test/pulls/4' : '', workItemId: held.repository === 'preparing' ? '41' : '' }], lists: [{ id: '777', name: 'Sprint 12', member: 'Unfold Bot', state: held.list, reason: '', fix: '' }] });
   const options = () => ({
-    demo: false, manage: true, tenants: ['default'], home: 'default', repositories: [], lists: [], teams: [{ id: 'silver', spendCap: cap }],
+    demo: false, manage: true, tenants: ['default'], home: 'default', repositories: [], lists: [], teams: [{ id: 'docs', spendCap: cap, lists: 0, projects: [] }, { id: 'silver', spendCap: cap, lists: 2, projects: ['Customer portal', 'Shop'] }],
     forges: [tool('github', 'GitHub', '#settings/connections/github', false), tool('gitlab', 'GitLab', '#settings/connections/gitlab', held.gitlab, { id: 'g1', account: 'unfold-acme' })],
     trackers: [tool('clickup', 'ClickUp', '#settings/connect-clickup', held.clickup, { id: 'c1', account: 'Unfold Bot' })],
   });
@@ -97,7 +97,7 @@ async function standInForMaintainer(page) {
   return { held, sent, remove: () => page.unroute(pattern) };
 }
 
-/** From nothing connected to a project that takes tasks, against a stand-in: one question open at a time, connecting GitLab and ClickUp brings the person back to it with their answers, a taken name keeps them, and the project page names one next step until agents take tasks, at desktop and 390px. Then as someone who is no administrator but maintains the repository: linking their own GitLab account brings them back to the question, and a project they can no longer change says how to link again. */
+/** From nothing connected to a project that takes tasks, against a stand-in: one question open at a time, connecting GitLab and ClickUp brings the person back to it with their answers, the Team that takes Lists already is filled in, a taken name keeps the answers, and the project page names one next step until agents take tasks, at desktop and 390px. Then as someone who is no administrator but maintains the repository: linking their own GitLab account brings them back to the question, and a project they can no longer change says how to link again. */
 export async function run({ app, page, assert, screenshot }) {
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const viewport = page.viewportSize();
@@ -141,7 +141,8 @@ export async function run({ app, page, assert, screenshot }) {
       await press('Sprint 12');
       await question('Name the project');
       assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), 'Webshop');
-      await page.getByText(/Team silver does the work\. At most USD 20/).waitFor();
+      assert.equal(await page.getByLabel('Team', { exact: true }).inputValue(), 'silver', 'the Team that takes Lists already is not filled in');
+      await page.getByText(/^At most USD 20.* It also works on Customer portal and Shop, within the same limit\.$/).waitFor();
       await shown('finish');
       await press('Create project');
       await page.getByText('There is already a project called Webshop.').waitFor();

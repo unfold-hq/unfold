@@ -173,6 +173,7 @@ Codes Ploeg sends that Unfold does not name here pass through with Ploeg's own m
 | `onboarding_base_url_missing` | 409 | Unfold does not know its own public address, so ClickUp could not send you back after signing in. | Ask an administrator to set baseUrl in the server configuration. |
 | `repository_not_ready` | 409 | One of the repositories you chose is not ready for agents yet, so the List was not added. | Merge the repository's readiness pull request, or choose a ready repository, then add the List again. |
 | `binding_not_found` | 404 | No repository is linked to this List, so there is nothing to check. | Add the List again on Connect ClickUp and choose its repository. |
+| `binding_limit` | 409 | The Team takes tasks from as many Lists as its trackerBindings.max allows. | Choose another Team, or take a List off this one. |
 | `binding_exists` | 409 | This List is already added for this Team with another repository. | Remove the List on Connect ClickUp first, then add it again. |
 | `conflicts_with_static` | 409 | The installation's configuration already routes this List, so Ploeg made no binding and Unfold stored none. The message names the configured entry. | Nothing to do: the configuration wins. To manage the List from the screen, the person who installed Ploeg removes it from the configuration first. |
 | `probe_failed` | 422 | Ploeg checked the ClickUp token or the List and a check failed, so nothing was stored. The answer lists each check. | Fix the failed check, for example share the List with the Unfold member, then try again. |
