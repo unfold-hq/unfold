@@ -19,6 +19,9 @@ const asideNamed = (essence, text) => essence?.setAside.find(entry => !entry.kee
 /** The set aside point a Story is about, by its own title or by that of its Epic. */
 export const asideOf = (essence, story, epic) => asideNamed(essence, story.title) ?? asideNamed(essence, epic?.title ?? '');
 
+/** The set aside point a title says almost word for word: enough to leave out a Story that delivers something, where a few shared words are not. */
+export const asideExactly = (essence, title) => essence?.setAside.find(entry => !entry.keep && alike(entry.what, title) >= 0.6);
+
 /** Everything in the essence a Story has to deliver: the screens and the hidden work that are not set aside, and what a person put back. */
 export function pointsToDeliver(essence) {
   if (!essence) return [];

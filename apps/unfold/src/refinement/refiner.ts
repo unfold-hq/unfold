@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { alike, asideOf, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
+import { alike, asideExactly, asideOf, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
 import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, joiningPrompt, joiningSchema, mergingPrompt, mergingSchema, storiesText, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
@@ -400,7 +400,7 @@ export class Refiner {
         toRead.set(id, texts(story.files, 8, 300));
         const title = words(story.title, 200);
         const covers = pointsNamed(story.covers, essence);
-        const aside = asideOf(essence, { title }, covers.length ? undefined : epic);
+        const aside = covers.length ? asideExactly(essence, title) : asideOf(essence, { title }, epic);
         stories.push({ ...blankStory(id, epic.id), title, kind: among(story.kind, storyKinds, 'crud'), worth: among(story.worth, storyWorths, 'should'), covers, state: aside ? 'left_out' : 'proposed' });
       }
     }
