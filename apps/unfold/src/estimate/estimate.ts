@@ -29,7 +29,7 @@ export type EpicChoice = { epicId: string; title: string; outcome: string; amoun
 /** A Story that waits for an answer: outside the expected amount, inside the high one. */
 export type OpenStory = { storyId: string; title: string; amountCents: number; questions: string[] };
 /** What lowers the amount to agree to: the open questions to answer first, each counted after the ones before it, with the weeks that saves, and the Stories whose hours a developer had best confirm first. */
-export type Narrowing = { questions: { ask: string; storyIds: string[]; byCents: number; byWeeks: number }[]; confirm: { storyIds: string[]; byCents: number } | null };
+export type Narrowing = { questions: { questionId: string; ask: string; storyIds: string[]; byCents: number; byWeeks: number }[]; confirm: { storyIds: string[]; byCents: number } | null };
 /**
  * One amount the agency can agree to: about eight in ten comparable projects cost less. `parts` says what it is made of: the
  * expected amount, the work that waits for an answer (each such Story at its own high hours, because one answer moves them together), what goes when a developer confirms the hours, and what stays uncertain
@@ -182,7 +182,7 @@ function narrowing(sheet: StorySheet, waiting: readonly SheetStory[], weighed: W
     const before = freedBy(answered), now = after(before);
     const [best] = heavy.filter(question => !answered.has(question.id)).map(question => {
       const freed = freedBy(new Set([...answered, question.id])), then = after(freed);
-      return { id: question.id, entry: { ask: question.ask, storyIds: [...freed].filter(id => !before.has(id)), byCents: now.cents - then.cents, byWeeks: now.weeks - then.weeks } };
+      return { id: question.id, entry: { questionId: question.id, ask: question.ask, storyIds: [...freed].filter(id => !before.has(id)), byCents: now.cents - then.cents, byWeeks: now.weeks - then.weeks } };
     }).filter(one => one.entry.storyIds.length).sort((left, right) => right.entry.byCents - left.entry.byCents);
     if (!best) break;
     answered.add(best.id);

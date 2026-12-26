@@ -23,6 +23,12 @@ const words = {
   },
 };
 
+/** Screens that give the same stand on one line, so that a sentence is read once. */
+const together = (screens, say) => [...Map.groupBy(screens, screen => screen.gives.join(' '))].map(([gives, same]) => {
+  const names = same.map(screen => screen.name), last = names.pop();
+  return { gives, name: names.length ? `${names.join(', ')} ${say.and} ${last}` : last };
+});
+
 /** The same proposal in the client's language, so the page and the text to copy cannot say something different. */
 function proposal(offer, payback, language) {
   const say = words[language] ?? words.en, { locale } = say, { amountCents, parts, weeks, sprints, startOn, endsOn } = offer;
@@ -48,7 +54,7 @@ function proposal(offer, payback, language) {
 export function clientSide(offer, payback, language) {
   const { say, language: lang, amount, amountLabel, noAmount, terms, time, timeNote, earned, madeBy, beside, buys, unseen, when } = proposal(offer, payback, language);
   const list = entries => `<ul>${entries.map(entry => `<li>${entry}</li>`).join('')}</ul>`;
-  const partOf = part => `<li><header><h3>${escape(part.title)}</h3>${part.from ? `<span class="meta">${escape(when(part))}</span>` : ''}</header><p>${escape(part.outcome)}</p>${part.screens.length ? `<ul class="client-proposal-screens">${part.screens.map(screen => `<li><strong>${escape(screen.name)}</strong><span>${escape(screen.gives.join(' '))}</span></li>`).join('')}</ul>` : ''}</li>`;
+  const partOf = part => `<li><header><h3>${escape(part.title)}</h3>${part.from ? `<span class="meta">${escape(when(part))}</span>` : ''}</header><p>${escape(part.outcome)}</p>${part.screens.length ? `<ul class="client-proposal-screens">${together(part.screens, say).map(screen => `<li><strong>${escape(screen.name)}</strong><span>${escape(screen.gives)}</span></li>`).join('')}</ul>` : ''}</li>`;
   const reasons = offer.postponed.some(entry => entry.why), now = offer.postponed.some(entry => entry.instead);
   const chapters = [
     [say.summary, offer.purpose || offer.core.length ? `${offer.purpose ? `<p>${escape(offer.purpose)}</p>` : ''}${offer.core.length ? list(offer.core.map(escape)) : ''}` : ''],
@@ -71,7 +77,7 @@ export function offerText(offer, payback, language) {
   const list = (title, entries) => entries.length ? `${title}:\n${entries.map(entry => `- ${entry}`).join('\n')}` : '';
   return `${[
     offer.client || offer.name, madeBy, offer.purpose, amount ? `${amountLabel}: ${amount} ${say.without}. ${terms}` : noAmount, time ? `${say.ready}: ${time}${timeNote ? `, ${timeNote}` : ''}.` : '', earned,
-    list(buys, offer.parts.flatMap(part => [`${part.title}: ${part.outcome}`, ...part.screens.map(screen => `  ${screen.name}: ${screen.gives.join(' ')}`)])), list(unseen, offer.unseen),
+    list(buys, offer.parts.flatMap(part => [`${part.title}: ${part.outcome}`, ...together(part.screens, say).map(screen => `  ${screen.name}: ${screen.gives}`)])), list(unseen, offer.unseen),
     list(say.beside, beside.flatMap(([title, posts]) => posts.map(([name, cost]) => `${name}: ${cost}, ${title.toLowerCase()}`))), list(say.later, offer.postponed.map(({ what, why, instead }) => `${why ? `${what}: ${why}` : what}${instead ? ` (${say.now}: ${instead})` : ''}`)), list(say.out, offer.excludes), list(say.assumes, offer.assumes.map(entry => `${entry.answer} (${entry.ask})`)), list(say.open, [...offer.systems.map(say.access), ...offer.open]), offer.systems.length || offer.open.length ? say.late : '', amount ? say.ask : '',
   ].filter(Boolean).join('\n\n')}\n`;
 }
