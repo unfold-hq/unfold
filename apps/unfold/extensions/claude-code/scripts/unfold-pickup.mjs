@@ -19,12 +19,12 @@ export function mine(items, userId, tried) {
     .toSorted((a, b) => Number(a.waitingForClient.runId) - Number(b.waitingForClient.runId));
 }
 
-/** The clone URL of a Work Item's repository under the forge address the person's machine clones from. */
-export function cloneUrl(gitUrl, target) {
+/** The address of a Work Item's repository on the forge. The Team's runner clones it; this machine only names it. */
+export function repositoryUrl(gitUrl, target) {
   const base = new URL(gitUrl);
   if (base.protocol !== 'https:' || base.username || base.password) throw new Error('UNFOLD_PICKUP_GIT_URL must be an https address without a user name or password.');
   const path = `${target.owner}/${target.repo}`;
-  if (!/^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(path) || path.split('/').some(part => !part || part === '.' || part === '..')) throw new Error('The Work Item names a repository this machine cannot clone.');
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(path) || path.split('/').some(part => !part || part === '.' || part === '..')) throw new Error('The Work Item names a repository this machine cannot name.');
   return `${base.href.replace(/\/+$/, '')}/${path}.git`;
 }
 
@@ -72,7 +72,9 @@ async function waiting(url, token) {
 async function start(url, token, gitUrl, item) {
   const dir = mkdtempSync(join(tmpdir(), 'unfold-pickup-'));
   try {
-    await run('git', ['clone', '-q', '--depth', '1', '--no-checkout', '--', cloneUrl(gitUrl, item.target), dir], { timeout: 300_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    await run('git', ['init', '-q', dir], { timeout: 10_000 });
+    await run('git', ['-C', dir, '-c', 'user.name=Unfold', '-c', 'user.email=unfold@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'dispatch'], { timeout: 10_000 });
+    await run('git', ['-C', dir, 'remote', 'add', 'origin', repositoryUrl(gitUrl, item.target)], { timeout: 10_000 });
     const { CLAUDE_CODE_SESSION_ID: _own, ...env } = process.env;
     const { stdout } = await run(process.execPath, [startScript, item.id], { cwd: dir, env: { ...env, UNFOLD_URL: url, UNFOLD_TOKEN: token }, timeout: 300_000 });
     return stdout.trim();

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { claimBody, dispatchedSession, isCloneOf, remoteName, workItemArgument } from '../extensions/claude-code/scripts/unfold-start.mjs';
+import { claimBody, dispatchedSession, isCloneOf, remoteName, shortenedRemote, workItemArgument } from '../extensions/claude-code/scripts/unfold-start.mjs';
 
 const plugin = fileURLToPath(new URL('../extensions/claude-code/', import.meta.url));
 const script = join(plugin, 'scripts/unfold-start.mjs');
@@ -25,6 +25,10 @@ test('the start command reads a Work Item id or link, a remote’s owner and nam
   assert.equal(isCloneOf('https://example.org/git/example/order-service.git', 'example/order-service'), true);
   assert.equal(isCloneOf('https://gitlab.example.org/other/order-service.git', 'example/order-service'), false);
   assert.equal(isCloneOf('', ''), false);
+  assert.equal(shortenedRemote('https://gitlab.example.org/example/platform/order-service.git'), 'https://gitlab.example.org/example/order-service.git');
+  assert.equal(shortenedRemote('git@gitlab.example.org:example/platform/order-service.git'), 'https://gitlab.example.org/example/order-service.git');
+  assert.equal(shortenedRemote('https://user:secret@gitlab.example.org/example/a/b/order-service'), 'https://gitlab.example.org/example/order-service.git');
+  assert.equal(shortenedRemote('git@forgejo.example.org:example/order-service.git'), '');
   assert.equal(dispatchedSession('starting\n{"ok":true,"session_id":"session_01abc"}\n'), 'session_01abc');
   assert.throws(() => dispatchedSession('{"ok":false,"error":"API keys cannot dispatch"}'), /API keys cannot dispatch/);
   assert.throws(() => dispatchedSession('not json'), /no dispatch result/);

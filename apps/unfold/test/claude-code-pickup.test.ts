@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { cloneUrl, mine } from '../extensions/claude-code/scripts/unfold-pickup.mjs';
+import { repositoryUrl, mine } from '../extensions/claude-code/scripts/unfold-pickup.mjs';
 
 const script = fileURLToPath(new URL('../extensions/claude-code/scripts/unfold-pickup.mjs', import.meta.url));
 const run = promisify(execFile);
@@ -20,12 +20,12 @@ test('only Runs that act for the person and were not tried are picked up, the ol
   assert.deepEqual(mine(items, undefined, []), []);
 });
 
-test('a clone address stays on the configured forge', () => {
-  assert.equal(cloneUrl('https://gitlab.example.org/', target), 'https://gitlab.example.org/example/platform/order-service.git');
-  assert.throws(() => cloneUrl('http://gitlab.example.org', target), /https/);
-  assert.throws(() => cloneUrl('https://a:b@gitlab.example.org', target), /user name/);
-  assert.throws(() => cloneUrl('https://gitlab.example.org', { owner: '../..', repo: 'x' }), /cannot clone/);
-  assert.throws(() => cloneUrl('https://gitlab.example.org', { owner: '--upload-pack=x', repo: 'x' }), /cannot clone/);
+test('a repository address stays on the configured forge', () => {
+  assert.equal(repositoryUrl('https://gitlab.example.org/', target), 'https://gitlab.example.org/example/platform/order-service.git');
+  assert.throws(() => repositoryUrl('http://gitlab.example.org', target), /https/);
+  assert.throws(() => repositoryUrl('https://a:b@gitlab.example.org', target), /user name/);
+  assert.throws(() => repositoryUrl('https://gitlab.example.org', { owner: '../..', repo: 'x' }), /cannot name/);
+  assert.throws(() => repositoryUrl('https://gitlab.example.org', { owner: '--upload-pack=x', repo: 'x' }), /cannot name/);
 });
 
 async function unfold(items: unknown[]) {
@@ -53,17 +53,11 @@ async function unfold(items: unknown[]) {
 
 async function machine(dispatch: string) {
   const dir = await mkdtemp(join(tmpdir(), 'unfold-pickup-test-'));
-  const forge = join(dir, 'forge/example/platform');
-  await mkdir(forge, { recursive: true });
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args]);
-  git('init', '-q', '-b', 'main', join(dir, 'source'));
-  git('-C', join(dir, 'source'), 'commit', '-q', '--allow-empty', '-m', 'first');
-  git('clone', '-q', '--bare', join(dir, 'source'), join(forge, 'order-service.git'));
   const claude = join(dir, 'claude.mjs');
-  await writeFile(claude, `#!/usr/bin/env node\nimport { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(join(dir, 'dispatches'))}, 'x');\nprocess.stdout.write(${JSON.stringify(dispatch)});\n`);
+  await writeFile(claude, `#!/usr/bin/env node\nimport { appendFileSync } from 'node:fs';\nimport { execFileSync } from 'node:child_process';\nappendFileSync(${JSON.stringify(join(dir, 'dispatches'))}, execFileSync('git', ['remote', 'get-url', 'origin']));\nprocess.stdout.write(${JSON.stringify(dispatch)});\n`);
   await chmod(claude, 0o755);
-  const env = { ...process.env, UNFOLD_TOKEN: 'vle_test', UNFOLD_CLAUDE_BIN: claude, CLAUDE_PLUGIN_DATA: join(dir, 'data'), UNFOLD_PICKUP_GIT_URL: 'https://gitlab.example.org', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${join(dir, 'forge')}/.insteadOf`, GIT_CONFIG_VALUE_0: 'https://gitlab.example.org/' };
-  return { dir, env, dispatches: async () => (await readFile(join(dir, 'dispatches'), 'utf8').catch(() => '')).length };
+  const env = { ...process.env, UNFOLD_TOKEN: 'vle_test', UNFOLD_CLAUDE_BIN: claude, CLAUDE_PLUGIN_DATA: join(dir, 'data'), UNFOLD_PICKUP_GIT_URL: 'https://gitlab.example.org' };
+  return { dir, env, dispatches: async () => (await readFile(join(dir, 'dispatches'), 'utf8').catch(() => '')).trim().split('\n') };
 }
 
 test('a waiting Run starts by itself, once, and a colleague’s Run is left alone', async t => {
@@ -74,7 +68,7 @@ test('a waiting Run starts by itself, once, and a colleague’s Run is left alon
   assert.match((await pass()).stdout, /Started: session session_01abcdef runs Work Item 184/);
   assert.deepEqual(server.calls.filter(call => call.startsWith('POST')), ['POST /api/ploeg/work-items/184/claim', 'POST /api/ploeg/work-items/184/claude-session']);
   assert.equal((await pass()).stdout, '');
-  assert.equal(await dispatches(), 1);
+  assert.deepEqual(await dispatches(), ['https://gitlab.example.org/example/order-service.git']);
 });
 
 test('a refused dispatch is said once and not repeated', async t => {
@@ -84,5 +78,5 @@ test('a refused dispatch is said once and not repeated', async t => {
   const pass = () => run(process.execPath, [script, '--once'], { env: { ...env, UNFOLD_URL: server.url } });
   assert.match((await pass()).stdout, /Work Item 184 did not start:.*\n?.*no seat/s);
   assert.equal((await pass()).stdout, '');
-  assert.equal(await dispatches(), 1);
+  assert.deepEqual(await dispatches(), ['https://gitlab.example.org/example/order-service.git']);
 });
