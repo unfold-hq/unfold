@@ -85,6 +85,7 @@ test('a dropped prototype becomes an essence, questions, and Epics with Stories 
   assert.equal((await call('POST', `/${id}/refresh`)).status, 202);
   const fresh = await rested(id);
   assert.deepEqual(fresh.stories.map(story => [story.outdated, story.state, story.version]), [[false, 'proposed', 2], [false, 'proposed', 2]]);
+  assert.deepEqual(fresh.stories.map(story => story.lastApproved?.title), after.stories.map(story => story.title));
   assert.match(model.asked.at(-1)!.text, /answered\): A new one/);
   assert.equal((await call('POST', `/${id}/refresh`)).body.error.code, 'refinement_fresh');
 });

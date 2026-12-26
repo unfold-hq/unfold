@@ -173,6 +173,10 @@
 .estimate-answer > summary { cursor: pointer; }
 .estimate-answer-do { margin-inline-start: var(--space-2); font-size: var(--text-sm); text-decoration: underline; }
 .estimate-answer > div { display: grid; gap: var(--space-3); padding-block: var(--space-3); }
+.estimate-answer > div > .button { justify-self: start; }
+.estimate-changed { display: grid; justify-items: start; gap: var(--space-2); }
+.estimate-changed p { margin: 0; }
+.estimate-changed > ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .estimate-steps { display: grid; gap: var(--space-3); margin: 0; padding-inline-start: var(--space-5); }
 .estimate-steps > li > div { display: inline-block; width: calc(100% - 13rem); vertical-align: top; overflow-wrap: anywhere; }
 .estimate-steps > li > strong { display: inline-block; width: 12.5rem; vertical-align: top; text-align: end; font-variant-numeric: tabular-nums; }

@@ -370,3 +370,17 @@ test('a kind with little finished work already counts for what it took', () => {
   assert.ok(kinds.engine.hours > 10 && kinds.engine.hours < 20);
   assert.ok(kinds.research.hours < 5);
 });
+
+test('Stories that go by an answer that changed count as open work, and written again they count as they are, but neither can be agreed to', () => {
+  const changed = (more: Partial<SheetStory>) => [...twenty, story('st-20', { size: 'normal', ...more })], made = (more: Partial<SheetStory>) => estimate(sheet(changed(more)), calibration, terms());
+  const agreed = made({}), behind = made({ outdated: true, tentative: true }), again = made({ state: 'proposed', size: 'large', lastApproved: { title: '', kind: 'crud', size: 'normal', acceptance: [] } });
+  assert.equal(agreed.readiness.say, 'agree');
+  assert.equal(behind.readiness.say, 'settle_first');
+  assert.ok(behind.safe!.amountCents >= agreed.safe!.amountCents);
+  assert.deepEqual(behind.attention.find(one => one.code === 'answer_changed'), { code: 'answer_changed', storyIds: ['st-20'] });
+  assert.equal(again.readiness.say, 'settle_first');
+  assert.ok(again.safe!.amountCents > agreed.safe!.amountCents);
+  assert.deepEqual(again.attention.find(one => one.code === 'approve_again'), { code: 'approve_again', storyIds: ['st-20'] });
+});
+
+test('groundwork that goes by an answer that changed cannot be agreed to either', () => assert.equal(estimate(sheet([...twenty, story('st-20', { kind: 'foundation', outdated: true, tentative: true })]), calibration, terms()).readiness.say, 'settle_first'));

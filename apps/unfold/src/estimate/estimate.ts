@@ -55,6 +55,8 @@ export type Done = { often: number; of: number; seldom: string[] };
 /** Something a person should look at before the amount goes to the client. */
 export type Attention =
   | { code: 'stories_waiting'; count: number }
+  | { code: 'answer_changed'; storyIds: string[] }
+  | { code: 'approve_again'; storyIds: string[] }
   | { code: 'hours_not_confirmed'; count: number; of: number }
   | { code: 'hours_outdated'; storyIds: string[] }
   | { code: 'criteria_disagree'; storyIds: string[] }
@@ -85,6 +87,7 @@ const tooUncertain = { open: 0.25, unproven: 0.35 } as const;
 const dayMs = 86_400_000;
 const ordinaryKinds: readonly StoryKind[] = ['crud', 'logic', 'dashboard', 'engine'];
 const alwaysNeeded: readonly StoryKind[] = ['foundation', 'infrastructure'];
+const goesByWhatWasApproved = (story: SheetStory) => story.state === 'approved' && !story.outdated;
 const waits = (story: SheetStory) => story.tentative && !alwaysNeeded.includes(story.kind);
 
 function closest(story: SheetStory, hours: number, calibration: Calibration): Comparable[] {
@@ -228,7 +231,7 @@ function readinessOf(sheet: StorySheet, kept: readonly SheetStory[], byId: Reado
   const openShare = whole ? hoursOf(waiting) / whole : 0, unprovenShare = whole ? hoursOf(unproven) / whole : 0;
   const entries = (kind: FindOut['kind'], stories: readonly SheetStory[]) => stories.map((story): FindOut => ({ kind, storyId: story.id, amountCents: byId.get(story.id)!.amountCents })).sort((left, right) => right.amountCents - left.amountCents);
   const findOut = [...entries('unclear', unclear), ...entries('unproven', unproven.filter(story => !unclear.includes(story) && story.size === 'large'))].slice(0, findOutShown);
-  const outdated = kept.some(story => byId.get(story.id)!.outdated);
+  const outdated = kept.some(story => byId.get(story.id)!.outdated || !goesByWhatWasApproved(story));
   const say = !whole || waiting.length === kept.length || openShare > tooUncertain.open || unprovenShare > tooUncertain.unproven ? 'find_out_first' : aboveBudget ? 'above_budget' : tooLate ? 'after_deadline' : waiting.length || sheet.waiting || outdated ? 'settle_first' : 'agree';
   return { say, openShare, unprovenShare, findOut };
 }
@@ -273,6 +276,9 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
     return [{ epicId: epic.id, title: epic.title, outcome: epic.outcome, amountCents: amount, share: amountCents.expected ? amount / amountCents.expected : 0, neededBy: settled.filter(story => !ids.has(story.id) && story.dependsOn.some(id => ids.has(id))).map(story => story.id) }];
   });
   const attention: Attention[] = [];
+  const behind = kept.filter(story => story.outdated), rewritten = kept.filter(story => story.state !== 'approved' && !story.outdated);
+  if (behind.length) attention.push({ code: 'answer_changed', storyIds: behind.map(story => story.id) });
+  if (rewritten.length) attention.push({ code: 'approve_again', storyIds: rewritten.map(story => story.id) });
   if (sheet.waiting) attention.push({ code: 'stories_waiting', count: sheet.waiting });
   if (waiting.length && !settled.length) attention.push({ code: 'every_story_open', count: waiting.length });
   const unconfirmed = estimates.filter(one => one.basis === 'history'), outdated = [...byId.values()].filter(one => one.outdated), apart = estimates.filter(one => one.criteria?.apart);
