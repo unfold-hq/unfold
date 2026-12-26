@@ -259,6 +259,15 @@
 .client-proposal :is(th, td) { padding: var(--space-2) var(--space-4) var(--space-2) 0; border-block-end: var(--border-width) solid var(--border-subtle); text-align: start; vertical-align: top; }
 .client-proposal thead th { color: var(--text-muted); font-size: var(--text-sm); }
 .client-proposal tbody th { width: 35%; }
+.client-proposal-later tbody th { width: 25%; }
+.client-proposal-now { display: none; }
+@media screen and (width < 40rem) {
+  .client-proposal-later, .client-proposal-later :is(tbody, tr, tbody th, td) { display: block; width: auto; }
+  .client-proposal-later thead { display: none; }
+  .client-proposal-later tr { padding-block: var(--space-3); border-block-end: var(--border-width) solid var(--border); }
+  .client-proposal-later tbody :is(th, td) { padding: 0; border: 0; }
+  .client-proposal-now { display: block; margin-block-start: var(--space-2); color: var(--text-muted); font-size: var(--text-sm); }
+}
 @media (width < 40rem) {
   .estimate-steps > li > :is(span:first-child, strong) { display: block; width: auto; text-align: start; }
   .client-proposal { gap: var(--space-8); padding: var(--space-5); }
