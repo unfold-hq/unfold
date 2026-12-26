@@ -32,21 +32,21 @@ The large figure carries the risk: about eight in ten comparable projects cost l
 
 Next to it stands how many of the agency's own finished projects would have stayed inside the same margin, without the extra for open questions. Seven projects are few, so read it as a check and not as a guarantee. One sentence says what the difference with the expected amount is for. With a budget filled in, the page also says on how many of those same projects that budget would have been enough. A few projects can be enough for both amounts, so it also says how much less room the budget leaves.
 
-When the budget is too small, the page names what to leave for later to stay within it: first what could wait, then what should be there, and never something that work in the amount needs or that the goal cannot do without. One click leaves it out. When even the smallest version costs more, it says so. Without finished projects it says how many in ten comparable projects are meant to stay inside it.
+When the budget is too small but answering the open questions brings the amount within it, the page says so and what the amount is then. When their answers are not enough, the page names what to leave for later to stay within it: first what could wait, then what should be there, and never something that work in the amount needs or that the goal cannot do without. One click leaves it out. When even the smallest version costs more, it says so. Without finished projects it says how many in ten comparable projects are meant to stay inside it.
 
 ## When it is too early to agree
 
 | The page says | When |
 | --- | --- |
 | Too uncertain to agree to yet | More than a quarter of the work waits for an answer, or more than 35% is of a kind the agency finished little of |
-| Not for this budget | The amount to agree to is above the client's budget |
+| Not for this budget | The amount to agree to is above the client's budget. With *yet* behind it, answering the open questions is enough |
 | Not before the deadline | The date to agree to is after the deadline |
 | Settle a few things before you agree | A question is open, a Story is not approved yet or goes by an answer that changed, or somebody's hours are for an older text |
 | You can agree to this amount | None of these |
 
 What the client said about the deadline, the budget and what it is worth stands under **What you decide**, with their words. One click takes it over; nothing is filled in by itself. Of a range Unfold takes the most they want to spend and the least it is worth to them.
 
-A budget and a deadline can both be missed, and then both show. For a deadline the page gives the ways to still make it: more hours a week, an earlier start, or two steps with what fits before that day. **What to do first** is one list, each entry with what it does to the amount and the time. Once the amount can be agreed to, it is called **What makes it safer**. What only a developer can judge stands apart below it, with the note that it can still change the amount. It also points out a text for the client that names an earlier day than the promised one.
+A budget and a deadline can both be missed, and then both show. For a deadline the page gives the ways to still make it: more hours a week, an earlier start, or two steps with what fits before that day. **What to do first** is one list with the open questions on top, each entry with what it does to the amount and the time. Once the amount can be agreed to, it is called **What makes it safer**. What only a developer can judge stands apart below it, with the note that it can still change the amount. It also points out a text for the client that names an earlier day than the promised one.
 
 Below the amount stands for how many Stories the agency finished enough comparable work, and for which it did not. With too much uncertainty the client's side shows a range instead of one amount. A person can still choose either. That range starts at what the agency expects, with the open work in it, and ends at the amount to agree to. A client remembers the lowest figure, so it is never below what the agency expects itself.
 
@@ -75,6 +75,14 @@ Each of those questions opens on the spot, with our proposal, the other answers 
 Another answer than our proposal can make the work larger or smaller. The approved Stories that rest on it then count as open work, like Stories that wait for an answer, and the amount cannot be agreed to yet. **Bring them up to date** has the model write them again from the same page. A Story that was approved and written again stays in the amount as it is written now, with what changed since, until somebody approves it or leaves it out. So work never drops out of the amount because it waits for approval. The sheet and the tickets still take approved Stories only.
 
 It also points out Stories that name an outside system but count as ordinary work. Connecting to a system or writing to it usually takes longer, so a person checks the kind.
+
+## Say what one more wish costs
+
+**What else does the client want?** on this tab takes a wish the same way as [under the Stories](refine-a-prototype.md#answer-and-what-if-we-also-want-this). Once it is worked out, it says what it adds to the amount to agree to and how much later you are done. **Take it in** moves the amount by exactly that. **Leave it for later** puts it in the client's document, under what comes later. In the client's view, **Show what a later wish costs** adds the amount there, except for a wish that still waits for an answer.
+
+**Points left out of the first version** lists what was set aside while reading. **What would it cost?** works such a point out as a wish.
+
+Each wish is counted by itself. Two wishes together can cost a little more or less than the two amounts added up, because an amount is rounded and a margin grows slower than the work. Checks that a wish adds to Stories you have already are named but not counted.
 
 ## Set how the agency estimates
 

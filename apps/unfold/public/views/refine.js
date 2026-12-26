@@ -77,7 +77,7 @@ async function load() {
   } catch (error) { if (error.status === 401 || read !== view.read) return; Object.assign(view, { error: error.message, refinement: null, refinements: null }); }
   if (visible(id)) render();
   live.wake();
-  if (id && view.refinement && view.step === 'estimate') await loadAmount();
+  if (id && view.refinement && showsAmount()) await loadAmount();
   if (id && view.refinement && view.step === 'tickets' && !view.tickets.busy) await tickets.open();
   if (id && view.refinement && view.story) openStory();
   if (id && view.step === 'compare') await loadAmounts();
@@ -111,11 +111,14 @@ function watchAmount() {
   amountObserver.observe(figures);
 }
 
+/** Whether the page shows an amount: the estimate itself, or what a wish adds beside its Stories. */
+const showsAmount = () => currentStep() === 'estimate' || (currentStep() === 'stories' && view.refinement?.wishes?.some(wish => wish.stories.length));
+
 async function loadAmount() {
   const { id } = view;
   try { const amount = await api(address(id, '/estimate')); if (visible(id)) { takeAmount(amount); view.amountError = ''; } }
   catch (error) { if (error.status !== 401 && visible(id)) view.amountError = error.message; }
-  if (visible(id) && view.refinement && currentStep() === 'estimate') renderDetail();
+  if (visible(id) && view.refinement && showsAmount()) renderDetail();
 }
 
 async function loadProjects() {
@@ -135,7 +138,7 @@ async function refresh() {
     const others = JSON.stringify(view.runs) !== JSON.stringify(answer.runs);
     Object.assign(view, { mayEdit: answer.mayEdit, reads: answer.reads, readers: answer.readers, runs: answer.runs });
     show(answer.refinement);
-    if (moved && !answer.refinement.work && currentStep() === 'estimate') await loadAmount();
+    if (moved && !answer.refinement.work && showsAmount()) await loadAmount();
     if (others && currentStep() === 'compare') { renderDetail(); await loadAmounts(); }
     if (work && !answer.refinement.work && !answer.refinement.failure) arrive(work);
     return;
@@ -151,7 +154,7 @@ function arrive({ kind, storyId }) {
   const [step, message] = arrivals[kind];
   const wish = kind === 'wish' && view.refinement.wishes.find(({ id }) => id === storyId);
   notify(wish ? wishNews(wish) : message);
-  if (wish && view.asked === wish.id && currentStep() === 'stories') $(`#${wish.id}`)?.scrollIntoView({ block: 'start' });
+  if (wish && view.asked === wish.id && ['stories', 'estimate'].includes(currentStep())) $(`#${wish.id}`)?.scrollIntoView({ block: 'start' });
   view.asked = '';
   if (step && currentStep() !== step) location.hash = `refine/${view.id}/${step}`;
 }
@@ -190,7 +193,7 @@ async function change(request, { step = '' } = {}) {
 /** A change after which the amount follows at once where it is on the page. */
 async function changeWithAmount(request) {
   await change(request);
-  if (currentStep() === 'estimate') await loadAmount();
+  if (showsAmount()) await loadAmount();
 }
 
 async function sendOne(id, name, body) {
@@ -310,7 +313,7 @@ async function workOutWish(path, body) {
   const wishId = refinement.work.storyId;
   view.open.add(wishId);
   view.asked = wishId;
-  if (currentStep() === 'stories') { renderDetail(); goTo({ dataset: { id: wishId } }); } else openWish({ dataset: { id: wishId } });
+  if (currentStep() === 'stories') { renderDetail(); goTo({ dataset: { id: wishId } }); } else if (currentStep() === 'estimate') renderDetail(); else openWish({ dataset: { id: wishId } });
 }
 function openWish({ dataset: { id } }) {
   view.open.add(id);
@@ -332,8 +335,8 @@ async function answerWish(data, form) {
   await workOutWish(`/wishes/${data.id}/answer`, { answer });
 }
 async function decideWish({ dataset: { id, state: next } }) {
-  await change(post(address(view.id, `/wishes/${id}`), { state: next }));
-  document.querySelector(`#${id} summary`)?.focus({ preventScroll: true });
+  await changeWithAmount(post(address(view.id, `/wishes/${id}`), { state: next }));
+  document.querySelector(`#${id} summary, #${id} button`)?.focus({ preventScroll: true });
 }
 
 const startReading = async () => { await saving; await change(post(address(view.id, '/read'), view.reader && !view.refinement.readAt ? { reader: view.reader } : {})); $('#refine-work')?.scrollIntoView({ block: 'center' }); };
@@ -565,6 +568,7 @@ export default {
     'refine-remove': remove,
     'refine-copy-questions': copyQuestions,
     'estimate-epic': flipEpic,
+    'estimate-later-prices': ({ dataset: { show } }) => weigh({ laterPrices: show === 'true' }),
     'estimate-story': flipStory,
     'estimate-core': onlyCore,
     'estimate-all': () => weigh({ dropped: [] }),

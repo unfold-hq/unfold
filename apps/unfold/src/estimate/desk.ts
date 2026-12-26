@@ -12,7 +12,7 @@ export type MeasuredProof = { byHistory: Proof; byPerson: Proof };
 /** How a Tenant estimates: what its finished work says, and what it decided about money. */
 export type EstimateRules = Pick<Terms, 'rateCents' | 'roundToCents' | 'fixed' | 'excludes' | 'pace' | 'once' | 'monthly' | 'sprintWeeks' | 'from'> & { calibration: Calibration; proof: MeasuredProof | null; changedBy: string; changedAt: string };
 /** What people decided about the amount of one Refinement. `yearlyWorthCents` is what the client said it is worth to them per year, never a guess. */
-export type EstimateChoices = Pick<Terms, 'given' | 'dropped' | 'budgetCents' | 'hoursPerWeek' | 'startOn' | 'deadlineOn' | 'offerAs'> & { rateCents: number | null; excludes: string[] | null; yearlyWorthCents: number | null; changedBy: string; changedAt: string };
+export type EstimateChoices = Pick<Terms, 'given' | 'dropped' | 'budgetCents' | 'hoursPerWeek' | 'startOn' | 'deadlineOn' | 'offerAs' | 'laterPrices'> & { rateCents: number | null; excludes: string[] | null; yearlyWorthCents: number | null; changedBy: string; changedAt: string };
 /** What someone of the agency sees: the amount, everything under it and the client's side of it. */
 export type AgencyView = { ready: true; mayEdit: true; estimate: Estimate; offer: Offer; payback: { soonest: number; latest: number } | null; choices: EstimateChoices; rateCents: number; proof: MeasuredProof | null };
 /** What someone who may only look sees: the client's side, with nothing that shows how the amount was built. */
@@ -26,7 +26,7 @@ export type EstimateDeskOptions = { store: EstimateStore; refinements: Pick<Refi
 const mostHours = 2000;
 const mostCents = 100_000_000_00;
 const invalid = (message: string): never => { throw new TaskError(400, 'estimate_invalid', message); };
-const noChoices: EstimateChoices = { given: {}, dropped: [], budgetCents: null, rateCents: null, excludes: null, yearlyWorthCents: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, changedBy: '', changedAt: '' };
+const noChoices: EstimateChoices = { given: {}, dropped: [], budgetCents: null, rateCents: null, excludes: null, yearlyWorthCents: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, laterPrices: false, changedBy: '', changedAt: '' };
 
 function cents(value: unknown, label: string): number {
   return Number.isSafeInteger(value) && value as number > 0 && value as number <= mostCents ? value as number : invalid(`${label} must be a whole number of cents above 0.`);
@@ -93,7 +93,7 @@ export class EstimateDesk {
     if (!sheet.stories.length) return { ready: false, mayEdit, missing: 'stories', waiting: sheet.waiting };
     if (!rules) return { ready: false, mayEdit, missing: 'rules', waiting: sheet.waiting };
     const rateCents = choices.rateCents ?? rules.rateCents;
-    const terms: Terms = { rateCents, roundToCents: rules.roundToCents, fixed: rules.fixed, once: rules.once ?? [], monthly: rules.monthly ?? [], sprintWeeks: rules.sprintWeeks ?? null, from: rules.from ?? '', excludes: choices.excludes ?? rules.excludes, given: choices.given, dropped: choices.dropped, budgetCents: choices.budgetCents, pace: rules.pace ?? null, hoursPerWeek: choices.hoursPerWeek, startOn: choices.startOn, deadlineOn: choices.deadlineOn, offerAs: choices.offerAs };
+    const terms: Terms = { rateCents, roundToCents: rules.roundToCents, fixed: rules.fixed, once: rules.once ?? [], monthly: rules.monthly ?? [], sprintWeeks: rules.sprintWeeks ?? null, from: rules.from ?? '', excludes: choices.excludes ?? rules.excludes, given: choices.given, dropped: choices.dropped, budgetCents: choices.budgetCents, pace: rules.pace ?? null, hoursPerWeek: choices.hoursPerWeek, startOn: choices.startOn, deadlineOn: choices.deadlineOn, offerAs: choices.offerAs, laterPrices: choices.laterPrices };
     const made = estimate(sheet, rules.calibration, terms, rules.proof?.byHistory.ratios), shown = offer(sheet, made, terms), payback = paybackMonths(shown, choices.yearlyWorthCents) ?? null;
     return mayEdit ? { ready: true, mayEdit, estimate: made, offer: shown, payback, choices, rateCents, proof: rules.proof } : { ready: true, mayEdit, offer: shown, payback };
   }
@@ -134,6 +134,7 @@ export class EstimateDesk {
     if (input.startOn !== undefined) next.startOn = dayOrNone(input.startOn, 'The start');
     if (input.deadlineOn !== undefined) next.deadlineOn = dayOrNone(input.deadlineOn, 'The deadline');
     if (input.offerAs !== undefined) next.offerAs = offeredAs(input.offerAs);
+    if (input.laterPrices !== undefined) next.laterPrices = typeof input.laterPrices === 'boolean' ? input.laterPrices : invalid('Show the prices of what comes later or not.');
     if (input.excludes !== undefined) next.excludes = input.excludes === null ? null : texts(input.excludes, 'What is not included');
     this.store.saveChoices(id, { ...next, changedBy: user.name, changedAt: this.now() });
     return this.shown(user, id);

@@ -23,7 +23,7 @@ const sheet = (stories: SheetStory[], more: Partial<StorySheet> = {}): StoryShee
   refinement: { id: 'rf-1', name: 'Portal', client: 'Example', language: 'en', projectId: 'p', updatedAt: '' }, essence: null,
   epics: [{ id: 'ep-1', title: 'Orders', outcome: 'Orders arrive by themselves' }, { id: 'ep-2', title: 'Invoices', outcome: 'Invoices leave by themselves' }], stories, questions: [], heard: [], waiting: 0, wishes: [], ...more,
 });
-const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, once: [], monthly: [], sprintWeeks: null, from: '', ...more });
+const terms = (more: Partial<Terms> = {}): Terms => ({ rateCents: 10_000, roundToCents: 50_000, fixed: [], budgetCents: null, given: {}, dropped: [], excludes: ['Hosting'], pace: null, hoursPerWeek: null, startOn: null, deadlineOn: null, offerAs: null, laterPrices: false, once: [], monthly: [], sprintWeeks: null, from: '', ...more });
 const twenty = Array.from({ length: 20 }, (_, at) => story(`st-${at}`));
 const width = (range: { low: number; high: number }) => range.high / range.low;
 
@@ -412,4 +412,24 @@ test('a budget that is too small names what can wait: the least important first,
   assert.equal(estimate(all, calibration, terms({ dropped: more.storyIds, roundToCents: 1000 })).safe!.amountCents, more.amountCents);
   const least = at(1000).budget!.fit!;
   assert.deepEqual([least.fits, least.storyIds], [false, ['st-30', 'st-31', 'st-32', 'st-33']]);
+});
+
+test('the amount once every question is answered is the amount without open work', () => {
+  const question = { id: 'q-1', ask: 'Which system?', why: '', options: [], proposal: '', evidence: [], weight: 'high' as const, state: 'open' as const, answer: '', answeredBy: '' };
+  const open = story('st-50', { assumes: ['q-1'], tentative: true, openQuestions: ['Which system?'] }), stories = [...twenty, open];
+  const asked = estimate(sheet(stories, { questions: [question as never] }), calibration, terms());
+  const answered = estimate(sheet([...twenty, { ...open, tentative: false, openQuestions: [] }]), calibration, terms());
+  assert.equal(asked.narrows.answeredCents, answered.safe!.amountCents);
+  assert.equal(answered.narrows.answeredCents, null);
+});
+
+test('a wish costs exactly what the amount and the time move by when it is taken in, and stays out of both until then', () => {
+  const extra = [story('st-40', { epicId: 'ep-9' }), story('st-41', { epicId: 'ep-9', dependsOn: ['st-0'] })], epic = { id: 'ep-9', title: 'Map', outcome: '' }, plan = terms({ hoursPerWeek: 10, startOn: '2027-01-18' });
+  const wish = { id: 'w-1', title: 'A map', state: 'later' as const, asideId: '', why: '', changes: [], epic, stories: extra }, wished = sheet(twenty, { wishes: [wish] });
+  const now = estimate(wished, calibration, plan), without = estimate(sheet(twenty), calibration, plan), [price] = now.wishes;
+  const taken = estimate(sheet([...twenty, ...extra], { epics: [...sheet([]).epics, epic] }), calibration, plan);
+  assert.equal(now.safe!.amountCents, without.safe!.amountCents);
+  assert.deepEqual(price, { id: 'w-1', amountCents: taken.safe!.amountCents, byCents: taken.safe!.amountCents - now.safe!.amountCents, byWeeks: taken.timeline!.weeks - now.timeline!.weeks, endsOn: taken.timeline!.endsOn, uncertain: false });
+  assert.ok(price!.byCents > 0);
+  assert.deepEqual(offer(wished, now, plan).postponed, [{ what: 'A map', why: '' }]);
 });

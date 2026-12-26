@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { estimatePage } from '../public/core/refine-estimate.js';
 import { readFileSync } from 'node:fs';
+import { comparePage } from '../public/core/refine-compare.js';
 import { offerText } from '../public/core/refine-proposal.js';
 
 const range = { low: 100_000, expected: 200_000, high: 400_000 };
@@ -206,4 +207,65 @@ test('a budget that is too small shows what to leave for later, by part where a 
   assert.match(page, /data-action="estimate-fit"/);
   assert.match(estimatePage(model({ budget: budget({ fits: false }) })), /Even the smallest version that works costs [^<]*1.900\. It leaves/);
   assert.match(estimatePage(model({ budget: budget({ fits: false, storyIds: [] }) })), /Nothing can be left for later/);
+});
+
+test('a wish says what it adds to the amount and the time, to take in or leave for later', () => {
+  const shown = model({ wishes: [{ id: 'w-1', amountCents: 950_000, byCents: 650_000, byWeeks: 2, endsOn: '2027-05-10', uncertain: true }] });
+  const wish = { id: 'w-1', ask: 'A portal', title: 'Client <portal>', question: '', options: [], epic: { id: 'e-2', title: 'Portal' }, stories: [story], took: [], changes: [{ storyId: 'st-1', check: 'x' }], already: [], state: 'open' };
+  Object.assign(shown, { mayEdit: true, reads: true });
+  shown.refinement.wishes = [wish];
+  const page = estimatePage(shown);
+  assert.match(page, /Client &lt;portal&gt;/);
+  assert.match(page, /6.500 more, 2 weeks later<\/strong>/);
+  assert.match(page, /Then [^<]*9.500 and done by [^<]*2027\. Not certain yet[^<]*Without the extra checks on 1 story you have/);
+  assert.match(page, /data-action="refine-wish-decide" data-id="w-1" data-state="taken"[\s\S]*Leave it for later/);
+  shown.amount.estimate.wishes[0].byWeeks = null;
+  assert.match(estimatePage(shown), /6.500 more<\/strong>/);
+});
+
+test('open questions come before leaving something out, which is only proposed when their answers are not enough', () => {
+  const page = (answeredCents, say = 'above_budget') => estimatePage(model({
+    readiness: { say, openShare: 0.2, unprovenShare: 0, findOut: [] },
+    narrows: { questions: [{ questionId: 'q-1', ask: 'Who cleans the list?', storyIds: ['st-1'], byCents: 60_000, byWeeks: 1 }], answeredCents, confirm: null },
+    budget: { amountCents: 250_000, holds: 0.2, past: null, fit: { fits: true, storyIds: ['st-1'], amountCents: 240_000, weeks: 5 } },
+  }));
+  assert.match(page(240_000), /Answer the question below and it is [^<]*2.400, within the budget of [^<]*2.500\.[\s\S]*Who cleans the list/);
+  assert.match(page(240_000), /Not for this budget yet/);
+  assert.doesNotMatch(page(240_000), /leave this for later/);
+  assert.match(page(260_000), /Not for this budget<[\s\S]*Who cleans the list[\s\S]*leave this for later/);
+});
+
+test('two models side by side each name one amount to agree to, with the day and the expected hours', () => {
+  const run = id => ({ id, reader: id, epics: [{ id: 'e-1', title: 'Billing', stories: ['Slips'] }], approved: 1, screens: [], hidden: [], setAside: [], questions: [], missing: [], unread: 0, checks: 1, use: { seconds: 0, inputTokens: 0, outputTokens: 0 }, readAt: 'x' });
+  const { refinement, amount } = model({}, { endsOn: '2027-04-19' });
+  const page = comparePage({ refinement, runs: [run('One'), run('Two')], amounts: { One: amount, Two: { ready: false, missing: 'stories' } }, open: new Set() });
+  assert.match(page, /Amount to agree to[\s\S]*<strong>[^<]*3.000<\/strong>[\s\S]*expected[\s\S]*Approve stories first[\s\S]*Done by[\s\S]*19 Apr 2027|Apr 19, 2027/);
+  assert.doesNotMatch(page, /Expected amount/);
+});
+
+test('beside the amount a wish that needs an answer asks it there, and points that were left out can be priced', () => {
+  const shown = model({ wishes: [] });
+  Object.assign(shown, { mayEdit: true, reads: true });
+  shown.refinement.essence = { setAside: [{ id: 'a-1', what: 'Dark <mode>', why: '' }, { id: 'a-2', what: 'Kept', why: '', keep: true }] };
+  shown.refinement.wishes = [{ id: 'w-1', ask: 'Maps', title: 'Maps', question: 'Live or once a day?', options: ['Live'], epic: null, stories: [], took: [], changes: [], already: [], state: 'open' }];
+  const page = estimatePage(shown);
+  assert.match(page, /Live or once a day\?[\s\S]*data-action="refine-wish-choose"[\s\S]*1 point left out of the first version[\s\S]*Dark &lt;mode&gt;[\s\S]*What would it cost\?/);
+  assert.doesNotMatch(page, /Kept/);
+});
+
+test('the client reads what a later wish costs only when it is given', () => {
+  const { offer } = model({}, { postponed: [{ what: 'Portal', why: 'Next phase', cents: 300_000 }, { what: 'Map', why: '' }] }).amount;
+  assert.match(offerText(offer, null, 'en'), /Portal \([^)]*3,000 extra\): Next phase\n- Map\n/);
+});
+
+test('in the client view one button shows or hides what a later wish costs', () => {
+  const page = laterPrices => {
+    const shown = model({ wishes: [{ id: 'w-1', amountCents: 400_000, byCents: 100_000, byWeeks: 1, endsOn: null, uncertain: false }] });
+    shown.side = 'client';
+    shown.amount.choices.laterPrices = laterPrices;
+    shown.refinement.wishes = [{ id: 'w-1', state: 'later' }];
+    return estimatePage(shown);
+  };
+  assert.match(page(false), /data-show="true"[^>]*>[\s\S]*Show what a later wish costs/);
+  assert.match(page(true), /data-show="false"[^>]*>[\s\S]*Hide what a later wish costs/);
 });

@@ -17,6 +17,6 @@ export function sheetOf(numbered: Refinement, counts: (story: Story) => boolean 
     return { ...story, tentative: story.outdated || story.clarity === 'unclear' || open.some(question => question.weight === 'high'), openQuestions: open.map(question => question.ask) };
   };
   const stories = approved.map(asSheet);
-  const wishes = (refinement.wishes ?? []).flatMap(({ id, title, state, epic, changes, asideId, stories: own }) => state !== 'taken' && epic && own.length ? [{ id, title, state, why: essence?.setAside.find(entry => entry.id === asideId)?.why ?? '', epic, changes, stories: own.map(asSheet) }] : []);
+  const wishes = (refinement.wishes ?? []).flatMap(({ id, title, state, epic, changes, asideId, stories: own }) => state !== 'taken' && epic && own.length ? [{ id, title, state, asideId, why: essence?.setAside.find(entry => entry.id === asideId)?.why ?? '', epic, changes, stories: own.map(asSheet) }] : []);
   return { refinement: { id, name, client, language, projectId, updatedAt }, essence, epics: refinement.epics.filter(epic => stories.some(story => story.epicId === epic.id)), stories, questions, heard: refinement.heard ?? [], waiting: refinement.stories.filter(story => story.state === 'proposed' && !counts(story)).length, wishes };
 }
