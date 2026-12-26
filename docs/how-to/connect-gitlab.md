@@ -32,7 +32,7 @@ Unfold starts the `token` flow from **Settings › Connections › Connect GitLa
 
 ## Connect GitLab in Unfold by approving it
 
-Someone approves Unfold in GitLab once and chooses repositories. Each repository gets a GitLab account of its own that reaches nothing else. Nobody makes or pastes a token.
+Someone approves Unfold in GitLab once and chooses repositories. Each repository gets a GitLab account of its own that works nowhere else. Nobody makes or pastes a token.
 
 1. An Admin of Unfold who is Maintainer of the repositories in GitLab opens **Settings › Connections › Connect GitLab** and chooses **Continue to GitLab**.
 2. GitLab opens in a new tab with a code. They check that Unfold shows the same one, then choose **Authorize** and **Confirm**. The tab closes by itself. Unfold asks with the device authorization grant ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)), so GitLab needs no address to send anyone back to.
@@ -41,6 +41,8 @@ Someone approves Unfold in GitLab once and chooses repositories. Each repository
 5. For each writer Run, Ploeg mints a project access token limited to that Run's project and revokes it when the Run settles, so no Run holds a token that reaches another project.
 
 After that, [make a project](../../apps/unfold/docs/browser-ui.md#projects) in Unfold: it lists the repositories you connected, checks the one you choose and lets agents work in it.
+
+**When the CI uses other private repositories.** GitLab starts a pipeline only for an account that can read every project the CI configuration includes, and the jobs of that pipeline fetch with the same account. Unfold therefore reads the CI configuration of the default branch while you connect. For the private projects it includes, clones or fetches packages from, the new account becomes a Reporter. Such an account belongs to the top-level group, so approve as an Owner of that group. The page names those projects under the repository. Without an Owner the account reaches the repository alone, and a person starts its CI in GitLab. Unfold does not see a project that a job names only through a variable of its own; make the account a Reporter there yourself. If the CI starts to use another project later, do the same, or disconnect the repository and connect it again.
 
 **More repositories later.** Choose **Connect more of GitLab** and approve again. Unfold keeps nothing that could connect a repository without a new approval.
 

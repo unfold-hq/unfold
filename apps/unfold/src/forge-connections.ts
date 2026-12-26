@@ -27,8 +27,8 @@ export type TargetOutcome = {
 };
 /** Whether an installation that already pushes to another forge blocks this one, and the Ploeg record and release that lift it. */
 export type SecondForge = { forges: string[]; unread: boolean; waitsFor: { record: string; release: string | null } } | null;
-/** An Integration Account Unfold stored for a forge connection made from the screen: the Ploeg connection id, the group or the one repository it was made for, and the state Ploeg last reported. */
-export type ForgeAccount = { id: string; connection: string; account: string | null; group?: string; repository?: string; state: string; createdAt: string; createdBy: string };
+/** An Integration Account Unfold stored for a forge connection made from the screen: the Ploeg connection id, the group or the one repository it was made for with the other repositories that one's CI uses and the account may or may not read, and the state Ploeg last reported. */
+export type ForgeAccount = { id: string; connection: string; account: string | null; group?: string; repository?: string; reads?: string[]; unread?: string[]; state: string; createdAt: string; createdBy: string };
 /** A repository of this forge people added from the screen, by its path on the forge, and the Ploeg connection it goes through. */
 export type AddedRepository = { id: string; repository: string; connection: string };
 /** One thing Ploeg left at the forge when it removed a connection (Ploeg ADR-0195 `leftAtVendor`), such as a service account, a token it could not revoke or an App installation. */
@@ -419,9 +419,9 @@ export class ForgeConnections {
 
   protected accounts(): ForgeAccount[] {
     return (this.options.db.prepare("SELECT body FROM integration_accounts WHERE tenant=? AND role='forge' AND provider=? ORDER BY created_at, id").all(defaultTenant, this.forge.kind) as { body: string }[])
-      .map(row => JSON.parse(row.body) as { id: string; ploegConnection?: string; account?: string | null; group?: string; repository?: string; state?: string; createdAt: string; createdBy: string })
+      .map(row => JSON.parse(row.body) as { id: string; ploegConnection?: string; account?: string | null; group?: string; repository?: string; reads?: string[]; unread?: string[]; state?: string; createdAt: string; createdBy: string })
       .filter(entry => entry.ploegConnection)
-      .map(entry => ({ id: entry.id, connection: entry.ploegConnection!, account: entry.account ?? null, ...(entry.group ? { group: entry.group } : {}), ...(entry.repository ? { repository: entry.repository } : {}), state: entry.state ?? 'unknown', createdAt: entry.createdAt, createdBy: entry.createdBy }));
+      .map(entry => ({ id: entry.id, connection: entry.ploegConnection!, account: entry.account ?? null, ...(entry.group ? { group: entry.group } : {}), ...(entry.repository ? { repository: entry.repository } : {}), ...(entry.reads?.length ? { reads: entry.reads } : {}), ...(entry.unread?.length ? { unread: entry.unread } : {}), state: entry.state ?? 'unknown', createdAt: entry.createdAt, createdBy: entry.createdBy }));
   }
 
   /** Forgets the Integration Account of a connection Ploeg removed, audited as deleted. */
@@ -523,16 +523,16 @@ export class ForgeConnections {
 
   private accountFor(connection: string): string | undefined { return this.accounts().find(entry => entry.connection === connection)?.id; }
 
-  protected saveAccount(user: User, connection: ForgeConnection, data: Record<string, string> = {}): string {
+  protected saveAccount(user: User, connection: ForgeConnection, data: Record<string, string> = {}, ci: Pick<ForgeAccount, 'reads' | 'unread'> = {}): string {
     const at = this.now().toISOString();
     const existing = this.accounts().find(entry => entry.connection === connection.id);
     const id = existing?.id ?? `ia-${randomBytes(6).toString('hex')}`;
     const group = data.group ?? existing?.group;
     const repository = data.repository ?? existing?.repository;
-    const body = { id, tenant: defaultTenant, role: 'forge', provider: this.forge.kind, baseUrl: this.forge.origin, ploegConnection: connection.id, account: connection.account, ...(group ? { group } : {}), ...(repository ? { repository } : {}), state: connection.state, createdAt: existing?.createdAt ?? at, createdBy: existing?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
+    const body = { id, tenant: defaultTenant, role: 'forge', provider: this.forge.kind, baseUrl: this.forge.origin, ploegConnection: connection.id, account: connection.account, ...(group ? { group } : {}), ...(repository ? { repository } : {}), ...(ci.reads?.length ? { reads: ci.reads } : {}), ...(ci.unread?.length ? { unread: ci.unread } : {}), state: connection.state, createdAt: existing?.createdAt ?? at, createdBy: existing?.createdBy ?? user.name, updatedAt: at, updatedBy: user.name };
     this.options.db.prepare("INSERT INTO integration_accounts(id,tenant,role,provider,base_url,account_id,created_at,body) VALUES(?,?,'forge',?,?,?,?,?) ON CONFLICT(tenant,provider,base_url,account_id) DO UPDATE SET body=excluded.body ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url, body=excluded.body").run(id, defaultTenant, body.provider, this.forge.origin, connection.id, body.createdAt, JSON.stringify(body));
     this.options.steps.optedIn(this.forge.connect);
-    this.options.audit(user, { action: existing ? 'update' : 'create', type: 'Integration Account', uid: id, name: `${this.forge.name} connection ${connection.id}${connection.account ? ` (${connection.account})` : ''}`, data: { role: 'forge', provider: body.provider, ploegConnection: connection.id, state: connection.state, ...data } });
+    this.options.audit(user, { action: existing ? 'update' : 'create', type: 'Integration Account', uid: id, name: `${this.forge.name} connection ${connection.id}${connection.account ? ` (${connection.account})` : ''}`, data: { role: 'forge', provider: body.provider, ploegConnection: connection.id, state: connection.state, ...data, ...(ci.reads?.length ? { reads: ci.reads.join(',') } : {}) } });
     return id;
   }
 }

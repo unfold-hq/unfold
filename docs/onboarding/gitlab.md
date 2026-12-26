@@ -33,7 +33,7 @@ If the page says that this installation does not connect GitLab, or that GitLab 
 
 What Unfold can reach after that:
 
-- Each repository you chose has a GitLab account of its own, which is Maintainer there and reaches nothing else. Ploeg keeps its token and renews it. Unfold uses your approval only to make those accounts and then withdraws it, so agents never work as you.
+- Each repository you chose has a GitLab account of its own, which is Maintainer there and works nowhere else. When the CI of the repository uses files from other private repositories, the account may read those. Ploeg keeps its token and renews it. Unfold uses your approval only to make those accounts and then withdraws it, so agents never work as you.
 - An agent works only in repositories somebody added to a project. Each Run gets a project access token for that one repository, which Ploeg revokes when the Run settles.
 - Another repository is not connected by itself. Choose **Connect more of GitLab** on the same page and approve again; what works stays as it is.
 - To connect a whole group with one account, open **Other ways to connect**. That account reaches everything in the group, also what is made there later. The page then offers to [give each repository its own account](../how-to/connect-gitlab.md#connect-gitlab-in-unfold-by-approving-it).
