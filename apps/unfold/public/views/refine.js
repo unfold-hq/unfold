@@ -507,6 +507,7 @@ export default {
     'refine-decide': decideOne,
     'refine-approve-all': approveAll,
     'refine-approve-epic': approveEpic,
+    'estimate-fit': () => weigh({ dropped: [...view.amount.choices.dropped, ...view.amount.estimate.budget.fit.storyIds] }),
     'estimate-approve-again': approveAgain,
     'refine-edit': editStory,
     'refine-add': addStory,

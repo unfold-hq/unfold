@@ -39,10 +39,10 @@ function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: rea
   ];
 }
 
-/** The client's side of an estimate. It is one amount that carries the risk, unless a person chose the range or too much is still uncertain for one amount. A range is rounded outwards. */
+/** The client's side of an estimate. It is one amount that carries the risk, unless a person chose the range or too much is still uncertain for one amount. A range runs from what is expected, open work included, to the amount that carries the risk: a client remembers the lowest figure, so it is never below what the agency expects itself. */
 export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
   const left = new Set(terms.dropped), kept = sheet.stories.filter(story => !left.has(story.id)), dropped = sheet.stories.filter(story => left.has(story.id));
-  const { low, expected, high } = made.amountCents, step = stepFor(low, terms.roundToCents);
+  const { expected } = made.amountCents, step = stepFor(expected, terms.roundToCents), all = expected + made.open.reduce((total, story) => total + story.amountCents, 0);
   const as = terms.offerAs ?? (made.readiness.say === 'find_out_first' ? 'range' : 'amount'), one = as === 'amount' && made.safe ? made.safe.amountCents : null;
   const spans = new Map(made.timeline?.phases.map(phase => [phase.epicId, phase])), screens = screensByEpic(sheet, kept);
   const screenIds = new Set(sheet.essence?.screens.map(screen => screen.id)), covered = new Set(kept.flatMap(story => story.covers));
@@ -52,7 +52,7 @@ export function offer(sheet: StorySheet, made: Estimate, terms: Terms): Offer {
   return {
     name: sheet.refinement.name, client: sheet.refinement.client, from: terms.from, purpose: sheet.essence?.purpose ?? '',
     core: dropped.some(story => story.worth === 'must') ? [] : sheet.essence?.core ?? [],
-    amountCents: one ? { low: one, high: one } : expected > 0 ? { low: Math.floor(low / step) * step, high: Math.ceil(high / step) * step } : null,
+    amountCents: one ? { low: one, high: one } : expected > 0 && made.safe ? { low: Math.min(Math.ceil(all / step) * step, made.safe.amountCents), high: made.safe.amountCents } : null,
     includes: made.surcharges.map(entry => entry.name),
     once: terms.once, monthly: terms.monthly, weeks: made.timeline?.weeks ?? null, sprints: made.timeline && terms.sprintWeeks ? { count: Math.ceil(made.timeline.weeks / terms.sprintWeeks), weeks: terms.sprintWeeks } : null, startOn: made.timeline?.startOn ?? null, endsOn: made.timeline?.endsOn ?? null,
     parts: sheet.epics.filter(epic => kept.some(story => story.epicId === epic.id)).map(epic => ({ title: epic.title, outcome: epic.outcome, from: spans.get(epic.id)?.from ?? null, to: spans.get(epic.id)?.to ?? null, screens: screens.get(epic.id) ?? [] })),
