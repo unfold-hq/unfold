@@ -8,7 +8,7 @@ const shape = (properties: Record<string, unknown>) => ({ type: 'object', additi
 const evidence = listOf(shape({ path: text, quote: text }));
 
 /** What the model answers for one piece of context. */
-export const factsSchema = shape({ facts: listOf(shape({ says: text, kind: oneOf(['decided', 'wish', 'later', 'fact']), quote: text })) });
+export const factsSchema = shape({ facts: listOf(shape({ point: text, kind: oneOf(['decided', 'wish', 'later', 'fact']), quote: text })) });
 /** What the model answers after reading the whole prototype. */
 export const essenceSchema = shape({
   purpose: text,
@@ -46,7 +46,7 @@ const ground = (language: string) => [
 /** The system text for reading one piece of a conversation, design or other context. */
 export const factsPrompt = (language: string) => `You read one piece of the context around a software prototype: a conversation, a design, a mail or a table. Write down every point that decides what has to be built.
 ${ground(language)}
-- One point per entry, understandable without the piece. Kinds: decided (settled by someone), wish (somebody wants it, not settled), later (explicitly for after the first version), fact (how things are now: systems in use, numbers, people, rules, dates).
+- point: what is true, wanted or decided, as a whole sentence that somebody who did not read the piece understands. Never only the name of who said it. One point per entry. Kinds: decided (settled by someone), wish (somebody wants it, not settled), later (explicitly for after the first version), fact (how things are now: systems in use, numbers, people, rules, dates).
 - quote: the words it rests on, copied letter for letter from the piece, at most 200 characters. For a picture or PDF without selectable words leave it empty.
 - Keep amounts, names of systems, numbers and exceptions exact. When somebody takes something back later in the piece, write down only what stands at the end.
 - Leave out small talk, planning of meetings and remarks about the prototype's colours unless they were a decision.`;
@@ -56,11 +56,11 @@ export const essencePrompt = (language: string) => `You are the most experienced
 ${ground(language)}
 Give:
 - purpose: in two or three sentences, whose problem this solves and what changes for them. Not a list of features.
-- people: everyone who uses it or depends on it, with what they need from it.
-- core: the 3 to 7 things without which the product is worth nothing, each as a result for a person. Together they form one journey that works from start to end.
+- people: everyone who uses it or depends on it, with what they need from it. name is their part in the work, such as planner or bookkeeper, never just client or user.
+- core: the 3 to 7 things without which the product is worth nothing, each as a result for a person. Take them from what people said they need, not from what happens to be on a screen. Together they form one journey that works from start to end.
 - screens: every screen or large part of a screen that is really in the prototype, with what a person does there. Name the file it is in. Miss none.
 - hidden: what has to be built and no screen shows, or that the prototype only pretends. Go through all of these and name only those that apply here: signing in and rights per role, links to other systems and in which direction the data goes, bringing over existing data, mail and notices, documents such as PDFs, payments, files, calculations the prototype fakes with fixed values, what happens when something fails or two people do the same thing, history of changes, privacy and keeping periods, management of basic data, hosting and going live. Say in why how you know, from the material.
-- setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Be strict: this is the stripping. Never put a thing here that the client called necessary.
+- setAside: what the prototype shows but the first version can do without, because nobody asked for it, it was said to be for later, it is decoration, or it repeats something. Go through the screens once more for this: a part that nobody mentions in what was said, and that no core point needs, belongs here. Be strict: this is the stripping. Never put a thing here that the client called necessary.
 - questions: only what the material does not settle and what changes what is built or how much work it is. A contradiction between the conversations and the prototype, or between two people, is always a question, with both places as evidence. At most 12, the ones that move the amount of work the most first and with weight high. proposal is the answer you would choose, written so that somebody can say yes to it. options holds 2 to 4 short possible answers, the proposal's among them. why says in one sentence what depends on it.
 - evidence: the file, by its exact path, and in quote the words copied letter for letter from it, at most 200 characters. For something said in the context, use the path and quote of that point. Leave quote empty when no words fit.`;
 
@@ -85,7 +85,7 @@ ${ground(language)}
 - value.outcome: one sentence on what the client gains. basis is client only when the client said so in the context, else assumed.
 - acceptance: what a tester does and then sees, one check per entry, that two people read the same way. Take fields, statuses, filters, limits and texts from the prototype's files. Include what happens when it is empty, wrong or not allowed, and the check that rules out the cheap way out. 3 to 8 per Story, more only when the screen really holds more. Never a technical solution.
 - outOfScope: what somebody could reasonably expect here but does not get, and where it goes.
-- systems: the outside systems it touches, by name.
+- systems: the outside systems it touches, by name, such as an accounting package. Often there is none; then leave the list empty. The browser and a programming language are no outside systems.
 - clarity: clear when it can be built today, partly when a detail is missing, unclear when what has to be built is not known.
 - size: small for one small change or one field, normal for one screen or one set of rules with the usual cases, large for a new foundation, a calculation core, the first link to a system or many exceptions. Compare the Stories with each other. Never mention hours or money.
 - evidence: the file by its exact path with words copied letter for letter from it, or the point that was said with its path and quote. A Story without any place in the material needs none; do not make one up.
