@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { estimatePage } from '../public/core/refine-estimate.js';
+import { estimatePage, settledStory } from '../public/core/refine-estimate.js';
 import { readFileSync } from 'node:fs';
 import { comparePage } from '../public/core/refine-compare.js';
 import { clientSide, offerText } from '../public/core/refine-proposal.js';
@@ -280,4 +280,18 @@ test('without a start the client reads within how many weeks it is done, and wit
   assert.match(offerText(offer, null, 'nl'), /Klaar: binnen 14 weken\./);
   assert.match(clientSide(offer, null, 'en'), />Done<[\s\S]*>within 14 weeks</);
   assert.match(offerText(started, null, 'nl'), /Klaar op: 19 april 2027, binnen 14 weken, met een start op 11 januari 2027/);
+});
+
+test('a story nobody could say yet what it has to do is written down and approved beside the amount', () => {
+  const unclear = { say: 'settle_first', openShare: 0.1, unprovenShare: 0, findOut: [{ kind: 'unclear', storyId: 'st-1', amountCents: 90_000 }] };
+  const page = more => { const shown = model({ readiness: unclear }); return estimatePage({ ...shown, refinement: { ...shown.refinement, stories: [{ ...story, written: true, outdated: false, acceptance: ['A <slip> is sent', 'Who wins is not agreed yet'], ...more }] } }); };
+  assert.match(page(), /Write it down[\s\S]*data-form="estimate-settle-story"[\s\S]*value="0" checked> <span lang="en">A &lt;slip&gt; is sent[\s\S]*Save and approve/);
+  for (const more of [{ outdated: true }, { written: false }]) assert.doesNotMatch(page(more), /estimate-settle-story/);
+});
+
+test('what was agreed becomes a check of the story, and checks that no longer hold go', () => {
+  const data = new FormData();
+  data.append('holds', '0');
+  data.append('what', ' The planner wins. \n\nThe mechanic is told.');
+  assert.deepEqual(settledStory({ version: 3, acceptance: ['Sent', 'Not agreed yet'] }, data), { version: 3, clarity: 'clear', acceptance: ['Sent', 'The planner wins.', 'The mechanic is told.'] });
 });
