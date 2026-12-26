@@ -42,6 +42,13 @@ Mozilla and contributors under the Apache License 2.0 and the decoders PDF.js
 uses. Their licence texts are node_modules/unpdf/LICENSE and
 node_modules/unpdf/dist/licenses/ and travel with the package.
 
+The container image includes nspell 2.1.5 (node_modules/nspell/), Copyright (c)
+2016 Titus Wormer, and is-buffer 2.0.5 (node_modules/is-buffer/), Copyright (c)
+Feross Aboukhadijeh, both licensed under the MIT License. It includes
+dictionary-nl 2.0.0 (node_modules/dictionary-nl/), the Dutch word list of
+OpenTaal, Copyright (c) 2020 OpenTaal, used under the BSD 3-Clause License. The
+licence texts are in those directories and travel with the packages.
+
 The Claude Code plugin (extensions/claude-code/) bundles unchanged copies of
 the Agent Plugins 1.0.0 manifest and MCP configuration schemas
 (extensions/claude-code/schemas/agent-plugins/1.0.0/plugin.schema.json and

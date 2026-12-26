@@ -85,8 +85,9 @@ for (const [name, version] of runtimeDependencies) {
   if (!installed) continue;
   const metadata = JSON.parse(installed);
   if (metadata.version !== version) failures.push(`node_modules/${name} is ${metadata.version} but package.json pins ${version}; run npm ci`);
-  if (!permittedRuntimeLicences.has(metadata.license)) failures.push(`runtime dependency ${name} is licensed "${metadata.license}", which is not one of ${[...permittedRuntimeLicences].join(', ')}`);
-  if (!read(`node_modules/${name}/LICENSE`)) failures.push(`runtime dependency ${name} ships no LICENSE file, so its licence text would not travel in the image`);
+  const offered = String(metadata.license).replace(/^\((.*)\)$/, '$1').split(' OR ');
+  if (!offered.some(licence => permittedRuntimeLicences.has(licence))) failures.push(`runtime dependency ${name} is licensed "${metadata.license}", which is not one of ${[...permittedRuntimeLicences].join(', ')}`);
+  if (!read(`node_modules/${name}/LICENSE`) && !read(`node_modules/${name}/license`)) failures.push(`runtime dependency ${name} ships no LICENSE file, so its licence text would not travel in the image`);
 }
 if (notice && read('package-lock.json')) failures.push(...noticeDrift(notice, readShipped(root)).map(describeDrift));
 if (runtimeDependencies.length && !(read('Dockerfile') ?? '').includes('npm ci --omit=dev')) failures.push('Dockerfile does not install the runtime dependencies with npm ci --omit=dev, so the image would ship without them');

@@ -22,7 +22,7 @@ An administrator gives Unfold a model of its own. Without one the **Refine** pag
 
 The key is one Unfold uses for nothing else, with its own limit at the gateway: these calls are not in Ploeg's Budgets. [Configuration](configuration.md) lists the other settings. Lower `readChars` for a model with a small context window. The model has to read the language of the material, and does not need to read images or PDF files. When it refuses a PDF, Unfold gives it the text in that PDF. Pictures and scans it cannot read are listed as unread.
 
-A prototype may be one large page, up to 3 MiB of text without its styling and embedded files. What does not fit in `readChars` is read in parts, at most 40. Each part is one more question to the model, so reading takes longer. The page names what was not read.
+A prototype may be one large page, up to 3 MiB of text without its styling and embedded files. What does not fit in `readChars` is read in parts, at most 40. Each part is one more question to the model, so reading takes longer. What was found in the parts goes into one last question together. When that is too much, the quotes are left out first, and findings that still do not fit are named on the page. The page also says how much of a large page was not read, and what that was.
 
 When the gateway refuses a question, Unfold's log holds a `refiner.refused` line with the HTTP status and the reason. A reason that repeats the material is left out.
 
@@ -56,6 +56,8 @@ With more than one model, Unfold picks none: a person chooses who reads it, beca
 ## Nothing that was said disappears
 
 Every point Unfold takes from a conversation rests on words in it. When the model gives no words, or words that are not there, Unfold asks for them once more. A point that still has none is not used, and stands by name under **Not fully read**.
+
+Unfold then looks a second time at conversations, mails and notes. It gives the model the sentences that no point rests on yet and asks what is still missing. This takes one extra question per piece, and it is not done for tables, code, pictures or PDFs. When the second look fails, the points of the first stay and the page says so.
 
 ## All of the work is divided
 
@@ -132,5 +134,7 @@ Some models start to repeat the same words and would go on until their room is u
 A model that refuses a PDF gets its text instead, taken out by Unfold. A picture it refuses is named on the page as not read.
 
 Some open models mix a word in Chinese, Korean or another script into a text. Unfold compares with the letters in your material and in what you typed, and lets the model write those texts again. A text that is still wrong is asked once more by itself.
+
+Smaller models also make up Dutch words. In a Dutch Refinement, Unfold looks up the words in its own word list and lets the model write the texts with unknown words again. Words from your own material are always right. The new text is used only when no unknown word is left in it and its numbers are the same, so a wrong word can remain.
 
 A reading you stopped, or one that failed, waits for you. **Go on reading** asks only about the parts the model had not read, as long as you change nothing about the material, the language or what the model should know.
