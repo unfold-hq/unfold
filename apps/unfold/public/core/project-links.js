@@ -163,6 +163,19 @@ function stepToFinish(model) {
 }
 
 /**
+ * The projects the person set going and did not finish, each with the one thing left to do.
+ * @param {{ projects?: object[] } | null | undefined} data `GET /api/client-projects/unfinished`.
+ * @param {{ mayStart?: boolean }} [options]
+ * @returns {{ id: string, name: string, step: string }[]}
+ */
+export function unfinishedSteps(data, { mayStart = false } = {}) {
+  return (data?.projects ?? []).flatMap(({ links, ...detail }) => {
+    const step = stepToFinish({ detail, links, mayStart });
+    return step ? [{ id: detail.project.id, name: detail.project.name, step: step.title }] : [];
+  });
+}
+
+/**
  * The card on Now with the projects the person set going and did not finish, each with the one thing left to do.
  * What an agent does for such a project, such as writing its guide, stands under "Handed off by you" instead.
  * Empty when nothing is left to the person.
@@ -171,10 +184,7 @@ function stepToFinish(model) {
  * @returns {string}
  */
 export function unfinishedCard(data, { mayStart = false } = {}) {
-  const rows = (data?.projects ?? []).flatMap(({ links, ...detail }) => {
-    const step = stepToFinish({ detail, links, mayStart });
-    return step ? [`<li class="now-unfinished-row"><div><p class="now-unfinished-step">${escape(step.title)}</p><p class="meta">${escape(detail.project.name)}</p></div>${button({ label: 'Continue', size: 'sm', href: `#projects/${detail.project.id}`, ariaLabel: `Continue with ${detail.project.name}: ${step.title}` })}</li>`] : [];
-  });
+  const rows = unfinishedSteps(data, { mayStart }).map(({ id, name, step }) => `<li class="now-unfinished-row"><div><p class="now-unfinished-step">${escape(step)}</p><p class="meta">${escape(name)}</p></div>${button({ label: 'Continue', size: 'sm', href: `#projects/${id}`, ariaLabel: `Continue with ${name}: ${step}` })}</li>`);
   return rows.length ? card({ id: 'now-unfinished', title: rows.length > 1 ? 'Continue with your projects' : 'Continue with your project', body: `<ul class="now-unfinished">${rows.join('')}</ul>` }) : '';
 }
 

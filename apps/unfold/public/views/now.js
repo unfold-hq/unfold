@@ -1,4 +1,6 @@
 import { nowMarkup, loopMarkup, nextBaseline, shownIds, visibleNow, offersRetry, digestSection, refusedTasks, splitRunning, waitingToRun } from '../now.js';
+import { clearNowMarkup, firstRows } from '../live/clear-now.js';
+import { openSections } from '../core/folds.js';
 import { cancelDialogMarkup, cancelSummary } from '../ploeg.js';
 import { state, onForget } from '../core/state.js';
 import { api } from '../core/api.js';
@@ -41,9 +43,9 @@ import { currentFacts, readOwnTasks } from './help.js';
 import { handedMarkup, handedNotice, labelledTeam, pendingHandoffs, retryMarkup, retryNotice, roomOf, sheetMarkup, startCard, startQueue, suggestedTeam, taskKey } from '../start.js';
 
 const baselineKey = 'unfold.nowSince';
-const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false });
+const view = Object.assign(state.now, { summary: { data: null, error: null }, summaryRequest: 0, shown: null, partsAt: 0, since: undefined, caughtUp: false, hiddenAt: null, refreshing: false, keepFocus: false, linked: null, handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false, openRow: null, showAll: false });
 
-onForget(() => Object.assign(view, { handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false }));
+onForget(() => Object.assign(view, { handed: null, prepared: null, unfinished: null, snoozeOpen: null, showSnoozed: false, showOlder: false, openRow: null, showAll: false }));
 
 const beginningWaitMs = 1500;
 const beginning = { step: null };
@@ -200,6 +202,14 @@ function loopShown() {
   return true;
 }
 
+function clearShown() {
+  if (!enabled('now.clear-page')) return false;
+  exposed('now.clear-page', { screen: 'now' });
+  return true;
+}
+
+const startsHere = () => clearShown() || loopShown();
+
 const canStart = () => state.bootstrap?.user?.role !== 'viewer';
 const canCancel = () => ['operator', 'admin'].includes(state.bootstrap?.user?.role);
 
@@ -211,8 +221,7 @@ function rememberTeam(sourceId, team) {
   try { const saved = JSON.parse(globalThis.localStorage?.getItem(teamKey) ?? 'null'); globalThis.localStorage?.setItem(teamKey, JSON.stringify({ ...(saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}), [sourceId]: team })); } catch {}
 }
 
-function startLane(standings) {
-  if (!canStart()) return '';
+function startInput(standings) {
   const sources = startSources();
   const lists = sources.map(source => ({ sourceId: source.id, tasks: start.lists.get(source.id)?.tasks || [] }));
   const errors = sources.map(source => start.lists.get(source.id)?.error).filter(Boolean);
@@ -220,8 +229,10 @@ function startLane(standings) {
   const failed = sources.length > 0 && errors.length === sources.length;
   const refused = refusedTasks(view.data);
   const queue = !start.loaded || failed ? null : startQueue(lists, standings, start.handed, { sources, connections: start.connections, refused });
-  return startCard({ queue, sources, error: failed ? errors[0] : '', errorCode: failed ? errorCode : '', room: roomOf(view.data), singleKeys: singleKeysEnabled(), demo: Boolean(view.data?.demo), board: chosenBoard(), all: start.all, include: start.include, manage: state.bootstrap?.user?.role === 'admin' });
+  return { queue, sources, error: failed ? errors[0] : '', errorCode: failed ? errorCode : '', room: roomOf(view.data), demo: Boolean(view.data?.demo), board: chosenBoard(), all: start.all, include: start.include, manage: state.bootstrap?.user?.role === 'admin' };
 }
+
+const startLane = standings => canStart() ? startCard({ ...startInput(standings), singleKeys: singleKeysEnabled() }) : '';
 
 function snoozeOptions() {
   return { snoozes: state.nowSnoozes ?? [], snoozeOpen: view.snoozeOpen, showSnoozed: view.showSnoozed, showOlder: view.showOlder };
@@ -232,6 +243,15 @@ function loopContent(yours, asks) {
   const pending = pendingHandoffs(start.handed, standings);
   start.handed = pending;
   return loopMarkup(view, { yours, asks, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), start: view.data ? startLane(standings) : '', handed: handedMarkup(pending, standings), hideQueued: new Set(pending.map(entry => entry.key)), retryHere: canStart(), retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
+}
+
+function clearContent() {
+  const standings = taskStandings(view.data);
+  start.handed = pendingHandoffs(start.handed, standings);
+  return clearNowMarkup(view, {
+    start: view.data && canStart() ? startInput(standings) : null, pending: start.handed, handed: view.handed?.handoffs, linked: view.linked?.sessions, permissions: view.linked?.permissions, prepared: view.prepared, reports: state.reportDesk, unfinished: view.unfinished,
+    mayStart: canStartWork(), retryHere: canStart(), retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, grafanaUrl: state.bootstrap?.observability?.grafanaUrl, openRow: view.openRow, showAll: view.showAll, sections: openSections(), ...snoozeOptions(),
+  });
 }
 
 function askingCards(left = '') { return view.data ? `${preparedStartsCard(view.prepared)}${offCourseCard(view.data, { answered: answeredAlerts })}${linkedWaitingCard(view.linked?.sessions, { permissions: view.linked?.permissions })}${reportsCard(state.reportDesk)}${left}` : ''; }
@@ -246,19 +266,21 @@ function renderNow() {
   const asks = Boolean(askingCards());
   const asking = begins ? '' : askingCards(unfinishedCard(view.unfinished, { mayStart: canStartWork() }));
   const yours = begins ? '' : `${asking}${handedCard()}`;
-  const fleet = !begins && fleetShown();
-  const loop = !begins && !fleet && loopShown();
+  const clear = !begins && clearShown();
+  const fleet = !begins && !clear && fleetShown();
+  const loop = !begins && !clear && !fleet && loopShown();
   const offered = pushOfferMarkup(offerKind(), { moment: momentNow() ?? undefined, busy: offer.busy, administrator: state.bootstrap?.user?.role === 'admin' });
   const content = begins ? beginningMarkup(beginning.step, { practised: prefs.get('practised'), tasks: currentFacts().first?.tasks })
+    : clear ? clearContent()
     : fleet && view.data
     ? fleetBoard(fleetModel({ now: view.data, summary: view.summary.data, linked: view.linked?.sessions, permissions: view.linked?.permissions, at: Date.now() }))
     : loop ? loopContent(yours, asks)
     : nowMarkup(view, { yours, asks, reports: state.reportDesk?.waiting ?? 0, practised: Boolean(offered) || prefs.get('practised'), grafanaUrl: state.bootstrap?.observability?.grafanaUrl, singleKeys: singleKeysEnabled(), handOver, connect, retryTogether: canStart(), canCancel: canCancel(), sessions: state.sessions, ...snoozeOptions() });
-  const subtitle = begins ? 'What waits on you shows up here once agents work.' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
+  const subtitle = begins ? 'What waits on you shows up here once agents work.' : clear ? '' : fleet ? 'Every Team you can read, from the gate to landed.' : loop ? 'Decide, unstick, then start: in that order.' : 'What waits on you, what runs and what finished, across your Teams.';
   const keep = focusedTarget();
   const broken = `${brokenConnectionsMarkup(state.brokenConnections)}${silentNoticesMarkup(state.silence)}${awayNotice(state.silence?.away)}`;
   const offersLast = begins || Boolean(asking || view.data?.waiting?.length || view.data?.refused?.length);
-  renderHtml(shell(`${offersLast ? '' : offered}${broken ? `<div class="now-broken-connections">${broken}</div>` : ''}${content}${offersLast ? offered : ''}`, { title: 'Now', subtitle, actions: `${modeSwitch(fleet)}${refreshButton()}${begins ? '' : startWorkButton()}` }));
+  renderHtml(shell(`${offersLast ? '' : offered}${broken ? `<div class="now-broken-connections">${broken}</div>` : ''}${content}${offersLast ? offered : ''}`, { title: 'Now', subtitle, actions: `${clear ? '' : modeSwitch(fleet)}${refreshButton()}${begins ? '' : startWorkButton()}` }));
   restoreFocus(keep);
 }
 
@@ -489,7 +511,7 @@ globalThis.document?.addEventListener('visibilitychange', () => {
 });
 
 async function loadStart() {
-  if (!loopShown() || !canStart()) return;
+  if (!startsHere() || !canStart()) return;
   start.loading = true;
   Object.assign(start, await readStartTasks(start.lists), { loading: false, loaded: true });
   if (onNow()) renderNow();
@@ -725,6 +747,20 @@ function toggleQuiet(element, field) {
   document.getElementById(element.id)?.focus({ preventScroll: true });
 }
 
+function openRow(element) {
+  view.openRow = view.openRow === element.dataset.key ? null : element.dataset.key;
+  view.snoozeOpen = null;
+  renderNow();
+  document.getElementById(element.id)?.focus({ preventScroll: true });
+}
+
+function showRest(element) {
+  view.showAll = !view.showAll;
+  renderNow();
+  const next = view.showAll ? document.querySelectorAll('.nc-list[aria-labelledby="now-clear-head"] [data-now-row]')[firstRows] : null;
+  (next || document.getElementById(element.id))?.focus({ preventScroll: Boolean(next) });
+}
+
 function snoozeKeys(event) {
   if (state.view !== 'now' || event.key !== 'Escape' || !view.snoozeOpen) return false;
   const key = view.snoozeOpen;
@@ -747,7 +783,7 @@ function startKeys(event) {
     renderSheet();
     return true;
   }
-  if (state.view !== 'now' || key !== 'h' || !singleKeyAllowed(event) || !loopShown()) return false;
+  if (state.view !== 'now' || key !== 'h' || !singleKeyAllowed(event) || !startsHere()) return false;
   const focused = document.activeElement?.closest?.('[data-action="start-open"]');
   const row = focused || document.querySelector('[data-action="start-open"]');
   if (!row) return false;
@@ -790,6 +826,8 @@ export default {
     'now-dismiss': element => setAside(element, 'dismiss'),
     'now-unsnooze': endSnooze,
     'now-away-end': endAway,
+    'now-open-row': openRow,
+    'now-show-rest': showRest,
     'now-snoozed-toggle': element => toggleQuiet(element, 'showSnoozed'),
     'now-older-toggle': element => toggleQuiet(element, 'showOlder'),
     'start-all': toggleStart,

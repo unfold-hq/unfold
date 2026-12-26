@@ -60,7 +60,7 @@ export function stateTruncated(data, state) {
   return Array.isArray(data?.truncatedStates) && data.truncatedStates.includes(state);
 }
 
-const waitingStates = ['awaiting_review', 'needs_human', 'proposed'];
+export const waitingStates = ['awaiting_review', 'needs_human', 'proposed'];
 
 /** How many rows each reason group of Needs you lists before it points to the rest in Work. */
 export const subgroupLimit = 3;
@@ -76,9 +76,9 @@ const amount = value => typeof value === 'number' && Number.isFinite(value);
 const moment = value => { const time = typeof value === 'number' ? value : Date.parse(value ?? ''); return Number.isFinite(time) ? time : null; };
 const after = (value, since) => since !== null && moment(value) !== null && moment(value) > since;
 const retryButton = id => `<button type="button" class="button secondary sm" id="now-retry-${id}" data-action="now-retry">${icon('refresh')}<span class="button-label">Try again</span></button>`;
-const showNew = (group, text) => `<button type="button" class="now-new" id="now-show-new-${group}" data-action="now-show-new">${icon('refresh')}<span>${escape(text)} · Show</span></button>`;
+export const showNew = (group, text) => `<button type="button" class="now-new" id="now-show-new-${group}" data-action="now-show-new">${icon('refresh')}<span>${escape(text)} · Show</span></button>`;
 
-function joinDots(parts) {
+export function joinDots(parts) {
   const shown = parts.filter(part => part && (typeof part === 'string' || part.html));
   if (!shown.length) return '';
   const item = part => typeof part === 'string' ? `<span>${part}</span>` : `<span class="${part.class}">${part.html}</span>`;
@@ -196,14 +196,14 @@ export function byWaitingSince(entries) {
   return (entries || []).map((entry, index) => ({ entry, index, at: moment(entry.state === 'proposed' ? entry.createdAt : entry.updatedAt) })).sort((a, b) => urgentFirst(a.entry, b.entry) || (b.at ?? -Infinity) - (a.at ?? -Infinity) || a.index - b.index).map(item => item.entry);
 }
 
-function repository(target) {
+export function repository(target) {
   if (!target?.repo) return null;
   const full = target.owner ? `${target.owner}/${target.repo}` : target.repo;
   const title = target.baseBranch ? `${full}, base branch ${target.baseBranch}` : full;
   return { class: 'now-repo', html: `${icon('branch')}<span title="${escape(title)}">${escape(full)}</span>` };
 }
 
-function reference(entry) {
+export function reference(entry) {
   if (trackerReference(entry)) return `<span class="now-ref">${taskChip(entry, { link: false })}</span>`;
   return entry.externalId || entry.provider === 'ploeg' ? `<span class="now-ref">${escape(workItemRef(entry))}</span>` : '';
 }
@@ -216,7 +216,7 @@ function shiftSpend(entry, demo) {
   return amount(shift?.budgetUsd) && shift.budgetUsd > 0 ? `${format.moneyHtml(spent)} of ${format.moneyHtml(shift.budgetUsd)}` : `${format.moneyHtml(spent)} spent`;
 }
 
-function latestVerdict(entry, runs) {
+export function latestVerdict(entry, runs) {
   const run = byFinish(withTaskVerdicts(runs)).find(candidate => candidate.workItemId === entry.id && !candidate.shadow && candidate.verdict && candidate.verdict !== 'none' && !candidate.verdict.startsWith('task_'));
   const said = run?.verdict || entry.pullRequest?.agentVerdict;
   return said ? verdictMeta(said) : null;
@@ -226,14 +226,14 @@ function chipMarkup({ label, tone, glyph, title, secondary = false }) {
   return `<span class="chip${secondary ? ' now-warning' : ''}" data-tone="${tone}"${title ? ` title="${escape(title)}"` : ''}>${glyph ? icon(glyph) : ''}<span>${escape(label)}</span></span>`;
 }
 
-function origin(entry) {
+export function origin(entry) {
   if (entry.sourceTitle) return `${origins[entry.createdKind] || 'From'} “${entry.sourceTitle}”.`;
   return kinds[entry.createdKind] || '';
 }
 
 const questionClip = 180;
 
-function questionLine(entry) {
+export function questionLine(entry) {
   const question = entry.question;
   if (!question?.text) return '';
   const who = question.beforeStart ? 'Ploeg' : question.role ? `The ${question.role}` : 'An agent';
@@ -250,7 +250,7 @@ function sameFilesRow({ sameFiles = [] }) {
   return `<span class="now-why now-same-files" title="${escape(title)}">${icon('branch')}<span>Changes the same file as <span data-private>${escape(`“${sameFiles[0].title}”`)}</span>${others ? ` and ${format.plural(others, 'other')}` : ''}</span></span>`;
 }
 
-function changeRow(entry) {
+export function changeRow(entry) {
   if (entry.closeReason === 'nothing_changed') return agentWords(entry.change, escape('The agent’s own answer: nobody checked it.'));
   if (waitingGroup(entry) !== 'review') return '';
   const title = escape('The agent’s own account of its change: check it against the pull request.');
@@ -315,7 +315,12 @@ function drivingSession(entry, sessions) {
 
 const lastFailureOf = (entry, context) => context.lastFailure?.get(String(entry.id)) ?? null;
 
-function waitingActions(entry, context, reason) {
+/**
+ * The buttons a waiting Work Item offers: `primary` is the one that moves it on, or '' when only its page helps, and
+ * `more` the others. `context.leads` draws the primary one as the button of the page.
+ * @returns {{ primary: string, more: string[], snooze: { toggle: string, options: string } }}
+ */
+export function waitingButtons(entry, context, reason) {
   const title = entry.title || `Work Item ${entry.id}`;
   const stopped = waitingGroup(entry) === 'needs' && entry.state !== 'awaiting_review';
   const pr = safeUrl(entry.pullRequestUrl);
@@ -324,21 +329,22 @@ function waitingActions(entry, context, reason) {
   const session = stopped && (sessionReason(reason) || sessionDriven(entry));
   const retry = context.retryHere && stopped && !entry.question?.text && reason?.requeue && !session;
   const infra = stopped && !entry.question?.text ? infraFault(reason, lastFailureOf(entry, context)) : null;
+  const lead = context.leads ? 'primary' : 'secondary';
   let primary = '';
   const more = [];
-  if (pr && (entry.state === 'awaiting_review' || reason?.code === 'approved_to_merge')) primary = button({ id: `now-pr-${entry.id}`, label: failedCi ? 'Failing checks' : `${request.noun[0].toUpperCase()}${request.noun.slice(1)}`, icon: failedCi ? 'x-circle' : 'pull-request', size: 'sm', href: pr, external: true, ariaLabel: failedCi ? `Open the ${request.noun} for “${title}” to see why CI did not pass (opens in a new tab)` : `Open the ${request.noun} for “${title}” (opens in a new tab)` });
-  if (entry.state === 'needs_human' && entry.question?.text) primary = button({ id: `now-answer-${entry.id}`, label: 'Answer', icon: 'send', size: 'sm', href: `#work/${encodeURIComponent(entry.id)}?answer=open`, ariaLabel: `Answer the question on “${title}”` });
-  if (entry.state === 'proposed') primary = button({ id: `now-decide-${entry.id}`, label: 'Approve or reject', icon: 'arrow', size: 'sm', href: `#proposed?id=${encodeURIComponent(entry.id)}`, ariaLabel: `Approve or reject “${title}” on Proposed` });
+  if (pr && (entry.state === 'awaiting_review' || reason?.code === 'approved_to_merge')) primary = button({ variant: lead, id: `now-pr-${entry.id}`, label: failedCi ? 'Failing checks' : `${request.noun[0].toUpperCase()}${request.noun.slice(1)}`, icon: failedCi ? 'x-circle' : 'pull-request', size: 'sm', href: pr, external: true, ariaLabel: failedCi ? `Open the ${request.noun} for “${title}” to see why CI did not pass (opens in a new tab)` : `Open the ${request.noun} for “${title}” (opens in a new tab)` });
+  if (entry.state === 'needs_human' && entry.question?.text) primary = button({ variant: lead, id: `now-answer-${entry.id}`, label: 'Answer', icon: 'send', size: 'sm', href: `#work/${encodeURIComponent(entry.id)}?answer=open`, ariaLabel: `Answer the question on “${title}”` });
+  if (entry.state === 'proposed') primary = button({ variant: lead, id: `now-decide-${entry.id}`, label: 'Approve or reject', icon: 'arrow', size: 'sm', href: `#proposed?id=${encodeURIComponent(entry.id)}`, ariaLabel: `Approve or reject “${title}” on Proposed` });
   if (session && !entry.question?.text) {
     const found = drivingSession(entry, context.sessions);
-    primary = button({ id: `now-session-${entry.id}`, label: found ? 'Open session' : 'Open Sessions', icon: 'sessions', size: 'sm', href: found ? `#session/${encodeURIComponent(found.id)}` : '#sessions', ariaLabel: found ? `Open the session that drives “${title}”` : `Open Sessions to find the session that drives “${title}”` });
+    primary = button({ variant: lead, id: `now-session-${entry.id}`, label: found ? 'Open session' : 'Open Sessions', icon: 'sessions', size: 'sm', href: found ? `#session/${encodeURIComponent(found.id)}` : '#sessions', ariaLabel: found ? `Open the session that drives “${title}”` : `Open Sessions to find the session that drives “${title}”` });
   }
   const retryButton = variant => button({ id: `now-retry-item-${entry.id}`, label: 'Try again', icon: 'refresh', size: 'sm', variant, action: 'loop-retry', data: { id: entry.id }, ariaLabel: `Try “${title}” again` });
   if (retry && infra) {
-    primary = button({ id: `now-status-${entry.id}`, label: 'Check Status', icon: 'monitor', size: 'sm', href: '#status', ariaLabel: `Check Status before you try “${title}” again` });
+    primary = button({ variant: lead, id: `now-status-${entry.id}`, label: 'Check Status', icon: 'monitor', size: 'sm', href: '#status', ariaLabel: `Check Status before you try “${title}” again` });
     more.push(retryButton('ghost'));
-  } else if (retry) primary = retryButton('secondary');
-  else if (infra && !primary && !session) primary = button({ id: `now-status-${entry.id}`, label: 'Check Status', icon: 'monitor', size: 'sm', href: '#status', ariaLabel: `Check Status for “${title}”` });
+  } else if (retry) primary = retryButton(lead);
+  else if (infra && !primary && !session) primary = button({ variant: lead, id: `now-status-${entry.id}`, label: 'Check Status', icon: 'monitor', size: 'sm', href: '#status', ariaLabel: `Check Status for “${title}”` });
   if (stopped && pr && pullRequestCodes.has(reason?.code)) more.push(secondary({ id: `now-pr-${entry.id}`, label: `Open ${request.noun}`, icon: 'pull-request', href: pr, external: true, ariaLabel: `Open the ${request.noun} for “${title}” (opens in a new tab)` }));
   const closing = reason?.code === 'pull_request_closed' || reason?.code === 'merged_untracked';
   const live = Boolean(entry.latestShift && !entry.latestShift.closedAt) || Boolean(context.leftover?.has(String(entry.id)));
@@ -354,12 +360,17 @@ function waitingActions(entry, context, reason) {
   const grafana = infraFault(reason) || infra ? grafanaTeam(entry.team, context.grafanaUrl) : null;
   if (grafana) more.push(secondary({ id: `now-grafana-${entry.id}`, label: 'Grafana', icon: 'activity', href: grafana, external: true, ariaLabel: `Open Grafana for the ${entry.team} Team (opens in a new tab)` }));
   const snooze = waitingGroup(entry) === 'needs' ? snoozeSlot(entry, 'work', title, context) : { toggle: '', options: '' };
+  return { primary, more, snooze };
+}
+
+function waitingActions(entry, context, reason) {
+  const { primary, more, snooze } = waitingButtons(entry, context, reason);
   return `<div class="now-item-actions"${primary ? ' data-primary' : ''}><span class="now-action-primary" data-insight="now.row.primary">${primary}</span><span class="now-action-links" data-insight="now.row.link">${more.join('')}${snooze.toggle}</span></div>${snooze.options}`;
 }
 
 const domKey = key => key.replace(/[^A-Za-z0-9_-]/g, '-');
 
-function snoozeSlot(entry, kind, title, context) {
+export function snoozeSlot(entry, kind, title, context) {
   if (!context.snoozable) return { toggle: '', options: '' };
   const key = snoozeKey(entry, kind);
   const id = domKey(key);
@@ -382,7 +393,7 @@ function snoozedLine(entry, kind, snooze, context) {
   return `<li class="now-snoozed-item">${name}<span class="now-snoozed-until">${until}</span><button type="button" class="button ghost sm" id="now-unsnooze-${domKey(key)}" data-action="now-unsnooze" data-key="${escape(key)}" aria-label="Unsnooze “${escape(title)}”">${icon('undo')}<span class="button-label">Unsnooze</span></button></li>`;
 }
 
-function quietMarkup(quiet, context) {
+export function quietMarkup(quiet, context) {
   if (!quiet) return '';
   const lines = [];
   if (quiet.snoozed.length) {
@@ -405,7 +416,7 @@ const firstSentence = text => {
   return end ? line.slice(0, end.index + 1) : line;
 };
 
-function lastRunLine(entry, context) {
+export function lastRunLine(entry, context) {
   const last = context.lastFailure?.get(String(entry.id));
   if (!last || entry.question?.text) return '';
   const where = [last.role, last.round ? `Round ${last.round}` : ''].filter(Boolean).join(', ');
@@ -415,13 +426,13 @@ function lastRunLine(entry, context) {
   return `${line}${why}`;
 }
 
-function infraLine(entry, context, reason) {
+export function infraLine(entry, context, reason) {
   if (entry.question?.text || !context.retryHere || !reason?.requeue || waitingGroup(entry) !== 'needs') return '';
   const caution = retryCaution(reason, lastFailureOf(entry, context));
   return caution ? `<span class="now-why now-wrap now-infra-note">${escape(caution)}</span>` : '';
 }
 
-function retryHere(reason, context) {
+export function retryHere(reason, context) {
   if (!context.retryHere || !reason?.requeue) return reason;
   return { ...reason, requeue: 'Then press Try again.', action: `${reason.fix} Then press Try again.` };
 }
@@ -460,11 +471,11 @@ function staleRow(stale) {
   return `<li class="now-item now-stale">${row}</li>`;
 }
 
-function errorState(id, title, message) {
+export function errorState(id, title, message) {
   return emptyState({ icon: 'x-circle', tone: 'danger', compact: true, title, body: escape(message), actions: retryButton(id) });
 }
 
-function staleCount(view) {
+export function staleCount(view) {
   if (view.data.waiting.some(entry => entry.state === 'stale')) return 0;
   const stale = view.summary?.data?.totals?.workItems?.stale;
   return amount(stale) ? stale : 0;
@@ -542,17 +553,24 @@ export function refusalSentence(entry) {
 /** Why agents did not take each refused task, by its `provider:externalId`, from a `GET /api/ploeg/now` response. */
 export const refusedTasks = data => new Map((Array.isArray(data?.refused) ? data.refused : []).map(entry => [`${entry.provider}:${entry.externalId}`, refusalSentence(entry)]));
 
+/** The part of a refused task's element ids that names it. */
+export const refusedKey = entry => domKey(`${entry.provider}-${entry.externalId}`);
+
+/** The button that opens a refused task in its tracker, or '' when Ploeg gave no link. */
+export function refusedButton(entry, context) {
+  const href = safeUrl(entry.url);
+  const tracker = trackerName(entry.provider);
+  const label = entry.link === 'task' ? `Open in ${tracker || 'its tracker'}` : `Open ${tracker || 'the tracker'}`;
+  return href && entry.link !== 'none' ? button({ id: `now-refused-open-${refusedKey(entry)}`, label, variant: context.leads ? 'primary' : 'secondary', size: 'sm', href, external: true, ariaLabel: `${label}: “${entry.title || entry.externalId}” (opens in a new tab)` }) : '';
+}
+
 function refusalRow(entry, context) {
-  const key = `${entry.provider}-${entry.externalId}`.replace(/[^A-Za-z0-9_-]/g, '-');
   const sentence = refusalSentence(entry);
   const ref = entry.externalId ? reference(entry) : '';
   const meta = `${joinDots([escape(entry.team), ref])}<span class="now-why now-why-fix" title="${escape(sentence)}">${escape(sentence)}</span>`;
   const when = moment(entry.refusedAt);
-  const row = listRow({ id: `now-row-x-${key}`, tone: 'attention', lead: icon('alert'), title: entry.title || `Task ${entry.externalId}`, meta, trail: when === null ? '' : `<span class="now-when"><span class="now-when-label">Refused </span>${format.timeHtml(when, { now: context.now })}</span>` });
-  const href = safeUrl(entry.url);
-  const tracker = trackerName(entry.provider);
-  const label = entry.link === 'task' ? `Open in ${tracker || 'its tracker'}` : `Open ${tracker || 'the tracker'}`;
-  const primary = href && entry.link !== 'none' ? button({ id: `now-refused-open-${key}`, label, variant: 'secondary', size: 'sm', href, external: true, ariaLabel: `${label}: “${entry.title || entry.externalId}” (opens in a new tab)` }) : '';
+  const row = listRow({ id: `now-row-x-${refusedKey(entry)}`, tone: 'attention', lead: icon('alert'), title: entry.title || `Task ${entry.externalId}`, meta, trail: when === null ? '' : `<span class="now-when"><span class="now-when-label">Refused </span>${format.timeHtml(when, { now: context.now })}</span>` });
+  const primary = refusedButton(entry, context);
   const snooze = snoozeSlot(entry, 'task', entry.title || entry.externalId, context);
   return `<li class="now-item">${row}<div class="now-item-actions"${primary ? ' data-primary' : ''}><span class="now-action-primary">${primary}</span><span class="now-action-links">${snooze.toggle}</span></div>${snooze.options}</li>`;
 }
@@ -660,14 +678,14 @@ export function splitRunning(data) {
   return { working, leftover };
 }
 
-function samePullRequestLine(entry) {
+export function samePullRequestLine(entry) {
   const others = entry.samePullRequest ?? [];
   if (!others.length) return '';
   const names = new Intl.ListFormat('en').format(others.map(other => `#${other.id}`));
   return `<span class="now-why now-same-pull-request">${icon('pull-request')}<span>${escape(`Newest work on this pull request. Earlier: Work ${others.length === 1 ? 'Item' : 'Items'} ${names}.`)}</span></span>`;
 }
 
-function leftoverLine(entry, context) {
+export function leftoverLine(entry, context) {
   const run = context.leftover?.get(String(entry.id));
   if (!run) return '';
   const started = moment(run.startedAt);
@@ -678,22 +696,31 @@ function leftoverLine(entry, context) {
   return `<span class="now-why now-leftover-run">${icon('alert')}<span>Run ${escape(run.id)}${who ? ` (${who})` : ''} is still marked running: Ploeg did not close it when it stopped this Work Item. ${hold} until the Work Item runs again or is cancelled.</span></span>`;
 }
 
-function queuedRow(entry, context) {
+/**
+ * What a Work Item in flight without a running Run waits for: `what` in a few words and `why` as a sentence, '' when the
+ * words say it all.
+ */
+export function queuedWords(entry, context = {}) {
   const leased = entry.state === 'leased';
   const blockedBy = blockerNames(entry);
   const unfunded = blockedBy ? '' : budgetSentence(entry);
   const place = placeWord(entry);
   const behind = blockedBy || unfunded || place ? null : roleWaitOf(entry);
   const what = unfunded ? 'Waiting for budget' : behind ? `Waiting for the ${behind.role}` : leased ? 'Between Runs' : entry.state === 'ingested' ? 'Received' : blockedBy ? `Waiting for ${blockedBy}` : place || 'Waiting for a worker';
-  const why = context.explainsBudget?.has(String(entry.id)) ? `<span class="now-why now-wrap">${escape(unfunded)}</span>` : behind ? `<span class="now-why now-wrap">${escape(roleWaitSentence(entry))}</span>` : '';
-  const facts = `${joinDots([`<span class="now-flight-state"${place ? ` title="${escape(placeReason(entry))}"` : ''}>${escape(what)}</span>`, escape(entry.team), reference(entry), repository(entry.target)])}${why}`;
+  return { what, place, why: context.explainsBudget?.has(String(entry.id)) ? unfunded : behind ? roleWaitSentence(entry) : '' };
+}
+
+function queuedRow(entry, context) {
+  const leased = entry.state === 'leased';
+  const { what, place, why } = queuedWords(entry, context);
+  const facts = `${joinDots([`<span class="now-flight-state"${place ? ` title="${escape(placeReason(entry))}"` : ''}>${escape(what)}</span>`, escape(entry.team), reference(entry), repository(entry.target)])}${why ? `<span class="now-why now-wrap">${escape(why)}</span>` : ''}`;
   const since = leased ? null : moment(entry.updatedAt) ?? moment(entry.createdAt);
   const trail = since === null ? '' : `<span class="now-when"><span class="now-when-label">Queued </span>${format.timeHtml(since, { now: context.now })}</span>`;
   return `<li>${listRow({ href: `#work/${entry.id}`, id: `now-row-q-${entry.id}`, tone: leased ? 'live' : 'neutral', lead: icon(leased ? 'circle-half' : 'circle-dashed'), title: entry.title || `Work Item ${entry.id}`, meta: facts, trail, data: { nowRow: true, flight: entry.state } })}</li>`;
 }
 
 /** The first row with each explanation of a Team that waits for budget, so that no Team reads the same one twice. */
-function budgetExplainers(rows) {
+export function budgetExplainers(rows) {
   const first = new Map();
   for (const entry of rows) {
     const explanation = blockerNames(entry) ? '' : budgetSentence(entry);
@@ -869,7 +896,7 @@ function statsMarkup(view, { reports = 0 } = {}) {
   return `<div class="stat-row now-stats">${tiles.join('')}</div>`;
 }
 
-function failureMarkup(error) {
+export function failureMarkup(error) {
   const code = error?.code || '';
   if (code === 'ploeg_unconfigured') return ploegUnconfigured();
   if (code === 'ploeg_scope') return emptyState({ icon: 'lock', title: 'Your account has no Ploeg Teams', body: `Ask ${escape(administrator())} to give your account access to a Team. Its work shows up here as soon as they do.` });
@@ -882,14 +909,14 @@ function loadingMarkup() {
   return `<div class="now now-skeleton" aria-busy="true"><div class="now-digest now-digest-skeleton">${skeleton({ rows: 1, variant: 'text' })}</div><div class="stat-row now-stats">${tileShape.repeat(4)}</div><div class="now-columns"><div class="card now-card now-waiting">${skeleton({ rows: 6 })}</div><div class="now-rail"><div class="card now-card">${skeleton({ rows: 2 })}</div><div class="card now-card">${skeleton({ rows: 4 })}</div></div></div></div>`;
 }
 
-function staleBanner(view, now) {
+export function staleBanner(view, now) {
   if (!view.error || !view.data) return '';
   const read = moment(view.data.fetchedAt);
   const when = read === null ? '' : ` Showing what Ploeg reported ${format.timeHtml(read, { now })}.`;
   return `<div class="now-banner" role="status">${callout({ tone: 'attention', title: 'Could not refresh', body: `<p>${escape(view.error.message || 'Ploeg did not answer.')}${when}</p>`, actions: retryButton('banner') })}</div>`;
 }
 
-function unsettledBanner(view, now) {
+export function unsettledBanner(view, now) {
   const summary = view.summary?.data;
   const unsettled = summary?.unsettled;
   if (!summary || summary.demo || view.data.demo || !unsettled || !(unsettled.count > 0)) return '';
@@ -1037,12 +1064,12 @@ function laneCard(id, title, total, tone, body, clearText, quiet = '') {
   return `<section class="card flush now-card loop-lane loop-${id}" aria-labelledby="loop-${id}-title"><header class="card-header"><div class="card-heading"><h2 class="card-title" id="loop-${id}-title">${escape(title)}${total ? count(total, { tone }) : ''}</h2></div></header><div class="card-body">${body}${quiet}</div></section>`;
 }
 
-function unsnoozed(leftover, quiet) {
+export function unsnoozed(leftover, quiet) {
   const hidden = new Set(quiet.snoozed.filter(item => item.kind === 'work').map(item => String(item.entry.id)));
   return hidden.size ? new Map([...leftover].filter(([id]) => !hidden.has(id))) : leftover;
 }
 
-function failures(runs) {
+export function failures(runs) {
   const failed = new Map();
   for (const run of byFinish(runs)) {
     if (run.outcome !== 'failed' || run.shadow) continue;

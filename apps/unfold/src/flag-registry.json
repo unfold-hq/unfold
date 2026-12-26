@@ -94,6 +94,23 @@
         "excludes": ["work.live-view", "work.clear-page"]
       }
     },
+    "now.clear-page": {
+      "state": "ENABLED",
+      "variants": { "on": true, "off": false },
+      "defaultVariant": "off",
+      "targeting": { "$ref": "labs-choice" },
+      "metadata": {
+        "kind": "experiment",
+        "owner": "Ryan Grippeling",
+        "created": "2026-12-26",
+        "expires": "2027-03-26",
+        "title": "Clear Now page",
+        "description": "Now built again around one question: what waits for you. One sentence says how many things wait, the same number as the Now badge. Under it one list with each thing once, the first five open: what it needs from you in one sentence, one button, and the rest behind the arrow of the row. Work that stopped on one shared cause is one row. Then what agents have in hand, without anything you have to do. Tasks that could start next and work that finished lately stay folded until you open them. No spend on this page. It cannot be on together with the loop on Now or the Fleet board: turning one on turns the others off.",
+        "client": true,
+        "labs": true,
+        "excludes": ["now.loop", "now.fleet"]
+      }
+    },
     "now.fleet": {
       "state": "ENABLED",
       "variants": { "on": true, "off": false },
@@ -105,9 +122,10 @@
         "created": "2026-10-18",
         "expires": "2027-03-01",
         "title": "Fleet board on Now",
-        "description": "Adds a Desk and Fleet switch to Now. Fleet shows every Team you can read at once: a headline over the whole fleet, totals, an airspace where each Team is a lane and each Work Item a plane from the gate through in the air, holding and on approach to landed, with the Team's last Runs as a contrail, and departures and arrivals boards of running, queued and finished Runs. Built from the same Now and 24-hour summary reads as the desk; nothing is estimated.",
+        "description": "Adds a Desk and Fleet switch to Now. Fleet shows every Team you can read at once: a headline over the whole fleet, totals, an airspace where each Team is a lane and each Work Item a plane from the gate through in the air, holding and on approach to landed, with the Team's last Runs as a contrail, and departures and arrivals boards of running, queued and finished Runs. Built from the same Now and 24-hour summary reads as the desk; nothing is estimated. It cannot be on together with the Clear Now page.",
         "client": true,
-        "labs": true
+        "labs": true,
+        "excludes": ["now.clear-page"]
       }
     },
     "now.loop": {
@@ -121,9 +139,10 @@
         "created": "2026-10-18",
         "expires": "2027-03-01",
         "title": "The loop on Now",
-        "description": "Lays Now out in the order you work it. One line says how many things need you (the same number as the Now badge), split into to decide, stuck and could not start, with what runs and what was spent today. It turns amber only when that got worse since your last visit. Then Decide (pull requests and proposals only you can accept), Unstick (what Ploeg stopped on, each with its last failed Run and Try again in place, then the tasks it refused) and Up next (the next five open tasks of the boards Ploeg runs, ones labelled ready first, epics left out, with a board switch and the review room left). A lane with nothing in it folds to one line. Pressing h on a task opens the hand-off sheet: what the task says about its readiness, each Team with its Roles, queue and last 7 days (a team/<name> label picks the suggested Team), what handing it over does, and one button. A hand-off made there shows under Just handed over with Take back until a worker starts it. In flight and Recently ended (one row per Work Item, none for work already in a lane) stay beside the lanes. With the Fleet board on too, the Now switch reads Loop and Fleet.",
+        "description": "Lays Now out in the order you work it. One line says how many things need you (the same number as the Now badge), split into to decide, stuck and could not start, with what runs and what was spent today. It turns amber only when that got worse since your last visit. Then Decide (pull requests and proposals only you can accept), Unstick (what Ploeg stopped on, each with its last failed Run and Try again in place, then the tasks it refused) and Up next (the next five open tasks of the boards Ploeg runs, ones labelled ready first, epics left out, with a board switch and the review room left). A lane with nothing in it folds to one line. Pressing h on a task opens the hand-off sheet: what the task says about its readiness, each Team with its Roles, queue and last 7 days (a team/<name> label picks the suggested Team), what handing it over does, and one button. A hand-off made there shows under Just handed over with Take back until a worker starts it. In flight and Recently ended (one row per Work Item, none for work already in a lane) stay beside the lanes. With the Fleet board on too, the Now switch reads Loop and Fleet. It cannot be on together with the Clear Now page.",
         "client": true,
-        "labs": true
+        "labs": true,
+        "excludes": ["now.clear-page"]
       }
     },
     "teams.builder": {

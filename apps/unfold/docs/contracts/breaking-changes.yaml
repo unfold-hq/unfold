@@ -13,21 +13,21 @@ breaks:
     without_warning: No stable release exists yet, and a value the chart does not have never did anything.
   - surface: apps/unfold/docs/contracts/openapi.yaml
     pointer: /components/schemas/StoredRepository/properties/state/enum/False
-    adr: apps/unfold/docs/adrs/0088-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
     without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
   - surface: apps/unfold/docs/contracts/openapi.yaml
     pointer: /paths/~1api~1onboarding/get/responses/200/content/application~1json/schema/properties/storedRepositories/items/properties/state/enum/False
-    adr: apps/unfold/docs/adrs/0088-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
     without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
   - surface: apps/unfold/docs/contracts/openapi.yaml
     pointer: /components/responses/NotificationsView/content/application~1json/schema/properties/enabled
-    adr: apps/unfold/docs/adrs/0088-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
     without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
   - surface: apps/unfold/docs/contracts/openapi.yaml
     pointer: /paths/~1api~1admin~1webhooks/get/responses/200/content/application~1json/schema/properties/tenants/items/properties/enabled
-    adr: apps/unfold/docs/adrs/0088-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
     without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.
   - surface: apps/unfold/docs/contracts/openapi.yaml
     pointer: /paths/~1api~1admin~1scim/get/responses/200/content/application~1json/schema/properties/tenants/items/properties/enabled
-    adr: apps/unfold/docs/adrs/0088-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
+    adr: apps/unfold/docs/adrs/0089-a-feature-flag-exists-only-while-somebody-still-has-to-choose.md
     without_warning: No stable release exists yet, and the value only reported a feature flag that is gone.

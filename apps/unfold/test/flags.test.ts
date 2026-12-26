@@ -239,4 +239,5 @@ test('mutually exclusive Labs flags name each other, and the registry refuses a 
   const shipped = loadRegistry();
   const pages = ['work.live-view', 'work.unified', 'work.clear-page'];
   for (const page of pages) assert.deepEqual([...(shipped.flags[page].metadata.excludes ?? [])].sort(), pages.filter(other => other !== page).sort(), `${page} replaces the other Work Item pages`);
+  assert.deepEqual([...(shipped.flags['now.clear-page'].metadata.excludes ?? [])].sort(), ['now.fleet', 'now.loop'], 'the clear Now page replaces the loop and the Fleet board');
 });
