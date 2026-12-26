@@ -413,3 +413,14 @@ test('a budget that is too small names what can wait: the least important first,
   const least = at(1000).budget!.fit!;
   assert.deepEqual([least.fits, least.storyIds], [false, ['st-30', 'st-31', 'st-32', 'st-33']]);
 });
+
+test('a wish costs exactly what the amount and the time move by when it is taken in, and stays out of both until then', () => {
+  const extra = [story('st-40', { epicId: 'ep-9' }), story('st-41', { epicId: 'ep-9', dependsOn: ['st-0'] })], epic = { id: 'ep-9', title: 'Map', outcome: '' }, plan = terms({ hoursPerWeek: 10, startOn: '2027-01-18' });
+  const wish = { id: 'w-1', title: 'A map', state: 'later' as const, asideId: '', why: '', changes: [], epic, stories: extra }, wished = sheet(twenty, { wishes: [wish] });
+  const now = estimate(wished, calibration, plan), without = estimate(sheet(twenty), calibration, plan), [price] = now.wishes;
+  const taken = estimate(sheet([...twenty, ...extra], { epics: [...sheet([]).epics, epic] }), calibration, plan);
+  assert.equal(now.safe!.amountCents, without.safe!.amountCents);
+  assert.deepEqual(price, { id: 'w-1', amountCents: taken.safe!.amountCents, byCents: taken.safe!.amountCents - now.safe!.amountCents, byWeeks: taken.timeline!.weeks - now.timeline!.weeks, endsOn: taken.timeline!.endsOn, uncertain: false });
+  assert.ok(price!.byCents > 0);
+  assert.deepEqual(offer(wished, now, plan).postponed, [{ what: 'A map', why: '' }]);
+});

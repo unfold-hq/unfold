@@ -177,6 +177,12 @@
 .estimate-changed { display: grid; justify-items: start; gap: var(--space-2); }
 .estimate-changed p { margin: 0; }
 .estimate-changed > ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.refine-wish-price { display: grid; margin: 0; font-variant-numeric: tabular-nums; }
+.refine-wish-price:empty { display: none; }
+.refine-wish-name { margin: 0; font-weight: 600; }
+.estimate-wishes { display: grid; gap: var(--space-4); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.estimate-wishes > li { display: grid; gap: var(--space-2); padding-block-start: var(--space-4); border-block-start: var(--border-width) solid var(--border-subtle); }
+.estimate-wishes > li > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
 .estimate-steps { display: grid; gap: var(--space-3); margin: 0; padding-inline-start: var(--space-5); }
 .estimate-steps > li > div { display: inline-block; width: calc(100% - 13rem); vertical-align: top; overflow-wrap: anywhere; }
 .estimate-steps > li > strong { display: inline-block; width: 12.5rem; vertical-align: top; text-align: end; font-variant-numeric: tabular-nums; }

@@ -108,7 +108,7 @@ export type Refinement = {
 /** A Story as an estimate reads it. `tentative` says it hangs on a question that may change what has to be built, so its hours stay outside the total. */
 export type SheetStory = Story & { tentative: boolean; openQuestions: string[] };
 /** A wish that is worked out and not in the scope, as an estimate reads it. `why` says why it was set aside, when it was. */
-export type SheetWish = Pick<Wish, 'id' | 'title' | 'state' | 'changes'> & { why: string; epic: Epic; stories: SheetStory[] };
+export type SheetWish = Pick<Wish, 'id' | 'title' | 'state' | 'changes' | 'asideId'> & { why: string; epic: Epic; stories: SheetStory[] };
 /** What an estimate reads: the approved Stories in build order with their Epics, and the answers they stand on. `waiting` counts the Stories nobody approved or left out yet. */
 export type StorySheet = {
   refinement: Pick<Refinement, 'id' | 'name' | 'client' | 'language' | 'projectId' | 'updatedAt'>;

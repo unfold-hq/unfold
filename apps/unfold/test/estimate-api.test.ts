@@ -65,6 +65,22 @@ test('leaving a Story out lowers the amount and comes back', async t => {
   assert.equal((await operator('PATCH', path, { dropped: [] })).body.estimate.amountCents.expected, whole);
 });
 
+test('a wish costs what the amount moves by once it is taken in, and later it stands in the client document', async t => {
+  const { admin, operator, viewer, store } = await office(t);
+  await admin('PUT', '/api/estimate-rules/default', { work, ...money });
+  const wish = { id: 'w-1', ask: 'A map', asideId: '', title: 'Map', question: '', options: [], answer: '', epic: { id: 'e-2', title: 'Map', outcome: 'Everyone is on a map' }, stories: [story('st-3', { epicId: 'e-2', state: 'proposed' }), story('st-4', { epicId: 'e-2', state: 'proposed', dependsOn: ['st-1'] })], took: [], changes: [], already: [], state: 'open' as const, by: 'po', at: '2026-01-01' };
+  store.save({ ...refinement([story('st-1'), story('st-2')]), wishes: [wish] });
+  const before = (await operator('GET', path)).body.estimate, [price] = before.wishes;
+  assert.ok(price.byCents > 0 && !price.uncertain);
+  const decide = (state: string) => operator('POST', '/api/refinements/rf-000000000001/wishes/w-1', { state });
+  await decide('later');
+  const later = (await viewer('GET', path)).body;
+  assert.deepEqual([later.offer.postponed.map((entry: { what: string }) => entry.what), 'estimate' in later], [['Map'], false]);
+  await decide('taken');
+  const taken = (await operator('GET', path)).body;
+  assert.deepEqual([taken.estimate.safe.amountCents, taken.estimate.safe.amountCents - before.safe.amountCents, taken.estimate.wishes, taken.offer.postponed], [price.amountCents, price.byCents, [], []]);
+});
+
 test('someone who may only look sees no rate, hours or proof and changes nothing', async t => {
   const { admin, viewer } = await office(t);
   await admin('PUT', '/api/estimate-rules/default', { work, ...money });

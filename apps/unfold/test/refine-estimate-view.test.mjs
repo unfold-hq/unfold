@@ -207,3 +207,17 @@ test('a budget that is too small shows what to leave for later, by part where a 
   assert.match(estimatePage(model({ budget: budget({ fits: false }) })), /Even the smallest version that works costs [^<]*1.900\. It leaves/);
   assert.match(estimatePage(model({ budget: budget({ fits: false, storyIds: [] }) })), /Nothing can be left for later/);
 });
+
+test('a wish says what it adds to the amount and the time, to take in or leave for later', () => {
+  const shown = model({ wishes: [{ id: 'w-1', amountCents: 950_000, byCents: 650_000, byWeeks: 2, endsOn: '2027-05-10', uncertain: true }] });
+  const wish = { id: 'w-1', ask: 'A portal', title: 'Client <portal>', question: '', options: [], epic: { id: 'e-2', title: 'Portal' }, stories: [story], took: [], changes: [{ storyId: 'st-1', check: 'x' }], already: [], state: 'open' };
+  Object.assign(shown, { mayEdit: true, reads: true });
+  shown.refinement.wishes = [wish];
+  const page = estimatePage(shown);
+  assert.match(page, /Client &lt;portal&gt;/);
+  assert.match(page, /6.500 more, 2 weeks later<\/strong>/);
+  assert.match(page, /Then [^<]*9.500 and done by [^<]*2027\. Not certain yet[^<]*Without the extra checks on 1 story you have/);
+  assert.match(page, /data-action="refine-wish-decide" data-id="w-1" data-state="taken"[\s\S]*Leave it for later/);
+  shown.amount.estimate.wishes[0].byWeeks = null;
+  assert.match(estimatePage(shown), /6.500 more<\/strong>/);
+});

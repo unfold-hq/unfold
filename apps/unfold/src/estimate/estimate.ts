@@ -70,6 +70,8 @@ export type Attention =
   | { code: 'cut_finer'; checksCents: number }
   | { code: 'outside_system'; storyIds: string[] }
   | { code: 'needs_dropped_story'; storyIds: string[] };
+/** What a wish of the client adds when it is taken in: the amount to agree to then, what that is more, and the time. `uncertain` says a Story of it waits for an answer or is not known well enough. */
+export type WishPrice = { id: string; amountCents: number; byCents: number; byWeeks: number | null; endsOn: string | null; uncertain: boolean };
 /** What to leave for later so that the amount to agree to stays within a budget: the least important Stories that nothing kept waits on. Without `fits` it is everything that can wait, and `amountCents` is still above the budget. */
 export type Fit = { fits: boolean; storyIds: string[]; amountCents: number; weeks: number | null };
 /** An amount for a Story sheet, with everything it stands on. `core` is the smallest version that still works, with its own amount to agree to: the Stories the goal cannot do without and what they need, when that is less than everything. This is the agency's own view; `offer` makes the client's. */
@@ -77,7 +79,7 @@ export type Estimate = {
   refinementId: string; measuredAt: string; stories: StoryEstimate[]; build: Range;
   surcharges: { name: string; hours: number }[]; hours: Range; amountCents: Range;
   safe: SafeAmount | null; done: Done; timeline: Timeline | null; readiness: Readiness; budget: { amountCents: number; holds: number; past: Past; fit: Fit | null } | null;
-  narrows: Narrowing; risks: Risk[]; epics: EpicChoice[]; core: { storyIds: string[]; amountCents: number } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
+  wishes: WishPrice[]; narrows: Narrowing; risks: Risk[]; epics: EpicChoice[]; core: { storyIds: string[]; amountCents: number } | null; open: OpenStory[]; assumed: { ask: string; answer: string }[]; excludes: string[]; attention: Attention[];
 };
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 const around = (expected: number, deviation: number): Range => {
@@ -278,6 +280,16 @@ function coreStories(kept: readonly SheetStory[]): Set<string> {
   return core;
 }
 
+/** Prices every wish as if it alone were taken in, so that the amount moves by exactly what was said. */
+function wishPrices(sheet: StorySheet, calibration: Calibration, terms: Terms, now: SafeAmount | null, time: Timeline | null): WishPrice[] {
+  if (!now) return [];
+  return sheet.wishes.map(({ id, epic, stories }) => {
+    const epics = sheet.epics.some(one => one.id === epic.id) ? sheet.epics : [...sheet.epics, epic];
+    const then = estimate({ ...sheet, epics, stories: [...sheet.stories, ...stories], wishes: [] }, calibration, { ...terms, budgetCents: null }), { amountCents } = then.safe!;
+    return { id, amountCents, byCents: amountCents - now.amountCents, byWeeks: then.timeline && time ? then.timeline.weeks - time.weeks : null, endsOn: then.timeline?.endsOn ?? null, uncertain: stories.some(waits) };
+  });
+}
+
 /**
  * Turns approved Stories into hours and an amount. It calls no model and reads no clock, so the same Stories always give the
  * same amount. A budget never moves the hours; it is only compared afterwards. The groundwork, such as setting up, hosting
@@ -332,7 +344,7 @@ export function estimate(sheet: StorySheet, calibration: Calibration, terms: Ter
   return {
     refinementId: sheet.refinement.id, measuredAt: calibration.measuredAt, stories: [...byId.values()], build: project.build,
     surcharges: [...calibration.surcharges.map(one => ({ name: one.name, hours: project.build.expected * one.share })), ...terms.fixed.map(one => ({ name: one.name, hours: one.hours }))],
-    hours, amountCents, safe, done: doneBefore(kept, byId), timeline: time, readiness: readinessOf(sheet, kept, byId, { aboveBudget: Boolean(safe && terms.budgetCents !== null && safe.amountCents > terms.budgetCents), tooLate: time?.deadline?.met === false }), budget, narrows, risks: risksOf(sheet, kept, { byId, narrows, timeline: time, researchHours: calibration.kinds.research.hours }), epics, core,
+    hours, amountCents, safe, done: doneBefore(kept, byId), timeline: time, wishes: wishPrices(sheet, calibration, terms, safe, time), readiness: readinessOf(sheet, kept, byId, { aboveBudget: Boolean(safe && terms.budgetCents !== null && safe.amountCents > terms.budgetCents), tooLate: time?.deadline?.met === false }), budget, narrows, risks: risksOf(sheet, kept, { byId, narrows, timeline: time, researchHours: calibration.kinds.research.hours }), epics, core,
     open: waiting.map(story => ({ storyId: story.id, title: story.title, amountCents: byId.get(story.id)!.amountCents, questions: story.openQuestions })),
     assumed: sheet.questions.filter(question => question.state === 'assumed' && used.has(question.id)).map(question => ({ ask: question.ask, answer: question.answer || question.proposal })),
     excludes: terms.excludes, attention,

@@ -35,6 +35,7 @@ function comesLater(sheet: StorySheet, kept: readonly SheetStory[], dropped: rea
   const screens = (sheet.essence?.screens ?? []).filter(screen => !covers(kept, screen.id) && covers(dropped.filter(story => !goneIds.has(story.epicId)), screen.id));
   return [
     ...(sheet.essence?.setAside ?? []).filter(one => !one.keep).map(({ what, why, instead }) => ({ what, why, ...(instead ? { instead } : {}) })),
+    ...sheet.wishes.filter(wish => wish.state === 'later' && !sheet.essence?.setAside.some(one => one.id === wish.asideId)).map(wish => ({ what: wish.title, why: wish.why })),
     ...gone.map(epic => ({ what: epic.title, why: '' })), ...screens.map(screen => ({ what: screen.name, why: '' })),
   ];
 }

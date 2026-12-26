@@ -76,6 +76,12 @@ Another answer than our proposal can make the work larger or smaller. The approv
 
 It also points out Stories that name an outside system but count as ordinary work. Connecting to a system or writing to it usually takes longer, so a person checks the kind.
 
+## Say what one more wish costs
+
+**What else does the client want?** on this tab takes a wish the same way as [under the Stories](refine-a-prototype.md#answer-and-what-if-we-also-want-this). Once it is worked out, it says what it adds to the amount to agree to and how much later you are done. **Take it in** moves the amount by exactly that. **Leave it for later** puts it in the client's document, under what comes later.
+
+Each wish is counted by itself. Two wishes together can cost a little more or less than the two amounts added up, because an amount is rounded and a margin grows slower than the work. Checks that a wish adds to Stories you have already are named but not counted.
+
 ## Set how the agency estimates
 
 An administrator sends finished work, the rate and the step an offer is rounded to:
