@@ -12424,7 +12424,7 @@ components:
       properties:
         name: { type: string }
         client: { type: string }
-        amountCents: { type: object, required: [low, high], properties: { low: { type: integer }, high: { type: integer } } }
+        amountCents: { type: [object, 'null'], description: 'Null while no Story is settled.', required: [low, high], properties: { low: { type: integer }, high: { type: integer } } }
         parts: { type: array, items: { type: object, required: [title, outcome], properties: { title: { type: string }, outcome: { type: string } } } }
         assumes: { type: array, items: { type: object, required: [ask, answer], properties: { ask: { type: string }, answer: { type: string } } } }
         open: { type: array, items: { type: string } }
@@ -12623,7 +12623,7 @@ components:
             open: { type: array, items: { type: object } }
             assumed: { type: array, items: { type: object } }
             excludes: { type: array, items: { type: string } }
-            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [stories_waiting, hours_not_confirmed, hours_outdated, criteria_disagree, over_budget, needs_dropped_story] } } } }
+            attention: { type: array, items: { type: object, required: [code], properties: { code: { enum: [stories_waiting, every_story_open, hours_not_confirmed, hours_outdated, criteria_disagree, over_budget, needs_dropped_story] } } } }
     ProjectOutcome:
       type: object
       required: [project, links, problem]
