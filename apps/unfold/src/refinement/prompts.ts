@@ -29,8 +29,8 @@ const idsOf = (ids: string[]) => ids.length ? listOf(oneOf(ids)) : listOf(text);
 /** Where the pages go that are in no screen yet: a screen of their own, part of one, set aside, or nowhere. */
 export const pagesSchema = (paths: string[], screens: string[]) => shape({ pages: listOf(shape({ path: oneOf(paths), is: oneOf(['screen', 'part', 'aside', 'none']), screen: oneOf([...screens, '']), name: text, does: text, why: text, quote: text })) });
 /** The division of the work the model proposes before it writes any Story out, with the ids of the points it may name. */
-export const outlineSchema = (points: string[]) => shape({
-  epics: listOf(shape({ title: text, outcome: text, stories: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points), files: listOf(text) })) })),
+export const outlineSchema = (points: string[], questions: string[]) => shape({
+  epics: listOf(shape({ title: text, outcome: text, stories: listOf(shape({ title: text, kind: oneOf(storyKinds), worth: oneOf(storyWorths), covers: idsOf(points), leftOutBy: oneOf([...questions, 'none']), files: listOf(text) })) })),
 });
 /** Which Stories belong together in one, by their ids. */
 export const mergingSchema = (stories: string[]) => shape({ groups: listOf(shape({ keep: oneOf(stories), join: listOf(oneOf(stories)), title: text })) });
@@ -144,6 +144,7 @@ ${ground(language)}
 - Cover every core point, every screen, every hidden point and every kept point by its id in covers. Name a core point on the Story that finishes it for the person it is for, never on one that only comes near it. A Story almost always covers something; only the project setup and hosting cover nothing.
 - What is set aside is no work, also when it has a screen. Make no Story for it. What another Story needs from it, such as choosing an item or the page with the details, is work: give that its Story, without the part that was set aside.
 - What people said and the answers to the questions win over what the prototype shows.
+- leftOutBy: almost always none. A question can decide whether a part is in the first version at all. When its answer, or what we assume for now, leaves this whole Story out of the first version, name that question here by its id. Give work that is left out this way Stories of its own, never together with work that stays, so that people see what waits for the answer.
 - title: the part, a colon, and what changes, such as "Orders: overview with filters and detail". Never a class or file name.
 ${kindsLine}
 - worth: must when the core does not work without it, should when it can come a little later, could for the rest. Be honest: not everything is a must.
@@ -188,14 +189,14 @@ ${ground(language)}
 - The answers to the questions and what people said win over the prototype. When the prototype shows a list per week and the answer says per month, write per month, and never put the answer under outOfScope.
 - role, want and soThat complete the sentence "As a <role> I want <want>, so that <soThat>". soThat is what it is worth to that person, never a repetition of want. For technical work the role is whoever suffers when it is missing.
 - value.outcome: one sentence on what the client gains. basis is client only when the client said so in the context, else assumed.
-- acceptance: what a tester does and then sees, one check per entry, that two people read the same way. Take fields, statuses, filters, limits and texts from the prototype's files. Include what happens when it is empty, wrong or not allowed, and the check that rules out the cheap way out. 3 to 8 per Story, more only when the screen really holds more. Never a technical solution. What is set aside gets no check, also no setting for it.
+- acceptance: what a tester does and then sees, one check per entry, that two people read the same way. Take fields, statuses, filters, limits and texts from the prototype's files. Include what happens when it is empty, wrong, gone or not allowed, with the message the prototype shows then, the limits of fields and the exact form of a file that comes out. Add the check that rules out the cheap way out. 3 to 8 per Story, more only when the screen really holds more. Never a technical solution. What is set aside or not in the first version gets no check, also no setting for it. What somebody only named as an example is no fixed choice: write it as an example.
 - outOfScope: what somebody could reasonably expect here but does not get, and where it goes.
 - systems: the outside systems it touches, by name, such as an accounting package. Often there is none; then leave the list empty. The browser and a programming language are no outside systems.
 ${kindsLine}
 - clarity: clear when it can be built today, partly when a detail is missing, unclear when what has to be built is not known.
 - size: small for one small change or one field, normal for one screen or one set of rules with the usual cases, large for a new foundation, a calculation core, the first link to a system or many exceptions. Compare the Stories with each other. Never mention hours or money.
 - evidence: the file by its exact path with words copied letter for letter from it, or the point that was said with its path and quote. A Story without any place in the material needs none; do not make one up.
-- assumes: first the ids of the questions whose answer says how this very Story has to work, mostly none or one; then write the Story with those answers. A question about other work does not belong here. dependsOn: the ids of the Stories that must be done first.
+- assumes: first the ids of the questions whose answer says how this very Story has to work, mostly none or one; then write the Story with those answers. A question about other work does not belong here. dependsOn: the ids of the Stories without whose result nobody can start on this one, mostly none to two. Two Stories never wait on each other. A developer builds and tests on their own machine with example data and a stand-in for mail and other systems, so a screen or a rule never waits on hosting, on a mail service, on a link to another system or on something a supplier still has to tell.
 - Ids belong only in id, assumes and dependsOn. In every sentence name another Story or Epic by its title.`;
 
 /** The system text for changing one Story after a remark. */
@@ -285,6 +286,9 @@ export const aboutText = (refinement: Pick<Refinement, 'name' | 'client' | 'brie
 
 /** Every Epic with the titles of its Stories, so a writer sees where the borders are. */
 export const divisionText = (epics: Epic[], stories: Story[]): string => epics.map(epic => `${epic.id} ${epic.title}: ${epic.outcome}\n${stories.filter(story => story.epicId === epic.id && story.state !== 'left_out').map(story => `  - ${story.id} ${story.title} [${story.kind}, ${story.worth}; covers ${story.covers.join(', ') || 'nothing on a screen'}]`).join('\n')}`).join('\n');
+
+/** What an answer leaves out of the first version, so that no Story counts on it. */
+export const heldText = (stories: Story[]): string => { const held = stories.filter(story => story.heldBy); return held.length ? `Not in the first version, because of the answer to a question:\n${held.map(story => `- ${story.title} (${story.heldBy})`).join('\n')}` : ''; };
 
 /** What the Stories say, short enough to read them all at once. */
 export const storiesText = (stories: Story[]): string => stories.map(story => `${story.id} (${story.epicId}) ${story.title}\n  ${story.want}\n${story.acceptance.map(entry => `  - ${entry}`).join('\n')}`).join('\n');

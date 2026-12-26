@@ -1,4 +1,4 @@
-import { corePoints, gaps, inAmount } from '../../public/core/refine-scope.js';
+import { corePoints, gaps, inAmount, withoutCircles } from '../../public/core/refine-scope.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { cleanText } from '../ask/service.ts';
 import { TaskError } from '../task-providers/shared.ts';
@@ -121,7 +121,7 @@ function numbered(refinement: Refinement, wish: Wish, { stories, epic, ...said }
   const ids = new Map<string, string>(), taken = storyIds(refinement);
   for (const { id } of stories) { const own = nextId('st', taken); taken.push({ id: own }); ids.set(id, own); }
   const own = (id: string) => ids.get(id) ?? id;
-  return { ...wish, ...said, epic: stories.length ? place : null, stories: stories.map(({ id, body }) => ({ ...blankStory(own(id), place.id), ...body, dependsOn: body.dependsOn.map(own), written: true, changedBy: wish.by })) };
+  return { ...wish, ...said, epic: stories.length ? place : null, stories: withoutCircles(stories.map(({ id, body }) => ({ ...blankStory(own(id), place.id), ...body, dependsOn: body.dependsOn.map(own), written: true, changedBy: wish.by }))) };
 }
 
 const withCheck = (story: Story, check: string): Story => story.acceptance.includes(check) ? story : { ...story, acceptance: [...story.acceptance, check], version: story.version + 1 };
@@ -134,7 +134,7 @@ function approvedBefore(story: Story): Pick<Story, 'lastApproved'> {
   const { title, kind, size, acceptance } = story;
   return story.state === 'approved' ? { lastApproved: { title, kind, size, acceptance } } : {};
 }
-const undecided = ({ lastApproved: _, ...story }: Story): Story => story;
+const undecided = ({ lastApproved: _, heldBy: __, ...story }: Story): Story => ({ ...story, outdated: story.outdated && story.written });
 
 /**
  * Refining a prototype: material goes in, a model reads it and asks what is missing, a person answers, the model writes
@@ -428,7 +428,7 @@ export class RefinementDesk {
     const goesBy = (entry: Pick<Question, 'state' | 'answer' | 'proposal'>) => entry.state === 'answered' ? entry.answer : entry.proposal;
     const next: Question = { ...question, state, answer, answeredBy: state === 'open' ? '' : user.name };
     const other = goesBy(next) !== goesBy(question);
-    const marked = (stories: Story[]) => stories.map(story => story.assumes.includes(questionId) && story.written ? { ...story, outdated: true } : story);
+    const marked = (stories: Story[]) => stories.map(story => (story.assumes.includes(questionId) && story.written) || story.heldBy === questionId ? { ...story, outdated: true } : story);
     const rests = other ? { stories: marked(refinement.stories), ...(refinement.wishes ? { wishes: refinement.wishes.map(wish => ({ ...wish, stories: marked(wish.stories) })) } : {}) } : {};
     return this.saved({ ...refinement, questions: refinement.questions.map(entry => entry.id === questionId ? next : entry), ...rests }, user.name);
   }
@@ -475,7 +475,7 @@ export class RefinementDesk {
         let done = 0;
         progress({ step: 'write', done, of: epicsToWrite(), latest: '' });
         const failed = await refiner.write(this.store.get(id)!, files, project, this.store.plan(id), (_epic, bodies) => {
-          this.update(id, now => ({ ...now, stories: now.stories.map(story => { const body = bodies.get(story.id); return body && !story.written ? { ...story, ...body, written: true } : story; }) }));
+          this.update(id, now => ({ ...now, stories: withoutCircles(now.stories.map(story => { const body = bodies.get(story.id); return body && !story.written ? { ...story, ...body, written: true } : story; })) }));
           progress({ done: done += 1 });
         }, progress, signal);
         if (failed.length) throw failed.find(error => error instanceof ModelError) ?? failed[0];
@@ -600,7 +600,7 @@ export class RefinementDesk {
       const changed: Story = { ...now.stories[place], ...body, covers: body.covers.length || others.length ? body.covers : story.covers, version: story.version + 1, written: true, outdated: false, state: story.state === 'left_out' ? 'left_out' : 'proposed', approvedBy: '', changedBy: by, ...approvedBefore(now.stories[place]) };
       const added: Story[] = [];
       for (const other of others) added.push({ ...blankStory(nextId('st', [...storyIds(now), ...added]), story.epicId), written: true, ...other, changedBy: by, ...(inAmount(story) ? { lastApproved: null } : {}) });
-      return { ...now, stories: now.stories.toSpliced(place, 1, changed, ...added) };
+      return { ...now, stories: withoutCircles(now.stories.toSpliced(place, 1, changed, ...added)) };
     });
   }
 

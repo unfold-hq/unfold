@@ -6,13 +6,13 @@ import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
 import { languageOf } from '../src/refinement/language.ts';
-import { excerpt, Refiner, type RefinerSettings, sentencesIn, untouched, byNumber } from '../src/refinement/refiner.ts';
+import { blankStory, excerpt, Refiner, type RefinerSettings, sentencesIn, untouched, byNumber } from '../src/refinement/refiner.ts';
 import { pagePaths } from '../src/refinement/pages.ts';
 import { foreignTo, spotsIn } from '../src/refinement/letters.ts';
 import { loggedReason, StructuredModel, type StructuredAnswer, repeatsItself } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
-import type { Refinement, StorySheet } from '../src/refinement/types.ts';
+import type { Refinement, Story, StorySheet } from '../src/refinement/types.ts';
 import type { AppConfig, User } from '../src/types.ts';
 import { differences, materialPage, packFiles, questionsPage, storiesMarkdown, storiesPage, workNote } from '../public/core/refine.js';
 import { comparePage, onlyIn } from '../public/core/refine-compare.js';
@@ -21,7 +21,7 @@ import { knownSecrets } from '../src/redaction.ts';
 import { wrongDutch } from '../src/refinement/dutch.ts';
 import { partsText } from '../src/refinement/prompts.ts';
 import { wrongWords } from '../src/refinement/words.ts';
-import { alike, gaps, pointsToDeliver, titled } from '../public/core/refine-scope.js';
+import { alike, gaps, pointsToDeliver, titled, withoutCircles } from '../public/core/refine-scope.js';
 import { application, login, request } from './api-support.ts';
 import { modelStandIn, plannerAnswers } from './refiner-stand-in.ts';
 
@@ -479,6 +479,47 @@ test('work on what was set aside is left out in sight until a person brings it b
   assert.equal(model.asked.some(entry => entry.name === 'placing'), false, 'a screen that was set aside asks for no Story');
   const page = storiesPage({ refinement, mayEdit: true, mayStart: true, open: new Set(), filter: 'all' });
   assert.match(page, /1 story is left out, because it is about something that was set aside/);
+});
+
+test('work that an open question leaves out of the first version stays out of the Stories until a person brings it back', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  model.answers.outline = async asked => {
+    const { epics } = await plannerAnswers.outline(asked) as { epics: { stories: Record<string, unknown>[] }[] };
+    epics[0].stories[0].leftOutBy = 'q-1';
+    epics[1].stories[0].leftOutBy = 'q-1';
+    return { epics };
+  };
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  await drop(id, 'planner.zip', zipOf(planner));
+  await drop(id, 'conversation.txt', 'Anna: the hours go to the ledger every night.');
+  await call('POST', `/${id}/read`);
+  await rested(id);
+  await call('POST', `/${id}/write`, {});
+  const divided = await rested(id);
+  assert.equal(divided.failure, null);
+  assert.deepEqual(divided.stories.map(story => [story.title, story.state, story.written, story.heldBy]), [['Visits: list of today', 'proposed', true, undefined], ['Ledger: hours every night', 'left_out', false, 'q-1']], 'the core is never left out by a question');
+  assert.equal(model.asked.some(({ name }) => name === 'placing'), false);
+  assert.match(model.asked.find(({ name }) => name === 'stories')!.text, /Not in the first version, because of the answer to a question:\n- Ledger: hours every night \(q-1\)/);
+  const page = (refinement: Refinement) => storiesPage({ refinement, mayEdit: true, mayStart: true, reads: true, open: new Set(), filter: 'all' });
+  assert.match(page(divided), /1 story is not in the first version, and not in the amount/);
+  assert.match(page(divided), /nobody confirmed it yet/);
+
+  const answered = (await call('POST', `/${id}/questions/q-1`, { state: 'answered', answer: 'Do it at once' })).body.refinement as Refinement;
+  assert.equal(answered.stories[1].state, 'left_out', 'an answer never moves a Story by itself');
+  assert.match(page(answered), /This answer changed after the work was divided/);
+
+  const back = (await call('POST', `/${id}/decide`, { stories: ['st-2'], state: 'proposed' })).body.refinement as Refinement;
+  assert.deepEqual([back.stories[1].state, back.stories[1].heldBy, back.stories[1].outdated], ['proposed', undefined, false]);
+  assert.match(page(back), /1 story has only a title/);
+  await call('POST', `/${id}/write`, {});
+  assert.equal((await rested(id)).stories[1].written, true);
+});
+
+test('Stories never wait on each other in a circle', () => {
+  const waits = (stories: [string, string[]][]) => withoutCircles(stories.map(([id, dependsOn]) => ({ ...blankStory(id, 'e-1'), dependsOn }))).map(({ id, dependsOn }: Story) => [id, dependsOn]);
+  assert.deepEqual(waits([['a', ['b', 'c']], ['b', ['a']], ['c', []]]), [['a', ['c']], ['b', ['a']], ['c', []]], 'a wait on a later Story stays when it closes no circle');
+  assert.deepEqual(waits([['a', ['c']], ['b', ['a']], ['c', ['b']]]), [['a', []], ['b', ['a']], ['c', ['b']]]);
+  assert.deepEqual(waits([['a', ['a', 'gone']]]), [['a', ['gone']]]);
 });
 
 test('the answers stand right before the Stories they hold for', async t => {

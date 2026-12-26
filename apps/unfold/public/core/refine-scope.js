@@ -37,11 +37,12 @@ export function pointsToDeliver(essence) {
  * @returns {{ id: string, what: string }[]} */
 export const corePoints = essence => (essence?.core ?? []).map((what, index) => ({ id: `c-${index + 1}`, what }));
 
-/** What has to be delivered and is in no Story of the scope. The core counts when the Stories were made to name it (`traced`). */
+/** What has to be delivered and is in no Story of the scope. The core counts when the Stories were made to name it (`traced`). What an answer leaves out of the first version is no gap, unless it is the core. */
 export function gaps({ essence, stories, traced = false }) {
   if (!stories.length) return [];
   const covered = new Set(stories.filter(story => story.state !== 'left_out').flatMap(story => story.covers));
-  return [...traced ? corePoints(essence) : [], ...pointsToDeliver(essence)].filter(entry => !covered.has(entry.id));
+  const held = new Set(stories.filter(story => story.heldBy).flatMap(story => story.covers));
+  return [...traced ? corePoints(essence).filter(entry => !covered.has(entry.id)) : [], ...pointsToDeliver(essence).filter(entry => !covered.has(entry.id) && !held.has(entry.id))];
 }
 
 const loose = text => text.toLowerCase().replace(/\s+/g, ' ');
@@ -96,6 +97,19 @@ export function buildOrdered(stories) {
     ordered.push(story);
   }
   return ordered;
+}
+
+/** The Stories without circles in what they wait on. In a circle the Story that stands later keeps waiting on the one that stands earlier. */
+export function withoutCircles(stories) {
+  const place = new Map(stories.map((story, index) => [story.id, index]));
+  const waits = new Map(stories.map(story => [story.id, story.dependsOn]));
+  const reaches = (from, to, seen = new Set()) => from === to || (!seen.has(from) && Boolean(seen.add(from)) && (waits.get(from) ?? []).some(id => reaches(id, to, seen)));
+  for (const { id } of stories) {
+    for (const later of waits.get(id).filter(other => place.get(other) >= place.get(id))) {
+      if (reaches(later, id)) waits.set(id, waits.get(id).filter(other => other !== later));
+    }
+  }
+  return stories.map(story => waits.get(story.id).length === story.dependsOn.length ? story : { ...story, dependsOn: waits.get(story.id) });
 }
 
 /** Whether a Story counts in the amount: it is approved, or it was until it was written again. */

@@ -13035,6 +13035,7 @@ components:
         assumes: { type: array, items: { type: string } }
         dependsOn: { type: array, items: { type: string } }
         evidence: { type: array, items: { $ref: '#/components/schemas/RefinementEvidence' } }
+        heldBy: { type: string, description: 'The question whose answer leaves this Story out of the first version. It is gone once somebody brings the Story back.' }
         fills: { type: array, description: 'Data this Story lets somebody fill in, because another Story counts on it and none did.', items: { type: object, required: [what, usedBy], properties: { what: { type: string }, usedBy: { type: string } } } }
         state: { type: string, enum: [proposed, approved, left_out] }
         lastApproved: { type: [object, 'null'], description: 'What a person approved before this Story was written again, or null for one that came out of splitting it. It is gone once somebody decides on the Story, and until then the Story counts in the amount.', required: [title, kind, size, acceptance], properties: { title: { type: string }, kind: { type: string }, size: { type: string }, acceptance: { type: array, items: { type: string } } } }
