@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { alike, asideOf, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
@@ -23,6 +24,8 @@ const partChars = 100_000;
 const mostParts = 40;
 const unreadable = ['file_refused', 'bad_reply', 'cut_off', 'filtered', 'too_long'];
 type Json = Record<string, unknown>;
+/** What the model answered about the pieces of a reading that stopped, by a digest of each question, so going on asks only the rest. */
+export type PieceAnswers = { get(question: string): Json | undefined; keep(question: string, answer: Json): void };
 
 const words = (value: unknown, most = 600): string => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, most) : '';
 const entries = (value: unknown, most: number): Json[] => Array.isArray(value) ? value.filter((entry): entry is Json => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)).slice(0, most) : [];
@@ -205,7 +208,27 @@ export class Refiner {
   private readonly settings: RefinerSettings;
   private readonly used: (use: ModelUse) => void;
 
-  constructor(model: Pick<StructuredModel, 'ask' | 'model'>, settings: RefinerSettings, used: (use: ModelUse) => void) { this.model = model; this.settings = settings; this.used = used; }
+  private readonly answers: PieceAnswers;
+
+  constructor(model: Pick<StructuredModel, 'ask' | 'model'>, settings: RefinerSettings, used: (use: ModelUse) => void, answers: PieceAnswers = { get: () => undefined, keep: () => {} }) { this.model = model; this.settings = settings; this.used = used; this.answers = answers; }
+
+  private async askOnce(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> {
+    const key = this.digest(question);
+    const known = this.answers.get(key);
+    if (known) return known;
+    const answer = await this.ask(question);
+    this.answers.keep(key, answer);
+    return answer;
+  }
+
+  private digest({ name, system, schema, parts }: Parameters<StructuredModel['ask']>[0]): string {
+    const hash = createHash('sha256').update(JSON.stringify([this.settings.name, this.model.model, name, system, schema]));
+    for (const part of parts) {
+      const [kind, content] = 'text' in part ? ['text', Buffer.from(part.text)] as const : 'picture' in part ? [part.picture.mediaType, part.picture.content] as const : [part.pdf.name, part.pdf.content] as const;
+      hash.update(`\n${kind} ${content.length}\n`).update(content);
+    }
+    return hash.digest('hex');
+  }
 
   private async ask(question: Parameters<StructuredModel['ask']>[0]): Promise<Json> {
     try { const { value, use } = await this.model.ask(question); this.used(use); return value; }
@@ -234,7 +257,7 @@ export class Refiner {
       sources.heard(file.path, text);
       return text;
     };
-    const askFacts = async (file: SourceFile, label: string, part: ModelPart) => entries((await this.ask({ name: 'facts', system: factsPrompt(refinement.language), schema: factsSchema, signal, parts: [{ text: `${about}\n\nThe piece: ${file.path}${label}` }, part], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).facts, 80);
+    const askFacts = async (file: SourceFile, label: string, part: ModelPart) => entries((await this.askOnce({ name: 'facts', system: factsPrompt(refinement.language), schema: factsSchema, signal, parts: [{ text: `${about}\n\nThe piece: ${file.path}${label}` }, part], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).facts, 80);
     const factsIn = async ({ file, label, part }: typeof parts[number]) => {
       try { return await askFacts(file, label, part); }
       catch (error) {
@@ -264,7 +287,7 @@ export class Refiner {
     const facts = read.flatMap(result => result.status === 'fulfilled' ? result.value : []).map((fact, index) => ({ id: `f-${index + 1}`, ...fact }));
     progress({ step: long.length ? 'parts' : 'prototype', latest: '' });
     const inParts = await together(long, this.settings.parallel, async part => {
-      const found = entries((await this.ask({ name: 'prototype', system: prototypePrompt(refinement.language), schema: prototypeSchema, signal, parts: [{ text: `${about}\n\nThe part: ${part.label}` }, { text: part.text }], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).found, 120);
+      const found = entries((await this.askOnce({ name: 'prototype', system: prototypePrompt(refinement.language), schema: prototypeSchema, signal, parts: [{ text: `${about}\n\nThe part: ${part.label}` }, { text: part.text }], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).found, 120);
       progress({ done: done += 1 });
       return found.map(entry => {
         const quote = words(entry.quote, 300);

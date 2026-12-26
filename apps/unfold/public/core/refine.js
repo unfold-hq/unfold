@@ -82,7 +82,7 @@ const failureTitles = { read: 'Reading stopped', write: 'Writing stopped', revis
 export function failureNote(refinement, mayEdit) {
   const { failure } = refinement;
   if (!failure || refinement.work) return '';
-  const again = failure.kind === 'read' ? button({ label: 'Read again', action: 'refine-read', size: 'sm' }) : failure.kind === 'write' ? button({ label: refinement.stories.length ? 'Go on' : 'Try again', action: 'refine-write', size: 'sm' }) : '';
+  const again = failure.kind === 'read' ? button({ label: failure.kept ? 'Go on reading' : 'Read again', action: 'refine-read', size: 'sm' }) : failure.kind === 'write' ? button({ label: refinement.stories.length ? 'Go on' : 'Try again', action: 'refine-write', size: 'sm' }) : '';
   return callout({ tone: 'attention', title: failureTitles[failure.kind], body: `<p>${escape(failure.message)}</p>`, actions: mayEdit ? again : '' });
 }
 
@@ -129,7 +129,7 @@ const pointList = (entries, open) => `<ul class="refine-points">${entries.map(en
 export function questionsPage(model) {
   const { refinement, mayEdit, open } = model;
   const { essence, questions, facts } = refinement;
-  if (!essence) return refinement.work ? '' : emptyState({ icon: 'eye', title: 'Nothing is read yet', body: '<p>Add the prototype and what explains it, then have everything read.</p>', actions: button({ label: 'Go to the material', href: `#refine/${refinement.id}/material` }) });
+  if (!essence) return refinement.work ? '' : emptyState({ icon: 'eye', title: refinement.failure?.kept ? 'Not everything is read yet' : 'Nothing is read yet', body: refinement.failure?.kept ? '<p>What the model read is kept. The essence and the questions come when it has read the rest.</p>' : '<p>Add the prototype and what explains it, then have everything read.</p>', actions: button({ label: 'Go to the material', href: `#refine/${refinement.id}/material` }) });
   const left = openQuestions(refinement);
   const lang = `lang="${escape(refinement.language)}"`;
   const next = mayEdit && !refinement.work ? `<div class="refine-next">${refinement.stories.length ? button({ label: 'Go to the stories', variant: 'primary', href: `#refine/${refinement.id}/stories` }) : button({ label: 'Make the stories', icon: 'spark', variant: 'primary', action: 'refine-write' })}<p class="meta">${left.length ? `${plural(left.length, 'open question')} will go by our proposal until you answer.` : 'Every question is settled.'}</p></div>` : '';

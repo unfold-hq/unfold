@@ -12616,7 +12616,7 @@ components:
         brief: { type: string }
         stage: { type: string, enum: [material, questions, stories] }
         work: { anyOf: [{ type: object, required: [kind, startedAt, done, of, step, latest, storyId], properties: { kind: { type: string, enum: [read, write, revise] }, startedAt: { type: string }, done: { type: integer }, of: { type: integer }, step: { type: string }, latest: { type: string }, storyId: { type: string } } }, { type: 'null' }] }
-        failure: { anyOf: [{ type: object, required: [kind, code, message, at], properties: { kind: { type: string }, code: { type: string }, message: { type: string }, at: { type: string } } }, { type: 'null' }] }
+        failure: { anyOf: [{ type: object, required: [kind, code, message, at], properties: { kind: { type: string }, code: { type: string }, message: { type: string }, at: { type: string }, kept: { type: integer, description: 'How many parts a reading that stopped had read. Reading again starts with the rest.' } } }, { type: 'null' }] }
         materials: { type: array, items: { type: object, required: [path, origin, kind, mediaType, bytes, sha256, addedBy, addedAt], properties: { path: { type: string }, origin: { type: string, enum: [prototype, context] }, kind: { type: string, enum: [text, picture, pdf] }, mediaType: { type: string }, bytes: { type: integer }, sha256: { type: string }, addedBy: { type: string }, addedAt: { type: string } } } }
         skipped: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }
         unread: { type: array, items: { type: object, required: [path, why], properties: { path: { type: string }, why: { type: string } } } }

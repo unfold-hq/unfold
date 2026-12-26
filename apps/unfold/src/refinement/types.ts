@@ -61,7 +61,7 @@ export type RefinementStage = 'material' | 'questions' | 'stories';
 /** What the model is doing now: how many parts are done out of how many, and the last thing it wrote down. */
 export type RefinementWork = { kind: 'read' | 'write' | 'revise'; startedAt: string; done: number; of: number; step: string; latest: string; storyId: string };
 /** Why the last piece of model work stopped, in words a person can act on. */
-export type RefinementFailure = { kind: RefinementWork['kind']; code: string; message: string; at: string };
+export type RefinementFailure = { kind: RefinementWork['kind']; code: string; message: string; at: string; kept?: number };
 /** What the model calls of a Refinement used, as the gateway counted it, and how long the model work took. */
 export type RefinementUse = { calls: number; inputTokens: number; outputTokens: number; seconds?: number };
 

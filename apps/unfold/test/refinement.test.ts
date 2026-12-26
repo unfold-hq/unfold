@@ -152,6 +152,37 @@ test('a restart stops model work, says so and asks the model nothing by itself',
   assert.equal(model.asked.length, before);
 });
 
+test('a reading that Unfold cut off says so, and going on asks only about the rest', async t => {
+  const { app, model } = await agency(t);
+  const store = new RefinementStore(app.app.store.db);
+  const user = { id: 'u-1', name: 'Sam', role: 'operator' } as User;
+  const started = () => new RefinementDesk({ store, reach: { reachedTenants: () => ['default'], mayEdit: () => true, project: () => ({ tenant: 'default', name: '', text: '' }) }, readers: [{ name: 'stand-in', goesTo: '', readChars: 100_000, parallel: 1, model: new StructuredModel(settings(model.url)) }] });
+  const before = started();
+  const { id } = before.create(user, { name: 'Planner' });
+  for (const [name, content] of [['planner.zip', zipOf(planner)], ['first.txt', Buffer.from('Anna: the hours go to the ledger every night.')], ['second.txt', Buffer.from('Sam: the ledger is somebody else’s.')]] as const) await before.addFile(user, id, name, name === 'planner.zip' ? 'prototype' : 'context', async () => content);
+  const { facts } = model.answers;
+  model.answers.facts = asked => asked.text.includes('second.txt') ? new Promise(() => {}) : facts(asked);
+  before.read(user, id);
+  while (store.get(id)!.work?.done !== 1) await new Promise(resolve => setTimeout(resolve, 10));
+  before.close();
+  await before.settled(id);
+  const { failure } = store.get(id)!;
+  assert.deepEqual([failure?.code, failure?.kept], ['interrupted', 1]);
+  assert.match(failure!.message, /^Unfold restarted while the model was working\. The model had read 1 of 3 parts/);
+
+  model.answers.facts = facts;
+  const asked = async () => {
+    model.asked.length = 0;
+    const desk = started();
+    desk.read(user, id);
+    await desk.settled(id);
+    assert.equal(store.get(id)!.failure, null);
+    return model.asked.filter(({ name }) => name === 'facts').map(({ text }) => /\w+\.txt/.exec(text)![0]);
+  };
+  assert.deepEqual(await asked(), ['second.txt']);
+  assert.deepEqual(await asked(), ['first.txt', 'second.txt']);
+});
+
 test('without a model the material can be collected but not read', async t => {
   const app = await application('live');
   t.after(() => app.close());

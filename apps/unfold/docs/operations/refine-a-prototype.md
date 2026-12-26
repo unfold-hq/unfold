@@ -76,4 +76,4 @@ When you change an answer later, the Stories that lean on it are marked. **Bring
 - **Start work** on an approved Story opens the start of a Work Item with its text.
 - Download the Stories as Markdown or CSV for a tracker.
 
-When Unfold restarts while a model is reading, the page says so and waits for you: nothing is asked again by itself.
+When Unfold restarts while a model is reading, the page says so and waits for you: nothing is asked again by itself. **Go on reading** asks only about the parts it had not read, as long as you change nothing about the material, the language or what the model should know. The same goes for a reading you stopped or one that failed.

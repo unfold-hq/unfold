@@ -65,6 +65,14 @@ function runOf(refinement: Refinement): RefinementRun {
 }
 
 /** A zip that brings mostly files already here is a newer version and replaces them. Of any other zip, a file whose path is taken goes in a folder of its own, so that two projects do not overwrite each other. */
+const keptOf = ({ kind, done }: RefinementWork) => kind === 'read' && done ? { kept: done } : {};
+
+function stoppedText(by: 'restart' | 'person', { kind, done, of }: RefinementWork): string {
+  const why = by === 'restart' ? 'Unfold restarted while the model was working.' : 'You stopped this.';
+  if (kind !== 'read') return `${why} What was written is kept; go on when you are ready.`;
+  return done ? `${why} The model had read ${done} of ${of} parts. They are kept, so going on starts with the rest.` : `${why} Nothing was read yet.`;
+}
+
 function besideOthers(files: ReadyFile[], name: string, materials: Refinement['materials']): ReadyFile[] {
   const taken = new Set(materials.map(material => material.path));
   const same = files.filter(file => taken.has(file.path)).length;
@@ -85,11 +93,12 @@ export class RefinementDesk {
   private readonly models: readonly ReadingModel[];
   private readonly secrets: readonly string[];
   private readonly now: () => string;
+  private closing = false;
   private readonly running = new Map<string, { stop: AbortController; done: Promise<void> }>();
 
   constructor({ store, reach, readers = [], secrets = [], now = () => new Date().toISOString() }: RefinementDeskOptions) {
     this.store = store; this.reach = reach; this.models = readers; this.secrets = secrets; this.now = now;
-    for (const left of store.working()) store.save({ ...left, work: null, failure: { kind: left.work!.kind, code: 'interrupted', message: 'Unfold restarted while the model was working. What was written is kept; go on when you are ready.', at: this.now() } });
+    for (const left of store.working()) store.save({ ...left, work: null, failure: { kind: left.work!.kind, code: 'interrupted', message: stoppedText('restart', left.work!), at: this.now(), ...keptOf(left.work!) } });
   }
 
   /** Whether a model is set, so material can be read here. */
@@ -256,14 +265,14 @@ export class RefinementDesk {
       told = Date.now();
       this.update(id, current => current.work ? { ...current, work: { ...current.work, ...state } } : current);
     };
-    const refiner = new Refiner(reader.model, reader, used);
+    const refiner = new Refiner(reader.model, reader, used, { get: key => this.store.piece(id, key), keep: (key, answer) => { if (this.store.get(id)) this.store.keepPiece(id, key, answer); } });
     const done = run(refiner, progress, stop.signal, started).then(() => null, error => error).then(error => {
       this.running.delete(id);
       const stopped = stop.signal.aborted;
       if (error && !stopped && !(error instanceof ModelError)) console.error(JSON.stringify({ level: 'error', event: 'refinement.failed', refinement: id, message: String(error?.message ?? error).slice(0, 300) }));
       this.update(id, current => ({
         ...current, work: null, use: { ...current.use, seconds: (current.use.seconds ?? 0) + Math.max(0, Math.round((Date.parse(this.now()) - Date.parse(started.work!.startedAt)) / 1000)) },
-        failure: stopped ? { kind: work.kind, code: 'stopped', message: 'You stopped this. What was written is kept.', at: this.now() } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', at: this.now() } : null,
+        failure: stopped ? { kind: work.kind, code: this.closing ? 'interrupted' : 'stopped', message: stoppedText(this.closing ? 'restart' : 'person', current.work ?? started.work!), at: this.now(), ...keptOf(current.work ?? started.work!) } : error ? { kind: work.kind, code: error instanceof ModelError ? error.code : 'internal_error', message: error instanceof ModelError ? cleanText(error.message, 400, this.secrets) : 'Unfold could not finish this. Try again; if it keeps failing, report a problem.', at: this.now(), ...keptOf(current.work ?? started.work!) } : null,
       }));
     }).catch(error => console.error(JSON.stringify({ level: 'error', event: 'refinement.unsaved', refinement: id, message: String(error?.message ?? error).slice(0, 300) })));
     this.running.set(id, { stop, done });
@@ -282,7 +291,7 @@ export class RefinementDesk {
   }
 
   /** Stops all model work when Unfold goes down, and says so on each Refinement at the next start. */
-  close(): void { for (const { stop } of this.running.values()) stop.abort(); }
+  close(): void { this.closing = true; for (const { stop } of this.running.values()) stop.abort(); }
 
   private projectText(user: User, refinement: Refinement): string {
     if (!refinement.projectId) return '';
@@ -314,6 +323,7 @@ export class RefinementDesk {
       const { facts, essence, questions, unread } = await refiner.read({ ...current, brief }, this.store.files(current), project, progress, signal);
       const kept = answered.map((question, index) => ({ ...question, id: `q-${questions.length + index + 1}`, evidence: question.evidence }));
       this.update(id, now => ({ ...now, stage: 'questions', facts, essence, questions: [...questions, ...kept], unread, epics: [], stories: [], readAt: current.updatedAt }));
+      this.store.dropPieces(id);
     });
   }
 
