@@ -2178,6 +2178,28 @@ button.stream-bar:hover {
   background: var(--bg-sunken);
 }
 
+.linked-handoff {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.linked-take-over,
+.linked-start-claude,
+.linked-cost-sessions {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+:is(.linked-take-over, .linked-start-claude, .linked-cost-sessions) > :is(p, h3) {
+  margin: 0;
+}
+
+.linked-cost-amount {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
 .linked-take-over-command {
   margin: 0;
   padding: var(--space-3);
