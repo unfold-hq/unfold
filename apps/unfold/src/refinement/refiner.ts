@@ -1,7 +1,7 @@
-import { alike, asideOf, gaps, pointsToDeliver } from '../../public/core/refine-scope.js';
+import { alike, asideOf, gaps, pointsToDeliver, quotePlace } from '../../public/core/refine-scope.js';
 import { pdfText } from './pdf.ts';
 import { ModelError, type ModelPart, type ModelUse, type StructuredModel } from './model.ts';
-import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, factsText, outlinePrompt, outlineSchema, placingPrompt, placingSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
+import { aboutText, answersText, divisionText, essencePrompt, essenceSchema, essenceText, factsPrompt, factsSchema, factsText, outlinePrompt, outlineSchema, partsText, placingPrompt, placingSchema, prototypePrompt, prototypeSchema, questionsText, revisionPrompt, revisionSchema, storiesPrompt, storiesSchema, storyText } from './prompts.ts';
 import { storyClarities, storyKinds, storySizes, storyWorths, type Epic, type Essence, type Evidence, type Fact, type FactKind, type MaterialKind, type MaterialOrigin, type Question, type Refinement, type SkippedMaterial, type Story } from './types.ts';
 
 /** A kept file with its content, as the reader works on it. */
@@ -19,6 +19,9 @@ const mostHeavy = 4;
 const leastPdfText = 20;
 const mostPictures = 20;
 const epicChars = 120_000;
+const partChars = 100_000;
+const mostParts = 40;
+const unreadable = ['file_refused', 'bad_reply', 'cut_off', 'filtered', 'too_long'];
 type Json = Record<string, unknown>;
 
 const words = (value: unknown, most = 600): string => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, most) : '';
@@ -72,11 +75,28 @@ const ranks: [RegExp, number][] = [
 const rank = (path: string) => ranks.find(([pattern]) => pattern.test(path))?.[1] ?? 3;
 const tagged = (path: string, text: string) => `<file path="${path.replace(/"/g, '')}">\n${text.replace(/<\/?file\b/gi, '[file')}\n</file>`;
 
+/** The pieces of a long text around the words that were found in it, together at most `size` characters. Without such words its beginning. */
+export function excerpt(text: string, quotes: string[], size: number): string {
+  if (text.length <= size) return text;
+  const starts = [...new Set(quotes.flatMap(quote => quotePlace(text, quote)?.[0] ?? []))].sort((a, b) => a - b);
+  if (!starts.length) return `${text.slice(0, size)}\n[the rest of this file is left out]`;
+  const each = Math.floor(size / starts.length);
+  const windows: [number, number][] = [];
+  for (const start of starts) {
+    const from = Math.max(0, start - Math.floor(each / 3));
+    const last = windows.at(-1);
+    if (last && from <= last[1]) last[1] = from + each; else windows.push([from, from + each]);
+  }
+  return `[pieces of this file, the rest is left out]\n${windows.map(([from, to]) => text.slice(from, to)).join('\n[…]\n')}`;
+}
+
 /**
  * Lays the text files out for one question to the model within `budget` characters: screens and routes first, styling
- * last. When not everything fits, small files stay whole and the largest are cut, and every cut is named.
+ * last. When not everything fits, small files stay whole and the largest are cut, around the `quotes` found in them,
+ * and every cut is named. `large` holds the paths of the files that were cut.
  */
-export function layOut(files: SourceFile[], budget: number): { text: string; cut: SkippedMaterial[] } {
+export function layOut(files: SourceFile[], budget: number, quotes = new Map<string, string[]>()): { text: string; cut: SkippedMaterial[]; large: string[] } {
+  const large: string[] = [];
   const all = files.filter(file => file.kind === 'text').map(file => ({ path: file.path, rank: rank(file.path), text: file.content.toString('utf8') })).sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path));
   const cut: SkippedMaterial[] = [];
   const styling = all.filter(file => file.rank >= 6);
@@ -88,10 +108,10 @@ export function layOut(files: SourceFile[], budget: number): { text: string; cut
   bySize.forEach((file, index) => { share = Math.max(share, Math.floor(left / (bySize.length - index))); left -= Math.min(file.text.length, Math.floor(left / (bySize.length - index))); });
   const text = wanted.map(file => {
     if (file.text.length <= share) return tagged(file.path, file.text);
-    cut.push({ path: file.path, why: `Read the first ${share.toLocaleString('en-US')} of ${file.text.length.toLocaleString('en-US')} characters.` });
-    return tagged(file.path, `${file.text.slice(0, share)}\n[the rest of this file is left out]`);
+    large.push(file.path);
+    return tagged(file.path, excerpt(file.text, quotes.get(file.path) ?? [], share));
   }).join('\n');
-  return { text, cut };
+  return { text, cut, large };
 }
 
 /** Cuts a long text into pieces of at most {@link pieceChars}, between lines where it can. */
@@ -106,6 +126,8 @@ export function pieces(text: string, size = pieceChars): string[] {
   }
   return rest.trim() ? [...found, rest] : found;
 }
+
+const quotesIn = (evidence: Evidence[]) => new Map(evidence.map(({ path }) => [path, evidence.flatMap(place => place.path === path && place.quote ? [place.quote] : [])]));
 
 /** Runs `work` on every item, at most `parallel` at a time, and gives every outcome. */
 export async function together<T, R>(items: T[], parallel: number, work: (item: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
@@ -201,7 +223,8 @@ export class Refiner {
       const cut = pieces(file.content.toString('utf8'));
       return cut.map((text, index) => ({ file, label: cut.length > 1 ? `, piece ${index + 1} of ${cut.length}` : '', part: { text: tagged(file.path, text) } }));
     });
-    const of = parts.length + 1;
+    const { whole, long, cut } = this.prototypeOf(files.filter(file => file.origin === 'prototype'));
+    const of = parts.length + long.length + 1;
     let done = 0;
     progress({ step: parts.length ? 'context' : 'prototype', done, of });
     const about = aboutText(refinement, project);
@@ -235,12 +258,29 @@ export class Refiner {
     const failed = new Map<string, unknown>();
     read.forEach((result, index) => { if (result.status === 'rejected') failed.set(parts[index].file.path, result.reason); });
     for (const [path, reason] of failed) {
-      if (!(reason instanceof ModelError) || !['file_refused', 'bad_reply', 'cut_off', 'filtered', 'too_long'].includes(reason.code)) throw reason;
+      if (!(reason instanceof ModelError) || !unreadable.includes(reason.code)) throw reason;
       unread.push({ path, why: reason.code === 'file_refused' ? path.toLowerCase().endsWith('.pdf') ? reason.message : 'The model that is set does not take this kind of file. Drop its text instead.' : `Not fully read. ${reason.message}` });
     }
     const facts = read.flatMap(result => result.status === 'fulfilled' ? result.value : []).map((fact, index) => ({ id: `f-${index + 1}`, ...fact }));
+    progress({ step: long.length ? 'parts' : 'prototype', latest: '' });
+    const inParts = await together(long, this.settings.parallel, async part => {
+      const found = entries((await this.ask({ name: 'prototype', system: prototypePrompt(refinement.language), schema: prototypeSchema, signal, parts: [{ text: `${about}\n\nThe part: ${part.label}` }, { text: part.text }], onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); } })).found, 120);
+      progress({ done: done += 1 });
+      return found.map(entry => {
+        const quote = words(entry.quote, 300);
+        const path = part.paths.find(candidate => sources.has(candidate, quote)) ?? part.paths[0];
+        return { path, kind: words(entry.kind, 20), what: words(entry.what, 400), quote: sources.has(path, quote) ? quote : '' };
+      }).filter(entry => entry.what);
+    });
+    inParts.forEach((result, index) => {
+      if (result.status === 'fulfilled') return;
+      if (!(result.reason instanceof ModelError) || !unreadable.includes(result.reason.code)) throw result.reason;
+      unread.push({ path: long[index].paths[0], why: `${long[index].label} was not read. ${result.reason.message}` });
+    });
+    const found = partsText(inParts.map(result => result.status === 'fulfilled' ? result.value : []), Math.floor(this.settings.readChars / 2));
+    if (found.left) unread.push({ path: long[0].paths[0], why: `${found.left.toLocaleString('en-US')} smaller findings did not fit in one question. An administrator can raise refiner.readChars when the model takes more.` });
+    const text = [whole, found.text].filter(Boolean).join('\n\n');
     progress({ step: 'prototype', latest: '' });
-    const { text, cut } = layOut(files.filter(file => file.origin === 'prototype'), this.settings.readChars);
     const pictures = files.filter(file => file.origin === 'prototype' && file.kind === 'picture');
     const pages = files.filter(file => file.origin === 'prototype' && file.kind === 'pdf');
     for (const picture of pictures.slice(mostPictures)) unread.push({ path: picture.path, why: `Unfold looks at ${mostPictures} pictures at most.` });
@@ -264,6 +304,27 @@ export class Refiner {
     if (!essence.purpose || !(essence.screens.length + essence.hidden.length)) throw new ModelError('nothing_found', 'The model found nothing to build in this material. Check that the prototype itself is in it.');
     progress({ done: of, latest: '' });
     return { facts, essence, questions: questionsOf(value, sources), unread: [...unread, ...cut] };
+  }
+
+  /** The prototype as one question holds it. What does not fit goes in parts of its own, so that no screen is missed because its file is long. */
+  private prototypeOf(files: SourceFile[]): { whole: string; long: { label: string; paths: string[]; text: string }[]; cut: SkippedMaterial[] } {
+    const { text, cut, large } = layOut(files, this.settings.readChars);
+    if (!large.length) return { whole: text, long: [], cut };
+    const tooLong = layOut(files, Math.floor(this.settings.readChars / 2)).large;
+    const size = Math.min(partChars, this.settings.readChars);
+    const long: { label: string; paths: string[]; text: string }[] = [];
+    let room = 0;
+    for (const file of tooLong.flatMap(path => files.find(other => other.path === path) ?? [])) {
+      const cuts = pieces(file.content.toString('utf8'), size);
+      cuts.forEach((piece, index) => {
+        const label = `${file.path}${cuts.length > 1 ? `, part ${index + 1} of ${cuts.length}` : ''}`;
+        const last = long.at(-1);
+        if (last && piece.length <= room) { last.label += `; ${label}`; last.paths.push(file.path); last.text += `\n${tagged(file.path, piece)}`; room -= piece.length; }
+        else { long.push({ label, paths: [file.path], text: tagged(file.path, piece) }); room = size - piece.length; }
+      });
+    }
+    const beyond = long.splice(mostParts).map(part => ({ path: part.paths[0], why: `${part.label} was not read. Unfold reads a prototype in ${mostParts} parts at most.` }));
+    return { whole: layOut(files.filter(({ path }) => !tooLong.includes(path)), Math.floor(this.settings.readChars / 2)).text, long, cut: [...cut, ...beyond] };
   }
 
   /** Divides the work into Epics and Stories that are named but not written out yet. */
@@ -332,14 +393,15 @@ export class Refiner {
     const open = refinement.epics.filter(epic => refinement.stories.some(story => story.epicId === epic.id && !story.written && story.state !== 'left_out'));
     const about = [aboutText(refinement, project), essenceText(essence), questionsText(refinement.questions), factsText(refinement.facts), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`].filter(Boolean).join('\n\n');
     const points = new Map(pointsToDeliver(essence).map(({ id, what }) => [id, what]));
-    const places = new Map([...essence.screens, ...essence.hidden, ...essence.setAside].map(entry => [entry.id, entry.evidence.map(place => place.path)]));
+    const places = new Map([...essence.screens, ...essence.hidden, ...essence.setAside].map(entry => [entry.id, entry.evidence]));
     const results = await together(open, this.settings.parallel, async epic => {
       const mine = refinement.stories.filter(story => story.epicId === epic.id && !story.written && story.state !== 'left_out');
-      const paths = new Set(mine.flatMap(story => [...toRead.get(story.id) ?? [], ...story.covers.flatMap(cover => places.get(cover) ?? [])]));
+      const found = mine.flatMap(story => story.covers.flatMap(cover => places.get(cover) ?? []));
+      const paths = new Set([...mine.flatMap(story => toRead.get(story.id) ?? []), ...found.map(place => place.path)]);
       const shown = files.filter(file => file.origin === 'prototype' && [...paths].some(path => file.path === path || file.path.endsWith(`/${path}`)));
       const value = await this.ask({
         name: 'stories', system: storiesPrompt(refinement.language), schema: storiesSchema(mine.map(story => story.id), refinement.questions.map(question => question.id)), signal,
-        parts: [{ text: about }, { text: `${layOut(shown, Math.min(epicChars, this.settings.readChars)).text}\n\n${answersText(refinement.questions)}\n\nWrite out these Stories of ${epic.id} ${epic.title}:\n${mine.map(story => `- ${story.id} ${story.title}${story.covers.length ? `. It delivers: ${story.covers.map(cover => points.get(cover) ?? cover).join('; ')}` : ''}`).join('\n')}` }],
+        parts: [{ text: about }, { text: `${layOut(shown, Math.min(epicChars, this.settings.readChars), quotesIn(found)).text}\n\n${answersText(refinement.questions)}\n\nWrite out these Stories of ${epic.id} ${epic.title}:\n${mine.map(story => `- ${story.id} ${story.title}${story.covers.length ? `. It delivers: ${story.covers.map(cover => points.get(cover) ?? cover).join('; ')}` : ''}`).join('\n')}` }],
         onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
       });
       const bodies = new Map(entries(value.stories, 80).flatMap(entry => {
@@ -360,7 +422,7 @@ export class Refiner {
     const shown = files.filter(file => file.kind === 'text' && story.evidence.some(place => place.path === file.path));
     const value = await this.ask({
       name: 'revision', system: revisionPrompt(refinement.language), schema: revisionSchema([...known(refinement).covers], refinement.questions.map(question => question.id)), signal,
-      parts: [{ text: [aboutText(refinement, project), refinement.essence ? essenceText(refinement.essence) : '', questionsText(refinement.questions), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, layOut(shown, 40_000).text, `The Story ${story.id}:\n${storyText(story)}`, `<remark>\n${remark}\n</remark>`].filter(Boolean).join('\n\n') }],
+      parts: [{ text: [aboutText(refinement, project), refinement.essence ? essenceText(refinement.essence) : '', questionsText(refinement.questions), `The whole division:\n${divisionText(refinement.epics, refinement.stories)}`, layOut(shown, 40_000, quotesIn(story.evidence)).text, `The Story ${story.id}:\n${storyText(story)}`, `<remark>\n${remark}\n</remark>`].filter(Boolean).join('\n\n') }],
       onText: soFar => { const latest = lastWritten(soFar); if (latest) progress({ latest }); },
     });
     const bodies = entries(value.stories, 4).map(entry => storyBody(entry, story.id, known(refinement), sources)).filter(body => body.title && body.want && body.acceptance.length);

@@ -42,6 +42,7 @@ Chosen option: **Unfold calls a model itself**, as it does for the [tripwire](..
 9. **What a small model repeats is put together.** Questions that say almost the same, with almost the same proposal, become one. At most four are heavy, because every heavy question keeps Stories outside the expected amount. A point the model lists as hidden work and as set aside stays set aside, where a person can put it back.
 10. **Nothing goes missing in the division.** Every screen, every hidden point and everything a person put back belongs in a Story. The model gets the points that are in none once more, and the page lists what still has no place. A Story about something that was set aside is left out in sight, outside the amount, until a person brings it back. The match is on words, so it can be wrong either way.
 11. **An answer wins over the prototype.** The model gets the answers again right before the Stories it writes.
+12. **A long page is read in parts.** A prototype is often one page of a few megabytes. Unfold takes out its styling, its embedded files and the rest of its longest lines, which hold libraries, and names what it took out. What still does not fit in one question is read in parts of at most 100,000 characters, and the essence rests on what was found in them. A Story is written from the pieces of the page around the words it rests on.
 
 ### Consequences
 

@@ -5,6 +5,7 @@ import { deflateRawSync } from 'node:zlib';
 import { hashPassword } from '../src/auth.ts';
 import { unpackMaterial } from '../src/refinement/files.ts';
 import { pdfText } from '../src/refinement/pdf.ts';
+import { excerpt } from '../src/refinement/refiner.ts';
 import { StructuredModel } from '../src/refinement/model.ts';
 import { RefinementDesk } from '../src/refinement/desk.ts';
 import { RefinementStore } from '../src/refinement/store.ts';
@@ -325,4 +326,46 @@ test('the answers stand right before the Stories they hold for', async t => {
   await call('POST', `/${id}/write`, {});
   await rested(id);
   assert.match(model.asked.find(entry => entry.name === 'stories')!.text, /These answers hold[^\n]*\n- q-1 Which ledger is it\? A new ledger\n- q-2 Who may change a visit\? Every planner\n\nWrite out/);
+});
+
+test('a prototype in one large page is read in parts, and a Story is written from the pieces it rests on', async t => {
+  const { operator: { call, drop, rested }, model } = await agency(t);
+  const filler = (count: number) => Array.from({ length: count }, (_, index) => `<div class="row">Row number ${index} of the example</div>`).join('\n');
+  const page = `<html><style>${'.a{color:red}\n'.repeat(60_000)}</style><body>${filler(3500)}\n<section><h1>All visits of today</h1></section>\n${filler(3500)}\n<script>const font='${'QUJD'.repeat(300_000)}';\n${'function lib(a){return a};'.repeat(10_000)}\n</script><h1>Certificate for the client</h1>\n</body></html>`;
+  assert(page.length > 2_300_000);
+  model.answers.prototype = ({ text }) => ({ found: ['All visits of today', 'Certificate for the client'].filter(title => text.includes(title)).map(title => ({ what: `Screen ${title}`, kind: 'screen', quote: title })) });
+  model.answers.essence = async asked => ({ ...await plannerAnswers.essence(asked) as object, screens: [{ name: 'Certificate', does: 'Shows the certificate', evidence: [{ path: 'index.html', quote: 'Certificate for the client' }] }] });
+  const { id } = (await call('POST', '', { name: 'Planner' })).body.refinement;
+  const dropped = await drop(id, 'index.html', page);
+  assert.equal(dropped.status, 201);
+  assert.match(dropped.body.refinement.skipped[0].why, /^The page is read without 259,200 characters in very long lines/);
+  await call('POST', `/${id}/read`);
+  const refinement = await rested(id);
+  assert.equal(refinement.failure, null);
+  assert.deepEqual(refinement.unread, []);
+  const parts = model.asked.filter(entry => entry.name === 'prototype');
+  assert(parts.length >= 4 && parts.every(entry => entry.text.length < 101_000));
+  assert.equal(parts.some(entry => entry.text.includes('color:red') || entry.text.includes('QUJDQUJD')), false, 'styling and embedded files are not read');
+  assert.match(model.asked.find(entry => entry.name === 'essence')!.text, /- \[screen\] Screen All visits of today \(index\.html: "All visits of today"\)\n- \[screen\] Screen Certificate for the client/);
+  assert.deepEqual(refinement.essence!.screens[0].evidence, [{ path: 'index.html', quote: 'Certificate for the client' }]);
+  await call('POST', `/${id}/write`, {});
+  await rested(id);
+  const [first] = model.asked.filter(entry => entry.name === 'stories' && entry.text.includes('of e-1 Planning'));
+  assert.match(first.text, /<h1>Certificate for the client<\/h1>/, 'the end of the page is there, not only its beginning');
+});
+
+test('a page that is one long line of code is the prototype itself and stays whole', () => {
+  const page = `<html><script>${'const screen=1;'.repeat(20_000)}</script></html>`;
+  const { files, skipped } = unpackMaterial('index.html', 'prototype', Buffer.from(page));
+  assert.equal(files[0].content.toString(), page);
+  assert.deepEqual(skipped, []);
+  assert.match(unpackMaterial('index.html', 'prototype', Buffer.from('a b\n'.repeat(900_000))).skipped[0].why, /3 MiB/);
+});
+
+test('an excerpt keeps the text around the words that were found', () => {
+  const text = `${'a '.repeat(500)}first place ${'b '.repeat(500)}second place ${'c '.repeat(500)}`;
+  const shown = excerpt(text, ['First  place', 'second place', 'not there'], 300);
+  assert(shown.includes('first place') && shown.includes('second place') && shown.length < 400);
+  assert.match(excerpt(text, [], 100), /^a a [\s\S]*\[the rest of this file is left out\]$/);
+  assert.equal(excerpt('short', [], 100), 'short');
 });

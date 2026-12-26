@@ -1,4 +1,4 @@
-import { asideOf, gaps } from './refine-scope.js';
+import { asideOf, gaps, quotePlace } from './refine-scope.js';
 import { escape } from './dom.js';
 import { icon } from './icons.js';
 import { count as number, dateTime, listed, plural } from './format.js';
@@ -66,8 +66,8 @@ export function refineList({ refinements, reads, error, sending, mayStart }) {
 /** The three steps, with the one a person looks at marked. */
 export const stepLinks = (refinement, current) => segmented({ label: 'Steps', items: steps.map(([id, label], index) => ({ id, label: `${index + 1}. ${label}`, href: `#refine/${refinement.id}/${id}`, selected: id === current, count: id === 'material' ? refinement.materials.length || null : id === 'questions' ? openQuestions(refinement).length || null : id === 'stories' ? inScope(refinement).length || null : null })) });
 
-const stepTexts = { context: 'Reading what was said', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', write: 'Writing the stories', revise: 'Changing the story', refresh: 'Bringing the stories up to date' };
-const unitOf = { context: 'pieces read', write: 'epics written', refresh: 'stories done' };
+const stepTexts = { context: 'Reading what was said', parts: 'Reading the prototype in parts', prototype: 'Reading the prototype', divide: 'Dividing the work into epics and stories', write: 'Writing the stories', revise: 'Changing the story', refresh: 'Bringing the stories up to date' };
+const unitOf = { context: 'pieces read', parts: 'pieces read', write: 'epics written', refresh: 'stories done' };
 
 /** What the model does now, how far it is and the last thing it wrote down. */
 export function workNote(refinement, mayEdit) {
@@ -216,17 +216,6 @@ export const storyInput = data => ({ title: data.get('title'), epicId: data.get(
 export const epicForm = epic => `<form data-form="refine-epic" class="sheet" novalidate><header class="dialog-header sheet-header"><div class="sheet-heading"><h2 id="confirm-title">${epic ? 'Edit epic' : 'Add an epic'}</h2></div>${iconButton({ icon: 'x', label: 'Close', action: 'close-dialog' })}</header><div class="dialog-body sheet-body">${formField('epic-title', 'Title', `<input id="epic-title" name="title" maxlength="160" required value="${escape(epic?.title ?? '')}">`)}${formField('epic-outcome', 'What the client can do when it is finished', area('epic-outcome', 'outcome', epic?.outcome ?? '', 3, 600))}</div><div id="refine-form-failure" role="alert"></div><footer class="dialog-footer">${button({ label: 'Cancel', action: 'close-dialog' })}${button({ label: 'Save', type: 'submit', variant: 'primary' })}</footer></form>`;
 
 const around = 1200;
-const loose = text => text.toLowerCase().replace(/\s+/g, ' ');
-/** Where a quote stands in a text, also when its spaces and capitals differ. */
-export function quotePlace(text, quote) {
-  if (!quote) return null;
-  const exact = text.indexOf(quote);
-  if (exact >= 0) return [exact, exact + quote.length];
-  const pattern = loose(quote.trim()).split(' ').map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
-  const found = new RegExp(pattern, 'i').exec(text);
-  return found ? [found.index, found.index + found[0].length] : null;
-}
-
 /** One file of the material in a dialog, opened at the words a Story points to. */
 export function fileSheet({ path, file, quote, error }) {
   const text = file?.kind === 'text' ? file.content : '';
