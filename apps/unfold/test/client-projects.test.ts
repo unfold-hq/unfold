@@ -95,7 +95,10 @@ test('an operator writes a project once, changes and clears its fields, and neve
   assert.deepEqual([mine.status, mine.body.error.code], [409, 'project_changed']);
   assert.match(mine.body.error.message, /colleague/);
 
-  for (const [field, value] of [['name', ' '], ['name', 'x'.repeat(81)], ['goal', 'x'.repeat(501)], ['brief', 'x'.repeat(10_001)], ['brief', 7], ['targets', ['no spaces allowed']], ['targets', 'order-service'], ['targets', Array.from({ length: 21 }, (_, index) => `r${index}`)], ['team', 'two words'], ['budgetUsd', 0], ['budgetUsd', '5']] as const) {
+  assert.equal((await op('PATCH', `/${project.id}`, { agent: 'acp/opencode' })).body.project.agent, 'acp/opencode');
+  assert.equal((await op('PATCH', `/${project.id}`, { agent: '' })).body.project.agent, '');
+
+  for (const [field, value] of [['agent', 'Open Code'], ['agent', 'a/b/c'], ['name', ' '], ['name', 'x'.repeat(81)], ['goal', 'x'.repeat(501)], ['brief', 'x'.repeat(10_001)], ['brief', 7], ['targets', ['no spaces allowed']], ['targets', 'order-service'], ['targets', Array.from({ length: 21 }, (_, index) => `r${index}`)], ['team', 'two words'], ['budgetUsd', 0], ['budgetUsd', '5']] as const) {
     const refused = await op('PATCH', `/${project.id}`, { [field]: value });
     assert.deepEqual([field, refused.status, refused.body.error.code], [field, 400, 'project_invalid']);
   }
@@ -106,7 +109,7 @@ test('an operator writes a project once, changes and clears its fields, and neve
   assert.equal((await op('GET', `/${project.id}`)).status, 404);
 
   const audited = (app.app.store.db.prepare('SELECT tenant_id, event FROM audit_records ORDER BY seq').all() as { tenant_id: string; event: string }[]).map(row => ({ tenant: row.tenant_id, event: JSON.parse(row.event) })).filter(entry => entry.event.entity?.type === 'Client Project' && entry.event.entity.uid === project.id && entry.event.status === 'Success');
-  assert.deepEqual(audited.map(entry => [entry.tenant, entry.event.activity_name, entry.event.actor.user.name]), [['default', 'Create', 'op'], ['default', 'Update', 'colleague'], ['default', 'Delete', 'op']]);
+  assert.deepEqual(audited.map(entry => [entry.tenant, entry.event.activity_name, entry.event.actor.user.name]), [['default', 'Create', 'op'], ['default', 'Update', 'colleague'], ['default', 'Update', 'op'], ['default', 'Update', 'op'], ['default', 'Delete', 'op']]);
 });
 
 test('viewers read projects and change nothing; agents and editors cannot write what other agents follow', async t => {
@@ -240,7 +243,7 @@ test('work started from a project carries its text, budget and files, shows on i
   await putFile(app, cookie, project.id, 'refused.pdf', 'x');
   const offered = async () => (await request(app.url, '/api/ploeg/start-options', { cookie })).body.projects;
   const [offer] = await offered();
-  assert.deepEqual({ ...offer, revision: undefined }, { id: project.id, name: 'Checkout', gives: projectText({ name: 'Checkout', brief: 'Amounts are cents.' }), team: 'delivery', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'refused.pdf', bytes: 1 }, { name: 'terms.md', bytes: 15 }], revision: undefined, permission: null });
+  assert.deepEqual({ ...offer, revision: undefined }, { id: project.id, name: 'Checkout', gives: projectText({ name: 'Checkout', brief: 'Amounts are cents.' }), team: 'delivery', agent: '', targets: ['order-service'], budgetUsd: 3, files: [{ name: 'refused.pdf', bytes: 1 }, { name: 'terms.md', bytes: 15 }], revision: undefined, permission: null });
   const start = (fields: object) => request(app.url, '/api/ploeg/work-items', { method: 'POST', cookie, body: { team: 'delivery', target: 'order-service', title: 'Round half up', brief: 'Make totals round half up.', requestId: 'unfold-start-test-1', project: project.id, projectRevision: offer.revision, ...fields } });
 
   assert.deepEqual([(await start({ target: 'checkout' })).body.error.code, (await start({ project: 'cp-ffffffffffff' })).body.error.code, (await start({ projectRevision: 'older' })).body.error.code, (await start({ projectRevision: undefined })).body.error.code], ['project_target', 'project_not_found', 'project_changed', 'project_changed']);

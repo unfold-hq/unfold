@@ -3,7 +3,7 @@ import type { StandingPermission } from './start-permissions.ts';
 import type { StartAgent } from './start-agents.ts';
 import type { StartOptions, StartTeam } from './start-work.ts';
 
-/** What `unfold_start_work` was asked to start. `project` is an id or a name and `repository` a name or a key; an empty repository or Team is filled in when there is only one it can be. `agent` is a name or a key; empty leaves the choice to the Team. */
+/** What `unfold_start_work` was asked to start. `project` is an id or a name and `repository` a name or a key; an empty repository or Team is filled in when there is only one it can be. `agent` is a name or a key; empty takes the agent of the project, and else leaves the choice to the Team. */
 export type StartRequest = { project: string; repository: string; team: string; agent: string };
 /** The one start a request comes down to. `project` is null for work outside any project, `agent` when each Role uses its own. */
 export type StartChoice = { project: StartProject | null; target: { key: string; repository: string }; team: StartTeam; agent: StartAgent | null };
@@ -35,7 +35,8 @@ export function startChoice(options: StartOptions, request: StartRequest): Start
   const preferred = request.team || project?.team || '';
   const team = preferred ? options.teams.find(entry => same(entry.id, preferred)) : options.teams.length === 1 ? options.teams[0] : undefined;
   if (!team) return `${preferred ? `Team ${preferred} is not one of yours` : 'You have more than one Team'}. Name one of: ${listed(options.teams.map(entry => entry.id))}.`;
-  const agent = chosenAgent(team, request.agent);
+  const usual = team.id === project?.team ? team.agents?.choices.find(choice => choice.key === project.agent) : undefined;
+  const agent = request.agent ? chosenAgent(team, request.agent) : usual ?? null;
   if (typeof agent === 'string') return agent;
   return { project, target: { key: target.key, repository: target.repository }, team, agent };
 }
