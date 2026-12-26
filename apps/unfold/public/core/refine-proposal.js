@@ -44,20 +44,20 @@ function proposal(offer, payback, language) {
 export function clientSide(offer, payback, language) {
   const { say, language: lang, amount, amountLabel, noAmount, terms, time, timeNote, earned, buys, unseen, when } = proposal(offer, payback, language);
   const list = entries => `<ul>${entries.map(entry => `<li>${entry}</li>`).join('')}</ul>`;
-  const partOf = part => `<li><header><h3>${escape(part.title)}</h3>${part.from ? `<span class="meta">${escape(when(part))}</span>` : ''}</header><p>${escape(part.outcome)}</p>${part.screens.length ? `<ul class="proposal-screens">${part.screens.map(screen => `<li><strong>${escape(screen.name)}</strong><span>${escape(screen.gives.join(' '))}</span></li>`).join('')}</ul>` : ''}</li>`;
+  const partOf = part => `<li><header><h3>${escape(part.title)}</h3>${part.from ? `<span class="meta">${escape(when(part))}</span>` : ''}</header><p>${escape(part.outcome)}</p>${part.screens.length ? `<ul class="client-proposal-screens">${part.screens.map(screen => `<li><strong>${escape(screen.name)}</strong><span>${escape(screen.gives.join(' '))}</span></li>`).join('')}</ul>` : ''}</li>`;
   const reasons = offer.later.some(entry => entry.why);
   const chapters = [
     [say.summary, offer.purpose || offer.core.length ? `${offer.purpose ? `<p>${escape(offer.purpose)}</p>` : ''}${offer.core.length ? list(offer.core.map(escape)) : ''}` : ''],
-    [buys, offer.parts.length ? `<ul class="proposal-parts">${offer.parts.map(partOf).join('')}</ul>${offer.unseen.length ? `<div class="proposal-unseen"><h3>${escape(unseen)}</h3>${list(offer.unseen.map(escape))}</div>` : ''}` : ''],
+    [buys, offer.parts.length ? `<ul class="client-proposal-parts">${offer.parts.map(partOf).join('')}</ul>${offer.unseen.length ? `<div class="client-proposal-unseen"><h3>${escape(unseen)}</h3>${list(offer.unseen.map(escape))}</div>` : ''}` : ''],
     [say.later, offer.later.length ? reasons ? `<table><thead><tr><th scope="col">${say.what}</th><th scope="col">${say.why}</th></tr></thead><tbody>${offer.later.map(entry => `<tr><th scope="row">${escape(entry.what)}</th><td>${escape(entry.why)}</td></tr>`).join('')}</tbody></table>` : list(offer.later.map(entry => escape(entry.what))) : ''],
     [say.out, offer.excludes.length ? list(offer.excludes.map(escape)) : ''],
     [say.assumes, offer.assumes.length ? list(offer.assumes.map(entry => `${escape(entry.ask)} <strong>${escape(entry.answer)}</strong>`)) : ''],
     [say.open, offer.open.length ? `<p>${say.answers}</p>${list(offer.open.map(escape))}` : ''],
   ].filter(([, body]) => body);
-  const figures = `<div class="proposal-amount"><div class="proposal-figures"><div><p class="overline">${escape(amountLabel)}</p><p class="proposal-figure">${escape(amount || noAmount)}</p>${amount ? `<p>${say.without}</p>` : ''}</div>${time ? `<div><p class="overline">${say.ready}</p><p class="proposal-figure">${escape(time)}</p>${timeNote ? `<p>${escape(timeNote)}</p>` : ''}</div>` : ''}</div>${amount ? `<p>${escape(terms)}</p>` : ''}${earned ? `<p>${escape(earned)}</p>` : ''}</div>`;
-  const chapter = ([title, body], index) => `<section><h2><span class="proposal-number" aria-hidden="true">${index + 1}</span>${escape(title)}</h2>${body}</section>`;
+  const figures = `<div class="client-proposal-amount"><div class="client-proposal-figures"><div><p class="overline">${escape(amountLabel)}</p><p class="client-proposal-figure">${escape(amount || noAmount)}</p>${amount ? `<p>${say.without}</p>` : ''}</div>${time ? `<div><p class="overline">${say.ready}</p><p class="client-proposal-figure">${escape(time)}</p>${timeNote ? `<p>${escape(timeNote)}</p>` : ''}</div>` : ''}</div>${amount ? `<p>${escape(terms)}</p>` : ''}${earned ? `<p>${escape(earned)}</p>` : ''}</div>`;
+  const chapter = ([title, body], index) => `<section><h2><span class="client-proposal-number" aria-hidden="true">${index + 1}</span>${escape(title)}</h2>${body}</section>`;
   const [first, ...rest] = chapters.map(chapter), opens = chapters[0]?.[0] === say.summary;
-  return `<article class="proposal" lang="${escape(lang)}"><header><h1>${escape(offer.name)}</h1>${offer.client && offer.client !== offer.name ? `<p>${say.for} ${escape(offer.client)}</p>` : ''}</header>${opens ? `${first}${figures}` : `${figures}${first ?? ''}`}${rest.join('')}</article>`;
+  return `<article class="client-proposal" lang="${escape(lang)}"><header><h1>${escape(offer.name)}</h1>${offer.client && offer.client !== offer.name ? `<p>${say.for} ${escape(offer.client)}</p>` : ''}</header>${opens ? `${first}${figures}` : `${figures}${first ?? ''}`}${rest.join('')}</article>`;
 }
 
 /** The client's side as a text to send. */

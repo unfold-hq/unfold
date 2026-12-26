@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { estimatePage } from '../public/core/refine-estimate.js';
+import { readFileSync } from 'node:fs';
 import { offerText } from '../public/core/refine-proposal.js';
 
 const range = { low: 100_000, expected: 200_000, high: 400_000 };
@@ -69,3 +70,8 @@ test('a chapter without anything in it is left out, and a range says why it is o
 });
 
 test('ordinary work that names an outside system asks for a look at its kind', () => assert.match(estimatePage(model({ attention: [{ code: 'outside_system', storyIds: ['st-1'] }] })), /names an outside system but counts as ordinary work/));
+
+test('the proposal keeps its styles to itself, because other pages have a .proposal of their own', () => {
+  const styles = readFileSync(new URL('../public/styles/refine.css', import.meta.url), 'utf8');
+  assert.deepEqual(styles.split('\n').filter(line => /(?<!\.refine-option)\.proposal\b/.test(line)), []);
+});
