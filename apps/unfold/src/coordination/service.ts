@@ -185,6 +185,7 @@ export class Coordinator {
       ...settled,
       ...(own ? [{ name: `The brief of ${project.name}`, text: own }] : []),
       ...this.options.approved(project),
+      ...[...tasks.values()].filter(detail => detail.item.id !== asking && !merged(detail) && delivery(detail)).map(detail => ({ name: `What the agent of #${detail.item.id} ${detail.item.title} reports, not merged yet`, text: delivery(detail) })),
       ...[...tasks.values()].filter(({ item }) => item.id !== asking && item.state !== 'withdrawn' && item.state !== 'proposed').map(({ item }) => ({ name: `The task of #${item.id} ${item.title}`, text: item.description })),
     ];
   }

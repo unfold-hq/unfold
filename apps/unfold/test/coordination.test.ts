@@ -159,6 +159,17 @@ test('a question that is settled already is answered with the words it rests on,
   assert.deepEqual(f.store.shared(project.id), []);
 });
 
+test('a task that waits for review answers with what its agent reported', async () => {
+  const f = setup({ find: (_question, sources) => { const at = sources.find(source => source.text.includes('starts_at')); return at ? { kind: 'answer', answer: 'starts_at', quotes: [{ source: at.name, words: at.text }] } : { kind: 'none' }; } });
+  f.add('10', 'Exam list');
+  f.add('11', 'Exam form', { state: 'awaiting_review', solution: 'The start time is in starts_at.' });
+  f.ask('10', 'person', 'To #11: which field holds the start time?');
+  await f.coordinator.tick();
+  await f.coordinator.tick();
+  assert.match(f.answers[0].text, /What the agent of #11 Exam form reports, not merged yet: "The start time is in starts_at\."/);
+  assert.deepEqual(f.resumed, ['10']);
+});
+
 test('an answer that is shown first is sent only once a person says so', async () => {
   const f = setup({ mode: 'propose', find: () => iso });
   f.add('10', 'Exam list');
